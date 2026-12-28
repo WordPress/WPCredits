@@ -273,7 +273,7 @@ class WPCPM_Cohort {
 			}
 
 			++$counts['signed_up'];
-			++$counts[ self::bucket( $status ) ];
+			++$counts[ ! empty( $row['enrolled'] ) && '' === $status ? 'active' : self::bucket( $status ) ];
 		}
 
 		return $counts;

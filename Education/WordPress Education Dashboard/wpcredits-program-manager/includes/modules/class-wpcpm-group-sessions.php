@@ -123,6 +123,8 @@ class WPCPM_Group_Sessions {
 		add_action( 'admin_post_' . self::ACTION_EDIT, array( __CLASS__, 'handle_edit' ) );
 		add_action( 'admin_post_' . self::ACTION_JOIN_SERIES, array( __CLASS__, 'handle_join_series' ) );
 		add_action( 'admin_post_nopriv_' . self::ACTION_JOIN_SERIES, array( __CLASS__, 'handle_join_series' ) );
+		// Ahead of the reminders, so nobody is reminded of a call that is then canceled.
+		add_action( WPCPM_Mentor_Calls::CRON_REMINDERS, array( __CLASS__, 'leave_former_calls' ), 5 );
 	}
 
 	/*
@@ -194,7 +196,7 @@ class WPCPM_Group_Sessions {
 	 * Nothing took a student off a session when their mentor changed, so a student moved mid-semester
 	 * kept a weekly series' reminders and calendar entries for as long as it ran (the deep check of
 	 * 1.109.1, SESSIONS-7). The students sync calls this for every student once it has written their
-	 * mentor card.
+	 * mentor card; once the site keeps the record, `leave_former_calls()` does, every hour.
 	 *
 	 * **Settled only.** The two sides of a pairing are written by two syncs and either can be the
 	 * stale one (`WPCPM_Mentor_Calls::mentor_for_student()`), so nothing is done until they agree:
@@ -256,6 +258,65 @@ class WPCPM_Group_Sessions {
 		}
 
 		return $left;
+	}
+
+	/**
+	 * Every hour, once the site keeps the record: `leave_former()` for each student on a call still to come.
+	 *
+	 * The students sync did this and no longer runs then, so a student given a new mentor on the site kept their
+	 * place on the former mentor's calls. Until the site keeps the record the sync still does it, and while the
+	 * record is frozen nothing is touched; the next hour does it. A fault with one student leaves the others, and
+	 * the reminders that follow on the same event, as they are.
+	 *
+	 * @return void
+	 */
+	public static function leave_former_calls(): void {
+		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
+			return;
+		}
+
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds_fresh() ) {
+			return;
+		}
+
+		$calls = get_posts(
+			array(
+				'post_type'        => WPCPM_Mentor_Calls::POST_TYPE,
+				'post_status'      => 'private',
+				'numberposts'      => -1,
+				'fields'           => 'ids',
+				'suppress_filters' => false,
+				'meta_query'       => array(
+					array(
+						'key'     => WPCPM_Mentor_Calls::META_START,
+						'value'   => time(),
+						'compare' => '>',
+						'type'    => 'NUMERIC',
+					),
+				),
+			)
+		);
+
+		$students = array();
+
+		foreach ( $calls as $call_id ) {
+			foreach ( WPCPM_Mentor_Calls::attendees( $call_id ) as $student_id ) {
+				$students[ $student_id ] = true;
+			}
+		}
+
+		foreach ( array_keys( $students ) as $student_id ) {
+			// A freeze may begin while this run is under way, and nothing is touched from then on.
+			if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds_fresh() ) {
+				return;
+			}
+
+			try {
+				self::leave_former( $student_id );
+			} catch ( Throwable $fault ) {
+				unset( $fault );
+			}
+		}
 	}
 
 	/**

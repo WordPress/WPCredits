@@ -188,8 +188,8 @@ final class WPCPM_Students_View {
 	 *                       compared trimmed and exactly; `none` for the enrollments with none; '' or missing for no
 	 *                       narrowing.
 	 * @return array[] Each: key, name, track (its name), state, institution (its name), mentor (their name), start (the
-	 *                 day as stored), hours (in words), registered_from (whether a waiting enrollment was made from a
-	 *                 registration). Empty values are ''.
+	 *                 day as stored), hours (in words), unconfirmed (whether a waiting enrollment came from a
+	 *                 registration whose address nobody confirmed). Empty values are ''.
 	 */
 	public static function rows( $show = 'current', $find = '', array $narrow = array() ): array {
 		$out = array();
@@ -535,39 +535,46 @@ final class WPCPM_Students_View {
 		$hours  = self::text( $row['hours'] ?? '' );
 
 		return array(
-			'key'             => $key,
-			'name'            => self::text( $row['name'] ?? '' ),
-			'track'           => isset( $tracks[ $track ] ) ? $tracks[ $track ]['name'] : $track,
-			'state'           => $state,
-			'institution'     => self::school_name( self::text( $row['institution'] ?? '' ) ),
-			'mentor'          => self::mentor_name( $mentor ),
-			'start'           => self::text( $row['start'] ?? '' ),
-			'hours'           => $full && '' !== $hours ? WPCPM_Program::hours_text( $hours, isset( $tracks[ $track ] ) ? $tracks[ $track ]['status'] : '' ) : '',
-			'registered_from' => $full && WPCPM_Enrollment_States::REGISTERED === $state && self::made_from_registration( $key ),
+			'key'         => $key,
+			'name'        => self::text( $row['name'] ?? '' ),
+			'track'       => isset( $tracks[ $track ] ) ? $tracks[ $track ]['name'] : $track,
+			'state'       => $state,
+			'institution' => self::school_name( self::text( $row['institution'] ?? '' ) ),
+			'mentor'      => self::mentor_name( $mentor ),
+			'start'       => self::text( $row['start'] ?? '' ),
+			'hours'       => $full && '' !== $hours ? WPCPM_Program::hours_text( $hours, isset( $tracks[ $track ] ) ? $tracks[ $track ]['status'] : '' ) : '',
+			'unconfirmed' => $full && WPCPM_Enrollment_States::REGISTERED === $state && self::address_unconfirmed( $key ),
 		);
 	}
 
 	/**
-	 * Whether the history says an enrollment was made from a registration or by the switch, whose address the site has not
-	 * confirmed. Read for a waiting enrollment alone.
+	 * Whether the history says an enrollment came from a registration, sent since the site keeps the record or before,
+	 * and does not say the person confirmed the address (`WPCPM_Student_Registration::confirm()`): only a link that was
+	 * followed is proof, never who made the enrollment or when. Read for a waiting enrollment alone.
 	 *
 	 * @param string $key An enrollment's key.
 	 * @return bool
 	 */
-	private static function made_from_registration( string $key ): bool {
+	private static function address_unconfirmed( string $key ): bool {
 		if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
 			return false;
 		}
 
-		foreach ( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) as $entry ) {
-			$made = is_array( $entry ) && isset( $entry['data']['made'] ) && is_scalar( $entry['data']['made'] ) ? (string) $entry['data']['made'] : '';
+		$unconfirmed = false;
 
-			if ( in_array( $made, array( 'registration', 'switch' ), true ) ) {
-				return true;
+		foreach ( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) as $entry ) {
+			if ( ! is_array( $entry ) || ! isset( $entry['data']['made'] ) || ! in_array( $entry['data']['made'], array( 'registration', 'switch' ), true ) ) {
+				continue;
 			}
+
+			if ( ! empty( $entry['data']['confirmed'] ) ) {
+				return false;
+			}
+
+			$unconfirmed = true;
 		}
 
-		return false;
+		return $unconfirmed;
 	}
 
 	/**
@@ -1062,7 +1069,7 @@ final class WPCPM_Students_View {
 			$name  = '' !== $row['name'] ? $row['name'] : $row['key'];
 			$link  = '<a href="' . esc_url( add_query_arg( self::ARG_ENROLLMENT, $row['key'], WPCPM_Administrators_Dashboard::view_url( self::VIEW ) ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>';
 			$link .= '' !== $row['institution'] ? WPCPM_UI::cell_sub( $row['institution'] ) : '';
-			$link .= $row['registered_from'] ? WPCPM_UI::cell_sub( __( 'Address not confirmed', 'wpcredits-program-manager' ) ) : '';
+			$link .= $row['unconfirmed'] ? WPCPM_UI::cell_sub( __( 'Address not confirmed', 'wpcredits-program-manager' ) ) : '';
 			$day   = WPCPM_Dates::day( $row['start'] );
 			$words = self::state_of( $row['state'] );
 			$out  .= WPCPM_UI::row_open() . WPCPM_UI::cell( $student, $link );

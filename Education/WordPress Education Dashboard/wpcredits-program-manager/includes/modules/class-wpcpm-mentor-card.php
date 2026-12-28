@@ -1765,7 +1765,7 @@ final class WPCPM_Mentor_Card {
 				$time   = strtotime( $note['date'] . ' UTC' );
 				$moment = false !== $time ? WPCPM_Dates::moment( $time ) : '';
 				$facts  = '' !== $moment ? array( array( 'html' => '<time datetime="' . esc_attr( gmdate( 'c', $time ) ) . '">' . WPCPM_UI::whole( $moment ) . '</time>' ) ) : array();
-				$author = trim( (string) $note['author_name'] );
+				$author = trim( WPCPM_Enrollments::old_records_words( (string) $note['author_name'] ) );
 
 				$body .= WPCPM_UI::row(
 					array(
@@ -2035,7 +2035,7 @@ final class WPCPM_Mentor_Card {
 	 * @return string Plain text, never empty.
 	 */
 	private static function sentence( array $entry ): string {
-		$message = isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? trim( (string) $entry['message'] ) : '';
+		$message = isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? trim( WPCPM_Enrollments::old_records_words( (string) $entry['message'] ) ) : '';
 		$data    = isset( $entry['data'] ) && is_array( $entry['data'] ) ? $entry['data'] : array();
 		$note    = isset( $data['note'] ) && is_scalar( $data['note'] ) ? trim( (string) $data['note'] ) : '';
 

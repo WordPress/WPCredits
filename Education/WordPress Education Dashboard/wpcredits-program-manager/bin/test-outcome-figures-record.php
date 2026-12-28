@@ -1049,6 +1049,17 @@ $row                                               = WPCPM_Outcome_Figures::sync
 ck( 'a set stored with a figure under the minimum sample is still told, as built', strpos( $row['note'], 'Not shown on the homepage, with fewer than 30 answers or outcomes' ) === 0, true );
 ck( 'and says nothing of a connection', strpos( $row['note'], 'Not connected' ), false );
 
+// An attempt recorded before the switch keeps Airtable's sentence in the store; the row tells its result alone.
+$told = array();
+
+foreach ( array( 'on' => true, 'off' => false ) as $told_when => $told_on ) {
+	begin( $told_on, true );
+	$GLOBALS['opts'][ WPCPM_Outcome_Figures::RUN_OPTION ] = array( 'time' => $GLOBALS['now'] - 60, 'result' => 'failed', 'reason' => 'refused', 'counts' => array(), 'message' => 'Failed: Airtable refused the token.' );
+	$told[ $told_when ]                                   = WPCPM_Outcome_Figures::sync_row()['note'];
+}
+
+ck( 'a failed attempt whose sentence names Airtable is told by its result once the record is counted, and as recorded while Airtable is read', array( strpos( $told['on'], 'Airtable' ), false !== strpos( $told['on'], 'Failed: the last read stored nothing.' ), false !== strpos( $told['off'], 'Failed: Airtable refused the token.' ) ), array( false, true, true ) );
+
 echo "\n=== Off: Airtable, as before ===\n";
 
 /**

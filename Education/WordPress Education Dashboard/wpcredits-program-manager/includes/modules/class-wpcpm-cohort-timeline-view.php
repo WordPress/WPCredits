@@ -859,7 +859,12 @@ final class WPCPM_Cohort_Timeline_View {
 			esc_html__( 'Change students per mentor', 'wpcredits-program-manager' )
 		);
 
-		printf( '<li>%s</li>', esc_html__( 'Registrations in review are the students the program has not placed yet: Students rows with no status, and registrations the site has not written to Airtable. Interested leads are not counted.', 'wpcredits-program-manager' ) );
+		printf(
+			'<li>%s</li>',
+			class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				? esc_html__( 'Registrations in review are the students the program has not placed yet: the students waiting for a decision, and the registrations that still wait on the Registrations tab of the Students screen. Interested leads are not counted.', 'wpcredits-program-manager' )
+				: esc_html__( 'Registrations in review are the students the program has not placed yet: Students rows with no status, and registrations the site has not written to Airtable. Interested leads are not counted.', 'wpcredits-program-manager' )
+		);
 
 		if ( (int) $summary['estimated'] > 0 ) {
 			printf(

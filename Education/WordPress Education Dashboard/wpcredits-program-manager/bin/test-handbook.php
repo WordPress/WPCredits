@@ -2348,14 +2348,14 @@ ck( 'and no built guide still says the students\' channel', $built_with_it, arra
 $build_src = file_get_contents( __DIR__ . '/docs-guides.php' );
 // The Sponsor guide's parts, in the Sponsor Dashboard's order (1.123.45): each one named in the build has
 // to be a section on disk, or the build stops with "Missing section".
-$sponsor_parts   = array( '00-signing-in', '40-sponsor-dashboard', '41-sponsor-sponsorship', '42-sponsor-offers', '43-sponsor-posts', '44-sponsor-mentors', '45-sponsor-company', '46-sponsor-visibility' );
+$sponsor_parts   = array( '40-sponsor-dashboard', '42-sponsor-offers', '41-sponsor-sponsorship', '45-sponsor-company', '00-signing-in' );
 $sponsor_missing = array();
 foreach ( $sponsor_parts as $sponsor_part ) {
     if ( ! file_exists( __DIR__ . '/../docs/sections/' . $sponsor_part . '.md' ) ) {
         $sponsor_missing[] = $sponsor_part;
     }
 }
-ck( 'the docs build composes a fourth guide, sponsors, from the seven sponsor sections, in the Sponsor Dashboard\'s order, and the sign-in section, every one of them on disk', array( false !== strpos( $build_src, "'sponsors'       => array(" ), false !== strpos( $build_src, "'parts' => array( '" . implode( "', '", $sponsor_parts ) . "' )" ), file_exists( __DIR__ . '/../docs/build/sponsors.html' ), $sponsor_missing ), array( true, true, true, array() ) );
+ck( 'the docs build composes a fourth guide, sponsors, from the four sponsor sections and the sign-in section, in the guide\'s order, every one of them on disk', array( false !== strpos( $build_src, "'sponsors'       => array(" ), false !== strpos( $build_src, "'parts' => array( '" . implode( "', '", $sponsor_parts ) . "' )" ), file_exists( __DIR__ . '/../docs/build/sponsors.html' ), $sponsor_missing ), array( true, true, true, array() ) );
 
 // The Sponsor guide's two outputs are held to the Institution guide's rules (1.123.45): headed with its
 // title and its lede, the same as a fresh build of the sections as they are now, and holding no email
@@ -2393,7 +2393,7 @@ foreach ( array( '/docs/sections', '/docs/build', '/docs', '/bin', '' ) as $fres
 
 ck( 'the build writes both outputs of the Sponsor guide, headed with its title and its lede',
     array(
-        0 === strpos( $sponsor_md, "# Sponsor guide\n\n*Your Sponsor Dashboard, your sponsorship and its events, your offers and codes, your posts, your mentors, your company and its agreement, and what your company can see.*\n\n" ),
+        0 === strpos( $sponsor_md, "# Sponsor guide\n\n*Your offers, your events and your company, step by step.*\n\n" ),
         '' !== $sponsor_html && 0 === strpos( $sponsor_html, '<!-- wp:paragraph -->' ),
     ),
     array( true, true ) );
@@ -2413,12 +2413,12 @@ foreach ( $institution_parts as $institution_part ) {
     $institution_files[] = file_exists( __DIR__ . '/../docs/sections/' . $institution_part . '.md' );
 }
 
-ck( 'the docs build composes a fifth guide, institutions, right after the Administrator guide, from the sign-in section and the three institution sections',
+ck( 'the docs build composes a fifth guide, institutions, right after the Administrator guide, from the three institution sections and the sign-in section',
     array(
         false !== strpos( $build_src, "'institutions'   => array(" ),
         false !== strpos( $build_src, "'title' => 'Institution guide'," ),
-        false !== strpos( $build_src, "'lede'  => 'Your Institution Dashboard, your students, your details and your Collaboration Agreement.'," ),
-        false !== strpos( $build_src, "'parts' => array( '00-signing-in', '50-institution-dashboard', '51-institution-students', '52-institution-details' )" ),
+        false !== strpos( $build_src, "'lede'  => 'Your students, your agreement and your reports, step by step.'," ),
+        false !== strpos( $build_src, "'parts' => array( '50-institution-dashboard', '51-institution-students', '52-institution-details', '00-signing-in' )" ),
         strpos( $build_src, "'administrators' => array(" ) < strpos( $build_src, "'institutions'   => array(" ) && strpos( $build_src, "'institutions'   => array(" ) < strpos( $build_src, "'sponsors'       => array(" ),
         $institution_files,
     ),
@@ -2429,7 +2429,7 @@ $institution_html = file_exists( __DIR__ . '/../docs/build/institutions.html' ) 
 
 ck( 'the build writes both outputs of the Institution guide, headed with its title and its lede',
     array(
-        0 === strpos( $institution_md, "# Institution guide\n\n*Your Institution Dashboard, your students, your details and your Collaboration Agreement.*\n\n" ),
+        0 === strpos( $institution_md, "# Institution guide\n\n*Your students, your agreement and your reports, step by step.*\n\n" ),
         '' !== $institution_html && 0 === strpos( $institution_html, '<!-- wp:paragraph -->' ),
     ),
     array( true, true ) );
@@ -2467,9 +2467,34 @@ ck( 'the docs README counts five guides and names the Institution guide, with th
     array( true, false, true, true, true ) );
 
 $built = file_get_contents( __DIR__ . '/../docs/build/administrators.html' );
-// The literal is the command's own, `wp wpcredits setting set <list> everyone` in the Settings part, since
-// the reference's rewrite (1.123.88) took the stored names with <record> out of the prose.
-ck( 'the docs build escapes a section\'s text: a literal <list> reaches the HTML as text, never as a tag (1.98.1)', array( false !== strpos( $built, 'setting set &lt;list&gt; everyone' ), strpos( $built, 'setting set <list> everyone' ) ), array( true, false ) );
+
+// No section holds an angle bracket of its own, so the escaping is proved on a copy: the build and the
+// sections are copied to a folder of their own, one line is added to a section there, and it is built.
+$escape_root = rtrim( sys_get_temp_dir(), '/' ) . '/wpcpm-escape-guide-' . getmypid();
+$escaped     = '';
+
+if ( @mkdir( $escape_root . '/bin', 0700, true ) && @mkdir( $escape_root . '/docs/sections', 0700, true ) && @mkdir( $escape_root . '/docs/build', 0700, true ) ) {
+    copy( __DIR__ . '/build-docs.php', $escape_root . '/bin/build-docs.php' );
+    copy( __DIR__ . '/docs-guides.php', $escape_root . '/bin/docs-guides.php' );
+    if ( is_file( __DIR__ . '/../docs/clips.json' ) ) {
+        copy( __DIR__ . '/../docs/clips.json', $escape_root . '/docs/clips.json' );
+    }
+    foreach ( (array) glob( __DIR__ . '/../docs/sections/*.md' ) as $escape_section ) {
+        copy( $escape_section, $escape_root . '/docs/sections/' . basename( $escape_section ) );
+    }
+    file_put_contents( $escape_root . '/docs/sections/60-admin-start.md', "\n\nType setting set <list> everyone.\n", FILE_APPEND );
+    exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $escape_root . '/bin/build-docs.php' ) . ' 2>&1', $escape_out, $escape_status );
+    $escaped = is_file( $escape_root . '/docs/build/administrators.html' ) ? (string) file_get_contents( $escape_root . '/docs/build/administrators.html' ) : '';
+}
+
+foreach ( array_merge( (array) glob( $escape_root . '/docs/sections/*' ), (array) glob( $escape_root . '/docs/build/*' ), (array) glob( $escape_root . '/docs/*.md' ), (array) glob( $escape_root . '/docs/*.json' ), (array) glob( $escape_root . '/bin/*' ) ) as $escape_file ) {
+    @unlink( $escape_file );
+}
+foreach ( array( '/docs/sections', '/docs/build', '/docs', '/bin', '' ) as $escape_dir ) {
+    @rmdir( $escape_root . $escape_dir );
+}
+
+ck( 'the docs build escapes a section\'s text: a literal <list> reaches the HTML as text, never as a tag (1.98.1)', array( false !== strpos( $escaped, 'setting set &lt;list&gt; everyone' ), strpos( $escaped, 'setting set <list> everyone' ) ), array( true, false ) );
 // Links in a section, added 1.102.2. Before it, a section that wrote one got the Markdown
 // printed at the reader: 35-admin-feedback had carried a raw `[#123](…)` since it was written.
 // A link's address is the one place a section's prose reaches an HTML attribute, so the scheme
@@ -2478,8 +2503,8 @@ $hrefs = preg_match_all( '/<a href="([^"]*)"/', $built, $found ) ? $found[1] : a
 
 ck( 'a section\'s Markdown link becomes a link in the built guide, and none is left raw (1.102.2)',
     array(
-		false !== strpos( $built, '<a href="https://wordpresseducation.org/duplicate-students-at-the-source/">Stopping duplicate students at the source</a>' ),
-		preg_match( '/\[[^\]]+\]\(http[^)]*\)/', $built ),
+		false !== strpos( $built, '<a href="/student-guide/">' ),
+		preg_match( '/\[[^\]]+\]\((?:http|\/)[^)]*\)/', $built ),
 	),
     array( true, 0 ) );
 
@@ -2491,34 +2516,6 @@ ck( 'and every address a guide links to is http or https, a page of this site by
 		} ) ),
 	),
     array( true, 0 ) );
-
-ck( 'the program managers\' guide explains the Student Duplicate Finder, and that deleting starts switched off (1.102.0)', array( false !== strpos( $built, '>Student Duplicate Finder</h3>' ), false !== strpos( $built, 'Deleting ships switched off' ) ), array( true, true ) );
-
-ck( 'and it points at the page that explains how to stop the duplicates being made at all',
-    false !== strpos( $built, 'Stopping them at source is a' ),
-    true );
-
-// Each kind is pinned on its own rather than as one sentence, so rewording the passage cannot
-// quietly drop one of them: a guide that stops naming call notes would still pass a check for
-// the sentence as a whole if the sentence itself were rewritten around it.
-ck( 'and it names every kind of site record that locks a row, audit log entries included',
-    array(
-		false !== strpos( $built, 'call note' ),
-		false !== strpos( $built, 'booked call' ),
-		false !== strpos( $built, 'audit log entries' ),
-		false !== strpos( $built, 'refuses to delete a row that anything on the site points at' ),
-	),
-    array( true, true, true, true ) );
-
-// The reason a duplicate exists at all, and the reason to use this tool rather than Airtable.
-ck( 'and it tells an Administrator not to delete duplicates by hand in Airtable, and why',
-    array(
-		false !== strpos( $built, '>Delete duplicates here, not by hand in Airtable</h4>' ),
-		// Not "stops showing their program": the card keeps what the site saved, and it is the report
-		// form that cannot load the row (the reference's check against the code, 1.123.88).
-		false !== strpos( $built, 'keeps the program it last saved' ),
-	),
-    array( true, true ) );
 
 ck( 'the Administrators\' guide is the handbook\'s education section', $guides['administrator']['url'], 'https://make.wordpress.org/community/handbook/education/credits/' );
 ck( 'and its link says what it is, the WordPress Credits handbook, since the site\'s own Administrator guide is another page', $guides['administrator']['label'], 'WordPress Credits handbook' );

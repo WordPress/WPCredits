@@ -162,7 +162,7 @@ class WPCPM_Mentor_Provision {
 			if ( '' !== $claimed && $claimed !== $mentor['record_id'] ) {
 				$report['notices'][] = sprintf(
 					/* translators: 1: mentor name, 2: WordPress username. */
-					__( 'Skipped %1$s: the account "%2$s" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.', 'wpcredits-program-manager' ),
+					class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? __( 'Skipped %1$s: the account "%2$s" is already linked to another mentor\'s record. Check which record is theirs, then try again.', 'wpcredits-program-manager' ) : __( 'Skipped %1$s: the account "%2$s" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.', 'wpcredits-program-manager' ),
 					$mentor['name'] ? $mentor['name'] : $login,
 					$user->user_login
 				);

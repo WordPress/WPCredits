@@ -28,6 +28,7 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	use WPCPM_Accounts_Screen {
 		load_screen as private load_accounts_list;
 		notice_sentence as private accounts_notice_sentence;
+		render_not_connected as private accounts_not_connected;
 	}
 
 	const ACTION_SYNC   = 'wpcpm_mentors_sync';
@@ -123,6 +124,10 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 * @return string
 	 */
 	public function description() {
+		if ( $this->people_site() ) {
+			return __( 'Mentor accounts are created from the applications an Administrator selects, using each mentor\'s WordPress.org username. Every mentor gets a Mentor-level page listing the students assigned to them.', 'wpcredits-program-manager' );
+		}
+
 		return __( 'Mentor accounts are created from the Airtable Mentors table, using each mentor\'s WordPress.org username. Every mentor gets a Mentor-level page listing the students assigned to them.', 'wpcredits-program-manager' );
 	}
 
@@ -564,6 +569,16 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * The warning while Airtable is not connected (`WPCPM_Accounts_Screen::render_not_connected()`), on both tabs. Not
+	 * drawn once the site keeps the record: accounts then arrive without the connection.
+	 */
+	private function render_not_connected() {
+		if ( ! $this->people_site() ) {
+			$this->accounts_not_connected();
+		}
+	}
+
+	/**
 	 * The Sync tab: the sync's notices, the warning while Airtable is not connected, the warning while
 	 * mentors made from applications wait for their Airtable row (1.122.33), the last run's error, and
 	 * after it Run anyway while the count check holds the run stopped (1.123.58), the warning while
@@ -571,8 +586,9 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 * (1.123.58) and the last run's report.
 	 *
 	 * Once the site keeps the record no sync runs: a stopped run waits for the way back, so neither Run anyway nor the
-	 * stop's sentence, which asks for it, is drawn; the warning that names are still unread, which asks for a sync, is
-	 * not drawn either, nor Needs confirming, whose matches came from Airtable; and the card says the site's line.
+	 * stop's sentence, which asks for it, is drawn, nor the last run's error and report; the warning that names are
+	 * still unread, which asks for a sync, is not drawn either, nor Needs confirming, whose matches came from Airtable;
+	 * and the card says the site's line.
 	 */
 	private function render_tab_sync() {
 		$report = get_option( WPCPM_Mentors_Sync::OPT_REPORT );
@@ -585,7 +601,7 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 		$stopped = WPCPM_Mentors_Sync::is_stopped();
 		$site    = $this->people_site();
 
-		if ( $error && ! ( $stopped && $site ) ) {
+		if ( $error && ! $site ) {
 			printf(
 				'<div class="notice notice-error"><p><strong>%1$s</strong> %2$s</p></div>',
 				esc_html__( 'Last sync error:', 'wpcredits-program-manager' ),
@@ -617,7 +633,7 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 			$this->render_unconfirmed();
 		}
 
-		if ( is_array( $report ) ) {
+		if ( is_array( $report ) && ! $site ) {
 			$this->render_report( $report );
 		}
 	}
@@ -910,6 +926,18 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 */
 	private function render_sync_panel( array $progress, $last ) {
 		echo '<div class="wpcpm-card">';
+
+		// Once the site keeps the record this sync reads nothing: the card says so, and where a mentor's details are changed,
+		// and nothing of the last run, whose report and error are about rows of the old base.
+		if ( $this->people_site() ) {
+			echo '<h2>' . esc_html__( 'Mentors sync', 'wpcredits-program-manager' ) . '</h2>';
+			echo '<p>' . esc_html( WPCPM_Students_Sync::site_line() ) . '</p>';
+			echo '<p>' . esc_html__( 'There is nothing to run here. To change a mentor\'s details, open the mentor on the Mentors view of the Administrator Dashboard.', 'wpcredits-program-manager' ) . '</p>';
+			echo '</div>';
+
+			return;
+		}
+
 		echo '<h2>' . esc_html__( 'Airtable sync', 'wpcredits-program-manager' ) . '</h2>';
 
 		if ( $progress['running'] ) {
@@ -937,11 +965,8 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 				echo '<p>' . esc_html__( 'No sync has run yet.', 'wpcredits-program-manager' ) . '</p>';
 			}
 
-			// Once the site keeps the record, and while it is frozen for the move, the sync does not run: the card says so
-			// in place of the button.
-			if ( $this->people_site() ) {
-				echo '<p>' . esc_html( WPCPM_Students_Sync::site_line() ) . '</p>';
-			} elseif ( $this->people_frozen() ) {
+			// While the record is frozen for the move the sync does not run: the card says so in place of the button.
+			if ( $this->people_frozen() ) {
 				echo '<p>' . esc_html( WPCPM_People_Freeze::sync_line() ) . '</p>';
 			} else {
 				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';

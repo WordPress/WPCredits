@@ -880,10 +880,12 @@ final class WPCPM_Duplicate_Finder_Screen {
 				);
 			} elseif ( WPCPM_Duplicate_Vault::STATE_PENDING === $entry['state'] ) {
 				$copy = $site
-					? esc_html__( 'Airtable did not confirm this delete. The site no longer asks, so the copy is erased after its 30 days.', 'wpcredits-program-manager' )
+					? esc_html__( 'This delete was not confirmed, so the row may still be in the old base. The copy is erased after its 30 days.', 'wpcredits-program-manager' )
 					: esc_html__( 'Airtable did not confirm this delete; the daily run checks it again.', 'wpcredits-program-manager' );
 			} elseif ( ! empty( $entry['unconfirmed'] ) ) {
-				$copy = esc_html__( 'Erased after 30 days. Airtable never confirmed this delete, so the row may still be there.', 'wpcredits-program-manager' );
+				$copy = $site
+					? esc_html__( 'Erased after 30 days. This delete was not confirmed, so the row may still be in the old base.', 'wpcredits-program-manager' )
+					: esc_html__( 'Erased after 30 days. Airtable never confirmed this delete, so the row may still be there.', 'wpcredits-program-manager' );
 			} else {
 				$copy = esc_html__( 'Erased after 30 days.', 'wpcredits-program-manager' );
 			}

@@ -591,22 +591,21 @@ echo "\n-- what is written about the address ----------------------------------\
 
 $settings_source  = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php' );
 $dashboard_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-dashboard.php' );
-$settings_guide_md = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/31-admin-settings.md' ) );
+$pages_guide_md    = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/34-admin-operations.md' ) );
 $built_guide_md    = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/administrators.md' ) );
 $built_guide_html  = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/build/administrators.html' ) );
-$sentence          = 'on a site that publishes the guide at /administrator-guide/';
+$row               = '| `/administrator-guide/` | This guide |';
 
 ck( 'the Settings screen\'s docblocks name the new path, and the dashboard\'s comment the new page',
 	array( false === strpos( $settings_source, '`program-manager-guide`, or' ), false !== strpos( $settings_source, '`administrator-guide`, or' ), false !== strpos( $dashboard_source, '/administrator-guide/ page' ), false === strpos( $dashboard_source, '/program-manager-guide/ page' ) ),
 	array( true, true, true, true ) );
-ck( 'the Settings part of the guide names the new address and says the old one redirects, in the source and in the built guide, Markdown and block markup',
+ck( 'the guide\'s table of pages names the guide\'s address, in the source and in the built guide, Markdown and block markup',
 	array(
-		false !== strpos( $settings_guide_md, $sentence ),
-		false !== strpos( $settings_guide_md, '/program-manager-guide/, its address before' ),
-		false !== strpos( $built_guide_md, $sentence ),
-		false !== strpos( $built_guide_html, $sentence ),
+		false !== strpos( $pages_guide_md, $row ),
+		false !== strpos( $built_guide_md, $row ),
+		false !== strpos( $built_guide_html, '<code>/administrator-guide/</code></td><td>This guide</td>' ),
 	),
-	array( true, true, true, true ) );
+	array( true, true, true ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

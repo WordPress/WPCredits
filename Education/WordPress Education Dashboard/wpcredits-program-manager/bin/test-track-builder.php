@@ -5945,7 +5945,7 @@ ck( 'off: the page draws the checklist with its ticks, the columns\' verdict in 
 
 $ps_welcome  = 'Its welcome email: once the track is live, in Tools &gt; Emails, read &quot;Track welcome: Traducteurs Track, to the student&quot; and save it.';
 $ps_command  = 'Its certificate, when it gives one: once the track is live, its rule and its code are set from the command line, with <code>wp wpcredits track_certificate traducteurs</code> and <code>wp wpcredits certificate_code traducteurs</code>. Each command says what it needs.';
-$ps_columns  = '<h3>Columns</h3><p>A track&#039;s answers are kept on the site, so publishing makes nothing in Airtable.</p>';
+$ps_columns  = '<h3>Columns</h3><p>There are no columns to create: a track&#039;s answers are kept on the site.</p>';
 $ps_needs    = '<h3>What a new track still needs on the site</h3><ul class="wpcpm-tracks__checklist"><li class="wpcpm-tracks__item">' . $ps_welcome . '</li><li class="wpcpm-tracks__item">' . $ps_command . '</li></ul>';
 $ps_absent   = static function ( $html ) {
 	return array(
@@ -5970,12 +5970,13 @@ $GLOBALS['site_pictures']['track-publish-live'] = $ps_site_live;
 ck( 'site mode: the publish screen of a draft says the answers are kept on the site under Columns, then what a new track still needs on the site, two items with no tick, the welcome named and the commands taking the track\'s key, letter for letter',
 	array( substr_count( $ps_site_page, $ps_columns ), substr_count( $ps_site_page, $ps_needs ), substr_count( $ps_site_page, 'Publishing adds this track&#039;s status to &quot;Currently mentoring&quot; in Settings.' ), substr_count( $ps_site_page, 'Publish this track' ) ),
 	array( 1, 1, 1, 1 ) );
+ck( 'and no "Airtable" anywhere on it', substr_count( $ps_site_page . $ps_site_live, 'Airtable' ), 0 );
 ck( 'and none of what is true of Airtable alone: no "already in the base", no "What the site cannot do", no checklist item, no tick, no check against Airtable, no form posting a tick',
 	$ps_absent( $ps_site_page ), array( 0, 0, 0, 0, 0, 0 ) );
 ck( 'site mode, the live track: no check against Airtable, the way off the live site still offered, and the same two items',
 	array( $ps_absent( $ps_site_live ), substr_count( $ps_site_live, 'Take it off the live site' ), substr_count( $ps_site_live, $ps_needs ) ),
 	array( array( 0, 0, 0, 0, 0, 0 ), 1, 1 ) );
-ck( 'the site-mode drawing, pinned', md5( $ps_site_page ), '4cef00ae04ca016e710c22de3512a293' );
+ck( 'the site-mode drawing, pinned', md5( $ps_site_page ), '57b2b3ab33f184198c5c2e9e8c6a8bc3' );
 ck( 'and with the setting off again the page is today\'s, byte for byte', $ps_page( 21 ), $ps_off_page );
 
 // A name and a key that are not plain text reach the page encoded.
@@ -6214,8 +6215,62 @@ ck( 'and none of those four, nor a word of a base, is drawn in the editor with t
 		substr_count( $ea_off['select'], 'A column that already exists in Airtable must offer every one of these; a new column is created with them.' ),
 	),
 	array( 0, 0, 0, 0, 1 ) );
-ck( 'site mode: "Airtable column type" is still the History\'s name for that property',
-	WPCPM_Track_Editor_Screen::property_labels()['airtable_type'], 'Airtable column type' );
+
+$ea_type_label                            = array( WPCPM_Track_Editor_Screen::property_labels()['airtable_type'] );
+WPCPM_Settings::$values['people_on_site'] = true;
+$ea_type_label[]                          = WPCPM_Track_Editor_Screen::property_labels()['airtable_type'];
+unset( WPCPM_Settings::$values['people_on_site'] );
+ck( 'the History\'s name for a column\'s type: "Airtable column type" with the setting off, "Column type" in site mode',
+	$ea_type_label, array( 'Airtable column type', 'Column type' ) );
+
+// What the editor's presses answer, and the publish log's line of columns made, in both modes.
+$ea_answers = array();
+$ea_what    = new ReflectionMethod( 'WPCPM_Track_History_Screen', 'what' );
+// Needed on PHP 7.4, which this plugin still supports; a no-op since 8.1.
+if ( PHP_VERSION_ID < 80100 ) {
+	$ea_what->setAccessible( true );
+}
+foreach ( array( 'off', 'site' ) as $ea_mode ) {
+	if ( 'site' === $ea_mode ) {
+		WPCPM_Settings::$values['people_on_site'] = true;
+	}
+
+	$GLOBALS['can_manage']                      = true;
+	WPCPM_Track_Store::$tracks                  = array( 13 => editable_track() );
+	WPCPM_Track_Store::$tracks[13]['published'] = array( 'questions' => array( 'Slack name' => array() ) );
+	$GLOBALS['nonce']                           = WPCPM_Track_Editor::ACTION_SAVE;
+	$ea_locked                                  = press_editor( 'handle_save', array( 'track' => 13, 'wpcpm_question' => 'Slack name', 'wpcpm_column' => 'Slack name', 'wpcpm_type' => 'textarea', 'wpcpm_label' => 'Your Slack name', 'wpcpm_group' => 'onboarding' ) );
+	$GLOBALS['nonce']                           = WPCPM_Track_Editor::ACTION_REMOVE;
+	$ea_removed                                 = press_editor( 'handle_remove', array( 'track' => 13, 'wpcpm_question' => 'Slack name' ) );
+	WPCPM_Track_Store::$tracks                  = array( 13 => editable_track() );
+	$GLOBALS['nonce']                           = WPCPM_Track_Editor::ACTION_DELETE;
+	$ea_deleted                                 = press_editor( 'handle_delete', array( 'track' => 13 ) );
+	$ea_answers[ $ea_mode ]                     = array( $ea_locked[2]['message'], $ea_removed[2]['message'], $ea_deleted[2]['message'], $ea_what->invoke( null, array( 'did' => 'columns', 'detail' => array( 'columns' => array( 'Slack name', 'Hours' ) ) ), array() ) );
+
+	unset( WPCPM_Settings::$values['people_on_site'] );
+}
+$GLOBALS['nonce'] = '';
+$_POST            = array();
+
+ck( 'off: a published question\'s control changed, a question removed, a track deleted and the columns a publish made are said as today, letter for letter',
+	$ea_answers['off'],
+	array(
+		'This question has been published, so its control and its choices are fixed: the column in Airtable has that shape. To ask it differently, remove it and add a new question with a column of its own.',
+		'The question was removed from the track. Its column, and whatever students wrote in it, stay in Airtable.',
+		'Marketing Track was deleted. It was never published, so nothing in Airtable or on the live site referred to it.',
+		'Created in Airtable: Slack name, Hours',
+	) );
+ck( 'site mode: the same four in the site\'s words, letter for letter, and no "Airtable" in any',
+	array( $ea_answers['site'], substr_count( implode( ' ', $ea_answers['site'] ), 'Airtable' ) ),
+	array(
+		array(
+			'This question has been published, so its control and its choices are fixed: the answers students saved are kept in that shape. To ask it differently, remove it and add a new question with a column of its own.',
+			'The question was removed from the track. What students wrote in it stays on their enrollments.',
+			'Marketing Track was deleted. It was never published, so nothing on the live site referred to it.',
+			'Created the columns: Slack name, Hours',
+		),
+		0,
+	) );
 
 $ea_new_site = 'A track from nothing: its name, its status and its key, and the link of the Learn course it follows, when it follows one. With a link, the course&#039;s lessons are listed beside the questions, and the name is taken from the course when it is left empty. Everything else about the track, and every question, is edited on the page that opens next.';
 $ea_new_off  = 'A track from nothing: its name, its Airtable status and its key, and the link of the Learn course it follows, when it follows one. With a link, the course&#039;s lessons are listed beside the questions, and the name is taken from the course when it is left empty. Everything else about the track, and every question, is edited on the page that opens next.';

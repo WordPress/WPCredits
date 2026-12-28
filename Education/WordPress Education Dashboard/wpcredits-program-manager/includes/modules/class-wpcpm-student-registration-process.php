@@ -735,7 +735,7 @@ final class WPCPM_Student_Registration_Process {
 			self::merge_outcome( $post_id, array( 'enrollment_try' => $key ) );
 		}
 
-		$inserted = WPCPM_Enrollments::insert( self::enrollment_fields( $key, $fields, $address ), 0, 'system', $notify ? 'registration' : 'switch' );
+		$inserted = WPCPM_Enrollments::insert( self::enrollment_fields( $key, $fields, $address ), 0, 'system', $notify ? 'registration' : 'switch', WPCPM_Student_Registration::address_confirmed( $post_id ) );
 
 		// The store's own one-current test sees more than the tests above (an enrollment stored at the
 		// address under an account, one held by the account whose address it is): the person holds a

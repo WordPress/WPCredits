@@ -221,7 +221,7 @@ final class WPCPM_Duplicates_Scan {
 	 * @return string
 	 */
 	public static function retired_sentence() {
-		return __( 'The Student Duplicate Finder is retired: the site keeps the students\' and mentors\' record, and Airtable is no longer read for them.', 'wpcredits-program-manager' );
+		return __( 'The Student Duplicate Finder is retired: the site works from its own records, so there is nothing to scan or delete here.', 'wpcredits-program-manager' );
 	}
 
 	/**

@@ -667,19 +667,12 @@ $agreement = (string) file_get_contents( __DIR__ . '/../includes/modules/class-w
 ck( 'the institution class holds no copy of the scan any more', preg_match( '/function (decode_names|names_contain|inflated_streams|inflate)\(/', $agreement ), 0 );
 ck( 'and reaches the scanner through the extraction', substr_count( $agreement, 'WPCPM_Pdf_Check::' ) >= 4, true );
 
-// The review's fix pass: the institutions' guide promised that every PDF protected only against changes is taken.
-// This check takes the ones whose protection it can read (`protection()`), and refuses the rest as unread
-// (`REFUSE_UNREAD`), so the guide says both, and what the page asks for after the refusal.
-echo "\n=== The guide says what the check does ===\n";
-$guide = (string) file_get_contents( __DIR__ . '/../docs/sections/50-institution-dashboard.md' );
-ck( 'the upload step says a PDF protected against changes is taken when the site can check that protection, and no longer that every such PDF is', array(
-	substr_count( $guide, 'One protected only against changes, as a signed PDF often is, is taken when the site can check that protection, and the Administrator reviewing it is told the check could not read inside it.' ),
-	substr_count( $guide, 'as a signed PDF often is, is taken, and' ),
-), array( 1, 0 ) );
-ck( 'and that when the site cannot, nothing is uploaded and the page asks for a copy saved without protection, as the refusal does', array(
-	substr_count( $guide, 'When the site cannot check it, nothing is uploaded and the page asks for a copy saved without protection.' ),
+// A PDF whose protection the check cannot read (`protection()`) is refused as unread (`REFUSE_UNREAD`),
+// and the page asks for a copy saved without protection.
+echo "\n=== The page says what the check does ===\n";
+ck( 'the refusal says nothing was uploaded and asks for a copy saved without protection',
 	false !== strpos( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-panel.php' ), "'agreement-protection-unread'  => array( 'error', __( 'Nothing was uploaded. That PDF is protected in a way this site cannot check, so it may need a password to open. Save a copy without protection and upload that instead.'" ),
-), array( 1, true ) );
+	true );
 
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

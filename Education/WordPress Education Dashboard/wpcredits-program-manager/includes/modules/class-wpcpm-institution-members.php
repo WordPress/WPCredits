@@ -307,7 +307,12 @@ class WPCPM_Institution_Members {
 		$record_id = trim( (string) $record_id );
 
 		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
-			return new WP_Error( 'wpcpm_member_bad_record', __( 'That is not an Airtable record ID.', 'wpcredits-program-manager' ) );
+			return new WP_Error(
+				'wpcpm_member_bad_record',
+				class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+					? __( 'That is not an institution\'s record ID.', 'wpcredits-program-manager' )
+					: __( 'That is not an Airtable record ID.', 'wpcredits-program-manager' )
+			);
 		}
 
 		if ( ! WPCPM_Institutions_Index::has( $record_id ) ) {

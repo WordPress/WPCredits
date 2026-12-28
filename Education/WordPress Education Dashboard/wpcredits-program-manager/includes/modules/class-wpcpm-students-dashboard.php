@@ -1063,7 +1063,11 @@ class WPCPM_Students_Dashboard {
 		// empty - and rendering the table here would draw ten rows of "Not set", which
 		// looks like missing data rather than data that has not arrived.
 		if ( empty( $program ) ) {
-			echo '<p class="wpcpm-dashboard__empty">' . esc_html__( 'Your program details have not been read from Airtable yet. They appear here after the next sync.', 'wpcredits-program-manager' ) . '</p>';
+			echo '<p class="wpcpm-dashboard__empty">' . (
+				class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+					? esc_html__( 'Your program details are not here yet. They appear here once you are enrolled.', 'wpcredits-program-manager' )
+					: esc_html__( 'Your program details have not been read from Airtable yet. They appear here after the next sync.', 'wpcredits-program-manager' )
+			) . '</p>';
 			echo '</section>';
 
 			return;

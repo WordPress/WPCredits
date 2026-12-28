@@ -663,7 +663,7 @@ function get_users( $args ) {
 		return strtolower( (string) get_user_meta( $user->ID, $args['meta_key'], true ) ) === strtolower( (string) $args['meta_value'] );
 	} ) );
 }
-foreach ( array( 7 => array( 'Student A', $enr_r ), 8 => array( 'Student B', 'recREPORT00000009' ), 9 => array( 'Student C', 'enrREPORTA000000' ), 10 => array( 'Student D', " recREPORT00000010\n" ) ) as $id => $user ) {
+foreach ( array( 7 => array( 'Student A', $enr_1 ), 8 => array( 'Student B', 'recREPORT00000009' ), 9 => array( 'Student C', 'enrREPORTA000000' ), 10 => array( 'Student D', " recREPORT00000010\n" ) ) as $id => $user ) {
 	$GLOBALS['users'][]  = new WP_User( $id, $user[0], 'student-' . $id . '@example.test' );
 	$GLOBALS['umeta'][ $id ] = array(
 		WPCPM_Students_Sync::META_INSTITUTION => $inst_a,
@@ -671,13 +671,26 @@ foreach ( array( 7 => array( 'Student A', $enr_r ), 8 => array( 'Student B', 're
 	);
 }
 $found = WPCPM_Roster_Index::unlinked_for( $inst_a );
-ck( 'unlinked_for() keeps an enr report ID and a rec one, drops a malformed one, and trims a padded one as before', array(
-	$found[7]['reports'],
+ck( 'unlinked_for() leaves out an enrollment made on this site, keeps a rec report ID, drops a malformed one, and trims a padded one as before', array(
+	isset( $found[7] ),
 	$found[8]['reports'],
 	$found[9]['reports'],
 	$found[10]['reports'],
-), array( array( $enr_r ), array( 'recREPORT00000009' ), array(), array( 'recREPORT00000010' ) ) );
+), array( false, array( 'recREPORT00000009' ), array(), array( 'recREPORT00000010' ) ) );
 ck( 'and its rows carry no Students record ID, as before', array_values( array_unique( array_column( $found, 'record_id' ) ) ), array( '' ) );
+
+// The roster's own row is why the student is left out here, not the key's first letters: a roster whose write was lost
+// must not leave a student of the school on no list.
+$roster_kept = get_option( WPCPM_Roster_Index::option_name( $inst_a ) );
+$roster_lost = $roster_kept;
+unset( $roster_lost['rows'][ $enr_1 ] );
+update_option( WPCPM_Roster_Index::option_name( $inst_a ), $roster_lost, false );
+$found = WPCPM_Roster_Index::unlinked_for( $inst_a );
+ck( 'an enrollment made on this site whose row is not on the school\'s roster stays listed here, so the student is on one list', array( isset( $found[7] ), $found[7]['name'] ?? '' ), array( true, 'Student A' ) );
+$GLOBALS['umeta'][7][ WPCPM_Students_Sync::META_PROGRAM ]['program'] = 'SPAM';
+ck( 'one no school is ever shown is on neither', isset( WPCPM_Roster_Index::unlinked_for( $inst_a )[7] ), false );
+unset( $GLOBALS['umeta'][7][ WPCPM_Students_Sync::META_PROGRAM ]['program'] );
+update_option( WPCPM_Roster_Index::option_name( $inst_a ), $roster_kept, false );
 
 restore_error_handler();
 ck( 'no warning on any of it: a report ID that is not a scalar is refused, never cast', $errors, array() );

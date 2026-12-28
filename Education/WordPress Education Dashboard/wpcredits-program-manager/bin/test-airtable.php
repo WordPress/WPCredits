@@ -1027,6 +1027,76 @@ fresh( 'cron' );
 $bad = $airtable->fetch_comments( 'tblInstitutions', 'not a record' );
 ck( 'a record ID that is not one is refused before any request', array( is_wp_error( $bad ) ? $bad->get_error_code() : $bad, sent() ), array( 'wpcpm_airtable_record', 0 ) );
 
+echo "\n=== The errors, once the site keeps the students' and mentors' record ===\n";
+
+/** The one test of the mode, as these last checks set it. Every check above ran without the class. */
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		public static $on = false;
+
+		public static function on_site() {
+			return self::$on;
+		}
+	}
+}
+
+/**
+ * The code, the sentence and the data of each error a read of the old base can end in, in the mode given.
+ *
+ * @param bool $on Whether the site keeps the record.
+ * @return array[] By case: the code, the sentence, the data.
+ */
+function mode_errors( $on ) {
+	WPCPM_People::$on = $on;
+	$client           = new WPCPM_Airtable( array( 'api_token' => 'pat-test', 'base_id' => 'appTEST' ) );
+	$said             = array();
+	$cases            = array(
+		'no answer'    => array( new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ),
+		'refused'      => array( response( 422, array( 'error' => array( 'type' => 'INVALID_REQUEST', 'message' => 'Unknown field name' ) ) ) ),
+		'no scope'     => array( response( 403, array( 'error' => array( 'type' => 'INVALID_PERMISSIONS_OR_MODEL_NOT_FOUND', 'message' => 'Invalid permissions' ) ) ) ),
+		'not readable' => array( array( 'response' => array( 'code' => 200 ), 'body' => 'not json', 'headers' => array() ) ),
+		'busy'         => array_fill( 0, 8, response( 429, array( 'errors' => array( array( 'error' => 'RATE_LIMIT_REACHED' ) ) ) ) ),
+	);
+
+	foreach ( $cases as $case => $answers ) {
+		fresh();
+		array_map( 'queue', $answers );
+		$error         = $client->fetch_page( 'tblStudents' );
+		$said[ $case ] = is_wp_error( $error ) ? array( $error->get_error_code(), $error->get_error_message() ) : array( 'no error', '' );
+	}
+
+	fresh();
+	$error            = $client->fetch_page( '' );
+	$said['no table'] = is_wp_error( $error ) ? array( $error->get_error_code(), $error->get_error_message() ) : array( 'no error', '' );
+
+	fresh();
+	$error                 = ( new WPCPM_Airtable( array( 'api_token' => '', 'base_id' => 'appTEST' ) ) )->fetch_page( 'tblStudents' );
+	$said['not connected'] = is_wp_error( $error ) ? array( $error->get_error_code(), $error->get_error_message() ) : array( 'no error', '' );
+	WPCPM_People::$on      = false;
+
+	return $said;
+}
+
+$errors_off = mode_errors( false );
+$errors_on  = mode_errors( true );
+ck( 'before the switch every one of them names Airtable but a dead connection, which is told in WordPress\'s own words',
+	array_keys( array_filter( $errors_off, static function ( $said ) { return false === strpos( $said[1], 'Airtable' ); } ) ),
+	array( 'no answer' ) );
+ck( 'once the site keeps the record none does, and each keeps its code',
+	array( array_keys( array_filter( $errors_on, static function ( $said ) { return false !== strpos( $said[1], 'Airtable' ); } ) ), array_map( static function ( $said ) { return $said[0]; }, $errors_on ) ),
+	array( array(), array_map( static function ( $said ) { return $said[0]; }, $errors_off ) ) );
+ck( 'and each says what happened and what to do, in the words of the old base',
+	array_map( static function ( $said ) { return $said[1]; }, $errors_on ),
+	array(
+		'no answer'     => 'The old base did not answer. If it still does not answer in a few minutes, tell the person who maintains the site.',
+		'refused'       => 'The old base refused the request (HTTP 422: Unknown field name). If it still refuses in a few minutes, tell the person who maintains the site.',
+		'no scope'      => 'The old base refused the request (HTTP 403: Invalid permissions). If it still refuses in a few minutes, tell the person who maintains the site.',
+		'not readable'  => 'The old base did not answer as expected. If it still does not in a few minutes, tell the person who maintains the site.',
+		'busy'          => 'The old base is busy. Try again in a few minutes.',
+		'no table'      => 'No table of the old base is set for this. Tell the person who maintains the site.',
+		'not connected' => 'The connection to the old base is not set up, so nothing was sent to it. Tell the person who maintains the site.',
+	) );
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 
 exit( $fail ? 1 : 0 );

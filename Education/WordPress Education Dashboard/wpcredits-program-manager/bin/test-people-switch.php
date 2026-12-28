@@ -3407,11 +3407,11 @@ function setting_names( $root ) {
 	return $out;
 }
 
-ck( 'the setting is named, by its literal or by WPCPM_People::SETTING, in these files only, this many times each: the reader, the switch with its abandon, the settings\' defaults, scope and flags, the screen\'s routing, its save that finishes a way back cut short, its row\'s marks, the sentence of a box left on and the way back\'s stop marked at the box, and the command\'s, its line for a way back another request ended first among them',
+ck( 'the setting is named, by its literal or by WPCPM_People::SETTING, in these files only, this many times each: the reader, the switch with its abandon, the settings\' defaults, scope and flags, the screen\'s routing, its save that finishes a way back cut short, its row\'s marks, the sentence of a box left on and the way back\'s stop marked at the box, the second box a way back needs and the keys it is asked for, and the command\'s, its line for a way back another request ended first among them',
 	setting_names( dirname( __DIR__ ) ),
 	array(
 		'includes/class-wpcpm-cli.php'                   => array( 9, 0 ),
-		'includes/class-wpcpm-settings-screen.php'       => array( 13, 0 ),
+		'includes/class-wpcpm-settings-screen.php'       => array( 16, 0 ),
 		'includes/class-wpcpm-settings.php'              => array( 3, 0 ),
 		'includes/modules/class-wpcpm-people-switch.php' => array( 0, 6 ),
 		'includes/modules/class-wpcpm-people.php'        => array( 1, 1 ),

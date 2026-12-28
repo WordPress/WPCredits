@@ -2582,7 +2582,12 @@ class WPCPM_Institution_Request {
 			// A school's details request: the Approve, Decline and Withdraw outcomes an Administrator reads.
 			'details-approved'        => array( 'success', __( 'The records are updated and the school is told.', 'wpcredits-program-manager' ) ),
 			'details-declined'        => array( 'success', __( 'The request is declined and the school is told.', 'wpcredits-program-manager' ) ),
-			'details-airtable'        => array( 'error', __( 'Airtable could not be updated, so nothing was changed here either. The request stays open.', 'wpcredits-program-manager' ) ),
+			'details-airtable'        => array(
+				'error',
+				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+					? __( 'The site could not save the change, so nothing was changed. The request stays open. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
+					: __( 'Airtable could not be updated, so nothing was changed here either. The request stays open.', 'wpcredits-program-manager' ),
+			),
 			'details-index'           => array( 'error', __( 'This institution is not in the program records yet, so nothing was changed. The request stays open.', 'wpcredits-program-manager' ) ),
 			'details-refused'         => array( 'error', __( 'A value in this request no longer meets the rules for its detail, so nothing was changed. The request stays open: decline it with a note.', 'wpcredits-program-manager' ) ),
 			// The plan's sentence names the limits in digits, so the whole of it is one string for a translator.

@@ -231,7 +231,7 @@ class WPCPM_Airtable {
 		}
 
 		if ( empty( $table ) ) {
-			return new WP_Error( 'wpcpm_no_table', __( 'No Airtable table was specified.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_no_table', self::site_keeps_people() ? __( 'No table of the old base is set for this. Tell the person who maintains the site.', 'wpcredits-program-manager' ) : __( 'No Airtable table was specified.', 'wpcredits-program-manager' ) );
 		}
 
 		$query = array( 'pageSize' => self::PAGE_SIZE );
@@ -301,7 +301,7 @@ class WPCPM_Airtable {
 				'wpcpm_airtable_capped',
 				sprintf(
 					/* translators: %s: the most rows one read takes, as a number. */
-					__( 'Airtable has more than %s rows to give for this read, and one read stops at that many, so nothing was counted.', 'wpcredits-program-manager' ),
+					self::site_keeps_people() ? __( 'The old base has more than %s rows to give for this read, and one read stops at that many, so nothing was counted.', 'wpcredits-program-manager' ) : __( 'Airtable has more than %s rows to give for this read, and one read stops at that many, so nothing was counted.', 'wpcredits-program-manager' ),
 					number_format_i18n( 10000 )
 				)
 			);
@@ -1354,7 +1354,10 @@ class WPCPM_Airtable {
 		$response = wp_remote_request( $url, $args );
 
 		if ( is_wp_error( $response ) ) {
-			return $response;
+			// WordPress's own words name the address asked, which says nothing to a reader once the site keeps the record.
+			return self::site_keeps_people()
+				? new WP_Error( $response->get_error_code(), __( 'The old base did not answer. If it still does not answer in a few minutes, tell the person who maintains the site.', 'wpcredits-program-manager' ), $response->get_error_data() )
+				: $response;
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
@@ -1382,17 +1385,25 @@ class WPCPM_Airtable {
 				}
 			}
 
-			$message = sprintf(
-				/* translators: 1: HTTP status code, 2: error detail returned by Airtable. */
-				__( 'Airtable request failed (HTTP %1$d): %2$s', 'wpcredits-program-manager' ),
-				$code,
-				$detail ? $detail : __( 'no further detail', 'wpcredits-program-manager' )
-			);
+			$message = self::site_keeps_people()
+				? sprintf(
+					/* translators: 1: HTTP status code, 2: error detail returned by the old base. */
+					__( 'The old base refused the request (HTTP %1$d: %2$s). If it still refuses in a few minutes, tell the person who maintains the site.', 'wpcredits-program-manager' ),
+					$code,
+					$detail ? rtrim( trim( $detail ), '.' ) : __( 'no further detail', 'wpcredits-program-manager' )
+				)
+				: sprintf(
+					/* translators: 1: HTTP status code, 2: error detail returned by Airtable. */
+					__( 'Airtable request failed (HTTP %1$d): %2$s', 'wpcredits-program-manager' ),
+					$code,
+					$detail ? $detail : __( 'no further detail', 'wpcredits-program-manager' )
+				);
 
 			// A 403 almost always means a missing token scope rather than a bad
 			// request, and Airtable's own message does not say which one. Naming the
-			// scope turns a dead end into something fixable.
-			if ( 403 === $code || 401 === $code ) {
+			// scope turns a dead end into something fixable. Once the site keeps the
+			// record the Settings screen's connection section lists the scopes.
+			if ( ! self::site_keeps_people() && ( 403 === $code || 401 === $code ) ) {
 				if ( 'GET' !== strtoupper( $method ) && false !== strpos( $url, '/meta/bases/' ) ) {
 					// Two different things wear this status on a schema write, and neither is
 					// visible from here: the scope, and who owns the token. Naming both is the
@@ -1418,7 +1429,7 @@ class WPCPM_Airtable {
 		}
 
 		if ( ! is_array( $data ) ) {
-			return new WP_Error( 'wpcpm_airtable_bad_response', __( 'Airtable returned an unexpected response.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_airtable_bad_response', self::site_keeps_people() ? __( 'The old base did not answer as expected. If it still does not in a few minutes, tell the person who maintains the site.', 'wpcredits-program-manager' ) : __( 'Airtable returned an unexpected response.', 'wpcredits-program-manager' ) );
 		}
 
 		return $data;
@@ -1509,16 +1520,18 @@ class WPCPM_Airtable {
 	private static function rate_limited( $seconds ) {
 		return new WP_Error(
 			'wpcpm_airtable_rate_limited',
-			sprintf(
-				/* translators: %d: number of seconds. */
-				_n(
-					'Airtable asked us to wait %d second before sending more requests.',
-					'Airtable asked us to wait %d seconds before sending more requests.',
-					$seconds,
-					'wpcredits-program-manager'
+			self::site_keeps_people()
+				? __( 'The old base is busy. Try again in a few minutes.', 'wpcredits-program-manager' )
+				: sprintf(
+					/* translators: %d: number of seconds. */
+					_n(
+						'Airtable asked us to wait %d second before sending more requests.',
+						'Airtable asked us to wait %d seconds before sending more requests.',
+						$seconds,
+						'wpcredits-program-manager'
+					),
+					$seconds
 				),
-				$seconds
-			),
 			array(
 				'status'      => 429,
 				'retry_after' => $seconds,
@@ -1633,11 +1646,27 @@ class WPCPM_Airtable {
 	}
 
 	/**
+	 * Whether the site keeps the record of students and mentors (`WPCPM_People::on_site()`). Every error of this class
+	 * that a screen then prints calls Airtable the old base; its code and data stay the same.
+	 *
+	 * @return bool
+	 */
+	private static function site_keeps_people() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
 	 * Bail early when the connection settings are incomplete.
 	 *
 	 * @return true|WP_Error
 	 */
 	private function guard() {
+		$site = self::site_keeps_people();
+
+		if ( $site && ( empty( $this->settings['api_token'] ) || empty( $this->settings['base_id'] ) ) ) {
+			return new WP_Error( empty( $this->settings['api_token'] ) ? 'wpcpm_no_token' : 'wpcpm_no_base', __( 'The connection to the old base is not set up, so nothing was sent to it. Tell the person who maintains the site.', 'wpcredits-program-manager' ) );
+		}
+
 		if ( empty( $this->settings['api_token'] ) ) {
 			return new WP_Error( 'wpcpm_no_token', __( 'No Airtable Personal Access Token is configured. Add one on the WPCredits Program > Settings screen.', 'wpcredits-program-manager' ) );
 		}

@@ -434,6 +434,16 @@ final class WPCPM_Track_Definition {
 	}
 
 	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`), which only words the
+	 * refusals here. False when the reader is not loaded.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
 	 * The status rules: one line, none of the four original tracks' unless under that track's key,
 	 * not taken, not another track's name, not a status that means something else, and kept once
 	 * the track is published.
@@ -446,7 +456,11 @@ final class WPCPM_Track_Definition {
 		$status = isset( $definition['status'] ) && is_string( $definition['status'] ) ? $definition['status'] : '';
 
 		if ( '' === $status ) {
-			return array( self::error( 'status_empty', '', __( 'The track needs its Airtable status.', 'wpcredits-program-manager' ) ) );
+			$sentence = self::site_mode()
+				? __( 'The track needs its status.', 'wpcredits-program-manager' )
+				: __( 'The track needs its Airtable status.', 'wpcredits-program-manager' );
+
+			return array( self::error( 'status_empty', '', $sentence ) );
 		}
 
 		$errors = array();
@@ -786,7 +800,10 @@ final class WPCPM_Track_Definition {
 
 		if ( isset( $spec['airtable_type'] ) ) {
 			if ( ! in_array( $spec['airtable_type'], self::WRITABLE_TYPES, true ) ) {
-				$errors[] = self::error( 'airtable_type', $column, __( 'A form cannot write this kind of Airtable column.', 'wpcredits-program-manager' ) );
+				$sentence = self::site_mode()
+					? __( 'A form cannot save an answer in this kind of column.', 'wpcredits-program-manager' )
+					: __( 'A form cannot write this kind of Airtable column.', 'wpcredits-program-manager' );
+				$errors[] = self::error( 'airtable_type', $column, $sentence );
 			} elseif ( ( 'multipleRecordLinks' === $spec['airtable_type'] ) !== ( 'team' === $type ) ) {
 				$errors[] = self::error( 'airtable_link', $column, __( 'The contribution team question writes a linked-record column, and no other question does.', 'wpcredits-program-manager' ) );
 			}

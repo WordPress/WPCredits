@@ -764,6 +764,20 @@ final class WPCPM_Enrollment_Emails {
 	}
 
 	/**
+	 * The live track's name, or "the program" for an enrollment that names none: a registration has no track until an
+	 * Administrator enrolls the student, and its email still has to read as a sentence.
+	 *
+	 * @param array $enrollment Enrollment record.
+	 * @return string
+	 */
+	private static function track_or_program( array $enrollment ): string {
+		$track = self::track_name( $enrollment );
+
+		/* translators: stands in an email where a track's name would, as in "You are not continuing in the program this time." */
+		return '' !== $track ? $track : __( 'the program', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * Fill a leaving notice's values without reading mentor or dashboard data.
 	 *
 	 * The school is named only when a school contact is among the copies the email goes out with.
@@ -779,7 +793,7 @@ final class WPCPM_Enrollment_Emails {
 
 		return array(
 			'first_name'       => self::first_name( $enrollment ),
-			'track_name'       => self::track_name( $enrollment ),
+			'track_name'       => self::track_or_program( $enrollment ),
 			'institution_name' => is_array( $school ) && isset( $school['name'] ) ? trim( (string) $school['name'] ) : '',
 		);
 	}
@@ -812,7 +826,7 @@ final class WPCPM_Enrollment_Emails {
 
 		return array(
 			'first_name'       => self::first_name( $enrollment ),
-			'track_name'       => self::track_name( $enrollment ),
+			'track_name'       => self::track_or_program( $enrollment ),
 			'graduation_date'  => wp_date( (string) get_option( 'date_format' ), $stamp, new DateTimeZone( 'UTC' ) ),
 			'report_card_link' => self::shows_code( $enrollment ) ? WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_STUDENT ) : '',
 			'mentor_name'      => null === $mentor ? '' : $mentor['name'],

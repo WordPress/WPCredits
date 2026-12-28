@@ -491,21 +491,22 @@ final class WPCPM_Institution_Copy {
 		// How to read this, a plain link at the end of the sentence, to the guide's job (1.123.104, G5); none without a guide.
 		$help = WPCPM_Guide_Jobs::link( 'airtable-copy', '', __( 'How to read this', 'wpcredits-program-manager' ) );
 
-		echo '<div class="notice notice-warning wpcpm-copy-pending"><p>' . esc_html__( 'These institutions\' changes are not in Airtable yet. The site tries again by itself: after an hour or two at first, then less often, and at least once a day.', 'wpcredits-program-manager' ) . ( '' === $help ? '' : ' ' . $help ) . '</p><ul class="ul-disc">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in esc_html__() and WPCPM_Guide_Jobs::link().
+		echo '<div class="notice notice-warning wpcpm-copy-pending"><p>' . esc_html__( 'These institutions\' changes are saved on this site, but not copied to the old base yet. The site tries again by itself: after an hour or two at first, then less often, and at least once a day.', 'wpcredits-program-manager' ) . ( '' === $help ? '' : ' ' . $help ) . '</p><ul class="ul-disc">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in esc_html__() and WPCPM_Guide_Jobs::link().
 
 		foreach ( array_slice( $owed, 0, self::NOTICE_MAX, true ) as $record_id => $entry ) {
 			$row  = WPCPM_Institutions_Index::row( $record_id );
 			$name = null !== $row && isset( $row['name'] ) ? trim( (string) $row['name'] ) : '';
 			$name = '' !== $name ? $name : (string) $record_id;
 			$when = WPCPM_Dates::moment( $entry['since'] );
+			$why  = self::error_words( $entry['error'] );
 
-			$line = '' !== $entry['error']
+			$line = '' !== $why
 				? sprintf(
-					/* translators: 1: an institution's name, 2: the date and time its copy was first owed, 3: Airtable's error. */
+					/* translators: 1: an institution's name, 2: the date and time its copy was first owed, 3: why the copy was not made. */
 					__( '%1$s, waiting since %2$s: %3$s', 'wpcredits-program-manager' ),
 					$name,
 					$when,
-					$entry['error']
+					$why
 				)
 				: sprintf(
 					/* translators: 1: an institution's name, 2: the date and time its copy was first owed. */
@@ -530,6 +531,27 @@ final class WPCPM_Institution_Copy {
 		}
 
 		echo '</ul></div>';
+	}
+
+	/**
+	 * Why a copy was not made, as the notice says it: the error kept with the mark, or, for one that names Airtable, that
+	 * the old base did not take the change, with the HTTP code it answered when the error gives one. What is stored stays
+	 * as it is, and the server's log has it whole.
+	 *
+	 * @param string $error The error kept with the mark, or ''.
+	 * @return string
+	 */
+	private static function error_words( $error ) {
+		if ( false === stripos( $error, 'airtable' ) ) {
+			return $error;
+		}
+
+		if ( preg_match( '/HTTP (\d{3})/', $error, $found ) ) {
+			/* translators: %s: an HTTP status code, e.g. 503. */
+			return sprintf( __( 'The old base did not take the change (HTTP %s).', 'wpcredits-program-manager' ), $found[1] );
+		}
+
+		return __( 'The old base did not take the change.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -641,7 +663,7 @@ final class WPCPM_Institution_Copy {
 		);
 
 		if ( is_wp_error( $answer ) || empty( $answer ) ) {
-			if ( false === self::fail( $record_id, $keys, is_wp_error( $answer ) ? $answer->get_error_message() : __( 'Airtable did not take the change.', 'wpcredits-program-manager' ) ) ) {
+			if ( false === self::fail( $record_id, $keys, is_wp_error( $answer ) ? $answer->get_error_message() : __( 'The old base did not take the change.', 'wpcredits-program-manager' ) ) ) {
 				self::log( $record_id, 'was refused by Airtable and the refusal could not be marked' );
 			}
 

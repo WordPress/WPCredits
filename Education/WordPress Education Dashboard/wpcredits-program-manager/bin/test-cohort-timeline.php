@@ -93,6 +93,8 @@ ck( 'a tracked status starting after today is starting', $kind( trow( 'Developer
 ck( 'a start of today is continuing, not starting', $kind( trow( 'In Sensei', $today, '2027-03-01' ) ), 'continuing' );
 ck( 'Paused is still a mentor\'s student', $kind( trow( 'Paused', '2026-09-01', '2027-01-31' ) ), 'continuing' );
 ck( 'no status is a registration in review', $kind( trow( '', '2027-02-01', '2027-06-30', false ) ), 'review' );
+ck( 'no status on a row that says the student is enrolled is no registration: continuing, or starting by its date',
+	array( $kind( trow( '', '2026-09-01', '2027-01-31' ) + array( 'enrolled' => true ) ), $kind( trow( '', '2027-02-01', '2027-06-30' ) + array( 'enrolled' => true ) ) ), array( 'continuing', 'starting' ) );
 ck( 'Interested is a lead and left out', $kind( trow( 'Interested', '2027-02-01', '2027-06-30' ) ), null );
 ck( 'SPAM is left out', $kind( trow( 'SPAM', '2027-02-01', '2027-06-30' ) ), null );
 ck( 'Duplicated is left out', $kind( trow( 'Duplicated', '2027-02-01', '2027-06-30' ) ), null );
@@ -277,6 +279,32 @@ $report['read'] = strtotime( $today . ' 06:00:00 UTC' );
 
 $view = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report ); } );
 ck( 'the view has its title, chart, table and intakes', array( substr_count( $view, 'Cohort timeline</h2>' ), substr_count( $view, '<figure class="wpcpm-timeline"' ), substr_count( $view, '<table class="wpcpm-ui-table' ), substr_count( $view, 'wpcpm-timeline-intakes__item' ) ), array( 1, 1, 1, 2 ) );
+// The note on what a registration in review is, in the words of each mode. The class of the mode is the suite's only
+// for these two drawings' sake: off, the view is what it was without it.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The one test of the mode. */
+	final class WPCPM_People {
+		public static $on = false;
+
+		public static function on_site(): bool {
+			return self::$on;
+		}
+	}
+}
+
+$view_with_class  = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report ); } );
+WPCPM_People::$on = true;
+$view_on          = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report ); } );
+WPCPM_People::$on = false;
+ck( 'the note on registrations in review names Airtable before the switch; once the site keeps the record it names the Students view\'s queue and the Registrations tab, and the view says Airtable nowhere',
+	array(
+		$view_with_class === $view,
+		substr_count( $view, '<li>Registrations in review are the students the program has not placed yet: Students rows with no status, and registrations the site has not written to Airtable. Interested leads are not counted.</li>' ),
+		substr_count( $view_on, '<li>Registrations in review are the students the program has not placed yet: the students waiting for a decision, and the registrations that still wait on the Registrations tab of the Students screen. Interested leads are not counted.</li>' ),
+		substr_count( $view_on, 'Airtable' ),
+	),
+	array( true, 1, 1, 0 ) );
+
 // The head is the frame's, the Reference view's (1.123.70): the page's name as the dashboard hands it in,
 // the view's in the serif, the lede and when the records were read; and no way back of its own, which
 // named the Administrator Dashboard a third time (the owner, 11 November 2026: "Duplicated").

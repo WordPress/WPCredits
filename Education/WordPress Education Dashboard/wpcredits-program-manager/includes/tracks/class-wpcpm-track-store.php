@@ -1630,7 +1630,11 @@ final class WPCPM_Track_Store {
 		}
 
 		if ( $published ) {
-			return new WP_Error( 'wpcpm_track_was_published', __( 'This track has been published, so it is kept as the record of what was created in Airtable. It can be unpublished, not deleted.', 'wpcredits-program-manager' ) );
+			$sentence = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				? __( 'This track has been published, so it is kept as the record of the form its students were given. It can be unpublished, not deleted.', 'wpcredits-program-manager' )
+				: __( 'This track has been published, so it is kept as the record of what was created in Airtable. It can be unpublished, not deleted.', 'wpcredits-program-manager' );
+
+			return new WP_Error( 'wpcpm_track_was_published', $sentence );
 		}
 
 		if ( ! wp_delete_post( $post_id, true ) ) {

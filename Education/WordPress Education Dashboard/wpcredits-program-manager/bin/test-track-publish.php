@@ -1244,7 +1244,7 @@ echo "\n=== Once the site keeps the record, publishing reads and makes no Airtab
 
 // Every case above ran with the setting off and the reader loaded: that is the off path, unchanged. From here the
 // setting is on. A track's answers are kept on the enrollment by column name, so a new question needs no column.
-$site_line = "The site keeps the students' and mentors' record, so there is nothing to check in Airtable: a track's answers are kept on the site.";
+$site_line = "There is nothing to check: a track's answers are kept on the site.";
 
 /** A fresh run with the site keeping the record, and the client's count of clients made set back to none. */
 function fresh_site_run() {

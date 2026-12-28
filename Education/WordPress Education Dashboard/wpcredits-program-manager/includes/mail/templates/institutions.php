@@ -337,7 +337,9 @@ $wpcpm_placeholders = static function () use ( $wpcpm_sample_changes ) {
 			'example' => 'en',
 		),
 		'institution_record' => array(
-			'means'   => __( 'The institution\'s Airtable record.', 'wpcredits-program-manager' ),
+			'means'   => class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				? __( 'The institution\'s record ID.', 'wpcredits-program-manager' )
+				: __( 'The institution\'s Airtable record.', 'wpcredits-program-manager' ),
 			'example' => 'recEXAMPLE0000001',
 		),
 		'name_asked_for'     => array(

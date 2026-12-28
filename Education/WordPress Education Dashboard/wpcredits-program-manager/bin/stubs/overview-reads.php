@@ -252,6 +252,11 @@ class WPCPM_Institution_Roster {
  * to graduate (1.123.93): the institutions under `institutions`, none on a new site.
  */
 class WPCPM_Institutions_Index {
+	/** The institutions' own switch, turned with the students' and mentors' in these suites. */
+	public static function on_site() {
+		return ! empty( $GLOBALS['people_on_site'] );
+	}
+
 	public static function rows() {
 		return (array) wpcpm_overview_holds( 'institutions', array() );
 	}

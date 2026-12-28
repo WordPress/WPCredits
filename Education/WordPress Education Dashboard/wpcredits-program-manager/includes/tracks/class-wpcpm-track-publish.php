@@ -753,7 +753,7 @@ final class WPCPM_Track_Publish {
 	 */
 	public static function verify( $post_id ) {
 		if ( self::site_mode() ) {
-			return new WP_Error( 'wpcpm_track_site_mode', __( 'The site keeps the students\' and mentors\' record, so there is nothing to check in Airtable: a track\'s answers are kept on the site.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_track_site_mode', __( 'There is nothing to check: a track\'s answers are kept on the site.', 'wpcredits-program-manager' ) );
 		}
 
 		$post_id    = (int) $post_id;

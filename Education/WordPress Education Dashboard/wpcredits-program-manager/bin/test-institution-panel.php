@@ -5146,22 +5146,60 @@ ck( 'V2 to V4: in site mode generated-later is the plain success, agreement-unkn
 	'on-file',
 ) );
 
-// 1.123.102, round 2, R1: in site mode Airtable refusing says nothing changed; a site record not written after Airtable took
-// the change is finished by pressing Record it again (the site-mode sync reads the site's list, not Airtable); a state being
-// rebuilt opens after the next institutions sync in both modes, so that sentence stays.
+// 1.123.102, round 2, R1: in site mode the old base refusing says nothing changed, and what to do; a site record not written
+// after it took the change is finished by pressing Record it again (the site-mode sync reads the site's list, not Airtable);
+// a state being rebuilt opens after the next institutions sync in both modes. None of the three names Airtable then.
 $r1_off                   = WPCPM_Institution_Panel::messages();
 $GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
 $r1_on                    = WPCPM_Institution_Panel::messages();
 $GLOBALS['stub_settings'] = array();
-ck( 'R1: in site mode agreement-airtable and agreement-not-saved read their site-mode words, agreement-later as before; off, all three as before', array(
-	$r1_on['agreement-airtable'][1], $r1_on['agreement-not-saved'][1], $r1_on['agreement-later'] === $r1_off['agreement-later'],
+ck( 'R1: in site mode agreement-airtable, agreement-not-saved and agreement-later read their site-mode words; off, all three as before', array(
+	$r1_on['agreement-airtable'][1], $r1_on['agreement-not-saved'][1], $r1_on['agreement-later'], $r1_off['agreement-later'],
 	$r1_off['agreement-airtable'][1], $r1_off['agreement-not-saved'][1],
 ), array(
-	'Airtable could not be updated, so nothing was recorded here either. Nothing changed for the institution. Try again in a moment.',
-	'Airtable was updated but the record on this site could not be written. Press Record it again: a second press completes it.',
-	true,
+	'The old base did not save the change, so nothing was saved here either, and nothing changed for the institution. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.',
+	'The agreement is not recorded yet, because this site did not save it. Press Record it again to finish. If it keeps failing, tell the person who maintains the site.',
+	array( 'info', 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next institutions sync.' ),
+	array( 'info', 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.' ),
 	'Airtable could not be updated, so nothing was recorded here either. The base is the record of this state, and the site does not open an account the base has not agreed to.',
 	'Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen\'s Sync and storage tab: the next reconcile completes it.',
+) );
+
+ck( 'in site mode no sentence an agreement\'s press can flash names Airtable', array_keys( array_filter( $r1_on, static function ( $one ) { return false !== stripos( (string) $one[1], 'airtable' ); } ) ), array() );
+
+// The two forms' own questions and the on-file form's lede: what the old base is told is not named once the site keeps the
+// institutions' record.
+$said_on_file = static function ( $method, array $args = array() ) {
+	$call = new ReflectionMethod( 'WPCPM_Institution_Panel', $method );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$call->setAccessible( true );
+	}
+	return $call->invokeArgs( null, $args );
+};
+$said_accept = static function ( $members ) use ( $said_on_file, $panel_into, $agr_one ) {
+	$panel_into->setValue( null, array() );
+	$said_on_file( 'render_accept_form', array( $agr_one, 'Uni A', $members, WPCPM_Return::DASHBOARD ) );
+	$handed = $panel_into->getValue();
+	$panel_into->setValue( null, null );
+	return $handed[0]['confirm'] ?? $handed;
+};
+$said_off                 = array( $said_on_file( 'on_file_lede' ), $said_on_file( 'on_file_confirm', array( 'Uni A' ) ), $said_accept( 1 ), $said_accept( 3 ) );
+$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
+$said_on                  = array( $said_on_file( 'on_file_lede' ), $said_on_file( 'on_file_confirm', array( 'Uni A' ) ), $said_accept( 1 ), $said_accept( 3 ) );
+$GLOBALS['stub_settings'] = array();
+ck( 'Accept, Record it and the on-file lede: the old words with the setting off, and in site mode the same with no Airtable', array( $said_off, $said_on ), array(
+	array(
+		'For an institution that signed before this site existed. Airtable is written first; the account opens on the next page load.',
+		'Record a signed agreement on file for Uni A? This opens their account on the site and sets Agreement Status to On file in Airtable.',
+		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 1 person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 3 people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+	),
+	array(
+		'For an institution that signed before this site existed. The account opens on the next page load.',
+		'Record a signed agreement on file for Uni A? This opens their account on the site and sets its agreement status to On file.',
+		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 1 person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 3 people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+	),
 ) );
 
 // 1.123.102, Part B: a reinstatement refused for a school outside the active stages, in each mode's words, an error as the

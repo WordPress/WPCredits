@@ -1459,7 +1459,46 @@ press_on_site( 2, array( 'wpcpm_student' => $E63, 'wpcpm_institution' => $A ) );
 unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
 ck( 'site and frozen: the link waits, nothing written or asked', array( outcome_status( 2 ), WPCPM_Enrollments::get( 930 )['institution'], audit_rows(), $asked() ), array( WPCPM_Institutions::LINK_FROZEN, '', array(), $nothing_asked ) );
 
+echo "\n=== The card of the students with no institution, once the site keeps the record ===\n";
+
+/** The site's own card of the students with no institution, drawn for one manager. */
+function render_unplaced_card( $viewer, array $rows ) {
+	$GLOBALS['uid'] = (int) $viewer;
+	ob_start();
+	method( 'render_unplaced' )->invoke( new WPCPM_Institutions(), $rows );
+	return (string) ob_get_clean();
+}
+
+site_link_world();
+$own_key  = WPCPM_People_Keys::mint_enrollment();
+$unplaced = array(
+	array( 'record_id' => $E63, 'name' => 'Enrolled Example', 'email' => 'enrolled.example@example.org', 'status' => 'In Sensei', 'has_mentor' => true ),
+	array( 'record_id' => $own_key, 'name' => 'Made Here Example', 'email' => '', 'status' => 'In Sensei', 'has_mentor' => true ),
+);
+unset( $GLOBALS['umeta'][2]['wpcpm_flash'] );
+$site_card = render_unplaced_card( 2, $unplaced );
+$site_text = html_entity_decode( $site_card, ENT_QUOTES );
+ck( 'site: every student listed has a control, the one with a mentor, the one with no address and the one the site made alike', substr_count( $site_card, 'name="wpcpm_student" value="' ), 2 );
+ck( 'site: the question says what Link does, and nothing on the card says Airtable or Students Reports', array(
+	false !== strpos( $site_text, 'Link Made Here Example to the institution chosen here? This puts the student on that institution\'s roster.' ),
+	false !== strpos( $site_text, 'Institution to link this student to' ),
+	1 === preg_match( '/airtable|students reports/i', $site_text ),
+), array( true, true, false ) );
+ck( 'site: with every student placed and no press to answer, nothing is drawn', render_unplaced_card( 2, array() ), '' );
+press_on_site( 2, array( 'wpcpm_student' => $E63, 'wpcpm_institution' => $A ) );
+$answered = html_entity_decode( render_unplaced_card( 2, array() ), ENT_QUOTES );
+ck( 'site: after the press that placed the last one the card is drawn once more, for its answer', array(
+	false !== strpos( $answered, 'The student is linked. They are on the roster of the institution you chose.' ),
+	false !== strpos( $answered, 'Every student\'s record names an institution.' ),
+), array( true, true ) );
+$said_link = static function ( $status ) { return method( 'link_message' )->invoke( null, $status ); };
+$said_five = array( WPCPM_Institutions::LINK_DONE, WPCPM_Institutions::LINK_ALREADY, WPCPM_Institutions::LINK_BAD_RECORD, WPCPM_Institutions::LINK_NO_INSTITUTION, WPCPM_Institutions::LINK_WRITE_FAILED );
+ck( 'site: none of the five outcomes a press can have there says Airtable, a sync or the Students table', array_values( array_filter( array_map( $said_link, $said_five ), static function ( $said ) { return '' === $said || 1 === preg_match( '/airtable|sync|students table/i', $said ); } ) ), array() );
+
+ck( 'site: a student or a school the site has no record of is said so, and what to do', array( $said_link( WPCPM_Institutions::LINK_BAD_RECORD ), $said_link( WPCPM_Institutions::LINK_NO_INSTITUTION ) ), array( 'The site found no record of that student, or no such institution. Reload the page and try again.', 'That institution is not in the site\'s list of institutions. Reload the page and choose again.' ) );
+
 $GLOBALS['people_on_site'] = false;
+ck( 'and before the switch both are said as they were', array( $said_link( WPCPM_Institutions::LINK_BAD_RECORD ), $said_link( WPCPM_Institutions::LINK_NO_INSTITUTION ) ), array( 'That control did not name a Students row and an institution this site can act on.', 'That institution is not in the pipeline index. Run a sync and try again.' ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

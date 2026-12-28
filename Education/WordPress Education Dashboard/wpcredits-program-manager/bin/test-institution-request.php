@@ -395,7 +395,7 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 			return true;
 		}
 		/** Contract: whether the site keeps the record (release 2); this suite's approvals write in Airtable mode. */
-		public static function on_site() { return false; }
+		public static function on_site() { return ! empty( $GLOBALS['index_on_site'] ); }
 	}
 }
 if ( ! class_exists( 'WPCPM_Roster_Index' ) ) {
@@ -2365,6 +2365,10 @@ ck( 'the Administrator\'s sentences for a details request are the plan\'s', arra
 	array( 'success', 'The request is declined and the school is told.' ),
 	array( 'error', 'Airtable could not be updated, so nothing was changed here either. The request stays open.' ),
 ) );
+$GLOBALS['index_on_site'] = true;
+$details_on_site          = WPCPM_Institution_Request::messages();
+$GLOBALS['index_on_site'] = false;
+ck( 'in site mode a details request the site could not save says so, and what to do', $details_on_site['details-airtable'] ?? null, array( 'error', 'The site could not save the change, so nothing was changed. The request stays open. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.' ) );
 ck( 'and the two the details class\'s refusals get are their own', array(
 	WPCPM_Institution_Request::messages()['details-index'] ?? null,
 	WPCPM_Institution_Request::messages()['details-refused'] ?? null,

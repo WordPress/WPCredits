@@ -1469,6 +1469,15 @@ $GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $I1 ) ]['rows']['recSEED00000
 
 ck( 'the SPAM row counts nowhere: read as a student, it would start and be active', array( $as_student['started'], $as_student['active'] ), array( 4, 5 ) );
 
+// An enrolled student with no track yet, started before the period and with no end: active, as one on a track is.
+$bare_student = student( 'recSEED0000000399', 'Bea Student', '', $I1, '2025-08-01', '' );
+$GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $I1 ) ]['rows']['recSEED0000000399'] = $bare_student;
+$bare_figures = array( $N::program( '2025-10-01', '2026-09-30' )['active'] );
+$GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $I1 ) ]['rows']['recSEED0000000399'] = $bare_student + array( 'enrolled' => true );
+$bare_figures[] = $N::program( '2025-10-01', '2026-09-30' )['active'];
+$GLOBALS['opts'] = $main_at;
+ck( 'an enrolled student with no track yet is active in the period; a registration with no status is not', array( $bare_figures[1] - $bare_figures[0] ), array( 1 ) );
+
 // A roster of its own for the rules at their edges.
 $main_opts     = $GLOBALS['opts'];
 $main_statuses = $GLOBALS['settings']['student_statuses'];

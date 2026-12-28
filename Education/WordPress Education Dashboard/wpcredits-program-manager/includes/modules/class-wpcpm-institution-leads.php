@@ -1369,7 +1369,7 @@ class WPCPM_Institution_Leads {
 				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Airtable may have made a record the site never heard of; the key is what an Administrator looks for, never a name or an address.
 				error_log( 'WPCredits Program Manager: Airtable did not answer the create of ' . $key . ' with a record; look in Airtable for a record made anyway before it is promoted again.' );
 
-				return new WP_Error( 'wpcpm_lead_create', __( 'Airtable could not create the institution\'s record, so it is still a lead. Try again in a while.', 'wpcredits-program-manager' ) );
+				return new WP_Error( 'wpcpm_lead_create', __( 'The old base did not answer, so the institution\'s record was not made and it is still a lead. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' ) );
 			}
 
 			$record_id = trim( (string) $created );

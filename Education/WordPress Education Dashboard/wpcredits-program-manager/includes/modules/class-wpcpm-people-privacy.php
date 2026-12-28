@@ -17,10 +17,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * every count the program reports (`erase()`), and deletes every registration of the address, confirmed or not, and
  * every one from another address whose outcome names one of their enrollments.
  *
- * **It reads the record whether or not the site keeps it yet.** The exporter never asks the setting
- * `people_on_site`, nor the freeze: while the setting is off the record is the shadow the fill writes, and what it
- * holds about a person is theirs to be handed all the same. The exporter writes nothing but one option, once, and
- * never on a visitor's page.
+ * **It reads the record whether or not the site keeps it yet.** What the exporter reads never depends on the setting
+ * `people_on_site`, nor on the freeze: while the setting is off the record is the shadow the fill writes, and what it
+ * holds about a person is theirs to be handed all the same. The setting chooses only the words of the import's own
+ * sentences (`WPCPM_Enrollments::old_records_words()`). The exporter writes nothing but one option, once, and never on
+ * a visitor's page.
  *
  * **Whose a record is.** A person is asked for by an address, compared exactly, in lower case, as the stores keep
  * one: the database finds a stored address without regard to letter case, accents or a space at its end, so every
@@ -6051,7 +6052,7 @@ final class WPCPM_People_Privacy {
 	 * @return string
 	 */
 	private static function mentor_sentence( array $row ): string {
-		$sentence = isset( $row['message'] ) && is_scalar( $row['message'] ) ? trim( (string) $row['message'] ) : '';
+		$sentence = isset( $row['message'] ) && is_scalar( $row['message'] ) ? trim( WPCPM_Enrollments::old_records_words( (string) $row['message'] ) ) : '';
 
 		return '' !== $sentence ? $sentence : __( 'The mentor record was changed.', 'wpcredits-program-manager' );
 	}

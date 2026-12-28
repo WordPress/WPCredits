@@ -1441,6 +1441,12 @@ final class WPCPM_Outcome_Figures {
 		if ( isset( $run['result'] ) && in_array( $run['result'], $told, true ) ) {
 			$said = isset( $run['message'] ) && is_string( $run['message'] ) && '' !== trim( $run['message'] ) ? $run['message'] : self::unsaid( $run['result'] );
 
+			// An attempt made before the site kept the record is told by its result alone: what Airtable answered then is
+			// nothing an Administrator can act on now.
+			if ( self::from_record() && false !== stripos( $said, 'Airtable' ) ) {
+				$said = self::unsaid( $run['result'] );
+			}
+
 			return '' === $aged ? $said : $said . ' ' . $aged;
 		}
 

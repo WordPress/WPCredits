@@ -272,6 +272,12 @@ function update_meta_cache( $type, $ids ) {
 	$GLOBALS['page_events'][] = array( 'prime', array_values( $ids ) );
 	return true;
 }
+/** As core's, for the stats page's read: the meta of the posts read in one go. */
+function _prime_post_caches( $ids, $update_term_cache = true, $update_meta_cache = true ) {
+	if ( $update_meta_cache ) {
+		update_meta_cache( 'post', $ids );
+	}
+}
 function wp_cache_delete( $id, $group = '' ) {
 	$GLOBALS['page_events'][] = array( 'delete', (int) $id, $group );
 	return true;
@@ -505,6 +511,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-feed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-palette.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-figures-feed.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-stats.php';
 
 // The removed status is registered by its real call, as `init` does.
 WPCPM_Enrollments::register_post_status();
@@ -1303,6 +1310,8 @@ ck( 'the answer\'s parts, in order', array_keys( $site_answer ), array( 'v', 'bu
 ck( 'v and built', array( $site_answer['v'], $site_answer['built'] ), array( 1, '2027-01-28T02:00:00+00:00' ) );
 ck( 'today\'s parts, in order', array_keys( $site_answer['now'] ), array( 'by_track', 'by_country', 'by_institution', 'mentors' ) );
 ck( 'by track: each live track, the current enrollments on it; a registered, a spam, a removed and a test school\'s one counted nowhere', $site_answer['now']['by_track'], array( 'track-a' => 4, 'track-b' => 3 ) );
+ck( 'the stats page counts as in the program exactly the enrollments the feed counts on its tracks', WPCPM_Program_Stats::answer( null )['scale']['in_program'], array_sum( $site_answer['now']['by_track'] ) );
+delete_transient( WPCPM_Program_Stats::TRANSIENT ); // The checks after this one find the store as it was.
 ck( 'by country: the country of each current enrollment\'s school, any stage; no school under none, last', $site_answer['now']['by_country'], array( 'Poland' => '<5', 'Romania' => '<5', 'none' => '<5' ) );
 ck( 'by institution: each confirmed school by name, one with none at 0; no school at another stage and no test school', $site_answer['now']['by_institution'], array( 'Szkoła Źdźbło' => '<5', 'Uniwersytet Przykładowy' => 0 ) );
 ck( 'mentors: the records by state; the current enrollments on an active mentor (a key held with spaces is that mentor\'s) and the rest', $site_answer['now']['mentors'], array( 'active' => 2, 'inactive' => 1, 'students_with_mentor' => 5, 'students_without_mentor' => 2 ) );

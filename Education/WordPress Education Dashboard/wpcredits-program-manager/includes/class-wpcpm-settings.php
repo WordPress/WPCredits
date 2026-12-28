@@ -1850,7 +1850,7 @@ class WPCPM_Settings {
 		// by, the stages are the pipeline an institution is in or has left, and the starting stage
 		// is what an approval writes.
 		if ( array() !== array_intersect( $restored, array( 'mentor_status', 'student_statuses' ) ) ) {
-			$message .= ' ' . __( 'With nothing to filter by, a sync would read every row of the Airtable table and treat each one as current.', 'wpcredits-program-manager' );
+			$message .= ' ' . ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? __( 'With no status in the list, no student would count as current.', 'wpcredits-program-manager' ) : __( 'With nothing to filter by, a sync would read every row of the Airtable table and treat each one as current.', 'wpcredits-program-manager' ) );
 		}
 
 		if ( in_array( 'institution_active_stages', $restored, true ) ) {
@@ -1858,7 +1858,7 @@ class WPCPM_Settings {
 		}
 
 		if ( in_array( 'institution_new_stage', $restored, true ) ) {
-			$message .= ' ' . __( 'An approved application\'s institution is created in Airtable at the starting stage, so there has to be one.', 'wpcredits-program-manager' );
+			$message .= ' ' . ( class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site() ? __( 'An approved application\'s institution is created at the starting stage, so there has to be one.', 'wpcredits-program-manager' ) : __( 'An approved application\'s institution is created in Airtable at the starting stage, so there has to be one.', 'wpcredits-program-manager' ) );
 		}
 
 		printf( '<div class="notice notice-warning is-dismissible"><p>%s</p></div>', esc_html( $message ) );

@@ -2737,8 +2737,11 @@ class WPCPM_Institutions_Dashboard {
 
 		if ( '' !== $summary['airtable_status'] ) {
 			$sentences[] = sprintf(
-				/* translators: %s: the Airtable Agreement Status, e.g. "Awaiting review". */
-				__( 'Airtable records the Agreement Status as %s.', 'wpcredits-program-manager' ),
+				self::on_site()
+					/* translators: %s: the agreement status the site's list of institutions holds, e.g. "Awaiting review". */
+					? __( 'The site\'s list of institutions gives the agreement status as %s.', 'wpcredits-program-manager' )
+					/* translators: %s: the Airtable Agreement Status, e.g. "Awaiting review". */
+					: __( 'Airtable records the Agreement Status as %s.', 'wpcredits-program-manager' ),
 				$summary['airtable_status']
 			);
 		}
@@ -2747,11 +2750,21 @@ class WPCPM_Institutions_Dashboard {
 	}
 
 	/**
+	 * Whether the site keeps the institutions' record (`WPCPM_Institutions_Index::on_site()`).
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+	}
+
+	/**
 	 * One agreement summary state, in words.
 	 *
 	 * `accepted` and `on_file` reach this only when the two sources disagree, since the
 	 * banner is drawn for an unsettled institution alone. They are worded as what they are:
-	 * a site-side acceptance the base has not confirmed.
+	 * a site-side acceptance the base has not confirmed, or, once the site keeps the institutions'
+	 * record, one the site's list of institutions does not hold.
 	 *
 	 * @param string $state A summary state from `WPCPM_Institution_Agreement::summary()`.
 	 * @return string
@@ -2771,10 +2784,14 @@ class WPCPM_Institutions_Dashboard {
 				return __( 'revoked', 'wpcredits-program-manager' );
 
 			case WPCPM_Institution_Agreement::SUMMARY_ACCEPTED:
-				return __( 'accepted on this site, which Airtable has not confirmed', 'wpcredits-program-manager' );
+				return self::on_site()
+					? __( 'accepted here, but not in the site\'s list of institutions', 'wpcredits-program-manager' )
+					: __( 'accepted on this site, which Airtable has not confirmed', 'wpcredits-program-manager' );
 
 			case WPCPM_Institution_Agreement::SUMMARY_ON_FILE:
-				return __( 'on file according to this site, which Airtable has not confirmed', 'wpcredits-program-manager' );
+				return self::on_site()
+					? __( 'on file here, but not in the site\'s list of institutions', 'wpcredits-program-manager' )
+					: __( 'on file according to this site, which Airtable has not confirmed', 'wpcredits-program-manager' );
 		}
 
 		return __( 'not started', 'wpcredits-program-manager' );

@@ -3445,7 +3445,7 @@ $with_guide                   = tab_html();
 unset( $GLOBALS['wpcpm_guide_page'], $GLOBALS['posts'][9001], $GLOBALS['slugs'][9001] );
 WPCPM_Guide_Jobs::forget();
 ck( 'the Registrations tab ends its sentence with one help link to the student registration job; a site with no guide draws none',
-	array( substr_count( $with_guide, 'wpcpm-job-link' ), 1 === preg_match( '#Could not be written\. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/\#a-student-registered">How to do this<span class="screen-reader-text">: Student registrations</span></a></p>#', $with_guide ), substr_count( $page, 'wpcpm-job-link' ) ),
+	array( substr_count( $with_guide, 'wpcpm-job-link' ), 1 === preg_match( '#Could not be written\. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/\#review-a-registration">How to do this<span class="screen-reader-text">: Student registrations</span></a></p>#', $with_guide ), substr_count( $page, 'wpcpm-job-link' ) ),
 	array( 1, true, 0 ) );
 
 ck( 'the card is headed Student registrations with the count waiting (a held one among them) and could not be written, then the one sentence',
@@ -3881,8 +3881,10 @@ if ( ! class_exists( 'WPCPM_Enrollments' ) ) {
 	 * still held its try at that moment), refuses while the suite says so, and marks the enrollment removed.
 	 */
 	final class WPCPM_Enrollments {
-		public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '' ) {
-			$GLOBALS['enr_inserts'][] = array(
+		public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '', bool $confirmed = false ) {
+			// Beside the calls, so a check of one call's fields need not name it.
+			$GLOBALS['enr_confirmed'][] = $confirmed;
+			$GLOBALS['enr_inserts'][]   = array(
 				'fields' => $fields,
 				'actor'  => $actor,
 				'ground' => $ground,
@@ -4690,6 +4692,11 @@ $back_answer = call_if_built( 'WPCPM_Student_Registration', 'back_to_waiting', $
 ck( 'a registration the site made into an enrollment goes back: waiting, queued now, not settled, its outcome cleared as requeue() leaves a spam one, but that it went back and that its email went',
 	array( $back_answer, reg_state( $made ), abs( (int) get_post_meta( $made, WPCPM_Student_Registration::META_QUEUED, true ) - time() ) < 5, isset( $GLOBALS['pmeta'][ $made ][ WPCPM_Student_Registration::META_SETTLED ] ), get_post_meta( $made, WPCPM_Student_Registration::META_OUTCOME, true ) ),
 	array( true, 'waiting', true, false, array( 'back' => true, 'mail' => 'sent' ) ) );
+
+// The address nobody confirmed, made into an enrollment, put back and made into another: never said to be confirmed.
+$back_said = $GLOBALS['enr_confirmed'];
+WPCPM_Student_Registration_Process::process( $made, $client, $T );
+ck( '   and nobody having confirmed its address, neither the enrollment it made nor the one it makes again says so', array( end( $back_said ), end( $GLOBALS['enr_confirmed'] ), WPCPM_Student_Registration::address_confirmed( $made ) ), array( false, false, false ) );
 
 $spam_one = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'bot@example.org' ) ), 'spam', array(), $consent );
 $wait_one = waiting_reg( array( 'email' => 'wait@example.org' ) );
@@ -5931,6 +5938,59 @@ $off_page = tab_html();
 ck( 'off: the tab, drawn whole, is byte for byte the drawing of the code before the record was kept on the site',
 	md5( $off_page ),
 	'20cc1b7ccf29c448a8cdc4e158e0c709' );
+// A registration that waits since before the switch noted Airtable's own answer: once the site keeps the record the tab
+// says the save failed, and that it is tried again, and no word of Airtable.
+$old_answer = 'Airtable request failed (HTTP 422): Unknown field name';
+$answer_of  = new ReflectionMethod( 'WPCPM_Student_Registrations_Tab', 'error_text' );
+
+if ( PHP_VERSION_ID < 80100 ) {
+	$answer_of->setAccessible( true );
+}
+
+ck( 'an answer of Airtable noted on a registration is printed as it is before the switch, and in the site\'s words after it',
+	array( $answer_of->invoke( null, $old_answer, false, true ), $answer_of->invoke( null, $old_answer, true, true ), $answer_of->invoke( null, $old_answer, true, false ), $answer_of->invoke( null, 'The site could not make a key for the enrollment.', true, false ) ),
+	array( $old_answer, 'The registration could not be saved at that moment. It is tried again every hour.', 'The registration could not be saved at that moment.', 'The site could not make a key for the enrollment.' ) );
+
+// The form's page and the received email's trigger, in each mode.
+$words_mode = $GLOBALS['settings']['people_on_site'] ?? false;
+$closed_of  = new ReflectionMethod( 'WPCPM_Student_Registration_Form', 'closed_reason' );
+
+if ( PHP_VERSION_ID < 80100 ) {
+	$closed_of->setAccessible( true );
+}
+
+$closed_said = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $words_when => $words_on ) {
+	form_world();
+	$GLOBALS['settings']['people_on_site'] = $words_on;
+	$GLOBALS['settings']['api_token']      = '';
+	$closed_said[ $words_when ]['no token'] = (string) $closed_of->invoke( null );
+	form_world();
+	$GLOBALS['settings']['people_on_site'] = $words_on;
+	delete_option( WPCPM_Student_Airtable_Row::LANGUAGES_OPTION );
+	$closed_said[ $words_when ]['no languages'] = (string) $closed_of->invoke( null );
+	$words_templates                            = include WPCPM_PLUGIN_DIR . 'includes/mail/templates/student-registrations.php';
+	$closed_said[ $words_when ]['trigger']      = $words_templates['student-registration-received']['trigger'] ?? '';
+}
+
+$GLOBALS['settings']['people_on_site'] = $words_mode;
+ck( 'the form asks for the connection and for the languages read from Airtable before the switch; once the site keeps the record it needs no connection, and with no languages it says so with no word of Airtable; and so does the trigger of the received email',
+	$closed_said,
+	array(
+		'off' => array(
+			'no token'     => 'This form is not shown yet: Airtable is not connected, so no registration could be written. Connect it on the Connection tab of WPCredits Program > Settings.',
+			'no languages' => 'This form is not shown yet: the languages have not been read from Airtable yet. They are read within the hour.',
+			'trigger'      => 'When a student registers through the form on the site and the registration is written to Airtable: to the address the registration gives.',
+		),
+		'on'  => array(
+			'no token'     => '',
+			'no languages' => 'This form is not shown yet: the site\'s list of languages is empty. Tell the person who maintains the site.',
+			'trigger'      => 'When a student registers through the form on the site and becomes a student waiting for a decision: to the address the registration gives.',
+		),
+	) );
+site_tab_world( false );
+
 ck( 'off: the eight notices are today\'s', md5( serialize( WPCPM_Student_Registrations_Tab::messages() ) ), md5( serialize( array(
 	'sreg-written' => array( 'success', 'The registration is written to Airtable, and the student is sent the received email.' ),
 	'sreg-settled' => array( 'success', 'The registration is settled without a new row: the address has an account or is registered already, and the student is sent that email.' ),
@@ -6910,6 +6970,8 @@ ck( '   its link used: its hash kept as used, when it was sent and when it ends 
 	array( is_array( $after ) ? array_keys( $after ) : $after, is_array( $after ) && hash( 'sha256', $token ) === ( $after['used'] ?? '' ), abs( (int) get_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, true ) - time() ) < 5, abs( (int) strtotime( get_post( $id )->post_date_gmt . ' UTC' ) - time() ) < 5 ),
 	array( array( 'sent', 'expires', 'used' ), true, true, true ) );
 
+ck( '   and the enrollment is told the address is confirmed', array( end( $GLOBALS['enr_confirmed'] ), WPCPM_Student_Registration::address_confirmed( $id ) ), array( true, true ) );
+
 $GLOBALS['wpdb']->statements = array();
 $meta_now                    = reg_meta( $id );
 $used_again                  = confirmed( $id, $token );
@@ -7441,6 +7503,51 @@ form_answered();
 ck( 'two sends for one registration, each under the address\'s lock in turn, and the one the form hung on shutdown after them: one email, one token minted, the later ones told it is decided',
 	array( $first, $second, count( confirm_mails() ), get_post_meta( $id, '_wpcpm_sreg_confirm', true ) === $minted, is_array( $minted ) && ! empty( $minted['hash'] ) ),
 	array( 'sent', 'told', 1, true, true ) );
+
+echo "\n--- A confirmed address stays confirmed, whichever way the enrollment is made ---\n";
+
+// Confirmed while the record is frozen, so the switch makes the enrollment, telling nobody.
+confirm_world( 'frozen' );
+form_submit( confirm_posted() );
+form_answered();
+$id     = form_only() ? form_only()->ID : 0;
+$answer = confirmed( $id, confirm_token_sent() );
+$made   = WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'notify' => false ) );
+record_freeze( false );
+$GLOBALS['settings']['people_on_site'] = true;
+ck( 'confirmed while the record is frozen and made into an enrollment by the switch: from the switch, its address confirmed', array( $answer, WPCPM_People_Keys::is_enrollment_key( $made ), end( $GLOBALS['enr_inserts'] )['source'], end( $GLOBALS['enr_confirmed'] ) ), array( true, true, 'switch', true ) );
+
+// The way back clears the outcome; the address was confirmed all the same.
+$GLOBALS['enr'] = array();
+$requeued       = WPCPM_Student_Registration::back_to_waiting( $id );
+WPCPM_Student_Registration_Process::process( $id );
+ck( 'put back by the way back and made again: the outcome was cleared, the confirmed address was not', array( $requeued, end( $GLOBALS['enr_inserts'] )['source'], end( $GLOBALS['enr_confirmed'] ), reg_state( $id ) ), array( true, 'registration', true, 'written' ) );
+
+// Two forms of one address, the first one's link followed: what is sent on is the second, and it is the one confirmed.
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$first = form_only() ? form_only()->ID : 0;
+$token = confirm_token_sent();
+$last  = WPCPM_Student_Registration::store( WPCPM_Student_Registration::fields_of( get_post( $first ) ), 'unconfirmed', array(), $consent );
+$answer = WPCPM_Student_Registration::confirm( $first, $token );
+ck( 'the link of an earlier form of the address confirms the last one sent, and that one is told confirmed, not the one the link was made for', array( $answer, WPCPM_Student_Registration::address_confirmed( $last ), WPCPM_Student_Registration::address_confirmed( $first ), end( $GLOBALS['enr_confirmed'] ) ), array( true, true, false, true ) );
+
+// The confirmation itself could not be kept: the press is refused, and nothing it would have led to is done.
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id    = form_only() ? form_only()->ID : 0;
+$token = confirm_token_sent();
+$last  = WPCPM_Student_Registration::store( WPCPM_Student_Registration::fields_of( get_post( $id ) ), 'unconfirmed', array(), $consent );
+$links = array( get_post_meta( $id, '_wpcpm_sreg_confirm', true ), get_post_meta( $last, '_wpcpm_sreg_confirm', true ) );
+$GLOBALS['enr_inserts']   = array();
+$GLOBALS['write_refused'] = array( WPCPM_Student_Registration::META_CONFIRMED );
+$answer = WPCPM_Student_Registration::confirm( $id, $token );
+ck( 'a confirmation the site could not keep is refused with "open it again in a minute": both registrations stay unconfirmed, their links unused, and no enrollment is made', array( is_wp_error( $answer ) ? $answer->get_error_code() : $answer, reg_state( $id ), reg_state( $last ), array( get_post_meta( $id, '_wpcpm_sreg_confirm', true ), get_post_meta( $last, '_wpcpm_sreg_confirm', true ) ) === $links, $GLOBALS['enr_inserts'] ), array( 'wpcpm_sreg_busy', 'unconfirmed', 'unconfirmed', true, array() ) );
+unset( $GLOBALS['write_refused'] );
+$answer = WPCPM_Student_Registration::confirm( $id, $token );
+ck( 'and the same link works on the next press, with the address confirmed', array( $answer, WPCPM_Student_Registration::address_confirmed( $last ), reg_state( $last ), end( $GLOBALS['enr_confirmed'] ) ), array( true, true, 'written', true ) );
 
 echo "\n--- confirm() asks the freeze afresh ---\n";
 

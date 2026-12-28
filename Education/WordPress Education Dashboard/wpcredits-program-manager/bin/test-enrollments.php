@@ -1012,9 +1012,10 @@ ck(
 		'get'                  => 'static ($post_id)',
 		'history_sentence'     => 'static ($entry)',
 		'init'                 => 'static ()',
-		'insert'               => 'static ($fields, $actor = 0, $ground = \'system\', $source = \'\')',
+		'insert'               => 'static ($fields, $actor = 0, $ground = \'system\', $source = \'\', $confirmed = false)',
 		'is_erased'            => 'static ($record)',
 		'lock_name'            => 'static ($user_id, $email = \'\')',
+		'old_records_words'    => 'static ($text)',
 		'patch'                => 'static ($post_id, $changes, $actor, $ground, $expect = array (' . "\n" . '))',
 		'patch_entries'        => 'static ($post_id, $field, $set, $unset, $actor, $ground)',
 		'register_post_status' => 'static ()',
@@ -2454,6 +2455,9 @@ foreach ( array( 'registration' => 'enrMADE00000000R1', 'import' => 'enrMADE0000
 	$by_source[ $source ] = array_column( made_rows( $source_key ), 'message' );
 }
 ck( 'each source has its sentence', $by_source, array( 'registration' => array( 'Made from a registration.' ), 'import' => array( 'Made by a school\'s import.' ), 'switch' => array( 'Made at the move, from a registration.' ) ) );
+
+WPCPM_Enrollments::insert( enrollment_fields( 'enrMADE00000000C1', 0, 'registered', array( 'email' => 'confirmed.made@example.org', 'airtable' => array() ) ), 0, 'system', 'registration', true );
+ck( 'an address the person confirmed is kept in the row beside where the enrollment came from; one nobody confirmed leaves no word of it', array( array_column( made_rows( 'enrMADE00000000C1' ), 'data' ), array_column( made_rows( 'enrMADE00000000R1' ), 'data' ) ), array( array( array( 'made' => 'registration', 'confirmed' => true ) ), array( array( 'made' => 'registration' ) ) ) );
 
 // The log refusing the row: the post is left with no key, to be taken up by its title, and nothing is announced.
 $GLOBALS['actions']           = array();
@@ -4505,6 +4509,33 @@ foreach ( array( 0, 9904 ) as $target ) {
 		$GLOBALS['pcopies'] = $GLOBALS['mcopies'] = $GLOBALS['qcopies'] = array();
 	}
 }
+
+echo "\n=== The import's fixed sentences, in the words of each mode ===\n";
+
+// Last, since the class is the suite's only from here on: every check above ran without the switch's class.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The one test of the mode, as these last checks set it. */
+	final class WPCPM_People {
+		public static $on = false;
+
+		public static function on_site(): bool {
+			return self::$on;
+		}
+	}
+}
+
+$old_words = array( 'Filled from Airtable.', 'Imported from Airtable', 'Changed in Airtable', 'Imported from Airtable (a record comment)', '2 notes and 1 record comment brought over from Airtable.', 'Start date changed.', 'A note that says Airtable in somebody\'s own words.' );
+$old_row   = array( 'kind' => 'enrollment_filled', 'message' => 'Filled from Airtable.', 'data' => array( 'fields' => array( 'mentor' ) ) );
+$old_said  = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $old_when => $old_on ) {
+	WPCPM_People::$on      = $old_on;
+	$old_said[ $old_when ] = array( array_map( array( 'WPCPM_Enrollments', 'old_records_words' ), $old_words ), sentence_of( $old_row ) );
+}
+
+WPCPM_People::$on = false;
+ck( 'before the switch every sentence is its own', $old_said['off'], array( $old_words, 'Filled from Airtable.' ) );
+ck( 'once the site keeps the record the import\'s fixed sentences say the old records, and every other text is as stored', $old_said['on'], array( array( 'Brought over from the old records.', 'Brought over from the old records', 'Brought over from the old records', 'Brought over from the old records', '2 notes and 1 record comment brought over from the old records.', 'Start date changed.', 'A note that says Airtable in somebody\'s own words.' ), 'Brought over from the old records.' ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

@@ -211,7 +211,8 @@ final class WPCPM_Cohort_Timeline {
 	 * Left out: `SPAM` and `Duplicated` (`WPCPM_Roster_Index::NEVER_SHOWN`), `Interested` (a lead,
 	 * `WPCPM_Cohort::NOT_SIGNED_UP`), a past or any other status, and a row with no usable start date.
 	 * A tracked active status is continuing or starting by its start date against today; a row with
-	 * no status is a registration waiting for a program manager.
+	 * no status is a registration waiting for an Administrator, unless it says the student is enrolled
+	 * (`WPCPM_Roster_Index::is_enrolled_bare()`).
 	 *
 	 * @param array  $row         A roster index row.
 	 * @param array  $active      The tracked active statuses.
@@ -226,9 +227,11 @@ final class WPCPM_Cohort_Timeline {
 			return null;
 		}
 
-		if ( '' === $status ) {
+		$bare = WPCPM_Roster_Index::is_enrolled_bare( $row );
+
+		if ( '' === $status && ! $bare ) {
 			$kind = self::KIND_REVIEW;
-		} elseif ( in_array( $status, $active, true ) ) {
+		} elseif ( $bare || in_array( $status, $active, true ) ) {
 			$start = self::day( isset( $row['start'] ) ? $row['start'] : '' );
 			$kind  = ( '' !== $start && $start > (string) $today ) ? self::KIND_STARTING : self::KIND_CONTINUING;
 		} else {

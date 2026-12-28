@@ -721,7 +721,7 @@ $GLOBALS['switch'] = true;
 echo "\n=== While the record is frozen, and once the site keeps it ===\n";
 
 $frozen_line = "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC.";
-$retired     = "The Student Duplicate Finder is retired: the site keeps the students' and mentors' record, and Airtable is no longer read for them.";
+$retired     = "The Student Duplicate Finder is retired: the site works from its own records, so there is nothing to scan or delete here.";
 $freeze      = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
 
 // A user of their own for each press, because a flash is read once per user and request.
@@ -983,13 +983,31 @@ ck( 'off: the log with one pending and one deleted entry, and a copy, are today\
 list( $dl_site_log, $dl_site_copy ) = $dl_draw( true );
 $GLOBALS['site_pictures']['duplicate-finder-pending'] = $dl_site_log;
 $GLOBALS['site_pictures']['duplicate-finder-copy']    = $dl_site_copy;
-ck( 'site mode: the pending row\'s cell says the site no longer asks and the copy is erased after its 30 days, letter for letter, and the deleted row is drawn as before',
+ck( 'site mode: the pending row\'s cell says the row may still be in the old base and the copy is erased after its 30 days, letter for letter, names no Airtable, and the deleted row is drawn as before',
 	array(
-		has( $dl_site_log, '<td><code>' . rid( 'logwait' ) . '</code></td><td>2026-01-06</td><td></td><td>Airtable did not confirm this delete. The site no longer asks, so the copy is erased after its 30 days.</td>' ),
+		has( $dl_site_log, '<td><code>' . rid( 'logwait' ) . '</code></td><td>2026-01-06</td><td></td><td>This delete was not confirmed, so the row may still be in the old base. The copy is erased after its 30 days.</td>' ),
 		has( $dl_site_log, 'the daily run checks it again' ),
-		str_replace( 'Airtable did not confirm this delete. The site no longer asks, so the copy is erased after its 30 days.', 'Airtable did not confirm this delete; the daily run checks it again.', $dl_site_log ) === $dl_off_log,
+		has( $dl_site_log . $dl_site_copy, 'Airtable' ),
+		str_replace( 'This delete was not confirmed, so the row may still be in the old base. The copy is erased after its 30 days.', 'Airtable did not confirm this delete; the daily run checks it again.', $dl_site_log ) === $dl_off_log,
 	),
-	array( true, false, true ) );
+	array( true, false, false, true ) );
+
+// A copy erased at its 30 days whose delete was never confirmed.
+$dl_draw_erased = static function ( $on ) use ( $dl_log, $url ) {
+	$GLOBALS['on_site'] = $on;
+	ob_start();
+	$dl_log->invoke( null, array( array( 'when' => 1790000000, 'by' => 7, 'table' => 'students', 'record' => rid( 'loggone' ), 'created' => '2026-01-05', 'status' => '', 'state' => 'erased', 'unconfirmed' => true, 'expires' => 1792592000, 'copy' => 4403 ) ), $url );
+	$GLOBALS['on_site'] = false;
+
+	return ob_get_clean();
+};
+ck( 'a copy erased with its delete never confirmed: off, Airtable never confirmed it; in site mode the row may still be in the old base, and no Airtable is named',
+	array(
+		has( $dl_draw_erased( false ), '<td>Erased after 30 days. Airtable never confirmed this delete, so the row may still be there.</td>' ),
+		has( $dl_draw_erased( true ), '<td>Erased after 30 days. This delete was not confirmed, so the row may still be in the old base.</td>' ),
+		has( $dl_draw_erased( true ), 'Airtable' ),
+	),
+	array( true, true, false ) );
 ck( 'site mode: a copy says it is for reading only, letter for letter, and names no Airtable automation; the row is drawn as before',
 	array(
 		has( $dl_site_copy, '<p>Record ' . rid( 'logkept' ) . ', created 2026-01-05, as it was when it was deleted. The site keeps the students&#039; and mentors&#039; record now, so this copy is for reading only.</p>' ),
@@ -997,7 +1015,7 @@ ck( 'site mode: a copy says it is for reading only, letter for letter, and names
 		has( $dl_site_copy, '<th scope="row">Full Name</th><td>Źdźbło Łąkowe</td>' ),
 	),
 	array( true, false, true ) );
-ck( 'both site-mode drawings, pinned', array( md5( $dl_site_log ), md5( $dl_site_copy ) ), array( 'd1a8940cc2fd0f1c43dc70d1ed6e0488', '842303219d3ef1c0d6021e0d07ce2f09' ) );
+ck( 'both site-mode drawings, pinned', array( md5( $dl_site_log ), md5( $dl_site_copy ) ), array( '67e8f89287b9a660cf24e08615e51fab', '842303219d3ef1c0d6021e0d07ce2f09' ) );
 ck( 'and with the setting off again both are today\'s', $dl_draw( false ), array( $dl_off_log, $dl_off_copy ) );
 
 echo "\n=== Uninstall ===\n";

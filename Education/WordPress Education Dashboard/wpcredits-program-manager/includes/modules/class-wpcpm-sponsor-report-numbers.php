@@ -291,7 +291,7 @@ final class WPCPM_Sponsor_Report_Numbers {
 
 		return array(
 			'status'      => $status,
-			'current'     => in_array( $status, $current, true ),
+			'current'     => in_array( $status, $current, true ) || WPCPM_Roster_Index::is_enrolled_bare( $row ),
 			'start'       => self::day( isset( $row['start'] ) ? $row['start'] : '' ),
 			'end'         => self::day( isset( $row['end'] ) ? $row['end'] : '' ),
 			'hours'       => self::hours( isset( $row['hours'] ) ? $row['hours'] : '' ),

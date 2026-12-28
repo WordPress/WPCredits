@@ -3393,14 +3393,14 @@ $site_notice      = '<div class="notice notice-info is-dismissible"><p>' . esc_h
 $site_tab         = m_site_sync_tab( 992, true );
 $site_stopped_tab = m_site_sync_tab( 993, true, $freeze_stopped, $stop_sentence );
 ck( 'in site mode the Sync tab\'s card says the site\'s line in a paragraph where Sync mentors now was, and posts nothing',
-	array( has( $site_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_tab )[ WPCPM_Mentors::ACTION_SYNC ] ), has( $site_tab, 'Sync mentors now' ), has( $site_tab, '<p>No sync has run yet.</p>' ) ),
-	array( true, false, false, true ) );
+	array( has( $site_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_tab )[ WPCPM_Mentors::ACTION_SYNC ] ), has( $site_tab, 'Sync mentors now' ), has( $site_tab, '<h2>Mentors sync</h2>' ), has( $site_tab, 'There is nothing to run here. To change a mentor&#039;s details, open the mentor on the Mentors view of the Administrator Dashboard.' ), has( $site_tab, 'Airtable' ) ),
+	array( true, false, false, true, true, false ) );
 ck( 'in site mode a run the count check stopped draws no Run anyway and not the stop\'s sentence that asks for it, and the card says the site\'s line',
 	array( has( $site_stopped_tab, 'Run anyway' ), isset( forms_by_action( $site_stopped_tab )[ WPCPM_Mentors::ACTION_ACCEPT ] ), has( $site_stopped_tab, 'Last sync error:' ), has( $site_stopped_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_stopped_tab )[ WPCPM_Mentors::ACTION_SYNC ] ) ),
 	array( false, false, false, true, false ) );
 
-// The names still unread ask for a sync, which no longer runs: in site mode that warning is not drawn; a last error
-// that is not a stop is.
+// The names still unread ask for a sync, which no longer runs: in site mode that warning is not drawn, nor the last
+// run's error, which is about the old base.
 three_mentors();
 manager( 994 );
 m_site( true );
@@ -3408,9 +3408,60 @@ $GLOBALS['umeta'][11][ WPCPM_Mentors_Sync::META_MENTEES ] = array( array( 'name'
 update_option( WPCPM_Mentors_Sync::OPT_ERROR, 'Airtable answered 401.' );
 $site_names_tab = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
 WPCPM_Settings::$values = array();
-ck( 'in site mode the warning that names are still unread, which asks for a sync, is not drawn, and a last error that is not a stop is',
-	array( has( $site_names_tab, 'have not been read yet' ), has( $site_names_tab, '<strong>Last sync error:</strong> Airtable answered 401.' ) ),
-	array( false, true ) );
+ck( 'in site mode the warning that names are still unread, which asks for a sync, is not drawn, nor the last run\'s error',
+	array( has( $site_names_tab, 'have not been read yet' ), has( $site_names_tab, 'Last sync error:' ), has( $site_names_tab, 'Airtable' ) ),
+	array( false, false, false ) );
+
+/**
+ * One tab of the Mentors screen with the last run's error and report stored and Airtable not connected, the setting as
+ * `$on` says.
+ *
+ * @param int    $uid The Administrator.
+ * @param bool   $on  Whether the site keeps the record.
+ * @param string $tab The tab.
+ * @return string The markup.
+ */
+function m_site_words_tab( $uid, $on, $tab ) {
+	three_mentors();
+	manager( $uid );
+	m_site( $on );
+	WPCPM_Settings::$connected = false;
+	update_option( WPCPM_Mentors_Sync::OPT_ERROR, 'Airtable answered 401.' );
+	update_option( WPCPM_Mentors_Sync::OPT_REPORT, array( 'stats' => array( 'mentors_seen' => 3, 'unassigned' => 1 ), 'notices' => array( 'Skipped a row of Airtable.' ) ) );
+	$html                      = html_of( page_for( screen( array( 'tab' => $tab ) ) ) );
+	$html                     .= '<p>' . ( new WPCPM_Mentors() )->description() . '</p>';
+	WPCPM_Settings::$connected = true;
+	WPCPM_Settings::$values    = array();
+
+	return $html;
+}
+
+$words_off = array( 'accounts' => m_site_words_tab( 1195, false, 'accounts' ), 'sync' => m_site_words_tab( 1196, false, 'sync' ) );
+$words_on  = array( 'accounts' => m_site_words_tab( 1197, true, 'accounts' ), 'sync' => m_site_words_tab( 1198, true, 'sync' ) );
+ck( 'before the switch both tabs say what they said: Airtable is not connected, where accounts come from, a mentor the sync does not find as Not in Airtable, the sync\'s own card, its error and its report',
+	array(
+		has( $words_off['accounts'], 'Airtable is not connected yet, so no mentors can be synced.' ),
+		has( $words_off['accounts'], 'Mentor accounts are created from the Airtable Mentors table' ),
+		cell( row_for( $words_off['accounts'], 13 ), 'status' ),
+		has( $words_off['sync'], '<h2>Airtable sync</h2>' ),
+		has( $words_off['sync'], 'Active mentors in Airtable' ),
+		has( $words_off['sync'], 'Last sync error:' ),
+	),
+	array( true, true, 'Not in Airtable', true, true, true ) );
+ck( 'once the site keeps the record neither tab says Airtable, not connected or not, with an error and a report of the last run stored',
+	array( substr_count( $words_on['accounts'], 'Airtable' ), substr_count( $words_on['sync'], 'Airtable' ), has( $words_on['sync'], 'Last sync report' ) ),
+	array( 0, 0, false ) );
+ck( 'and the Accounts tab says where accounts come from, and Inactive for a mentor whose record is not active, the word of the mentor\'s card',
+	array( has( $words_on['accounts'], 'Mentor accounts are created from the applications an Administrator selects' ), cell( row_for( $words_on['accounts'], 11 ), 'status' ), cell( row_for( $words_on['accounts'], 13 ), 'status' ) ),
+	array( true, 'Active', 'Inactive' ) );
+
+reset_site();
+m_site( true );
+$site_no_mentor = html_of( draw( screen() ) );
+WPCPM_Settings::$values = array();
+ck( 'and with no Mentor account yet the list says an account comes from an application, and asks for no sync',
+	array( has( $site_no_mentor, 'No mentor accounts yet. A mentor gets an account from their application, on the Waiting for review tab.' ), has( $site_no_mentor, 'Run a sync' ) ),
+	array( true, false ) );
 $GLOBALS['site_sync_tabs']['mentors']         = $site_tab;
 $GLOBALS['site_sync_tabs']['mentors-stopped'] = $site_stopped_tab;
 

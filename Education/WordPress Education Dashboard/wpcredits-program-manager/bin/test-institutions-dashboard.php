@@ -437,6 +437,8 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 			return isset( $rows[ $id ] ) ? $rows[ $id ] : null;
 		}
 		public static function has( $id ) { return null !== self::row( $id ); }
+		/** Whether the site keeps the institutions' record: off until a check turns it on. */
+		public static function on_site() { return ! empty( $GLOBALS['institutions_on_site'] ); }
 	}
 }
 
@@ -1256,6 +1258,23 @@ foreach ( $states as $state => $words ) {
 		true
 	);
 }
+
+// Once the site keeps the institutions' record the two that mean the sources disagree name the site's own list, and the
+// status under them is that list's.
+$GLOBALS['institutions_on_site'] = true;
+$site_banners                    = array( banner_for( WPCPM_Institution_Agreement::SUMMARY_ACCEPTED ), banner_for( WPCPM_Institution_Agreement::SUMMARY_ON_FILE ) );
+$GLOBALS['institutions_on_site'] = false;
+ck(
+	'in site mode the banner says accepted or on file here, but not in the site\'s list of institutions, and never Airtable',
+	array(
+		false !== strpos( html_entity_decode( $site_banners[0], ENT_QUOTES ), 'not settled: accepted here, but not in the site\'s list of institutions.' ),
+		false !== strpos( html_entity_decode( $site_banners[1], ENT_QUOTES ), 'not settled: on file here, but not in the site\'s list of institutions.' ),
+		2 === substr_count( html_entity_decode( implode( ' ', $site_banners ), ENT_QUOTES ), 'The site\'s list of institutions gives the agreement status as Awaiting review.' ),
+		false !== stripos( implode( '', $site_banners ), 'airtable' ),
+	),
+	array( true, true, true, false )
+);
+ck( 'and with the setting off the status under them is said as before', false !== strpos( banner_for( WPCPM_Institution_Agreement::SUMMARY_ACCEPTED ), 'Airtable records the Agreement Status as Awaiting review.' ), true );
 
 // Read from the agreement module's own source rather than from the stub above, so the table
 // cannot quietly fall behind it: a state added there with no sentence here reaches a manager

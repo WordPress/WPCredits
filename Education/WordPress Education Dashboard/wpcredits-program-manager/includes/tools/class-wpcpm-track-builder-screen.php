@@ -388,7 +388,7 @@ final class WPCPM_Track_Builder_Screen {
 		// Once the site keeps the record a track's answers are kept on the enrollment, and the preflight judges no
 		// column: nothing is made in Airtable, whatever the base holds.
 		if ( self::site_mode() ) {
-			echo '<p>' . esc_html__( 'A track\'s answers are kept on the site, so publishing makes nothing in Airtable.', 'wpcredits-program-manager' ) . '</p>';
+			echo '<p>' . esc_html__( 'There are no columns to create: a track\'s answers are kept on the site.', 'wpcredits-program-manager' ) . '</p>';
 
 			return;
 		}

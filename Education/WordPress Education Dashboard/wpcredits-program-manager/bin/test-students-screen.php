@@ -3814,14 +3814,79 @@ $site_stop        = WPCPM_Sync_Guard::sentence( 'students', 0, 140 );
 $site_tab         = site_sync_tab( 992, true );
 $site_stopped_tab = site_sync_tab( 993, true, $freeze_stopped, $site_stop );
 ck( 'in site mode the Sync tab\'s card says the site\'s line in a paragraph where Sync students now was, and posts nothing',
-	array( has( $site_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_tab )[ WPCPM_Students::ACTION_SYNC ] ), has( $site_tab, 'Sync students now' ), has( $site_tab, '<p>No sync has run yet.</p>' ) ),
-	array( true, false, false, true ) );
+	array( has( $site_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_tab )[ WPCPM_Students::ACTION_SYNC ] ), has( $site_tab, 'Sync students now' ), has( $site_tab, '<h2>Students sync</h2>' ), has( $site_tab, 'There is nothing to run here. To change a student&#039;s details, open the student on the Students view of the Administrator Dashboard.' ), has( $site_tab, 'Airtable' ) ),
+	array( true, false, false, true, true, false ) );
 ck( 'in site mode a run the count check stopped draws no Run anyway and not the stop\'s sentence that asks for it, and the card says the site\'s line',
 	array( has( $site_stopped_tab, 'Run anyway' ), isset( forms_by_action( $site_stopped_tab )[ WPCPM_Students::ACTION_ACCEPT ] ), has( $site_stopped_tab, 'Last sync error:' ), has( $site_stopped_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_stopped_tab )[ WPCPM_Students::ACTION_SYNC ] ) ),
 	array( false, false, false, true, false ) );
-ck( 'in site mode a last error that is not a stop is drawn as before',
-	has( site_sync_tab( 994, true, array(), 'Airtable answered 401.' ), '<strong>Last sync error:</strong> Airtable answered 401.' ),
-	true );
+$site_error_tab = site_sync_tab( 994, true, array(), 'Airtable answered 401.' );
+ck( 'in site mode the last run\'s error, which is about the old base, is not drawn; before the switch it is',
+	array( has( $site_error_tab, 'Last sync error:' ), has( $site_error_tab, 'Airtable' ), has( site_sync_tab( 1195, false, array(), 'Airtable answered 401.' ), '<strong>Last sync error:</strong> Airtable answered 401.' ) ),
+	array( false, false, true ) );
+
+reset_site();
+$before_values = WPCPM_Settings::$values;
+WPCPM_Settings::$values = array( 'people_on_site' => true );
+$site_no_student = html_of( draw( screen() ) );
+WPCPM_Settings::$values = $before_values;
+ck( 'and once the site keeps the record it says an account comes with the enrollment, and asks for no sync',
+	array( has( $site_no_student, 'No student accounts yet. A student gets an account when they are enrolled.' ), has( $site_no_student, 'Run a sync' ) ),
+	array( true, false ) );
+
+/**
+ * One tab of the Students screen with the last run's error and report stored and Airtable not connected, the setting as
+ * `$on` says.
+ *
+ * @param int    $uid The Administrator.
+ * @param bool   $on  Whether the site keeps the record.
+ * @param string $tab The tab.
+ * @return string The markup.
+ */
+function site_words_tab( $uid, $on, $tab ) {
+	three_students();
+	manager( $uid );
+	WPCPM_Settings::$values    = array( 'people_on_site' => $on );
+	WPCPM_Settings::$connected = false;
+	update_option( WPCPM_People_Switch::OPT_STEPS, array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) ) );
+	update_option( WPCPM_Students_Sync::OPT_ERROR, 'Airtable answered 401.' );
+	update_option( WPCPM_Students_Sync::OPT_REPORT, array( 'stats' => array( 'students_seen' => 3 ), 'notices' => array( 'Skipped a row of Airtable.' ) ) );
+	$html                      = html_of( page_for( screen( array( 'tab' => $tab ) ) ) );
+	$html                     .= '<p>' . ( new WPCPM_Students() )->description() . '</p>';
+	WPCPM_Settings::$connected = true;
+	WPCPM_Settings::$values    = array();
+
+	return $html;
+}
+
+$words_off = array( 'accounts' => site_words_tab( 1196, false, 'accounts' ), 'sync' => site_words_tab( 1197, false, 'sync' ) );
+$words_on  = array( 'accounts' => site_words_tab( 1198, true, 'accounts' ), 'sync' => site_words_tab( 1199, true, 'sync' ) );
+ck( 'before the switch both tabs say what they said: Airtable is not connected, where accounts and usernames come from, the sync\'s own card, its error and its report',
+	array(
+		has( $words_off['accounts'], 'Airtable is not connected yet, so no students can be synced.' ),
+		has( $words_off['accounts'], 'Usernames come from the student&#039;s WordPress.org profile where Airtable has one, and from their email address otherwise.' ),
+		has( $words_off['accounts'], 'Student accounts are created from the Airtable Students Reports table.' ),
+		has( $words_off['sync'], '<h2>Airtable sync</h2>' ),
+		has( $words_off['sync'], '<h2>Last sync report</h2>' ),
+	),
+	array( true, true, true, true, true ) );
+ck( 'once the site keeps the record neither tab says Airtable, not connected or not, with an error and a report of the last run stored',
+	array( substr_count( $words_on['accounts'], 'Airtable' ), substr_count( $words_on['sync'], 'Airtable' ), has( $words_on['sync'], 'Last sync report' ) ),
+	array( 0, 0, false ) );
+$words_of = new ReflectionMethod( 'WPCPM_Students', 'screen_words' );
+
+if ( PHP_VERSION_ID < 80100 ) {
+	$words_of->setAccessible( true );
+}
+
+WPCPM_Settings::$values = array( 'people_on_site' => true );
+$site_words             = $words_of->invoke( new WPCPM_Students() );
+WPCPM_Settings::$values = array();
+ck( 'and the Accounts tab says where accounts and usernames come from',
+	array(
+		$site_words['list_note'] === 'Accounts are created with a random password and no email. Usernames come from the student\'s WordPress.org profile when their record has one, and from their email address otherwise.',
+		has( $words_on['accounts'], 'Student accounts are created when a student is enrolled.' ),
+	),
+	array( true, true ) );
 $GLOBALS['site_sync_tabs']['students']         = $site_tab;
 $GLOBALS['site_sync_tabs']['students-stopped'] = $site_stopped_tab;
 

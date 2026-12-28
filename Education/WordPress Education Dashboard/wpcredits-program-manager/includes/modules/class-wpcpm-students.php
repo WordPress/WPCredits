@@ -21,7 +21,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class WPCPM_Students extends WPCPM_Sync_Module {
 
-	use WPCPM_Accounts_Screen;
+	use WPCPM_Accounts_Screen {
+		render_not_connected as private accounts_not_connected;
+	}
 
 	const ACTION_SYNC   = 'wpcpm_students_sync';
 	const ACTION_CANCEL = 'wpcpm_students_cancel';
@@ -100,6 +102,10 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 	 * @return string
 	 */
 	public function description() {
+		if ( $this->people_site() ) {
+			return __( 'Student accounts are created when a student is enrolled. Every student gets a Student-level page with their program details and the mentor assigned to them.', 'wpcredits-program-manager' );
+		}
+
 		return __( 'Student accounts are created from the Airtable Students Reports table. Every student gets a Student-level page with their program details and the mentor assigned to them.', 'wpcredits-program-manager' );
 	}
 
@@ -335,7 +341,7 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 			'page_label'         => __( 'Student Report Card:', 'wpcredits-program-manager' ),
 			'page_missing'       => __( 'The student page is missing. Re-activate the plugin to recreate it.', 'wpcredits-program-manager' ),
 			'search'             => __( 'Search students', 'wpcredits-program-manager' ),
-			'list_note'          => __( 'Accounts are created with a random password and no email. Usernames come from the student\'s WordPress.org profile where Airtable has one, and from their email address otherwise.', 'wpcredits-program-manager' ),
+			'list_note'          => $this->people_site() ? __( 'Accounts are created with a random password and no email. Usernames come from the student\'s WordPress.org profile when their record has one, and from their email address otherwise.', 'wpcredits-program-manager' ) : __( 'Accounts are created with a random password and no email. Usernames come from the student\'s WordPress.org profile where Airtable has one, and from their email address otherwise.', 'wpcredits-program-manager' ),
 		);
 	}
 
@@ -422,12 +428,22 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * The warning while Airtable is not connected (`WPCPM_Accounts_Screen::render_not_connected()`), on both tabs. Not
+	 * drawn once the site keeps the record: accounts then arrive without the connection.
+	 */
+	private function render_not_connected() {
+		if ( ! $this->people_site() ) {
+			$this->accounts_not_connected();
+		}
+	}
+
+	/**
 	 * The Sync tab: the sync's notices, the warning while Airtable is not connected, the last run's
 	 * error, and after it Run anyway while the count check holds the run stopped (1.123.58), the
 	 * Airtable sync card and the last run's report.
 	 *
 	 * Once the site keeps the record a stopped run waits for the way back: neither Run anyway nor the stop's sentence,
-	 * which asks for it, is drawn, and the card says the site's line.
+	 * which asks for it, is drawn, nor the last run's error and report, and the card says the site's line.
 	 */
 	private function render_tab_sync() {
 		$report = get_option( WPCPM_Students_Sync::OPT_REPORT );
@@ -438,7 +454,7 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 
 		$stopped = WPCPM_Students_Sync::is_stopped();
 
-		if ( $error && ! ( $stopped && $this->people_site() ) ) {
+		if ( $error && ! $this->people_site() ) {
 			printf(
 				'<div class="notice notice-error"><p><strong>%1$s</strong> %2$s</p></div>',
 				esc_html__( 'Last sync error:', 'wpcredits-program-manager' ),
@@ -454,7 +470,7 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 
 		$this->render_sync_panel( WPCPM_Students_Sync::progress(), (int) get_option( WPCPM_Students_Sync::OPT_LAST ) );
 
-		if ( is_array( $report ) ) {
+		if ( is_array( $report ) && ! $this->people_site() ) {
 			$this->render_report( $report );
 		}
 	}
@@ -587,6 +603,18 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 	 */
 	private function render_sync_panel( array $progress, $last ) {
 		echo '<div class="wpcpm-card">';
+
+		// Once the site keeps the record this sync reads nothing: the card says so, and where a student's details are changed,
+		// and nothing of the last run, whose report and error are about rows of the old base.
+		if ( $this->people_site() ) {
+			echo '<h2>' . esc_html__( 'Students sync', 'wpcredits-program-manager' ) . '</h2>';
+			echo '<p>' . esc_html( WPCPM_Students_Sync::site_line() ) . '</p>';
+			echo '<p>' . esc_html__( 'There is nothing to run here. To change a student\'s details, open the student on the Students view of the Administrator Dashboard.', 'wpcredits-program-manager' ) . '</p>';
+			echo '</div>';
+
+			return;
+		}
+
 		echo '<h2>' . esc_html__( 'Airtable sync', 'wpcredits-program-manager' ) . '</h2>';
 
 		echo '<p class="description">' . esc_html__( 'Reads each student\'s program details, then their mentor\'s contact details, partly from Airtable and the rest from the mentor\'s WordPress.org profile. Profile reads are cached for twelve hours.', 'wpcredits-program-manager' ) . '</p>';
@@ -662,11 +690,8 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 				echo '<p>' . esc_html__( 'No sync has run yet.', 'wpcredits-program-manager' ) . '</p>';
 			}
 
-			// Once the site keeps the record, and while it is frozen for the move, the sync does not run: the card says so
-			// in place of the button.
-			if ( $this->people_site() ) {
-				echo '<p>' . esc_html( WPCPM_Students_Sync::site_line() ) . '</p>';
-			} elseif ( $this->people_frozen() ) {
+			// While the record is frozen for the move the sync does not run: the card says so in place of the button.
+			if ( $this->people_frozen() ) {
 				echo '<p>' . esc_html( WPCPM_People_Freeze::sync_line() ) . '</p>';
 			} else {
 				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';

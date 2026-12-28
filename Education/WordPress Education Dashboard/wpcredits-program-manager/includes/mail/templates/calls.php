@@ -483,7 +483,7 @@ return array(
 		'placeholders' => $wpcpm_take( $wpcpm_student, array( 'site_name', 'mentor_name', 'when', 'time_zone', 'session_topic', 'dashboard_link' ), array( 'when' ) ),
 	),
 	'session-released'              => array(
-		'trigger'      => __( 'When the students sync takes the student off a former mentor\'s group session, after the student was given a new mentor.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When the site takes the student off a former mentor\'s group session, after the student was given a new mentor.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: the former mentor's name. */
 			__( '[%1$s] Your place on the group session with %2$s is released', 'wpcredits-program-manager' ),

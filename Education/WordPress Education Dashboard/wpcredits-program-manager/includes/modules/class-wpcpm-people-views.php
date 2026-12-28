@@ -624,7 +624,7 @@ final class WPCPM_People_Views {
 			$institution = self::text( $chosen['institution'] );
 
 			$keys[ self::META_STUDENT_INSTITUTION ] = WPCPM_Mentors_Sync::is_record_id( $institution ) ? $institution : '';
-			$keys[ self::META_STUDENT_ACTIVE ]      = in_array( $status, $tracked['active'], true ) ? 1 : 0;
+			$keys[ self::META_STUDENT_ACTIVE ]      = 'active' === self::list_of( $chosen, $status, $tracked ) ? 1 : 0;
 		}
 
 		$mentor = self::mentor_of( $user_id );
@@ -2591,7 +2591,7 @@ final class WPCPM_People_Views {
 		$email  = self::text( $record['email'] );
 		$mentor = self::text( $record['mentor'] );
 
-		return array(
+		$row = array(
 			'record_id'      => self::text( $record['key'] ),
 			'name'           => self::text( $record['name'] ),
 			'email'          => $email,
@@ -2613,6 +2613,13 @@ final class WPCPM_People_Views {
 			'user_id'        => (int) $record['user_id'],
 			'touched'        => 0,
 		);
+
+		// Enrolled with no track the site knows: said, or the empty status reads as a registration waiting for a decision.
+		if ( '' === $status && WPCPM_Enrollment_States::ENROLLED === self::text( $record['state'] ) ) {
+			$row['enrolled'] = true;
+		}
+
+		return $row;
 	}
 
 	/**
@@ -2626,7 +2633,9 @@ final class WPCPM_People_Views {
 	private static function mentee_row( array $record, array $tracks, array $tracked ): ?array {
 		$status = self::status_of( $record, $tracks );
 
-		if ( ! in_array( $status, $tracked['all'], true ) || in_array( $status, WPCPM_Roster_Index::NEVER_SHOWN, true ) ) {
+		$list   = self::list_of( $record, $status, $tracked );
+
+		if ( '' === $list || in_array( $status, WPCPM_Roster_Index::NEVER_SHOWN, true ) ) {
 			return null;
 		}
 
@@ -2635,7 +2644,7 @@ final class WPCPM_People_Views {
 			'name'           => self::text( $record['name'] ),
 			'email'          => self::text( $record['email'] ),
 			'status'         => $status,
-			'is_past'        => in_array( $status, $tracked['past'], true ),
+			'is_past'        => 'past' === $list,
 			'start'          => self::text( $record['start'] ),
 			'end'            => self::text( $record['end'] ),
 			'institution'    => WPCPM_Mentors_Sync::resolve_stored( self::text( $record['institution'] ), 'institutions' ),
@@ -2674,7 +2683,7 @@ final class WPCPM_People_Views {
 			'name'               => self::text( $record['name'] ),
 			'email'              => self::text( $record['email'] ),
 			'program'            => $status,
-			'is_past'            => in_array( $status, $tracked['past'], true ),
+			'is_past'            => 'past' === self::list_of( $record, $status, $tracked ),
 			'start'              => self::text( $record['start'] ),
 			'end'                => self::text( $record['end'] ),
 			'institution'        => WPCPM_Mentors_Sync::resolve_stored( self::text( $record['institution'] ), 'institutions' ),
@@ -2913,6 +2922,11 @@ final class WPCPM_People_Views {
 	 * The status a row shows: the stored raw status while it still maps to the stored state, else the state's words
 	 * (`airtable_words()`, with the stored track status).
 	 *
+	 * A move writes the state and never the status, so an enrollment that is enrolled again (Resume, Reopen, Return)
+	 * can still store the words of the state it left. Those say something untrue of an enrolled student: the track the
+	 * record holds is named instead, and no words when it holds none the site knows. Words that map to no state at all,
+	 * such as those of a track taken down since, are the enrollment's own and stay.
+	 *
 	 * @param array    $record An enrollment.
 	 * @param string[] $tracks The live tracks' statuses.
 	 * @return string
@@ -2921,7 +2935,55 @@ final class WPCPM_People_Views {
 		$state  = self::text( $record['state'] );
 		$stored = self::text( $record['status'] );
 
-		return WPCPM_Enrollment_States::from_airtable( $stored, $tracks ) === $state ? $stored : WPCPM_Enrollment_States::airtable_words( $state, $stored );
+		$meant  = WPCPM_Enrollment_States::from_airtable( $stored, $tracks );
+
+		if ( $meant === $state ) {
+			return $stored;
+		}
+
+		if ( WPCPM_Enrollment_States::ENROLLED === $state && '' !== $meant ) {
+			return self::track_status( self::text( $record['track'] ) );
+		}
+
+		return WPCPM_Enrollment_States::airtable_words( $state, $stored );
+	}
+
+	/**
+	 * The status of a live track, by the key an enrollment stores.
+	 *
+	 * @param string $key A track's key.
+	 * @return string The status, '' for a key no live track has.
+	 */
+	private static function track_status( $key ): string {
+		if ( '' === $key || ! class_exists( 'WPCPM_Tracks' ) ) {
+			return '';
+		}
+
+		foreach ( WPCPM_Tracks::live() as $status => $track ) {
+			if ( (string) $track['key'] === $key ) {
+				return trim( (string) $status );
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Which of the sync's two lists an enrollment is on: by the status its row shows, as the mentors sync reads it. An
+	 * enrolled student with no status to show, since the record holds no track the site knows, is current all the same:
+	 * the state says so, and a student on neither list is one their mentor cannot see.
+	 *
+	 * @param array  $record  An enrollment.
+	 * @param string $status  `status_of()` of it.
+	 * @param array  $tracked `WPCPM_Mentors_Sync::tracked_statuses()`.
+	 * @return string `active`, `past`, or '' for neither.
+	 */
+	private static function list_of( array $record, $status, array $tracked ): string {
+		if ( in_array( $status, $tracked['active'], true ) || ( '' === $status && WPCPM_Enrollment_States::ENROLLED === self::text( $record['state'] ) ) ) {
+			return 'active';
+		}
+
+		return in_array( $status, $tracked['past'], true ) ? 'past' : '';
 	}
 
 	/**
@@ -2943,13 +3005,13 @@ final class WPCPM_People_Views {
 		$listed = array();
 
 		foreach ( $records as $post_id => $record ) {
-			$status = self::status_of( $record, $tracks );
+			$list = self::list_of( $record, self::status_of( $record, $tracks ), $tracked );
 
-			if ( in_array( $status, $tracked['active'], true ) ) {
+			if ( 'active' === $list ) {
 				$active[ $post_id ] = $record;
 			}
 
-			if ( in_array( $status, $tracked['all'], true ) ) {
+			if ( '' !== $list ) {
 				$listed[ $post_id ] = $record;
 			}
 		}

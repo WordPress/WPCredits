@@ -431,5 +431,24 @@ function note_ids( array $notes ) {
 	);
 }
 
+echo "\n=== A note the import signed itself ===\n";
+
+if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
+	class WPCPM_Institutions_Index {
+		public static function on_site() { return ! empty( $GLOBALS['institutions_on_site'] ); }
+	}
+}
+$signed_at = 'recEXA00000000088';
+foreach ( array( 'Imported from Airtable', 'Imported from Airtable (Comments column)', 'Imported from Airtable (a record comment)', 'A former Administrator' ) as $i => $name ) {
+	WPCPM_Institution_Talk_Notes::add( $signed_at, 'Note ' . $i, 0, array( 'author_name' => $name, 'date' => '2026-10-0' . ( 9 - $i ) . ' 08:00:00' ) );
+}
+$signatures                      = static function () use ( $signed_at ) { return array_column( WPCPM_Institution_Talk_Notes::for_key( $signed_at ), 'author' ); };
+$signed_off                      = $signatures();
+$GLOBALS['institutions_on_site'] = true;
+$signed_on                       = $signatures();
+$GLOBALS['institutions_on_site'] = false;
+ck( 'until the site keeps the institutions\' record the signature is the one stored', $signed_off, array( 'Imported from Airtable', 'Imported from Airtable (Comments column)', 'Imported from Airtable (a record comment)', 'A former Administrator' ) );
+ck( 'from then it reads Brought over from the old records, and a person\'s name stays', $signed_on, array( 'Brought over from the old records', 'Brought over from the old records', 'Brought over from the old records', 'A former Administrator' ) );
+
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

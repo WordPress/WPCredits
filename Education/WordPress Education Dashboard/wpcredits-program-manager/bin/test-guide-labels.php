@@ -27,7 +27,6 @@ $covered = array(
 	'63-admin-steps-mentors',
 	'64-admin-steps-sponsors',
 	'65-admin-steps-site',
-	'66-admin-where-it-stands',
 	'67-admin-other-guides',
 	'30-admin-wpadmin',
 	'31-admin-settings',
@@ -249,8 +248,8 @@ function label_problems( array $sections, array $allow, $code ) {
 			$problems[] = "allow entry **{$words}**: its pattern is not in the code";
 		}
 		// A heading entry belongs to the guide's fixed build: only the two run-in headings it prints may use that reason.
-		if ( 'heading' === $why && ! in_array( $words, array( 'What happens next', 'Good to know' ), true ) ) {
-			$problems[] = "allow entry **{$words}**: only \"What happens next\" and \"Good to know\" may be headings";
+		if ( 'heading' === $why && ! in_array( $words, array( 'What happens next', 'If it goes wrong:' ), true ) ) {
+			$problems[] = "allow entry **{$words}**: only \"What happens next\" and \"If it goes wrong:\" may be headings";
 		}
 		// A heading entry stays valid whether or not a section uses it today.
 		if ( 'heading' !== $why && ! isset( $used[ $words ] ) ) {
@@ -266,9 +265,9 @@ $fake_code  = "Save changes\nRun check and promote to %s\nSend invitation";
 $fake_allow = array(
 	'Dashboard'                       => array( 'why' => 'wordpress', 'note' => 'WordPress menu' ),
 	'Run check and promote to Active' => array( 'why' => 'placeholder', 'note' => 'status', 'pattern' => 'Run check and promote to %s' ),
-	'Good to know'                    => array( 'why' => 'heading', 'note' => 'fixed build' ),
+	'If it goes wrong:'                    => array( 'why' => 'heading', 'note' => 'fixed build' ),
 );
-ck( 'a name in the code, an allowed name and a filled placeholder pass', label_problems( array( 'x' => "Press **Save changes**, then **Dashboard** and **Run check and promote to Active**.\n**Good to know**" ), $fake_allow, $fake_code ), array() );
+ck( 'a name in the code, an allowed name and a filled placeholder pass', label_problems( array( 'x' => "Press **Save changes**, then **Dashboard** and **Run check and promote to Active**.\n**If it goes wrong:**" ), $fake_allow, $fake_code ), array() );
 ck( 'a bold name found nowhere is named with its line, and unused allow entries are stale', label_problems( array( 'x' => "a\nPress **Send invite**." ), $fake_allow, $fake_code ), array(
 	'x:2: **Send invite** is not in the code and not allowed',
 	'allow entry **Dashboard**: no covered section uses it (stale)',
@@ -295,7 +294,7 @@ ck( 'a one-word name passes only as a whole string, a trailing colon ignored', a
 ck( 'a phrase of two words or more passes inside a string, on whole words', array( $wb( 'Tools screen' ), $wb( 'ools screen' ), $wb( 'Save change' ) ), array( array(), array( 'x:1: **ools screen** is not in the code and not allowed' ), array( 'x:1: **Save change** is not in the code and not allowed' ) ) );
 
 // Only the two seeded phrases may be allowed as headings.
-ck( 'a heading entry other than the two seeded phrases fails', label_problems( array( 'x' => 'none' ), array( 'Save' => array( 'why' => 'heading', 'note' => 'n' ), 'Good to know' => array( 'why' => 'heading', 'note' => 'n' ) ), '' ), array( 'allow entry **Save**: only "What happens next" and "Good to know" may be headings' ) );
+ck( 'a heading entry other than the two seeded phrases fails', label_problems( array( 'x' => 'none' ), array( 'Save' => array( 'why' => 'heading', 'note' => 'n' ), 'If it goes wrong:' => array( 'why' => 'heading', 'note' => 'n' ) ), '' ), array( 'allow entry **Save**: only "What happens next" and "If it goes wrong:" may be headings' ) );
 
 // A label that exists only in a JS comment does not pass.
 $js = "// don't \"Js Comment Label\" isn't\n/* \"Block Comment Label\" */\nvar a = 'Real Label'; var u = 'https://example.test/x';\n";

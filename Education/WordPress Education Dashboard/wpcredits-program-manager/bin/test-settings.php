@@ -2056,7 +2056,10 @@ class WPCPM_Tools {
  * @return string How the handler ended.
  */
 function press_tab( $tab, array $fields, $handler = 'WPCPM_Settings_Screen' ) {
-	$_POST = array_merge( array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'x' ), $fields );
+	// A Save that turns a record off is confirmed here, as the second box confirms it; the checks of the second box
+	// pass false for it.
+	$confirmed = array( 'institutions_on_site_back' => '1', 'people_on_site_back' => '1' );
+	$_POST     = array_filter( array_merge( array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'x' ), $confirmed, $fields ), static function ( $value ) { return false !== $value; } );
 
 	if ( null !== $tab ) {
 		$_POST['wpcpm_tab'] = $tab;
@@ -3411,7 +3414,7 @@ echo "\n=== Each section's intro links its part of the site's own program manage
 // The sections of each tab, as the design lists them. Each opens with one sentence and a link to its
 // part of the program manager guide as this site publishes it: the page at the path
 // `administrator-guide`, which holds the guide bin/build-docs.php builds, opened at the id the
-// build gives the section's heading in guide 31. Not the handbook page the Resources section links,
+// build gives the tab's heading in guide 31. Not the handbook page the Resources section links,
 // which has none of these parts.
 
 /**
@@ -3485,61 +3488,60 @@ list( $part_31, $lined_up ) = guide_part_ids( '31-admin-settings' );
 $built_guide = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/build/administrators.html' );
 
 ck( 'the built guide is its parts, heading for heading, in the build\'s order, so the ids of guide 31\'s own part can be read from it, and another part\'s id is not among them',
-    array( $lined_up, count( $part_31 ) > 20, in_array( 'airtable', $part_31, true ), 1 === substr_count( $built_guide, ' id="need-help"' ), in_array( 'need-help', $part_31, true ) ),
-    array( true, true, true, true, false ) );
+    array( $lined_up, count( $part_31 ), in_array( 'the-connection-tab', $part_31, true ), 1 === substr_count( $built_guide, ' id="need-help"' ), in_array( 'need-help', $part_31, true ) ),
+    array( true, 8, true, true, false ) );
 
 $GLOBALS['pages'] = array( 'administrator-guide' => guide_page( 'publish' ) );
 $guide_home       = 'https://example.test/administrator-guide/';
 
-// Each tab's sections, as the design lists them, each with the id of its own heading in guide 31: a
-// heading the guide shares with another tab's section is named apart there, so the part a link opens
-// is its own section's, not merely one of guide 31's.
+// Each tab's sections, as the design lists them, each with the id of its tab's heading in guide 31,
+// which covers the sections of the tab together.
 $design_sections = array(
 	'connection'   => array(
-		'Airtable' => 'airtable',
-		'Tables'   => 'tables',
+		'Airtable' => 'the-connection-tab',
+		'Tables'   => 'the-connection-tab',
 	),
 	'people'       => array(
-		'Who is on the program' => 'who-is-on-the-program',
-		'When someone leaves'   => 'when-someone-leaves',
-		'Accounts'              => 'accounts',
-		'Landing pages'         => 'landing-pages',
-		'Student registrations' => 'student-registrations',
-		'Interest from students' => 'interest-from-students',
-		'Quiet students'        => 'quiet-students',
-		'New students'          => 'new-students',
-		'Cohort planning'       => 'cohort-planning',
-		'Mentor applications'   => 'mentor-applications',
+		'Who is on the program' => 'the-students-and-mentors-tab',
+		'When someone leaves'   => 'the-students-and-mentors-tab',
+		'Accounts'              => 'the-students-and-mentors-tab',
+		'Landing pages'         => 'the-students-and-mentors-tab',
+		'Student registrations' => 'the-students-and-mentors-tab',
+		'Interest from students' => 'the-students-and-mentors-tab',
+		'Quiet students'        => 'the-students-and-mentors-tab',
+		'New students'          => 'the-students-and-mentors-tab',
+		'Cohort planning'       => 'the-students-and-mentors-tab',
+		'Mentor applications'   => 'the-students-and-mentors-tab',
 	),
 	'institutions' => array(
-		'Applications and enrollment'             => 'institution-applications-and-enrollment',
-		'Areas of responsibility'                 => 'institution-areas-of-responsibility',
-		'Landing page'                            => 'institution-landing-page',
-		'When an institution leaves the pipeline' => 'when-an-institution-leaves-the-pipeline',
-		'Collaboration Agreements'                => 'collaboration-agreements',
-		'Semester reports'                        => 'semester-report-drafting',
+		'Applications and enrollment'             => 'the-institutions-tab',
+		'Areas of responsibility'                 => 'the-institutions-tab',
+		'Landing page'                            => 'the-institutions-tab',
+		'When an institution leaves the pipeline' => 'the-institutions-tab',
+		'Collaboration Agreements'                => 'the-institutions-tab',
+		'Semester reports'                        => 'the-institutions-tab',
 	),
 	'sponsors'     => array(
-		'Applications'                         => 'sponsor-applications',
-		'Landing page'                         => 'sponsor-landing-page',
-		'When a sponsor is no longer Approved' => 'when-a-sponsor-is-no-longer-approved',
-		'Interest mail'                        => 'interest-mail',
-		'Offers'                               => 'offers',
-		'Tiers'                                => 'sponsor-tiers',
+		'Applications'                         => 'the-sponsors-tab',
+		'Landing page'                         => 'the-sponsors-tab',
+		'When a sponsor is no longer Approved' => 'the-sponsors-tab',
+		'Interest mail'                        => 'the-sponsors-tab',
+		'Offers'                               => 'the-sponsors-tab',
+		'Tiers'                                => 'the-sponsors-tab',
 	),
 	'security'     => array(
-		'Two-factor authentication' => 'two-factor-authentication',
-		'Claude access (MCP)'       => 'claude-access-mcp',
+		'Two-factor authentication' => 'the-security-tab',
+		'Claude access (MCP)'       => 'the-security-tab',
 	),
 	'mail'         => array(
-		'Invitations' => 'invitations-waiting-to-be-sent',
-		'Recent mail' => 'recent-mail',
+		'Invitations' => 'the-mail-tab',
+		'Recent mail' => 'the-mail-tab',
 	),
 	'advanced'     => array(
-		'Pipeline stages' => 'pipeline-stages',
-		'Applications'    => 'keeping-applications',
-		'Agreements'      => 'agreement-files',
-		'Invitations'     => 'lapsed-invitations',
+		'Pipeline stages' => 'the-advanced-tab',
+		'Applications'    => 'the-advanced-tab',
+		'Agreements'      => 'the-advanced-tab',
+		'Invitations'     => 'the-advanced-tab',
 	),
 );
 $anchors_used = array();
@@ -3576,14 +3578,14 @@ foreach ( $design_sections as $slug => $headings ) {
 		}
 	}
 
-	ck( sprintf( 'the %s tab\'s sections are the design\'s, in its order, each its heading, one sentence ending in a link to its own section of the program manager guide on this site, named for a screen reader, then its rows in a form table%s', $want_tabs[ $slug ], 'mail' === $slug ? ' (Mail\'s are its links)' : '' ),
+	ck( sprintf( 'the %s tab\'s sections are the design\'s, in its order, each its heading, one sentence ending in a link to the tab\'s part of the program manager guide on this site, named for a screen reader, then its rows in a form table%s', $want_tabs[ $slug ], 'mail' === $slug ? ' (Mail\'s are its links)' : '' ),
 	    array( $drawn, preg_match_all( '#<h2[ >]#', preg_replace( '#<nav class="nav-tab-wrapper[^"]*"[^>]*>.*?</nav>#s', '', $html ) ) ),
 	    array( $want, count( $headings ) ) );
 }
 
 ck( 'and every section\'s anchor is an id of guide 31\'s own part of the built guide', $not_in_31, array() );
 
-ck( 'and no two sections send the manager to the same part of the guide', count( $anchors_used ) === count( array_unique( $anchors_used ) ), true );
+ck( 'and each tab sends the manager to a part of its own', count( array_unique( $anchors_used ) ), count( $design_sections ) );
 
 // The Resources section's address is another page's: the program's handbook page, which the
 // Administrator Dashboard's Resources button opens and which has none of these parts.
@@ -3631,7 +3633,7 @@ unset( $GLOBALS['filters']['wpcpm_settings_guide_url'] );
 
 ck( 'the wpcpm_settings_guide_url filter is given the page\'s address and the page, and the intros link the address it answers, its own fragment dropped for the section\'s',
     array( isset( $heard[0] ) ? $heard[0] : null, $moved ),
-    array( array( $guide_home, 560 ), array( 'https://guides.example/program-manager/#airtable', 'https://guides.example/program-manager/#tables' ) ) );
+    array( array( $guide_home, 560 ), array( 'https://guides.example/program-manager/#the-connection-tab', 'https://guides.example/program-manager/#the-connection-tab' ) ) );
 ck( 'and a filter that answers no address leaves the intros without a link', $gone, array( '', '' ) );
 
 $GLOBALS['pages'] = array();
@@ -3874,6 +3876,41 @@ press_tab( 'advanced', array() );
 ck( 'a Save of the Advanced tab with the box ticked turns it on, a patch and another tab leave it on and draw it ticked, and a Save with the box unticked turns it off',
     array( $record_on, $record_kept, $record_other_tab, $record_drawn_on, WPCPM_Settings::get()['institutions_on_site'] ),
     array( true, true, true, true, false ) );
+
+// A record goes back to the old base only on a second yes. Unticked alone, the box stays on, the tab's other settings
+// are saved, the switch is asked nothing, and the row draws the second box, which it draws at no other time. For both
+// records, and the box ticked again is an ordinary Save.
+foreach ( array( 'institutions_on_site', 'people_on_site' ) as $back_key ) {
+	store_settings( array_merge( $defaults, array( 'institutions_on_site' => true, 'people_on_site' => true ) ) );
+	$GLOBALS['signed_in'] = 64;
+	$back_other           = 'institutions_on_site' === $back_key ? 'people_on_site' : 'institutions_on_site';
+	$back_box             = 'name="' . $back_key . '_back"';
+	$back_before          = draw_settings( 'advanced' );
+	$back_no              = array( 'institutions_on_site_back' => false, 'people_on_site_back' => false, $back_other => '1' );
+
+	press_tab( 'advanced', array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
+	$back_kept = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()[ $back_other ], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
+	$back_said = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } );
+	press_tab( 'advanced', array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
+	// The page the Save goes back to, then the same page opened again by the request after it.
+	list( $back_after, $back_settled ) = next_request( static function () { $first = draw_settings( 'advanced' ); return array( $first, next_request( static function () { return draw_settings( 'advanced' ); } ) ); } );
+
+	press_tab( 'advanced', array_merge( $back_no, array( $back_key => '1', 'agreement_max_mb' => '22' ) ) );
+	$back_again = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()['agreement_max_mb'] );
+
+	press_tab( 'advanced', array_merge( $back_no, array( $back_key . '_back' => '1' ) ) );
+	$back_done = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()[ $back_other ] );
+
+	ck( 'back_asks_twice, ' . $back_key . ': unticked alone it stays on with a sentence and the rest of the tab is saved; ticked again is an ordinary Save; with the second box it is turned off, and the other record stays',
+	    array( $back_kept, array_keys( $back_said ), false !== strpos( (string) reset( $back_said ), 'Yes, go back to the old base' ), $back_again, $back_done ),
+	    array( array( true, true, 21, 'saved-except' ), array( $back_key ), true, array( true, 22 ), array( false, true ) ) );
+
+	ck( 'back_box_drawn, ' . $back_key . ': the second box is drawn once, unticked, only on the page after such a Save, with the record\'s own box still ticked',
+	    array( substr_count( $back_before, $back_box ), substr_count( $back_after, $back_box . ' value="1"> Yes, go back to the old base' ), substr_count( $back_settled, $back_box ), substr_count( $back_after, $back_other . '_back' ), 1 === preg_match( '#name="' . $back_key . '" value="1" checked#', $back_after ) ),
+	    array( 0, 1, 0, 0, true ) );
+}
+
+store_settings( $defaults );
 
 // The whole-branch wave, W1: the save that turns the switch on asks the module first. Refused, the switch stays
 // off with the module's sentence, the tab's other settings are saved, and the outcome is the tab's saved-except.
@@ -4396,6 +4433,9 @@ store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
 $cut_on_html = draw_settings( 'advanced' );
 
+// While the box is ticked the description says to keep it so, and what an untick would do.
+$kept_line = '<p class="description">Keep this ticked: unticked and saved, the site goes back to the old base at once and rewrites what it shows from it.</p>';
+
 ck( 'off with a way back cut short: the row says so and how to finish it, on a line of its own right after the description',
 	record_row_lines( $cut_html ),
 	$cut_line );
@@ -4410,13 +4450,13 @@ ck( 'a way back cut short after an earlier one was finished: the one cut short i
 	$cut_line );
 ck( 'on again after a sitting was set aside: On since alone, nothing of the earlier sitting',
 	record_row_lines( $on_again_html ),
-	$plain_line . '<p class="description">On since Monday 28 December, 02:05' . "\u{00A0}" . 'UTC.</p>' );
+	$kept_line . '<p class="description">On since Monday 28 December, 02:05' . "\u{00A0}" . 'UTC.</p>' );
 ck( 'off with stamps and nothing set aside or cut short: the setting was turned off outside the switch, and the row says how to finish the way back, on a line of its own right after the description',
 	record_row_lines( $stamps_only_html ),
 	$outside_line );
 ck( 'on with a way back cut short before its setting was written: On since, then the way back cut short and how to finish it',
 	record_row_lines( $cut_on_html ),
-	$plain_line . '<p class="description">On since Monday 28 December, 02:05' . "\u{00A0}" . 'UTC.</p><p class="description">A way back was cut short. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.</p>' );
+	$kept_line . '<p class="description">On since Monday 28 December, 02:05' . "\u{00A0}" . 'UTC.</p><p class="description">A way back was cut short. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.</p>' );
 
 // A Save with the box unticked while a way back is cut short finishes it, as the command does.
 store_settings( $defaults );
@@ -4853,7 +4893,7 @@ ck( 'a box posted as drawn changes nothing: on and ticked, or drawn off while st
 // A tab drawn before the switch turned the record on, saved after it: the box comes back unticked, as it was drawn.
 // The record stays on, the rest of the tab is saved, the way back is not run, and the tab says why in the setting's
 // own words, at the row and in the warning at its top.
-$stale_sentence   = 'The students\' and mentors\' record was turned on after this page was drawn, so it was left on. To turn it off, open the tab again.';
+$stale_sentence   = 'The students\' and mentors\' record was turned on after this page was drawn, so it was left on.';
 $changed_sentence = 'Changed elsewhere after this page was opened, so the value saved then is shown and yours was not saved. Check it, and save again if yours should win.';
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
@@ -4880,6 +4920,8 @@ ck( 'the tab it goes back to says why in the warning at its top, the row\'s name
         substr_count( $stale_drawn, $changed_sentence ),
     ),
     array( true, true, 2, 0 ) );
+
+ck( 'and it draws no second box, which would offer a way back nobody asked for', substr_count( $stale_drawn, 'people_on_site_back' ), 0 );
 
 // Another setting of the tab changed elsewhere in the same Save keeps its own sentence beside the record's.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'agreement_max_mb' => 14 ) ) );
@@ -5626,15 +5668,14 @@ ck( 'its fold lists the emails one by one',
     isset( $institution_mail[1][0] ) ? $institution_mail[1][0] : null,
     'They are: a new application from an institution that no area gives to an Administrator with an address, a signed agreement uploaded for review, the nightly reminder of agreements waiting past the review days, the notice that the agreement template cannot be used, an institution\'s details corrected, a request to correct them and its withdrawal, and an institution\'s last member leaving.' );
 // The Check against the Doc button this row named was drawn on no screen; the address is linked
-// from the Agreement template card, and the row and the guide say so.
+// from the Agreement template card, and the row says so.
 $settings_guide = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/31-admin-settings.md' ) );
 ck( 'The agreement wording says where the Doc is linked from, and neither it nor the guide promises a Check against the Doc button',
     array(
         help_of( $states['institutions'], 'The agreement wording' )[0] ?? null,
-        false !== strpos( $settings_guide, 'linked from the Agreement template card on the Institutions screen\'s Agreements tab; Google addresses only.' ),
         stripos( $states['institutions'] . $settings_guide, 'Check against the Doc' ),
     ),
-    array( array( 'The Google Doc the plugin\'s copy of the Collaboration Agreement came from, linked from the Institutions screen\'s Agreement template card; Google addresses only.' ), true, false ) );
+    array( array( 'The Google Doc the plugin\'s copy of the Collaboration Agreement came from, linked from the Institutions screen\'s Agreement template card; Google addresses only.' ), false ) );
 ck( 'Agreement review says the applications are marked overdue by it too, in its one sentence',
     help_of( $states['institutions'], 'Agreement review' )[0] ?? null,
     array( 'How long a signed agreement or an institution\'s application may wait before the queue marks it overdue, and an agreement before the nightly reminder names it.' ) );
@@ -6527,21 +6568,21 @@ ck( 'and with one of the three taken out of the registry, the sentence is not dr
 
 echo "\n=== The guides say where each tool's settings are ===\n";
 
-// Guide 31 is the Settings screen's: it has no Tools tab, and says where the four tools' settings
-// went. Guide 32 is the tools': each of the four has a Settings section there, as on its screen.
+// Guide 31 is the Settings screen's: it has no Tools tab, and says where the tools' settings are.
+// Guide 32 is the tools': each tool it describes that keeps settings has a Settings section there.
 $guide_31 = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/31-admin-settings.md' );
 $guide_32 = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/32-admin-tools.md' );
 
 $tool_parts = array();
 
-foreach ( array( 'Mentor Status Checker', 'Student Duplicate Finder', 'Need help?', 'Emails' ) as $tool_name ) {
+foreach ( array( 'Mentor Status Checker', 'Need help?', 'Emails' ) as $tool_name ) {
 	$part                     = preg_match( '/^### ' . preg_quote( $tool_name, '/' ) . '\n(.*?)(?=^### |\z)/ms', $guide_32, $found ) ? $found[1] : '';
 	$tool_parts[ $tool_name ] = 1 === preg_match( '/^#### Settings$/m', $part );
 }
 
-ck( 'guide 31 has no Tools tab and says the four tools keep their settings on their own screens, and guide 32 gives each of the four a Settings section',
-    array( 1 === preg_match( '/^### The Tools tab$/m', $guide_31 ), false !== strpos( $guide_31, 'eighth' ), 1 === preg_match( '/Mentor Status Checker.*Student Duplicate Finder.*Need help\?.*Emails.*own screen/s', $guide_31 ), $tool_parts ),
-    array( false, false, true, array_fill_keys( array( 'Mentor Status Checker', 'Student Duplicate Finder', 'Need help?', 'Emails' ), true ) ) );
+ck( 'guide 31 has no Tools tab and says the tools keep their settings on their own screens, and guide 32 gives each tool with settings a Settings section',
+    array( 1 === preg_match( '/^### The Tools tab$/m', $guide_31 ), false !== strpos( $guide_31, 'eighth' ), false !== strpos( $guide_31, 'The tools keep their own settings on their screens' ), $tool_parts ),
+    array( false, false, true, array_fill_keys( array( 'Mentor Status Checker', 'Need help?', 'Emails' ), true ) ) );
 
 echo "\n=== The Sponsors tab keeps the tiers' switch and grace date, and saves them in its own scope ===\n";
 
@@ -7270,6 +7311,202 @@ WPCPM_Institution_Audit::$persona_saves = array( array( 'time' => gmmktime( 9, 0
 ck( 'an account no longer on the site is said so, never left blank', $persona_line(), ' Last changed on 2026-12-03 by an account no longer on the site.' );
 WPCPM_Institution_Audit::$persona_saves = array();
 unset( $GLOBALS['users'][77] );
+
+/* ---- the Mentor Status Checker's screen once the site keeps the record ----------------------------- */
+
+echo "\n=== The Mentor Status Checker's screen once the site keeps the record ===\n";
+
+/**
+ * What a browser posts for the first form of a drawn section when nothing in it is touched: every field with its
+ * value, a box or a radio only when it is ticked, a list by its selected options.
+ *
+ * @param string $html The section.
+ * @return array The fields, by name.
+ */
+function posted_untouched( $html ) {
+	$doc = new DOMDocument();
+	libxml_use_internal_errors( true );
+	$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+	libxml_clear_errors();
+	$form = $doc->getElementsByTagName( 'form' )->item( 0 );
+	$sent = array();
+
+	foreach ( ( new DOMXPath( $doc ) )->query( './/input[@name]|.//select[@name]|.//textarea[@name]', $form ) as $field ) {
+		$type = $field->getAttribute( 'type' );
+
+		if ( 'submit' === $type || ( in_array( $type, array( 'checkbox', 'radio' ), true ) && ! $field->hasAttribute( 'checked' ) ) ) {
+			continue;
+		}
+
+		if ( 'select' === $field->nodeName ) {
+			foreach ( $field->getElementsByTagName( 'option' ) as $option ) {
+				if ( $option->hasAttribute( 'selected' ) ) {
+					$sent[] = rawurlencode( $field->getAttribute( 'name' ) ) . '=' . rawurlencode( $option->getAttribute( 'value' ) );
+				}
+			}
+			continue;
+		}
+
+		$sent[] = rawurlencode( $field->getAttribute( 'name' ) ) . '=' . rawurlencode( 'textarea' === $field->nodeName ? $field->textContent : $field->getAttribute( 'value' ) );
+	}
+
+	parse_str( implode( '&', $sent ), $post );
+
+	return $post;
+}
+
+$GLOBALS['signed_in'] = 71;
+$checker_kept         = array();
+
+foreach ( array( 'ticked' => true, 'unticked' => false ) as $checker_case => $checker_skip ) {
+	store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'checker_skip_airtable' => $checker_skip, 'checker_source_status' => 'Vetted - probe', 'checker_target_status' => 'Active probe' ) ) );
+	$checker_before = WPCPM_Settings::get();
+	$checker_form   = draw_tool_settings( 'mentor-status-checker' );
+	$checker_post   = posted_untouched( $checker_form );
+	press_tab( null, $checker_post );
+	$checker_untouched = settings_changed_since( $checker_before );
+	press_tab( null, array_merge( posted_untouched( draw_tool_settings( 'mentor-status-checker' ) ), array( 'checker_course_title' => 'Another course' ) ) );
+	$checker_kept[ $checker_case ] = array(
+		'hidden'    => substr_count( $checker_form, '<input type="hidden" name="checker_skip_airtable" value="1" />' ),
+		'drawn'     => array( substr_count( $checker_form, 'type="checkbox" name="checker_skip_airtable"' ), substr_count( $checker_form, 'name="checker_source_status"' ), substr_count( $checker_form, 'name="checker_target_status"' ), substr_count( $checker_form, 'Airtable' ) ),
+		'untouched' => $checker_untouched,
+		'title'     => settings_changed_since( $checker_before ),
+		'stored'    => array( WPCPM_Settings::get()['checker_skip_airtable'], WPCPM_Settings::get()['checker_source_status'], WPCPM_Settings::get()['checker_target_status'] ),
+	);
+}
+
+$checker_none = array( 0, 0, 0, 0 );
+ck( 'in site mode the checker\'s Settings section draws none of its three rows about Airtable\'s mentors and no word of Airtable, and a Save, untouched or with another course typed, changes none of the three: a ticked box goes with the form unseen',
+	$checker_kept,
+	array(
+		'ticked'   => array( 'hidden' => 1, 'drawn' => $checker_none, 'untouched' => array(), 'title' => array( 'checker_course_title' ), 'stored' => array( true, 'Vetted - probe', 'Active probe' ) ),
+		'unticked' => array( 'hidden' => 0, 'drawn' => $checker_none, 'untouched' => array(), 'title' => array( 'checker_course_title' ), 'stored' => array( false, 'Vetted - probe', 'Active probe' ) ),
+	) );
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['signed_in']                  = 72;
+WPCPM_Mentor_Checker_Runner::$last_run = array(
+	'started'        => 1757000000,
+	'airtable_error' => 'Airtable is out of reach.',
+	'rows'           => array(),
+);
+$checker_site                          = draw_tool_screen( 'mentor-status-checker' );
+WPCPM_Mentor_Checker_Runner::$last_run = array();
+ck( 'in site mode the whole screen names no Airtable, connected or not: its lede, what promoting does and the empty list are about the applications, letter for letter',
+	array(
+		substr_count( $checker_site, 'Airtable' ),
+		substr_count( $checker_site, 'Everyone whose mentor application is selected is looked up on WordPress.org. When their contribution history shows that they completed <em>' . esc_html( $defaults['checker_course_title'] ) . '</em>, they can be made a mentor on this site.' ),
+		substr_count( $checker_site, 'Where Make mentors from applications is on, promoting makes a mentor on this site of each applicant whose course shows. It also sends them the invitation with the welcome, unless the account is an Administrator&#039;s or is not yet confirmed as the person&#039;s. &quot;Report only&quot; makes nobody a mentor: it notes on each application when it was checked and what was found.' ),
+		substr_count( $checker_site, 'Both are off by default. With the second one on, the daily check can make mentors on this site while nobody is watching, so turn it on deliberately.' ),
+		substr_count( $checker_site, 'No results yet. Run a check to see where each selected application stands.' ),
+	),
+	array( 0, 1, 1, 1, 1 ) );
+store_settings( $defaults );
+unset( $GLOBALS['signed_in'] );
+
+/* ---- the Settings screen's words once the site keeps both records -------------------------------- */
+
+echo "\n=== The Settings screen once the site keeps both records ===\n";
+
+$GLOBALS['signed_in'] = 71;
+$old_base_tabs        = array( 'connection', 'people', 'institutions', 'advanced' );
+$old_base_said        = array();
+$old_base_drawn       = array();
+
+foreach ( array( 'before' => false, 'after' => true ) as $old_base_when => $old_base_on ) {
+	foreach ( $old_base_tabs as $old_base_tab ) {
+		store_settings( array_merge( $defaults, array( 'people_on_site' => $old_base_on, 'institutions_on_site' => $old_base_on ) ) );
+		$old_base_drawn[ $old_base_when ][ $old_base_tab ] = draw_settings( $old_base_tab );
+		$old_base_said[ $old_base_when ][ $old_base_tab ]  = substr_count( $old_base_drawn[ $old_base_when ][ $old_base_tab ], 'Airtable' ) > 0;
+	}
+}
+
+ck( 'before the switch the four tabs say Airtable; once the site keeps both records only the Connection tab does',
+	$old_base_said,
+	array(
+		'before' => array( 'connection' => true, 'people' => true, 'institutions' => true, 'advanced' => true ),
+		'after'  => array( 'connection' => true, 'people' => false, 'institutions' => false, 'advanced' => false ),
+	) );
+ck( 'the connection section is named for the old connection and opens with one sentence: the site works from its own records, and nothing here needs changing; before the switch it is the Airtable section it was',
+	array(
+		substr_count( $old_base_drawn['after']['connection'], 'The old connection to Airtable</h' ),
+		substr_count( $old_base_drawn['after']['connection'], 'The site works from its own records, and this connection to Airtable stays only until the old base is deleted, so nothing here needs changing.' ),
+		substr_count( $old_base_drawn['before']['connection'], 'The old connection to Airtable' ),
+		substr_count( $old_base_drawn['before']['connection'], 'How the plugin reaches the program&#039;s Airtable base: the token it reads and writes with, the token that creates columns, and the base.' ),
+	),
+	array( 1, 1, 0, 1 ) );
+ck( 'the three controls that do nothing once the site keeps the record are drawn before the switch and not after it',
+	array(
+		array( substr_count( $old_base_drawn['before']['people'], 'type="checkbox" name="auto_sync"' ), substr_count( $old_base_drawn['before']['people'], 'name="mentor_status"' ), substr_count( $old_base_drawn['before']['advanced'], 'type="checkbox" name="people_shadow"' ) ),
+		array( substr_count( $old_base_drawn['after']['people'], 'type="checkbox" name="auto_sync"' ), substr_count( $old_base_drawn['after']['people'], 'name="mentor_status"' ), substr_count( $old_base_drawn['after']['advanced'], 'type="checkbox" name="people_shadow"' ) ),
+	),
+	array( array( 1, 1, 1 ), array( 0, 0, 0 ) ) );
+ck( 'the box that keeps the students\' and mentors\' record on the site is drawn ticked, and says to keep it ticked, what an untick does, and that this screen cannot tick it again',
+	array(
+		1 === preg_match( '#name="people_on_site" value="1" checked#', $old_base_drawn['after']['advanced'] ),
+		substr_count( $old_base_drawn['after']['advanced'], $kept_line ),
+		substr_count( $old_base_drawn['after']['advanced'], 'If you untick it and save, the students and mentors syncs read the old base again. Changes made on the site can disappear from its pages, and new changes have to be made in the old base.' ),
+		substr_count( $old_base_drawn['after']['advanced'], 'It cannot be ticked again on this screen, so do not untick it to try it out.' ),
+		substr_count( $old_base_drawn['before']['advanced'], 'Keep this ticked' ),
+	),
+	array( true, 1, 1, 1, 0 ) );
+ck( 'the institutions\' box says to keep it ticked too, and what an untick does',
+	substr_count( $old_base_drawn['after']['advanced'], 'Keep this ticked: unticked and saved, the site goes back to the old base at once and rewrites its list of institutions from it.' ),
+	1 );
+
+// A Save of each tab, nothing touched: no setting changes, the ones the tab does not draw included, on or off.
+$old_base_kept = array();
+
+foreach ( array( 'on' => true, 'off' => false ) as $old_base_case => $old_base_switch ) {
+	foreach ( $old_base_tabs as $old_base_tab ) {
+		store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true, 'auto_sync' => $old_base_switch, 'people_shadow' => $old_base_switch, 'mentor_status' => 'Active probe' ) ) );
+		$old_base_before = WPCPM_Settings::get();
+		press_tab( $old_base_tab, posted_untouched( draw_settings( $old_base_tab ) ) );
+		$old_base_kept[ $old_base_case ][ $old_base_tab ] = array_merge( settings_changed_since( $old_base_before ), array_keys( array_diff_key( $old_base_before, WPCPM_Settings::get() ) ) );
+	}
+
+	$old_base_kept[ $old_base_case ]['stored'] = array( WPCPM_Settings::get()['auto_sync'], WPCPM_Settings::get()['people_shadow'], WPCPM_Settings::get()['mentor_status'] );
+}
+
+$old_base_none = array( 'connection' => array(), 'people' => array(), 'institutions' => array(), 'advanced' => array() );
+ck( 'once the site keeps both records, a Save of any of the four tabs with nothing touched changes no setting: the automatic sync and the filling, not drawn, stay on or off as stored, and the mentor status stays',
+	$old_base_kept,
+	array( 'on' => $old_base_none + array( 'stored' => array( true, true, 'Active probe' ) ), 'off' => $old_base_none + array( 'stored' => array( false, false, 'Active probe' ) ) ) );
+
+// The same with a drawn field changed: that one alone moves.
+store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true, 'auto_sync' => true, 'people_shadow' => true, 'mentor_status' => 'Active probe' ) ) );
+$old_base_before = WPCPM_Settings::get();
+$old_base_post   = posted_untouched( draw_settings( 'people' ) );
+$old_base_sent   = array_key_exists( 'mentor_home', $old_base_post );
+unset( $old_base_post['mentor_home'] );
+press_tab( 'people', $old_base_post );
+press_tab( 'advanced', array_merge( posted_untouched( draw_settings( 'advanced' ) ), array( 'agreement_max_mb' => '23' ) ) );
+ck( 'and with one box unticked on the Students and mentors tab and one number typed on the Advanced tab, those two alone change',
+	array( $old_base_sent, settings_changed_since( $old_base_before ) ),
+	array( true, array( 'agreement_max_mb', 'mentor_home' ) ) );
+
+// The notice of a list put back to its default gives the reason that holds.
+$old_base_notice = array();
+
+foreach ( array( 'before' => false, 'after' => true ) as $old_base_when => $old_base_on ) {
+	store_settings( array_merge( $defaults, array( 'people_on_site' => $old_base_on, 'institutions_on_site' => $old_base_on ) ) );
+	WPCPM_Flash::set( 'settings-defaults', array( 'student_statuses', 'institution_new_stage' ) );
+	ob_start();
+	WPCPM_Settings::render_notices();
+	$old_base_notice[ $old_base_when ] = (string) ob_get_clean();
+}
+
+ck( 'the notice of a blank list put back says what a blank one would do, with Airtable before the switch and without it after',
+	array(
+		substr_count( $old_base_notice['before'], 'With nothing to filter by, a sync would read every row of the Airtable table and treat each one as current.' ),
+		substr_count( $old_base_notice['before'], 'is created in Airtable at the starting stage, so there has to be one.' ),
+		substr_count( $old_base_notice['after'], 'With no status in the list, no student would count as current.' ),
+		substr_count( $old_base_notice['after'], 'is created at the starting stage, so there has to be one.' ),
+		substr_count( $old_base_notice['after'], 'Airtable' ),
+	),
+	array( 1, 1, 1, 1, 0 ) );
+store_settings( $defaults );
+unset( $GLOBALS['signed_in'] );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 

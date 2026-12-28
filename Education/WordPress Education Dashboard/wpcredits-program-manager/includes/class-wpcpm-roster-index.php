@@ -273,7 +273,7 @@ class WPCPM_Roster_Index {
 				continue;
 			}
 
-			if ( in_array( $status, $active, true ) ) {
+			if ( in_array( $status, $active, true ) || self::is_enrolled_bare( $row ) ) {
 				$groups[ self::is_waiting( $row ) ? 'waiting' : 'current' ][ $key ] = $row;
 				continue;
 			}
@@ -315,6 +315,17 @@ class WPCPM_Roster_Index {
 	}
 
 	/**
+	 * Whether a row is of an enrolled student who has no status to show (`clean()`, `enrolled`): current, and no
+	 * registration waiting for a decision.
+	 *
+	 * @param array $row A roster row.
+	 * @return bool
+	 */
+	public static function is_enrolled_bare( array $row ) {
+		return ! empty( $row['enrolled'] ) && '' === trim( isset( $row['status'] ) && is_scalar( $row['status'] ) ? (string) $row['status'] : '' );
+	}
+
+	/**
 	 * Whether a tracked current student is still waiting for a mentor.
 	 *
 	 * **Either signal is a mentor.** `reports` is the Students Reports rows behind this
@@ -347,6 +358,7 @@ class WPCPM_Roster_Index {
 	 * accounts. They are real students of this institution and are listed read-only, with
 	 * a line saying a program manager has to complete the record - because the alternative
 	 * is a school being told it has fewer students than it sent, with nothing to point at.
+	 * A student whose enrollment was made on this site is not one of them once the school's roster holds the row.
 	 *
 	 * The database compares meta under its own collation, which does not tell `recABC`
 	 * from `recabc`; Airtable record IDs do, so every hit is checked again in PHP. Rows go
@@ -373,6 +385,8 @@ class WPCPM_Roster_Index {
 		);
 
 		$rows = array();
+		$own  = null;
+		$live = null;
 
 		foreach ( (array) $users as $user ) {
 			if ( ! $user instanceof WP_User || ! $user->exists() ) {
@@ -399,6 +413,29 @@ class WPCPM_Roster_Index {
 			}
 
 			$report = isset( $program['record_id'] ) ? (string) $program['record_id'] : '';
+
+			// An enrollment made on this site never had a Students row, and is on record all the same: where the roster
+			// holds its row, that row is the student's one place. A roster whose write was lost holds none, and the
+			// student stays listed here until it is written again, so nobody a school sent is on no list. One no school
+			// is ever shown is on neither. What the account holds can be older than the roster, when a rebuild was cut
+			// short between the two, so once the site keeps the record it is the enrollment itself that says whether
+			// the student is this school's: a removed one, or one that moved to another school, is not listed.
+			if ( self::is_student_key( $report ) && 0 === strpos( trim( $report ), 'enr' ) ) {
+				$own = null === $own ? self::rows( $record_id ) : $own;
+
+				if ( isset( $own[ trim( $report ) ] ) || in_array( isset( $program['program'] ) ? $program['program'] : '', self::NEVER_SHOWN, true ) ) {
+					continue;
+				}
+
+				if ( class_exists( 'WPCPM_People_Views' ) && class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+					// The school's rows from the record, read once however many students are missing.
+					$live = null === $live ? WPCPM_People_Views::roster_rows_for( $record_id ) : $live;
+
+					if ( ! isset( $live[ trim( $report ) ] ) ) {
+						continue;
+					}
+				}
+			}
 
 			$rows[ $user->ID ] = self::clean(
 				array(
@@ -1001,6 +1038,13 @@ class WPCPM_Roster_Index {
 		}
 
 		$out['email_key'] = strtolower( $out['email_key'] );
+
+		// **Enrolled, with no status to show**, which only the site's own record can say: a student who came back and
+		// whose enrollment holds no track the site knows. An empty status otherwise means a registration waiting for a
+		// decision. Kept on those rows alone and no key of `KEYS`, so every row the sync writes is as it was.
+		if ( ! empty( $row['enrolled'] ) && '' === $out['status'] ) {
+			$out['enrolled'] = true;
+		}
 
 		return $out;
 	}

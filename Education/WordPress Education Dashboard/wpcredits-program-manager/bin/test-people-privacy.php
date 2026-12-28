@@ -2665,8 +2665,13 @@ WPCPM_People::$on = true;
 $on               = export_all( 'zdzblo@example.org' );
 WPCPM_People::$on = false;
 
-ck( 'the export is the same answer with the setting off and on', serialize( $off ) === serialize( $on ) && count( $off['items'] ) > 20, true );
-ck( 'the exporter asks neither the mode nor the freeze: it reads the record in both', array( WPCPM_People::$asked, WPCPM_People_Freeze::$asked ), array( 0, 0 ) );
+// The mode chooses the words of the import's own sentence and nothing else: what is read is the record in both.
+$in_words = static function ( $answer ) {
+	return json_decode( str_replace( 'Filled from Airtable.', 'Brought over from the old records.', (string) json_encode( $answer ) ), true );
+};
+ck( 'the export is the same answer with the setting off and on, but for the import\'s own sentence', $in_words( $off ) === json_decode( (string) json_encode( $on ), true ) && count( $off['items'] ) > 20, true );
+ck( 'off, that sentence is the stored one; on, it names no Airtable', array( substr_count( (string) json_encode( $off ), 'Filled from Airtable.' ) > 0, substr_count( (string) json_encode( $on ), 'Airtable' ), substr_count( (string) json_encode( $on ), 'Brought over from the old records.' ) === substr_count( (string) json_encode( $off ), 'Filled from Airtable.' ) ), array( true, 0, true ) );
+ck( 'the exporter never asks the freeze', WPCPM_People_Freeze::$asked, 0 );
 
 echo "\n=== Reading only ===\n";
 

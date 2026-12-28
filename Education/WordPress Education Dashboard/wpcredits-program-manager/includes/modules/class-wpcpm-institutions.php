@@ -843,9 +843,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'heading_pagination' => __( 'Institution accounts list navigation', 'wpcredits-program-manager' ),
 			'heading_list'       => __( 'Institution accounts list', 'wpcredits-program-manager' ),
 			// Once the site keeps the record the sync reads nothing from Airtable and still does not start without it, and every
-			// action that writes Airtable first is refused (1.123.102).
+			// action that writes Airtable first is refused (1.123.102). The notice ends in the link to the Settings screen.
 			'not_connected'      => $on_site
-				? __( 'Airtable is not connected yet. Until it is, the institutions sync does not start, an application for a new institution cannot be approved, leads cannot be moved into the talks, agreements cannot be recorded on file, accepted, revoked or reinstated, and Airtable\'s copy of each change waits.', 'wpcredits-program-manager' )
+				? __( 'The old connection is not set up. Until it is, the institutions sync does not start, an application for a new institution cannot be approved, a lead cannot be moved into the talks, and an agreement cannot be recorded on file, accepted, returned, revoked or reinstated. Other changes are saved here, and their copy to the old base waits.', 'wpcredits-program-manager' )
 				: __( 'Airtable is not connected yet, so no institutions can be synced.', 'wpcredits-program-manager' ),
 			'list_heading'       => __( 'Institution accounts', 'wpcredits-program-manager' ),
 			'page_label'         => __( 'Institution Dashboard:', 'wpcredits-program-manager' ),
@@ -1014,11 +1014,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		// record ID at all is a forged or a broken form, and deciding after it keeps the
 		// decision the log reads about a well-formed institution. Once the site keeps the record,
 		// the shape is an enrollment key's, a key the site made and an Airtable ID alike.
-		$shaped = self::on_site()
-			? class_exists( 'WPCPM_People_Keys' ) && WPCPM_People_Keys::is_enrollment_key( $students_record )
-			: WPCPM_Mentors_Sync::is_record_id( $students_record );
-
-		if ( ! $shaped ) {
+		if ( ! self::is_link_key( $students_record ) ) {
 			$this->finish_link( self::LINK_BAD_RECORD, '' );
 		}
 
@@ -1203,6 +1199,20 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * Whether a value has the shape of what Link names a student by: a Students record ID, and once the site keeps the
+	 * record an enrollment's key, one the site made and an Airtable ID alike. The handler and the list both ask this, so a
+	 * student the handler can link is one the list offers a control for.
+	 *
+	 * @param string $key The value.
+	 * @return bool
+	 */
+	private static function is_link_key( $key ) {
+		return self::on_site()
+			? class_exists( 'WPCPM_People_Keys' ) && WPCPM_People_Keys::is_enrollment_key( $key )
+			: WPCPM_Mentors_Sync::is_record_id( $key );
+	}
+
+	/**
 	 * Say how the link ended and go back to the card that asked.
 	 *
 	 * Its own channel rather than the screen's, so the sentence is drawn inside the
@@ -1346,6 +1356,12 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	private static function link_block( array $row ) {
 		if ( '' !== trim( (string) ( isset( $row['institution'] ) ? $row['institution'] : '' ) ) ) {
 			return self::LINK_ALREADY;
+		}
+
+		// The rest is about Airtable's automation and its second table, which a link on the site's own record touches
+		// neither of (`link_on_site()`).
+		if ( self::on_site() ) {
+			return '';
 		}
 
 		$status = trim( (string) ( isset( $row['status'] ) ? $row['status'] : '' ) );
@@ -2858,7 +2874,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'app-approved'         => array(
 				'success',
 				$on_site
-					? __( 'The application is approved. The institution\'s record and its account are created, the invitation is queued, and Airtable gets a copy.', 'wpcredits-program-manager' )
+					? __( 'The application is approved. The institution\'s record and its account are created, and the invitation is queued.', 'wpcredits-program-manager' )
 					: __( 'The application is approved. The Airtable record, the pipeline row and the account are created, and the invitation is queued.', 'wpcredits-program-manager' ),
 			),
 			'app-adopted'          => array(
@@ -2880,7 +2896,12 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			),
 			'app-busy'             => array( 'error', __( 'Nothing happened. This application was already being approved, from a sync or from somebody else pressing the same button. Give it a minute and look at the row again.', 'wpcredits-program-manager' ) ),
 			'app-incomplete'       => array( 'error', __( 'Nothing was created. This application does not carry the name, the address or the answers a record is made from. Ask the applicant for what is missing, or reject it.', 'wpcredits-program-manager' ) ),
-			'app-failed'           => array( 'error', __( 'Nothing was finished. Airtable or this site refused a write; whatever half landed is stamped, and pressing Approve again completes the rest.', 'wpcredits-program-manager' ) ),
+			'app-failed'           => array(
+				'error',
+				$on_site
+					? __( 'The approval is not finished, because the old base or this site did not save a change. What was done is kept. Press Approve again in a few minutes to finish it. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
+					: __( 'Nothing was finished. Airtable or this site refused a write; whatever half landed is stamped, and pressing Approve again completes the rest.', 'wpcredits-program-manager' ),
+			),
 			'app-member-elsewhere' => array( 'error', __( 'Nothing was finished. The account for that address already acts for a different institution, so pressing Approve again cannot help: decide who that account belongs to first, and remove it from the other institution if this application is the right one.', 'wpcredits-program-manager' ) ),
 			'app-member-taken'     => array( 'error', __( 'Nothing was finished. The account for that address is not one this can adopt, so pressing Approve again cannot help: a person has to decide what that account is for before this institution can have one.', 'wpcredits-program-manager' ) ),
 			'app-has-member'       => array( 'error', __( 'This school already has members on the site, so an application cannot join it. Nothing was done. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' ) ),
@@ -3329,6 +3350,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * audiences' Sync tabs say theirs: it is that card's to explain, and its button is the way out
 	 * of it. The membership counts are asked here for the contacts who are not members, the one of
 	 * them the reconciliation card prints.
+	 *
+	 * Once the site keeps the students' record the two tables the reconciliation compares are read by nothing, so that card
+	 * is not drawn. What it held that is still true has a card of its own, each drawn only when there is something in it:
+	 * the students with no institution, with their Link controls, and the contacts who are not members.
 	 */
 	private function render_tab_sync() {
 		$progress = WPCPM_Institutions_Sync::progress();
@@ -3344,7 +3369,14 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		$this->render_sync_panel( $progress, (int) WPCPM_Institutions_Sync::last_read() );
-		$this->render_reconciliation( WPCPM_Roster_Index::counts(), $index, $gaps );
+
+		if ( self::on_site() ) {
+			$this->render_unplaced( WPCPM_Roster_Index::unlinked() );
+			$this->render_contact_gap( isset( $gaps['contact_not_member'] ) ? (int) $gaps['contact_not_member'] : 0 );
+		} else {
+			$this->render_reconciliation( WPCPM_Roster_Index::counts(), $index, $gaps );
+		}
+
 		$this->render_storage();
 	}
 
@@ -3411,7 +3443,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		if ( WPCPM_Institutions_Index::on_site() ) {
 			echo '<h2>' . esc_html__( 'Institutions sync', 'wpcredits-program-manager' ) . '</h2>';
 
-			echo '<p class="description">' . esc_html__( 'Reads the site\'s list of institutions and rebuilds each institution\'s agreement state and its access from it. It reads nothing from Airtable.', 'wpcredits-program-manager' ) . '</p>';
+			echo '<p class="description">' . esc_html__( 'Reads the site\'s list of institutions and rebuilds each institution\'s agreement state and its access from it.', 'wpcredits-program-manager' ) . '</p>';
 		} else {
 			echo '<h2>' . esc_html__( 'Airtable sync', 'wpcredits-program-manager' ) . '</h2>';
 
@@ -6295,7 +6327,75 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * The reconciliation between the Students table and Students Reports.
+	 * The students whose record names no institution, once the site keeps the record: a card of their own, with a Link
+	 * control each, and how the last press of Link ended above them.
+	 *
+	 * Nothing at all when every record names an institution and no press is waiting to be answered. After the press that
+	 * linked the last of them the card is drawn once more, for its answer.
+	 *
+	 * @param array $rows Rows from `WPCPM_Roster_Index::unlinked()`, which the record writes.
+	 */
+	private function render_unplaced( array $rows ) {
+		ob_start();
+		$this->render_link_outcome();
+		$outcome = (string) ob_get_clean();
+
+		if ( empty( $rows ) && '' === $outcome ) {
+			return;
+		}
+
+		echo '<div class="wpcpm-card">';
+		printf(
+			'<h2 id="%1$s">%2$s</h2>',
+			esc_attr( self::ANCHOR_UNLINKED ),
+			esc_html__( 'Students with no institution', 'wpcredits-program-manager' )
+		);
+
+		echo $outcome; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in render_link_outcome().
+
+		if ( empty( $rows ) ) {
+			echo '<p class="description">' . esc_html__( 'Every student\'s record names an institution.', 'wpcredits-program-manager' ) . '</p>';
+		} else {
+			echo '<p class="description">' . esc_html__( 'These students\' records name no institution, so they are on no institution\'s roster. Choose the institution and press Link.', 'wpcredits-program-manager' ) . '</p>';
+			$this->render_unlinked( $rows );
+		}
+
+		echo '</div>';
+	}
+
+	/**
+	 * The contacts who are not members, once the site keeps the students' record: the one count of the reconciliation that
+	 * is about institutions alone. Nothing when there is none.
+	 *
+	 * @param int $count How many institutions, from `membership_gaps()`.
+	 */
+	private function render_contact_gap( $count ) {
+		if ( $count < 1 ) {
+			return;
+		}
+
+		echo '<div class="wpcpm-card">';
+		echo '<h2>' . esc_html__( 'Contacts who are not members', 'wpcredits-program-manager' ) . '</h2>';
+
+		$this->render_routes_in(
+			sprintf(
+				/* translators: %s: number of institutions. */
+				_n(
+					'%s institution has a contact email that belongs to none of its members, so the person at that address cannot act for it here.',
+					'%s institutions have a contact email that belongs to none of their members, so the person at that address cannot act for them here.',
+					$count,
+					'wpcredits-program-manager'
+				),
+				number_format_i18n( $count )
+			),
+			__( 'The institutions sync makes this account by itself only for an institution that has never had a member.', 'wpcredits-program-manager' )
+		);
+
+		echo '</div>';
+	}
+
+	/**
+	 * The reconciliation between the Students table and Students Reports, drawn until the site keeps the students' record.
 	 *
 	 * The numbers come from the students sync's last run; the two live counts are the tracked
 	 * student accounts carrying no institution stamp, which should be zero and is a broken
@@ -6665,18 +6765,24 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * again against a live read and refuses on its own: a disabled control is a courtesy to
 	 * the person and not a check, and this list is only as fresh as the last sync.
 	 *
+	 * Once the site keeps the record the list is the record's (`render_unplaced()`, which prints its heading), and the link
+	 * writes the enrollment: nothing of Airtable's stands in its way, so every student listed has a control.
+	 *
 	 * @param array $rows Rows from `WPCPM_Roster_Index::unlinked()`.
 	 */
 	private function render_unlinked( array $rows ) {
 		$choices  = self::link_choices();
 		$offered  = 0;
 		$standing = 0;
+		$site     = self::on_site();
 
-		printf(
-			'<h3 id="%1$s">%2$s</h3>',
-			esc_attr( self::ANCHOR_UNLINKED ),
-			esc_html__( 'Rows with no institution', 'wpcredits-program-manager' )
-		);
+		if ( ! $site ) {
+			printf(
+				'<h3 id="%1$s">%2$s</h3>',
+				esc_attr( self::ANCHOR_UNLINKED ),
+				esc_html__( 'Rows with no institution', 'wpcredits-program-manager' )
+			);
+		}
 
 		echo '<ul class="wpcpm-notices wpcpm-inst-unlinked">';
 
@@ -6696,7 +6802,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			// record ID is not well-formed on the way in, but that is a promise made on the
 			// write side about the runs that have happened since it was made, and a row this
 			// site cannot address in Airtable is a row no control here could ever act on.
-			if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
+			if ( ! self::is_link_key( $record_id ) ) {
 				++$standing;
 				echo '</li>';
 				continue;
@@ -6715,6 +6821,14 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		echo '</ul>';
+
+		if ( $site ) {
+			if ( $standing > 0 ) {
+				echo '<p class="description">' . esc_html__( 'A student above with no Link button cannot be linked here. Tell the person who maintains the site.', 'wpcredits-program-manager' ) . '</p>';
+			}
+
+			return;
+		}
 
 		if ( $offered > 0 ) {
 			echo '<p class="description">' . esc_html__( 'Linking writes Educational Institutions onto the Students row in Airtable and nothing else. Two rows are refused rather than linked: one carrying a mentor at a status the automation watches, and one whose address already has a Students Reports row. Either write would create a second Students Reports row, which is the duplicate this card exists to stop making more of. A linked row stays on this list until the next sync rebuilds it.', 'wpcredits-program-manager' ) . '</p>';
@@ -6753,8 +6867,11 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 */
 	private function render_link_form( $record_id, $name, array $choices ) {
 		$confirm = sprintf(
-			/* translators: %s: the student's name as the Students table holds it. */
-			__( 'Link %s to the institution chosen here? This writes Educational Institutions onto the Students row in Airtable. The row is read again first and the write is refused if it would create a second Students Reports row.', 'wpcredits-program-manager' ),
+			self::on_site()
+				/* translators: %s: the student's name. */
+				? __( 'Link %s to the institution chosen here? This puts the student on that institution\'s roster.', 'wpcredits-program-manager' )
+				/* translators: %s: the student's name as the Students table holds it. */
+				: __( 'Link %s to the institution chosen here? This writes Educational Institutions onto the Students row in Airtable. The row is read again first and the write is refused if it would create a second Students Reports row.', 'wpcredits-program-manager' ),
 			'' !== $name ? $name : $record_id
 		);
 
@@ -6843,7 +6960,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					),
 				),
 				array(
-					'level' => 4,
+					// Under the card's own heading once the site keeps the record, under the list's until then.
+					'level' => self::on_site() ? 3 : 4,
 					'class' => 'inline',
 				)
 			);
@@ -6870,7 +6988,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * @return string
 	 */
 	private static function link_label() {
-		return __( 'Institution to link this row to', 'wpcredits-program-manager' );
+		return self::on_site()
+			? __( 'Institution to link this student to', 'wpcredits-program-manager' )
+			: __( 'Institution to link this row to', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -6880,8 +7000,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * it is not offered a control and the refusal that follows pressing Link anyway say it in
 	 * the same words.
 	 *
-	 * Once the site keeps the record, three outcomes are the record's and say so in its words: no sync rebuilds the list,
-	 * and nothing is written to Airtable.
+	 * Once the site keeps the record, five outcomes are the record's and say so in its words: no sync rebuilds the list,
+	 * and nothing is written to Airtable. The ones about its automation, its second table and its answer are then nobody's:
+	 * `link_on_site()` meets none of them.
 	 *
 	 * @param string $status A `LINK_` constant.
 	 * @return string The sentence, or '' for a status this map does not know.
@@ -6889,9 +7010,11 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	private static function link_message( $status ) {
 		if ( self::on_site() ) {
 			$record = array(
-				self::LINK_DONE         => __( 'The student is linked. They are on the roster of the institution you chose.', 'wpcredits-program-manager' ),
-				self::LINK_ALREADY      => __( 'This student\'s record already names an institution.', 'wpcredits-program-manager' ),
-				self::LINK_WRITE_FAILED => __( 'The site could not save the change, so the student is where they were.', 'wpcredits-program-manager' ),
+				self::LINK_DONE           => __( 'The student is linked. They are on the roster of the institution you chose.', 'wpcredits-program-manager' ),
+				self::LINK_ALREADY        => __( 'This student\'s record already names an institution.', 'wpcredits-program-manager' ),
+				self::LINK_BAD_RECORD     => __( 'The site found no record of that student, or no such institution. Reload the page and try again.', 'wpcredits-program-manager' ),
+				self::LINK_NO_INSTITUTION => __( 'That institution is not in the site\'s list of institutions. Reload the page and choose again.', 'wpcredits-program-manager' ),
+				self::LINK_WRITE_FAILED   => __( 'The site could not save the change, so the student is where they were.', 'wpcredits-program-manager' ),
 			);
 
 			if ( isset( $record[ $status ] ) ) {
@@ -8069,7 +8192,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		if ( 'grid' === $route ) {
-			$parts[] = __( 'recorded in the Airtable grid', 'wpcredits-program-manager' );
+			$parts[] = WPCPM_Institutions_Index::on_site()
+				? __( 'brought over from the old records', 'wpcredits-program-manager' )
+				: __( 'recorded in the Airtable grid', 'wpcredits-program-manager' );
 		} elseif ( 'site' === $route ) {
 			$parts[] = __( 'recorded on the site', 'wpcredits-program-manager' );
 		}

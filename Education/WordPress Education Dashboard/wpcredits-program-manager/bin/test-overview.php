@@ -1134,6 +1134,14 @@ ck( 'each audience\'s name opens the screen its sync is run from, at the tab tha
 		array( 'Outcome figures', esc_url( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings&tab=connection' ), 'Never Not connected.', 'Not scheduled' ),
 	) );
 
+$syncs_retired = rows_of( (string) attempt( static function () {
+	ob_start();
+	WPCPM_Overview::render_syncs( array( array( 'label' => 'Students', 'progress' => array( 'running' => true ), 'last' => 1756990000, 'next' => 1757100000, 'screen' => 'https://site.example/', 'retired' => true ), array( 'label' => 'Institutions', 'progress' => array(), 'last' => 0, 'next' => 0, 'screen' => 'https://site.example/' ) ) );
+
+	return ob_get_clean();
+} ) );
+ck( 'a sync the site no longer uses says so in place of its next run, and the others are drawn as before', array_column( $syncs_retired, 3 ), array( 'Not used: the site keeps the record', 'Not scheduled' ) );
+
 ck( 'the outcome figures\' note sits on a line of its own under the last run, and no other row carries one, so the audiences\' rows are drawn as before',
 	array( has( $syncs, '<td>Never<br /><span class="description">Not connected.</span></td>' ), substr_count( $syncs, '<br />' ), substr_count( $syncs, 'class="description"' ) ),
 	array( true, 1, 1 ) );
@@ -1414,6 +1422,25 @@ ck( 'site mode, with the dashboard\'s page missing: the queue\'s chip is drawn w
 $GLOBALS['opts']['wpcpm_people_list']['enrollments'] = array();
 $site_none = counts_for( $busy );
 ck( 'site mode, none waiting for a decision: the tile is not counted and the chip is not drawn', array( isset( $site_none['enrollments'] ), has( draw( $busy ), 'Students waiting for a decision' ) ), array( false, false ) );
+
+// With both records on the site (the stand-ins turn the institutions' switch with the students') the Overview's own
+// words name no Airtable: the Settings card says whose records the site works from, and the warning, drawn only while
+// the old connection is not set up, says what is not copied and links to the connection section.
+$site_kept_settings = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ];
+$site_not_connected = draw( $three );
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array( 'api_token' => 'patTEST00000000001', 'base_id' => 'appTEST00000000001' );
+$site_connected                              = draw( $three );
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $site_kept_settings;
+$site_card                                   = array( 'The site works from its own records of students, mentors and institutions.', array( array( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings', 'Open Settings' ) ) );
+ck( 'site mode: the Settings card says the site works from its own records, connected or not; the warning says what is not copied, with the way to the old connection, and is drawn only while it is not set up; and no Airtable in either',
+	array(
+		settings_said( $site_not_connected ),
+		settings_said( $site_connected ),
+		1 === preg_match( '#<div class="notice notice-warning"><p>The old connection is not set up, so a change to an institution or its agreement cannot be copied to the old base\. <a href="https://site\.example/wp-admin/admin\.php\?page=wpcpm-settings">Open the old connection</a></p></div>#', $site_not_connected ),
+		has( $site_connected, 'notice-warning' ),
+		substr_count( str_replace( 'Airtable is not connected yet, so this tool cannot run.', '', $site_not_connected . $site_connected ), 'Airtable' ),
+	),
+	array( $site_card, $site_card, true, false, 0 ) );
 
 $GLOBALS['people_on_site'] = false;
 unset( $GLOBALS['opts']['wpcpm_people_list'] );

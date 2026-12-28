@@ -1705,7 +1705,7 @@ ck( 'A2: with the setting off the refusal reads as before', $result->get_error_m
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
 $a2_result = WPCPM_Institutions_Sync::start();
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
-ck( 'A2: in site mode start() still refuses an unconnected site, and says the institutions sync does not start until Airtable is connected', array( is_wp_error( $a2_result ), WPCPM_Institutions_Sync::is_running(), is_wp_error( $a2_result ) ? $a2_result->get_error_message() : '', get_option( WPCPM_Institutions_Sync::OPT_ERROR ) ), array( true, false, 'The institutions sync does not start until Airtable is connected. Add an Airtable Personal Access Token and Base ID first.', 'The institutions sync does not start until Airtable is connected. Add an Airtable Personal Access Token and Base ID first.' ) );
+ck( 'A2: in site mode start() still refuses an unconnected site, and says the institutions sync does not start until the old connection is set up', array( is_wp_error( $a2_result ), WPCPM_Institutions_Sync::is_running(), is_wp_error( $a2_result ) ? $a2_result->get_error_message() : '', get_option( WPCPM_Institutions_Sync::OPT_ERROR ) ), array( true, false, 'The institutions sync does not start until the old connection is set up. Add its access token and its base ID on the Connection tab of Settings.', 'The institutions sync does not start until the old connection is set up. Add its access token and its base ID on the Connection tab of Settings.' ) );
 
 /* ---- the progress payload ------------------------------------------------- */
 

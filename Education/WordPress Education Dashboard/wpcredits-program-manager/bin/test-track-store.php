@@ -2252,6 +2252,28 @@ foreach ( array_merge( glob( __DIR__ . '/../includes/tracks/*.php' ), glob( __DI
 ck( 'the fixture holds the three tracks\' statuses the check reads', count( array_filter( $statuses, 'strlen' ) ), 3 );
 ck( 'no file of the tracks names a certificate code column or one of those tracks', array_values( array_unique( $named ) ), array() );
 
+echo "\n=== Why a published track is kept, once the site keeps the record ===\n";
+
+$kept_track = WPCPM_Track_Store::create( track( 'Kept Words', 'kept-words' ) );
+WPCPM_Track_Store::publish( $kept_track );
+$kept_off   = WPCPM_Track_Store::delete( $kept_track )->get_error_message();
+
+// The reader stands in from here only: every check above ran without it, as the suite always did.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	final class WPCPM_People {
+		public static function on_site() {
+			return true;
+		}
+	}
+}
+
+ck( 'a published track is refused its delete in Airtable\'s words with the setting off, and in site mode as the record of the form its students were given',
+	array( $kept_off, WPCPM_Track_Store::delete( $kept_track )->get_error_message() ),
+	array(
+		'This track has been published, so it is kept as the record of what was created in Airtable. It can be unpublished, not deleted.',
+		'This track has been published, so it is kept as the record of the form its students were given. It can be unpublished, not deleted.',
+	) );
+
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 
 exit( $fails ? 1 : 0 );
