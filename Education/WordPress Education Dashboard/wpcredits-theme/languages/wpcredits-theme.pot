@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-28T21:52:02+00:00\n"
-"Project-Id-Version: WPCredits 1.32.37\n"
+"POT-Creation-Date: 2026-12-28T22:38:15+00:00\n"
+"Project-Id-Version: WPCredits 1.32.38\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -2038,33 +2038,33 @@ msgstr ""
 msgid "In students’ own words, shared with their consent."
 msgstr ""
 
-#: inc/template-tags.php:290
+#: inc/template-tags.php:293
 msgid "Education"
 msgstr ""
 
 #. translators: 1: the date the figures were read, 2: the public impact dashboard's address.
-#: inc/template-tags.php:475
+#: inc/template-tags.php:479
 #, php-format
 msgid "As of %1$s, counted by this site from the program's records with the same definitions as the <a href=\"%2$s\">WordPress Credits impact dashboard</a>."
 msgstr ""
 
 #. translators: Follows the share printed above it in another element, such as "87%", which is not part of this string.
-#: inc/template-tags.php:492
+#: inc/template-tags.php:496
 msgid "of WordPress Credits students graduate rather than drop out"
 msgstr ""
 
 #. translators: Follows the share printed above it in another element, such as "88%", which is not part of this string.
-#: inc/template-tags.php:494
+#: inc/template-tags.php:498
 msgid "of graduates would recommend the program"
 msgstr ""
 
 #. translators: Follows the share printed above it in another element, such as "79%", which is not part of this string.
-#: inc/template-tags.php:496
+#: inc/template-tags.php:500
 msgid "of graduates plan to keep contributing to WordPress"
 msgstr ""
 
 #. translators: 1: students who graduated, 2: students who graduated or dropped out.
-#: inc/template-tags.php:501
+#: inc/template-tags.php:505
 #, php-format
 msgid "%1$s of %2$s student who graduated or dropped out"
 msgid_plural "%1$s of %2$s students who graduated or dropped out"
@@ -2072,7 +2072,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: how many answered the question on the final survey.
-#: inc/template-tags.php:504
+#: inc/template-tags.php:508
 #, php-format
 msgid "%s answer to the final survey"
 msgid_plural "%s answers to the final survey"
@@ -2080,7 +2080,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a share, a whole number from 0 to 100.
-#: inc/template-tags.php:511
+#: inc/template-tags.php:515
 #, php-format
 msgctxt "a share, as a percentage"
 msgid "%s%%"

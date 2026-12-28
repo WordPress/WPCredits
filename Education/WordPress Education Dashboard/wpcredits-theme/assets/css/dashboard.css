@@ -737,7 +737,7 @@
 .wpc-dashboard-page .wpcpm-usage tbody th,
 .wpc-dashboard-page .wpcpm-usage tfoot th {
 	font: 500 14px/20px var( --wpc-font );
-	text-align: left;
+	text-align: start;
 }
 
 /* A column header names its column, so it is the heavier of the two - and at the same size as
@@ -745,7 +745,7 @@
    Left, because a `th` is centered until something says otherwise. */
 .wpc-dashboard-page .wpcpm-usage thead th {
 	font: 700 14px/20px var( --wpc-font );
-	text-align: left;
+	text-align: start;
 }
 
 /* No line under the table's last row: it would draw a second one against the table's own
@@ -2554,7 +2554,7 @@
 	color: var( --wpc-ink-60 );
 	font: 14px/20px var( --wpc-font );
 	padding: 12px 12px 4px;
-	text-align: left;
+	text-align: start;
 }
 
 /* ==========================================================================
@@ -3470,13 +3470,13 @@
 }
 
 .wpc-dashboard-page .wpcpm-calls__col--diary {
-	padding-right: 0;
+	padding-inline-end: 0;
 }
 
 @media ( max-width: 900px ) {
 
 	.wpc-dashboard-page .wpcpm-calls__col--diary {
-		padding-right: 0;
+		padding-inline-end: 0;
 	}
 }
 
@@ -4198,7 +4198,7 @@
 	color: var( --wpc-brand );
 	cursor: pointer;
 	font: 600 14px/20px var( --wpc-font );
-	margin-right: 12px;
+	margin-inline-end: 12px;
 	padding: 6px 14px;
 }
 

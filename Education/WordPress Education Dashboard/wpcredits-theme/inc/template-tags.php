@@ -285,9 +285,13 @@ function wpcredits_accent_word( $text ) {
 	/**
 	 * The word picked out in brand blue in the site title.
 	 *
+	 * The reader's own word for it when the title is translated too, else the plain one: a site's name
+	 * is most often the same in every language.
+	 *
 	 * @param string $word Default "Education".
 	 */
-	$word = (string) apply_filters( 'wpcredits_accent_word', __( 'Education', 'wpcredits-theme' ) );
+	$word = __( 'Education', 'wpcredits-theme' );
+	$word = (string) apply_filters( 'wpcredits_accent_word', false === strpos( $text, $word ) ? 'Education' : $word );
 
 	if ( '' === $word ) {
 		return esc_html( $text );

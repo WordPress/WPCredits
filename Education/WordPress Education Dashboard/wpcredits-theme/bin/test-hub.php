@@ -4061,11 +4061,14 @@ $GLOBALS['translated'] = array(
 );
 $fields_translated = found( dom_of( wpcredits_test_drawn_pattern( 'hub-programs.php' ) ), '//li[@class="wpc-hub-flow__row"]/p[@class="wpc-hub-flow__field"]' );
 $accent_translated = wpcredits_accent_word( 'WordPress Edukacja Initiatives' );
+$accent_plain      = wpcredits_accent_word( 'Education Directory' );
 $GLOBALS['translated'] = array();
 
 ck( 'the field of study "Education" and the site title\'s accent word "Education" are translated apart: the flow reads the field\'s own translation, the accent word the plain one',
 	array( in_array( 'Pedagogika', $fields_translated, true ), in_array( 'Edukacja', $fields_translated, true ), $accent_translated ),
 	array( true, false, 'WordPress <em>Edukacja</em> <i>Initiatives</i>' ) );
+
+ck( 'a site\'s name that is the same in every language keeps its accent for a reader of another one', $accent_plain, '<em>Education</em> <i>Directory</i>' );
 
 // A team's name is a word a translator meets alone ("Core", "Design", "Training"), so each is said
 // with the context that tells what it names, and translated apart from the same word elsewhere.

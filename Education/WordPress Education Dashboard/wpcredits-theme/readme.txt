@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.37
+Stable tag: 1.32.38
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -225,6 +225,12 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.38 =
+
+* The theme ships its translations into eleven more languages: Czech, Dutch, Dutch (Belgium), Galician, Hindi, Marathi, Persian, Serbian, Spanish (Spain), Turkish and Yoruba. With German and English (UK) that makes thirteen. They show with the WPCredits Program Manager 1.123.128. Thank you to the translators and the reviewers on translate.wordpress.org.
+* In a language read from right to left, the last parts of the dashboards' style that had a fixed side follow the reading direction.
+* The word Education in the site's name keeps its color in every language.
 
 = 1.32.37 =
 
