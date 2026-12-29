@@ -1,0 +1,44 @@
+{
+	"administrators": {
+		"a-school-applied": "review-a-school-s-application",
+		"deciding-an-application": "review-a-school-s-application",
+		"finish-an-approval-that-stopped-halfway": "review-a-school-s-application",
+		"from-application-to-first-students-the-whole-path": "schools",
+		"a-signed-collaboration-agreement-arrived": "review-a-signed-collaboration-agreement",
+		"follow-the-talks-that-are-due": "follow-up-with-the-schools-that-are-due",
+		"add-a-note-to-a-school-s-talks": "change-where-a-school-s-partnership-stands",
+		"change-where-a-school-s-talks-stand": "change-where-a-school-s-partnership-stands",
+		"add-a-lead-or-move-one-into-the-talks": "add-a-lead-or-make-one-an-institution",
+		"the-talks-with-institutions": "partnerships-with-institutions",
+		"correct-a-school-s-details-yourself-and-set-the-tracks-it-offers": "correct-a-school-s-details-and-its-tracks",
+		"a-student-registered": "review-a-registration",
+		"a-student-is-waiting-to-graduate": "graduate-a-student",
+		"student-duplicate-finder": "handle-two-records-for-one-person",
+		"change-the-words-of-an-email-and-test-it": "edit-an-email",
+		"templates": "edit-an-email",
+		"claude-access-mcp": "give-an-administrator-claude-access-or-take-it-away",
+		"change-how-long-applications-and-files-are-kept": "choose-how-long-things-are-kept",
+		"keeping-applications": "choose-how-long-things-are-kept",
+		"lapsing-and-deleting-mentor-applications": "choose-how-long-things-are-kept",
+		"read-syncs-and-health": "read-scheduled-tasks-and-health",
+		"test-institutions": "institutions",
+		"a-student-s-or-a-mentor-s-own-language": "a-person-s-own-language"
+	},
+	"institutions": {
+		"enrolling-students": "enroll-students",
+		"reading-the-roster": "see-how-a-student-is-doing"
+	},
+	"mentors": {
+		"group-sessions": "plan-a-group-session",
+		"mentoring-tips": "tips-for-your-calls",
+		"mentor-checklist": "week-by-week",
+		"mentor-check-in-templates": "week-by-week"
+	},
+	"students": {
+		"booking-a-call-with-your-mentor": "book-a-call-with-your-mentor",
+		"report-form": "write-your-report",
+		"telling-us-how-it-is-going": "send-your-feedback-forms",
+		"if-the-program-has-not-seen-you-for-a-while": "tell-us-you-are-still-here",
+		"resources": "get-help"
+	}
+}

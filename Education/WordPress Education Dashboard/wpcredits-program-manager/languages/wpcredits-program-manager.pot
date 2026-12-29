@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-29T20:53:48+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.135\n"
+"POT-Creation-Date: 2026-12-29T21:20:51+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.136\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -644,7 +644,7 @@ msgid "The course the student asked for when they registered, or Not sure yet. T
 msgstr ""
 
 #: includes/class-wpcpm-ability-answers.php:3073
-msgid "The courses the student's school offers today and the site runs. When course_asked is null and there is one course here, a student who has not started is waiting for it. Empty when none is set, or the track has no institution."
+msgid "The courses the student's school offers today and the site runs. When course_asked is null and there is one course here, a student who has not started is most likely waiting for it: the school may have offered another when they registered. Empty when none is set, or the track has no institution."
 msgstr ""
 
 #: includes/class-wpcpm-ability-answers.php:3083

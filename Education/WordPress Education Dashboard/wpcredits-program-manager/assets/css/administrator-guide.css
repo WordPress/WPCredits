@@ -197,6 +197,16 @@
 .wpcpm-frame .wpcpm-guide__body :is( h2, h3, h4 ) {
 	color: var( --wpcpm-f-ink );
 	font-family: var( --wpcpm-f-sans );
+	position: relative;
+	scroll-margin-top: var( --wpcpm-guide-stick );
+}
+
+/* A section's old name, an empty element in its heading, at the heading's top edge: a link to it stops where a link to
+   the heading does, the space over a section's words included. */
+.wpcpm-frame .wpcpm-guide__body :is( h2, h3, h4 ) span[id] {
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	position: absolute;
 	scroll-margin-top: var( --wpcpm-guide-stick );
 }
 

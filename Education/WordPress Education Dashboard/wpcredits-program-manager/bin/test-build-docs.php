@@ -62,6 +62,9 @@ function scratch_tree( $clips = null, array $edit = array() ) {
 			file_put_contents( $f, preg_replace( '/^\{\{clip:[a-z0-9-]+\}\}\n/m', '', (string) file_get_contents( $f ) ) );
 		}
 	}
+	if ( is_file( $plugin . '/docs/old-sections.json' ) ) {
+		copy( $plugin . '/docs/old-sections.json', $root . '/docs/old-sections.json' );
+	}
 	foreach ( $edit as $slug => $text ) {
 		file_put_contents( $root . '/docs/sections/' . $slug . '.md', "\n\n" . $text . "\n", FILE_APPEND );
 	}
@@ -360,6 +363,77 @@ ck( 'in the built Administrator guide no What happens next or Good to know is le
 		substr_count( (string) @file_get_contents( $plugin . '/docs/build/students.html' ) . (string) @file_get_contents( $plugin . '/docs/build/mentors.html' ) . (string) @file_get_contents( $plugin . '/docs/build/institutions.html' ) . (string) @file_get_contents( $plugin . '/docs/build/sponsors.html' ), 'wpcpm-guide-note' ),
 	),
 	array( 0, 0 ) );
+
+// Old section names: a link to a section that was renamed, or whose words moved, opens the section that covers it now.
+/**
+ * Build a scratch tree with a table of old section names.
+ *
+ * @param array|string|null $table The table, raw text, or null for no table at all.
+ * @param string            $gone  A heading's line to rename in the institution guide's sections, or ''.
+ * @return array{0:int, 1:string, 2:string, 3:bool} Exit status, output, the institution guide, whether any file changed.
+ */
+function with_old_names( $table, $gone = '' ) {
+	global $plugin;
+	$root = scratch_tree();
+	foreach ( (array) glob( $plugin . '/docs/build/*.html' ) as $f ) {
+		copy( $f, $root . '/docs/build/' . basename( $f ) );
+	}
+	@unlink( $root . '/docs/old-sections.json' );
+	if ( null !== $table ) {
+		file_put_contents( $root . '/docs/old-sections.json', is_string( $table ) ? $table : json_encode( $table ) );
+	}
+	if ( '' !== $gone ) {
+		foreach ( (array) glob( $root . '/docs/sections/*.md' ) as $f ) {
+			file_put_contents( $f, str_replace( $gone . "\n", $gone . " again\n", (string) file_get_contents( $f ) ) );
+		}
+	}
+	$before               = outputs( $root );
+	list( $status, $out ) = build( $root );
+	$html                 = (string) file_get_contents( $root . '/docs/build/institutions.html' );
+	$changed              = outputs( $root ) !== $before;
+	cleanup( $root );
+	return array( $status, $out, $html, $changed );
+}
+
+list( $status, , $html ) = with_old_names( array( 'institutions' => array( 'enrolling-students' => 'enroll-students', 'add-a-student' => 'enroll-students' ) ) );
+ck( 'an old name stands inside the heading that covers it now, before its words, two in the table\'s order',
+	array( $status, substr_count( $html, '<h3 class="wp-block-heading" id="enroll-students"><span id="enrolling-students"></span><span id="add-a-student"></span>Enroll students</h3>' ) ),
+	array( 0, 1 ) );
+list( $status, , $html ) = with_old_names( null );
+ck( 'with no table the guides are built without old names', array( $status, substr_count( $html, '<span id=' ), substr_count( $html, 'id="enroll-students">Enroll students</h3>' ) ), array( 0, 0, 1 ) );
+
+foreach ( array(
+	'a name that is a section today'     => array( array( 'institutions' => array( 'start-here' => 'enroll-students' ) ), 'start-here' ),
+	'a section the guide does not have'  => array( array( 'institutions' => array( 'old-name' => 'not-a-section' ) ), 'not-a-section' ),
+	'a guide that does not exist'        => array( array( 'schools' => array( 'old-name' => 'enroll-students' ) ), 'schools' ),
+	'a name with a character no address has' => array( array( 'institutions' => array( 'old"name' => 'enroll-students' ) ), 'old' ),
+	'a section that is not text'         => array( array( 'institutions' => array( 'old-name' => array( 'enroll-students' ) ) ), 'old-name' ),
+	'a table that is not JSON'           => array( '{"institutions":', 'old-sections.json' ),
+) as $what => $case ) {
+	list( $status, $out, , $changed ) = with_old_names( $case[0] );
+	ck( 'old names: ' . $what . ' stops the build, is named, and no file is written', array( $status, false !== strpos( $out, $case[1] ), false !== strpos( $out, 'Fatal' ), $changed ), array( 1, true, false, false ) );
+}
+
+list( $status, $out ) = with_old_names( array(), '### Enroll students' );
+ck( 'a section renamed with no line in the table is named after the build', array( $status, false !== strpos( $out, 'institutions: the section "enroll-students" is gone' ) ), array( 0, true ) );
+list( $status, $out, $html ) = with_old_names( array( 'institutions' => array( 'enroll-students' => 'enroll-students-again' ) ), '### Enroll students' );
+ck( 'and with its line there, nothing is said and the old link opens the new section',
+	array( $status, strpos( $out, 'is gone' ), substr_count( $html, 'id="enroll-students-again"><span id="enroll-students"></span>' ) ), array( 0, false, 1 ) );
+
+// The real table, in the built guides.
+$old = json_decode( (string) @file_get_contents( $plugin . '/docs/old-sections.json' ), true );
+$bad = array();
+$n   = 0;
+foreach ( (array) $old as $slug => $names ) {
+	$page = (string) @file_get_contents( $plugin . '/docs/build/' . $slug . '.html' );
+	foreach ( (array) $names as $was => $now ) {
+		++$n;
+		if ( 1 !== substr_count( $page, ' id="' . $was . '"' ) || 1 !== preg_match( '#<h[2-4] [^>]*\bid="' . preg_quote( $now, '#' ) . '">(?:<span id="[a-z0-9-]+"></span>)*<span id="' . preg_quote( $was, '#' ) . '"></span>#', $page ) ) {
+			$bad[] = $slug . '#' . $was;
+		}
+	}
+}
+ck( 'the built guides hold every old name of docs/old-sections.json once, in the heading it names', array( $n > 25, $bad ), array( true, array() ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

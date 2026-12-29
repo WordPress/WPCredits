@@ -64,6 +64,12 @@ notes, and these documents are read by every mentor and student on the program.
 The sources are not in this repository - they are rebuilt from the plugin's CSS whenever the UI
 moves. Attachment IDs for the published copies are in `bin/build-docs.php`.
 
+## Links to renamed sections
+
+`old-sections.json` keeps links to renamed sections working. It maps, guide by guide, a section's old name to the
+section that covers it now, and the build puts the old name into that heading. When you rename or remove a heading that
+people may have a link to, add a line. The build names the sections that are gone, and stops on a line that leads nowhere.
+
 ## Clips
 
 A line in a section that is exactly `{{clip:<slug>}}` is a short video. `clips.json` maps each slug to

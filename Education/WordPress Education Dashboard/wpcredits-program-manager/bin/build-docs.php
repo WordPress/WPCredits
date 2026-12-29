@@ -753,11 +753,99 @@ function wpcpm_docs_inline( $text ) {
 	);
 }
 
+/**
+ * The old section names, `docs/old-sections.json`: a guide => an old name => the section that covers it now.
+ *
+ * A link to a section keeps its name in GitHub replies, emails and posts long after the heading is renamed. The part of
+ * an address after the # never reaches the site, so no redirect can mend it: the page has to hold the old name itself.
+ *
+ * @param string $path   The table; a tree without one has no old names.
+ * @param array  $guides The guides, by name.
+ * @return array<string, array<string, string>>
+ */
+function wpcpm_docs_old_names( $path, array $guides ) {
+	if ( ! is_file( $path ) ) {
+		return array();
+	}
+
+	$table = json_decode( (string) file_get_contents( $path ), true );
+
+	if ( ! is_array( $table ) ) {
+		fwrite( STDERR, "docs/old-sections.json is not a JSON object.\n" );
+		exit( 1 );
+	}
+
+	foreach ( $table as $slug => $names ) {
+		if ( ! isset( $guides[ $slug ] ) || ! is_array( $names ) ) {
+			fwrite( STDERR, "docs/old-sections.json: \"{$slug}\" is not a guide with a list of names.\n" );
+			exit( 1 );
+		}
+
+		foreach ( $names as $was => $now ) {
+			if ( ! is_string( $now ) || 1 !== preg_match( '/^[a-z0-9-]+$/D', (string) $was ) ) {
+				fwrite( STDERR, "docs/old-sections.json, {$slug}: \"{$was}\" is not a section's name with one section beside it.\n" );
+				exit( 1 );
+			}
+		}
+	}
+
+	return $table;
+}
+
+/**
+ * A guide's section names, in its order.
+ *
+ * @param string $blocks The guide's block markup.
+ * @return string[]
+ */
+function wpcpm_docs_names( $blocks ) {
+	return preg_match_all( '#<h[2-4] [^>]*\bid="([a-z0-9-]+)"#', $blocks, $found ) ? $found[1] : array();
+}
+
+/**
+ * Put a guide's old section names into the headings that cover them now, each an empty element before the words.
+ *
+ * Inside the heading, so a link opens it at the heading's own place, and a folded part's heading keeps it.
+ *
+ * @param string $blocks The guide's block markup.
+ * @param array  $names  Old name => the section that covers it now.
+ * @param string $slug   The guide, for the message.
+ * @return string
+ */
+function wpcpm_docs_keep_old_names( $blocks, array $names, $slug ) {
+	$today = wpcpm_docs_names( $blocks );
+	$marks = array();
+
+	foreach ( $names as $was => $now ) {
+		if ( in_array( (string) $was, $today, true ) ) {
+			fwrite( STDERR, "docs/old-sections.json, {$slug}: \"{$was}\" is a section today.\n" );
+			exit( 1 );
+		}
+
+		if ( ! in_array( $now, $today, true ) ) {
+			fwrite( STDERR, "docs/old-sections.json, {$slug}: \"{$was}\" leads to \"{$now}\", which is no section of this guide.\n" );
+			exit( 1 );
+		}
+
+		$marks[ $now ] = ( isset( $marks[ $now ] ) ? $marks[ $now ] : '' ) . '<span id="' . $was . '"></span>';
+	}
+
+	return (string) preg_replace_callback(
+		'#(<h[2-4] [^>]*\bid="([a-z0-9-]+)">)#',
+		static function ( $m ) use ( $marks ) {
+			return $m[1] . ( isset( $marks[ $m[2] ] ) ? $marks[ $m[2] ] : '' );
+		},
+		$blocks
+	);
+}
+
 $clips = wpcpm_docs_clips( $root . '/docs/clips.json' );
+$names = wpcpm_docs_old_names( $root . '/docs/old-sections.json', $guides );
 
 // Everything is built in memory first and written after, so a build that stops writes no file.
 $made   = array();
 $result = array();
+$notes  = array();
 
 foreach ( $guides as $slug => $guide ) {
 	// Anchors are numbered per guide, so the second "Resources" in the mentor guide is `resources-2`
@@ -811,6 +899,14 @@ foreach ( $guides as $slug => $guide ) {
 	}
 
 	$blocks .= implode( "\n\n", $pieces ) . "\n";
+	$kept    = isset( $names[ $slug ] ) ? $names[ $slug ] : array();
+	$blocks  = wpcpm_docs_keep_old_names( $blocks, $kept, $slug );
+	$built   = $out_html . '/' . $slug . '.html';
+
+	// A section the last build had and this one has not: every link to it opens the guide's top until the table names it.
+	foreach ( is_file( $built ) ? array_diff( wpcpm_docs_names( (string) file_get_contents( $built ) ), wpcpm_docs_names( $blocks ), array_map( 'strval', array_keys( $kept ) ) ) : array() as $gone ) {
+		$notes[] = "{$slug}: the section \"{$gone}\" is gone. If people hold links to it, add it to docs/old-sections.json with the section that covers it now.";
+	}
 
 	$body = implode( "\n\n", $body );
 
@@ -831,6 +927,10 @@ foreach ( $result as $slug => $texts ) {
 
 foreach ( $made as $slug => $info ) {
 	printf( "%-16s %6d bytes of Markdown, %3d blocks\n", $slug, $info[0], $info[1] );
+}
+
+foreach ( $notes as $note ) {
+	echo $note . "\n";
 }
 
 echo "Done.\n";

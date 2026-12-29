@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.135
+Stable tag: 1.123.136
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,14 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.136 =
+
+Old links to a section of a guide open the right section again.
+
+* A link to a guide's section that was renamed, or whose words moved, opens the section that covers it now, not the top of the guide. The old names are in `docs/old-sections.json`, and the guides hold them unseen.
+* Building the guides names every section that is gone and has no line there, and stops on a line that leads nowhere.
+* Claude access says "most likely" of the course a student waits for when the registration form did not ask: the school may have changed its courses since.
 
 = 1.123.135 =
 

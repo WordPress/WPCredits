@@ -3070,7 +3070,7 @@ class WPCPM_Ability_Answers {
 				'course_asked'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The course the student asked for when they registered, or Not sure yet. The form asks only when the school offers two or more courses. Null when it did not ask or none is on record.', 'wpcredits-program-manager' ) ),
 				'school_courses'     => array(
 					'type'        => 'array',
-					'description' => __( 'The courses the student\'s school offers today and the site runs. When course_asked is null and there is one course here, a student who has not started is waiting for it. Empty when none is set, or the track has no institution.', 'wpcredits-program-manager' ),
+					'description' => __( 'The courses the student\'s school offers today and the site runs. When course_asked is null and there is one course here, a student who has not started is most likely waiting for it: the school may have offered another when they registered. Empty when none is set, or the track has no institution.', 'wpcredits-program-manager' ),
 					'items'       => array( 'type' => 'string' ),
 				),
 			)
