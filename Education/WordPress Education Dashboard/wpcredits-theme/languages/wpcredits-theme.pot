@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-29T18:29:25+00:00\n"
-"Project-Id-Version: WPCredits 1.32.41\n"
+"POT-Creation-Date: 2026-12-29T20:18:12+00:00\n"
+"Project-Id-Version: WPCredits 1.32.42\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -467,28 +467,28 @@ msgstr ""
 msgid "Log out"
 msgstr ""
 
-#: functions.php:163
+#: functions.php:168
 msgid "WPCredits program"
 msgstr ""
 
-#: functions.php:164
+#: functions.php:169
 msgid "Sections for the program’s landing page."
 msgstr ""
 
-#: functions.php:179
+#: functions.php:184
 msgid "Card"
 msgstr ""
 
-#: functions.php:187
+#: functions.php:192
 msgid "Pale band"
 msgstr ""
 
-#: functions.php:195
+#: functions.php:200
 #: blocks/course-band/index.js:74
 msgid "Eyebrow"
 msgstr ""
 
-#: functions.php:203
+#: functions.php:208
 msgid "Pill"
 msgstr ""
 

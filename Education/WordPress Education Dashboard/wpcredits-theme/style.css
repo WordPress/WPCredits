@@ -4,7 +4,7 @@ Theme URI: https://example.com/wpcredits-theme
 Author: Maciej Pilarski
 Author URI: https://example.com
 Description: A block theme and the front end for the WPCredits Program Manager plugin. Gives the program a landing page built from patterns, a branded login, and a full-width "Mentor Report Card" template that dresses the plugin's own page as a compact, triaged, printable list. Chrome follows the WordPress Education Initiatives site; inside the dashboard the patterns are wp-admin native.
-Version: 1.32.41
+Version: 1.32.42
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
@@ -239,6 +239,14 @@ body .skip-link.screen-reader-text:focus {
    scrolls away with the page, and the `max-width: 600px` block below takes the room back. */
 .admin-bar .wpc-header-part {
 	top: var( --wp-admin--admin-bar--height, 32px );
+}
+
+/* On the dashboards, their guides and their updates the header scrolls away with the page, as the bar the frame drew
+   there did: the side menu and every anchor below it are placed for a window without a header stuck to its top
+   (`.wpc-frame-page`, further down). */
+.wpc-header-part.wpc-header-part--still {
+	position: relative;
+	top: 0;
 }
 
 .wpc-header {
@@ -2020,6 +2028,21 @@ p.is-style-pill {
 	   fixed bar to make room for. */
 	.admin-bar .wpc-header .wpc-nav.wp-block-navigation .wp-block-navigation__responsive-container.is-menu-open {
 		top: calc( var( --wpc-header-live, var( --wpc-header-height ) ) + var( --wp-admin--admin-bar--height, 32px ) );
+	}
+
+	/* Under a header that scrolls away with the page (the dashboards) the panel hangs off the header itself, at every
+	   width with this menu, so no strip of the page shows between the two. */
+	.wpc-header-part--still .wpc-header {
+		position: relative;
+	}
+
+	.wpc-header-part--still .wpc-header .wpc-nav.wp-block-navigation {
+		position: static;
+	}
+
+	.wpc-header-part--still .wpc-header .wpc-nav.wp-block-navigation .wp-block-navigation__responsive-container.is-menu-open {
+		position: absolute;
+		top: 100%;
 	}
 
 	/* The open overlay's rows stand 8px apart, every row. At 2px the two outline buttons that ended a

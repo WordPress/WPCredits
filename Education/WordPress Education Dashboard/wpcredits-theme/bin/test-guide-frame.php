@@ -285,12 +285,12 @@ ck( 'the Institution Dashboard\'s, the Institution guide\'s and an institution\'
 	@file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-institution-guide.html' ) === str_replace( 'wpc-main--sponsor-guide', 'wpc-main--institution-guide', file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-sponsor-guide.html' ) ),
 	@file_get_contents( WPCREDITS_THEME_DIR . 'templates/single-institution-update.html' ) === str_replace( 'wpc-main--sponsor-update', 'wpc-main--institution-update', file_get_contents( WPCREDITS_THEME_DIR . 'templates/single-sponsor-update.html' ) ),
 ), array( true, true, true ) );
-ck( 'the Institution Dashboard\'s canvas holds the app\'s main area, the WordPress.org bar once, and no site header part or post title', array(
+ck( 'the Institution Dashboard\'s canvas holds the app\'s main area, the WordPress.org bar and the site header part once each, and no post title', array(
 	false !== strpos( $institution_page, 'wpc-main wpc-main--app wpc-main--institution' ),
 	substr_count( $institution_page, '"slug":"wporg-header"' ),
-	false !== strpos( $institution_page, '"slug":"header"' ),
+	substr_count( $institution_page, '"slug":"header"' ),
 	false !== strpos( $institution_page, 'wp:post-title' ),
-), array( true, 1, false, false ) );
+), array( true, 1, 1, false ) );
 ck( 'the body class wpc-institution-page still comes from the institution page test', 1 === preg_match( "/if \( wpcredits_is_institution_page\(\) \) \{\s*\\\$classes\[\] = 'wpc-institution-page';/", file_get_contents( WPCREDITS_THEME_DIR . 'functions.php' ) ), true );
 
 // The Mentor Report Card and the Student Report Card, their guides and the updates their readers see, in their
@@ -330,13 +330,13 @@ foreach ( array( 'mentor' => 'mentor_card', 'student' => 'student_card' ) as $ca
 		@file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-' . $card . '-guide.html' ) === str_replace( 'wpc-main--institution-guide', 'wpc-main--' . $card . '-guide', file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-institution-guide.html' ) ),
 		@file_get_contents( WPCREDITS_THEME_DIR . 'templates/single-' . $card . '-update.html' ) === str_replace( 'wpc-main--institution-update', 'wpc-main--' . $card . '-update', file_get_contents( WPCREDITS_THEME_DIR . 'templates/single-institution-update.html' ) ),
 	), array( true, true, true ) );
-	ck( 'the ' . $card . ' card\'s canvas holds wpc-main--app wpc-main--' . $card . ', the WordPress.org bar once, and no site header part, post title or wpc-dash', array(
+	ck( 'the ' . $card . ' card\'s canvas holds wpc-main--app wpc-main--' . $card . ', the WordPress.org bar and the site header part once each, and no post title or wpc-dash', array(
 		false !== strpos( $canvas, 'wpc-main wpc-main--app wpc-main--' . $card . '"' ),
 		substr_count( $canvas, '"slug":"wporg-header"' ),
-		false !== strpos( $canvas, '"slug":"header"' ),
+		substr_count( $canvas, '"slug":"header"' ),
 		false !== strpos( $canvas, 'post-title' ),
 		false !== strpos( $canvas, 'wpc-dash' ),
-	), array( true, 1, false, false, false ) );
+	), array( true, 1, 1, false, false ) );
 }
 
 // The two cards' answers do not move the other pages' answers.

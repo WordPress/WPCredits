@@ -82,6 +82,11 @@ function wpcredits_setup() {
 	// Mentor Report Card and the Student Report Card, their guides and their updates in a frame of their own.
 	add_theme_support( 'wpcpm-dashboard-frame', array( 'administrator', 'administrator-guide', 'administrator-updates', 'sponsor', 'sponsor-guide', 'sponsor-updates', 'institution', 'institution-guide', 'institution-updates', 'mentor', 'mentor-guide', 'mentor-updates', 'student', 'student-guide', 'student-updates' ) );
 
+	// The site's own header is drawn on those pages too, above the frame, so its menu is the same for everyone on every
+	// page (theme 1.32.42; the product owner, 29 December 2026). The plugin then leaves the bar it printed there out
+	// (WPCredits Program Manager 1.123.134).
+	add_theme_support( 'wpcpm-site-header' );
+
 	// The chrome's own styles apply inside the editor, so the Site Editor shows
 	// the sticky bar and the landing sections as the front end renders them.
 	add_editor_style( array( 'style.css', 'assets/css/editor.css' ) );

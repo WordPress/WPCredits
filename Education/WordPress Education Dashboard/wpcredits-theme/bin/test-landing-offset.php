@@ -126,6 +126,18 @@ foreach ( $bare as $canvas ) {
 }
 ck( 'each of the fifteen canvases is named for the frame in functions.php', $unnamed, array() );
 ck( 'the templates without the sticky header are the frame\'s fifteen canvases', $bare, array( 'page-administrator-dashboard', 'page-administrator-guide', 'page-institution-dashboard', 'page-institution-guide', 'page-mentor-dashboard', 'page-mentor-guide', 'page-sponsor-dashboard', 'page-sponsor-guide', 'page-student-dashboard', 'page-student-guide', 'single-administrator-update', 'single-institution-update', 'single-mentor-update', 'single-sponsor-update', 'single-student-update' ) );
+// The canvases draw the site's own header too, so its menu is the same on every page (theme 1.32.42; the owner,
+// 29 December 2026): once, right under the WordPress.org bar, and still, so it scrolls away with the page and nothing
+// below it needs more room.
+$without = array();
+foreach ( $bare as $canvas ) {
+	$html = (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/' . $canvas . '.html' );
+	if ( 1 !== substr_count( $html, '"slug":"header"' ) || 1 !== preg_match( '#^<!-- wp:template-part \{"slug":"wporg-header"[^\n]*/-->\n<!-- wp:template-part \{"slug":"header","tagName":"div","className":"wpc-header-part wpc-header-part--still","area":"header"\} /-->\n#', $html ) ) {
+		$without[] = $canvas;
+	}
+}
+ck( 'each of the fifteen canvases draws the site\'s own header once, under the WordPress.org bar, and still', $without, array() );
+ck( 'functions.php tells the plugin so, and the plugin then leaves its own bar out', 1 === preg_match( "/^\tadd_theme_support\( 'wpcpm-site-header' \);/m", (string) file_get_contents( WPCREDITS_THEME_DIR . 'functions.php' ) ), true );
 ck( 'the two Report Cards\' templates no longer pin the header', array(
 	false !== strpos( (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-mentor-dashboard.html' ), '"className":"wpc-header-part"' ),
 	false !== strpos( (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-student-dashboard.html' ), '"className":"wpc-header-part"' ),
