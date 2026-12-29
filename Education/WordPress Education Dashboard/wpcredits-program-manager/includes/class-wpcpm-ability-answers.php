@@ -137,6 +137,12 @@ class WPCPM_Ability_Answers {
 	 */
 	const NO_STAGE = 'No stage';
 
+	/** The column a registration keeps the preferred language under, spelled as the program's records spell it. */
+	const COLUMN_LANGUAGE = 'Prefered language';
+
+	/** The column a registration keeps the course asked for under. */
+	const COLUMN_COURSE = 'Requested track';
+
 	/*
 	 * --------------------------------------------------------------------
 	 * The builders
@@ -1420,6 +1426,9 @@ class WPCPM_Ability_Answers {
 	 * records of the tracks go to the log, and the log keeps the input, which is the Administrator's own
 	 * words for whom they looked up.
 	 *
+	 * Each track also says which language the student prefers and which course they asked for when they registered,
+	 * and which courses their school offers (`wishes()`): fixed choices of the form, never typed text.
+	 *
 	 * Each person comes with `report_card_url`, the address of their Student Report Card as an Administrator
 	 * opens it (`student_card()`), for the one account their listed tracks name; null when they name none, or
 	 * more than one. It is the site's own address and holds the account's ID, never a name.
@@ -1477,10 +1486,22 @@ class WPCPM_Ability_Answers {
 		);
 
 		$more    = count( $people ) > WPCPM_Abilities::PEOPLE_MAX;
+		$people  = array_slice( $people, 0, WPCPM_Abilities::PEOPLE_MAX );
 		$listed  = array();
 		$records = array();
+		$schools = array();
 
-		foreach ( array_slice( $people, 0, WPCPM_Abilities::PEOPLE_MAX ) as $person ) {
+		foreach ( $people as $person ) {
+			foreach ( $person['ids'] as $record ) {
+				$schools[] = $pool[ $record ]['institution'];
+			}
+		}
+
+		// The schools' courses are read once, for every track listed.
+		$schools = array_values( array_unique( array_filter( $schools ) ) );
+		$courses = array() === $schools ? array() : WPCPM_Institution_Tracks::runnable_among( $schools );
+
+		foreach ( $people as $person ) {
 			$rows     = array();
 			$tracks   = array();
 			$account  = false;
@@ -1493,7 +1514,9 @@ class WPCPM_Ability_Answers {
 			$mentors = self::mentor_tracks( $person['every'] );
 
 			foreach ( $rows as $record => $row ) {
-				$tracks[] = self::track( $record, $row, $pool[ $record ]['institution'], isset( $mentors[ $record ] ) ? $mentors[ $record ] : null );
+				$school   = $pool[ $record ]['institution'];
+				$tracks[] = self::track( $record, $row, $school, isset( $mentors[ $record ] ) ? $mentors[ $record ] : null )
+					+ self::wishes( $record, isset( $courses[ $school ] ) ? $courses[ $school ] : array() );
 				$account  = $account || ( isset( $row['user_id'] ) && (int) $row['user_id'] > 0 );
 
 				if ( isset( $row['user_id'] ) && (int) $row['user_id'] > 0 ) {
@@ -2346,6 +2369,51 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
+	 * What a student asked for when they registered, for one track, and what their school offers: the last three
+	 * keys of a track. The registration form asks for a course only when the school offers two or more, so the
+	 * school's courses are given beside the answer. Of the registration's other answers none is read.
+	 *
+	 * @param string                $record  The track's record ID.
+	 * @param array<string, string> $courses The courses the school offers and the site runs, status to name.
+	 * @return array `preferred_language` and `course_asked`, each null when none is on record, and
+	 *               `school_courses`, a list of names.
+	 */
+	private static function wishes( $record, array $courses ) {
+		$kept    = WPCPM_Enrollments::get( WPCPM_Enrollments::find_by_key( $record ) );
+		$answers = isset( $kept['registration'] ) && is_array( $kept['registration'] ) ? $kept['registration'] : array();
+
+		return array(
+			'preferred_language' => self::wish( $answers, self::COLUMN_LANGUAGE ),
+			'course_asked'       => self::wish( $answers, self::COLUMN_COURSE ),
+			'school_courses'     => array_values( array_map( array( 'WPCPM_Abilities', 'text' ), $courses ) ),
+		);
+	}
+
+	/**
+	 * One answer of a registration (`wishes()`). A record ID that stayed in place of a name says nothing to a
+	 * reader and is left out. The form's answers are fixed choices, but an old record may hold typed text, so
+	 * addresses and phone numbers are hidden as everywhere else (`masked()`).
+	 *
+	 * @param array  $answers The registration's answers, by column.
+	 * @param string $column  The column.
+	 * @return string|null The answer on one line, or null when there is none.
+	 */
+	private static function wish( array $answers, $column ) {
+		$kept  = isset( $answers[ $column ] ) && is_scalar( $answers[ $column ] ) ? (string) $answers[ $column ] : '';
+		$parts = array();
+
+		foreach ( explode( ',', $kept ) as $part ) {
+			if ( '' !== trim( $part ) && ! WPCPM_Mentors_Sync::is_record_id( trim( $part ) ) ) {
+				$parts[] = trim( $part );
+			}
+		}
+
+		$text = WPCPM_Abilities::text( self::masked( implode( ', ', $parts ) ) );
+
+		return '' === $text ? null : $text;
+	}
+
+	/**
 	 * Hours as a row holds them: kept as the base sends them, and some are fractional, so a whole number stays
 	 * whole.
 	 *
@@ -2986,18 +3054,25 @@ class WPCPM_Ability_Answers {
 
 		$track = self::object(
 			array(
-				'record_id'        => self::text_of( __( 'The track\'s Students record ID. An Administrator puts the name to it on the site: for a student with an account, search it in the Student accounts list of the Students screen; for any student, with an account or not, search it in the roster of the track\'s institution on the Institution Dashboard, in the cohort the track started in. A track with no institution is on no roster.', 'wpcredits-program-manager' ) ),
-				'status'           => self::text_of( __( 'The track or the state the row is in, as the Students table spells it.', 'wpcredits-program-manager' ) ),
-				'institution'      => $institution,
-				'cohort'           => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The semester the track started in, YYYY-H1 or YYYY-H2; null when it has no start date.', 'wpcredits-program-manager' ) ),
-				'start'            => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The day the track started, as Y-m-d; null when the row has none.', 'wpcredits-program-manager' ) ),
-				'end'              => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The day the track ended or ends, as Y-m-d; null when the row has none.', 'wpcredits-program-manager' ) ),
-				'has_mentor'       => self::described( array( 'type' => 'boolean' ), __( 'Whether the Students row names a mentor.', 'wpcredits-program-manager' ) ),
-				'mentor_record_id' => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The Mentors record ID of the student\'s mentor, on the one track that mentor belongs to: the track whose Students Reports row the student\'s account follows, or, when that cannot be told, the person\'s one track whose row names a mentor. Null on every other track, and when there is no account or it holds no mentor.', 'wpcredits-program-manager' ) ),
-				'team'             => self::text_of( __( 'The contribution team; empty when none is recorded.', 'wpcredits-program-manager' ) ),
-				'hours'            => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours recorded for the track, a fraction for some; null when none are.', 'wpcredits-program-manager' ) ),
-				'reports'          => self::integer( __( 'How many Students Reports rows the track has.', 'wpcredits-program-manager' ) ),
-				'waiting_course'   => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'For a track waiting to graduate, the course the student took, as the site\'s screens name it; null otherwise, and when the site no longer runs that course.', 'wpcredits-program-manager' ) ),
+				'record_id'          => self::text_of( __( 'The track\'s Students record ID. An Administrator puts the name to it on the site: for a student with an account, search it in the Student accounts list of the Students screen; for any student, with an account or not, search it in the roster of the track\'s institution on the Institution Dashboard, in the cohort the track started in. A track with no institution is on no roster.', 'wpcredits-program-manager' ) ),
+				'status'             => self::text_of( __( 'The track or the state the row is in, as the Students table spells it.', 'wpcredits-program-manager' ) ),
+				'institution'        => $institution,
+				'cohort'             => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The semester the track started in, YYYY-H1 or YYYY-H2; null when it has no start date.', 'wpcredits-program-manager' ) ),
+				'start'              => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The day the track started, as Y-m-d; null when the row has none.', 'wpcredits-program-manager' ) ),
+				'end'                => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The day the track ended or ends, as Y-m-d; null when the row has none.', 'wpcredits-program-manager' ) ),
+				'has_mentor'         => self::described( array( 'type' => 'boolean' ), __( 'Whether the Students row names a mentor.', 'wpcredits-program-manager' ) ),
+				'mentor_record_id'   => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The Mentors record ID of the student\'s mentor, on the one track that mentor belongs to: the track whose Students Reports row the student\'s account follows, or, when that cannot be told, the person\'s one track whose row names a mentor. Null on every other track, and when there is no account or it holds no mentor.', 'wpcredits-program-manager' ) ),
+				'team'               => self::text_of( __( 'The contribution team; empty when none is recorded.', 'wpcredits-program-manager' ) ),
+				'hours'              => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours recorded for the track, a fraction for some; null when none are.', 'wpcredits-program-manager' ) ),
+				'reports'            => self::integer( __( 'How many Students Reports rows the track has.', 'wpcredits-program-manager' ) ),
+				'waiting_course'     => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'For a track waiting to graduate, the course the student took, as the site\'s screens name it; null otherwise, and when the site no longer runs that course.', 'wpcredits-program-manager' ) ),
+				'preferred_language' => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The language the student prefers, as they gave it when they registered; a few records name two. Null when none is on record.', 'wpcredits-program-manager' ) ),
+				'course_asked'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The course the student asked for when they registered, or Not sure yet. The form asks only when the school offers two or more courses. Null when it did not ask or none is on record.', 'wpcredits-program-manager' ) ),
+				'school_courses'     => array(
+					'type'        => 'array',
+					'description' => __( 'The courses the student\'s school offers today and the site runs. When course_asked is null and there is one course here, a student who has not started is waiting for it. Empty when none is set, or the track has no institution.', 'wpcredits-program-manager' ),
+					'items'       => array( 'type' => 'string' ),
+				),
 			)
 		);
 

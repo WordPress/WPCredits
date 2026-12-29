@@ -114,7 +114,7 @@ class WPCPM_Abilities {
 		'wpcpm/waiting-for-decision'  => array( 'tiles[].label', 'syncs[].label' ),
 		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer', 'matches[].contact.name', 'matches[].contact.email' ),
 		'wpcpm/assigned-institutions' => array( 'institutions[].name', 'institutions[].stage', 'institutions[].country', 'institutions[].city', 'institutions[].next_step' ),
-		'wpcpm/find-student'          => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course' ),
+		'wpcpm/find-student'          => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course', 'people[].tracks[].preferred_language', 'people[].tracks[].course_asked', 'people[].tracks[].school_courses[]' ),
 		'wpcpm/mentor-students'       => array( 'students[].status' ),
 		'wpcpm/mentor-applications'   => array( 'applications[].country', 'applications[].areas[]' ),
 		'wpcpm/search-guides'         => array( 'passages[].title', 'passages[].section', 'passages[].url', 'passages[].text' ),
@@ -279,7 +279,7 @@ class WPCPM_Abilities {
 			),
 			'wpcpm/find-student'              => array(
 				__( 'A student\'s tracks', 'wpcredits-program-manager' ),
-				__( 'Every track a student holds, found by an email address, a WordPress.org username or profile address, a Students record id or part of a name: each track\'s record id, status, institution, cohort, dates, hours, reports and whether a mentor is assigned, with the mentor\'s record id, and each student with the address of their Student Report Card on the site. People are given by record id, never by name: look the name up on the site.', 'wpcredits-program-manager' ),
+				__( 'Every track a student holds, found by an email address, a WordPress.org username or profile address, a Students record id or part of a name: each track\'s record id, status, institution, cohort, dates, hours, reports and whether a mentor is assigned, with the mentor\'s record id, the language the student prefers, the course they asked for and the courses their school offers, and each student with the address of their Student Report Card on the site. People are given by record id, never by name: look the name up on the site.', 'wpcredits-program-manager' ),
 				'students',
 			),
 			'wpcpm/mentor-students'           => array(

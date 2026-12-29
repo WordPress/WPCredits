@@ -62,7 +62,7 @@ Step by step: [[Change where a school's partnership stands]].
 
 ### A person's own language
 
-Everybody except Administrators can choose a language: they press the flag at the top of any page. For somebody who is signed in, the site's emails use it too. Administrators do not see this menu, so ask the person to change it.
+Everybody can choose a language: they press the flag at the top of any page. For somebody who is signed in, the site's emails use it too. You can change only your own language, so ask the person to change theirs. Most of the Administrator Dashboard stays in English.
 
 The list holds the languages in which at least 80 percent of the text is translated and approved on [translate.wordpress.org](https://translate.wordpress.org/projects/meta/credits/). Anybody with a WordPress.org account can suggest a translation there. A new language, or a corrected sentence, comes with the next release of the plugin.
 

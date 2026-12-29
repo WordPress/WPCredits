@@ -420,6 +420,8 @@ function readers_reset() {
 				'recPUPE0000000001' => readers_track( 'epsilon', 'recPUPE0000000001', 'recINST0000000006', array( 'status' => 'Graduate', 'start' => '2024-02-01', 'end' => '2024-06-30', 'has_mentor' => true, 'team' => 'Training', 'hours' => '400', 'reports' => array( 'recREPT0000000003' ), 'user_id' => 502 ) ),
 			),
 		),
+		'registration' => array(),
+		'courses'      => array(),
 		'unlinked'     => array(
 			'recPUPB0000000001' => readers_track( 'beta', 'recPUPB0000000001', '', array( 'status' => 'Interested' ) ),
 		),
@@ -1400,6 +1402,26 @@ class WPCPM_Students_Sync {
 		return ! empty( $users[0] ) ? $users[0] : null;
 	}
 }
+/** The students' records: a track's registration answers alone, by the track's record ID. */
+class WPCPM_Enrollments {
+	public static function find_by_key( $key ) {
+		$at = array_search( $key, array_keys( $GLOBALS['readers']['registration'] ), true );
+		return false === $at ? 0 : 9000 + (int) $at;
+	}
+	public static function get( $post_id ) {
+		$answers = array_values( $GLOBALS['readers']['registration'] );
+		return isset( $answers[ $post_id - 9000 ] ) ? array( 'registration' => $answers[ $post_id - 9000 ] ) : null;
+	}
+}
+
+/** The courses each school offers and the site runs. */
+class WPCPM_Institution_Tracks {
+	public static function runnable_among( array $record_ids ) {
+		readers_note( 'courses', $record_ids );
+		return array_intersect_key( $GLOBALS['readers']['courses'], array_flip( $record_ids ) );
+	}
+}
+
 
 class WPCPM_Program {
 	const STATUS_PENDING = 'Pending graduation';

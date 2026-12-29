@@ -50,7 +50,8 @@ Claude can answer questions about:
 - the program's counts and what waits for an Administrator
 - mentor engagement and mentor applications
 - one institution, or the schools assigned to you
-- one student's tracks, or one mentor's students
+- one student's tracks, with their preferred language and course
+- one mentor's students
 - what the guides say
 
 **Latest calls** shows each question and its **Outcome**:

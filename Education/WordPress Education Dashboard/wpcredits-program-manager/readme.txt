@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.134
+Stable tag: 1.123.135
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,14 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.135 =
+
+Claude access gives a student's language and course, and Administrators have the language list too.
+
+* **A student's tracks** now also gives, for each track, the language the student prefers and the course they asked for when they registered (WordPress/WPCredits#351).
+* It gives the courses the student's school offers today too. The registration form asks for a course only when a school offers two or more: when it did not ask and there is one course on the list, that is the one a student who has not started waits for.
+* The language list at the top of every page is there for Administrators too, so the menu is the same for everyone. Most of the Administrator Dashboard stays in English: translators are given what students and mentors read.
 
 = 1.123.134 =
 

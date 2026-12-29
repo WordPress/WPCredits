@@ -499,10 +499,12 @@ $_COOKIE['wordpress_wpcpm_language'] = 'ja';
 $visitor_default                     = picker_of( null );
 ck( 'a signed-out visitor with an unoffered cookie sees the site\'s language marked', false !== strpos( $visitor_default, 'value="" lang="en-US" aria-current="true"' ), true );
 
-// Administrator and empty catalogs print nothing.
+// An Administrator has the list everybody has; empty catalogs print nothing.
+reset_world();
+$everybody = picker_of( 7 );
 reset_world();
 $GLOBALS['w']['manage'] = true;
-ck( 'an Administrator reading somebody\'s page is given none', picker_of( 7 ), '' );
+ck( 'an Administrator is given the list everybody else is', array( '' !== $everybody, picker_of( 7 ) === $everybody ), array( true, true ) );
 reset_world();
 catalogs( array() );
 ck( 'with no catalog there is no switcher', picker_of( 7 ), '' );
@@ -666,7 +668,7 @@ ck( 'a dashboard picker() call after render_block() on the same request prints n
 
 reset_world();
 $GLOBALS['w']['manage'] = true;
-ck( 'render_block() prints nothing to an Administrator', WPCPM_Language::render_block(), '' );
+ck( 'render_block() draws the list in the header for an Administrator too', 1 === substr_count( WPCPM_Language::render_block(), '<details class="wpcpm-language wpcpm-language--menu" id="wpcpm-language">' ), true );
 
 reset_world();
 WPCPM_Language::enqueue_style();

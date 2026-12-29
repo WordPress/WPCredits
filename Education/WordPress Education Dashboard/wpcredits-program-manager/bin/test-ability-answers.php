@@ -1048,7 +1048,7 @@ $t1 = isset( $p0['tracks'][1] ) ? $p0['tracks'][1] : array();
 ck( 'a person: whether they have an account, their tracks, and the address of their Student Report Card', array_keys( $p0 ), array( 'has_account', 'tracks', 'report_card_url' ) );
 ck( 'this one has an account', isset( $p0['has_account'] ) ? $p0['has_account'] : null, true );
 ck( 'and their Student Report Card is the page with their account for an Administrator, the address the Administrator Dashboard links a student to', isset( $p0['report_card_url'] ) ? $p0['report_card_url'] : null, 'https://example.test/student-report-card/?wpcpm_student_view=501' );
-ck( 'a track: the keys, in the schema\'s order', array_keys( $t0 ), array( 'record_id', 'status', 'institution', 'cohort', 'start', 'end', 'has_mentor', 'mentor_record_id', 'team', 'hours', 'reports', 'waiting_course' ) );
+ck( 'a track: the keys, in the schema\'s order', array_keys( $t0 ), array( 'record_id', 'status', 'institution', 'cohort', 'start', 'end', 'has_mentor', 'mentor_record_id', 'team', 'hours', 'reports', 'waiting_course', 'preferred_language', 'course_asked', 'school_courses' ) );
 ck( 'the first track: on a track, with the institution whose roster lists it, its semester, dates, mentor, team, hours and reports', $t0, array(
 	'record_id'        => 'recPUPA0000000002',
 	'status'           => 'In Sensei',
@@ -1062,6 +1062,9 @@ ck( 'the first track: on a track, with the institution whose roster lists it, it
 	'hours'            => 135.5,
 	'reports'          => 2,
 	'waiting_course'   => null,
+	'preferred_language' => null,
+	'course_asked'       => null,
+	'school_courses'     => array(),
 ) );
 ck( 'the second: waiting to graduate, so the course the account keeps; no end, no hours, no mentor on the row, and not the account\'s mentor, who is the other track\'s', $t1, array(
 	'record_id'        => 'recPUPA0000000001',
@@ -1076,6 +1079,9 @@ ck( 'the second: waiting to graduate, so the course the account keeps; no end, n
 	'hours'            => null,
 	'reports'          => 0,
 	'waiting_course'   => 'In Sensei',
+	'preferred_language' => null,
+	'course_asked'       => null,
+	'school_courses'     => array(),
 ) );
 ck( 'the mentor is the Mentors record ID on the student\'s account, read from the account the row names', in_array( array( 'user_meta', 501, 'wpcpm_student_mentor' ), $GLOBALS['reader_calls'], true ), true );
 ck( 'an address with white space around it is the same address', tracks_of( build( 'students', array( 'who' => "  pupil-alpha@example.test\n" ) ) ), $ALPHA );
@@ -1185,6 +1191,9 @@ ck( 'a row that names no institution: no institution, no semester, no dates, no 
 	'hours'            => null,
 	'reports'          => 0,
 	'waiting_course'   => null,
+	'preferred_language' => null,
+	'course_asked'       => null,
+	'school_courses'     => array(),
 ) ) );
 ck( 'a roster whose institution the index does not hold: its record ID and an empty name; whole hours are a whole number; a mentor on the row and no card on the account is no record ID; a graduate waits for no course, whatever the account keeps', track_of( $built, 'recPUPE0000000001' ), array(
 	'record_id'        => 'recPUPE0000000001',
@@ -1199,6 +1208,9 @@ ck( 'a roster whose institution the index does not hold: its record ID and an em
 	'hours'            => 400,
 	'reports'          => 1,
 	'waiting_course'   => null,
+	'preferred_language' => null,
+	'course_asked'       => null,
+	'school_courses'     => array(),
 ) );
 ck( 'a card on the account without a record ID is no record ID; waiting with no course kept is none; a team is cleaned to one line; hours keep their fraction', track_of( $built, 'recPUPC0000000001' ), array(
 	'record_id'        => 'recPUPC0000000001',
@@ -1213,6 +1225,9 @@ ck( 'a card on the account without a record ID is no record ID; waiting with no 
 	'hours'            => 6.2,
 	'reports'          => 0,
 	'waiting_course'   => null,
+	'preferred_language' => null,
+	'course_asked'       => null,
+	'school_courses'     => array(),
 ) );
 ck( 'a status is cleaned; an end that is no date is none; hours that are no number are none; no account', array( isset( $a['people'][2] ) ? $a['people'][2]['has_account'] : null, track_of( $built, 'recPUPC0000000002' ) ), array( false, array(
 	'record_id'        => 'recPUPC0000000002',
@@ -1227,6 +1242,9 @@ ck( 'a status is cleaned; an end that is no date is none; hours that are no numb
 	'hours'            => null,
 	'reports'          => 0,
 	'waiting_course'   => null,
+	'preferred_language' => null,
+	'course_asked'       => null,
+	'school_courses'     => array(),
 ) ) );
 ck( 'hours of 0 are 0 hours, not none', ( static function () { readers_reset(); $GLOBALS['readers']['roster']['recINST0000000006']['recPUPE0000000001']['hours'] = '0'; return track_of( build( 'students', array( 'who' => 'recPUPE0000000001' ) ), 'recPUPE0000000001' )['hours']; } )(), 0 );
 ck( 'a start written as a time is no date, so no semester either', ( static function () { readers_reset(); $GLOBALS['readers']['roster']['recINST0000000006']['recPUPE0000000001']['start'] = '2024-02-01T00:00:00.000Z'; $t = track_of( build( 'students', array( 'who' => 'recPUPE0000000001' ) ), 'recPUPE0000000001' ); return array( $t['start'], $t['cohort'] ); } )(), array( null, null ) );
@@ -1534,6 +1552,47 @@ ck( 'an account that follows an enrollment key a track holds: that track has the
 $GLOBALS['readers']['user_meta'][501]['wpcpm_student_record_id']                   = 'mntSITE0000000002';
 $GLOBALS['readers']['roster']['recINST0000000002']['recPUPA0000000002']['reports'] = array( 'mntSITE0000000002' );
 ck( 'one that follows a mentor key tells nothing, as a followed report that is no record ID does: two tracks name a mentor, so none has it', $mentors_of( 'recPUPA0000000002' ), array( 'recPUPA0000000002' => null, 'recPUPA0000000001' => null ) );
+readers_reset();
+
+echo "\n--- The language a student prefers and the course they wait for (WordPress/WPCredits#351) ---\n";
+/** The three answers of a track: the language, the course asked for and the school's courses. */
+function wishes_of( $built, $record ) {
+	$track = track_of( $built, $record );
+	$keys  = array( 'preferred_language', 'course_asked', 'school_courses' );
+	$last  = is_array( $track ) ? array_slice( $track, -3, null, true ) : array();
+	return array_keys( $last ) === $keys ? array_values( $last ) : 'not the three keys, last';
+}
+$sync_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php' );
+ck( 'the registration still keeps the two answers under the column names the builder reads', array(
+	1 === preg_match( "/'student_preferred_language' => '" . preg_quote( WPCPM_Ability_Answers::COLUMN_LANGUAGE, '/' ) . "',/", $sync_source ),
+	1 === preg_match( "/'student_requested_track'\s*=> '" . preg_quote( WPCPM_Ability_Answers::COLUMN_COURSE, '/' ) . "',/", $sync_source ),
+), array( true, true ) );
+$GLOBALS['readers']['registration'] = array(
+	'recPUPA0000000002' => array( 'Prefered language' => 'Spanish', 'Requested track' => 'Developer Track' ),
+	'recPUPA0000000001' => array( 'Prefered language' => "Polish, English\n", 'Requested track' => 'Not sure yet', 'Field of Study' => 'History' ),
+	'recPUPB0000000001' => array( 'Prefered language' => 'recLANG0000000001', 'Requested track' => array( 'odd' ) ),
+);
+$GLOBALS['readers']['courses'] = array(
+	'recINST0000000001' => array( 'In Sensei' => 'Contributor Track', 'In Dev' => "Developer\u{200B} Track" ),
+	'recINST0000000002' => array( 'In Sensei' => 'Contributor Track' ),
+);
+$GLOBALS['reader_calls'] = array();
+$built = build( 'students', array( 'who' => 'pupil-alpha@example.test' ) );
+ck( 'a track gives its own registration\'s language and course, and the courses its school offers', wishes_of( $built, 'recPUPA0000000002' ), array( 'Spanish', 'Developer Track', array( 'Contributor Track' ) ) );
+ck( 'the same person\'s other track gives that track\'s answers: two languages as kept, Not sure yet, and two courses', wishes_of( $built, 'recPUPA0000000001' ), array( 'Polish, English', 'Not sure yet', array( 'Contributor Track', 'Developer Track' ) ) );
+ck( 'the schools\' courses are read once for all the tracks listed', count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'courses' === $call[0]; } ) ), 1 );
+ck( 'no other answer of the registration goes out', false === strpos( (string) json_encode( $built['answer'] ), 'History' ), true );
+$GLOBALS['reader_calls'] = array();
+$built = build( 'students', array( 'who' => 'recPUPB0000000001' ) );
+ck( 'a record ID in place of a language is no language, an answer that is no text is none, and no school offers no course', wishes_of( $built, 'recPUPB0000000001' ), array( null, null, array() ) );
+ck( 'and with no school among the tracks no course is read', count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'courses' === $call[0]; } ) ), 0 );
+$GLOBALS['readers']['registration']['recPUPB0000000001'] = array( 'Prefered language' => 'Spanish, recLANG0000000001', 'Requested track' => 'Ask tutor-one@example.test' );
+$wishes = wishes_of( build( 'students', array( 'who' => 'recPUPB0000000001' ) ), 'recPUPB0000000001' );
+ck( 'beside a record ID, the language that has a name stays', $wishes[0], 'Spanish' );
+ck( 'an address in an old record\'s course is hidden, as in every other answer', array( false === strpos( (string) $wishes[1], '@' ), false !== strpos( (string) $wishes[1], '[email hidden]' ) ), array( true, true ) );
+$GLOBALS['readers']['registration']['recPUPB0000000001'] = '';
+ck( 'a record whose registration is empty gives none', wishes_of( build( 'students', array( 'who' => 'recPUPB0000000001' ) ), 'recPUPB0000000001' ), array( null, null, array() ) );
+ck( 'a track the site keeps no record of gives none, and still its school\'s courses', wishes_of( build( 'students', array( 'who' => 'recPUPC0000000001' ) ), 'recPUPC0000000001' ), array( null, null, array( 'Contributor Track' ) ) );
 readers_reset();
 
 echo "\n--- The account meta a lookup of a student reads ---\n";

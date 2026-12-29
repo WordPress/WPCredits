@@ -43,10 +43,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * followed: the catalogs in `languages/` are the list. A language whose catalog a release took out
  * (it fell under the mark the download step sets) goes back to the site's language by itself, so
  * nobody is left on a page that is half English because of a choice they made months ago. With no
- * catalog at all, or for an Administrator, the switcher prints nothing.
+ * catalog at all the switcher prints nothing.
  *
  * The sentences a catalog does not hold stay in English: translators are given what students and
- * mentors read (`bin/translators-pot.php`), not the whole plugin.
+ * mentors read (`bin/translators-pot.php`), not the whole plugin. So most of the Administrator
+ * Dashboard stays in English whatever an Administrator chooses.
  */
 final class WPCPM_Language {
 
@@ -568,15 +569,15 @@ final class WPCPM_Language {
 	/**
 	 * The switcher a person chooses their language on, printed at most once per request.
 	 *
-	 * Prints for both signed-in participants and signed-out visitors. Nothing is printed when
-	 * there is no translation to choose, to an Administrator, or after the switcher has already
-	 * printed earlier on the same request.
+	 * Prints for everybody, an Administrator too: the menu at the top is the same for all. Nothing is
+	 * printed when there is no translation to choose, or after the switcher has already printed earlier
+	 * on the same request.
 	 *
 	 * @param WP_User|int|null $user     The reader, or null for the current visitor, or 0 for signed out.
 	 * @param string           $modifier Optional extra class on the `<details>` element (e.g. `wpcpm-language--menu`).
 	 */
 	public static function picker( $user = null, $modifier = '' ) {
-		if ( self::$printed || ! self::catalogs() || current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+		if ( self::$printed || ! self::catalogs() ) {
 			return;
 		}
 
