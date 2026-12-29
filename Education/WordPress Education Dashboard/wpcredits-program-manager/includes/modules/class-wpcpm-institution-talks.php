@@ -89,6 +89,25 @@ class WPCPM_Institution_Talks {
 	/** The posted assigned Administrator: a user ID, or 0 for nobody. */
 	const FIELD_ASSIGNED = 'wpcpm_talks_assigned';
 
+	/** The posted Part of, as its field's list holds it: nothing, a record ID, a kept name, or `new:` and a name typed. */
+	const FIELD_PART_OF = 'wpcpm_talks_part_of';
+
+	/** A name for Part of typed in the box a browser without the script is given; one that is not empty wins over the list. */
+	const FIELD_PART_OF_NEW = 'wpcpm_talks_part_of_new';
+
+	/**
+	 * The lock a change to what a school is part of is checked and written under: one for every school, since the
+	 * check of one school reads the others.
+	 */
+	const GROUPS_LOCK = 'wpcpm_institution_groups';
+
+	/**
+	 * Whether this request's save holds `GROUPS_LOCK`: only then may it write what a school is part of.
+	 *
+	 * @var bool
+	 */
+	private static $groups_held = false;
+
 	/**
 	 * The hidden value of the card's fields form: a hash of the stored values of every field the form saves, as they were
 	 * when the card was drawn (`drawn_hash()`). A save made on values that changed meanwhile is refused (the owner's wave
@@ -153,7 +172,9 @@ class WPCPM_Institution_Talks {
 			return null;
 		}
 
-		return self::shape( $key, $rows[ $key ], WPCPM_Institution_Record::get( $key ) );
+		$links = WPCPM_Institution_Groups::links( $rows );
+
+		return self::shape( $key, $rows[ $key ], WPCPM_Institution_Record::get( $key ), isset( $links[ $key ] ) ? $links[ $key ] : array() );
 	}
 
 	/**
@@ -163,10 +184,11 @@ class WPCPM_Institution_Talks {
 	 *                              (readers that list the talks leave a closed lead out, and Find finds it).
 	 */
 	public static function all_facts() {
-		$out  = array();
-		$rows = array();
+		$out   = array();
+		$rows  = array();
+		$index = WPCPM_Institutions_Index::rows();
 
-		foreach ( WPCPM_Institutions_Index::rows() as $record_id => $row ) {
+		foreach ( $index as $record_id => $row ) {
 			$record_id = self::clean_key( $record_id );
 
 			if ( '' !== $record_id && ! self::is_lead_key( $record_id ) && is_array( $row ) ) {
@@ -177,8 +199,11 @@ class WPCPM_Institution_Talks {
 		if ( ! empty( $rows ) ) {
 			$answers = WPCPM_Institution_Record::answers_for( array_keys( $rows ) );
 
+			// What each school is part of, and what is part of it, in one pass over the rows just read.
+			$links = WPCPM_Institution_Groups::links( $index );
+
 			foreach ( $rows as $record_id => $row ) {
-				$out[ $record_id ] = self::shape( $record_id, $row, isset( $answers[ $record_id ] ) ? $answers[ $record_id ] : array() );
+				$out[ $record_id ] = self::shape( $record_id, $row, isset( $answers[ $record_id ] ) ? $answers[ $record_id ] : array(), isset( $links[ $record_id ] ) ? $links[ $record_id ] : array() );
 			}
 		}
 
@@ -318,9 +343,11 @@ class WPCPM_Institution_Talks {
 	 * @param string $key     The key.
 	 * @param array  $row     The index's row.
 	 * @param array  $answers The record's answers.
+	 * @param array  $links   The record's entry of `WPCPM_Institution_Groups::links()`: what it is part of, and what
+	 *                        is part of it.
 	 * @return array
 	 */
-	private static function shape( $key, array $row, array $answers ) {
+	private static function shape( $key, array $row, array $answers, array $links ) {
 		$facts = array(
 			'key'    => $key,
 			'lead'   => false,
@@ -342,6 +369,11 @@ class WPCPM_Institution_Talks {
 		}
 
 		$facts[ self::RECORD_APPLICATION ] = isset( $answers[ self::RECORD_APPLICATION ] ) && is_array( $answers[ self::RECORD_APPLICATION ] ) ? $answers[ self::RECORD_APPLICATION ] : array();
+
+		// The institution the record is part of, only while the stored value makes sense, and the records that are part
+		// of this one (`WPCPM_Institution_Groups::links()`). One level only: a record with departments is part of nothing.
+		$facts['part_of']     = isset( $links['part_of'] ) && is_string( $links['part_of'] ) ? $links['part_of'] : '';
+		$facts['departments'] = isset( $links['departments'] ) && is_array( $links['departments'] ) ? array_values( $links['departments'] ) : array();
 
 		return $facts;
 	}
@@ -376,6 +408,10 @@ class WPCPM_Institution_Talks {
 		}
 
 		$facts[ self::RECORD_APPLICATION ] = array();
+
+		// A lead has no record, so it is part of nothing and nothing is part of it.
+		$facts['part_of']     = '';
+		$facts['departments'] = array();
 
 		return $facts;
 	}
@@ -507,7 +543,8 @@ class WPCPM_Institution_Talks {
 	 * The fields the card's form edits for a school, in the order it draws them: a lead's contact and help desk link
 	 * too, since a lead has no details card to change them on. Last contact follows Follow up on, the two days of a
 	 * follow-up read together; a school's help desk link follows Country, where a lead's card has it, so a lead moved
-	 * into the talks keeps its link in the same place (1.123.104, round 2: the owner made both changeable).
+	 * into the talks keeps its link in the same place (1.123.104, round 2: the owner made both changeable). A school
+	 * with a record has Part of between the two, unless other records are part of it.
 	 *
 	 * @param array $facts `facts()`.
 	 * @return string[]
@@ -519,6 +556,12 @@ class WPCPM_Institution_Talks {
 			// A lead's own fields, its city first, right after the country (Task 16 fix round 1, V7).
 			$fields = array_merge( $fields, array( 'city', 'contact_person', 'contact_email', 'help_desk' ) );
 		} else {
+			// What the school is part of stands with where it is. A record that others are part of draws none: one
+			// level only, and its card names its departments instead (`record_html()`).
+			if ( empty( $facts['departments'] ) ) {
+				$fields[] = 'part_of';
+			}
+
 			$fields[] = 'help_desk';
 		}
 
@@ -547,6 +590,7 @@ class WPCPM_Institution_Talks {
 			'next_step'          => __( 'Next step', 'wpcredits-program-manager' ),
 			'follow_up'          => __( 'Follow up on', 'wpcredits-program-manager' ),
 			'last_contact'       => __( 'Last contact', 'wpcredits-program-manager' ),
+			'part_of'            => __( 'Part of', 'wpcredits-program-manager' ),
 			'program_details'    => __( 'Program details', 'wpcredits-program-manager' ),
 		);
 
@@ -630,25 +674,56 @@ class WPCPM_Institution_Talks {
 	}
 
 	/**
+	 * Whether a post asks for another institution than the one the school is part of now, read fresh.
+	 *
+	 * @param string $key    The school's key.
+	 * @param array  $posted The post, as `posted()` reads it.
+	 * @return bool
+	 */
+	private static function asks_part_of( $key, array $posted ) {
+		if ( ! isset( $posted['part_of'] ) || ! is_scalar( $posted['part_of'] ) ) {
+			return false;
+		}
+
+		WPCPM_Institutions_Index::forget_cached();
+
+		return trim( (string) $posted['part_of'] ) !== WPCPM_Institution_Groups::stored_of( $key );
+	}
+
+	/**
 	 * What a post holds for the card's form, read from the request: each field the form posts, unslashed and with the
-	 * control characters dropped, by its key (`FIELD_ASSIGNED` read as `assigned`), and the two the form posts for its
+	 * control characters dropped, by its key (`FIELD_ASSIGNED` read as `assigned`, `FIELD_PART_OF` as `part_of`, over which
+	 * a name typed in `FIELD_PART_OF_NEW` wins), and the two the form posts for its
 	 * own rules, `follow_up_drawn` and `leave`. A field the post does not hold is left out, and left as it is.
 	 *
 	 * @param array $facts `facts()`.
 	 * @return array<string, string>
 	 */
 	private static function posted( array $facts ) {
-		$out = array();
+		$out   = array();
+		$names = array(
+			'assigned' => self::FIELD_ASSIGNED,
+			'part_of'  => self::FIELD_PART_OF,
+		);
 
 		foreach ( array_merge( self::editable( $facts ), array( 'follow_up_drawn', 'leave' ) ) as $field ) {
 			// Program details as typed, so an invalid character is refused at its box and not dropped unsaid; a value that
 			// is no scalar (`program_details[]`) is not posted, and the stored text stays.
 			$value = 'program_details' === $field
 				? ( isset( $_POST['program_details'] ) && is_scalar( $_POST['program_details'] ) ? WPCPM_Request::posted_raw( 'program_details' ) : null ) // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The handler checked the nonce before it reads the post; only its type is read here.
-				: WPCPM_Request::posted_verbatim( 'assigned' === $field ? self::FIELD_ASSIGNED : $field, null );
+				: WPCPM_Request::posted_verbatim( isset( $names[ $field ] ) ? $names[ $field ] : $field, null );
 
 			if ( null !== $value ) {
 				$out[ $field ] = (string) $value;
+			}
+		}
+
+		// A name typed in the box of a browser without the script wins over the list's choice, as a new name.
+		if ( in_array( 'part_of', self::editable( $facts ), true ) ) {
+			$typed = WPCPM_Request::posted_verbatim( self::FIELD_PART_OF_NEW, null );
+
+			if ( null !== $typed && '' !== trim( (string) $typed ) ) {
+				$out['part_of'] = WPCPM_Institution_Groups::NEW_PREFIX . trim( (string) $typed );
 			}
 		}
 
@@ -752,6 +827,15 @@ class WPCPM_Institution_Talks {
 				}
 
 				return $user_id;
+
+			case 'part_of':
+				// Posted back as drawn: left as it is.
+				if ( (string) $facts['part_of'] === $value ) {
+					return null;
+				}
+
+				// Nothing, a record, a kept name or a new one; one level only, and a name is never made twice.
+				return WPCPM_Institution_Groups::clean( $value, (string) $facts['key'] );
 
 			case 'country':
 				if ( '' === $value ) {
@@ -959,7 +1043,30 @@ class WPCPM_Institution_Talks {
 			}
 
 			try {
-				$saved = self::save_held( $key, $posted, $actor, $from, $to );
+				// A change to what the school is part of is checked and written under one lock for every school. Each
+				// school has a lock of its own, so two saves on two schools could each check the other while it stood
+				// alone and both write, which leaves a loop or a chain that no card undoes.
+				$groups = '';
+
+				if ( self::asks_part_of( $key, $posted ) ) {
+					$groups = WPCPM_Lock::take( self::GROUPS_LOCK, WPCPM_Institution_Request::LOCK_TTL );
+
+					if ( '' === $groups ) {
+						return new WP_Error( 'wpcpm_talks_busy', self::busy_sentence() );
+					}
+				}
+
+				self::$groups_held = '' !== $groups;
+
+				try {
+					$saved = self::save_held( $key, $posted, $actor, $from, $to );
+				} finally {
+					self::$groups_held = false;
+
+					if ( '' !== $groups ) {
+						WPCPM_Lock::release( self::GROUPS_LOCK, $groups );
+					}
+				}
 			} finally {
 				WPCPM_Institution_Agreement::release_lock( $key );
 			}
@@ -1142,6 +1249,13 @@ class WPCPM_Institution_Talks {
 			return self::saved( array(), $key );
 		}
 
+		// What a school is part of is written only under the lock on what belongs to what. A save that asked for no such
+		// change when the lock was decided, and finds one here, was made on a card drawn before another save's change:
+		// it is refused whole, as any such save is, so no loop or chain is written outside the lock.
+		if ( isset( $changes['part_of'] ) && ! self::$groups_held ) {
+			return self::changed();
+		}
+
 		$row     = array();
 		$unsaved = array();
 
@@ -1154,10 +1268,29 @@ class WPCPM_Institution_Talks {
 			$row['country_name'] = (string) WPCPM_Countries::name_of( $changes['country'] );
 		}
 
+		// What the school is part of is the row's too: every count of institutions reads the rows.
+		if ( isset( $changes['part_of'] ) ) {
+			$row[ WPCPM_Institution_Groups::ROW_KEY ] = (string) $changes['part_of'];
+		}
+
 		if ( array() !== $row && ! WPCPM_Institutions_Index::patch( $key, $row ) ) {
 			$to = $from;
 
 			return new WP_Error( 'wpcpm_talks_index', self::not_saved_sentence() );
+		}
+
+		// The institution as it reads before and after, by name, for the history row; then the figures that count
+		// institutions are built again at their next read, so the change shows in all of them at once.
+		$part_of = null;
+
+		if ( isset( $changes['part_of'] ) ) {
+			$part_of = array(
+				'from' => self::part_of_name( (string) $facts['part_of'] ),
+				'to'   => self::part_of_name( (string) $changes['part_of'] ),
+			);
+
+			WPCPM_Institution_Groups::forget();
+			WPCPM_Institution_Groups::drop_kept_figures();
 		}
 
 		$answers = array_intersect_key( $changes, array_flip( self::RECORD_KEYS ) );
@@ -1206,8 +1339,13 @@ class WPCPM_Institution_Talks {
 					'actor'       => $actor,
 					'ground'      => WPCPM_Institution_Audit::GROUND_MANAGER,
 					'evidence'    => WPCPM_Institution_Audit::EVIDENCE_INDEX,
-					'message'     => self::saved_sentence( $saved ),
-					'data'        => array( 'changed' => $saved ),
+					'message'     => null !== $part_of ? self::saved_sentence( $saved ) . ' ' . self::part_of_sentence( $part_of['from'], $part_of['to'] ) : self::saved_sentence( $saved ),
+					'data'        => null !== $part_of
+						? array(
+							'changed' => $saved,
+							'part_of' => $part_of,
+						)
+						: array( 'changed' => $saved ),
 				)
 			);
 		}
@@ -1336,6 +1474,46 @@ class WPCPM_Institution_Talks {
 			__( 'The talks were updated: %s.', 'wpcredits-program-manager' ),
 			wp_sprintf_l( '%l', array_map( array( __CLASS__, 'label' ), $fields ) )
 		);
+	}
+
+	/**
+	 * The institution a stored Part of names, as the card and the history say it: its name, words for one that has no
+	 * name, and '' only for a record that stands alone.
+	 *
+	 * @param string $stored A value of `WPCPM_Institution_Groups::stored_of()` or `clean()`.
+	 * @return string
+	 */
+	private static function part_of_name( $stored ) {
+		if ( '' === (string) $stored ) {
+			return '';
+		}
+
+		$name = WPCPM_Institution_Groups::label( (string) $stored );
+
+		return '' !== $name ? $name : __( 'an institution with no name', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What a change of Part of did, for the history row, after `saved_sentence()`: the institution the record is part
+	 * of now, the one it was part of, each by name.
+	 *
+	 * @param string $from The institution's name before, or '' for a record that stood alone.
+	 * @param string $to   The institution's name now, or '' for a record that stands alone.
+	 * @return string
+	 */
+	private static function part_of_sentence( $from, $to ) {
+		if ( '' === $to ) {
+			/* translators: %s: the name of an institution. */
+			return sprintf( __( 'The institution is no longer part of %s.', 'wpcredits-program-manager' ), $from );
+		}
+
+		if ( '' === $from ) {
+			/* translators: %s: the name of an institution. */
+			return sprintf( __( 'The institution is now part of %s.', 'wpcredits-program-manager' ), $to );
+		}
+
+		/* translators: 1: the name of the institution a record is part of now, 2: the one it was part of before. */
+		return sprintf( __( 'The institution is now part of %1$s. Before, it was part of %2$s.', 'wpcredits-program-manager' ), $to, $from );
 	}
 
 	/**
@@ -1883,6 +2061,8 @@ class WPCPM_Institution_Talks {
 				'contact_person'  => 1000,
 				'contact_email'   => 200,
 				'help_desk'       => 500,
+				// A new name comes back whole, over its limit too, with the mark that says it is new.
+				'part_of'         => 2 * WPCPM_Institution_Groups::MAX_NAME + strlen( WPCPM_Institution_Groups::NEW_PREFIX ),
 			);
 			$limit          = isset( $limits[ $field ] ) ? $limits[ $field ] : 100;
 			$room[ $field ] = WPCPM_Typed_Text::kept_room( isset( $facts[ $field ] ) && is_scalar( $facts[ $field ] ) ? (string) $facts[ $field ] : '', $limit );
@@ -2303,6 +2483,7 @@ class WPCPM_Institution_Talks {
 				)
 			),
 			'assigned'           => self::assigned_field( $facts, $kept, isset( $problems['assigned'] ) ? $problems['assigned'] : '' ),
+			'part_of'            => self::part_of_field( $facts, $kept, isset( $problems['part_of'] ) ? $problems['part_of'] : '' ),
 			'country'            => WPCPM_UI::field(
 				array(
 					'type'          => 'combo',
@@ -2538,6 +2719,58 @@ class WPCPM_Institution_Talks {
 	}
 
 	/**
+	 * Part of, the one field to type and pick: Stands alone, then every institution the school may be part of
+	 * (`WPCPM_Institution_Groups::choices()`), and a row that takes a name that is not among them. What a refused post
+	 * chose comes back chosen: a new name as an entry of its own, since no list holds it yet.
+	 *
+	 * @param array  $facts   `facts()`.
+	 * @param array  $kept    What a refused post kept.
+	 * @param string $problem The field's refusal, or ''.
+	 * @return string Escaped markup.
+	 */
+	private static function part_of_field( array $facts, array $kept, $problem ) {
+		$stored  = (string) $facts['part_of'];
+		$value   = array_key_exists( 'part_of', $kept ) && is_scalar( $kept['part_of'] ) ? trim( (string) $kept['part_of'] ) : $stored;
+		$options = array( '' => __( 'Stands alone', 'wpcredits-program-manager' ) ) + WPCPM_Institution_Groups::choices( (string) $facts['key'] );
+
+		// What is stored is always an entry, so a save that leaves the field alone never clears it: the list leaves
+		// out an institution with no name.
+		if ( '' !== $stored && ! isset( $options[ $stored ] ) ) {
+			$options[ $stored ] = self::part_of_name( $stored );
+		}
+
+		if ( '' !== $value && ! isset( $options[ $value ] ) ) {
+			$typed = 0 === strpos( $value, WPCPM_Institution_Groups::NEW_PREFIX ) ? trim( substr( $value, strlen( WPCPM_Institution_Groups::NEW_PREFIX ) ) ) : '';
+
+			if ( '' !== $typed ) {
+				$options[ $value ] = $typed;
+			} else {
+				// Kept, but nothing the list can show: the field goes back to what is stored.
+				$value = $stored;
+			}
+		}
+
+		return WPCPM_UI::field(
+			array(
+				'type'      => 'combo',
+				'id'        => self::field_id( 'part_of' ),
+				'name'      => self::FIELD_PART_OF,
+				'label'     => self::label( 'part_of' ),
+				'value'     => $value,
+				'options'   => $options,
+				'hint'      => __( 'For a department or faculty of a larger institution. Its institution counts once in every figure. Leave empty for a school that stands alone.', 'wpcredits-program-manager' ),
+				'problem'   => $problem,
+				'find'      => __( 'Type to find or add an institution', 'wpcredits-program-manager' ),
+				'none'      => __( 'No institution has that name.', 'wpcredits-program-manager' ),
+				/* translators: %s: the name of an institution, as typed. */
+				'add'       => __( 'New institution: %s', 'wpcredits-program-manager' ),
+				'add_name'  => self::FIELD_PART_OF_NEW,
+				'add_label' => __( 'Or the name of an institution that is not on the list', 'wpcredits-program-manager' ),
+			)
+		);
+	}
+
+	/**
 	 * What the card shows and does not edit, under its heading: an institution's contact person and their email, which
 	 * the details card changes (and the sentence that says where); the lead owner when the import gave one. "Not
 	 * recorded" in words, of the empty kind, for none. Nothing at all for a lead with no lead owner. Last contact and the
@@ -2575,6 +2808,21 @@ class WPCPM_Institution_Talks {
 			$rows[] = array( __( 'Lead owner', 'wpcredits-program-manager' ), (string) $facts['lead_owner'], 'text' );
 		}
 
+		// The records that are part of this one, each by its own name, a link to its Talks card.
+		$departments = array();
+
+		foreach ( ! empty( $facts['departments'] ) && is_array( $facts['departments'] ) ? $facts['departments'] : array() as $record_id ) {
+			$row  = WPCPM_Institutions_Index::row( $record_id );
+			$name = is_array( $row ) && isset( $row['name'] ) && is_scalar( $row['name'] ) && '' !== trim( (string) $row['name'] ) ? trim( (string) $row['name'] ) : __( '(no name)', 'wpcredits-program-manager' );
+			$url  = self::url( (string) $record_id );
+
+			$departments[] = '' !== $url ? '<a href="' . esc_url( $url ) . '">' . WPCPM_UI::breakable( $name ) . '</a>' : WPCPM_UI::breakable( $name );
+		}
+
+		if ( array() !== $departments ) {
+			$rows[] = array( __( 'Departments', 'wpcredits-program-manager' ), implode( '<br>', $departments ), 'links' );
+		}
+
 		if ( array() === $rows ) {
 			return '';
 		}
@@ -2594,6 +2842,9 @@ class WPCPM_Institution_Talks {
 
 			if ( '' === trim( $shown ) ) {
 				$cell = WPCPM_UI::cell( $text, esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' );
+			} elseif ( 'links' === $kind ) {
+				// Built above, each name escaped and each address through esc_url().
+				$cell = WPCPM_UI::cell( $text, $shown );
 			} else {
 				$cell = WPCPM_UI::cell( 'text' === $kind ? $text : $token, esc_html( $shown ) );
 			}

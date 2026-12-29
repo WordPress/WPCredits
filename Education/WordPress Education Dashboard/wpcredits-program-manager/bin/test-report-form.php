@@ -773,6 +773,29 @@ foreach ( $rf_state_tags as $rf_state_tag ) {
 ksort( $rf_state_looks );
 ck( 'proof report: every row says its state, and each state has one look', array( count( $rf_state_tags ), array_map( 'array_keys', $rf_state_looks ) ), array( substr_count( $rf_proof_parts, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner' ), array_intersect_key( array( 'done' => array( 'wpcpm-status wpcpm-status--green wpcpm-status--icon +tick' ), 'next' => array( 'wpcpm-status wpcpm-status--blue wpcpm-status--icon +arrow' ), 'to do' => array( 'wpcpm-status wpcpm-status--amber wpcpm-status--icon +box' ) ), $rf_state_looks ) ) );
 ck( 'proof report: one row is the next one, and rows wait after it', array( isset( $rf_state_looks['next'] ), isset( $rf_state_looks['to do'] ) ), array( true, true ) );
+// The owner, 29 December 2026: the alumni program's personal email is optional. A row of the alumni questions alone, as
+// the 150h track asks them, says so while empty, is never the next one and never keeps the count short.
+$rf_alumni_draw = static function ( array $answers ) use ( $sid ) {
+	$fields = array(
+		'Example closing post'                   => array( 'type' => 'url', 'label' => 'Example closing post', 'group' => 'wrapup' ),
+		WPCPM_Student_Report_Form::ALUMNI_EMAIL => array( 'type' => 'email', 'label' => 'Example alumni email', 'group' => 'wrapup', 'subgroup' => 'Alumni Program' ),
+		'Alumni program: mentoring opt-in'       => array( 'type' => 'checkbox', 'label' => 'Example opt-in', 'group' => 'wrapup' ),
+	);
+	$m = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'render_proofs' );
+	if ( PHP_VERSION_ID < 80100 ) { $m->setAccessible( true ); }
+	ob_start();
+	$m->invoke( null, $fields, $answers, true, array( 'student' => $sid ), false );
+	return (string) ob_get_clean();
+};
+$rf_alumni_empty = $rf_alumni_draw( array( 'Example closing post' => 'https://example.org/post/' ) );
+$rf_alumni_given = $rf_alumni_draw( array( 'Example closing post' => 'https://example.org/post/', WPCPM_Student_Report_Form::ALUMNI_EMAIL => 'alum@example.org' ) );
+if ( getenv( 'RF_LOOK' ) ) { file_put_contents( getenv( 'RF_LOOK' ), $rf_alumni_empty . $rf_alumni_given . $rf_proof_parts ); }
+ck( 'the alumni row left empty reads optional, is not the next one, and the count is full',
+	array( strpos( $rf_alumni_empty, '<span class="wpcpm-status">optional</span>' ) !== false, strpos( $rf_alumni_empty, '>next<' ) !== false, strpos( $rf_alumni_empty, '1 of 1 done' ) !== false ), array( true, false, true ) );
+ck( 'the alumni row with an email reads done and is counted',
+	array( strpos( $rf_alumni_given, '>optional</span>' ) !== false, strpos( $rf_alumni_given, '2 of 2 done' ) !== false ), array( false, true ) );
+ck( 'the alumni email\'s label says Optional, and only that one does',
+	array( 1 === preg_match( '#Example alumni email\s*<span class="wpcpm-ui-field__need">Optional</span>#', $rf_alumni_empty ), substr_count( $rf_alumni_empty, '>Optional</span>' ) ), array( true, 1 ) );
 ck( 'read-only report uses shared value blocks', strpos( $rf_proof_draw( true ), 'wpcpm-ui-intro' ) !== false, true );
 $rf_field_method = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'render_field' );
 if ( PHP_VERSION_ID < 80100 ) { $rf_field_method->setAccessible( true ); }

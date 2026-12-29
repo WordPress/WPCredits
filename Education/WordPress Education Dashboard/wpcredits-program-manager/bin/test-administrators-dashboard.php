@@ -582,6 +582,8 @@ class WPCPM_Institutions_Index {
 	public static function rows() { return isset( $GLOBALS['inst_rows'] ) ? $GLOBALS['inst_rows'] : array(); }
 	public static function row( $id ) { return isset( $GLOBALS['inst_rows'][ (string) $id ] ) ? $GLOBALS['inst_rows'][ (string) $id ] : null; }
 	public static function has( $id ) { return isset( $GLOBALS['inst_rows'][ (string) $id ] ); }
+	// A name as the real index folds it, near enough for the names of this suite: lower case, one space between words.
+	public static function fold( $name ) { return strtolower( trim( (string) preg_replace( '/\s+/', ' ', (string) $name ) ) ); }
 }
 class WPCPM_Roster_Index {
 	const NEVER_SHOWN = array( 'SPAM', 'Duplicated' );
@@ -1279,6 +1281,8 @@ if ( ! function_exists( 'wp_sprintf' ) ) {
 // trait it uses is declared first.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors.php';
+// What a department is part of, for the line under its name in the cards' tables: the real rules.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php';
 // What an account owes when a Feedback form 3 finished on the site could not set its status (1.123.95): the real class.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-graduation.php';
@@ -5952,6 +5956,55 @@ ck( 'Programs running: the test institution\'s row holds the badge once, right a
 	has( $programs_card, 'TEST - Example Institution</a> <span class="wpcpm-badge ' . $badge . '"' ),
 	has( $programs_card, 'Uniwersytet Alpha</a></th>' ),
 ), array( 1, true, true ) );
+
+echo "\n=== A department says which institution it is part of ===\n";
+
+// $B is a department of $A, and $C stands alone. Each of the cards' tables that lists a school by name says so under
+// the name of $B, once, and under no other name; a sentence that names a school says nothing of it.
+$rows_alone                            = $GLOBALS['inst_rows'];
+$GLOBALS['inst_rows'][ $B ]['part_of'] = $A;
+WPCPM_Institution_Groups::forget();
+$part_of_a  = ' <span class="wpcpm-ui-cell__sub">Part of Uniwersytet Alpha</span>';
+$reports_p  = array(
+	'queue'    => array( array_merge( $GLOBALS['reports']['queue'][0], array( 'institution' => $B ) ), $GLOBALS['reports']['queue'][0] ),
+	'due'      => array( $GLOBALS['reports']['due'][0], array_merge( $GLOBALS['reports']['due'][0], array( 'institution' => $C ) ) ),
+	'approved' => array( array_merge( $GLOBALS['reports']['approved'][0], array( 'institution' => $B ) ), $GLOBALS['reports']['approved'][0] ),
+);
+$programs_p         = $programs;
+$programs_p['rows'] = array(
+	array_merge( $programs['rows'][0], array( 'record' => $B, 'name' => 'Universidad Beta' ) ),
+	$programs['rows'][0],
+);
+WPCPM_UI::set_live( array( 'administrator' ) );
+WPCPM_UI::enter( 'administrator' );
+$reports_part  = capture( static function () use ( $reports_p ) { WPCPM_Administrators_Cards::render_reports( $reports_p ); } );
+$programs_part = capture( static function () use ( $programs_p ) { WPCPM_Administrators_Cards::render_programs( $programs_p ); } );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array() );
+ck( 'Semester reports: each of the three tables says it under the department\'s name, right after its link, and nowhere else', array(
+	substr_count( $reports_part, 'Part of ' ),
+	substr_count( $reports_part, 'Universidad Beta</a>' . $part_of_a . '</th>' ),
+	has( $reports_part, 'Uniwersytet Alpha</a></th>' ),
+	has( $reports_part, 'Instituto Gamma</a></th>' ),
+), array( 3, 3, true, true ) );
+ck( 'Programs running: the department\'s row says it once, right after its link; the institution\'s own row says nothing', array(
+	substr_count( $programs_part, 'Part of ' ),
+	has( $programs_part, 'Universidad Beta</a>' . $part_of_a . '</th>' ),
+	has( $programs_part, 'Uniwersytet Alpha</a></th>' ),
+), array( 1, true, true ) );
+$the_link = new ReflectionMethod( 'WPCPM_Administrators_Cards', 'institution_link' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$the_link->setAccessible( true );
+}
+ck( 'a sentence that names a school (a request to correct its details) holds the link alone, with no second line', array( has( $the_link->invoke( null, $B ), 'Universidad Beta</a>' ), has( $the_link->invoke( null, $B ), 'Part of ' ) ), array( true, false ) );
+$GLOBALS['inst_rows'] = $rows_alone;
+WPCPM_Institution_Groups::forget();
+WPCPM_UI::set_live( array( 'administrator' ) );
+WPCPM_UI::enter( 'administrator' );
+$reports_alone = capture( static function () use ( $reports_p ) { WPCPM_Administrators_Cards::render_reports( $reports_p ); } );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array() );
+ck( 'with no school part of another, the same tables say nothing of the kind', array( has( $reports_alone, 'Part of ' ), has( $reports_alone, 'wpcpm-ui-cell__sub' ) ), array( false, false ) );
 
 echo "\n=== Test institutions are listed and not counted ===\n";
 

@@ -1624,8 +1624,8 @@ class WPCPM_Students_Dashboard {
 
 		// The questions the student answers in the form: not the fields the program fills in, not the hours, which have
 		// their own figure and are logged in My programs (so saved hours alone never read as an answered form), and not a
-		// picture question, whose screenshots are kept apart from the saved answers and would never count as given. Nor a
-		// tick box, unless the form marks it required: leaving it empty is an answer too, and would never count as one.
+		// picture question, whose screenshots are kept apart from the saved answers and would never count as given. Nor one
+		// the student may leave empty: a tick box or the alumni email, unless the form marks it required.
 		$fields = array_filter( $report['fields'], array( __CLASS__, 'asks_student' ), ARRAY_FILTER_USE_BOTH );
 
 		if ( array() === $fields ) {
@@ -1657,8 +1657,8 @@ class WPCPM_Students_Dashboard {
 	/**
 	 * Whether the student answers a report question: not a field the program fills in, not the hours, which have their
 	 * own figure and are logged in My programs (so saved hours alone never read as an answered form), not a picture
-	 * question, whose screenshots are kept apart from the saved answers and would never count as given, and not a tick
-	 * box, since leaving it empty is an answer too, unless the form marks it required.
+	 * question, whose screenshots are kept apart from the saved answers and would never count as given, and not one
+	 * they may leave empty (WPCPM_Student_Report_Form::is_optional()).
 	 *
 	 * @param array      $spec The question's field.
 	 * @param string|int $name The question's name.
@@ -1667,7 +1667,7 @@ class WPCPM_Students_Dashboard {
 	public static function asks_student( array $spec, $name ): bool {
 		$type = $spec['type'] ?? '';
 
-		return empty( $spec['read_only'] ) && 'Hours' !== $name && 'image' !== $type && ( 'checkbox' !== $type || ! empty( $spec['required'] ) );
+		return empty( $spec['read_only'] ) && 'Hours' !== $name && 'image' !== $type && ! WPCPM_Student_Report_Form::is_optional( $spec, $name );
 	}
 
 	/**

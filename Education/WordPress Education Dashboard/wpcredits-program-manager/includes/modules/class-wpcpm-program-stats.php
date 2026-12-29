@@ -197,7 +197,7 @@ final class WPCPM_Program_Stats {
 	 *                       the same number on every enrollment of one person; without it an enrollment is a person
 	 *                       of its own. In the order they were made: of two that say the same day, the later counts.
 	 * @param array $context `now` (Unix time); `schools` (record ID => row with `name`, `stage`, `country_name`,
-	 *                       `city`); `test_schools` (record ID => true); `published` (what
+	 *                       `city` and `part_of`, what the school is part of); `test_schools` (record ID => true); `published` (what
 	 *                       `WPCPM_Outcome_Figures::published()` gave, or an empty array); `coords` (city key =>
 	 *                       `city`, `lat`, `lng`); `aliases` (school name => school name, in any case). Every key is
 	 *                       optional: a missing one, or one of the wrong type, is read as empty (0 for `now`, and no
@@ -646,14 +646,18 @@ final class WPCPM_Program_Stats {
 			}
 		}
 
+		$schools = array_filter(
+			self::part( $context['schools'] ?? null ),
+			static function ( $row ) {
+				return is_array( $row ) && is_scalar( $row['stage'] ?? '' );
+			}
+		);
+
 		return array(
 			'now'          => is_int( $context['now'] ?? null ) ? $context['now'] : 0,
-			'schools'      => array_filter(
-				self::part( $context['schools'] ?? null ),
-				static function ( $row ) {
-					return is_array( $row ) && is_scalar( $row['stage'] ?? '' );
-				}
-			),
+			'schools'      => $schools,
+			// The institution each school is part of, worked out from the rows handed over and nothing else.
+			'groups'       => WPCPM_Institution_Groups::of_rows( $schools ),
 			'test_schools' => self::part( $context['test_schools'] ?? null ),
 			'published'    => self::part( $context['published'] ?? null ),
 			// No list at all is no map; an empty one is a map that knows no city.
@@ -769,17 +773,22 @@ final class WPCPM_Program_Stats {
 	}
 
 	/**
-	 * The name a school is known by among the repeat schools: its name in lower case, through the aliases, or its
-	 * record ID when the index does not name it.
+	 * The name a school is known by among the repeat schools: the name of its institution (its own, for a school
+	 * that stands alone) in lower case, through the aliases, or the institution's key when nothing names it. So the
+	 * departments of one institution are one school, and the aliases still join names that differ in spelling.
 	 *
 	 * @param string $key     The school's record ID.
 	 * @param array  $context As `build()` takes it.
 	 */
 	private static function school_name( string $key, array $context ): string {
-		$name = $context['schools'][ $key ]['name'] ?? '';
+		$group = $context['groups'][ $key ] ?? null;
+		$whole = is_array( $group ) && $group['part'] ? (string) $group['key'] : $key;
+
+		// A kept name is the institution's name; an institution with a record is named by that record.
+		$name = $whole !== $key && ! isset( $context['schools'][ $whole ] ) ? $group['name'] : ( $context['schools'][ $whole ]['name'] ?? '' );
 		$name = is_scalar( $name ) ? self::fold( (string) $name ) : '';
 		if ( '' === $name ) {
-			return 'key:' . $key;
+			return 'key:' . $whole;
 		}
 		return $context['aliases'][ $name ] ?? $name;
 	}
@@ -853,7 +862,8 @@ final class WPCPM_Program_Stats {
 	}
 
 	/**
-	 * The partner map: a marker for each city with a confirmed school that is not a test.
+	 * The partner map: a marker for each city with a confirmed school that is not a test, each school under the name
+	 * of the institution it is part of.
 	 *
 	 * @param array $context As `build()` takes it. Without `coords` there is no map.
 	 * @return array `markers` (city, country, lat, lng, institutions; in the order first met) and `skipped`
@@ -866,10 +876,17 @@ final class WPCPM_Program_Stats {
 		$coords  = $context['coords'] ?? null;
 		$schools = is_array( $coords ) ? self::confirmed_schools( $context ) : array();
 
-		foreach ( $schools as $row ) {
+		foreach ( $schools as $id => $row ) {
 			$name    = isset( $row['name'] ) && is_string( $row['name'] ) ? trim( $row['name'] ) : '';
 			$city    = isset( $row['city'] ) && is_string( $row['city'] ) ? trim( $row['city'] ) : '';
 			$country = isset( $row['country_name'] ) && is_string( $row['country_name'] ) ? trim( $row['country_name'] ) : '';
+
+			// A department is listed by its institution's name, so an institution is named once a city.
+			$group = $context['groups'][ $id ] ?? null;
+			if ( is_array( $group ) && $group['part'] && '' !== $group['name'] ) {
+				$name = $group['name'];
+			}
+
 			if ( '' === $name ) {
 				continue;
 			}

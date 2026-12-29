@@ -60,6 +60,11 @@ function apply_filters( $hook, $value ) {
 }
 
 require dirname( __DIR__ ) . '/includes/modules/class-wpcpm-institution-agreement.php';
+// What a school is part of (`WPCPM_Institution_Groups`), which the stats' count reads from its rows.
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-airtable.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentors-sync.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-institutions-index.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-institution-groups.php';
 require dirname( __DIR__ ) . '/includes/modules/class-wpcpm-program-stats.php';
 require dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentor-records.php';
 require dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentor-impact.php';
@@ -399,6 +404,23 @@ ck(
 	),
 	array( array( 'mA', 2, 4, 2, 0, 3 ), array( 'mB', 2, 3, 1, 0, 3 ), array( 'mG', 2, 3, 0, 0, 1 ), array( 'mC', 1, 1, 0, 0, 1 ), array( 'mE', 1, 2, 0, 1, 1 ), array( 'mD', 0, 0, 0, 0, 0 ), array( 'mH', 0, 0, 0, 0, 0 ) )
 );
+// Departments: a mentor's schools are institutions. One student at each of two departments is one school.
+$dept_students = array(
+	enr( array( 'person' => 31, 'institution' => 'recEXA00000000011' ) ),
+	enr( array( 'person' => 32, 'institution' => 'recEXA00000000012' ) ),
+	enr( array( 'person' => 33, 'institution' => 'recEXA00000000013' ) ),
+	enr( array( 'person' => 34, 'institution' => 'recEXA00000000014' ) ),
+	enr( array( 'person' => 35, 'institution' => 'recEXA00000000010' ) ),
+);
+$dept_parts    = array( 'recEXA00000000011' => 'name:example city college', 'recEXA00000000012' => 'name:example city college', 'recEXA00000000014' => 'recEXA00000000013' );
+$dept_row      = static function ( array $context ) use ( $dept_students, $now ) {
+	$row = WPCPM_Mentor_Impact::build( array( men( 'mA' ) ), $dept_students, array( 'now' => $now ) + $context )['rows'][0];
+	return array( $row['now'], $row['schools'] );
+};
+ck( 'departments: a mentor with a student at each of two departments has one school; an institution and its department are one', $dept_row( array( 'institutions' => $dept_parts ) ), array( 5, 3 ) );
+ck( 'departments: with nothing part of anything the same students are at five schools', array( $dept_row( array() ), $dept_row( array( 'institutions' => array() ) ) ), array( array( 5, 5 ), array( 5, 5 ) ) );
+ck( 'departments: what is no list, and an entry that is no text, are read as nothing part of anything', array( $dept_row( array( 'institutions' => 'none' ) ), $dept_row( array( 'institutions' => array( 'recEXA00000000011' => array( 'x' ), 'recEXA00000000012' => '', 'recEXA00000000014' => 7 ) ) ) ), array( array( 5, 5 ), array( 5, 5 ) ) );
+
 ck(
 	'the mentors\' figures come from those rows',
 	array_intersect_key( $once['totals'], array_flip( array( 'with_students', 'without_students', 'over_five', 'largest', 'median', 'with_a_graduate' ) ) ),
@@ -663,7 +685,7 @@ class WPCPM_People_Views {
 }
 
 require_once __DIR__ . '/stubs/compiled-seeds.php';
-foreach ( array( 'class-wpcpm-ceiling', 'class-wpcpm-settings', 'class-wpcpm-airtable', 'modules/class-wpcpm-mentors-sync', 'modules/class-wpcpm-people-keys', 'modules/class-wpcpm-enrollment-states', 'modules/class-wpcpm-enrollments', 'modules/class-wpcpm-people', 'modules/class-wpcpm-sponsors-index', 'modules/class-wpcpm-institutions-index', 'modules/class-wpcpm-test-institutions' ) as $class_file ) {
+foreach ( array( 'class-wpcpm-ceiling', 'class-wpcpm-settings', 'class-wpcpm-airtable', 'modules/class-wpcpm-mentors-sync', 'modules/class-wpcpm-people-keys', 'modules/class-wpcpm-enrollment-states', 'modules/class-wpcpm-enrollments', 'modules/class-wpcpm-people', 'modules/class-wpcpm-sponsors-index', 'modules/class-wpcpm-institutions-index', 'modules/class-wpcpm-institution-groups', 'modules/class-wpcpm-test-institutions' ) as $class_file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $class_file . '.php';
 }
 WPCPM_Enrollments::register_post_status();
@@ -827,6 +849,16 @@ if ( PHP_VERSION_ID < 80100 ) {
 	$the_read->setAccessible( true );
 }
 $handed = $the_read->invoke( null )[1];
+
+// The read hands over which institution a school is part of, for the schools that are part of one and no other.
+$index_at = $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ];
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ sch( 21 ) ] = array( 'name' => 'Example City College, Arts', 'stage' => $confirmed, 'country_name' => 'Spain', 'city' => 'Madrid', 'part_of' => 'name:Example City College' );
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ sch( 22 ) ] = array( 'name' => 'Stand-in University, Law', 'stage' => $confirmed, 'country_name' => 'Spain', 'city' => 'Madrid', 'part_of' => sch( 1 ) );
+WPCPM_Institution_Groups::forget();
+ck( 'the read hands on which institution a school is part of, by the institution\'s key', $the_read->invoke( null )[2]['institutions'] ?? null, array( sch( 21 ) => 'name:example city college', sch( 22 ) => sch( 1 ) ) );
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] = $index_at;
+WPCPM_Institution_Groups::forget();
+ck( 'and nothing while no school is part of another', $the_read->invoke( null )[2]['institutions'] ?? null, array() );
 $held   = array();
 foreach ( $handed as $row ) {
 	$held += array_fill_keys( array_keys( $row ), true );

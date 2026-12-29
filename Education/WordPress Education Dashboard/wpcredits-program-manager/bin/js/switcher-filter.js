@@ -118,7 +118,7 @@ if ( '-' === process.argv[ 3 ] ) {
 }
 
 scenario( 'the script declares fold() and narrow()', [ true, true ], () => [ '' !== fold, '' !== narrow ] );
-scenario( 'the server\'s markup was handed over: one switcher, short names, a long list, a list whose first name wraps, and the four dashboards\' switchers on one page', [ 'four', 'long', 'one', 'short', 'wrap' ], () => Object.keys( markup ).sort() );
+scenario( 'the server\'s markup was handed over: one switcher, short names, a long list, a list whose first name wraps, the four dashboards\' switchers on one page, and a field that takes a new name', [ 'add', 'four', 'long', 'one', 'short', 'wrap' ], () => Object.keys( markup ).sort() );
 
 // Run as ES5 runs them: nothing from the page, nothing from node.
 const filter = ( '' !== fold && '' !== narrow )
@@ -1553,6 +1553,197 @@ scenario( 'and no two of their rows share an ID', [ 8, 8 ], () => {
 	return [ items.length, new Set( items.map( ( item ) => item.id ) ).size ];
 } );
 
+/* ---- a field that takes a name that is not on its list (`data-wpcpm-add`) ---- */
+
+const adds = () => page( source, 'add' ).switchers[ 0 ];
+const NAMES = [ 'Stands alone', 'Example City College', 'Example College', 'Example North University' ];
+const NEW = 'New institution: Example New College';
+
+scenario( 'a field that takes a new name opens on its names, and the option kept for a new name is no row while it is empty', { listed: NAMES, said: 'Institutions in the list: 4', field: 'Stands alone' }, () => {
+	const s = adds();
+	const field = s.field();
+
+	s.click();
+
+	return { listed: s.listed(), said: s.said(), field };
+} );
+
+scenario( 'typing a name on the list shows that name and no extra row', [ 'Example College' ], () => {
+	const s = adds();
+
+	s.type( 'example college' );
+
+	return s.listed();
+} );
+
+scenario( 'nor does a name that differs from one on the list only by case, accents and spaces', [ 'Example College' ], () => {
+	const s = adds();
+
+	s.type( '  EXAMPLE  cóllege ' );
+
+	return s.listed();
+} );
+
+scenario( 'typing part of some names shows them, the first highlighted, and then the extra row', { listed: [ 'Example City College', 'Example College', 'Example North University', 'New institution: Example' ], active: 'Example City College', said: 'Institutions in the list: 3' }, () => {
+	const s = adds();
+
+	s.type( 'Example' );
+
+	return { listed: s.listed(), active: s.active(), said: s.said() };
+} );
+
+scenario( 'typing a name that is on no row shows the extra row alone, highlighted, and the status line says it, not that nothing matches', { listed: [ NEW ], active: NEW, said: NEW }, () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+
+	return { listed: s.listed(), active: s.active(), said: s.said() };
+} );
+
+scenario( 'the name offered is the name tidied: no spaces at its ends, runs of spaces as one', [ 'New institution: Example New College' ], () => {
+	const s = adds();
+
+	s.type( '  Example   New  College ' );
+
+	return s.listed();
+} );
+
+scenario( 'a name is offered as typed, whatever signs it holds', [ 'New institution: A$&B $1 College' ], () => {
+	const s = adds();
+
+	s.type( 'A$&B $1 College' );
+
+	return s.listed();
+} );
+
+scenario( 'only spaces typed offers nothing', NAMES, () => {
+	const s = adds();
+
+	s.type( '   ' );
+
+	return s.listed();
+} );
+
+scenario( 'Enter on the extra row picks the new name: the field shows it, the select holds "new:" and the name, and the list closes', { prevented: true, field: 'Example New College', value: 'new:Example New College', open: false }, () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+
+	const prevented = s.key( 'Enter' );
+
+	return { prevented, field: s.field(), value: s.value(), open: s.open() };
+} );
+
+scenario( 'and Show sends it', [ [ 'wpcpm_test_part', 'new:Example New College' ] ], () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+	s.key( 'Enter' );
+
+	return s.show();
+} );
+
+scenario( 'a click on the extra row picks it too', { field: 'Example New College', value: 'new:Example New College' }, () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+	s.choose( NEW );
+
+	return { field: s.field(), value: s.value() };
+} );
+
+scenario( 'End reaches the extra row past the names, and Enter picks it', 'new:Example', () => {
+	const s = adds();
+
+	s.type( 'Example' );
+	s.key( 'End' );
+	s.key( 'Enter' );
+
+	return s.value();
+} );
+
+scenario( 'once picked, the new name is a name of the list, last and marked as picked', { listed: NAMES.concat( 'Example New College' ), current: [ 'Example New College' ], active: 'Example New College' }, () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+	s.key( 'Enter' );
+	s.leave();
+	s.click();
+
+	return { listed: s.listed(), current: s.current(), active: s.active() };
+} );
+
+scenario( 'and typing it again offers nothing new', [ 'Example New College' ], () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+	s.key( 'Enter' );
+	s.type( 'example new college' );
+
+	return s.listed();
+} );
+
+scenario( 'a second new name takes the first one\'s place: one option is kept for a new name, not two', { added: 1, options: 5, value: 'new:Example Other Institute', listed: NAMES.concat( 'Example Other Institute' ) }, () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+	s.key( 'Enter' );
+	s.type( 'Example Other Institute' );
+	s.key( 'Enter' );
+	s.leave();
+	s.click();
+
+	return { added: s.select.options.filter( ( option ) => option.hasAttribute( 'data-wpcpm-added' ) ).length, options: s.select.options.length, value: s.value(), listed: s.listed() };
+} );
+
+scenario( 'a name on the list picked after a new one is what Show sends', [ [ 'wpcpm_test_part', 'recCOLLEGE' ] ], () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+	s.key( 'Enter' );
+	s.type( 'example college' );
+	s.key( 'Enter' );
+
+	return s.show();
+} );
+
+scenario( 'leaving the field without picking adds nothing: the picked name goes back and Show sends it', { field: 'Stands alone', sent: [ [ 'wpcpm_test_part', '' ] ] }, () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+	s.leave();
+
+	return { field: s.field(), sent: s.show() };
+} );
+
+scenario( 'Escape adds nothing either', { field: 'Stands alone', value: '' }, () => {
+	const s = adds();
+
+	s.type( 'Example New College' );
+	s.key( 'Escape' );
+
+	return { field: s.field(), value: s.value() };
+} );
+
+scenario( 'the field grows to a new name longer than every name it held', true, () => {
+	const p = page( source, 'add', 2000 );
+	const s = p.switchers[ 0 ];
+	const before = parseFloat( s.combo.style.width );
+
+	s.type( 'Example Institute With A Name Longer Than Any The List Held Before It' );
+	s.key( 'Enter' );
+
+	return parseFloat( s.combo.style.width ) > before;
+} );
+
+scenario( 'a field that takes no new name keeps no option for one and offers no row', { options: 8, listed: [ 'No entries match that search.' ] }, () => {
+	const s = one();
+
+	s.type( 'Example New College' );
+
+	return { options: s.select.options.length, listed: s.listed() };
+} );
+
 /* ---- mutation proofs: the same steps on a broken script must go wrong ---- */
 
 /**
@@ -1597,6 +1788,25 @@ scenario( 'mutation: a status line set whatever it holds is set again for the sa
 	s.type( 'nothing like it' );
 
 	return { applied: broken.applied, more: s.writes() > once };
+} );
+
+scenario( 'mutation: with the new name never written to its option, Enter on the extra row sends nothing new', { applied: true, value: '' }, () => {
+	const broken = mutant( 'added.setAttribute( \'value\', ADD + offered );', '' );
+	const s = page( broken.script, 'add' ).switchers[ 0 ];
+
+	s.type( 'Example New College' );
+	s.key( 'Enter' );
+
+	return { applied: broken.applied, value: s.value() };
+} );
+
+scenario( 'mutation: with a name on the list offered as new all the same, the list holds it twice over', { applied: true, listed: [ 'Example College', 'New institution: example college' ] }, () => {
+	const broken = mutant( 'key === wanted', 'false' );
+	const s = page( broken.script, 'add' ).switchers[ 0 ];
+
+	s.type( 'example college' );
+
+	return { applied: broken.applied, listed: s.listed() };
 } );
 
 console.log( '\n' + ran + ' scenarios, ' + failed + ' differ' );

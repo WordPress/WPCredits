@@ -684,6 +684,7 @@ require_once __DIR__ . '/stubs/stamps.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-test-institutions.php';
 // The tick lock is a row of the options table the lock writes straight to it (1.123.58): the stand-in
 // runs its statements over `$GLOBALS['opts']`.
@@ -2261,6 +2262,15 @@ $opt_doc   = 'recSEED0000000010'; // Not Moving Forward: the link only its agree
 
 ck( 'the Airtable-mode run left an index and a countries map to keep', array( count( $site_rows ) > 0, count( WPCPM_Countries::all() ) > 0 ), array( true, true ) );
 
+// What a school is part of (`WPCPM_Institution_Groups`) is on its row and nowhere in the base: a run that builds its
+// rows from the base keeps it, and so does the run below that reads the site's own list.
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ $opt_doc ]['part_of'] = $with_doc;
+WPCPM_Institutions_Index::forget_cached();
+WPCPM_Institutions_Sync::start();
+run_to_end();
+ck( 'a run that reads the base keeps what a school is part of', WPCPM_Institutions_Index::row( $opt_doc )['part_of'] ?? null, $with_doc );
+$site_rows = WPCPM_Institutions_Index::rows();
+
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
 $GLOBALS['site_answers'][ $with_doc ] = array( WPCPM_Institution_Agreement::RECORD_DOCUMENT => ' https://drive.google.com/file/d/SITEDOC0001/view ' );
 $GLOBALS['opts'][ WPCPM_Institution_Agreement::option_name( $opt_doc ) ]['drive_url'] = 'https://drive.google.com/file/d/OPTDOC0001/view';
@@ -2307,6 +2317,7 @@ ck( 'Review Focus 2: the whole run makes no fetch_page, fetch_all or get_record 
 ck( 'the index, the countries map and the remembered test institutions are left byte for byte as they were',
 	array( serialize( get_option( WPCPM_Institutions_Index::OPT_NAME ) ) === $index_before, serialize( get_option( WPCPM_Countries::OPT_NAME ) ) === $countries_before, serialize( get_option( WPCPM_Test_Institutions::OPTION ) ) === $tests_before ),
 	array( true, true, true ) );
+ck( 'a run that reads the site\'s own list keeps what a school is part of', WPCPM_Institutions_Index::row( $opt_doc )['part_of'] ?? null, $with_doc );
 ck( 'the countries phase counts the stored map, and the records phase the index\'s rows, every one rebuilt',
 	array( $site_report['stats']['countries'], $site_report['stats']['records_seen'], $site_report['stats']['rebuilt'] ),
 	array( count( WPCPM_Countries::all() ), count( $site_rows ), count( $site_rows ) ) );

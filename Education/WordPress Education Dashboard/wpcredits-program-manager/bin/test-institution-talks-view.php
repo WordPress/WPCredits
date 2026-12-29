@@ -334,6 +334,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-policy.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talk-notes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.php';
 if ( is_file( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php' ) ) {
@@ -892,9 +893,34 @@ ck( 'X4: and Add a lead with its name works', array( add_post( 7, array( 'name' 
 
 /* ---- layout ------------------------------------------------------------------------- */
 
+echo "\n=== Part of: a department says its institution ===\n";
+
+world();
+// A2 (Info Sent, Ana's area, due) is a department of A5 (Confirmed); A3 (Info Sent, Piotr's, not due) is part of an
+// institution the site keeps by its name alone, a long word in it.
+$kept_name = 'Example Federation ' . str_repeat( 'W', 40 );
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ A2 ]['part_of'] = A5;
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ A3 ]['part_of'] = 'name:' . $kept_name;
+WPCPM_Institutions_Index::forget_cached();
+WPCPM_Institution_Groups::forget();
+
+$with_parts = view( 7, array( 'wpcpm_talks_who' => 'all' ) );
+$due_table  = (string) strstr( (string) strstr( $with_parts, 'aria-labelledby="wpcpm-talks-due-heading"' ), '</table>', true );
+$part_a5    = 'Part of 架空山学園大学';
+$part_kept  = 'Part of Example Federation ' . implode( '<wbr>', str_split( str_repeat( 'W', 40 ), 10 ) );
+ck( 'follow-ups due: a department\'s cell says its institution once, on a second line after the name\'s link', array( substr_count( $due_table, 'Part of ' ), has( $due_table, '>Wyższa Szkoła Górnołąćka</a> <span class="wpcpm-ui-cell__sub">' . $part_a5 . '</span></th>' ) ), array( 1, true ) );
+ck( 'by stage: a department\'s row says its institution first among its facts, once', array( substr_count( row_of( $with_parts, 'Wyższa Szkoła Górnołąćka' ), 'Part of ' ), has( row_of( $with_parts, 'Wyższa Szkoła Górnołąćka' ), '<span class="wpcpm-ui-list__facts"><span class="wpcpm-ui-item__fact">' . $part_a5 . '</span>' ) ), array( 1, true ) );
+ck( 'an institution kept by its name alone is named the same way, a long word in it breakable', array( substr_count( row_of( $with_parts, 'Universitatea Câmpiei Rîușițeni' ), 'Part of ' ), has( row_of( $with_parts, 'Universitatea Câmpiei Rîușițeni' ), '<span class="wpcpm-ui-list__facts"><span class="wpcpm-ui-item__fact">' . $part_kept . '</span>' ) ), array( 1, true ) );
+ck( 'the institution\'s own row, a school that stands alone and a lead say nothing of the kind', array( has( row_of( $with_parts, '架空山学園大学' ), 'Part of ' ), has( row_of( $with_parts, 'Łódzka Szkoła Przykładowa' ), 'Part of ' ), has( row_of( $with_parts, 'Akademia Prowadzona' ), 'Part of ' ), '' !== row_of( $with_parts, '架空山学園大学' ), '' !== row_of( $with_parts, 'Akademia Prowadzona' ) ), array( false, false, false, true, true ) );
+ck( 'the whole view says it three times: the due table once, the two rows once each', substr_count( $with_parts, 'Part of ' ), 3 );
+$found_part = view( 7, array( 'wpcpm_talks_find' => 'górnołąćka' ) );
+ck( 'Find: the one row found says its institution too, after the stage', has( row_of( $found_part, 'Wyższa Szkoła Górnołąćka' ), '<span class="wpcpm-ui-item__fact">Info Sent</span><span class="wpcpm-ui-item__fact">' . $part_a5 . '</span>' ), true );
+$cases['a department in the due table and in its stage'] = $with_parts;
+world();
+
 echo "\n=== Layout cases ===\n";
 
-ck( 'twenty-one cases, each on the Talks view (round 3, P2: the two pages of a refused note)', count( $cases ), 21 );
+ck( 'twenty-two cases, each on the Talks view (round 3, P2: the two pages of a refused note; a department\'s rows)', count( $cases ), 22 );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	foreach ( $cases as $name => $html ) {
 		wpcpm_layout_keep( 'Talks view: ' . $name, $html, 'administrator/talks' );

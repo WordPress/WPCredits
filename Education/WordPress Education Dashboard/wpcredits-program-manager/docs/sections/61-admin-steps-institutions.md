@@ -101,6 +101,17 @@ The school is not emailed. A newly assigned Administrator is.
 
 You cannot choose **Confirmed**. The site sets it when you accept or record the agreement.
 
+### Mark a department as part of its institution
+
+Two departments of one university that applied apart are two records. Link them, and every figure counts the university once.
+
+1. Open the department from **Talks**.
+2. In **Part of**, type the institution's name and pick it. If it is not on the list, type its full name and pick **New institution**.
+3. Press **Save**.
+4. Do the same for the other department, and pick the same institution.
+
+Each department keeps its own contact, students, agreement and Institution Dashboard. An institution's own page lists its **Departments**. To undo, choose **Stands alone** and press **Save**.
+
 ### Add a lead, or move one into the talks
 
 1. In **Talks**, press **Add a lead**, fill in the **Name** and press **Add the lead**.

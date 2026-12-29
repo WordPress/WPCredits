@@ -198,6 +198,7 @@ Leave the ones that are not in this table as they are.
 | **Key** | 2 to 20 small letters, digits and hyphens |
 | **Marked required** | Shows *Required*. A student can still save without an answer |
 | **Partners** | At most 10 sponsors, all at the Partner tier |
+| **Invitation link** | An https address on learn.wordpress.org. It is saved apart from the track, at once, and is not in **History** |
 
 A copy made with **Duplicate** has the questions, but no course, hours target or partners.
 

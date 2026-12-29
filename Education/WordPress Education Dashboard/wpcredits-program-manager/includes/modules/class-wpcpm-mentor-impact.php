@@ -336,12 +336,22 @@ final class WPCPM_Mentor_Impact {
 
 		$listed = WPCPM_People_Views::directory();
 
+		// Which institution a school is part of, for the schools that are part of one: a mentor's schools are
+		// counted by institution.
+		$institutions = array();
+		foreach ( WPCPM_Institution_Groups::map() as $record => $entry ) {
+			if ( $entry['part'] ) {
+				$institutions[ (string) $record ] = (string) $entry['key'];
+			}
+		}
+
 		return array(
 			$mentors,
 			$enrollments,
 			array(
 				'now'          => time(),
 				'test_schools' => $tests,
+				'institutions' => $institutions,
 				// Two spellings of one language.
 				'aliases'      => apply_filters( 'wpcpm_mentor_impact_language_aliases', array( 'bangla' => 'bengali' ) ),
 				'public'       => is_array( $listed ) && is_array( $listed['rows'] ?? null ) ? $listed['rows'] : array(),
@@ -449,7 +459,9 @@ final class WPCPM_Mentor_Impact {
 	 * @param array $enrollments Enrollments in the shape `WPCPM_Enrollments::get()` gives. Each may carry `person`, a
 	 *                           whole number that is the same on every enrollment of one person; without it, or with
 	 *                           one that is no whole number, an enrollment is a person of its own.
-	 * @param array $context     `now` (Unix time); `test_schools` (record ID => true); `aliases` (a language => the
+	 * @param array $context     `now` (Unix time); `test_schools` (record ID => true); `institutions` (a school's
+	 *                           record ID => the key of the institution it is part of, for the schools that are part
+	 *                           of one); `aliases` (a language => the
 	 *                           language it is counted as, in any case); `public` (mentor key => the row
 	 *                           `WPCPM_People_Views::directory()` gives, with `country` and `languages`). Every key
 	 *                           is optional: a missing one, or one of the wrong type, is read as empty (0 for
@@ -464,7 +476,7 @@ final class WPCPM_Mentor_Impact {
 		// The clock is UTC, as the stats reader's is.
 		$this_month = gmdate( 'Y-m', $context['now'] );
 
-		// A row's five columns are sets until the rows are counted: students by person, schools by record ID.
+		// A row's five columns are sets until the rows are counted: students by person, schools by institution.
 		$rows      = array();
 		$listed    = 0;
 		$countries = array();
@@ -614,7 +626,8 @@ final class WPCPM_Mentor_Impact {
 				$rows[ $mentor ]['left'][ $person ] = true;
 			}
 			if ( '' !== $school ) {
-				$rows[ $mentor ]['schools'][ $school ] = true;
+				// A department is its institution: two departments of one are one school.
+				$rows[ $mentor ]['schools'][ $context['institutions'][ $school ] ?? $school ] = true;
 			}
 		}
 
@@ -719,9 +732,17 @@ final class WPCPM_Mentor_Impact {
 			$public[ trim( (string) $key ) ] = is_array( $row ) ? $row : array();
 		}
 
+		$institutions = array();
+		foreach ( is_array( $context['institutions'] ?? null ) ? $context['institutions'] : array() as $record => $key ) {
+			if ( is_string( $key ) && '' !== trim( $key ) ) {
+				$institutions[ trim( (string) $record ) ] = trim( $key );
+			}
+		}
+
 		return array(
 			'now'          => is_int( $context['now'] ?? null ) ? $context['now'] : 0,
 			'test_schools' => is_array( $context['test_schools'] ?? null ) ? $context['test_schools'] : array(),
+			'institutions' => $institutions,
 			'aliases'      => $aliases,
 			'public'       => $public,
 		);

@@ -347,7 +347,7 @@ ck( 'has() on a malformed ID is false', WPCPM_Institutions_Index::has( ' ' ), fa
 
 echo "\n=== The row shape ===\n";
 
-$contract  = array( 'record_id', 'name', 'stage', 'country', 'country_name', 'city', 'website', 'contact_person', 'contact_email', 'created', 'consent', 'confirmed_on', 'agreement' );
+$contract  = array( 'record_id', 'name', 'stage', 'country', 'country_name', 'city', 'website', 'contact_person', 'contact_email', 'created', 'consent', 'confirmed_on', 'part_of', 'agreement' );
 $agreement = array( 'status', 'kind', 'accepted_on', 'signed_on', 'accepted_by', 'submitted_on', 'template_version', 'has_document' );
 $off_shape = 0;
 
@@ -504,6 +504,17 @@ ck( 'and for a row the index does not hold is false without asking the change',
 WPCPM_Institutions_Index::write( $rows, $read_at );
 
 /* ---- patch() under a lock of its own ------------------------------------- */
+
+// What a school is part of (`WPCPM_Institution_Groups`) is one string on its row.
+ck( 'the row shape holds what a record is part of, nothing by default', WPCPM_Institutions_Index::empty_row()['part_of'] ?? null, '' );
+WPCPM_Institutions_Index::patch( 'recSEED0000000008', array( 'part_of' => 'recSEED0000000001' ) );
+ck( 'what a record is part of is patched and read back', WPCPM_Institutions_Index::row( 'recSEED0000000008' )['part_of'] ?? null, 'recSEED0000000001' );
+WPCPM_Institutions_Index::patch( 'recSEED0000000008', array( 'part_of' => 'name:Example City College' ) );
+ck( 'a kept name is patched and read back as given', WPCPM_Institutions_Index::row( 'recSEED0000000008' )['part_of'] ?? null, 'name:Example City College' );
+WPCPM_Institutions_Index::patch( 'recSEED0000000008', array( 'city' => 'Cartago' ) );
+ck( 'and a patch of another key leaves it', WPCPM_Institutions_Index::row( 'recSEED0000000008' )['part_of'] ?? null, 'name:Example City College' );
+WPCPM_Institutions_Index::patch( 'recSEED0000000008', array( 'part_of' => array( 'x' ) ) );
+ck( 'what is no string is stored as nothing', WPCPM_Institutions_Index::row( 'recSEED0000000008' )['part_of'] ?? null, '' );
 
 echo "\n=== patch(): two at once, and a sync reading meanwhile ===\n";
 

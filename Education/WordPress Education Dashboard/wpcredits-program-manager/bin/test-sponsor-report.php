@@ -863,6 +863,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-program.php';
 require_once __DIR__ . '/../includes/class-wpcpm-cohort.php';
 require_once __DIR__ . '/../includes/class-wpcpm-roster-index.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-institutions-index.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-institution-groups.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-tracks.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-index.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-test-institutions.php';
@@ -1461,6 +1462,29 @@ ck( 'a test institution\'s students, in its roster and on a real one, are in no 
 $GLOBALS['opts']['wpcpm_institutions_index']['rows'][ $I_TEST ]['country'] = $C1;
 ck( 'a test institution in a real institution\'s country: countries and every figure as without it', $N::program( '2025-10-01', '2026-09-30' ), $program );
 $GLOBALS['opts'] = $main_at;
+
+// Departments: two records that are part of one institution, a student active at each. One institution more, not two.
+$I_ARTS    = 'recSEED0000000105';
+$I_SCIENCE = 'recSEED0000000106';
+$main_at   = $GLOBALS['opts'];
+foreach ( array( $I_ARTS => 'Example City College, Arts', $I_SCIENCE => 'Example City College, Science' ) as $dept_id => $dept_name ) {
+	$GLOBALS['opts']['wpcpm_institutions_index']['rows'][ $dept_id ] = array_merge( institution_row( $dept_id, $dept_name, $C1, 'Dana Contact Example', 'dana.contact@city-college.example' ), array( 'part_of' => 'name:Example City College' ) );
+}
+$GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $I_ARTS ) ]    = roster( array( student( 'recSEED0000000311', 'Arlo Student', 'In Sensei', $I_ARTS, '2026-01-12', '', '4', 'Core' ) ) );
+$GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $I_SCIENCE ) ] = roster( array( student( 'recSEED0000000312', 'Sami Student', 'In Sensei', $I_SCIENCE, '2026-01-12', '', '4', 'Core' ) ) );
+WPCPM_Institution_Groups::forget();
+$with_parts = $N::program( '2025-10-01', '2026-09-30' );
+ck( 'departments: students at two records of one institution make one institution more, not two; the students themselves each count', array( $with_parts['institutions'], $with_parts['active'], $with_parts['started'], $with_parts['countries'] ), array( $program['institutions'] + 1, $program['active'] + 2, $program['started'] + 2, $program['countries'] ) );
+foreach ( array( $I_ARTS, $I_SCIENCE ) as $dept_id ) {
+	$GLOBALS['opts']['wpcpm_institutions_index']['rows'][ $dept_id ]['part_of'] = '';
+}
+WPCPM_Institution_Groups::forget();
+ck( 'departments: with nothing part of anything the same two records are two institutions', $N::program( '2025-10-01', '2026-09-30' )['institutions'], $program['institutions'] + 2 );
+$GLOBALS['opts']['wpcpm_institutions_index']['rows'][ $I_ARTS ]['part_of'] = $I1;
+WPCPM_Institution_Groups::forget();
+ck( 'departments: a record that is part of an institution with students of its own adds none', $N::program( '2025-10-01', '2026-09-30' )['institutions'], $program['institutions'] + 1 );
+$GLOBALS['opts'] = $main_at;
+WPCPM_Institution_Groups::forget();
 
 $spam_row = $GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $I1 ) ]['rows']['recSEED0000000204'];
 $GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $I1 ) ]['rows']['recSEED0000000204']['status'] = 'In Sensei';

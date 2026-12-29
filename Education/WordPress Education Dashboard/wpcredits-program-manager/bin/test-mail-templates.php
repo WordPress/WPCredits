@@ -434,8 +434,11 @@ $fingerprint = static function ( array $entries ) {
 // The confirmation of a registration's address is new in the Student registrations area, and is read on its own
 // below; every template beside it is as it was, but for one sentence in each of three: the received, the account and
 // the already registered emails say "an Administrator" where they said "a program manager".
+// Four more changed on purpose with WordPress/WPCredits#315, and no other: the student's invitation gained the line
+// and the link that join their course (#298), and the three one-to-one booking emails the other person's clock (#311).
+// And the invitation's link is marked for the body alone, since the mail log keeps subjects (the review of the departments build).
 $others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return 'enrollments' !== $entry['module']; } ), array( 'student-registration-confirm' => true ) ) );
-ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( var_export( $others, true ) ) ), array( 114, 'e64567bbe0027487ced186d4bbbe5dba' ) );
+ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( var_export( $others, true ) ) ), array( 114, 'd25d8452f1f861ced09db94d8ea785ba' ) );
 
 // Each area's file read alone, in a scope of its own, as the registry reads it: a file that leaned on a
 // variable another file set would find it unset here, and say so.
@@ -560,7 +563,8 @@ foreach ( $all as $id => $entry ) {
 // code's last characters and what somebody typed, an applicant's own answers among them, go in the
 // body wherever they are.
 $shape = array(
-	'invite-student'                => array( "\r\n", array( 'set_password_link' ), array( 'set_password_link' ) ),
+	// The course invitation link is private, and the mail log keeps subjects: in the body alone (the review of the departments build).
+	'invite-student'                => array( "\r\n", array( 'set_password_link' ), array( 'set_password_link', 'course_invite_link' ) ),
 	'invite-mentor'                 => array( "\r\n", array( 'set_password_link' ), array( 'set_password_link' ) ),
 	// The mentor's email about students assigned to them (1.123.90): the count, the list and the card's link each needed, the list in the body alone, and the default line ending so the list's line breaks stay.
 	'student-assigned-mentor'       => array( "\n", array( 'count', 'students_list', 'dashboard_link' ), array( 'students_list' ) ),
@@ -689,8 +693,8 @@ $shape = array(
 	// alone; each welcome needs its track, its course and its Student Report Card, the leaving notices their
 	// track, the certificate its track and its day, and the Administrators' notice the registration. No name
 	// is needed: a record without one greets nobody.
-	'enrollment-welcome-track-a'    => array( "\n", array( 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'mentor_email' ) ),
-	'enrollment-welcome-track-b'    => array( "\n", array( 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'mentor_email' ) ),
+	'enrollment-welcome-track-a'    => array( "\n", array( 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'course_invite_link', 'mentor_email' ) ),
+	'enrollment-welcome-track-b'    => array( "\n", array( 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'course_invite_link', 'mentor_email' ) ),
 	'enrollment-not-moving-forward' => array( "\n", array( 'track_name' ), array( 'first_name' ) ),
 	'enrollment-dropped-out'        => array( "\n", array( 'track_name' ), array( 'first_name' ) ),
 	'enrollment-withdrawn'          => array( "\n", array( 'track_name' ), array( 'first_name' ) ),
@@ -1207,6 +1211,20 @@ ck( 'the institution\'s and the company\'s name say they are the name the applic
 
 $student = WPCPM_Mail_Templates::render( 'invite-student', WPCPM_Mail_Templates::example_values( 'invite-student' ) );
 ck( 'filled with its examples, an invitation carries a marked example link and the dashboard of its audience', array( false !== strpos( $student['body'], 'key=EXAMPLE-KEY-NOT-A-REAL-LINK' ), false !== strpos( $student['body'], "Your Student Report Card:\r\nhttps://example.test/student-report-card/" ), $student['subject'] ), array( true, true, '[WordPress Credits] Welcome to the WordPress Credits Program' ) );
+
+// The course invitation link (#298): a student whose track has one is sent it under its own line, and
+// a student whose track has none gets neither the line nor a blank where it stood.
+$with_link = WPCPM_Mail_Templates::render( 'invite-student', array_merge( WPCPM_Mail_Templates::example_values( 'invite-student' ), array( 'course_invite_link' => 'https://learn.wordpress.org/?invite=abc' ) ) );
+$no_link   = WPCPM_Mail_Templates::render( 'invite-student', array_merge( WPCPM_Mail_Templates::example_values( 'invite-student' ), array( 'course_invite_link' => '' ) ) );
+ck( 'the student welcome prints the track\'s course invitation link under "Join your course on Learn WordPress:", and leaves the line out for a track without one',
+	array( false !== strpos( $with_link['body'], "Join your course on Learn WordPress:\r\nhttps://learn.wordpress.org/?invite=abc" ), false !== strpos( $no_link['body'], 'Join your course' ), false !== strpos( $no_link['body'], "\r\n\r\n\r\n" ) ),
+	array( true, false, false ) );
+
+// Whoever holds the link joins the course's group, and the mail log keeps every subject: an edit that puts
+// the link in the subject is refused, as one that puts the set-password link there is (the review of the departments build).
+$invite_shipped  = WPCPM_Mail_Templates::get( 'invite-student' );
+$link_in_subject = WPCPM_Mail_Templates::save( 'invite-student', '[{site_name}] Join here: {course_invite_link}', $invite_shipped['body'], 7 );
+ck( 'a saved edit with the course invitation link in its subject is refused, and nothing is saved', array( $link_in_subject instanceof WP_Error, WPCPM_Mail_Templates::edit( 'invite-student' ) ), array( true, null ) );
 
 // The mentor's invitation carries the welcome a new mentor is sent (1.122.33). Its private links, the
 // student courses' group invitation links and the mentor resource folder's, are never in the shipped
@@ -2169,6 +2187,7 @@ $means = array(
 	'first_name'       => 'The student\'s first name, as the enrollment holds it. Left out, with the greeting, when there is none. It goes in the body, never in the subject, which the mail log keeps.',
 	'track_name'       => 'The track\'s name.',
 	'course_link'      => 'The track\'s course on Learn WordPress. It is the email\'s point, so the email needs it.',
+	'course_invite_link' => 'The private join link of the course group of the student\'s track, typed on the track\'s page in the Track Builder. Empty for a track without one, which leaves its line out.',
 	'report_card_link' => 'The student\'s Student Report Card.',
 	'mentor_name'      => 'The mentor\'s name. Left out, with its sentence, when there is no mentor.',
 	'mentor_email'     => 'The mentor\'s email address. Left out, with its sentence, when there is no mentor.',
@@ -2182,6 +2201,7 @@ $examples_of_area = array(
 	'first_name'       => 'Ada',
 	'track_name'       => 'Track A',
 	'course_link'      => 'https://learn.wordpress.org/course/example/',
+	'course_invite_link' => 'https://example.test/course-group-invite/',
 	'report_card_link' => 'https://example.test/student-report-card/',
 	'mentor_name'      => 'Mentor A',
 	'mentor_email'     => 'mentor-a' . chr( 64 ) . 'example.org',
@@ -2193,7 +2213,8 @@ $examples_of_area = array(
 );
 // Each email's placeholders, in their order; a name followed by "*" is required, and "^" goes in the
 // body alone.
-$welcome_list = 'first_name^ track_name* course_link* report_card_link* mentor_name mentor_email^ private_links';
+// The track's course invitation link is in the welcome since the review of the departments build, in the body alone.
+$welcome_list = 'first_name^ track_name* course_link* course_invite_link^ report_card_link* mentor_name mentor_email^ private_links';
 $leaving_list = 'first_name^ track_name* institution_name';
 $lists        = array(
 	'enrollment-welcome-track-a'    => $welcome_list,
@@ -2252,7 +2273,7 @@ ck(
 $welcome_text = array(
 	'trigger' => 'When an enrollment made or enrolled after the move is first Enrolled with a mentor, or when an Administrator sends it: to the student.',
 	'subject' => 'Welcome to {track_name} - WordPress Credits Program',
-	'body'    => "Hi {first_name},\n\nWelcome to the WordPress Credits Program. You are enrolled in {track_name}, and your course is ready: {course_link}\n\nYour mentor is {mentor_name}. You can write to them at {mentor_email}.\n\nKeep your Student Report Card up to date as you go: {report_card_link}\n\n{private_links}\n\nIf you have any questions, reply to this email.",
+	'body'    => "Hi {first_name},\n\nWelcome to the WordPress Credits Program. You are enrolled in {track_name}, and your course is ready: {course_link}\n\nJoin your course on Learn WordPress:\n{course_invite_link}\n\nYour mentor is {mentor_name}. You can write to them at {mentor_email}.\n\nKeep your Student Report Card up to date as you go: {report_card_link}\n\n{private_links}\n\nIf you have any questions, reply to this email.",
 );
 $texts        = array(
 	'enrollment-welcome-track-a'    => $welcome_text,
@@ -2301,7 +2322,8 @@ ck(
 
 // What the texts never hold: a link but the ones their placeholders fill, a sentence that starts
 // with "Please", Airtable, a long dash, or a placeholder for a reason, a note or answers.
-$link_names = array( 'course_link', 'report_card_link', 'queue_link' );
+// The course invitation link is a link placeholder too since the review of the departments build.
+$link_names = array( 'course_link', 'course_invite_link', 'report_card_link', 'queue_link' );
 $holds      = array();
 foreach ( $enrollments as $id => $entry ) {
 	$values  = WPCPM_Mail_Templates::example_values( $id );
@@ -2344,7 +2366,7 @@ $plain   = array(
 );
 $alone   = null === $welcome ? '' : WPCPM_Mail_Templates::fill( $welcome['body'], $plain, $welcome['placeholders'] );
 ck(
-	'a welcome with no mentor and no private links leaves out the mentor\'s sentences and the links\' line, with no empty line left and no blank line doubled',
+	'a welcome with no mentor, no course invitation link and no private links leaves out the mentor\'s sentences, the invitation\'s two lines and the links\' line, with no empty line left and no blank line doubled',
 	array( $alone, false !== stripos( $alone, 'mentor' ), false !== strpos( $alone, "\n\n\n" ), "\n" === substr( $alone, 0, 1 ) || "\n" === substr( $alone, -1 ) ),
 	array( "Hi Ada,\n\nWelcome to the WordPress Credits Program. You are enrolled in Track A, and your course is ready: https://learn.wordpress.org/course/example/\n\nKeep your Student Report Card up to date as you go: https://example.org/student-report-card/\n\nIf you have any questions, reply to this email.", false, false, false )
 );

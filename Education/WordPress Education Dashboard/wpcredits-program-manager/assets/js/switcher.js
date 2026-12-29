@@ -39,14 +39,24 @@
  * school is chosen) names nobody: it is never listed, and while it is chosen the field is empty,
  * under its placeholder.
  *
- * PHP owns the words: the field's placeholder, the count's sentence and the sentence for no match
- * are in the markup.
+ * A select marked `data-wpcpm-add` takes a name that is not on its list (the Talks card's Part of). While
+ * what is typed is the name of no row, the list ends with one more row that offers it, in the words the
+ * mark holds, and the sentence for no match is not shown. Picking that row keeps the name in one option
+ * of its own, marked `data-wpcpm-added`, its value `new:` and the name: the next new name takes its place,
+ * and until it holds a name it is no row. Nothing else about the field changes, and a select without the
+ * mark is as before.
+ *
+ * PHP owns the words: the field's placeholder, the count's sentence, the sentence for no match and the
+ * words of the row that offers a new name are in the markup.
  */
 ( function () {
 	'use strict';
 
 	// The list shows this many rows before it scrolls, the half row saying there is more.
 	var ROWS = 10.5;
+
+	// What a new name's option holds before the name, so the server can tell it from a name on the list.
+	var ADD = 'new:';
 
 	/**
 	 * A name, or what was typed, as the two are compared: lower case, with the accents taken off.
@@ -104,6 +114,16 @@
 	}
 
 	/**
+	 * A name as typed, tidied: no spaces at its ends, runs of spaces as one.
+	 *
+	 * @param {string} text What was typed.
+	 * @return {string} The name.
+	 */
+	function tidy( text ) {
+		return String( text ).replace( /\s+/g, ' ' ).trim();
+	}
+
+	/**
 	 * Make one switcher's field work.
 	 *
 	 * Its parts are found through the ARIA that ties them together: the field names its list, the
@@ -125,6 +145,19 @@
 		var count = status.getAttribute( 'data-wpcpm-count' ) || '';
 		var form = combo.parentNode;
 		var blank = -1; // The place of the option that names nobody; -1 for none.
+		var adds = select.getAttribute( 'data-wpcpm-add' ) || ''; // The words of the row that offers a new name; '' for a field that takes none.
+		var added = null; // The option a new name is kept in: one, whatever is typed after.
+		var addedAt = -1; // Its place in the select; -1 for none.
+		var offered = ''; // The new name the list offers now; '' while it offers none.
+
+		// Made before the rows are, so that it has a row and a place as every option has.
+		if ( adds ) {
+			added = document.createElement( 'option' );
+			added.setAttribute( 'value', '' );
+			added.setAttribute( 'data-wpcpm-added', '' );
+			select.appendChild( added );
+			addedAt = select.options.length - 1;
+		}
 
 		// The form the pick is announced on.
 		while ( form && 'FORM' !== form.tagName ) {
@@ -155,6 +188,19 @@
 		var keys = Array.prototype.map.call( select.options, function ( option ) {
 			return fold( option.text );
 		} );
+
+		// The row that offers what was typed as a new name: the last of the rows, past every option's, so that
+		// the highlight, Enter and a click reach it as they reach a name. It has no key: typing never finds it.
+		var adder = adds ? document.createElement( 'li' ) : null;
+
+		if ( adder ) {
+			adder.setAttribute( 'id', select.getAttribute( 'id' ) + '-option-' + rows.length );
+			adder.setAttribute( 'class', 'wpcpm-dashboard__switcher-option wpcpm-dashboard__switcher-add' );
+			adder.setAttribute( 'role', 'option' );
+			adder.setAttribute( 'aria-selected', 'false' );
+			adder.setAttribute( 'data-wpcpm-index', String( rows.length ) );
+			rows.push( adder );
+		}
 
 		// The row that says nothing matches. An option, as everything a listbox holds is, but
 		// disabled, never highlighted and never picked.
@@ -274,6 +320,7 @@
 		 */
 		function show() {
 			var all = ! typed || '' === fold( input.value ).trim();
+			var names;
 
 			highlight( -1 );
 
@@ -281,16 +328,18 @@
 				list.removeChild( list.firstChild );
 			}
 
-			shown = typed ? narrow( keys, input.value ) : keys.map( function ( key, index ) {
+			// A field that takes a new name reads what was typed as that name is kept: its spaces tidied.
+			shown = typed ? narrow( keys, adds ? tidy( input.value ) : input.value ) : keys.map( function ( key, index ) {
 				return index;
 			} );
 
-			// The option that names nobody is never a row of the list.
-			if ( blank >= 0 ) {
-				shown = shown.filter( function ( index ) {
-					return index !== blank;
-				} );
-			}
+			// The option that names nobody is never a row of the list, nor is the one kept for a new name
+			// until it holds one.
+			shown = shown.filter( function ( index ) {
+				return index !== blank && ( index !== addedAt || '' !== added.getAttribute( 'value' ) );
+			} );
+
+			offer();
 
 			shown.forEach( function ( index ) {
 				list.appendChild( rows[ index ] );
@@ -310,8 +359,56 @@
 			fit();
 			list.scrollTop = 0;
 			highlight( typed ? ( all ? -1 : 0 ) : shown.indexOf( select.selectedIndex ) );
-			// `%s`, or `%1$s` as a translation may number it.
-			say( shown.length ? count.replace( /%(1\$)?s/, String( shown.length ) ) : none );
+			// `%s`, or `%1$s` as a translation may number it. The row that offers a new name is no name of the
+			// list: it is not counted, and where it stands alone the line says what it offers.
+			names = shown.length - ( offered ? 1 : 0 );
+			say( names ? count.replace( /%(1\$)?s/, String( names ) ) : ( offered ? adder.textContent : none ) );
+		}
+
+		/**
+		 * End the rows to show with the one that offers what was typed as a new name, where the field takes
+		 * one and what was typed, tidied, is the name of no row: not the option that names nobody, and not the
+		 * one kept for a new name while it is empty.
+		 */
+		function offer() {
+			var name = adder && typed ? tidy( input.value ) : '';
+			var wanted = fold( name );
+
+			offered = '';
+
+			if ( '' === name ) {
+				return;
+			}
+
+			if ( keys.some( function ( key, index ) {
+				return key === wanted && index !== blank && ( index !== addedAt || '' !== added.getAttribute( 'value' ) );
+			} ) ) {
+				return;
+			}
+
+			offered = name;
+			// A function, so that a name holding `$&` or `$1` is put in as typed.
+			adder.textContent = adds.replace( /%(1\$)?s/, function () {
+				return name;
+			} );
+			shown.push( rows.length - 1 );
+		}
+
+		/**
+		 * Keep the new name offered in its option, which takes the place of any kept before: the option holds
+		 * `new:` and the name, its row and its key are the name's, and the field is measured again, since the
+		 * name may be the longest now.
+		 *
+		 * @return {number} The option's place in the select.
+		 */
+		function keep() {
+			added.setAttribute( 'value', ADD + offered );
+			added.textContent = offered;
+			rows[ addedAt ].textContent = offered;
+			keys[ addedAt ] = fold( offered );
+			hold();
+
+			return addedAt;
 		}
 
 		/**
@@ -385,6 +482,11 @@
 		 * @param {number} index The name's place in the select.
 		 */
 		function pick( index ) {
+			// The row that offers a new name is no option: picking it keeps the name in the one that is.
+			if ( adder && index === rows.length - 1 ) {
+				index = keep();
+			}
+
 			mark( index );
 			restore();
 			input.select();

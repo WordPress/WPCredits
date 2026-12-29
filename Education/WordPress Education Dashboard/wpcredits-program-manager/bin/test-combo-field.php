@@ -158,6 +158,29 @@ ck(
 ck( 'invalid on its own marks both and describes neither', array( substr_count( combo( array( 'invalid' => true ) ), 'aria-invalid="true"' ), strpos( combo( array( 'invalid' => true ) ), 'aria-describedby' ) ), array( 2, false ) );
 ck( 'a field not refused carries neither, by default and when asked for false', array( strpos( $html, 'aria-invalid' ), strpos( combo( array( 'invalid' => false ) ), 'aria-invalid' ) ), array( false, false ) );
 
+// A field that takes a name that is not on its list (the Talks card's Part of): the select carries the words of the
+// extra row for the script, and a browser without the script is given a box for the name, after the select.
+$adds = combo(
+	array(
+		'add'       => 'New email: %s',
+		'add_name'  => 'email_new',
+		'add_label' => 'Or the name of an email that is not on the list',
+	)
+);
+ck( 'a field that takes a new name carries the extra row\'s words on its select', false !== strpos( $adds, '<select name="email" id="wpcpm-test-email" autocomplete="off" data-wpcpm-add="New email: %s">' ), true );
+ck(
+	'and, for a browser without the script, a labeled box for the name, after the select',
+	1 === preg_match( '#</select> <noscript><span class="wpcpm-dashboard__switcher-new"><label for="wpcpm-test-email-new">Or the name of an email that is not on the list</label> <input type="text" id="wpcpm-test-email-new" name="email_new" value="" autocomplete="off"></span></noscript> <div class="wpcpm-dashboard__switcher-combo" hidden>#', $adds ),
+	true
+);
+$boxed = combo( array( 'add' => 'New email: %s', 'add_name' => 'email_new', 'add_label' => 'Or a new one', 'box_class' => 'box box--select', 'add_class' => 'box' ) );
+ck( 'the box takes its own class, never the select\'s: a text box is not drawn as a list', array( false !== strpos( $boxed, '<input type="text" id="wpcpm-test-email-new" class="box" name="email_new" value="" autocomplete="off">' ), false !== strpos( $boxed, '<select class="box box--select" name="email"' ) ), array( true, true ) );
+ck( 'with no class of its own the box has none, whatever the select\'s', false !== strpos( combo( array( 'add' => 'New email: %s', 'add_name' => 'email_new', 'add_label' => 'Or a new one', 'box_class' => 'box box--select' ) ), '<input type="text" id="wpcpm-test-email-new" name="email_new" value="" autocomplete="off">' ), true );
+ck( 'the words alone print no box', array( false !== strpos( combo( array( 'add' => 'New email: %s' ) ), 'data-wpcpm-add="New email: %s"' ), strpos( combo( array( 'add' => 'New email: %s' ) ), '<noscript>' ) ), array( true, false ) );
+ck( 'a box is printed only with the words', array( strpos( combo( array( 'add_name' => 'email_new', 'add_label' => 'Or a new one' ) ), 'data-wpcpm-add' ), strpos( combo( array( 'add_name' => 'email_new', 'add_label' => 'Or a new one' ) ), '<noscript>' ) ), array( false, false ) );
+ck( 'the words are escaped as an attribute', false !== strpos( combo( array( 'add' => 'New "email": %s' ) ), 'data-wpcpm-add="New &quot;email&quot;: %s"' ), true );
+ck( 'a field that takes no new name prints neither, as before', array( strpos( $html, 'data-wpcpm-add' ), strpos( $html, '<noscript>' ) ), array( false, false ) );
+
 // The switcher draws its fields through this one, so the two cannot drift apart.
 $source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php' );
 $body   = preg_match( '/function render_switcher\(.*?\n\t}\n/s', $source, $found ) ? $found[0] : '';

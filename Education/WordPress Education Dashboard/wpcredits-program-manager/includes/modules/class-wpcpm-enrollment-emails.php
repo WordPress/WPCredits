@@ -1110,13 +1110,15 @@ final class WPCPM_Enrollment_Emails {
 		$mentor = self::mentor_of( trim( (string) $enrollment['mentor'] ) );
 
 		return array(
-			'first_name'       => is_array( $names ) && isset( $names[0] ) ? $names[0] : '',
-			'track_name'       => $label,
-			'course_link'      => WPCPM_Program::course_url( $status ),
-			'report_card_link' => WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_STUDENT ),
-			'mentor_name'      => null === $mentor ? '' : $mentor['name'],
-			'mentor_email'     => null === $mentor ? '' : $mentor['email'],
-			'private_links'    => '',
+			'first_name'         => is_array( $names ) && isset( $names[0] ) ? $names[0] : '',
+			'track_name'         => $label,
+			'course_link'        => WPCPM_Program::course_url( $status ),
+			// The private join link of this enrollment's own track (#298); '' leaves its lines out.
+			'course_invite_link' => '' !== $status && class_exists( 'WPCPM_Track_Invites' ) ? WPCPM_Track_Invites::for_status( $status ) : '',
+			'report_card_link'   => WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_STUDENT ),
+			'mentor_name'        => null === $mentor ? '' : $mentor['name'],
+			'mentor_email'       => null === $mentor ? '' : $mentor['email'],
+			'private_links'      => '',
 		);
 	}
 

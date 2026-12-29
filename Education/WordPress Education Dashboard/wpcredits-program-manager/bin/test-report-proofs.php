@@ -425,7 +425,7 @@ if ( method_exists( 'WPCPM_Student_Report_Form', 'proof_state' ) ) {
 	ck( 'a run of tick boxes alone reads done once one is ticked',
 		array( WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '' ), array() ), WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '1' ), array() ) ),
 		array( 'todo', 'done' ) );
-	// The outside review of 1.123.130: the rule above also let a REQUIRED tick box left empty read as done, and a
+	// The outside review of the departments build: the rule above also let a REQUIRED tick box left empty read as done, and a
 	// stored "0" count as a tick. A tick box the form marks required is owed like any question, and a tick box that
 	// is judged is done only when the form would draw it ticked.
 	$state_fields['Agreement'] = array( 'type' => 'checkbox', 'required' => true );
@@ -455,6 +455,30 @@ if ( method_exists( 'WPCPM_Student_Report_Form', 'proof_state' ) ) {
 			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => 'Yes' ), array() ),
 		),
 		array( 'todo', 'todo', 'todo', 'done', 'done' ) );
+	// The owner, 29 December 2026: the alumni program's personal email is optional on every track.
+	$alumni_mail                  = WPCPM_Student_Report_Form::ALUMNI_EMAIL;
+	$state_fields[ $alumni_mail ] = array( 'type' => 'email' );
+	ck( 'the alumni email is asked under the name every track gives it', $alumni_mail, 'Alumni program: personal email' );
+	ck( 'the alumni email left empty does not hold back a run with other questions, and does not answer them',
+		array(
+			WPCPM_Student_Report_Form::proof_state( array( 'Text', $alumni_mail, 'Mentor later' ), $state_fields, array( 'Text' => 'ok' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Text', $alumni_mail, 'Mentor later' ), $state_fields, array( $alumni_mail => 'a@example.org' ), array() ),
+		),
+		array( 'done', 'todo' ) );
+	ck( 'a run of the alumni questions alone is optional while both are empty, and done once either is answered',
+		array(
+			WPCPM_Student_Report_Form::proof_state( array( $alumni_mail, 'Mentor later' ), $state_fields, array(), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( $alumni_mail, 'Mentor later' ), $state_fields, array( $alumni_mail => ' ', 'Mentor later' => '0' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( $alumni_mail, 'Mentor later' ), $state_fields, array( $alumni_mail => 'a@example.org' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( $alumni_mail, 'Mentor later' ), $state_fields, array( 'Mentor later' => '1' ), array() ),
+		),
+		array( 'optional', 'optional', 'done', 'done' ) );
+	$must_mail                 = $state_fields;
+	$must_mail[ $alumni_mail ] = array( 'type' => 'email', 'required' => true );
+	ck( 'a track that marks the alumni email required still asks for it',
+		array( WPCPM_Student_Report_Form::proof_state( array( 'Text', $alumni_mail ), $must_mail, array( 'Text' => 'ok' ), array() ), WPCPM_Student_Report_Form::is_optional( $must_mail[ $alumni_mail ], $alumni_mail ) ),
+		array( 'todo', false ) );
+	ck( 'another email question is owed as before', WPCPM_Student_Report_Form::is_optional( array( 'type' => 'email' ), 'Another email' ), false );
 	ck( 'multi-field run needs every field answered', WPCPM_Student_Report_Form::proof_state( array( 'Score', 'Text' ), $state_fields, array( 'Score' => '0', 'Text' => '' ), array() ), 'todo' );
 	ck( 'multi-field run with all answered is done', WPCPM_Student_Report_Form::proof_state( array( 'Score', 'Text' ), $state_fields, array( 'Score' => '0', 'Text' => 'ok' ), array() ), 'done' );
 }

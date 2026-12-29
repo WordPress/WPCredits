@@ -103,10 +103,13 @@ Each level is for one group. For students and mentors together, choose **Student
 2. Fill in **Name**, **Status** and **Key**. Press **Create the track**, or **Make the copy**. You cannot change **Status** and **Key** after you publish.
 3. Under **Questions**, add each question and press **Save the question**.
 4. Set the **Hours target** and press **Save the track**.
-5. Press **Preview** and read the form as a student.
-6. Back on the list, press **Publish**, then **Publish this track**.
+5. Under **Course invitation link**, paste the join link of the track's course group on Learn WordPress and press **Save the invitation link**. New students on the track get it in their welcome email.
+6. Press **Preview** and read the form as a student.
+7. Back on the list, press **Publish**, then **Publish this track**.
 
 Then read its welcome email in `WPCredits Program > Tools > Emails`.
+
+**If it goes wrong:** If the page says an email does not print the link, press **Open the email's text** and add `{course_invite_link}` where the link should stand.
 
 ### Change a track that is live
 

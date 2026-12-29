@@ -134,7 +134,11 @@ function update_meta_cache( $type, $ids ) {}
 function add_action( $hook, $cb = null, $p = 10, $n = 1 ) { $GLOBALS['actions'][ $hook ][] = $cb; }
 function add_filter() {}
 function register_post_type( $type, $args = array() ) {}
-function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
+// What another request finished just before this read: a check plants it by the option's name, for one read.
+function get_option( $k, $d = false ) {
+	if ( isset( $GLOBALS['on_read'][ $k ] ) && is_callable( $GLOBALS['on_read'][ $k ] ) ) { $planted = $GLOBALS['on_read'][ $k ]; unset( $GLOBALS['on_read'][ $k ] ); $planted(); }
+	return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d;
+}
 function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
 function add_option( $k, $v = '', $dep = '', $a = null ) { if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
 function delete_option( $k ) { $had = array_key_exists( $k, $GLOBALS['opts'] ); unset( $GLOBALS['opts'][ $k ] ); return $had; }
@@ -274,6 +278,16 @@ class WPCPM_Flash {
 	}
 	public static function sweep( callable $stale, $uid = 0 ) {}
 }
+/** The kept answers that count institutions (`WPCPM_Institution_Groups::drop_kept_figures()`): each class at its one constant, and the table. */
+class WPCPM_Program_Stats { const TRANSIENT = 'wpcpm_program_stats_2'; }
+class WPCPM_Program_Figures_Feed { const TRANSIENT = 'wpcpm_program_figures_feed_3'; }
+class WPCPM_Partner_Places_Feed { const TRANSIENT = 'wpcpm_partner_places_feed'; }
+class WPCPM_Mentor_Impact { const TRANSIENT = 'wpcpm_mentor_impact'; }
+$GLOBALS['transients'] = array();
+function get_transient( $k ) { return array_key_exists( $k, $GLOBALS['transients'] ) ? $GLOBALS['transients'][ $k ] : false; }
+function set_transient( $k, $v, $e = 0 ) { $GLOBALS['transients'][ $k ] = $v; return true; }
+function delete_transient( $k ) { unset( $GLOBALS['transients'][ $k ] ); return true; }
+function remove_accents( $s ) { return strtr( (string) $s, array( 'ó' => 'o', 'é' => 'e' ) ); }
 class WPCPM_Mentors_Sync {
 	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); }
 }
@@ -309,9 +323,11 @@ class WPCPM_Lock {
 		$GLOBALS['taken'][] = $name;
 		if ( ! empty( $GLOBALS['held'][ $name ] ) ) { return ''; }
 		$GLOBALS['holding'][ $name ] = true;
+		// What another request finished just before this one got the lock: a check plants it by the lock's name.
+		if ( isset( $GLOBALS['on_take'][ $name ] ) && is_callable( $GLOBALS['on_take'][ $name ] ) ) { $planted = $GLOBALS['on_take'][ $name ]; unset( $GLOBALS['on_take'][ $name ] ); $planted(); }
 		return 'token';
 	}
-	public static function release( $name, $token ) { unset( $GLOBALS['holding'][ $name ] ); return true; }
+	public static function release( $name, $token ) { unset( $GLOBALS['holding'][ $name ] ); $GLOBALS['released'][] = $name; return true; }
 	public static function until( $name ) { return 0; }
 }
 class WPCPM_Mail {
@@ -375,6 +391,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreem
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-record.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-policy.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php';
@@ -434,6 +451,9 @@ function fresh() {
 	$GLOBALS['mails']        = array();
 		$GLOBALS['held']         = array();
 	$GLOBALS['taken']        = array();
+	$GLOBALS['on_take']      = array();
+	$GLOBALS['on_read']      = array();
+	$GLOBALS['released']     = array();
 	$GLOBALS['detach']       = array();
 	$GLOBALS['former']       = array();
 	$GLOBALS['nonces']       = array();
@@ -598,7 +618,7 @@ $text = plain( $page );
 ck( 'the school\'s name heads the card, and the stage is said once, in its box, "Since <day>, by <name>." its hint (U3)', array( has( $text, 'Wyższa Szkoła Górnołąćka' ), 1 === preg_match( '#id="wpcpm-talks-stage-hint">Since \d{1,2} \w+ \d{4}, by Piotr Admin\.</p>#', $page ), substr_count( $text, 'Confirmed' ) - substr_count( plain( preg_replace( '#<select.*?</select>#s', '', $page ) ), 'Confirmed' ) > 0, has( $page, '<span class="wpcpm-ui-item__fact">Confirmed</span>' ) ), array( true, true, true, false ) );
 ck( 'a follow-up before today is the red status tag Past due, beside the name', array( has( $page, '<p class="wpcpm-ui-item__facts"><span class="wpcpm-status wpcpm-status--red">Past due</span></p>' ), substr_count( $text, 'Past due' ) ), array( true, 1 ) );
 // Round 2, Part IV: Last contact follows Follow up on, and the help desk link follows Country, where a lead's card has it.
-ck( 'the fields in their order: Stage, Next step, Follow up on, Last contact, Assigned Administrator, Country, Help desk link, Estimated students, First students begin (U4)', field_order( $page ), array( 'stage', 'next-step', 'follow-up', 'last-contact', 'assigned', 'country', 'help-desk', 'estimated-students', 'first-students', 'program-details' ) );
+ck( 'the fields in their order: Stage, Next step, Follow up on, Last contact, Assigned Administrator, Country, Part of, Help desk link, Estimated students, First students begin (U4)', field_order( $page ), array( 'stage', 'next-step', 'follow-up', 'last-contact', 'assigned', 'country', 'part-of', 'help-desk', 'estimated-students', 'first-students', 'program-details' ) );
 ck( 'Stage and Country carry the Required mark, with no required on the box (U5)', array( 1 === preg_match( '#for="wpcpm-talks-stage">Stage <span class="wpcpm-ui-field__need">Required</span></label><select[^>]*aria-required="true"#', $page ), 1 === preg_match( '#for="wpcpm-talks-country">Country <span class="wpcpm-ui-field__need">Required</span>#', $page ), has( $page, 'id="wpcpm-talks-stage" name="stage" required' ) ), array( true, true, false ) );
 ck( 'a settled school is offered Confirmed, Student and the three that close the talks (L2)', options_of( $page, 'stage' ), array( 'Confirmed', 'Student', 'Not Moving Forward', 'SPAM', 'Revisit Later' ) );
 ck( 'a school not settled is offered First Contact Made to Agreement Sent and the three, never Confirmed or Student', options_of( draw( 7, LONG ), 'stage' ), array( 'First Contact Made', 'Call Scheduled', 'Info Sent', 'Waiting on Reply', 'Under Review', 'Agreement Sent', 'Not Moving Forward', 'SPAM', 'Revisit Later' ) );
@@ -1356,6 +1376,149 @@ ini_restore( 'error_log' );
 
 /* ---- layout ------------------------------------------------------------- */
 
+echo "\n=== Part of: the institution a record belongs to ===\n";
+
+/** The four kept figures, set, so a save that drops them shows. */
+function keep_figures() {
+	foreach ( array( 'wpcpm_program_stats_2', 'wpcpm_program_figures_feed_3', 'wpcpm_partner_places_feed', 'wpcpm_mentor_impact', 'wpcpm_something_else' ) as $name ) {
+		set_transient( $name, 'kept', 60 );
+	}
+}
+function part_of( $key ) { WPCPM_Institutions_Index::forget_cached(); return WPCPM_Institutions_Index::row( $key )['part_of'] ?? null; }
+
+fresh();
+$part_page = draw( 7 );
+ck( 'facts() says what a school is part of, and its departments: nothing, and none', array( WPCPM_Institution_Talks::facts( S )['part_of'] ?? null, WPCPM_Institution_Talks::facts( S )['departments'] ?? null ), array( '', array() ) );
+ck(
+	'the form draws Part of as the one field to type and pick: a select that takes a new name, its hint tied to it, Stands alone first and chosen, then every other school A to Z',
+	array(
+		has( $part_page, '<select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" name="wpcpm_talks_part_of" id="wpcpm-talks-part-of" autocomplete="off" aria-describedby="wpcpm-talks-part-of-hint" data-wpcpm-add="New institution: %s">' ),
+		options_of( $part_page, 'wpcpm_talks_part_of' ),
+		as_drawn( $part_page )['wpcpm_talks_part_of'] ?? null,
+		has( $part_page, '>Part of</label>' ),
+		has( plain( $part_page ), 'For a department or faculty of a larger institution. Its institution counts once in every figure. Leave empty for a school that stands alone.' ),
+	),
+	array( true, array( '', LONG, DONE ), '', true, true )
+);
+ck( 'its words: the placeholder and the sentence for no match', array( has( $part_page, 'placeholder="Type to find or add an institution"' ), has( $part_page, 'data-wpcpm-none="No institution has that name."' ) ), array( true, true ) );
+ck( 'a browser without the script is given a box for a new name, labeled', has( $part_page, '<noscript><span class="wpcpm-dashboard__switcher-new"><label for="wpcpm-talks-part-of-new">Or the name of an institution that is not on the list</label> <input type="text" id="wpcpm-talks-part-of-new" class="wpcpm-ui-field__control" name="wpcpm_talks_part_of_new" value="" autocomplete="off"></span></noscript>' ), true );
+ck( 'it stands after Country and before the Help desk link', array( strpos( $part_page, 'id="wpcpm-talks-country"' ) < strpos( $part_page, 'id="wpcpm-talks-part-of"' ), strpos( $part_page, 'id="wpcpm-talks-part-of"' ) < strpos( $part_page, 'id="wpcpm-talks-help-desk"' ) ), array( true, true ) );
+
+keep_figures();
+ck( 'saving a school as part of another lands on the card', save_as( 7, array( 'wpcpm_talks_part_of' => DONE ) ), back() );
+$part_rows = rows_of( S, 'talks_saved' );
+ck( 'its row in the index holds the institution', part_of( S ), DONE );
+ck( 'one talks_saved row says Part of changed, from nothing to the institution by name', array( count( $part_rows ), $part_rows[0]['message'] ?? null, $part_rows[0]['data'] ?? null, $part_rows[0]['actor'] ?? null ), array( 1, 'The talks were updated: Part of. The institution is now part of جامعة الواحة الخضراء المتخيلة.', array( 'changed' => array( 'part_of' ), 'part_of' => array( 'from' => '', 'to' => 'جامعة الواحة الخضراء المتخيلة' ) ), 7 ) );
+ck( 'the four kept figures that count institutions are dropped within the save, and no other kept answer', array_keys( $GLOBALS['transients'] ), array( 'wpcpm_something_else' ) );
+ck( 'the outcome says the talks are saved', has( plain( draw( 7 ) ), 'The talks are saved.' ), true );
+ck( 'the card is drawn with the institution chosen', as_drawn( draw( 7 ) )['wpcpm_talks_part_of'] ?? null, DONE );
+ck( 'facts() of both sides', array( WPCPM_Institution_Talks::facts( S )['part_of'], WPCPM_Institution_Talks::facts( DONE )['departments'], WPCPM_Institution_Talks::facts( DONE )['part_of'] ), array( DONE, array( S ), '' ) );
+$top_page = draw( 7, DONE );
+ck( 'the institution\'s own card draws no Part of field: one level only', array( has( $top_page, 'wpcpm_talks_part_of' ), has( $top_page, 'wpcpm-talks-part-of' ) ), array( false, false ) );
+ck( 'and names its departments on record, each a link to its Talks card', array( has( $top_page, '>Departments</' ), 1 === preg_match( '#<a href="https://example\.test/institution-dashboard/\?wpcpm_view=administrators&amp;wpcpm_institution_view=' . S . '\#wpcpm-talks">Wyższa Szkoła Górnołąćka</a>#', $top_page ) ), array( true, true ) );
+ck( 'a third school is not offered the department, and is offered the institution', options_of( draw( 7, LONG ), 'wpcpm_talks_part_of' ), array( '', DONE ) );
+$part_count = count( WPCPM_Institution_Audit::entries_for( S, 0 ) );
+keep_figures();
+ck( 'a save that leaves Part of as drawn writes no row and drops no kept figure', array( save_as( 7, array() ), count( WPCPM_Institution_Audit::entries_for( S, 0 ) ), count( $GLOBALS['transients'] ) ), array( back(), $part_count, 5 ) );
+ck( 'a Part of posted for the institution itself, which draws no such field, is not read: nothing changes', array( post_as( 7, 'handle_save', array_merge( as_drawn( $top_page ), array( 'wpcpm_talks_part_of' => LONG ) ) ), part_of( DONE ), count( rows_of( DONE, 'talks_saved' ) ) ), array( back( DONE ), '', 0 ) );
+ck( 'another field saved with it is named in the same row, before the sentence', array( save_as( 7, array( 'wpcpm_talks_part_of' => 'new:Example City College', 'next_step' => 'Ask the dean' ) ), rows_of( S, 'talks_saved' )[0]['message'] ?? null, rows_of( S, 'talks_saved' )[0]['data'] ?? null ), array( back(), 'The talks were updated: Next step and Part of. The institution is now part of Example City College. Before, it was part of جامعة الواحة الخضراء المتخيلة.', array( 'changed' => array( 'next_step', 'part_of' ), 'part_of' => array( 'from' => 'جامعة الواحة الخضراء المتخيلة', 'to' => 'Example City College' ) ) ) );
+ck( 'Stands alone clears it, and the row says from which institution', array( save_as( 7, array( 'wpcpm_talks_part_of' => '' ) ), part_of( S ), rows_of( S, 'talks_saved' )[0]['message'] ?? null, rows_of( S, 'talks_saved' )[0]['data']['part_of'] ?? null, count( rows_of( S, 'talks_saved' ) ) ), array( back(), '', 'The talks were updated: Part of. The institution is no longer part of Example City College.', array( 'from' => 'Example City College', 'to' => '' ), 3 ) );
+
+echo "\n  -- refusals: nothing saved\n";
+fresh();
+keep_figures();
+$refused = array(
+	'itself'                               => array( S, 'A school cannot be part of itself.' ),
+	'a record the site does not hold'      => array( 'recZZZZZZZZZZZZZZ', 'Pick an institution from the list, or type a new name.' ),
+	'what is no record and no name'        => array( 'something', 'Pick an institution from the list, or type a new name.' ),
+	'a new name over 200 characters'       => array( 'new:' . str_repeat( 'x', 201 ), 'An institution\'s name can be up to 200 characters.' ),
+);
+foreach ( $refused as $what => $case ) {
+	ck( 'Part of ' . $what . ' is refused under its box, nothing saved', array( save_as( 7, array( 'wpcpm_talks_part_of' => $case[0], 'next_step' => 'Not to be saved' ) ), flash_of( 7 )['problems'] ?? null, part_of( S ), WPCPM_Institution_Talks::facts( S )['next_step'], count( rows_of( S, 'talks_saved' ) ), count( $GLOBALS['transients'] ) ), array( back(), array( 'part_of' => $case[1] ), '', 'Send the brochure', 0, 5 ) );
+	draw( 7 );
+}
+WPCPM_Institutions_Index::patch( LONG, array( 'part_of' => DONE ) );
+ck( 'a school that is itself part of another is refused, by name: one level only', array( save_as( 7, array( 'wpcpm_talks_part_of' => LONG ) ), flash_of( 7 )['problems'] ?? null, part_of( S ) ), array( back(), array( 'part_of' => $GLOBALS['long_name'] . ' is itself part of another institution. Pick that institution.' ), '' ) );
+$kept_page = draw( 7 );
+ck( 'the refusal is drawn at the field, the select marked invalid and tied to the sentence', array( has( $kept_page, 'id="wpcpm-talks-part-of" autocomplete="off" aria-invalid="true" aria-describedby="wpcpm-talks-part-of-problem wpcpm-talks-part-of-hint"' ), has( plain( $kept_page ), 'is itself part of another institution. Pick that institution.' ) ), array( true, true ) );
+
+echo "\n  -- a name that is not on the list\n";
+fresh();
+ck( 'a new name picked in the field is kept as a name, its spaces tidied', array( save_as( 7, array( 'wpcpm_talks_part_of' => 'new:  Example   City College ' ) ), part_of( S ) ), array( back(), 'name:Example City College' ) );
+ck( 'the card is drawn with the name chosen, and another school is offered it', array( as_drawn( draw( 7 ) )['wpcpm_talks_part_of'] ?? null, options_of( draw( 7, LONG ), 'wpcpm_talks_part_of' ) ), array( 'name:Example City College', array( '', 'name:Example City College', DONE ) ) );
+ck( 'the same name typed for another school in another case is the name as kept: never made twice', array( save_as( 7, array( 'wpcpm_talks_part_of' => 'new:example CITY college' ), LONG ), part_of( LONG ), WPCPM_Institution_Groups::key_of( LONG ) === WPCPM_Institution_Groups::key_of( S ) ), array( back( LONG ), 'name:Example City College', true ) );
+ck( 'a name typed that is a school\'s own becomes that school', array( save_as( 7, array( 'wpcpm_talks_part_of' => 'new:' . mb_strtolower( 'جامعة الواحة الخضراء المتخيلة' ) ), LONG ), part_of( LONG ) ), array( back( LONG ), DONE ) );
+fresh();
+ck( 'without the script: the box\'s name wins over the list, and is kept as a name', array( save_as( 7, array( 'wpcpm_talks_part_of' => DONE, 'wpcpm_talks_part_of_new' => ' Example North University ' ) ), part_of( S ) ), array( back(), 'name:Example North University' ) );
+ck( 'an empty box leaves the list\'s choice', array( save_as( 7, array( 'wpcpm_talks_part_of' => DONE, 'wpcpm_talks_part_of_new' => '   ' ) ), part_of( S ) ), array( back(), DONE ) );
+fresh();
+save_as( 7, array( 'wpcpm_talks_part_of' => 'new:Example New Institute', 'estimated_students' => 'many' ) );
+$typed_page = draw( 7 );
+ck( 'a save refused for another field keeps the new name chosen, drawn as an entry of its own, and nothing is saved', array( as_drawn( $typed_page )['wpcpm_talks_part_of'] ?? null, has( $typed_page, '<option value="new:Example New Institute" selected="selected">Example New Institute</option>' ), part_of( S ) ), array( 'new:Example New Institute', true, '' ) );
+
+echo "\n  -- two Administrators at about the same time\n";
+fresh();
+$one_form = as_drawn( draw( 7 ) );
+$two_form = as_drawn( draw( 11 ) );
+ck( 'the first sets Part of', array( post_as( 7, 'handle_save', array_merge( $one_form, array( 'wpcpm_talks_part_of' => DONE ) ) ), part_of( S ) ), array( back(), DONE ) );
+ck( 'the second, on a card drawn before, is refused whole: the first one\'s choice stands and nothing of the second is saved', array( post_as( 11, 'handle_save', array_merge( $two_form, array( 'next_step' => 'Over the other' ) ) ), flash_of( 11 )['status'] ?? null, part_of( S ), WPCPM_Institution_Talks::facts( S )['next_step'] ), array( back(), 'changed', DONE, 'Send the brochure' ) );
+fresh();
+$stale_form = as_drawn( draw( 7 ) );
+WPCPM_Institutions_Index::patch( DONE, array( 'part_of' => LONG ) );
+ck( 'a card drawn before its institution became a department is refused at the field when saved: nothing saved', array( post_as( 7, 'handle_save', array_merge( $stale_form, array( 'wpcpm_talks_part_of' => DONE ) ) ), array_keys( flash_of( 7 )['problems'] ?? array() ), part_of( S ) ), array( back(), array( 'part_of' ), '' ) );
+
+echo "\n  -- two schools linked to each other at about the same time\n";
+// The outside review of the departments build: two saves on two schools each checked the other while it stood alone, and both wrote,
+// which left a loop no card could undo. One lock now holds the check and the write of a change to Part of together.
+fresh();
+ck( 'a save that changes Part of takes the lock on what belongs to what, and lets it go', array( save_as( 7, array( 'wpcpm_talks_part_of' => DONE ) ), in_array( WPCPM_Institution_Talks::GROUPS_LOCK, $GLOBALS['taken'], true ), in_array( WPCPM_Institution_Talks::GROUPS_LOCK, $GLOBALS['released'], true ), isset( $GLOBALS['holding'][ WPCPM_Institution_Talks::GROUPS_LOCK ] ), part_of( S ) ), array( back(), true, true, false, DONE ) );
+fresh();
+ck( 'a save that leaves Part of alone does not take it', array( save_as( 7, array( 'next_step' => 'Example next step' ) ), in_array( WPCPM_Institution_Talks::GROUPS_LOCK, $GLOBALS['taken'], true ) ), array( back(), false ) );
+fresh();
+$GLOBALS['held'][ WPCPM_Institution_Talks::GROUPS_LOCK ] = true;
+ck( 'while another save holds it, a change to Part of is told to try again, and nothing is saved', array( save_as( 7, array( 'wpcpm_talks_part_of' => DONE, 'next_step' => 'Example next step' ) ), flash_of( 7 )['status'] ?? null, part_of( S ), rows_of( S, 'talks_saved' ) ), array( back(), 'busy', '', array() ) );
+fresh();
+// The other Administrator's save, of the chosen institution as part of this school, lands between this save's check and its write.
+$GLOBALS['on_take'][ WPCPM_Institution_Talks::GROUPS_LOCK ] = static function () { WPCPM_Institutions_Index::patch( DONE, array( 'part_of' => S ) ); };
+// This school's own card changed with that save (it now lists a department), so the save is refused whole, as any save on a card drawn before a change is.
+ck( 'the institution chosen became this school\'s department meanwhile: refused whole, nothing saved, no loop', array( save_as( 7, array( 'wpcpm_talks_part_of' => DONE ) ), flash_of( 7 )['status'] ?? null, part_of( S ), part_of( DONE ), in_array( WPCPM_Institution_Talks::GROUPS_LOCK, $GLOBALS['released'], true ) ), array( back(), 'changed', '', S, true ) );
+fresh();
+$GLOBALS['on_take'][ WPCPM_Institution_Talks::GROUPS_LOCK ] = static function () { WPCPM_Institutions_Index::patch( DONE, array( 'part_of' => LONG ) ); };
+ck( 'the institution chosen became part of a third meanwhile: refused at the field, nothing saved, no chain', array( save_as( 7, array( 'wpcpm_talks_part_of' => DONE ) ), array_keys( flash_of( 7 )['problems'] ?? array() ), part_of( S ) ), array( back(), array( 'part_of' ), '' ) );
+fresh();
+// The second outside review of the departments build: this save leaves Part of alone, so it takes no lock on what belongs
+// to what. Another Administrator's save makes the school a department after this save's card was checked and before it
+// reads the school again. Writing "Stands alone" over that, outside the lock, is refused: the card was drawn before it.
+$GLOBALS['on_read'][ WPCPM_Institution_Agreement::OPT_INDEX_OWED ] = static function () { WPCPM_Institutions_Index::patch( S, array( 'part_of' => DONE ) ); };
+ck( 'Part of changed by another save in the middle of this one: refused whole, the other save\'s choice stands, no lock was skipped', array( save_as( 7, array( 'next_step' => 'Example next step' ) ), flash_of( 7 )['status'] ?? null, part_of( S ), in_array( WPCPM_Institution_Talks::GROUPS_LOCK, $GLOBALS['taken'], true ), WPCPM_Institution_Talks::facts( S )['next_step'] ?? null ), array( back(), 'changed', DONE, false, 'Send the brochure' ) );
+
+echo "\n  -- a lead, and a value that makes no sense\n";
+fresh();
+$part_lead = WPCPM_Institution_Leads::add( array( 'name' => 'Example Lead School', 'country' => JP, 'contact_person' => 'Example Contact', 'contact_email' => 'contact@example.test', 'assigned' => 7, 'source' => 'test' ), 7, false );
+ck( 'a lead\'s card has no Part of, and one posted for it is not read', array( has( draw( 7, $part_lead ), 'part_of' ), WPCPM_Institution_Talks::facts( $part_lead )['part_of'] ?? null, save_as( 7, array( 'wpcpm_talks_part_of' => DONE, 'next_step' => 'Call the school' ), $part_lead ), WPCPM_Institution_Talks::facts( $part_lead )['next_step'] ), array( false, '', 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $part_lead . '#wpcpm-talks', 'Call the school' ) );
+fresh();
+$index = $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ];
+$index['rows'][ DONE ]['name'] = '';
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] = $index;
+WPCPM_Institutions_Index::forget_cached();
+// A record with no name is no institution to be part of (the outside review of the departments build): the list leaves it out, a
+// post made by hand is refused at the field, and a link whose institution lost its name later reads as standing alone.
+ck( 'a record with no name is not offered; posted by hand it is refused at the field, and nothing is saved', array( options_of( draw( 7 ), 'wpcpm_talks_part_of' ), save_as( 7, array( 'wpcpm_talks_part_of' => DONE ) ), array_keys( flash_of( 7 )['problems'] ?? array() ), flash_of( 7 )['problems']['part_of'] ?? null, part_of( S ), rows_of( S, 'talks_saved' ) ), array( array( '', LONG ), back(), array( 'part_of' ), 'Pick an institution from the list, or type a new name.', '', array() ) );
+fresh();
+WPCPM_Institutions_Index::patch( S, array( 'part_of' => DONE ) );
+$index = $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ];
+$index['rows'][ DONE ]['name'] = '';
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] = $index;
+WPCPM_Institutions_Index::forget_cached();
+WPCPM_Institution_Groups::forget();
+ck( 'an institution that lost its name after: its department\'s card draws Stands alone, and its facts say it is part of nothing', array( as_drawn( draw( 7 ) )['wpcpm_talks_part_of'] ?? null, WPCPM_Institution_Talks::facts( S )['part_of'] ?? null ), array( '', '' ) );
+fresh();
+$index = $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ];
+$index['rows'][ S ]['part_of'] = 'recZZZZZZZZZZZZZZ';
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] = $index;
+WPCPM_Institutions_Index::forget_cached();
+ck( 'a stored value naming a record the site no longer holds is drawn as Stands alone, and the card saves', array( as_drawn( draw( 7 ) )['wpcpm_talks_part_of'] ?? null, save_as( 7, array( 'next_step' => 'After the institution went' ) ), WPCPM_Institution_Talks::facts( S )['next_step'] ), array( '', back(), 'After the institution went' ) );
+
 echo "\n=== Layout cases ===\n";
 
 fresh();
@@ -1374,6 +1537,18 @@ $cases['a refusal kept, a kept stage outside the list'] = draw( 7, LONG );
 ck( 'the kept stage outside the list is not drawn as chosen (U1)', as_drawn( $cases['a refusal kept, a kept stage outside the list'] )['stage'] ?? null, 'Info Sent' );
 fresh();
 $cases['40-character names, nothing recorded'] = draw( 7, LONG );
+fresh();
+WPCPM_Institutions_Index::patch( S, array( 'part_of' => LONG ) );
+WPCPM_Institutions_Index::patch( DONE, array( 'part_of' => LONG ) );
+WPCPM_Institution_Groups::forget();
+$cases['Part of chosen, the institution a 60-character name'] = draw( 7 );
+$cases['an institution with two departments on record'] = draw( 7, LONG );
+ck( 'the institution\'s card names both departments, and its form has no Part of', array( substr_count( $cases['an institution with two departments on record'], 'wpcpm_institution_view=' . S . '#wpcpm-talks' ) >= 1, substr_count( $cases['an institution with two departments on record'], 'wpcpm_institution_view=' . DONE . '#wpcpm-talks' ) >= 1, has( $cases['an institution with two departments on record'], 'wpcpm_talks_part_of' ) ), array( true, true, false ) );
+fresh();
+WPCPM_Institutions_Index::patch( LONG, array( 'part_of' => DONE ) );
+WPCPM_Institution_Groups::forget();
+save_as( 7, array( 'wpcpm_talks_part_of' => LONG ) );
+$cases['Part of refused, a 60-character name in the sentence'] = draw( 7 );
 $cases['one message with its follow-on sentences'] = $two;
 $lead = WPCPM_Institution_Leads::add( array( 'name' => 'Școala ' . str_repeat( 'Ț', 40 ) . ' Imaginară de Test', 'country_text' => 'Atlantis', 'contact_person' => str_repeat( 'Ž', 40 ), 'assigned' => 7, 'lead_owner' => 'Owner From The Import', 'source' => 'test' ), 7, false );
 $cases['a lead, its country as text'] = draw( 7, $lead );
@@ -1413,7 +1588,7 @@ $cases['How to do this, a 60-character name with a 40-character word'] = $g5_sch
 $GLOBALS['admin_cases']['How to do this on a lead\'s page, its country as text'] = $g5_lead_page;
 unset( $GLOBALS['wpcpm_guide_page'] );
 WPCPM_Guide_Jobs::forget();
-ck( 'nineteen cases on the Institution Dashboard and nine on the Administrator Dashboard, each the card', array( count( $cases ), count( array_filter( $cases, static function ( $html ) { return has( $html, 'id="wpcpm-talks"' ); } ) ), count( array_filter( $GLOBALS['admin_cases'] ?? array(), static function ( $html ) { return has( $html, 'id="wpcpm-talks"' ) && has( $html, 'Program details' ); } ) ) ), array( 19, 19, 9 ) );
+ck( 'twenty-two cases on the Institution Dashboard and nine on the Administrator Dashboard, each the card', array( count( $cases ), count( array_filter( $cases, static function ( $html ) { return has( $html, 'id="wpcpm-talks"' ); } ) ), count( array_filter( $GLOBALS['admin_cases'] ?? array(), static function ( $html ) { return has( $html, 'id="wpcpm-talks"' ) && has( $html, 'Program details' ); } ) ) ), array( 22, 22, 9 ) );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	foreach ( $cases as $name => $html ) {
 		wpcpm_layout_keep( 'Talks card: ' . $name, $html );

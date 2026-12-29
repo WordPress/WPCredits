@@ -190,7 +190,7 @@ class WPCPM_Form_Guard {
 require_once __DIR__ . '/stubs/link-cleaners.php';
 require_once __DIR__ . '/stubs/compiled-seeds.php';
 
-foreach ( array( 'class-wpcpm-settings', 'class-wpcpm-airtable', 'modules/class-wpcpm-mentors-sync', 'modules/class-wpcpm-people', 'modules/class-wpcpm-sponsors-index', 'modules/class-wpcpm-institutions-index', 'modules/class-wpcpm-test-institutions', 'modules/class-wpcpm-institution-agreement', 'modules/class-wpcpm-program-stats' ) as $class_file ) {
+foreach ( array( 'class-wpcpm-settings', 'class-wpcpm-airtable', 'modules/class-wpcpm-mentors-sync', 'modules/class-wpcpm-people', 'modules/class-wpcpm-sponsors-index', 'modules/class-wpcpm-institutions-index', 'modules/class-wpcpm-test-institutions', 'modules/class-wpcpm-institution-agreement', 'modules/class-wpcpm-institution-groups', 'modules/class-wpcpm-program-stats' ) as $class_file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $class_file . '.php';
 }
 
@@ -548,6 +548,111 @@ ck(
 	array( array( 'example apple School', 'Example Mango School', 'Example Twin School', 'Example Twin School', 'example Zebra School' ), $twins )
 );
 ck( 'two builds of the same schools are byte for byte the same, in whatever order the index holds them', array( count( $forward ), json_encode( $backward ) ), array( 5, json_encode( $forward ) ) );
+
+echo "\n=== build(): departments, one place for each institution and city ===\n";
+
+/** The key of a place of an institution with parts: its key, a line feed and the city's key. */
+function part_key( $institution, $city_key ) {
+	return substr( hash_hmac( 'sha256', $institution . "\n" . $city_key, wp_salt( 'auth' ) ), 0, 16 );
+}
+/** A confirmed school that is part of an institution. */
+function department( $name, $city, $website, $part_of, $confirmed_on = '' ) {
+	return array_merge( school( $name, $city, 'Exampleland', $website ), array( 'part_of' => $part_of, 'confirmed_on' => $confirmed_on ) );
+}
+
+$kept_coords       = $GLOBALS['coords'];
+$GLOBALS['coords'] = array();
+foreach ( array( 'Zero', 'One', 'Two', 'Three', 'Four', 'Five' ) as $n => $city ) {
+	$GLOBALS['coords'][ strtolower( $city ) . '|exampleland' ] = array( 'city' => $city, 'lat' => (float) $n, 'lng' => (float) $n );
+}
+
+$departments = array(
+	rec( 70 ) => school( 'Example College', 'Zero', 'Exampleland', 'https://college.example.org/' ),
+	rec( 71 ) => department( 'Example City College, Arts', 'One', 'https://arts.example.org/', 'name:Example City College', '2026-05-01' ),
+	rec( 72 ) => department( 'Example City College, Science', 'ONE, Example Region', 'https://science.example.org/', 'name:example city  COLLEGE', '2026-03-01' ),
+	rec( 73 ) => school( 'Example North University', 'Two', 'Exampleland', 'https://north.example.org/' ),
+	rec( 74 ) => department( 'Example North University, Law', 'Three', 'https://law.example.org/', rec( 73 ), '2026-01-01' ),
+	rec( 75 ) => department( 'TEST Example Department', 'Four', 'https://test.example.org/', rec( 73 ) ),
+	rec( 76 ) => department( 'TEST Example West Institute, Trial', 'Five', 'https://west.example.org/', 'name:Example West Institute' ),
+	rec( 77 ) => array_merge( department( 'Example West Institute, Talks', 'Five', 'https://talks.example.org/', 'name:Example West Institute' ), array( 'stage' => 'Info Sent' ) ),
+);
+$standing    = $departments;
+foreach ( $standing as $id => $row ) {
+	$standing[ $id ]['part_of'] = '';
+}
+
+set_schools( $standing );
+WPCPM_Institution_Groups::forget();
+$before = array_column( places( built() ), null, 'name' );
+
+set_schools( $departments );
+WPCPM_Institution_Groups::forget();
+$grouped = places( built() );
+$north   = array( part_key( rec( 73 ), 'two|exampleland' ) => 'Two', part_key( rec( 73 ), 'three|exampleland' ) => 'Three' );
+ksort( $north, SORT_STRING );
+
+ck(
+	'four places for eight records: an institution once a city, under its name; a test department and a record before Confirmed add none',
+	array_map( static function ( $place ) { return array( $place['name'], $place['city'] ); }, $grouped ),
+	array( array( 'Example City College', 'ONE, Example Region' ), array( 'Example College', 'Zero' ), array( 'Example North University', array_values( $north )[0] ), array( 'Example North University', array_values( $north )[1] ) )
+);
+ck( 'a school that stands alone is the place it was, byte for byte, its key the same', json_encode( $grouped[1] ), json_encode( $before['Example College'] ) );
+ck( 'and its key is still made of its record ID alone', $grouped[1]['key'], key_of( rec( 70 ) ) );
+ck( 'an institution with parts has a key for each city: its key, a line feed and the city\'s key, never a record ID', array( $grouped[0]['key'], array( $grouped[2]['key'], $grouped[3]['key'] ) ), array( part_key( 'name:example city college', 'one|exampleland' ), array_keys( $north ) ) );
+ck( 'an institution that is a kept name takes the website of its record confirmed first', $grouped[0]['website'], 'https://science.example.org/' );
+ck( 'an institution with a record takes that record\'s website, in each of its cities', array( $grouped[2]['website'], $grouped[3]['website'] ), array( 'https://north.example.org/', 'https://north.example.org/' ) );
+ck( 'each place has its own coordinates', array( array( $grouped[0]['lat'], $grouped[0]['lng'] ), array( $grouped[2]['lat'] + $grouped[3]['lat'] ) ), array( array( 1.0, 1.0 ), array( 5.0 ) ) );
+ck( 'no place in the test department\'s city or the unconfirmed record\'s, and no name of theirs anywhere', array( array_values( array_intersect( array_column( $grouped, 'city' ), array( 'Four', 'Five' ) ) ), false === strpos( json_encode( $grouped ), 'West' ), false === strpos( json_encode( $grouped ), 'TEST' ) ), array( array(), true, true ) );
+ck( 'a place holds the seven keys it held, and nothing says what is part of what', array( array_values( array_unique( array_map( static function ( $place ) { return implode( ',', array_keys( $place ) ); }, $grouped ) ) ), false === strpos( json_encode( $grouped ), 'part_of' ), false === strpos( json_encode( $grouped ), 'recEXAMPLE' ) ), array( array( 'key,name,city,country,website,lat,lng' ), true, true ) );
+
+set_schools( array_reverse( $departments, true ) );
+WPCPM_Institution_Groups::forget();
+ck( 'the same places in whatever order the index holds the records', json_encode( places( built() ) ), json_encode( $grouped ) );
+
+// An institution whose only other record is a test stands as it stood.
+$only_test = $standing;
+$only_test[ rec( 75 ) ]['part_of'] = rec( 73 );
+set_schools( $only_test );
+WPCPM_Institution_Groups::forget();
+ck( 'an institution whose only department is a test is the place it was, its key the same', json_encode( array_column( places( built() ), null, 'name' )['Example North University'] ), json_encode( $before['Example North University'] ) );
+
+// One confirmed department of a kept name: the place is the institution's.
+$one_kept = $standing;
+$one_kept[ rec( 71 ) ]['part_of'] = 'name:Example City College';
+set_schools( $one_kept );
+WPCPM_Institution_Groups::forget();
+$one_kept = array_column( places( built() ), null, 'name' );
+ck( 'one confirmed department of a kept name is a place under the institution\'s name, with the department\'s website', array( isset( $one_kept['Example City College, Arts'] ), $one_kept['Example City College']['key'] ?? null, $one_kept['Example City College']['website'] ?? null, isset( $one_kept['Example City College, Science'] ) ), array( false, part_key( 'name:example city college', 'one|exampleland' ), 'https://arts.example.org/', true ) );
+
+// The institution's own record is still in talks: its confirmed department shows under its name.
+$in_talks = $departments;
+$in_talks[ rec( 73 ) ]['stage']   = 'Info Sent';
+$in_talks[ rec( 73 ) ]['website'] = '';
+set_schools( $in_talks );
+WPCPM_Institution_Groups::forget();
+$in_talks = array_values( array_filter( places( built() ), static function ( $place ) { return 'Example North University' === $place['name']; } ) );
+ck( 'an institution still in talks shows where its confirmed department is, under its own name; with no website of its own, the department\'s', array( count( $in_talks ), $in_talks[0]['city'] ?? null, $in_talks[0]['key'] ?? null, $in_talks[0]['website'] ?? null ), array( 1, 'Three', part_key( rec( 73 ), 'three|exampleland' ), 'https://law.example.org/' ) );
+
+// A stored value that makes no sense: the record stands alone.
+$senseless = $standing;
+$senseless[ rec( 74 ) ]['part_of'] = 'recZZZZZZZZZZZZZZ';
+$senseless[ rec( 71 ) ]['part_of'] = rec( 71 );
+$senseless[ rec( 72 ) ]['part_of'] = array( 'name:Example City College' );
+set_schools( $senseless );
+WPCPM_Institution_Groups::forget();
+ck( 'a stored value that makes no sense leaves every place as it was', json_encode( places( built() ) ), json_encode( array_values( $before ) ) );
+
+// Two departments with no city on record are one place with no coordinates.
+$no_city = $standing;
+$no_city[ rec( 71 ) ] = department( 'Example City College, Arts', '', '', 'name:Example City College' );
+$no_city[ rec( 72 ) ] = department( 'Example City College, Science', '', '', 'name:Example City College' );
+set_schools( $no_city );
+WPCPM_Institution_Groups::forget();
+$no_city = array_values( array_filter( places( built() ), static function ( $place ) { return 'Example City College' === $place['name']; } ) );
+ck( 'two departments with no city on record are one place, with no coordinates and no website', array( count( $no_city ), $no_city[0]['city'] ?? null, array_key_exists( 'lat', $no_city[0] ?? array() ) ? $no_city[0]['lat'] : 'missing', $no_city[0]['website'] ?? null ), array( 1, '', null, '' ) );
+
+$GLOBALS['coords'] = $kept_coords;
+WPCPM_Institution_Groups::forget();
 
 echo "\n=== caching ===\n";
 

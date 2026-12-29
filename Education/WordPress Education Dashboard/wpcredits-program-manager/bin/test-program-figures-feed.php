@@ -474,6 +474,10 @@ final class WPCPM_Institutions_Index {
 		$record_id = trim( (string) $record_id );
 		return isset( $GLOBALS['index_rows'][ $record_id ] ) && is_array( $GLOBALS['index_rows'][ $record_id ] ) ? $GLOBALS['index_rows'][ $record_id ] : null;
 	}
+	/** A name as two are compared, as the index folds one: one space between words, lower case. */
+	public static function fold( $name ) {
+		return mb_strtolower( trim( (string) preg_replace( '/\s+/u', ' ', is_scalar( $name ) ? (string) $name : '' ) ), 'UTF-8' );
+	}
 }
 
 /** The roster the copies keep: a school's current count, every school asked recorded. */
@@ -514,6 +518,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.p
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-feed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-palette.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-figures-feed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-stats.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-directory.php';
@@ -2168,6 +2173,73 @@ $GLOBALS['roster_counts'][ sch( 51 ) ] = 3;
 $GLOBALS['roster_counts'][ sch( 52 ) ] = 2;
 $fives_off = WPCPM_Program_Figures_Feed::build( NOW );
 ck( 'off, by institution: a roster of five, and two schools of one name with three and two, each five', $fives_off['now']['by_institution'], array( 'Five School' => 5, 'Twin School' => 5 ) );
+
+// ---- Departments: by institution -------------------------------------------------------------
+
+echo "\n=== Departments: an institution's records counted together ===\n";
+
+/** A school that is part of an institution. */
+function a_department( $n, $name, $part_of, $stage = null ) {
+	a_school( $n, $name, 'Germany', $stage );
+	$GLOBALS['index_rows'][ sch( $n ) ]['part_of'] = $part_of;
+}
+/** The eight records of the departments' fixture. */
+function the_departments() {
+	$GLOBALS['index_rows'] = array();
+	a_school( 60, 'Example College', 'Germany' );
+	a_department( 61, 'Example City College, Arts', 'name:Example City College' );
+	a_department( 62, 'Example City College, Science', 'name:example  CITY college' );
+	a_school( 63, 'Example North University', 'Germany' );
+	a_department( 64, 'Example North University, Law', sch( 63 ) );
+	a_department( 65, 'TEST Example Department', sch( 63 ) );
+	a_department( 66, 'TEST Example West Institute, Trial', 'name:Example West Institute' );
+	a_department( 67, 'Example West Institute, Talks', 'name:Example West Institute', 'Info Sent' );
+	WPCPM_Institution_Groups::forget();
+}
+
+the_fixture();
+set_on_site( true );
+clear_enrollments();
+the_departments();
+$number = 400;
+$number = students_at( $number, 5, sch( 60 ) );
+$number = students_at( $number, 3, sch( 61 ) );
+$number = students_at( $number, 2, sch( 62 ) );
+$number = students_at( $number, 5, sch( 63 ) );
+$number = students_at( $number, 5, sch( 64 ) );
+$number = students_at( $number, 5, sch( 65 ) );
+$number = students_at( $number, 5, sch( 66 ) );
+$number = students_at( $number, 5, sch( 67 ) );
+$parted = WPCPM_Program_Figures_Feed::build( NOW );
+ck(
+	'by institution: three entries for eight records; two departments of three and two are five, added up before the small-count rule; an institution and its department are ten',
+	$parted['now']['by_institution'],
+	array( 'Example City College' => 5, 'Example College' => 5, 'Example North University' => 10 )
+);
+ck( 'by institution: no department is named, and nothing of an institution whose only confirmed record is a test', array( array_values( array_filter( array_keys( (array) $parted['now']['by_institution'] ), static function ( $name ) { return false !== strpos( $name, ',' ); } ) ), false === strpos( (string) json_encode( $parted ), 'West' ), false === strpos( (string) json_encode( $parted ), 'TEST' ) ), array( array(), true, true ) );
+
+foreach ( array_keys( $GLOBALS['index_rows'] ) as $id ) {
+	$GLOBALS['index_rows'][ $id ]['part_of'] = '';
+}
+WPCPM_Institution_Groups::forget();
+$unparted = WPCPM_Program_Figures_Feed::build( NOW );
+ck( 'by institution: with nothing part of anything each confirmed record is an entry, the small ones hidden', $unparted['now']['by_institution'], array( 'Example City College, Arts' => '<5', 'Example City College, Science' => '<5', 'Example College' => 5, 'Example North University' => 5, 'Example North University, Law' => 5 ) );
+ck( 'and every other part of the answer is the same either way', array_diff_key( $parted['now'], array( 'by_institution' => true ) ) == array_diff_key( $unparted['now'], array( 'by_institution' => true ) ) && $parted['months'] == $unparted['months'], true );
+
+$GLOBALS['index_rows'][ sch( 64 ) ]['part_of'] = 'recZZZZZZZZZZZZZZ';
+$GLOBALS['index_rows'][ sch( 61 ) ]['part_of'] = sch( 61 );
+$GLOBALS['index_rows'][ sch( 62 ) ]['part_of'] = array( 'name:Example City College' );
+WPCPM_Institution_Groups::forget();
+ck( 'by institution: a stored value that makes no sense reads as standing alone', WPCPM_Program_Figures_Feed::build( NOW )['now']['by_institution'], $unparted['now']['by_institution'] );
+
+the_fixture();
+set_on_site( false );
+the_departments();
+$GLOBALS['roster_counts'] = array( sch( 60 ) => 5, sch( 61 ) => 3, sch( 62 ) => 2, sch( 63 ) => 5, sch( 64 ) => 5, sch( 65 ) => 5, sch( 66 ) => 5, sch( 67 ) => 5 );
+ck( 'off, by institution: the rosters of one institution\'s records are added up under its name', WPCPM_Program_Figures_Feed::build( NOW )['now']['by_institution'], array( 'Example City College' => 5, 'Example College' => 5, 'Example North University' => 10 ) );
+$GLOBALS['index_rows']    = array();
+$GLOBALS['roster_counts'] = array();
+WPCPM_Institution_Groups::forget();
 
 // ---- The route: ceiling, cache, header and delete_all ---------------------------------------
 

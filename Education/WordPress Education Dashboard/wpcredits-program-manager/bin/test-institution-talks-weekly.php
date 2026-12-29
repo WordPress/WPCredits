@@ -145,9 +145,14 @@ class WPCPM_Settings {
 class WPCPM_Airtable {
 	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', (string) $v ); }
 }
+class WPCPM_Mentors_Sync {
+	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); }
+}
 class WPCPM_Institutions_Index {
 	public static function on_site() { return (bool) $GLOBALS['on_site']; }
 	public static function rows() { return $GLOBALS['rows']; }
+	public static function row( $id ) { return $GLOBALS['rows'][ $id ] ?? null; }
+	public static function fold( $name ) { return function_exists( 'mb_strtolower' ) ? mb_strtolower( trim( (string) preg_replace( '/\s+/u', ' ', (string) $name ) ), 'UTF-8' ) : strtolower( trim( (string) $name ) ); }
 }
 class WPCPM_Institution_Record {
 	public static function answers_for( array $ids ) { return array_intersect_key( $GLOBALS['answers'], array_flip( $ids ) ); }
@@ -223,6 +228,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
 require_once __DIR__ . '/../includes/mail/class-wpcpm-mail-catalog.php';
 require_once __DIR__ . '/../includes/mail/class-wpcpm-mail-templates.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-institution-groups.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-institution-talks.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-institution-talks-view.php';
 if ( is_file( __DIR__ . '/../includes/modules/class-wpcpm-institution-talks-weekly.php' ) ) {

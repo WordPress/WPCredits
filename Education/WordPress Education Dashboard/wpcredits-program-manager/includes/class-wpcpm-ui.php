@@ -269,15 +269,20 @@ final class WPCPM_UI {
 
 	/**
 	 * The tag of a step on a list a person works through, the same wherever such a list is drawn: done is green with
-	 * a ticked box, the step to take next is blue with an arrow, and a step still to do is amber with an empty box.
+	 * a ticked box, the step to take next is blue with an arrow, and a step still to do is amber with an empty box. A
+	 * step the reader may leave out is neutral, with no icon.
 	 *
-	 * @param string $state done, next, or anything else for a step still to do.
+	 * @param string $state done, next, optional, or anything else for a step still to do.
 	 * @param string $words The state in the reader's words.
 	 * @return string Escaped markup.
 	 */
 	public static function state_tag( string $state, string $words ): string {
 		if ( 'done' === $state ) {
 			return self::tag( $words, 'green', '', 'tick' );
+		}
+
+		if ( 'optional' === $state ) {
+			return self::tag( $words );
 		}
 
 		return 'next' === $state ? self::tag( $words, 'blue', '', 'arrow' ) : self::tag( $words, 'amber', '', 'box' );
@@ -390,6 +395,8 @@ final class WPCPM_UI {
 	 *                    word after the label, the hint and the refusal under it and tied to both boxes; it also takes
 	 *                    options (value to label, in the order to draw them), find, none and count (the field's words);
 	 *                    `required_attr` false prints no `required` on its select, as for any box. Task 19.
+	 *                    It also takes add, add_name and add_label, for a field that takes a name that is not on its list
+	 *                    (`render_combo()` says what each prints).
 	 *                    `data`: the box's data attributes, name (without `data-`) to value, by button()'s rule: a name of
 	 *                    lowercase words joined by hyphens, true for the name alone, false or null for none, printed after
 	 *                    the name, so a box keeps its script's hooks (Gate B, 18 Dec: the planner's repeat count, the time
@@ -563,6 +570,11 @@ final class WPCPM_UI {
 				'aria_required' => 'required' === $need && false === ( $args['required_attr'] ?? true ),
 				'label_class'   => 'wpcpm-ui-field__label',
 				'box_class'     => 'wpcpm-ui-field__control wpcpm-ui-field__control--select',
+				// A field that takes a name that is not on its list: the extra row's words, and the box of a browser without the script.
+				'add'           => (string) ( $args['add'] ?? '' ),
+				'add_name'      => (string) ( $args['add_name'] ?? '' ),
+				'add_label'     => (string) ( $args['add_label'] ?? '' ),
+				'add_class'     => 'wpcpm-ui-field__control',
 			)
 		);
 		$out = '<div class="wpcpm-ui-field wpcpm-ui-field--combo">' . (string) ob_get_clean();

@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.130
+Stable tag: 1.123.131
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,19 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.131 =
+
+Departments of one institution count as one. Also: the course's join link in the student welcome, the other person's clock in booking emails, and an optional alumni email.
+
+* Institutions: a new field, Part of, on a school's Talks card. An Administrator picks the institution a department or a faculty belongs to, or types a new institution's name. Each department keeps its own contact, students, agreement and Institution Dashboard (WordPress/WPCredits#330).
+* An institution's page lists its Departments, and the history says when a school became part of an institution, and of which.
+* Every figure counts an institution once, however many of its departments are in the program: the program statistics, the public figures, the list of partner places, the sponsor report's numbers and Mentor impact.
+* Talks and the Administrator Dashboard's tables say "Part of" and the institution's name on a department's row.
+* Student welcome email: each track can hold a Course invitation link, the private join link of its course group on Learn WordPress. An Administrator saves it on the track's page in the Track Builder, and new students on the track get it in their invitation and in the track's welcome (WordPress/WPCredits#298). The link is printed in the email's text only, never in its subject. An email sent with an edited text prints the link only where that text holds {course_invite_link}: the track's page says which email does not, with the way to its text.
+* Booking emails: when the mentor and the student are on different clocks, the confirmation of a one-to-one call also says the time on the other person's clock (WordPress/WPCredits#311). Thanks to emma838 for the idea.
+* Student Report Card: the alumni program's personal email is optional. Left empty, it no longer keeps a student short of Graduate.
+* Administrator guide: the new task Mark a department as part of its institution, and the Course invitation link in Build and publish a new track.
 
 = 1.123.130 =
 

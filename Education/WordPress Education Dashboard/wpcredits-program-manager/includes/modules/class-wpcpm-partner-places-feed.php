@@ -137,39 +137,108 @@ final class WPCPM_Partner_Places_Feed {
 	}
 
 	/**
-	 * The confirmed schools that are not tests, by name and then by key.
+	 * The confirmed schools that are not tests, by name and then by key: one place for each institution and city.
+	 *
+	 * A school that stands alone is one place, its key made of its record ID. The confirmed records of one institution
+	 * (`WPCPM_Institution_Groups`) are one place a city, under the institution's name, each key made of the
+	 * institution's key and the city's. An institution whose only confirmed record is its own is a school that
+	 * stands alone here: a department that is a test, or still in talks, changes nothing the answer gives.
 	 *
 	 * @return array[] Each `key`, `name`, `city`, `country`, `website` (an http or https address, or ''), `lat` and
 	 *                 `lng` (floats, or null for both).
 	 */
 	private static function places() {
 		$coords = WPCPM_Program_Stats::coords();
+		$groups = WPCPM_Institution_Groups::map();
+		$rows   = WPCPM_Institutions_Index::rows();
+		$whole  = array();
 		$out    = array();
 
 		foreach ( WPCPM_Program_Stats::partner_schools() as $record_id => $row ) {
-			$name    = isset( $row['name'] ) && is_string( $row['name'] ) ? trim( $row['name'] ) : '';
-			$city    = isset( $row['city'] ) && is_string( $row['city'] ) ? trim( $row['city'] ) : '';
-			$country = isset( $row['country_name'] ) && is_string( $row['country_name'] ) ? trim( $row['country_name'] ) : '';
+			$record_id = (string) $record_id;
 
-			// A school with no name is left off the map too: there is nothing to show for it.
+			$whole[ isset( $groups[ $record_id ] ) ? (string) $groups[ $record_id ]['key'] : $record_id ][ $record_id ] = $row;
+		}
+
+		foreach ( $whole as $key => $members ) {
+			$key = (string) $key;
+
+			// One record, and it is the institution itself: the place it has always been.
+			if ( 1 === count( $members ) && isset( $members[ $key ] ) ) {
+				$row  = $members[ $key ];
+				$name = isset( $row['name'] ) && is_string( $row['name'] ) ? trim( $row['name'] ) : '';
+
+				// A school with no name is left off the map too: there is nothing to show for it.
+				if ( '' !== $name ) {
+					// Never the record ID itself: the route is public.
+					$out[] = self::place( substr( hash_hmac( 'sha256', $key, wp_salt( 'auth' ) ), 0, self::KEY_LENGTH ), $name, $row, self::website( isset( $row['website'] ) ? $row['website'] : '' ), $coords );
+				}
+
+				continue;
+			}
+
+			// The institution's own record leads, then the record confirmed first: a kept name is shown where that
+			// one is, and with its website.
+			uksort(
+				$members,
+				static function ( $a, $b ) use ( $members, $key ) {
+					if ( ( (string) $a === $key ) !== ( (string) $b === $key ) ) {
+						return (string) $a === $key ? -1 : 1;
+					}
+
+					$day_a = self::day( $members[ $a ] );
+					$day_b = self::day( $members[ $b ] );
+
+					if ( $day_a !== $day_b ) {
+						if ( '' === $day_a || '' === $day_b ) {
+							return '' === $day_a ? 1 : -1;
+						}
+
+						return strcmp( $day_a, $day_b );
+					}
+
+					return strcmp( (string) $a, (string) $b );
+				}
+			);
+
+			$first = (string) array_key_first( $members );
+			$own   = isset( $rows[ $key ] ) && is_array( $rows[ $key ] ) ? $rows[ $key ] : array();
+			$name  = isset( $own['name'] ) && is_string( $own['name'] ) ? trim( $own['name'] ) : '';
+
+			// An institution with no record is its kept name; one whose record has no name is named as its first
+			// record names it (`WPCPM_Institution_Groups::of_rows()`).
+			if ( '' === $name ) {
+				$name = isset( $groups[ $first ]['name'] ) ? trim( (string) $groups[ $first ]['name'] ) : '';
+			}
+
 			if ( '' === $name ) {
 				continue;
 			}
 
-			$spot  = WPCPM_Program_Stats::city_key( $city, $country );
-			$place = ( '' !== $spot && isset( $coords[ $spot ] ) && is_array( $coords[ $spot ] ) ) ? $coords[ $spot ] : array();
-			$known = isset( $place['lat'], $place['lng'] ) && is_numeric( $place['lat'] ) && is_numeric( $place['lng'] );
+			$website = self::website( isset( $own['website'] ) ? $own['website'] : '' );
+			$cities  = array();
 
-			$out[] = array(
-				// Never the record ID itself: the route is public.
-				'key'     => substr( hash_hmac( 'sha256', (string) $record_id, wp_salt( 'auth' ) ), 0, self::KEY_LENGTH ),
-				'name'    => $name,
-				'city'    => $city,
-				'country' => $country,
-				'website' => self::website( isset( $row['website'] ) ? $row['website'] : '' ),
-				'lat'     => $known ? (float) $place['lat'] : null,
-				'lng'     => $known ? (float) $place['lng'] : null,
-			);
+			foreach ( $members as $row ) {
+				if ( '' === $website ) {
+					$website = self::website( isset( $row['website'] ) ? $row['website'] : '' );
+				}
+
+				$city    = isset( $row['city'] ) && is_string( $row['city'] ) ? trim( $row['city'] ) : '';
+				$country = isset( $row['country_name'] ) && is_string( $row['country_name'] ) ? trim( $row['country_name'] ) : '';
+				$spot    = WPCPM_Program_Stats::city_key( $city, $country );
+
+				// A city the key cannot be made for is told apart by what the record says of it.
+				$where = '' !== $spot ? $spot : '?' . $city . '|' . $country;
+
+				if ( ! isset( $cities[ $where ] ) ) {
+					$cities[ $where ] = $row;
+				}
+			}
+
+			foreach ( $cities as $where => $row ) {
+				// Never a record ID itself, and never the same key as a school that stands alone: a line feed is in no ID.
+				$out[] = self::place( substr( hash_hmac( 'sha256', $key . "\n" . $where, wp_salt( 'auth' ) ), 0, self::KEY_LENGTH ), $name, $row, $website, $coords );
+			}
 		}
 
 		usort(
@@ -182,6 +251,46 @@ final class WPCPM_Partner_Places_Feed {
 		);
 
 		return $out;
+	}
+
+	/**
+	 * One place of the answer.
+	 *
+	 * @param string $key     The place's public key.
+	 * @param string $name    The name it is shown by.
+	 * @param array  $row     The index row that says where it is.
+	 * @param string $website The website it is shown with, as `website()` gives it.
+	 * @param array  $coords  `WPCPM_Program_Stats::coords()`.
+	 * @return array
+	 */
+	private static function place( $key, $name, array $row, $website, array $coords ) {
+		$city    = isset( $row['city'] ) && is_string( $row['city'] ) ? trim( $row['city'] ) : '';
+		$country = isset( $row['country_name'] ) && is_string( $row['country_name'] ) ? trim( $row['country_name'] ) : '';
+		$spot    = WPCPM_Program_Stats::city_key( $city, $country );
+		$place   = ( '' !== $spot && isset( $coords[ $spot ] ) && is_array( $coords[ $spot ] ) ) ? $coords[ $spot ] : array();
+		$known   = isset( $place['lat'], $place['lng'] ) && is_numeric( $place['lat'] ) && is_numeric( $place['lng'] );
+
+		return array(
+			'key'     => (string) $key,
+			'name'    => (string) $name,
+			'city'    => $city,
+			'country' => $country,
+			'website' => (string) $website,
+			'lat'     => $known ? (float) $place['lat'] : null,
+			'lng'     => $known ? (float) $place['lng'] : null,
+		);
+	}
+
+	/**
+	 * The day a record was confirmed, for the order of an institution's records.
+	 *
+	 * @param mixed $row An index row.
+	 * @return string `YYYY-MM-DD`, or '' for a row that holds no such day.
+	 */
+	private static function day( $row ) {
+		$day = is_array( $row ) && isset( $row['confirmed_on'] ) && is_string( $row['confirmed_on'] ) ? substr( trim( $row['confirmed_on'] ), 0, 10 ) : '';
+
+		return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) ? $day : '';
 	}
 
 	/**

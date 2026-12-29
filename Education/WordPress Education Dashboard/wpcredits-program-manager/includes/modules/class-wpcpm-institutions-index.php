@@ -80,6 +80,8 @@ class WPCPM_Institutions_Index {
 			'created'        => '',
 			'consent'        => false,
 			'confirmed_on'   => '',
+			// The institution this record is part of (`WPCPM_Institution_Groups`): '' for a record that stands alone.
+			'part_of'        => '',
 			'agreement'      => array(
 				'status'           => '',
 				'kind'             => '',

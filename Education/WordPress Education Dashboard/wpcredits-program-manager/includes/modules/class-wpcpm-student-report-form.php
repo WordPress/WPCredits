@@ -101,6 +101,9 @@ class WPCPM_Student_Report_Form {
 	/** Longest a free-text answer may be. */
 	const MAX_TEXT = 5000;
 
+	/** The alumni program's personal email, by the name every track gives it: the student may leave it empty. */
+	const ALUMNI_EMAIL = 'Alumni program: personal email';
+
 	/**
 	 * What a refused save keeps its answers under, followed by the student's record: one form per
 	 * student, the hours box and the form alike, since both post to `handle_save()` (1.123.58).
@@ -1118,6 +1121,20 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
+	 * Whether the student may leave a question empty: then it holds back no row, no step and no figure.
+	 *
+	 * A tick box, since leaving it empty is an answer too, and the alumni program's personal email, on every track. One
+	 * the form marks required is owed like any question.
+	 *
+	 * @param array      $spec The question's field.
+	 * @param string|int $name The question's name.
+	 * @return bool
+	 */
+	public static function is_optional( array $spec, $name ): bool {
+		return empty( $spec['required'] ) && ( 'checkbox' === ( $spec['type'] ?? '' ) || self::ALUMNI_EMAIL === $name );
+	}
+
+	/**
 	 * Whether every field named in a proof run has an answer on record.
 	 *
 	 * @param string[] $names  Airtable field names in the run.
@@ -1125,7 +1142,8 @@ class WPCPM_Student_Report_Form {
 	 * @param array    $values Saved answers, column name => value.
 	 * @param array    $images Saved screenshots, column name => attachment ID or private entry (`images()`).
 	 * @param array    $files  Files the record holds for a picture question the card has no copy of, column name => count.
-	 * @return string `done` or `todo`.
+	 * @return string `done`, `todo`, or `optional` for a run with the alumni email that asks nothing the student owes and
+	 *                has no answer yet.
 	 */
 	public static function proof_state( array $names, array $fields, array $values, array $images, array $files = array() ): string {
 		if ( array() === $names ) {
@@ -1144,17 +1162,28 @@ class WPCPM_Student_Report_Form {
 		);
 		$names  = array() !== $theirs ? $theirs : $names;
 
-		// A tick box left empty is an answer too ("no"), and nothing tells it from one not read yet: it does not hold back
-		// a run with other questions. One the form marks required is owed like any question, and stays. A run of tick
-		// boxes alone follows their values, so it reads done once ticked.
+		// A question the student may leave empty does not hold back a run with other questions. A run of tick boxes alone
+		// follows their values, so it reads done once ticked. A run of optional questions with the alumni email among
+		// them is done once any is answered, and until then says it is optional.
 		$asked = array_values(
 			array_filter(
 				$names,
 				static function ( $name ) use ( $fields ) {
-					return 'checkbox' !== ( $fields[ $name ]['type'] ?? '' ) || ! empty( $fields[ $name ]['required'] );
+					return ! self::is_optional( $fields[ $name ] ?? array(), $name );
 				}
 			)
 		);
+
+		if ( array() === $asked && in_array( self::ALUMNI_EMAIL, $names, true ) ) {
+			foreach ( $names as $name ) {
+				if ( 'done' === self::proof_answer( $fields[ $name ] ?? array(), $values[ $name ] ?? null ) ) {
+					return 'done';
+				}
+			}
+
+			return 'optional';
+		}
+
 		$names = array() !== $asked ? $asked : $names;
 
 		foreach ( $names as $name ) {
@@ -1170,35 +1199,32 @@ class WPCPM_Student_Report_Form {
 				continue;
 			}
 
-			if ( 'checkbox' === $type ) {
-				// As the field draws it: a stored "0" or "no" is an empty box.
-				if ( ! self::is_ticked( $values[ $name ] ?? null ) ) {
-					return 'todo';
-				}
-
-				continue;
-			}
-
-			if ( ! array_key_exists( $name, $values ) ) {
-				return 'todo';
-			}
-
-			$value = $values[ $name ];
-
-			if ( is_array( $value ) ) {
-				if ( array() === $value ) {
-					return 'todo';
-				}
-			} elseif ( is_scalar( $value ) ) {
-				if ( '' === trim( (string) $value ) ) {
-					return 'todo';
-				}
-			} else {
+			if ( 'todo' === self::proof_answer( $spec, $values[ $name ] ?? null ) ) {
 				return 'todo';
 			}
 		}
 
 		return 'done';
+	}
+
+	/**
+	 * Whether one saved answer, of any question but a picture, says something.
+	 *
+	 * @param array $spec  The question's field.
+	 * @param mixed $value The saved value, null for none.
+	 * @return string `done` or `todo`.
+	 */
+	private static function proof_answer( array $spec, $value ): string {
+		if ( 'checkbox' === ( $spec['type'] ?? '' ) ) {
+			// As the field draws it: a stored "0" or "no" is an empty box.
+			return self::is_ticked( $value ) ? 'done' : 'todo';
+		}
+
+		if ( is_array( $value ) ) {
+			return array() === $value ? 'todo' : 'done';
+		}
+
+		return is_scalar( $value ) && '' !== trim( (string) $value ) ? 'done' : 'todo';
 	}
 
 	/**
@@ -1373,11 +1399,17 @@ class WPCPM_Student_Report_Form {
 		$saved    = isset( $context['saved'] ) && is_array( $context['saved'] ) ? $context['saved'] : $values;
 		$states   = array();
 		$done     = 0;
+		$owed     = 0;
 
 		// Done and to do are what is saved: typing a refused save kept is drawn in its field, and counts only once saved.
 		foreach ( $runs as $index => $run ) {
 			$state            = self::proof_state( $run['names'], $fields, $saved, $images, $files );
 			$states[ $index ] = $state;
+
+			// A row the student may leave out is counted only once answered, so an empty one never keeps the count short.
+			if ( 'optional' !== $state ) {
+				++$owed;
+			}
 
 			if ( 'done' === $state ) {
 				++$done;
@@ -1396,7 +1428,7 @@ class WPCPM_Student_Report_Form {
 					/* translators: 1: number of answered rows in the report form, 2: total number of rows. */
 					__( '%1$d of %2$d done', 'wpcredits-program-manager' ),
 					$done,
-					count( $runs )
+					$owed
 				)
 			)
 		);
@@ -1450,6 +1482,10 @@ class WPCPM_Student_Report_Form {
 				$row_class  = 'wpcpm-proof wpcpm-proof--todo wpcpm-proof--next';
 				$state_word = __( 'next', 'wpcredits-program-manager' );
 				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--next" aria-hidden="true"></span>';
+			} elseif ( 'optional' === $state ) {
+				$row_class  = 'wpcpm-proof wpcpm-proof--todo';
+				$state_word = __( 'optional', 'wpcredits-program-manager' );
+				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--todo" aria-hidden="true"></span>';
 			} else {
 				$row_class  = 'wpcpm-proof wpcpm-proof--todo';
 				$state_word = __( 'to do', 'wpcredits-program-manager' );
@@ -1461,7 +1497,7 @@ class WPCPM_Student_Report_Form {
 					array(
 						'title'  => $run['title'],
 						'second' => $run['section'],
-						'tag'    => WPCPM_UI::state_tag( 'done' === $state ? 'done' : ( $is_next ? 'next' : 'todo' ), $state_word ),
+						'tag'    => WPCPM_UI::state_tag( $is_next ? 'next' : $state, $state_word ),
 						'open'   => $has_problem || $has_typing,
 					)
 				);
@@ -2324,7 +2360,7 @@ class WPCPM_Student_Report_Form {
 					'label'         => $spec['label'],
 					'type'          => 'number' === $type ? self::number_box_type( $value ) : ( 'richtext' === $type ? 'textarea' : ( 'url' === $type ? 'text' : $type ) ),
 					'value'         => $chosen,
-					'need'          => empty( $spec['required'] ) ? '' : 'required',
+					'need'          => ! empty( $spec['required'] ) ? 'required' : ( self::ALUMNI_EMAIL === $name ? 'optional' : '' ),
 					'required_attr' => false,
 					'hint'          => $spec['help'] ?? '',
 					'problem'       => $problem,

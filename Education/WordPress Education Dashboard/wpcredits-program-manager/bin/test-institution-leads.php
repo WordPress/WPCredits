@@ -488,6 +488,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-record
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talk-notes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php';
 
 if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.php' ) ) {
@@ -704,6 +705,8 @@ ck(
 		'lead_owner'          => 'An Earlier Owner',
 		'program_details'     => '',
 		'application_answers' => array(),
+		'part_of'             => '',
+		'departments'         => array(),
 	)
 );
 ck( 'and of an institution, the same keys', array_keys( WPCPM_Institution_Talks::facts( $school ) ), array_keys( $f ) );

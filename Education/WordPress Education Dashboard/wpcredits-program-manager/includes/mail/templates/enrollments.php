@@ -13,7 +13,8 @@
  * names them. The tracks are read only when their class is loaded, so with none no welcome is defined
  * and the five others always are. `{private_links}` is a line of its own, empty as shipped, where the
  * owner of the texts adds the private links of the program: the shipped text holds no link but the
- * course and the Student Report Card, which are filled.
+ * course, the Student Report Card and the track's course invitation link (`WPCPM_Track_Invites`), which
+ * are filled; the invitation link and its line go for a track that has none.
  *
  * The student's first name, the student's name and the mentor's address go in a body alone, never in
  * a subject, which the mail log keeps. No text carries a reason, a note or an answer.
@@ -30,20 +31,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 // An email takes the ones it uses (`$wpcpm_take`).
 $wpcpm_placeholders = static function () {
 	return array(
-		'first_name'       => array(
+		'first_name'         => array(
 			'means'     => __( 'The student\'s first name, as the enrollment holds it. Left out, with the greeting, when there is none. It goes in the body, never in the subject, which the mail log keeps.', 'wpcredits-program-manager' ),
 			'example'   => 'Ada',
 			'body_only' => true,
 		),
-		'track_name'       => array(
+		'track_name'         => array(
 			'means'   => __( 'The track\'s name.', 'wpcredits-program-manager' ),
 			'example' => 'Track A',
 		),
-		'course_link'      => array(
+		'course_link'        => array(
 			'means'   => __( 'The track\'s course on Learn WordPress. It is the email\'s point, so the email needs it.', 'wpcredits-program-manager' ),
 			'example' => 'https://learn.wordpress.org/course/example/',
 		),
-		'report_card_link' => array(
+		'report_card_link'   => array(
 			'means'   => __( 'The student\'s Student Report Card.', 'wpcredits-program-manager' ),
 			// The site's own page while it is published, so a preview or a test names it once and the
 			// footer leaves its dashboard line out; an invented address on a site with none.
@@ -53,33 +54,39 @@ $wpcpm_placeholders = static function () {
 				return '' !== $page ? $page : 'https://example.org/student-report-card/';
 			},
 		),
-		'mentor_name'      => array(
+		'mentor_name'        => array(
 			'means'   => __( 'The mentor\'s name. Left out, with its sentence, when there is no mentor.', 'wpcredits-program-manager' ),
 			'example' => 'Mentor A',
 		),
-		'mentor_email'     => array(
+		'mentor_email'       => array(
 			'means'     => __( 'The mentor\'s email address. Left out, with its sentence, when there is no mentor.', 'wpcredits-program-manager' ),
 			'example'   => 'mentor-a@example.org',
 			'body_only' => true,
 		),
-		'private_links'    => array(
+		'private_links'      => array(
 			'means'   => __( 'The private links an Administrator adds here in Tools > Emails. Empty as the plugin ships it.', 'wpcredits-program-manager' ),
 			'example' => '',
 		),
-		'institution_name' => array(
+		// Whoever holds the link joins the course's group, and the mail log keeps every subject: in a body alone.
+		'course_invite_link' => array(
+			'means'     => __( 'The private join link of the course group of the student\'s track, typed on the track\'s page in the Track Builder. Empty for a track without one, which leaves its line out.', 'wpcredits-program-manager' ),
+			'example'   => 'https://example.test/course-group-invite/',
+			'body_only' => true,
+		),
+		'institution_name'   => array(
 			'means'   => __( 'The institution of the enrollment. Left out, with its sentence, when there is none.', 'wpcredits-program-manager' ),
 			'example' => 'School A',
 		),
-		'graduation_date'  => array(
+		'graduation_date'    => array(
 			'means'   => __( 'The day the student graduated.', 'wpcredits-program-manager' ),
 			'example' => 'December 20, 2026',
 		),
-		'student_name'     => array(
+		'student_name'       => array(
 			'means'     => __( 'The student\'s name, as they typed it on the form. Left out, with its sentence, when there is none. It goes in the body, never in the subject, which the mail log keeps.', 'wpcredits-program-manager' ),
 			'example'   => 'Student A',
 			'body_only' => true,
 		),
-		'queue_link'       => array(
+		'queue_link'         => array(
 			'means'   => __( 'The registration on the Students view of the Administrator Dashboard. It is the email\'s point, so the email needs it.', 'wpcredits-program-manager' ),
 			'example' => static function () {
 				$page = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_ADMIN );
@@ -137,6 +144,9 @@ $wpcpm_welcome = array(
 				'{track_name}',
 				'{course_link}'
 			),
+			// The private link that joins the course's group (#298), under a line of its own; both go for a track without one.
+			/* translators: The line above the private link that joins the student's course group on Learn WordPress. Keep the colon at the end; the site leaves this line out with the address under it for a track that has no such link. */
+			__( 'Join your course on Learn WordPress:', 'wpcredits-program-manager' ) . "\n" . '{course_invite_link}',
 			sprintf(
 				/* translators: 1: the mentor's name, 2: the mentor's email address. Keep the two sentences apart: each is left out when its value is empty. */
 				__( 'Your mentor is %1$s. You can write to them at %2$s.', 'wpcredits-program-manager' ),
@@ -153,7 +163,7 @@ $wpcpm_welcome = array(
 		)
 	),
 	'placeholders' => $wpcpm_take(
-		array( 'first_name', 'track_name', 'course_link', 'report_card_link', 'mentor_name', 'mentor_email', 'private_links' ),
+		array( 'first_name', 'track_name', 'course_link', 'course_invite_link', 'report_card_link', 'mentor_name', 'mentor_email', 'private_links' ),
 		array( 'track_name', 'course_link', 'report_card_link' )
 	),
 );

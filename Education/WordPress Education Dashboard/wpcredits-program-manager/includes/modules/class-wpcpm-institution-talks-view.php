@@ -708,7 +708,7 @@ final class WPCPM_Institution_Talks_View {
 		foreach ( $due as $one ) {
 			$step = trim( (string) $one['next_step'] );
 			$out .= WPCPM_UI::row_open()
-				. WPCPM_UI::cell( $school, self::name_link( $one ) )
+				. WPCPM_UI::cell( $school, self::name_link( $one ) . WPCPM_Institution_Groups::part_line( (string) $one['key'], self::part_of( $one ) ) )
 				. ( '' !== $step ? WPCPM_UI::cell( $next, WPCPM_UI::breakable( $step ) ) : WPCPM_UI::cell( $next, esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' ) )
 				. WPCPM_UI::cell( $day, WPCPM_UI::whole( WPCPM_Dates::day( (string) $one['follow_up'] ) ) )
 				. WPCPM_UI::row_close();
@@ -935,6 +935,12 @@ final class WPCPM_Institution_Talks_View {
 			$facts[] = '' !== (string) $one['stage'] ? (string) $one['stage'] : __( 'No stage', 'wpcredits-program-manager' );
 		}
 
+		$part = WPCPM_Institution_Groups::part_words( (string) $one['key'], self::part_of( $one ) );
+
+		if ( '' !== $part ) {
+			$facts[] = array( 'html' => $part );
+		}
+
 		$place = implode(
 			', ',
 			array_filter(
@@ -995,6 +1001,16 @@ final class WPCPM_Institution_Talks_View {
 		$name = WPCPM_UI::breakable( self::name_of( $one ) );
 
 		return '' !== $url ? '<a href="' . esc_url( $url ) . '">' . $name . '</a>' : $name;
+	}
+
+	/**
+	 * What a school is part of, from the facts the view already read, so no row asks the index again for it.
+	 *
+	 * @param array $one `facts()`.
+	 * @return string As the facts hold it; '' for a lead and for a school that is no department.
+	 */
+	private static function part_of( array $one ) {
+		return isset( $one['part_of'] ) && is_string( $one['part_of'] ) ? $one['part_of'] : '';
 	}
 
 	/*

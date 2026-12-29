@@ -51,8 +51,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   not the hours logged inside the period, so a student active in two terms is in both;
  *   **contributions**: the active rows with a contribution team; **teams**: the distinct teams
  *   among them, a row naming several counting each; **institutions**: the distinct institutions of
- *   the active rows; **countries**: the distinct countries of those institutions, as the
- *   institutions index records them.
+ *   the active rows, a department counted as the institution it is part of; **countries**: the
+ *   distinct countries of those institutions, as the institutions index records them.
  * - A day is the leading `Y-m-d` of a value and must be a real day; anything else is no day.
  */
 final class WPCPM_Sponsor_Report_Numbers {
@@ -322,6 +322,9 @@ final class WPCPM_Sponsor_Report_Numbers {
 		$institutions = array();
 		$countries    = array();
 
+		// Which institution each record is part of, read once for all the rows.
+		$whole = WPCPM_Institution_Groups::map();
+
 		foreach ( $rows as $row ) {
 			$start = $row['start'];
 			$end   = $row['end'];
@@ -357,9 +360,10 @@ final class WPCPM_Sponsor_Report_Numbers {
 				}
 			}
 
-			// A student filed under no institution adds none.
+			// A student filed under no institution adds none. The records of one institution are one
+			// (`WPCPM_Institution_Groups`): a department's students add their institution, once.
 			if ( '' !== $row['institution'] ) {
-				$institutions[ $row['institution'] ] = true;
+				$institutions[ isset( $whole[ $row['institution'] ] ) ? $whole[ $row['institution'] ]['key'] : $row['institution'] ] = true;
 			}
 
 			if ( '' !== $row['country'] ) {

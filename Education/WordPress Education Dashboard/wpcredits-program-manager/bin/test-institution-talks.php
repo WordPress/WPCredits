@@ -53,6 +53,8 @@ function __( $text, $domain = null ) {
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) {}
 
 function get_option( $key, $default = false ) {
+	$GLOBALS['option_reads'][ $key ] = ( isset( $GLOBALS['option_reads'][ $key ] ) ? $GLOBALS['option_reads'][ $key ] : 0 ) + 1;
+
 	return array_key_exists( $key, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $key ] : $default;
 }
 
@@ -91,11 +93,17 @@ class WPCPM_Administrators_Dashboard {
 	}
 }
 
+/** The record ID check the groups class asks for; its own suite is bin/test-mentors-sync.php. */
+class WPCPM_Mentors_Sync {
+	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); }
+}
+
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreement.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-record.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.php';
 
@@ -235,6 +243,8 @@ ck(
 		'lead_owner'          => '',
 		'program_details'     => '',
 		'application_answers' => array( 'department' => 'Computer Science' ),
+		'part_of'             => '',
+		'departments'         => array(),
 	)
 );
 ck( 'one read of the record', record_reads(), 1 );
@@ -257,6 +267,9 @@ record_reads();
 $all = WPCPM_Institution_Talks::all_facts();
 ck( 'every index row, keyed like the index', array_keys( $all ), array( $deck, $quiet, $closed ) );
 ck( 'with one read of the records for all of them', record_reads(), 1 );
+$GLOBALS['option_reads'] = array();
+WPCPM_Institution_Talks::all_facts();
+ck( 'and one read of the index, however many schools: what each is part of is worked out in one pass', isset( $GLOBALS['option_reads'][ WPCPM_Institutions_Index::OPT_NAME ] ) ? $GLOBALS['option_reads'][ WPCPM_Institutions_Index::OPT_NAME ] : 0, 1 );
 ck( 'each the same as facts() says of it', array( $all[ $deck ] === WPCPM_Institution_Talks::facts( $deck ), $all[ $quiet ] === WPCPM_Institution_Talks::facts( $quiet ), $all[ $closed ]['next_step'] ), array( true, true, 'Nothing more' ) );
 
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'] = array();

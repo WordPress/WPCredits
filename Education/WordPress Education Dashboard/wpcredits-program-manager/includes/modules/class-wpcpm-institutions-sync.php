@@ -923,6 +923,14 @@ class WPCPM_Institutions_Sync {
 			);
 		}
 
+		// What a school is part of (`WPCPM_Institution_Groups`) is kept on its row and nowhere in the base, so a row
+		// built from the base takes it from the row the index holds, or this write would drop it.
+		foreach ( $state['rows'] as $record_id => $row ) {
+			if ( is_array( $row ) && ! isset( $row[ WPCPM_Institution_Groups::ROW_KEY ] ) && isset( $held[ $record_id ][ WPCPM_Institution_Groups::ROW_KEY ] ) ) {
+				$state['rows'][ $record_id ][ WPCPM_Institution_Groups::ROW_KEY ] = $held[ $record_id ][ WPCPM_Institution_Groups::ROW_KEY ];
+			}
+		}
+
 		// The test institutions are remembered at the write that may drop them from the index.
 		WPCPM_Test_Institutions::remember( $held, $state['rows'] );
 		WPCPM_Institutions_Index::write( $state['rows'], $state['started'] );

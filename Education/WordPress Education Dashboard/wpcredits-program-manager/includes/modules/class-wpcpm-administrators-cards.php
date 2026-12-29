@@ -3455,7 +3455,7 @@ final class WPCPM_Administrators_Cards {
 
 			foreach ( $queue as $row ) {
 				$table .= WPCPM_UI::row_open()
-					. WPCPM_UI::cell( $school, self::institution_link( $row['institution'] ) )
+					. WPCPM_UI::cell( $school, self::institution_cell( $row['institution'] ) )
 					. WPCPM_UI::cell( $semester, esc_html( self::whole_text( WPCPM_Cohort::label( $row['cohort'] ) ) ) )
 					. WPCPM_UI::cell( $drafted, esc_html( self::drafted( (int) $row['generated'], (string) $row['origin'] ) ) )
 					. WPCPM_UI::cell( $progress, esc_html( number_format_i18n( (int) $row['in_progress'] ) ) )
@@ -3464,7 +3464,7 @@ final class WPCPM_Administrators_Cards {
 					. WPCPM_UI::row_close();
 			}
 
-			echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; institution_link() escapes the name and the href, each value through esc_html() above, the action through WPCPM_UI::button().
+			echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; institution_cell() escapes the name, the href and the line under the name, each value through esc_html() above, the action through WPCPM_UI::button().
 		}
 
 		echo WPCPM_UI::heading( __( 'Due for drafting', 'wpcredits-program-manager' ), 'h4', $titles[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
@@ -3481,7 +3481,7 @@ final class WPCPM_Administrators_Cards {
 				$form = (string) ob_get_clean();
 
 				$table .= WPCPM_UI::row_open()
-					. WPCPM_UI::cell( $school, self::institution_link( $pair['institution'] ) )
+					. WPCPM_UI::cell( $school, self::institution_cell( $pair['institution'] ) )
 					. WPCPM_UI::cell( $semester, esc_html( self::whole_text( WPCPM_Cohort::label( $pair['cohort'] ) ) ) )
 					. WPCPM_UI::cell( $ended, esc_html( $pair['window_end'] ) )
 					. WPCPM_UI::cell( $progress, esc_html( number_format_i18n( (int) $pair['in_progress'] ) ) )
@@ -3489,7 +3489,7 @@ final class WPCPM_Administrators_Cards {
 					. WPCPM_UI::row_close();
 			}
 
-			echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; institution_link() escapes the name and the href, each value through esc_html() above, the form by its renderer.
+			echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; institution_cell() escapes the name, the href and the line under the name, each value through esc_html() above, the form by its renderer.
 		}
 
 		echo WPCPM_UI::heading( __( 'Approved this semester', 'wpcredits-program-manager' ), 'h4', $titles[2] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
@@ -3504,14 +3504,14 @@ final class WPCPM_Administrators_Cards {
 
 		foreach ( $approved as $row ) {
 			$table .= WPCPM_UI::row_open()
-				. WPCPM_UI::cell( $school, self::institution_link( $row['institution'] ) )
+				. WPCPM_UI::cell( $school, self::institution_cell( $row['institution'] ) )
 				. WPCPM_UI::cell( $semester, esc_html( self::whole_text( WPCPM_Cohort::label( $row['cohort'] ) ) ) )
 				. WPCPM_UI::cell( $when, esc_html( self::marked_final( (int) $row['approved_at'], (int) $row['approved_by'] ) ), (int) $row['approved_at'] > 0 ? '' : 'empty' )
 				. WPCPM_UI::cell( $action, $open( __( 'View', 'wpcredits-program-manager' ), $row ) )
 				. WPCPM_UI::row_close();
 		}
 
-		echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; institution_link() escapes the name and the href, each value through esc_html() above, the action through WPCPM_UI::button().
+		echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; institution_cell() escapes the name, the href and the line under the name, each value through esc_html() above, the action through WPCPM_UI::button().
 	}
 
 	/**
@@ -4055,7 +4055,7 @@ final class WPCPM_Administrators_Cards {
 					);
 
 				$out .= WPCPM_UI::row_open()
-					. WPCPM_UI::cell( $name, self::institution_link( $row['record'], (string) $row['name'] ) )
+					. WPCPM_UI::cell( $name, self::institution_cell( $row['record'], (string) $row['name'] ) )
 					. WPCPM_UI::cell( $doing, esc_html( number_format_i18n( (int) $row['in_progress'] ) ) . ( empty( $breakdown ) ? '' : WPCPM_UI::cell_sub( implode( ', ', $breakdown ) ) ) )
 					. WPCPM_UI::cell( $guides, esc_html( number_format_i18n( (int) $row['mentors'] ) ) )
 					. WPCPM_UI::cell( $wait, esc_html( number_format_i18n( (int) $row['waiting'] ) ) )
@@ -4065,7 +4065,7 @@ final class WPCPM_Administrators_Cards {
 					. WPCPM_UI::row_close();
 			}
 
-			echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts; institution_link() escapes the name and the href; each value through esc_html() above.
+			echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts; institution_cell() escapes the name, the href and the line under the name; each value through esc_html() above.
 		}
 
 		if ( ! empty( $programs['quiet'] ) ) {
@@ -5842,6 +5842,18 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		return sprintf( '<a href="%1$s">%2$s</a>', esc_url( $href ), $name ) . $mark;
+	}
+
+	/**
+	 * The institution's name for a table's cell: its link, then, for a department, "Part of <institution>" on a second
+	 * line. A sentence that names an institution takes `institution_link()` alone.
+	 *
+	 * @param string $record Institutions record ID.
+	 * @param string $name   As `institution_link()` takes it.
+	 * @return string Escaped markup.
+	 */
+	private static function institution_cell( $record, $name = '' ) {
+		return self::institution_link( $record, $name ) . WPCPM_Institution_Groups::part_line( $record );
 	}
 
 	/**

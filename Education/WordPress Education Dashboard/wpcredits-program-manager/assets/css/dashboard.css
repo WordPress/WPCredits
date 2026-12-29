@@ -234,6 +234,23 @@
 	opacity: 0.72;
 }
 
+/* The row that offers what was typed as a new name (a field that takes one): a row as any other, set apart
+   from the names over it by one hairline, so it is not read as one of them. */
+.wpcpm-dashboard__switcher-option + .wpcpm-dashboard__switcher-add {
+	border-top: 1px solid var( --wpcpm-control-border, rgba( 128, 128, 128, 0.9 ) );
+}
+
+/* A browser without the script: the box for a new name, under the select, its label over it. */
+.wpcpm-dashboard__switcher-new {
+	display: block;
+	margin-top: 8px;
+}
+
+.wpcpm-dashboard__switcher-new label {
+	display: block;
+	margin-bottom: 4px;
+}
+
 /* Forced colors replace a theme's backgrounds, the highlight's included; the system's own pair
    keeps the highlighted row told apart. */
 @media ( forced-colors: active ) {

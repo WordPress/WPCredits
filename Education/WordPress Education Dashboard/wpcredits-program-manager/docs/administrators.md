@@ -128,6 +128,17 @@ The school is not emailed. A newly assigned Administrator is.
 
 You cannot choose **Confirmed**. The site sets it when you accept or record the agreement.
 
+### Mark a department as part of its institution
+
+Two departments of one university that applied apart are two records. Link them, and every figure counts the university once.
+
+1. Open the department from **Talks**.
+2. In **Part of**, type the institution's name and pick it. If it is not on the list, type its full name and pick **New institution**.
+3. Press **Save**.
+4. Do the same for the other department, and pick the same institution.
+
+Each department keeps its own contact, students, agreement and Institution Dashboard. An institution's own page lists its **Departments**. To undo, choose **Stands alone** and press **Save**.
+
 ### Add a lead, or move one into the talks
 
 1. In **Talks**, press **Add a lead**, fill in the **Name** and press **Add the lead**.
@@ -646,10 +657,13 @@ Each level is for one group. For students and mentors together, choose **Student
 2. Fill in **Name**, **Status** and **Key**. Press **Create the track**, or **Make the copy**. You cannot change **Status** and **Key** after you publish.
 3. Under **Questions**, add each question and press **Save the question**.
 4. Set the **Hours target** and press **Save the track**.
-5. Press **Preview** and read the form as a student.
-6. Back on the list, press **Publish**, then **Publish this track**.
+5. Under **Course invitation link**, paste the join link of the track's course group on Learn WordPress and press **Save the invitation link**. New students on the track get it in their welcome email.
+6. Press **Preview** and read the form as a student.
+7. Back on the list, press **Publish**, then **Publish this track**.
 
 Then read its welcome email in `WPCredits Program > Tools > Emails`.
+
+**If it goes wrong:** If the page says an email does not print the link, press **Open the email's text** and add `{course_invite_link}` where the link should stand.
 
 ### Change a track that is live
 
@@ -1164,6 +1178,7 @@ Leave the ones that are not in this table as they are.
 | **Key** | 2 to 20 small letters, digits and hyphens |
 | **Marked required** | Shows *Required*. A student can still save without an answer |
 | **Partners** | At most 10 sponsors, all at the Partner tier |
+| **Invitation link** | An https address on learn.wordpress.org. It is saved apart from the track, at once, and is not in **History** |
 
 A copy made with **Duplicate** has the questions, but no course, hours target or partners.
 

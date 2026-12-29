@@ -508,7 +508,33 @@ if ( '' === $node ) {
 		$wrap[ 'recW' . $n ] = 'Name ' . $n;
 	}
 
+	// A field that takes a name that is not on its list (the Talks card's Part of), in a form of its own: no box for
+	// a browser without the script, which a page with the script never holds.
+	ob_start();
+	echo '<form method="post">';
+	WPCPM_Dashboards::render_combo(
+		array(
+			'id'      => 'wpcpm-test-part',
+			'name'    => 'wpcpm_test_part',
+			'options' => array(
+				''                          => 'Stands alone',
+				'name:Example City College' => 'Example City College',
+				'recCOLLEGE'                => 'Example College',
+				'recNORTH'                  => 'Example North University',
+			),
+			'current' => '',
+			'label'   => 'Part of',
+			'find'    => 'Type to find or add an institution',
+			'none'    => 'No institution has that name.',
+			'count'   => 'Institutions in the list: %s',
+			'add'     => 'New institution: %s',
+		)
+	);
+	echo '</form>';
+	$adds = (string) ob_get_clean();
+
 	$pages = array(
+		'add'   => $adds,
 		'one'   => draw( array( 'recZOE' => 'Zoe Academy', 'rec10' => 'Student 10', 'recKRAKOW' => 'Kraków Lab School', 'recALVARO' => 'Álvaro University', 'recLODZ' => 'Łódź Institute', 'rec2' => 'Student 2', 'recBERGEN' => 'bergen school', 'recECOLE' => 'École 42' ), 'rec10' ),
 		'short' => draw( array( 'recBO' => 'Bo', 'recAL' => 'Al' ), 'recAL' ),
 		'long'  => draw( $long, 'recN25' ),

@@ -829,6 +829,11 @@ if ( ! class_exists( 'WPCPM_Program' ) ) {
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return home_url( '/student-report-card/' ); }
 }
+/** Each track's course invitation link, by the track's status; the real class is held by bin/test-track-invites.php. */
+class WPCPM_Track_Invites {
+	public static $links = array();
+	public static function for_status( $status ) { return self::$links[ $status ] ?? ''; }
+}
 
 $total = 0;
 $fails = 0;
@@ -957,6 +962,25 @@ em_test( 'switch stamping refuses outside the freeze before reading', static fun
 em_test( 'made enrollment sends the real template and stamps exactly once', static function () {
 	$id = em_seed( array(), true ); $stamp = em_mailed( $id ); $mail = $GLOBALS['mails'][0] ?? array();
 	return 1 === count( $GLOBALS['mails'] ) && 'padure@example.org' === ( $mail['to'] ?? '' ) && 'Welcome to Track A - WordPress Credits Program' === ( $mail['subject'] ?? '' ) && false !== strpos( $mail['body'] ?? '', 'Hi Pădure,' ) && false !== strpos( $mail['body'] ?? '', 'Your mentor is Źdźbło Łąkowe. You can write to them at zdzblo@example.org.' ) && false !== strpos( $mail['body'] ?? '', 'https://learn.wordpress.org/course/example/' ) && false !== strpos( $mail['body'] ?? '', home_url( '/student-report-card/' ) ) && array( 'enrollment-welcome' ) === array_keys( $stamp ) && array( 'at', 'by', 'id', 'owed' ) === array_keys( $stamp['enrollment-welcome'] ) && is_int( $stamp['enrollment-welcome']['at'] ) && abs( time() - $stamp['enrollment-welcome']['at'] ) < 5 && 'site' === $stamp['enrollment-welcome']['by'] && 'enrollment-welcome-track-a' === $stamp['enrollment-welcome']['id'] && false === $stamp['enrollment-welcome']['owed'];
+} );
+// The outside review of the departments build: the guide says new students on a track get its course invitation link in their
+// welcome email, and only the account's invitation carried it. The track's welcome reads the link of the enrollment's
+// own track, so a student who already has an account, or who changed track, gets the link of the course they are on.
+em_test( 'the welcome of a track with a course invitation link prints it under its own line', static function () {
+	WPCPM_Track_Invites::$links = array( 'In Track A' => 'https://learn.wordpress.org/?invite=track-a', 'Pădure Înaltă' => 'https://learn.wordpress.org/?invite=track-b' );
+	em_seed( array(), true ); $mail = $GLOBALS['mails'][0] ?? array();
+	WPCPM_Track_Invites::$links = array();
+	return 1 === count( $GLOBALS['mails'] ) && false !== strpos( $mail['body'] ?? '', "\n\nJoin your course on Learn WordPress:\nhttps://learn.wordpress.org/?invite=track-a\n\n" ) && false === strpos( $mail['body'] ?? '', 'invite=track-b' ) && false === strpos( $mail['subject'] ?? '', 'invite=' );
+} );
+em_test( 'the welcome of a track without one has neither the line nor the gap it would leave', static function () {
+	WPCPM_Track_Invites::$links = array( 'Pădure Înaltă' => 'https://learn.wordpress.org/?invite=track-b' );
+	em_seed( array(), true ); $mail = $GLOBALS['mails'][0] ?? array();
+	WPCPM_Track_Invites::$links = array();
+	return 1 === count( $GLOBALS['mails'] ) && false === strpos( $mail['body'] ?? '', 'Join your course' ) && false === strpos( $mail['body'] ?? '', 'invite=' ) && false === strpos( $mail['body'] ?? '', "\n\n\n" );
+} );
+em_test( 'the link is the welcome\'s own optional value, kept out of its subject', static function () {
+	$about = WPCPM_Mail_Templates::get( 'enrollment-welcome-track-a' )['placeholders']['course_invite_link'] ?? array();
+	return array( false, true ) === array( ! empty( $about['required'] ), ! empty( $about['body_only'] ) ) && in_array( 'course_invite_link', WPCPM_Mail_Templates::placeholders_in( WPCPM_Mail_Templates::get( 'enrollment-welcome-track-a' )['body'] ), true );
 } );
 em_test( 'repeated made action never sends another welcome', static function () {
 	em_seed( array(), true ); em_made(); return 1 === count( $GLOBALS['mails'] );

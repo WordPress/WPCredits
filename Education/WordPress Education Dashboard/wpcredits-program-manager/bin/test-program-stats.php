@@ -61,6 +61,11 @@ function apply_filters( $hook, $value ) {
 
 require dirname( __DIR__ ) . '/includes/modules/class-wpcpm-institution-agreement.php';
 require dirname( __DIR__ ) . '/includes/modules/class-wpcpm-program-stats.php';
+// What a school is part of (`WPCPM_Institution_Groups`): the pure count reads it from the rows it is handed.
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-airtable.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentors-sync.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-institutions-index.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-institution-groups.php';
 
 $fails = 0;
 $total = 0;
@@ -329,6 +334,70 @@ ck( 'map: school rows and coordinates of the wrong types', $map, array(
 	'markers' => array( array( 'city' => 'Madrid', 'country' => 'Spain', 'lat' => 40.4168, 'lng' => -3.7038, 'institutions' => array( 'Example University' ) ) ),
 	'skipped' => array( '(no city), Spain', 'Seville, Spain', 'Bilbao, (no country)' ),
 ) );
+
+// Departments: every count is by institution. Three institutions and a college that stands alone, in eight records.
+$part = static function ( $name, $city, $stage, $part_of = '', $more = array() ) {
+	return array_merge( WPCPM_Institutions_Index::empty_row(), array( 'name' => $name, 'stage' => $stage, 'country_name' => 'Exampleland', 'city' => $city, 'part_of' => $part_of ), $more );
+};
+$parts   = array(
+	'recEXA00000000010' => $part( 'Example College', 'Zero', $confirmed ),
+	'recEXA00000000011' => $part( 'Example City College, Arts', 'One', $confirmed, 'name:Example City College' ),
+	'recEXA00000000012' => $part( 'Example City College, Science', 'One', $confirmed, 'name:example  CITY college' ),
+	'recEXA00000000013' => $part( 'Example North University', 'Two', $confirmed ),
+	'recEXA00000000014' => $part( 'Example North University, Law', 'Three', $confirmed, 'recEXA00000000013' ),
+	'recEXA00000000015' => $part( 'Example Test Department', 'Four', $confirmed, 'recEXA00000000013' ),
+	'recEXA00000000016' => $part( 'Example West Institute, Test', 'Five', $confirmed, 'name:Example West Institute' ),
+	'recEXA00000000017' => $part( 'Example West Institute, Talks', 'Five', 'Info Sent', 'name:Example West Institute' ),
+);
+$spots   = array();
+foreach ( array( 'Zero', 'One', 'Two', 'Three', 'Four', 'Five' ) as $n => $city ) {
+	$spots[ strtolower( $city ) . '|exampleland' ] = array( 'city' => $city, 'lat' => (float) $n, 'lng' => (float) $n );
+}
+$grouped = array(
+	'now'          => $now,
+	'schools'      => $parts,
+	'test_schools' => array( 'recEXA00000000015' => true, 'recEXA00000000016' => true ),
+	'coords'       => $spots,
+	'aliases'      => array(),
+);
+$at      = static function ( $school, $start ) {
+	return enr( array( 'institution' => $school, 'start' => $start ) );
+};
+$cohorts = array(
+	$at( 'recEXA00000000010', '2026-03-01' ),
+	$at( 'recEXA00000000011', '2026-03-01' ),
+	$at( 'recEXA00000000012', '2026-09-01' ),
+	$at( 'recEXA00000000013', '2026-03-01' ),
+	$at( 'recEXA00000000014', '2026-06-01' ),
+	$at( 'recEXA00000000015', '2025-03-01' ), // At a test record: counted nowhere.
+	$at( 'recEXA00000000016', '2025-03-01' ),
+);
+$by_inst = WPCPM_Program_Stats::build( $cohorts, $grouped );
+ck(
+	'departments: a marker names the institution, once a city; an institution in two cities is on both; a test department adds no marker and no name',
+	array_column( $by_inst['map']['markers'], 'institutions', 'city' ),
+	array( 'Zero' => array( 'Example College' ), 'One' => array( 'Example City College' ), 'Two' => array( 'Example North University' ), 'Three' => array( 'Example North University' ) )
+);
+ck( 'departments: an institution whose only confirmed record is a test is in no answer', array( false === strpos( wp_json_encode( $by_inst ), 'West' ), $by_inst['map']['skipped'] ), array( true, array() ) );
+ck( 'departments: the schools with more than one cohort are counted by institution: three, two of them with two quarters', array( $by_inst['outcomes']['repeat_total'], $by_inst['outcomes']['repeat_pct'] ), array( 3, 67 ) );
+ck( 'departments: the countries and the students are as before', array( $by_inst['scale']['countries'], $by_inst['scale']['joined'] ), array( 1, 5 ) );
+$alone = $grouped;
+foreach ( $alone['schools'] as $id => $row ) {
+	$alone['schools'][ $id ]['part_of'] = '';
+}
+$by_rec = WPCPM_Program_Stats::build( $cohorts, $alone );
+ck( 'departments: with nothing part of anything the same records count one by one', array( $by_rec['outcomes']['repeat_total'], $by_rec['outcomes']['repeat_pct'], array_column( $by_rec['map']['markers'], 'institutions', 'city' )['One'] ), array( 5, 0, array( 'Example City College, Arts', 'Example City College, Science' ) ) );
+$odd = $grouped;
+$odd['schools']['recEXA00000000014']['part_of'] = 'recZZZZZZZZZZZZZZ';   // A record the site does not hold.
+$odd['schools']['recEXA00000000011']['part_of'] = 'recEXA00000000011';   // Itself.
+$odd['schools']['recEXA00000000012']['part_of'] = array( 'x' );          // Not text.
+$by_odd = WPCPM_Program_Stats::build( $cohorts, $odd );
+ck( 'departments: a stored value that makes no sense reads as standing alone', array( array_column( $by_odd['map']['markers'], 'institutions', 'city' )['Three'], array_column( $by_odd['map']['markers'], 'institutions', 'city' )['One'], $by_odd['outcomes']['repeat_total'] ), array( array( 'Example North University, Law' ), array( 'Example City College, Arts', 'Example City College, Science' ), 5 ) );
+$named = $grouped;
+$named['schools']['recEXA00000000018'] = $part( 'EXAMPLE NORTH UNIVERSITY', 'Two', $confirmed );
+$named['aliases']                      = array( 'example college' => 'example city college' );
+$by_name = WPCPM_Program_Stats::build( array_merge( $cohorts, array( $at( 'recEXA00000000018', '2026-09-01' ) ) ), $named );
+ck( 'departments: the name list still joins by name, an institution\'s name as any other: a second record of the same name, and an alias onto a kept name', array( $by_name['outcomes']['repeat_total'], $by_name['outcomes']['repeat_pct'] ), array( 2, 100 ) );
 
 ck( 'city key: lower case, no accents, nothing after a comma', WPCPM_Program_Stats::city_key( 'A Coruña, Galicia', ' Spain ' ), 'a coruna|spain' );
 ck( 'city key: nothing without both parts', array( WPCPM_Program_Stats::city_key( '', 'Spain' ), WPCPM_Program_Stats::city_key( 'Madrid', null ) ), array( '', '' ) );

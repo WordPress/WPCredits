@@ -108,6 +108,18 @@ function add_action( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['h
 function get_current_user_id() { return 5; }
 function get_userdata( $id ) { return isset( $GLOBALS['users'][ (int) $id ] ) ? (object) array( 'display_name' => $GLOBALS['users'][ (int) $id ] ) : false; }
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
+// As core's: false for a value that is already stored, and false when the database refuses the write.
+function update_option( $k, $v, $autoload = null ) { if ( ! empty( $GLOBALS['write_fails'] ) || ( array_key_exists( $k, $GLOBALS['opts'] ) && $GLOBALS['opts'][ $k ] === $v ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
+function delete_option( $k ) { if ( ! empty( $GLOBALS['write_fails'] ) || ! array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } unset( $GLOBALS['opts'][ $k ] ); return true; }
+function wp_parse_url( $url ) { return parse_url( $url ); }
+function wp_cache_get( $key, $group = '' ) { return false; }
+function wp_cache_set( $key, $value, $group = '' ) { return true; }
+function wp_cache_delete( $key, $group = '' ) { return true; }
+/** The lock: refused while a check holds it. */
+class WPCPM_Lock {
+	public static function take( $name, $ttl ) { return empty( $GLOBALS['lock_held'] ) ? 'token' : ''; }
+	public static function release( $name, $token ) { return true; }
+}
 function wp_enqueue_style( $handle, $src = '', $deps = array() ) { $GLOBALS['enqueued'][] = array( 'style', $handle, $deps ); }
 function wp_enqueue_script( $handle, $src = '', $deps = array(), $ver = false, $footer = false ) { $GLOBALS['enqueued'][] = array( 'script', $handle, $deps, $footer ); }
 function wp_json_encode( $data, $flags = 0 ) { return json_encode( $data, $flags ); }
@@ -150,7 +162,8 @@ class WPCPM_Request {
 	// Faithful to the real class: posted_verbatim() trims, and only posted_exact() keeps a trailing
 	// space, which is what a column name needs. A handler reading a column through the wrong one
 	// fails the `Company ` checks below (bin/test-request.php holds the real readers to this).
-	public static function posted_verbatim( $key ) { return isset( $_POST[ $key ] ) ? trim( (string) $_POST[ $key ] ) : ''; }
+	// And, as the real one, the fallback for a field the post does not hold or holds as a list.
+	public static function posted_verbatim( $key, $fallback = '' ) { return isset( $_POST[ $key ] ) && is_scalar( $_POST[ $key ] ) ? trim( (string) $_POST[ $key ] ) : $fallback; }
 	public static function posted_exact( $key ) { return isset( $_POST[ $key ] ) ? (string) $_POST[ $key ] : ''; }
 	public static function exact( $key ) { return isset( $_GET[ $key ] ) ? (string) $_GET[ $key ] : ''; }
 	public static function posted_verbatim_lines( $key ) { return isset( $_POST[ $key ] ) ? implode( "\n", array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', (string) $_POST[ $key ] ) ), 'strlen' ) ) : ''; }
@@ -613,6 +626,26 @@ class WPCPM_Roles {
 	const CAP_MANAGE = 'wpcpm_manage_program';
 }
 
+/** The tools' registry: the Emails tool alone, which writes the address of an email's editor. */
+class WPCPM_Tools {
+	public static function get( $id ) {
+		return 'emails' === $id ? new WPCPM_Emails_Stand_In() : null;
+	}
+}
+
+class WPCPM_Emails_Stand_In {
+	public function editor_url( $id ) {
+		return 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=templates&edit=' . $id;
+	}
+}
+
+/** The registry of emails: the text of one as it is sent now; null for none. Empty unless a check plants a text. */
+class WPCPM_Mail_Templates {
+	public static function text_of( $id ) {
+		return $GLOBALS['mail_text'][ $id ] ?? null;
+	}
+}
+
 class WPCPM_Flash {
 	public static $set = array();
 
@@ -639,6 +672,7 @@ require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-definition.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-diff.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-columns.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-questions.php';
+require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-invites.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-tool.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-editor.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-editor-screen.php';
@@ -4513,7 +4547,7 @@ foreach ( array( $caps_tool, $caps_editor ) as $owner ) {
 
 ck( 'every handler of both classes, as many as are hooked on admin-post, dies on the capability for somebody who holds only read, before the nonce',
     array( count( $pressed ), $hooked, array_unique( array_values( $pressed ) ) ),
-    array( 14, 14, array( 'die: You do not have permission to manage the program.' ) ) );
+    array( 15, 15, array( 'die: You do not have permission to manage the program.' ) ) );
 
 ck( 'and not one of them saved, created, copied, deleted, published, ticked, checked, read the base or flashed anything',
     array(
@@ -6169,7 +6203,8 @@ ck( 'off: the list of four tracks, the track\'s page, a published question, a se
 	$ea_md5( $ea_off ),
 	array(
 		'list'      => 'd6052bde48a2b8d6265b58297430fc6b',
-		'track'     => 'dc23bbd163caee46e046a7cada50f79c',
+		// The track's page gained the Course invitation link's form, under the course (WordPress/WPCredits#315, #298).
+		'track'     => '87b546038f81938a131b5e14077f82f7',
 		'published' => 'fc440b70e2e822d5081eaff64436fe5e',
 		'select'    => '4c3fae232f2661e5b1bf0d6053d5fc21',
 		'number'    => '877b1094b436dc40e96fe998b9104454',
@@ -6315,6 +6350,81 @@ ck( 'neither screen reads the setting by its name: each asks WPCPM_People::on_si
 WPCPM_Track_Store::$tracks      = array( 13 => editable_track() );
 WPCPM_Track_Publish::$flight    = array();
 WPCPM_Track_Publish::$checklist = array();
+
+echo "\n=== the course invitation link's form ===\n";
+
+// The outside review of the departments build: a post that did not hold the box, or held it as a list, was read as an emptied box
+// and removed the link; and a save the database refused was reported as done.
+$invite_link  = 'https://learn.wordpress.org/?invite=own';
+$invite_flash = static function () { return WPCPM_Flash::$set[ WPCPM_Track_Builder::FLASH ] ?? null; };
+$invite_kept  = static function () { return get_option( WPCPM_Track_Invites::OPTION, 'no option' ); };
+unset( $GLOBALS['opts'][ WPCPM_Track_Invites::OPTION ] );
+
+$GLOBALS['can_manage'] = false;
+$GLOBALS['nonce']      = '';
+$_POST                 = array( 'track' => 13, WPCPM_Track_Invites::FIELD => $invite_link );
+ck( 'handle_invite dies on the capability before it reads the nonce, and saves nothing', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept() ), array( 'die: You do not have permission to manage the program.', 'no option' ) );
+
+$GLOBALS['can_manage'] = true;
+$GLOBALS['nonce']      = WPCPM_Track_Builder::ACTION_INVITE;
+ck( 'a link typed for a track is saved, and the page says so', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept(), $invite_flash() ), array( 'redirect', array( 13 => $invite_link ), array( 'status' => 'success', 'message' => 'The course invitation link is saved. New students on this track get it in their welcome email.' ) ) );
+ck( 'and the press lands back on the track', false !== strpos( $GLOBALS['last_redirect'], 'wpcpm_track=13' ), true );
+
+$_POST = array( 'track' => 13 );
+ck( 'a post that does not hold the box removes nothing and says the link was not saved', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept(), $invite_flash() ), array( 'redirect', array( 13 => $invite_link ), array( 'status' => 'error', 'message' => 'The course invitation link was not saved. Try again.' ) ) );
+
+$_POST = array( 'track' => 13, WPCPM_Track_Invites::FIELD => array( '' ) );
+ck( 'nor does a post that holds the box as a list', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept(), $invite_flash()['status'] ?? null ), array( 'redirect', array( 13 => $invite_link ), 'error' ) );
+
+$_POST                  = array( 'track' => 13, WPCPM_Track_Invites::FIELD => '' );
+$GLOBALS['write_fails'] = true;
+ck( 'a removal the database refused is not reported as done', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept(), $invite_flash() ), array( 'redirect', array( 13 => $invite_link ), array( 'status' => 'error', 'message' => 'The course invitation link was not saved. Try again.' ) ) );
+$GLOBALS['write_fails'] = false;
+
+$GLOBALS['lock_held'] = true;
+ck( 'while another Administrator\'s save is running, this one is told to try again', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept(), $invite_flash() ), array( 'redirect', array( 13 => $invite_link ), array( 'status' => 'error', 'message' => 'Another Administrator is saving a course invitation link right now. Try again in a moment.' ) ) );
+$GLOBALS['lock_held'] = false;
+
+ck( 'the box emptied removes the link, and the page says so', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept(), $invite_flash() ), array( 'redirect', 'no option', array( 'status' => 'success', 'message' => 'The course invitation link is removed. New students on this track get no join link in their welcome.' ) ) );
+
+// The live site's read of 29 December 2026: eight of ten welcomes were sent as an Administrator's edit, saved before the
+// placeholder existed. The link is then never printed in that email, so the page must not promise it: the press says
+// which email does not carry the link, and the form says so until the text holds the placeholder.
+$GLOBALS['mail_text'] = array( 'enrollment-welcome-marketing' => array( 'subject' => 's', 'body' => 'A welcome as an Administrator rewrote it.' ) );
+$_POST                = array( 'track' => 13, WPCPM_Track_Invites::FIELD => $invite_link );
+ck( 'a link saved for a track whose welcome is sent as edited without the placeholder: saved, and the page says the welcome does not print it', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept(), $invite_flash() ), array( 'redirect', array( 13 => $invite_link ), array( 'status' => 'success', 'message' => 'The course invitation link is saved. This track\'s welcome email is sent with an edited text that does not hold {course_invite_link}, so it does not print the link.' ) ) );
+
+$invite_page = static function () {
+	WPCPM_Track_Store::$tracks = array( 13 => editable_track() );
+	ob_start();
+	WPCPM_Track_Builder_Screen::render_form( array( 'form' => WPCPM_Track_Builder::form( 13 ), 'url' => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder', 'flash' => array() ) );
+
+	return ob_get_clean();
+};
+$invite_note = 'This track\'s welcome email is sent with an edited text that does not hold {course_invite_link}, so it does not print the link. Add {course_invite_link} to the text where the link should stand, or restore the shipped text.';
+$invite_drawn = $invite_page();
+ck( 'the track\'s page says so under Course invitation link, with the way to the email\'s text', array( false !== strpos( $invite_drawn, esc_html( $invite_note ) ), 1 === preg_match( '/<a href="[^"]*page=wpcpm-tool-emails[^"]*tab=templates[^"]*edit=enrollment-welcome-marketing[^"]*">Open the email&#039;s text<\/a>/', $invite_drawn ) ), array( true, true ) );
+
+// The outside review of this change: above its own warning the page still said the welcome prints the link.
+ck( 'beside the warning the page no longer says the welcome prints the link, and still says where the link is kept', array( false === strpos( $invite_drawn, 'The student welcome prints it' ), false !== strpos( $invite_drawn, 'It is kept on this site only, never in the track&#039;s History.' ) ), array( true, true ) );
+
+// And a welcome into which an Administrator typed the saved address itself carries the link: no warning, and the
+// press may promise it.
+$GLOBALS['mail_text']['enrollment-welcome-marketing']['body'] = 'A welcome with the address typed in: ' . $invite_link;
+ck( 'a welcome that holds the saved address itself is not warned about, and the press promises it', array( false === strpos( $invite_page(), 'does not print the link' ), outcome( array( $tool, 'handle_invite' ) ), $invite_flash()['message'] ?? null ), array( true, 'redirect', 'The course invitation link is saved. New students on this track get it in their welcome email.' ) );
+$GLOBALS['mail_text']['enrollment-welcome-marketing']['body'] = 'A welcome as an Administrator rewrote it.';
+
+$GLOBALS['mail_text']['invite-student'] = array( 'subject' => 's', 'body' => 'An invitation as an Administrator rewrote it.' );
+ck( 'and names the invitation too when its edited text does not hold the placeholder', array( false !== strpos( $invite_page(), 'The student invitation is sent with an edited text that does not hold {course_invite_link}, so it does not print the link.' ), 1 === preg_match( '/edit=invite-student[^"]*">Open the email&#039;s text/', $invite_page() ) ), array( true, true ) );
+
+$GLOBALS['mail_text'] = array( 'enrollment-welcome-marketing' => array( 'subject' => 's', 'body' => "Welcome\n{course_invite_link}\n" ), 'invite-student' => array( 'subject' => 's', 'body' => "Hi\n{course_invite_link}\n" ) );
+ck( 'once both texts hold the placeholder the page says nothing of it, and the press promises the welcome again', array( false === strpos( $invite_page(), 'does not print the link' ), outcome( array( $tool, 'handle_invite' ) ), $invite_flash()['message'] ?? null ), array( true, 'redirect', 'The course invitation link is saved. New students on this track get it in their welcome email.' ) );
+$GLOBALS['mail_text'] = array();
+unset( $GLOBALS['opts'][ WPCPM_Track_Invites::OPTION ] );
+
+$_POST = array( 'track' => 999, WPCPM_Track_Invites::FIELD => $invite_link );
+ck( 'a track that does not exist is refused, and nothing is saved', array( outcome( array( $tool, 'handle_invite' ) ), $invite_kept(), $invite_flash() ), array( 'redirect', 'no option', array( 'status' => 'error', 'message' => 'That track does not exist.' ) ) );
+$_POST = array();
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

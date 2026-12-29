@@ -636,15 +636,21 @@ final class WPCPM_Program_Figures_Feed {
 	}
 
 	/**
-	 * Every confirmed school that is no test, as the confirmation announcer picks them, by its name.
+	 * Every confirmed school that is no test, as the confirmation announcer picks them, by the name of the institution
+	 * it is part of (`WPCPM_Institution_Groups`): its own name for a school that stands alone. The counts are added up
+	 * under that name, so the departments of one institution are one entry, before the small-count rule.
 	 *
 	 * @return array<string, string> Record ID => name, trimmed; a school with no name, or a name with a record ID's
 	 *                               shape, left out.
 	 */
 	private static function confirmed(): array {
-		$rows = array();
+		$rows  = array();
+		$index = WPCPM_Institutions_Index::rows();
 
-		foreach ( WPCPM_Institutions_Index::rows() as $record_id => $row ) {
+		// Which institution each record is part of, worked out once from the rows just read.
+		$whole = WPCPM_Institution_Groups::of_rows( $index );
+
+		foreach ( $index as $record_id => $row ) {
 			if ( ! is_array( $row ) || ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
 				continue;
 			}
@@ -658,6 +664,10 @@ final class WPCPM_Program_Figures_Feed {
 
 		foreach ( WPCPM_Test_Institutions::real_keys( $rows ) as $record_id => $row ) {
 			$name = isset( $row['name'] ) && is_scalar( $row['name'] ) ? trim( (string) $row['name'] ) : '';
+
+			if ( isset( $whole[ $record_id ] ) && $whole[ $record_id ]['part'] ) {
+				$name = trim( (string) $whole[ $record_id ]['name'] );
+			}
 
 			if ( '' !== $name && ! WPCPM_Mentors_Sync::is_record_id( $name ) ) {
 				$names[ (string) $record_id ] = $name;

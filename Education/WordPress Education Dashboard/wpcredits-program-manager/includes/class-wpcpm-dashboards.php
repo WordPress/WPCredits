@@ -505,6 +505,15 @@ class WPCPM_Dashboards {
 	 *     @type string     $title   The `title` of the select and of the field the script shows in its place,
 	 *                              plain words escaped here (1.123.99: Viewing as institution's chosen school,
 	 *                              so a name its box cuts can be read, with the script or without). '' prints none.
+	 *     @type string     $add     The words of one more row the script ends the list with while what is typed is
+	 *                              on no row, with %s for what was typed (the Talks card's Part of): picking it keeps
+	 *                              the name in an option of its own, its value `new:` and the name. Printed as
+	 *                              `data-wpcpm-add` on the select. '' prints none, and the field takes no new name.
+	 *     @type string     $add_name With `$add`: the name of a text box printed after the select inside
+	 *                              `noscript`, where a browser without the script takes the new name. '' prints none.
+	 *     @type string     $add_label That box's label.
+	 *     @type string     $add_class A class for that box, or '' for none. Never `$box_class`: a text box is
+	 *                              not drawn as a list.
 	 * }
 	 */
 	public static function render_combo( array $args ) {
@@ -528,6 +537,10 @@ class WPCPM_Dashboards {
 				'need_html'     => '',
 				'aria_required' => false,
 				'title'         => '',
+				'add'           => '',
+				'add_name'      => '',
+				'add_label'     => '',
+				'add_class'     => '',
 			),
 			$args
 		);
@@ -572,7 +585,9 @@ class WPCPM_Dashboards {
 		// list on the name picked last while the field reads the page's own, and Show would open
 		// somebody else's page.
 		$title = '' !== (string) $args['title'] ? ' title="' . esc_attr( $args['title'] ) . '"' : '';
-		printf( '<select%1$s name="%2$s" id="%3$s" autocomplete="off"%6$s%4$s%5$s>', '' !== $box ? ' class="' . esc_attr( $box ) . '"' : '', esc_attr( $args['name'] ), esc_attr( $id ), $aria, ! empty( $args['required'] ) ? ' required' : '', $title ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built with esc_attr() above.
+		// A field that takes a name that is not on its list says so to the script, in the words of the row that offers it.
+		$add = '' !== (string) $args['add'] ? ' data-wpcpm-add="' . esc_attr( $args['add'] ) . '"' : '';
+		printf( '<select%1$s name="%2$s" id="%3$s" autocomplete="off"%6$s%4$s%5$s%7$s>', '' !== $box ? ' class="' . esc_attr( $box ) . '"' : '', esc_attr( $args['name'] ), esc_attr( $id ), $aria, ! empty( $args['required'] ) ? ' required' : '', $title, $add ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built with esc_attr() above.
 
 		// An empty first option that names no entry, never listed by the script (Task 14).
 		if ( '' !== (string) $args['blank'] ) {
@@ -589,6 +604,18 @@ class WPCPM_Dashboards {
 		}
 
 		echo '</select> ';
+
+		// Without the script the select cannot take a name that is not on it, so a browser without the script is given a
+		// box for the name. With the script the box is never part of the page, and the row above takes the name.
+		if ( '' !== $add && '' !== (string) $args['add_name'] ) {
+			printf(
+				'<noscript><span class="wpcpm-dashboard__switcher-new"><label for="%1$s">%2$s</label> <input type="text" id="%1$s"%4$s name="%3$s" value="" autocomplete="off"></span></noscript> ',
+				esc_attr( $id . '-new' ),
+				esc_html( $args['add_label'] ),
+				esc_attr( $args['add_name'] ),
+				'' !== (string) $args['add_class'] ? ' class="' . esc_attr( (string) $args['add_class'] ) . '"' : '' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built with esc_attr().
+			);
+		}
 
 		// The field, hidden until the script shows it in the list's place. `spellcheck` is off because
 		// a name is not a word a dictionary holds, and the browser's own suggestions are off because
