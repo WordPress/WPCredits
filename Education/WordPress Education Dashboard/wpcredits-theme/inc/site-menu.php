@@ -2,10 +2,10 @@
 /**
  * The header menu's own links (theme 1.32.20, the product owner's choice of 10 November 2026).
  *
- * The bar reads: the site's name, Students, Mentors, Institutions (for a visitor), Impact, FAQ (for a
- * visitor, while the FAQ page is published, inc/faq.php), and then
- * what was there (the Partners link while it is public, Get involved, Log in, or a signed-in reader's
- * own links). Students and Mentors lead
+ * The bar reads: the site's name, Students, Mentors, Institutions, Impact, FAQ (while the FAQ page is
+ * published, inc/faq.php), and then what was there (the Partners link while it is public, Get involved).
+ * It is the same for everyone, signed in or not (the product owner, 29 December 2026); a signed-in
+ * reader's own links are behind their picture, where a visitor has Log in. Students and Mentors lead
  * to their landing pages, Institutions to the institution application, and Impact opens three rows, the
  * Student impact page, the program in numbers and the Mentor impact page. The forms stay in Get involved.
  *
@@ -63,11 +63,8 @@ function wpcredits_site_menu_entries() {
 	}
 
 	// The institution application, while the plugin's page is published: `page_url()` answers '' otherwise.
-	// For a visitor alone: a signed-in reader's bar also carries their own links (Need help?, the report
-	// cards, Log out), and with a fourth link here an Administrator's bar no longer fits one line at
-	// 1200px, where it starts. An institution's form stays in their Get involved list.
 	$form        = 'WPCPM_Institution_Application';
-	$institution = ( ! is_user_logged_in() && class_exists( $form ) && method_exists( $form, 'page_url' ) ) ? (string) call_user_func( array( $form, 'page_url' ) ) : '';
+	$institution = ( class_exists( $form ) && method_exists( $form, 'page_url' ) ) ? (string) call_user_func( array( $form, 'page_url' ) ) : '';
 
 	if ( '' !== $institution ) {
 		$entries[] = array(
@@ -104,9 +101,8 @@ function wpcredits_site_menu_entries() {
 		);
 	}
 
-	// The FAQ page (inc/faq.php), while it is published, for a visitor alone, as Institutions is: a
-	// signed-in reader's bar is full, and the page speaks to people not yet in a program.
-	$faq = is_user_logged_in() ? null : wpcredits_site_menu_page( WPCREDITS_FAQ_SLUG );
+	// The FAQ page (inc/faq.php), while it is published.
+	$faq = wpcredits_site_menu_page( WPCREDITS_FAQ_SLUG );
 
 	if ( null !== $faq ) {
 		$entries[] = array(

@@ -2,29 +2,23 @@
 /**
  * The header's Get involved menu (theme 1.32.12, the product owner's design of 5 November 2026).
  *
- * One outlined button, "Get involved", takes the place of the two buttons a visitor's menu ended with
- * since 1.32.7, "Become a sponsor" and "Partner as an institution", so the visitor's bar reads: the site's
- * name, Partners (while the Partners page is public), Get involved, and Log in, the one filled button. The
- * button opens a small panel of role rows, mentors first, each an icon, a verb-first title and one line
+ * One outlined button, "Get involved", closes the site's menu, the same for everyone since theme 1.32.41 (the
+ * product owner, 29 December 2026), so the bar reads: the site's name, the site's links, Partners (while the
+ * Partners page is public), Get involved, the language, and Log in or the reader's picture. The button opens a
+ * small panel of role rows, mentors first, each an icon, a verb-first title and one line
  * (`wpcredits_involve_rows()`).
  *
- * It is drawn in three places, from the same rows:
+ * It is drawn in two places, from the same rows:
  *
- * - the bar, for a visitor: the Get involved block (blocks/get-involved), hooked as the navigation's last
- *   item after the Partners link (`wpcredits_involve_hook()`), prints a disclosure, a `<button>` with
- *   `aria-expanded` and `aria-controls` and the panel it names (`wpcredits_involve_menu_html()`). The
- *   block's view script opens and closes it; the stylesheet places the panel against the item, so opening
- *   it moves nothing, and without JavaScript opens it under the pointer and while the focus is in it, so
- *   its links are always reached;
- * - a phone's open menu, for a visitor: the same rows under a "Get involved" heading, put first in the
- *   navigation's content, above its items (`wpcredits_involve_navigation()`), and shown only there, where
- *   the bar's item is hidden. A navigation that holds the menu is never a lone item (inc/header.php), so
- *   on a phone it is always the menu button and this panel;
- * - a signed-in reader's Menu panel below 1200px: the same list, first in the panel
- *   (`wpcredits_header_menu()` in inc/header.php). A signed-in reader's wide bar from 1200px carries the
- *   report cards' links and stays on one line without it, as it did without the two buttons (the product
- *   owner, 25 October 2026), so a signed-in reader is hooked no block, and the list shows in the panel
- *   alone.
+ * - the bar: the Get involved block (blocks/get-involved), hooked as the navigation's last item after the
+ *   Partners link (`wpcredits_involve_hook()`), prints a disclosure, a `<button>` with `aria-expanded` and
+ *   `aria-controls` and the panel it names (`wpcredits_involve_menu_html()`). The block's view script opens
+ *   and closes it; the stylesheet places the panel against the item, so opening it moves nothing, and without
+ *   JavaScript opens it under the pointer and while the focus is in it, so its links are always reached;
+ * - a phone's open menu: the same rows under a "Get involved" heading, after the site's links in the
+ *   navigation's content (`wpcredits_involve_navigation()`), and shown only there, where the bar's item is
+ *   hidden. A navigation that holds the menu is never a lone item (inc/header.php), so on a phone it is always
+ *   the menu button and this panel.
  *
  * The Site Editor, used signed in and reading the menu over the REST API, is never offered the block, so a
  * menu saved there never holds it or lists it as ignored.
@@ -57,15 +51,13 @@ function wpcredits_student_registration_url() {
 }
 
 /**
- * The rows this reader is offered, in the menu's order, mentors first:
+ * The menu's rows, mentors first, the same for everyone, whatever they already are (the product owner, 29
+ * December 2026):
  *
- * - "Mentor students", to the mentor application, left out for a reader who is already a mentor, as the
- *   plugin's own test answers it (`wpcredits_viewer_is_mentor()`);
+ * - "Mentor students", to the mentor application;
  * - "Partner as an institution", to the institution application, and "Become a sponsor", to the sponsor
- *   application, each left out for a reader who already acts for one, as the 1.32.10 buttons were
- *   (`wpcredits_partners_offers()`, inc/partners.php); the sponsor row only while the Partners page is
- *   published, the test the Partners link is hooked by (`wpcredits_partners_live()`; the product owner,
- *   5 November 2026);
+ *   application; the sponsor row only while the Partners page is published, the test the Partners link is
+ *   hooked by (`wpcredits_partners_live()`; the product owner, 5 November 2026);
  * - "Register as a student", to the student registration form, only while the plugin's form is open
  *   (`wpcredits_student_registration_url()`).
  *
@@ -76,29 +68,24 @@ function wpcredits_student_registration_url() {
  *                 `title`, `line` and `url`.
  */
 function wpcredits_involve_rows() {
-	$rows = array();
-
-	if ( ! wpcredits_viewer_is_mentor() ) {
-		$rows[] = array(
+	$rows = array(
+		array(
 			'key'   => 'mentor',
 			'icon'  => 'people',
 			'title' => __( 'Mentor students', 'wpcredits-theme' ),
 			'line'  => __( 'Guide a student\'s first contribution', 'wpcredits-theme' ),
 			'url'   => wpcredits_mentor_application_url(),
-		);
-	}
-
-	if ( wpcredits_partners_offers( 'institution' ) ) {
-		$rows[] = array(
+		),
+		array(
 			'key'   => 'institution',
 			'icon'  => 'institution',
 			'title' => __( 'Partner as an institution', 'wpcredits-theme' ),
 			'line'  => __( 'A free program for your students', 'wpcredits-theme' ),
 			'url'   => wpcredits_hub_url( 'institution_application' ),
-		);
-	}
+		),
+	);
 
-	if ( wpcredits_partners_live() && wpcredits_partners_offers( 'sponsor' ) ) {
+	if ( wpcredits_partners_live() ) {
 		$rows[] = array(
 			'key'   => 'sponsor',
 			'icon'  => 'star',
@@ -184,7 +171,7 @@ function wpcredits_involve_menu_html() {
 
 /**
  * The panel's list: the same rows under a "Get involved" heading that names them, an `h2` a screen reader
- * finds among the page's headings, for the top of a phone's open menu and of a signed-in reader's Menu panel. No button and nothing to open: it is rows of the panel it
+ * finds among the page's headings, for the top of a phone's open menu. No button and nothing to open: it is rows of the panel it
  * sits in.
  *
  * @return string '' when the reader is offered no row.
@@ -209,9 +196,8 @@ function wpcredits_involve_list_html() {
 
 /**
  * Hook the Get involved block as a navigation's last item, after the Partners link (inc/partners.php hooks
- * that at priority 10, this runs at 20), for a visitor offered a row. A signed-in reader gets the list in the
- * Menu panel instead (inc/header.php), and is hooked nothing here, so the Site Editor, used signed in, never
- * is.
+ * that at priority 10, this runs at 20), on the site's own pages. The Site Editor, which is used signed in and
+ * reads a menu over the REST API, is hooked nothing (`wpcredits_partners_front_end()`).
  *
  * @param string[] $hooked   The block types hooked at this position.
  * @param string   $position Where: before, after, first_child or last_child.
@@ -219,7 +205,7 @@ function wpcredits_involve_list_html() {
  * @return string[]
  */
 function wpcredits_involve_hook( $hooked, $position, $anchor ) {
-	if ( 'last_child' === $position && 'core/navigation' === $anchor && ! is_user_logged_in() && wpcredits_involve_rows() ) {
+	if ( 'last_child' === $position && 'core/navigation' === $anchor && ( ! is_user_logged_in() || wpcredits_partners_front_end() ) && wpcredits_involve_rows() ) {
 		$hooked[] = WPCREDITS_INVOLVE_BLOCK;
 	}
 

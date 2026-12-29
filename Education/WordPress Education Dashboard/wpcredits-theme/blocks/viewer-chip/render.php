@@ -49,42 +49,51 @@ $wpcredits_is_student   = class_exists( 'WPCPM_Students_Dashboard' )
 	&& WPCPM_Students_Dashboard::is_student();
 $wpcredits_on_student   = wpcredits_is_student_page();
 
+// The name beside the picture is the first name, as in the dashboards' own bar.
+$wpcredits_first = trim( (string) $wpcredits_user->first_name );
+
+if ( '' === $wpcredits_first ) {
+	$wpcredits_first = (string) strtok( trim( (string) $wpcredits_user->display_name ), ' ' );
+}
+
+// The picture opens the reader's own links, where a visitor has Log in (theme 1.32.41): the site's menu beside it is
+// the same for everyone. Need help? is the handbook launcher's own block, which prints nothing for a reader outside
+// the assistant's audience.
 ?>
 <div <?php echo get_block_wrapper_attributes( array( 'class' => 'wpc-viewer' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Already-escaped attribute string from core. ?>>
-	<?php if ( '' !== $wpcredits_student_page && ( $wpcredits_is_student || $wpcredits_can_manage ) ) : ?>
-		<a
-			class="wpc-viewer__link<?php echo $wpcredits_on_student ? ' is-current' : ''; ?>"
-			href="<?php echo esc_url( $wpcredits_student_page ); ?>"
-			<?php echo $wpcredits_on_student ? 'aria-current="page"' : ''; ?>
-		>
-			<?php esc_html_e( 'Student Report Card', 'wpcredits-theme' ); ?>
-		</a>
-	<?php endif; ?>
+	<details class="wpc-viewer__account">
+		<summary class="wpc-viewer__summary">
+			<span class="wpc-viewer__avatar" data-initials="<?php echo esc_attr( wpcredits_initials( $wpcredits_user->display_name ) ); ?>"><?php echo get_avatar( $wpcredits_user->ID, 56, '', '', array( 'class' => 'wpc-viewer__photo' ) ); ?></span>
+			<span class="wpc-viewer__name"><?php echo esc_html( $wpcredits_first ); ?></span>
+			<?php echo wpcredits_get_icon( 'chevron-down', 16, 'wpc-viewer__chevron' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The icon escapes its own attributes. ?>
+			<span class="screen-reader-text"><?php esc_html_e( 'Your account', 'wpcredits-theme' ); ?></span>
+		</summary>
+		<div class="wpc-viewer__menu">
+			<?php if ( '' !== $wpcredits_student_page && ( $wpcredits_is_student || $wpcredits_can_manage ) ) : ?>
+				<a
+					class="wpc-viewer__link<?php echo $wpcredits_on_student ? ' is-current' : ''; ?>"
+					href="<?php echo esc_url( $wpcredits_student_page ); ?>"
+					<?php echo $wpcredits_on_student ? 'aria-current="page"' : ''; ?>
+				>
+					<?php esc_html_e( 'Student Report Card', 'wpcredits-theme' ); ?>
+				</a>
+			<?php endif; ?>
 
-	<?php if ( '' !== $wpcredits_page && ( $wpcredits_is_mentor || $wpcredits_can_manage ) ) : ?>
-		<a
-			class="wpc-viewer__link<?php echo $wpcredits_on_page ? ' is-current' : ''; ?>"
-			href="<?php echo esc_url( $wpcredits_page ); ?>"
-			<?php echo $wpcredits_on_page ? 'aria-current="page"' : ''; ?>
-		>
-			<?php esc_html_e( 'Mentor Report Card', 'wpcredits-theme' ); ?>
-		</a>
-	<?php endif; ?>
+			<?php if ( '' !== $wpcredits_page && ( $wpcredits_is_mentor || $wpcredits_can_manage ) ) : ?>
+				<a
+					class="wpc-viewer__link<?php echo $wpcredits_on_page ? ' is-current' : ''; ?>"
+					href="<?php echo esc_url( $wpcredits_page ); ?>"
+					<?php echo $wpcredits_on_page ? 'aria-current="page"' : ''; ?>
+				>
+					<?php esc_html_e( 'Mentor Report Card', 'wpcredits-theme' ); ?>
+				</a>
+			<?php endif; ?>
 
-	<a class="wpc-viewer__logout" href="<?php echo esc_url( wp_logout_url( home_url( '/' ) ) ); ?>">
-		<?php esc_html_e( 'Log out', 'wpcredits-theme' ); ?>
-	</a>
+			<?php echo do_blocks( '<!-- wp:wpcredits/handbook-launcher /-->' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The theme's own block, which escapes what it prints. ?>
 
-	<span class="wpc-viewer__avatar" data-initials="<?php echo esc_attr( wpcredits_initials( $wpcredits_user->display_name ) ); ?>">
-		<?php
-		echo get_avatar(
-			$wpcredits_user->ID,
-			56,
-			'',
-			/* translators: %s: the signed-in person's name. */
-			sprintf( __( 'Profile photo of %s', 'wpcredits-theme' ), $wpcredits_user->display_name ),
-			array( 'class' => 'wpc-viewer__photo' )
-		);
-		?>
-	</span>
+			<a class="wpc-viewer__logout" href="<?php echo esc_url( wp_logout_url( home_url( '/' ) ) ); ?>">
+				<?php esc_html_e( 'Log out', 'wpcredits-theme' ); ?>
+			</a>
+		</div>
+	</details>
 </div>

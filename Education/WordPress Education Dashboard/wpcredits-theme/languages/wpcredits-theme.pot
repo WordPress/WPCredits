@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-28T23:22:38+00:00\n"
-"Project-Id-Version: WPCredits 1.32.39\n"
+"POT-Creation-Date: 2026-12-29T18:29:25+00:00\n"
+"Project-Id-Version: WPCredits 1.32.41\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -43,7 +43,7 @@ msgstr ""
 msgid "On this page"
 msgstr ""
 
-#: blocks/handbook-launcher/render.php:30
+#: blocks/handbook-launcher/render.php:29
 #: blocks/handbook-launcher/index.js:21
 msgid "Need help?"
 msgstr ""
@@ -290,7 +290,7 @@ msgid "Students"
 msgstr ""
 
 #: blocks/sign-in/render.php:66
-#: blocks/viewer-chip/render.php:60
+#: blocks/viewer-chip/render.php:78
 msgid "Student Report Card"
 msgstr ""
 
@@ -303,14 +303,14 @@ msgid "Mentors"
 msgstr ""
 
 #: blocks/sign-in/render.php:70
-#: blocks/viewer-chip/render.php:70
+#: blocks/viewer-chip/render.php:88
 #: blocks/viewer-chip/index.js:24
 msgid "Mentor Report Card"
 msgstr ""
 
 #: blocks/sign-in/render.php:73
 #: inc/hub-content.php:374
-#: inc/site-menu.php:75
+#: inc/site-menu.php:72
 #: patterns/audiences.php:32
 msgid "Institutions"
 msgstr ""
@@ -372,7 +372,7 @@ msgstr ""
 
 #. translators: A link's name for screen readers. Start it with the words the link shows ("Register").
 #: blocks/sign-in/render.php:153
-#: inc/get-involved.php:117
+#: inc/get-involved.php:104
 msgid "Register as a student"
 msgstr ""
 
@@ -411,8 +411,8 @@ msgstr ""
 #. translators: The header's button that opens the list of ways to take part in the program.
 #. translators: The heading over the ways to take part in the program, at the top of the menu on a phone.
 #: blocks/sign-in/render.php:173
-#: inc/get-involved.php:179
-#: inc/get-involved.php:205
+#: inc/get-involved.php:166
+#: inc/get-involved.php:192
 #: inc/hub-content.php:401
 msgid "Get involved"
 msgstr ""
@@ -444,7 +444,7 @@ msgid "Back the next contributors"
 msgstr ""
 
 #: blocks/sponsor-card/render.php:35
-#: inc/get-involved.php:105
+#: inc/get-involved.php:92
 msgid "Become a sponsor"
 msgstr ""
 
@@ -458,15 +458,13 @@ msgstr ""
 msgid "Log in"
 msgstr ""
 
-#: blocks/viewer-chip/render.php:75
-#: blocks/viewer-chip/index.js:25
-msgid "Log out"
+#: blocks/viewer-chip/render.php:69
+msgid "Your account"
 msgstr ""
 
-#. translators: %s: the signed-in person's name.
-#: blocks/viewer-chip/render.php:85
-#, php-format
-msgid "Profile photo of %s"
+#: blocks/viewer-chip/render.php:95
+#: blocks/viewer-chip/index.js:25
+msgid "Log out"
 msgstr ""
 
 #: functions.php:163
@@ -494,35 +492,30 @@ msgstr ""
 msgid "Pill"
 msgstr ""
 
-#: inc/get-involved.php:85
+#: inc/get-involved.php:75
 msgid "Mentor students"
 msgstr ""
 
-#: inc/get-involved.php:86
+#: inc/get-involved.php:76
 msgid "Guide a student's first contribution"
 msgstr ""
 
-#: inc/get-involved.php:95
+#: inc/get-involved.php:82
 #: inc/hub-content.php:703
 #: patterns/hub-cta.php:62
 msgid "Partner as an institution"
 msgstr ""
 
-#: inc/get-involved.php:96
+#: inc/get-involved.php:83
 msgid "A free program for your students"
 msgstr ""
 
-#: inc/get-involved.php:106
+#: inc/get-involved.php:93
 msgid "Fund mentors and student work"
 msgstr ""
 
-#: inc/get-involved.php:118
+#: inc/get-involved.php:105
 msgid "Join the WordPress Credits Program"
-msgstr ""
-
-#. translators: The label of the button that opens the site menu on narrow screens.
-#: inc/header.php:143
-msgid "Menu"
 msgstr ""
 
 #: inc/hub-content.php:275
@@ -1621,198 +1614,198 @@ msgid "The theme's update to 1.32.12 could not finish updating the saved homepag
 msgstr ""
 
 #. translators: The header menu's link to the page about partnering with the program, a plural noun.
-#: inc/partners.php:276
+#: inc/partners.php:255
 msgid "Partners"
 msgstr ""
 
-#: inc/partners.php:301
+#: inc/partners.php:280
 msgid "Friend"
 msgstr ""
 
-#: inc/partners.php:302
+#: inc/partners.php:281
 msgid "In-kind, through Five for the Future"
 msgstr ""
 
 #. translators: A partnership level's amount in the comparison table's head, short: given in kind, not paid.
-#: inc/partners.php:304
+#: inc/partners.php:283
 msgid "In-kind"
 msgstr ""
 
-#: inc/partners.php:305
+#: inc/partners.php:284
 msgid "For companies sponsoring mentors through Five for the Future."
 msgstr ""
 
-#: inc/partners.php:307
+#: inc/partners.php:286
 msgid "Company name on the partner page"
 msgstr ""
 
-#: inc/partners.php:308
+#: inc/partners.php:287
 msgid "Mention in the mentor feature"
 msgstr ""
 
-#: inc/partners.php:309
+#: inc/partners.php:288
 msgid "Acknowledgement in the annual partner thank you post"
 msgstr ""
 
-#: inc/partners.php:313
+#: inc/partners.php:292
 msgid "Supporter"
 msgstr ""
 
 #. translators: A partnership level's amount, in US dollars a year.
-#: inc/partners.php:315
+#: inc/partners.php:294
 msgid "$5,000 a year"
 msgstr ""
 
 #. translators: A partnership level's amount in the comparison table's head, in US dollars.
-#: inc/partners.php:317
+#: inc/partners.php:296
 msgid "$5,000"
 msgstr ""
 
-#: inc/partners.php:318
+#: inc/partners.php:297
 msgid "Everything in Friend, plus:"
 msgstr ""
 
-#: inc/partners.php:320
+#: inc/partners.php:299
 msgid "Logo and description on the partner page"
 msgstr ""
 
-#: inc/partners.php:321
+#: inc/partners.php:300
 msgid "A badge for your own site"
 msgstr ""
 
-#: inc/partners.php:322
+#: inc/partners.php:301
 msgid "The annual program report"
 msgstr ""
 
-#: inc/partners.php:326
+#: inc/partners.php:305
 msgid "Backer"
 msgstr ""
 
 #. translators: A partnership level's amount, in US dollars a year.
-#: inc/partners.php:328
+#: inc/partners.php:307
 msgid "$10,000 a year"
 msgstr ""
 
 #. translators: A partnership level's amount in the comparison table's head, in US dollars.
-#: inc/partners.php:330
+#: inc/partners.php:309
 msgid "$10,000"
 msgstr ""
 
-#: inc/partners.php:331
+#: inc/partners.php:310
 msgid "Everything in Supporter, plus:"
 msgstr ""
 
-#: inc/partners.php:333
+#: inc/partners.php:312
 msgid "Named for the part of the program you fund in program communications"
 msgstr ""
 
-#: inc/partners.php:334
+#: inc/partners.php:313
 msgid "A report covering that cost line"
 msgstr ""
 
-#: inc/partners.php:335
+#: inc/partners.php:314
 msgid "One self-written educational post about the sponsored product"
 msgstr ""
 
-#: inc/partners.php:339
+#: inc/partners.php:318
 msgid "Champion"
 msgstr ""
 
 #. translators: A partnership level's amount, in US dollars a year.
-#: inc/partners.php:341
+#: inc/partners.php:320
 msgid "$15,000 a year"
 msgstr ""
 
 #. translators: A partnership level's amount in the comparison table's head, in US dollars.
-#: inc/partners.php:343
+#: inc/partners.php:322
 msgid "$15,000"
 msgstr ""
 
-#: inc/partners.php:344
+#: inc/partners.php:323
 msgid "Everything in Backer, plus:"
 msgstr ""
 
-#: inc/partners.php:346
+#: inc/partners.php:325
 msgid "A second self-written post with factual, value-neutral information about additional products"
 msgstr ""
 
-#: inc/partners.php:347
+#: inc/partners.php:326
 msgid "An invitation to the annual education partners session"
 msgstr ""
 
-#: inc/partners.php:348
+#: inc/partners.php:327
 msgid "A webinar or event co-hosted with the education program"
 msgstr ""
 
-#: inc/partners.php:352
+#: inc/partners.php:331
 msgctxt "the highest partnership level, a noun: a company that funds a named program"
 msgid "Partner"
 msgstr ""
 
 #. translators: A partnership level's amount, in US dollars a year, the least it starts from.
-#: inc/partners.php:354
+#: inc/partners.php:333
 msgid "From $30,000 a year"
 msgstr ""
 
 #. translators: A partnership level's amount in the comparison table's head, in US dollars, the least it starts from.
-#: inc/partners.php:356
+#: inc/partners.php:335
 msgid "From $30,000"
 msgstr ""
 
-#: inc/partners.php:357
+#: inc/partners.php:336
 msgid "Funds a named program"
 msgstr ""
 
-#: inc/partners.php:358
+#: inc/partners.php:337
 msgid "Everything in Champion, plus a complete program funded end to end, the kind we have not been able to build yet because we have always had to work within the budget available. Students translating WordPress into languages with thin coverage, students working on accessibility, students building sites for nonprofit organizations that could not otherwise commission them."
 msgstr ""
 
-#: inc/partners.php:360
+#: inc/partners.php:339
 msgid "Named as program partner on the program you fund"
 msgstr ""
 
-#: inc/partners.php:361
+#: inc/partners.php:340
 msgid "Named in launch communications"
 msgstr ""
 
-#: inc/partners.php:362
+#: inc/partners.php:341
 msgid "A report specific to that program"
 msgstr ""
 
-#: inc/partners.php:987
+#: inc/partners.php:966
 #: blocks/partner-glance/index.js:166
 msgid "Recognition"
 msgstr ""
 
-#: inc/partners.php:988
+#: inc/partners.php:967
 #: blocks/partner-glance/index.js:167
 msgctxt "a partnership level has this recognition"
 msgid "Yes"
 msgstr ""
 
-#: inc/partners.php:989
+#: inc/partners.php:968
 #: blocks/partner-glance/index.js:168
 msgctxt "a partnership level does not have this recognition"
 msgid "No"
 msgstr ""
 
-#: inc/site-menu.php:82
+#: inc/site-menu.php:79
 msgid "Student impact"
 msgstr ""
 
-#: inc/site-menu.php:83
+#: inc/site-menu.php:80
 msgid "The program in numbers"
 msgstr ""
 
-#: inc/site-menu.php:84
+#: inc/site-menu.php:81
 msgid "Mentor impact"
 msgstr ""
 
-#: inc/site-menu.php:102
+#: inc/site-menu.php:99
 msgid "Impact"
 msgstr ""
 
-#: inc/site-menu.php:114
+#: inc/site-menu.php:110
 msgid "FAQ"
 msgstr ""
 

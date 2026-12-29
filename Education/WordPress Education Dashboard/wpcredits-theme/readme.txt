@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.40
+Stable tag: 1.32.41
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -40,20 +40,15 @@ Five details are the theme's rather than the reference's, and are deliberate:
 * The navigation marks the current menu item in brand blue. The reference's nav is
   hard-coded anchors with no such state; a real menu on a multi-page site needs one.
 * The reference's blue "Join the Initiative" button is the account chip here - a
-  sign-in button for visitors, and a link to each of the Student Report Card and the
-  Mentor Report Card that the reader can open, plus a log-out link and profile photo
-  once someone is signed in. It keeps the button's shape and position.
+  sign-in button for visitors, and the profile photo and first name once someone is
+  signed in, which open the Student Report Card and the Mentor Report Card that the
+  reader can open, Need help? and Log out. It keeps the button's position.
 * The sign-in button stays in the bar below 960px rather than folding into the menu
   panel, because it is the way in to everything else on the site.
-* Below 1200px a signed-in reader's header is one row: the brand, the account
-  picture and a Menu button whose panel opens with the Get involved rows the
-  reader is offered (each left out for a reader it does not fit), then lists the
-  navigation, Need help?, the Student Report Card and the Mentor Report Card the
-  reader can open, and Log out. The rows are the panel's alone: the wide row from
-  1200px leaves them out, so it stays on one line. Without JavaScript the header
-  keeps its wrapped row of links, without the rows.
-* A visitor's bar reads the site's name, Partners (while the Partners page is
-  public), Get involved and Log in, the one filled button. Get involved is an
+* The bar is the same for everyone, signed in or not: the site's name, Students,
+  Mentors, Institutions, Impact, FAQ, Partners (while the Partners page is public),
+  Get involved, the plugin's language menu, and Log in, the one filled button, or the
+  reader's photo. Get involved is an
   outlined button that opens a small panel of ways to take part, mentors first:
   Mentor students, Partner as an institution, Become a sponsor (while the Partners
   page is public) and Register as a student (while the plugin's form is open). On
@@ -171,9 +166,7 @@ changes.
 3. Build the header menu in the Site Editor. Top-level items with children get the
    reference's dropdown panels; items without stay plain links. The theme itself adds,
    at the menu's end, Partners (while the partnership levels are public), then the Get
-   involved menu for visitors who are not signed in; signed-in readers get its rows
-   at the top of the Menu panel below 1200px, each row left out for a reader it does
-   not fit. Neither shows in the Site Editor, which is used signed in, so a link added
+   involved menu, for everyone. Neither shows in the Site Editor, which is used signed in, so a link added
    there by hand to one of the rows' pages shows beside them; the Partners link does
    show there while the levels are public, and a menu saved with it keeps it as an
    item of its own.
@@ -225,6 +218,14 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.41 =
+
+* The header's menu is the same for everyone, signed in or not: Students, Mentors, Institutions, Impact, FAQ and Get involved, with every row of Get involved (the product owner, 29 December 2026). Before, a signed-in reader had fewer links, and their own ones stood in the bar beside them.
+* A signed-in reader's own links are behind their picture, where a visitor has Log in: the Student Report Card or the Mentor Report Card, Need help? and Log out. On a narrow window the header has the visitors' menu button for everyone.
+* The language menu of WPCredits Program Manager 1.123.133 stands in the header, before the account or Log in: the flag, the language's name and an arrow. On a phone it is the flag alone, and the list opens across the screen.
+* On a phone the site's name is a little smaller, so that it stays on one line beside the language on a window of about 350px and wider. On a narrower one it takes two lines.
+* For developers: `wpcredits_header_menu()`, `wpcredits_partners_offers()`, `assets/js/header-menu.js` and the header's `wpc-header--menu` class are gone. `assets/js/header-details.js` closes the account and the language on a press outside them. The rules that lifted the language menu into the title row of a Report Card are gone too.
 
 = 1.32.40 =
 

@@ -139,32 +139,12 @@ function wpcredits_partners_menu_item( $hooked, $position, $anchor ) {
 add_filter( 'hooked_block_types', 'wpcredits_partners_menu_item', 10, 3 );
 
 /**
- * Whether this request's reader is offered the Get involved menu's "Become a sponsor" (`sponsor`) or
- * "Partner as an institution" (`institution`) row (inc/get-involved.php), as they were offered the buttons
- * of those names from 1.32.7 to 1.32.11. A visitor always is, and is never asked what they act for, since a
- * visitor is never a member. A signed-in reader is on the front end alone (`wpcredits_partners_front_end()`),
- * and then unless they act for a sponsor or an institution already (`wpcredits_partners_acts_for()`; the
- * product owner, 28 October 2026: "Hide the button for a reader's own role"). The sponsor row also needs the
- * Partners page published (`wpcredits_partners_live()`), which the row asks itself.
- *
- * @param string $kind `sponsor` or `institution`.
- * @return bool
- */
-function wpcredits_partners_offers( $kind ) {
-	if ( ! is_user_logged_in() ) {
-		return true;
-	}
-
-	return wpcredits_partners_front_end() && ! wpcredits_partners_acts_for( $kind );
-}
-
-/**
  * Whether the signed-in reader acts for a sponsor (`sponsor`) or an institution (`institution`) right now,
  * as the plugin's own membership test answers it for the current user: `WPCPM_Sponsors_Dashboard::is_member()`
  * or `WPCPM_Institutions_Dashboard::is_member()`, the tests that route a member to their dashboard.
  * Membership, never the role, for the reason the plugin gives: an account keeps the sponsor or the
  * institution role until a manager takes it away, and the question is about who acts for one now. False
- * with the plugin inactive, or one without the test, so an older plugin, or none, leaves both rows.
+ * with the plugin inactive, or one without the test. The sign-in block asks it, for the card it opens.
  *
  * @param string $kind `sponsor` or `institution`.
  * @return bool
@@ -210,8 +190,7 @@ function wpcredits_partners_front_end() {
  * archive's link by address, but a custom link to a page is never marked. So on the page a link leads to
  * it is written as a link to that page, with the page's ID, and the block marks it as it does a page
  * link, adding `current-menu-item` and `aria-current="page"`. The wide bar shows the Partners link in
- * the brand blue then, as it does any link to the page being viewed, and the Menu panel below 1200px
- * colors its row the same. On every other page the link stays the custom link it was.
+ * the brand blue then, as it does any link to the page being viewed. On every other page the link stays the custom link it was.
  *
  * @param string $label The link's text, translated.
  * @param string $url   Where it leads.

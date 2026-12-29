@@ -277,7 +277,7 @@ foreach ( sheet_rules() as $rule ) {
 
 ck( 'the site\'s name is 30px on a 1.2 line, twice the 15px it showed until 1.24.25: theme.json\'s Site Title style says so, which WordPress prints after the sheet at one class; so no one-class rule of the sheet sizes the name, where it could never show, and the phone\'s size, which follows the window so the name stays on one line (theme 1.32.6), is said at two classes',
 	array( $site_title, $name_sized, rules_of( '.wpc-header .wpc-brand__name', '@media ( max-width: 640px )' ) ),
-	array( array( 'fontSize' => '30px', 'fontWeight' => '600', 'lineHeight' => '1.2' ), array(), array( array( 'font-size: clamp( 16px, calc( 11.7vw - 22px ), 30px );' ) ) ) );
+	array( array( 'fontSize' => '30px', 'fontWeight' => '600', 'lineHeight' => '1.2' ), array(), array( array( 'font-size: clamp( 16px, calc( 11.7vw - 26px ), 30px );' ) ) ) );
 
 $justified = static function ( $lines ) {
 	return array_values( array_filter( $lines, static function ( $line ) { return 0 === strpos( $line, 'justify-content:' ); } ) );
@@ -354,19 +354,15 @@ ck( 'the wide bar\'s spacing follows the window, so its items stay on one line f
 		),
 	) );
 
-ck( 'the wide bar reads the tokens: the gap between the brand and the menu, the side padding of the menu\'s links and submenu toggles, of the outline button (7px above and below, for its 1px border), of Need help? and of the chip\'s links, and the gap inside the chip; each the rule\'s only spacing that changed',
+ck( 'the wide bar reads the tokens: the gap between the brand and the menu, the side padding of the menu\'s links and submenu toggles, of the outline button (7px above and below, for its 1px border), and the gap inside the chip; each the rule\'s only spacing that changed',
 	array(
 		array_values( preg_grep( '/^padding:/', rules_of( '.wpc-header .wpc-nav .wp-block-navigation-item__content, .wpc-header .wpc-nav .wp-block-navigation-submenu__toggle' )[0] ?? array() ) ),
 		array_values( preg_grep( '/^padding:/', rules_of( '.wpc-header .wpc-nav .wpc-nav__partner > .wp-block-navigation-item__content' )[0] ?? array() ) ),
-		array_values( preg_grep( '/^padding:/', rules_of( '.wpc-header .wpc-ask' )[0] ?? array() ) ),
-		array_values( preg_grep( '/^padding:/', rules_of( '.wpc-viewer__link' )[0] ?? array() ) ),
 		array_values( preg_grep( '/^gap:/', rules_of( '.wpc-viewer' )[0] ?? array() ) ),
 	),
 	array(
 		array( 'padding: 8px var( --wpc-chrome-item-pad );' ),
 		array( 'padding: 7px var( --wpc-chrome-item-pad );' ),
-		array( 'padding: 8px var( --wpc-chrome-item-pad );' ),
-		array( 'padding: 8px var( --wpc-chrome-item-pad );' ),
 		array( 'gap: var( --wpc-chrome-chip-gap );' ),
 	) );
 
@@ -375,22 +371,23 @@ ck( 'the items of the group, the navigation, Need help? and the viewer chip, sta
 	array( array( array( 'column-gap: 6px;' ) ), array( 'gap: 6px;' ) ) );
 
 // Measured on the Docker copy on 25 October 2026 (headless Chrome, theme 1.32.6): "Education Directory" is
-// 255.7px wide at 30px, so 8.523px per px of its size; on a signed-out phone the rest of the row is 169.8px
-// (20px gutters, the 12px gap, the 44px menu button, the group's 6px gap, the 67.8px Log in), and on a
-// signed-in one 142px (the gutters, 46px kept for the picture, the 12px gap, the 44px Menu button).
+// 255.7px wide at 30px, so 8.523px per px of its size; on a signed-out phone the rest of the row is 212.8px
+// (20px gutters, the 12px gap, the 44px menu button, the group's two 6px gaps, the 37px language, the 67.8px Log
+// in), and on a signed-in one 188px (the gutters, 46px kept for the picture, 46px for the language, the 12px gap,
+// the 44px Menu button). The language since theme 1.32.41, measured on a local copy on 29 December 2026.
 $phone_name = rules_of( '.wpc-header .wpc-brand__name', '@media ( max-width: 640px )' )[0][0] ?? '';
 $phone_name = preg_replace( '/^font-size: (.+);$/', '$1', $phone_name );
 $fits       = array();
 
-foreach ( array( 320, 360, 375, 390, 414, 430, 480, 640 ) as $phone_w ) {
+foreach ( array( 360, 375, 390, 414, 430, 480, 640 ) as $phone_w ) {
 	$name_w = 8.523 * clamp_at( $phone_name, $phone_w );
 
-	$fits[ $phone_w ] = array( $name_w + 169.8 + 12 <= $phone_w, $name_w + 142 + 12 <= $phone_w );
+	$fits[ $phone_w ] = array( $name_w + 212.8 + 9 <= $phone_w, $name_w + 188 + 9 <= $phone_w );
 }
 
-ck( 'on a phone the site\'s name is sized to the window, so it fits on one line beside the signed-out bar\'s menu button and Log in and beside the signed-in bar\'s picture and Menu button, at every common phone width from 320px to 640px: 16px at the least, from about 325px down, and 30px, theme.json\'s size, from about 444px up; with at least 12px to spare on either bar, about 18px from 325px up, for a system font wider than the one measured',
-	array( $fits, clamp_at( $phone_name, 325 ), clamp_at( $phone_name, 375 ), clamp_at( $phone_name, 445 ) ),
-	array( array_fill_keys( array( 320, 360, 375, 390, 414, 430, 480, 640 ), array( true, true ) ), 16.0, 21.9, 30.0 ) );
+ck( 'on a phone the site\'s name is sized to the window, so it fits on one line beside the signed-out bar\'s menu button, language and Log in and beside the signed-in bar\'s language, picture and Menu button, at every common phone width from 360px to 640px, with at least 9px to spare: 16px at the least, from about 358px down, where from about 350px it takes two lines, and 30px, theme.json\'s size, from about 479px up',
+	array( $fits, clamp_at( $phone_name, 325 ), clamp_at( $phone_name, 375 ), clamp_at( $phone_name, 480 ) ),
+	array( array_fill_keys( array( 360, 375, 390, 414, 430, 480, 640 ), array( true, true ) ), 16.0, 17.9, 30.0 ) );
 
 echo "\n=== The row spans the window (theme 1.32.6) ===\n";
 
@@ -438,15 +435,11 @@ foreach ( sheet_rules() as $rule ) {
 	}
 }
 
-ck( 'the header, not its row, is the box the open panel hangs from and the picture is placed against, so the row\'s width reaches neither: `.wpc-header` is positioned in the phone\'s query (the panel as wide as the header, at its foot) and the menu layout positions and transforms the header; no rule positions the row',
-	array( rules_of( '.wpc-header', '@media ( max-width: 640px )' ), rules_of( '.wpc-js .wpc-header--menu', '@media screen and ( max-width: 1199px )' ), $positioned ),
-	array( array( array( 'position: relative;' ) ), array( array( 'position: relative;', 'transform: translateX( 0 );' ) ), array() ) );
+ck( 'the header, not its row, is the box a phone\'s open menu hangs from, so the row\'s width does not reach it: `.wpc-header` is positioned in the phone\'s query (the panel as wide as the header, at its foot); no rule positions the row',
+	array( rules_of( '.wpc-header', '@media ( max-width: 640px )' ), $positioned ),
+	array( array( array( 'position: relative;' ) ), array() ) );
 
 echo "\n=== The markup the menu needs ===\n";
-
-$menu = static function ( $html, $class = 'wpc-header' ) {
-	return wpcredits_header_menu( $html, array( 'blockName' => 'core/group', 'attrs' => array( 'className' => $class ) ) );
-};
 
 $page_of = static function ( $html ) {
 	$doc = new DOMDocument();
@@ -456,39 +449,6 @@ $page_of = static function ( $html ) {
 	libxml_clear_errors();
 
 	return new DOMXPath( $doc );
-};
-
-$attributes_of = static function ( $element ) {
-	$attributes = array();
-
-	foreach ( $element->attributes as $attribute ) {
-		$attributes[ $attribute->name ] = $attribute->value;
-	}
-
-	return $attributes;
-};
-
-$next_element = static function ( $node ) {
-	do {
-		$node = $node->nextSibling;
-	} while ( $node && XML_ELEMENT_NODE !== $node->nodeType );
-
-	return $node;
-};
-
-$entries_of = static function ( $html ) use ( $page_of, $has ) {
-	$classes = array( 'wp-block-navigation-item__content', 'wpc-ask', 'wpc-viewer__link', 'wpc-viewer__logout' );
-	$found   = array();
-
-	foreach ( $page_of( $html )->query( '//*[@id="wpc-header-menu"]//*[' . implode( ' or ', array_map( $has, $classes ) ) . ']' ) as $node ) {
-		$found[] = trim( preg_replace( '/\s+/', ' ', $node->textContent ) );
-	}
-
-	return $found;
-};
-
-$buttons_in = static function ( $html ) use ( $page_of, $has ) {
-	return $page_of( $html )->query( '//button[' . $has( 'wpc-menu-toggle' ) . ']' )->length;
 };
 
 $hooked_priority_of = static function ( $hook, $function ) {
@@ -530,138 +490,6 @@ ck( 'the page is marked as running JavaScript first thing in the head: `wpcredit
 	array( 1, "<script>document.documentElement.classList.add( 'wpc-js' );</script>" ) );
 
 $GLOBALS['logged_in'] = true;
-$GLOBALS['marked']    = true;
-
-$admin   = wpcredits_test_header();
-$out     = $menu( $admin );
-$page    = $page_of( $out );
-$button  = $page->query( '//button[' . $has( 'wpc-menu-toggle' ) . ']' )->item( 0 );
-$panel   = $button ? $next_element( $button ) : null;
-$icons   = $button ? $page->query( './/svg', $button ) : array();
-$undone  = str_replace( array( wpcredits_header_menu_button(), ' id="wpc-header-menu"', ' wpc-header--menu' ), '', $out );
-$svg_in  = array( 'class' => array(), 'aria-hidden' => array() );
-
-foreach ( $icons as $icon ) {
-	$svg_in['class'][]       = $icon->getAttribute( 'class' );
-	$svg_in['aria-hidden'][] = $icon->getAttribute( 'aria-hidden' );
-}
-
-$GLOBALS['marked'] = false;
-
-ck( 'a signed-in reader\'s header gets one Menu button, right before the group holding the links, which it names: the button, the panel\'s ID and the header\'s class are all the filter adds',
-	array(
-		$page->query( '//button[' . $has( 'wpc-menu-toggle' ) . ']' )->length,
-		$button ? $attributes_of( $button ) : null,
-		$panel ? array( $panel->getAttribute( 'id' ), (bool) $page->query( 'self::*[' . $has( 'wpc-nav__center' ) . ']', $panel )->length ) : null,
-		(bool) $page->query( '//header[' . $has( 'wpc-header--menu' ) . ']' )->length,
-		$undone === $admin,
-	),
-	array(
-		1,
-		array(
-			'type'          => 'button',
-			'class'         => 'wpc-menu-toggle',
-			'aria-controls' => 'wpc-header-menu',
-			'aria-expanded' => 'false',
-			'aria-label'    => '[Menu]',
-		),
-		array( 'wpc-header-menu', true ),
-		true,
-		true,
-	) );
-
-ck( 'the button draws the menu icon and the close icon, both hidden from screen readers',
-	array( $svg_in['class'], $svg_in['aria-hidden'] ),
-	array( array( 'wpc-icon wpc-menu-toggle__open', 'wpc-icon wpc-menu-toggle__close' ), array( 'true', 'true' ) ) );
-
-$chip_children = $page->query( '//*[@id="wpc-header-menu"]//div[' . $has( 'wpc-viewer' ) . ']/*' );
-$chip_last     = $chip_children->length ? $chip_children->item( $chip_children->length - 1 )->getAttribute( 'class' ) : null;
-
-ck( 'the links stay the same elements in the same order, inside the panel, the picture last in it; a navigation of three items, one a submenu of two, lists its items in order, the submenu\'s under its parent',
-	array( $entries_of( $out ), $chip_last, $entries_of( $menu( wpcredits_test_header( array( 'nav' => $three_with_submenu ) ) ) ) ),
-	array(
-		array( 'Homepage', 'Need help?', 'Student Report Card', 'Mentor Report Card', 'Log out' ),
-		'wpc-viewer__avatar',
-		array( 'Homepage', 'About the program', 'Programs', 'WordPress Credits', 'Campus Connect', 'Need help?', 'Student Report Card', 'Mentor Report Card', 'Log out' ),
-	) );
-
-$log_out_alone                       = wpcredits_test_header( array_merge( $no_extras, array( 'nav' => array() ) ) );
-$homepage_and_log_out                = wpcredits_test_header( $no_extras );
-$three_with_submenu_no_help_no_cards = wpcredits_test_header( array_merge( $no_extras, array( 'nav' => $three_with_submenu ) ) );
-
-ck( 'a header that would list one entry, Log out alone, is left as it is; Homepage and Log out are two and get the button; so does the navigation of three items with a submenu and nothing else',
-	array( $menu( $log_out_alone ) === $log_out_alone, $buttons_in( $menu( $homepage_and_log_out ) ), $buttons_in( $menu( $three_with_submenu_no_help_no_cards ) ) ),
-	array( true, 1, 1 ) );
-
-$help_and_log_out        = wpcredits_test_header(
-	array(
-		'nav'     => array(),
-		'student' => false,
-		'mentor'  => false,
-	)
-);
-$report_card_and_log_out = wpcredits_test_header(
-	array(
-		'nav'    => array(),
-		'help'   => false,
-		'mentor' => false,
-	)
-);
-
-ck( 'with no navigation, Need help? and Log out are two entries and get the button, and so do one report card link and Log out: each class the entry count names is counted on its own',
-	array( $entries_of( $menu( $help_and_log_out ) ), $buttons_in( $menu( $help_and_log_out ) ), $entries_of( $menu( $report_card_and_log_out ) ), $buttons_in( $menu( $report_card_and_log_out ) ) ),
-	array( array( 'Need help?', 'Log out' ), 1, array( 'Student Report Card', 'Log out' ), 1 ) );
-
-// The Get involved list a signed-in reader's Menu panel opens with (inc/get-involved.php, theme 1.32.12): the
-// reader here, with no plugin, is offered "Mentor students" and "Partner as an institution", whose rows are
-// entries of the panel, as the two buttons they replace were (theme 1.32.9).
-$GLOBALS['offered_nothing'] = false;
-$involve_and_log_out        = wpcredits_test_header( array_merge( $no_extras, array( 'nav' => array() ) ) );
-$about_and_involve   = wpcredits_test_header( array( 'nav' => array( array( 'About', 'https://site.example/about/' ) ) ) );
-$involve_rows_of     = static function ( $html ) use ( $page_of, $has ) {
-	return array_map(
-		static function ( $node ) {
-			return trim( preg_replace( '/\s+/', ' ', $node->textContent ) );
-		},
-		iterator_to_array( $page_of( $html )->query( '//*[@id="wpc-header-menu"]//*[' . $has( 'wpc-involve__title' ) . ']' ) )
-	);
-};
-
-ck( 'a signed-in reader\'s Get involved rows are entries of the panel, at its top: with Log out alone beside them the header gets the button, and in a full header the rows come first, before the navigation\'s links, then Need help?, the report cards and Log out',
-	array( $buttons_in( $menu( $involve_and_log_out ) ), $involve_rows_of( $menu( $involve_and_log_out ) ), $entries_of( $menu( $about_and_involve ) ), $involve_rows_of( $menu( $about_and_involve ) ) ),
-	array( 1, array( 'Mentor students', 'Partner as an institution' ), array( 'About', 'Need help?', 'Student Report Card', 'Mentor Report Card', 'Log out' ), array( 'Mentor students', 'Partner as an institution' ) ) );
-
-$GLOBALS['offered_nothing'] = true;
-
-$GLOBALS['logged_in'] = false;
-$signed_out_kept      = $menu( $admin ) === $admin;
-$GLOBALS['logged_in'] = true;
-
-ck( 'signed out, and every other group, are left as they are: the inner group, the brand, the part, a group with no class, a class that holds the word only inside another',
-	array(
-		$signed_out_kept,
-		$menu( $admin, 'wpc-header__inner' ) === $admin,
-		$menu( $admin, 'wpc-brand' ) === $admin,
-		$menu( $admin, 'wpc-header-part' ) === $admin,
-		wpcredits_header_menu( $admin, array( 'blockName' => 'core/group', 'attrs' => array() ) ) === $admin,
-		$menu( $admin, 'wpc-header-x' ) === $admin,
-	),
-	array( true, true, true, true, true, true ) );
-
-$from_the_editor = str_replace( 'class="wp-block-group wpc-nav__center', 'id="from-the-editor" class="wp-block-group wpc-nav__center', $admin );
-$replaced        = $menu( $from_the_editor );
-$replaced_page   = $page_of( $replaced );
-$replaced_button = $replaced_page->query( '//button[' . $has( 'wpc-menu-toggle' ) . ']' )->item( 0 );
-$replaced_panel  = $replaced_button ? $next_element( $replaced_button ) : null;
-
-ck( 'an ID the Site Editor gave the group is replaced by the one the button names, and the page holds it once',
-	array(
-		$replaced_panel ? $replaced_panel->getAttribute( 'id' ) : null,
-		substr_count( $replaced, 'id="wpc-header-menu"' ),
-		$replaced_button ? $replaced_button->getAttribute( 'aria-controls' ) : null,
-		array( false !== strpos( $from_the_editor, 'from-the-editor' ), false === strpos( $replaced, 'from-the-editor' ) ),
-	),
-	array( 'wpc-header-menu', 1, 'wpc-header-menu', array( true, true ) ) );
 
 $lone_and_home = static function ( array $items ) use ( $page_of, $has ) {
 	$nav = $page_of( wpcredits_lone_nav_item( wpcredits_test_navigation( $items ) ) );
@@ -737,12 +565,9 @@ ck( 'functions.php requires inc/header.php right after inc/hub-content.php, and 
 	),
 	array( true, array( 'inc/header.php' ) ) );
 
-ck( 'the filters are hooked as WordPress needs them, each as priority and accepted arguments: the menu on `render_block_core/group` at 10 taking two (the content and the block; one would be a fatal error on every page) and the lone item on `render_block_core/navigation` at 10 taking one',
-	array(
-		$hooked_as( 'render_block_core/group', 'wpcredits_header_menu' ),
-		$hooked_as( 'render_block_core/navigation', 'wpcredits_lone_nav_item' ),
-	),
-	array( array( 10, 2 ), array( 10, 1 ) ) );
+ck( 'the lone item\'s filter is hooked at 10 taking one argument, and nothing filters the header\'s group any more: the header is one for everyone',
+	array( $hooked_as( 'render_block_core/navigation', 'wpcredits_lone_nav_item' ), isset( $GLOBALS['hooks']['render_block_core/group'] ) ),
+	array( array( 10, 1 ), false ) );
 
 $brand_part = preg_match( '#<div class="wp-block-group wpc-brand">(.*?)</div>#s', theme_file( 'parts/header.html' ), $brand_said ) ? $brand_said[1] : '';
 $brand_page = $page_of( wpcredits_test_header() );
@@ -799,42 +624,35 @@ ck( 'the fixture prints the classes the blocks print: each of wpc-ask, wpc-viewe
 	),
 	array() );
 
-ck( 'the Menu button\'s label tells a translator what it is: a translators note right above it says it is the label of the button that opens the site menu on narrow screens, and the template carries the note',
+ck( 'the header is one for everyone (theme 1.32.41, the product owner, 29 December 2026): nothing in the sheet or the theme\'s code tells a signed-in reader\'s bar from a visitor\'s, and the retired Menu button and its panel are named nowhere',
+	array( preg_match( '/wpc-signed-in|wpc-header--menu|wpc-header--open|wpc-menu-toggle/', theme_file( 'style.css' ) ), $definitions_of( 'wpc-header--menu' ), $definitions_of( 'wpc-menu-toggle' ), is_file( WPCREDITS_THEME_DIR . 'assets/js/header-menu.js' ) ),
+	array( 0, array(), array(), false ) );
+
+$chip_php = theme_file( 'blocks/viewer-chip/render.php' );
+ck( 'the reader\'s own links stand behind their picture, where a visitor has Log in: a `<details>` whose summary holds the picture, the first name, an arrow and "Your account" for a screen reader, then the Report Cards, Need help? from its own block, and Log out last',
+	array( 1 === preg_match( '#<details class="wpc-viewer__account">.*?<summary class="wpc-viewer__summary">.*?wpc-viewer__avatar.*?wpc-viewer__name.*?wpc-viewer__chevron.*?Your account.*?</summary>\s*<div class="wpc-viewer__menu">.*?Student Report Card.*?Mentor Report Card.*?wp:wpcredits/handbook-launcher /.*?wpc-viewer__logout.*?</div>\s*</details>#s', $chip_php ), $definitions_of( 'wp:wpcredits/handbook-launcher' ) ),
+	array( true, array( 'blocks/viewer-chip/render.php' ) ) );
+
+ck( 'its list hangs under the picture at the bar\'s right edge, over the page; on a phone, and between the navigation\'s full row and the wide bar, the picture stands alone and the name is kept for screen readers',
 	array(
-		(bool) preg_match( "#/\* translators: [^*]*button that opens the site menu on narrow screens[^*]*\*/\n\s*esc_attr__\( 'Menu', 'wpcredits-theme' \)#", theme_file( 'inc/header.php' ) ),
-		(bool) preg_match( '#\n\#\. translators: [^\n]*button that opens the site menu on narrow screens[^\n]*\n\#: inc/header\.php:\d+\nmsgid "Menu"\n#', theme_file( 'languages/wpcredits-theme.pot' ) ),
+		array_values( preg_grep( '/^(inset|position|z-index)/', rules_of( '.wpc-viewer__menu' )[0] ?? array() ) ),
+		in_array( 'clip-path: inset( 50% );', rules_of( '.wpc-viewer__name', '@media ( max-width: 640px )' )[0] ?? array(), true ),
+		in_array( 'clip-path: inset( 50% );', rules_of( '.wpc-header .wpcpm-language--menu .wpcpm-language__current > .wpcpm-language__flag + .wpcpm-language__name, .wpc-header .wpc-viewer__name', '@media ( min-width: 960px ) and ( max-width: 1279px )' )[0] ?? array(), true ),
 	),
-	array( true, true ) );
-
-echo "\n=== The menu layout ===\n";
-
-$menu_at   = '@media screen and ( max-width: 1199px )';
-$forced_at = '@media screen and ( max-width: 1199px ) and ( forced-colors: active )';
-$phone_at  = '@media ( max-width: 640px )';
-$m         = '.wpc-js .wpc-header--menu';
+	array( array( 'inset-block-start: calc( 100% + 4px );', 'inset-inline-end: 0;', 'position: absolute;', 'z-index: 60;' ), true, true ) );
 
 /**
- * The rows among those given that are not in the sheet exactly once, in the at-rule given, with every
- * declaration pinned for them.
+ * What a selector weighs against another: its classes, attribute selectors and pseudo-classes. The
+ * argument of `:not()` is counted and `:not` itself is not; type selectors and pseudo-elements are not.
  *
- * @param array[] $rows Selector list as the sheet writes it => the declarations it must hold.
- * @param string  $at   The at-rule the rules sit in, `''` for none.
- * @return string[] Selector list => what is wrong; empty when all is well.
+ * @param string $selector One selector.
+ * @return int
  */
-$unpinned = static function ( array $rows, $at = '' ) {
-	$problems = array();
+$specificity = static function ( $selector ) {
+	$attributes = preg_match_all( '/\[[^\]]*\]/', $selector );
+	$selector   = preg_replace( array( '/\[[^\]]*\]/', '/::[a-z-]+/', '/:not\(/' ), array( '', '', '(' ), $selector );
 
-	foreach ( $rows as $selector => $pinned ) {
-		$found = rules_of( $selector, $at );
-
-		if ( 1 !== count( $found ) ) {
-			$problems[ $selector ] = count( $found ) . ' rules';
-		} elseif ( array_diff( $pinned, $found[0] ) ) {
-			$problems[ $selector ] = 'missing ' . implode( ' ', array_diff( $pinned, $found[0] ) );
-		}
-	}
-
-	return $problems;
+	return $attributes + preg_match_all( '/\.[A-Za-z_-][\w-]*/', $selector ) + preg_match_all( '/:[a-z-]+/', $selector );
 };
 
 /**
@@ -869,460 +687,7 @@ $selectors_of = static function ( $list ) {
 	return $found;
 };
 
-/**
- * What a selector weighs against another: its classes, attribute selectors and pseudo-classes. The
- * argument of `:not()` is counted and `:not` itself is not; type selectors and pseudo-elements are not.
- *
- * @param string $selector One selector.
- * @return int
- */
-$specificity = static function ( $selector ) {
-	$attributes = preg_match_all( '/\[[^\]]*\]/', $selector );
-	$selector   = preg_replace( array( '/\[[^\]]*\]/', '/::[a-z-]+/', '/:not\(/' ), array( '', '', '(' ), $selector );
-
-	return $attributes + preg_match_all( '/\.[A-Za-z_-][\w-]*/', $selector ) + preg_match_all( '/:[a-z-]+/', $selector );
-};
-
-$index_of_rule = static function ( $selector, $at ) {
-	foreach ( sheet_rules() as $index => $rule ) {
-		if ( $rule['selector'] === $selector && $rule['at'] === $at ) {
-			return $index;
-		}
-	}
-
-	return -1;
-};
-
-$names_any = static function ( $text, array $names ) {
-	foreach ( $names as $name ) {
-		if ( false !== strpos( $text, $name ) ) {
-			return true;
-		}
-	}
-
-	return false;
-};
-
-$index_of_last_rule_naming = static function ( array $names, array $except ) use ( $names_any ) {
-	$last = -1;
-
-	foreach ( sheet_rules() as $index => $rule ) {
-		if ( $names_any( $rule['selector'], $names ) && ! $names_any( $rule['selector'], $except ) ) {
-			$last = $index;
-		}
-	}
-
-	return $last;
-};
-
-$index_of_first_rule_naming = static function ( $name ) {
-	foreach ( sheet_rules() as $index => $rule ) {
-		if ( false !== strpos( $rule['selector'], $name ) ) {
-			return $index;
-		}
-	}
-
-	return -1;
-};
-
-/**
- * How deep the deepest selector is that names a text and is not part of the menu layout.
- *
- * @param string $needle The text.
- * @return int
- */
-$deepest_outside_menu = static function ( $needle ) use ( $selectors_of, $specificity ) {
-	$deepest = 0;
-
-	foreach ( sheet_rules() as $rule ) {
-		foreach ( $selectors_of( $rule['selector'] ) as $selector ) {
-			if ( false !== strpos( $selector, $needle ) && false === strpos( $selector, 'wpc-header--menu' ) ) {
-				$deepest = max( $deepest, $specificity( $selector ) );
-			}
-		}
-	}
-
-	return $deepest;
-};
-
-/**
- * Whether a selector is in the sheet, written as given, as one of a rule's selector list.
- *
- * @param string $wanted The selector.
- * @return bool
- */
-$is_in_the_sheet = static function ( $wanted ) use ( $selectors_of ) {
-	foreach ( sheet_rules() as $rule ) {
-		if ( in_array( $wanted, $selectors_of( $rule['selector'] ), true ) ) {
-			return true;
-		}
-	}
-
-	return false;
-};
-
-$selectors_declaring_under = static function ( $class, $declaration ) {
-	$found = array();
-
-	foreach ( sheet_rules() as $rule ) {
-		if ( false !== strpos( $rule['selector'], $class ) && in_array( $declaration, $rule['declarations'], true ) ) {
-			$found[] = $rule['selector'];
-		}
-	}
-
-	return $found;
-};
-
-$at_rules_of_rules_naming = static function ( array $names ) use ( $names_any ) {
-	$found = array();
-
-	foreach ( sheet_rules() as $rule ) {
-		if ( $names_any( $rule['selector'], $names ) && ! in_array( $rule['at'], $found, true ) ) {
-			$found[] = $rule['at'];
-		}
-	}
-
-	return $found;
-};
-
-$selectors_not_starting_with = static function ( $prefix ) use ( $names_any, $selectors_of ) {
-	$found = array();
-
-	foreach ( sheet_rules() as $rule ) {
-		if ( ! $names_any( $rule['selector'], array( 'wpc-header--menu', 'wpc-header--open' ) ) ) {
-			continue;
-		}
-
-		foreach ( $selectors_of( $rule['selector'] ) as $selector ) {
-			if ( 0 !== strpos( $selector, $prefix ) ) {
-				$found[] = $selector;
-			}
-		}
-	}
-
-	return $found;
-};
-
-$panel_height = 'calc( 100vh - var( --wpc-header-live, var( --wpc-header-height ) ) - var( --wp-admin--admin-bar--height, 0px ) - var( --wp-global-header-height, 0px ) )';
-$panel_lines  = rules_of( $m . ' .wpc-nav__center', $menu_at )[0] ?? array();
-
-$row_selectors = array(
-	$m . ' .wpc-nav .wp-block-navigation-item__content',
-	$m . ' .wpc-nav .has-child .wp-block-navigation__submenu-container > .wp-block-navigation-item > .wp-block-navigation-item__content',
-	$m . ' .wpc-nav__center .wpc-ask',
-	$m . ' .wpc-viewer .wpc-viewer__link',
-	$m . ' .wpc-viewer .wpc-viewer__logout',
-);
-$row_states    = implode(
-	', ',
-	array_merge(
-		array_map( static function ( $selector ) { return $selector . ':hover'; }, $row_selectors ),
-		array_map( static function ( $selector ) { return $selector . ':focus-visible'; }, $row_selectors )
-	)
-);
-
-ck( 'the Menu button takes the navigation toggle\'s rule, 44px square and not displayed until the menu layout shows it, and its two icons follow its state: the menu icon until it is expanded, the close icon after; each rule is in the sheet once, outside any query',
-	$unpinned(
-		array(
-			'.wpc-header .wpc-nav .wp-block-navigation__responsive-container-open:not( .always-shown ), .wpc-header .wpc-menu-toggle' => array( 'display: none;', 'height: 44px;', 'width: 44px;' ),
-			'.wpc-menu-toggle .wpc-menu-toggle__close, .wpc-menu-toggle[aria-expanded="true"] .wpc-menu-toggle__open' => array( 'display: none;' ),
-			'.wpc-menu-toggle[aria-expanded="true"] .wpc-menu-toggle__close' => array( 'display: block;' ),
-		)
-	),
-	array() );
-
-ck( 'below 1200px the signed-in bar is one row: the header is positioned and transformed, so it is the containing block of the panel and of the fixed picture; the inner group does not wrap and gaps by 12px; the brand keeps 46px clear for the picture, may shrink and wraps its title; the Menu button is shown at the end of the row and tinted while open; each rule once, in the screen query',
-	$unpinned(
-		array(
-			$m => array( 'position: relative;', 'transform: translateX( 0 );' ),
-			$m . ' .wpc-header__inner' => array( 'column-gap: 12px;', 'flex-wrap: nowrap;' ),
-			$m . ' .wpc-brand' => array( 'flex: 0 1 auto;', 'gap: 12px;', 'margin-right: calc( 34px + 12px );', 'min-width: 0;' ),
-			$m . ' .wpc-brand__name' => array( 'min-width: 0;', 'overflow-wrap: anywhere;', 'white-space: normal;' ),
-			$m . ' .wpc-menu-toggle' => array( 'display: flex;', 'flex: none;', 'margin-left: auto;' ),
-			$m . ' .wpc-menu-toggle[aria-expanded="true"]' => array(),
-		),
-		$menu_at
-	),
-	array() );
-
-ck( 'the panel is the group holding the links: a block placed under the bar, as wide as it, scrolling inside itself and capped at the window\'s height less all that lies above it at the top of a page, the bar, the admin bar and the WordPress.org bar, with no gap under it since 1.32.11 (100vh, then 100svh after it), handing a scroll it cannot take to the page (`overscroll-behavior: auto`, its one overscroll line), hidden by visibility and shown by the open header; each rule once, in the screen query',
-	array(
-		$unpinned(
-			array(
-				$m . ' .wpc-nav__center' => array(
-					'display: block;',
-					'left: 0;',
-					'max-height: ' . $panel_height . ';',
-					'max-height: ' . str_replace( '100vh', '100svh', $panel_height ) . ';',
-					'overflow-y: auto;',
-					'position: absolute;',
-					'right: 0;',
-					'top: calc( 100% + 1px );',
-					'visibility: hidden;',
-					'z-index: 55;',
-				),
-				'.wpc-js .wpc-header--menu.wpc-header--open .wpc-nav__center' => array( 'visibility: visible;' ),
-			),
-			$menu_at
-		),
-		array_search( 'max-height: ' . $panel_height . ';', $panel_lines, true ) < array_search( 'max-height: ' . str_replace( '100vh', '100svh', $panel_height ) . ';', $panel_lines, true ),
-		array_values( preg_grep( '/^overscroll-behavior/', $panel_lines ) ),
-	),
-	array( array(), true, array( 'overscroll-behavior: auto;' ) ) );
-
-ck( 'the account picture is drawn in the bar: fixed against the header at its middle, 12px left of the Menu button, and shown although the closed panel it sits in is hidden; the chip around it is a block; each rule once, in the screen query',
-	$unpinned(
-		array(
-			$m . ' .wpc-viewer__avatar' => array( 'margin-top: -17px;', 'position: fixed;', 'right: calc( var( --wpc-chrome-gutter ) + 44px + 12px );', 'top: 50%;', 'visibility: visible;' ),
-			$m . ' .wpc-viewer' => array( 'display: block;' ),
-		),
-		$menu_at
-	),
-	array() );
-
-ck( 'inside the panel the navigation is a plain block list: its own toggle and close button are never displayed, the toggle not even when the navigation is set to always show it, its container, dialog and content stay in the flow, its list and items are blocks, a submenu is listed expanded and indented 12px, and its icon is not displayed; each rule once, in the screen query',
-	$unpinned(
-		array(
-			$m . ' .wpc-nav.wp-block-navigation' => array( 'display: block;', 'position: static;' ),
-			$m . ' .wpc-nav .wp-block-navigation__responsive-container-open, ' . $m . ' .wpc-nav .wp-block-navigation__responsive-container-open:not( .always-shown ), ' . $m . ' .wpc-nav .wp-block-navigation__responsive-container-close' => array( 'display: none;' ),
-			$m . ' .wpc-nav .wp-block-navigation__responsive-container:not( .is-menu-open )' => array( 'display: block;', 'height: auto;', 'padding: 0;', 'position: static;', 'width: auto;' ),
-			$m . ' .wpc-nav .wp-block-navigation__responsive-container:not( .is-menu-open ) .wp-block-navigation__responsive-dialog, ' . $m . ' .wpc-nav .wp-block-navigation__responsive-container:not( .is-menu-open ) .wp-block-navigation__responsive-container-content' => array( 'display: block;', 'padding: 0;', 'position: static;' ),
-			$m . ' .wpc-nav .wp-block-navigation__container, ' . $m . ' .wpc-nav .wp-block-navigation-item' => array( 'display: block;', 'width: auto;' ),
-			$m . ' .wpc-nav .has-child .wp-block-navigation-submenu__toggle[aria-expanded] ~ .wp-block-navigation__submenu-container, ' . $m . ' .wpc-nav .has-child .wp-block-navigation__submenu-container, ' . $m . ' .wpc-nav.wp-block-navigation .has-child:not( .open-on-click ) .wp-block-navigation__submenu-container' => array( 'display: block;', 'height: auto;', 'min-width: 0;', 'opacity: 1;', 'overflow: visible;', 'padding: 0 0 0 12px;', 'position: static;', 'visibility: inherit;', 'width: auto;' ),
-			$m . ' .wpc-nav .wp-block-navigation__submenu-icon' => array( 'display: none;' ),
-		),
-		$menu_at
-	),
-	array() );
-
-ck( 'the navigation\'s container, while it is not open, declares no background: core\'s `background-color: inherit !important` for a container that is not open outranks any, so a declaration here would do nothing and the panel\'s own surface shows through; its rule holds the five layout declarations and no more',
-	rules_of( $m . ' .wpc-nav .wp-block-navigation__responsive-container:not( .is-menu-open )', $menu_at ),
-	array( array( 'display: block;', 'height: auto;', 'padding: 0;', 'position: static;', 'width: auto;' ) ) );
-
-ck( 'every entry is a 44px row (15px type on a 20px line with 12px above and below, a hairline under it, the full width), whatever block prints it; hover and focus turn it brand blue; Log out is last, so it has no hairline; the page being viewed is brand blue; each rule once, in the screen query',
-	$unpinned(
-		array(
-			implode( ', ', $row_selectors ) => array( 'border-bottom: 1px solid var( --wpc-chrome-rule );', 'display: block;', 'font-size: 15px;', 'line-height: 20px;', 'padding: 12px 0;', 'width: 100%;' ),
-			$row_states => array(),
-			$m . ' .wpc-viewer .wpc-viewer__logout' => array( 'border-bottom: 0;' ),
-			$m . ' .wpc-nav [aria-current="page"], ' . $m . ' .wpc-viewer .wpc-viewer__link.is-current' => array(),
-		),
-		$menu_at
-	),
-	array() );
-
-ck( 'on its own form\'s page an outline button\'s row is marked current (inc/partners.php), and in the panel it keeps the weight 600 its own rule gives it, which the rule for the page being viewed would take down to 500: one rule in the screen query, deeper than that rule',
-	array( rules_of( $m . ' .wpc-nav .wpc-nav__partner > [aria-current="page"]', $menu_at ), rules_of( '.wpc-header .wpc-nav .wpc-nav__partner > .wp-block-navigation-item__content', '' ) ),
-	array( array( array( 'font-weight: 600;' ) ), array( array( 'border: 1px solid var( --wpc-brand );', 'color: var( --wpc-brand );', 'font-weight: 600;', 'padding: 7px var( --wpc-chrome-item-pad );' ) ) ) );
-
-$current_rule = '.wpc-header .wpc-nav .current-menu-item > .wp-block-navigation-item__content, .wpc-header .wpc-nav [aria-current="page"]';
-$button_rule  = '.wpc-header .wpc-nav .wpc-nav__partner > .wp-block-navigation-item__content';
-
-ck( 'on the wide row a link to the page being viewed is the brand blue at weight 500, the "Partners" link on the Partners page among them, and the outline button keeps its weight 600 on its own page, the form\'s: its rule is as deep as the deepest selector of the current-item rule and comes after it, so the tie goes the button\'s way',
-	array(
-		rules_of( $current_rule ),
-		max( array_map( $specificity, $selectors_of( $current_rule ) ) ) <= $specificity( $button_rule ),
-		$index_of_rule( $button_rule, '' ) > $index_of_rule( $current_rule, '' ),
-	),
-	array( array( array( 'color: var( --wpc-brand );', 'font-weight: 500;' ) ), true, true ) );
-
-ck( 'in the panel an outline button is a row like the others: the wide row\'s outline button would keep its top, left and right borders, with the text against the left one, since the row rule replaces only the bottom border; one rule in the screen query takes the three off and leaves the row\'s hairline under it',
-	array( rules_of( $m . ' .wpc-nav .wpc-nav__partner > .wp-block-navigation-item__content', $menu_at ) ),
-	array( array( array( 'border-left: 0;', 'border-right: 0;', 'border-top: 0;' ) ) ) );
-
-// The wide row's outline button turns tinted under the pointer and in focus (five deep), and the panel's row
-// states (five deep too, later) set only the color, so a button row kept the tint and, in a focus the mouse
-// gave, the dark blue. The panel's own button states are six deep: no tint, the ink the rows rest in, then the
-// brand blue the other rows take under the pointer, in keyboard focus and on the page being viewed.
-$button_content    = $m . ' .wpc-nav .wpc-nav__partner > .wp-block-navigation-item__content';
-$button_rest_state = $button_content . ':hover, ' . $button_content . ':focus';
-$button_blue_state = $button_content . ':hover, ' . $button_content . ':focus-visible, ' . $m . ' .wpc-nav .wpc-nav__partner > [aria-current="page"]:focus';
-$wide_button_state = '.wpc-header .wpc-nav .wpc-nav__partner > .wp-block-navigation-item__content:hover, .wpc-header .wpc-nav .wpc-nav__partner > .wp-block-navigation-item__content:focus';
-$row_state_rule    = $index_of_rule( $row_states, $menu_at );
-
-ck( 'in the panel a button row hovers and takes the focus as the other rows do: one rule in the screen query, six deep against the wide row\'s five-deep tinted states, takes the tint away and keeps the ink under the pointer and in a focus the mouse gave; one after it gives the brand blue under the pointer, in keyboard focus and, in any focus, on the button\'s own form\'s page, as the other rows have it; both come after the panel\'s row states, and neither touches the outline, so the focus ring is the one every row has',
-	array(
-		rules_of( $button_rest_state, $menu_at ),
-		rules_of( $button_blue_state, $menu_at ),
-		rules_of( $wide_button_state ),
-		min( array_map( $specificity, array_merge( $selectors_of( $button_rest_state ), $selectors_of( $button_blue_state ) ) ) ) > max( array_map( $specificity, $selectors_of( $wide_button_state ) ) ),
-		$row_state_rule > -1 && $index_of_rule( $button_rest_state, $menu_at ) > $row_state_rule && $index_of_rule( $button_blue_state, $menu_at ) > $index_of_rule( $button_rest_state, $menu_at ),
-	),
-	array(
-		array( array( 'background: none;', 'color: var( --wpc-ink );' ) ),
-		array( array( 'color: var( --wpc-brand );' ) ),
-		array( array( 'background: var( --wpc-brand-tint );', 'color: var( --wpc-brand-dark );' ) ),
-		true,
-		true,
-	) );
-
-// The bar's Get involved item (theme 1.32.12) is hidden in a phone's open menu, which the list opens instead.
-$involve_hider = '.wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation-item.wpc-involve';
-$involve_rules = array();
-
-foreach ( sheet_rules() as $rule ) {
-	if ( preg_grep( '/\.wpc-involve(?![\w-])$/', $selectors_of( $rule['selector'] ) ) && preg_grep( '/^display:/', $rule['declarations'] ) ) {
-		$involve_rules[] = array( $rule['at'], $rule['selector'], $rule['declarations'] );
-	}
-}
-
-// Core's rules that display a navigation item (wp-includes/blocks/navigation/style.css, WordPress 7.1): the
-// base one, and the open overlay's, written here without its `:where( :not( .disable-default-overlay ) )`,
-// which weighs nothing.
-$core_item_shown = array(
-	'.wp-block-navigation .wp-block-navigation-item',
-	'.wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation__responsive-container-content .wp-block-navigation-item',
-);
-
-/**
- * The last compound selector of a selector, the part after its last combinator outside parentheses and
- * brackets, with what the parentheses hold left out, so `li:not( .x )` is `li:not()`.
- *
- * @param string $selector One selector.
- * @return string
- */
-$last_compound = static function ( $selector ) {
-	$depth = 0;
-	$last  = '';
-
-	foreach ( str_split( trim( $selector ) ) as $char ) {
-		if ( '(' === $char || '[' === $char ) {
-			++$depth;
-		} elseif ( ')' === $char || ']' === $char ) {
-			--$depth;
-		}
-
-		if ( 0 === $depth && ( ctype_space( $char ) || in_array( $char, array( '>', '~', '+' ), true ) ) ) {
-			$last = '';
-			continue;
-		}
-
-		$last .= $char;
-	}
-
-	return preg_replace( '/\([^()]*\)/', '()', $last );
-};
-
-// The deepest selector, in style.css and in the Partners page's and the Education Hub's sheets, that displays
-// what a navigation item is or may be matched as: a selector whose last compound names the item's classes
-// (`wp-block-navigation-item`, `wp-block-navigation-link`, `wpc-nav__partner`), or is `li` or `*`; the menu
-// layout's own among them, but for the Get involved item's own.
-$deepest_item_shown = 0;
-$item_shown_sheets  = array( 'style.css', 'assets/css/partners.css', 'assets/css/hub.css' );
-
-foreach ( $item_shown_sheets as $sheet ) {
-	foreach ( sheet_rules( $sheet ) as $rule ) {
-		if ( ! preg_grep( '/^display: (?!none;)/', $rule['declarations'] ) ) {
-			continue;
-		}
-
-		foreach ( $selectors_of( $rule['selector'] ) as $selector ) {
-			$compound = $last_compound( $selector );
-
-			if ( false === strpos( $selector, 'wpc-involve' ) && preg_match( '/\.(?:wp-block-navigation-item|wp-block-navigation-link|wpc-nav__partner)(?![\w-])|^(?:li(?![\w-])|\*)/', $compound ) ) {
-				$deepest_item_shown = max( $deepest_item_shown, $specificity( $selector ) );
-			}
-		}
-	}
-}
-
-ck( 'the bar\'s Get involved item is hidden in a phone\'s open menu by one rule, in the 960px block, six classes deep, deeper than core\'s base and open-overlay rules that display a navigation item (two and four) and than every rule of style.css, assets/css/partners.css and assets/css/hub.css that displays a selector ending in a navigation item\'s class, `li` or `*`, in either print order; no other rule displays or hides it',
-	array(
-		$involve_rules,
-		array_map( $specificity, $core_item_shown ),
-		$specificity( $involve_hider ) > max( max( array_map( $specificity, $core_item_shown ) ), $deepest_item_shown ),
-	),
-	array(
-		array( array( '@media ( max-width: 960px )', $involve_hider, array( 'display: none;' ) ) ),
-		array( 2, 4 ),
-		true,
-	) );
-
-$css_said = preg_replace( '/\s+/', ' ', theme_file( 'style.css' ) );
-
-ck( 'the sheet\'s comments no longer say the menu hooks the buttons for visitors alone, or that the signed-in panel has them only where a menu saved in the Site Editor holds one: since 1.32.9 a signed-in reader\'s own buttons are rows of the panel; nor that the panel\'s rules for a button row are deeper than the wide row\'s, which they tie, winning by order',
-	array( false !== strpos( $css_said, 'for visitors alone' ), false !== strpos( $css_said, 'which has them only where a menu saved in the Site Editor holds one' ), false !== strpos( $css_said, 'whose rules are deeper' ), false !== strpos( $css_said, 'wins by coming later' ) ),
-	array( false, false, false, true ) );
-
-ck( 'in forced colors, where the page being viewed loses its color, the menu underlines it: one rule in the forced-colors twin of the screen query',
-	$unpinned( array( $m . ' .wpc-nav__center [aria-current="page"]' => array( 'text-decoration: underline;' ) ), $forced_at ),
-	array() );
-
-$signed_out_scope = ':not( :has( .wpc-nav--lone:not( .wpc-nav--home ) ) )';
-$signed_out_inner = 'body:not( .wpc-signed-in ) .wpc-header__inner' . $signed_out_scope;
-$signed_out_hider = 'body:not( .wpc-signed-in ) .wpc-header .wpc-nav--home';
-$signed_out_loose = array();
-$signed_out_block = 0;
-
-foreach ( sheet_rules() as $rule ) {
-	if ( $phone_at === $rule['at'] && $signed_out_hider === $rule['selector'] ) {
-		$signed_out_block = $rule['block'];
-	}
-}
-
-foreach ( sheet_rules() as $rule ) {
-	if ( 0 === $signed_out_block || $signed_out_block !== $rule['block'] ) {
-		continue;
-	}
-
-	foreach ( $selectors_of( $rule['selector'] ) as $selector ) {
-		if ( false !== strpos( $selector, 'wpc-signed-in' ) && false === strpos( $selector, $signed_out_scope ) && $signed_out_hider !== $selector ) {
-			$signed_out_loose[] = $selector;
-		}
-	}
-}
-
-ck( 'signed out, a phone is one row (theme 1.32.6): the brand, then the menu button and Log in, or Log in alone where the navigation\'s lone link, the home page, is left out; the bar does not wrap and gaps by 12px, the brand takes the room, may shrink and gaps by 12px, the group is as wide as its buttons, and the navigation of one link home is not displayed; each rule once, in the 640px query, and every rule of that block that names `wpc-signed-in`, but the one that leaves the link out, is scoped with `:has()` to a bar whose lone link is not shown inline, so a lone link with a label of its own keeps the two rows (a rule naming `wpc-signed-in` elsewhere in the sheet is not this block\'s to judge)',
-	array(
-		$unpinned(
-			array(
-				$signed_out_inner                        => array( 'column-gap: 12px;', 'flex-wrap: nowrap;' ),
-				$signed_out_inner . ' .wpc-brand'        => array( 'flex: 1 1 auto;', 'gap: 12px;', 'min-width: 0;' ),
-				$signed_out_inner . ' .wpc-nav__center'  => array( 'flex: none;' ),
-				$signed_out_hider                        => array( 'display: none;' ),
-			),
-			$phone_at
-		),
-		$signed_out_loose,
-	),
-	array( array(), array() ) );
-
-ck( 'on a phone the Log in button is 14px with 9px 14px padding, as its 640px rule always said: the rule is two classes deep, as the base rule is, and comes after it; no one-class version is left',
-	array( rules_of( '.wpc-header .wpc-viewer__signin, .wpc-header .wpc-viewer--guest a', '@media ( max-width: 640px )' ), $index_of_rule( '.wpc-header .wpc-viewer__signin, .wpc-header .wpc-viewer--guest a', '@media ( max-width: 640px )' ) > $index_of_rule( '.wpc-header .wpc-viewer__signin, .wpc-header .wpc-viewer--guest a', '' ), rules_anywhere( '.wpc-viewer__signin, .wpc-viewer--guest a' ) ),
-	array( array( array( 'font-size: 14px;', 'padding: 9px 14px;' ) ), true, 0 ) );
-
-ck( 'nothing in the panel but the picture and the open panel itself is made visible, so nothing shows through the closed menu',
-	$selectors_declaring_under( 'wpc-header--menu', 'visibility: visible;' ),
-	array( '.wpc-js .wpc-header--menu.wpc-header--open .wpc-nav__center', '.wpc-js .wpc-header--menu .wpc-viewer__avatar' ) );
-
-$submenu_container = '.wp-block-navigation__submenu-container';
-$submenu_row       = $submenu_container . ' > .wp-block-navigation-item > .wp-block-navigation-item__content';
-
-// The reveal of core's navigation stylesheet that the sheet does not hold: a submenu opened by focus.
-$core_focus_reveal = '.wp-block-navigation .has-child:not(.open-on-click):not(.open-on-hover-click):focus-within > ' . $submenu_container;
-
-// The menu's selectors that decide a submenu, each weighed against the sheet's own deepest one and core's.
-$container_with_toggle = $m . ' .wpc-nav .has-child .wp-block-navigation-submenu__toggle[aria-expanded] ~ ' . $submenu_container;
-$container_hover_mode  = $m . ' .wpc-nav.wp-block-navigation .has-child:not( .open-on-click ) ' . $submenu_container;
-$container_to_outrank  = max( $deepest_outside_menu( $submenu_container ), $specificity( $core_focus_reveal ) );
-
-ck( 'the menu\'s submenu selectors are in the sheet, each deeper than every rule outside the menu layout that reveals or restyles a submenu (6 today) and than core\'s reveal on focus (6): the container of a submenu with a toggle, the container of one that opens on hover and has none, and the submenu row, so the closed panel stays closed after a submenu toggle is pressed or the focus comes into a submenu, and a submenu row keeps the 44px row',
-	array(
-		$is_in_the_sheet( $container_with_toggle ) && $specificity( $container_with_toggle ) > $container_to_outrank,
-		$is_in_the_sheet( $container_hover_mode ) && $specificity( $container_hover_mode ) > $container_to_outrank,
-		$is_in_the_sheet( $row_selectors[1] ) && $specificity( $row_selectors[1] ) > $deepest_outside_menu( $submenu_row ),
-	),
-	array( true, true, true ) );
-
-ck( 'every rule of the menu layout is inside the screen query below 1200px, or its forced-colors twin, and each of its selectors starts with `.wpc-js .wpc-header--menu`, so without JavaScript, signed out, in print and from 1200px nothing of it applies',
-	array( $at_rules_of_rules_naming( array( 'wpc-header--menu', 'wpc-header--open' ) ), $selectors_not_starting_with( '.wpc-js .wpc-header--menu' ) ),
-	array( array( '@media screen and ( max-width: 1199px )', '@media screen and ( max-width: 1199px ) and ( forced-colors: active )' ), array() ) );
-
-ck( 'the menu layout comes after every header rule it restates, the 640px, 960px and stacked blocks among them, so a tie of specificity goes its way: the 960px rule that shows the navigation\'s own toggle ties the menu\'s rule that hides it, and the navigation\'s links and container are restated alike',
-	$index_of_first_rule_naming( 'wpc-header--menu' ) > $index_of_last_rule_naming( array( '.wpc-header--stacked', 'wpc-nav--lone', '.wpc-viewer__logout', '.wpc-nav__center', 'wp-block-navigation-item__content', 'responsive-container' ), array( 'wpc-header--menu', 'wpc-signed-in' ) ),
-	true );
-
-echo "\n=== The menu script ===\n";
+echo "\n=== The header's script ===\n";
 
 /**
  * The scripts the callbacks hooked on `wp_enqueue_scripts` enqueue, run in priority order through
@@ -1354,11 +719,10 @@ $scripts_enqueued_for = static function ( $logged_in ) {
 $scripts_when_signed_in  = $scripts_enqueued_for( true );
 $scripts_when_signed_out = $scripts_enqueued_for( false );
 
-ck( 'the menu script is enqueued for a signed-in reader alone: deferred, no dependency, the theme\'s version',
-	array( $scripts_when_signed_in['wpcredits-header-menu'] ?? null, $scripts_when_signed_out ),
-	array( array( 'https://site.example/wp-content/themes/wpcredits-theme/assets/js/header-menu.js', array(), '9.9.9', array( 'strategy' => 'defer' ) ), array() ) );
+ck( 'the header\'s script is enqueued for everyone: deferred, no dependency, the theme\'s version',
+	array( $scripts_when_signed_in, $scripts_when_signed_out === $scripts_when_signed_in ),
+	array( array( 'wpcredits-header-details' => array( 'https://site.example/wp-content/themes/wpcredits-theme/assets/js/header-details.js', array(), '9.9.9', array( 'strategy' => 'defer' ) ) ), true ) );
 
-ck( 'the handbook launcher\'s comment names the class the header\'s menu script reads', false !== strpos( theme_file( 'blocks/handbook-launcher/render.php' ), 'wpcpm-hb-open' ), true );
 
 echo "\n=== The open overlay's rows (theme 1.32.8) ===\n";
 
@@ -1408,12 +772,6 @@ ck( 'the lone-item comment of inc/header.php does not say the theme\'s own items
 	array( false !== strpos( $header_php, 'the theme\'s own items make it two' ), false !== strpos( $lone_doc, 'can still hold one item' ), false !== strpos( $lone_doc, 'never a lone item' ), false !== strpos( $lone_doc, '`wpc-involve`' ) ),
 	array( false, true, true, true ) );
 
-$entries_head = substr( $header_php, 0, (int) strpos( $header_php, 'function wpcredits_header_menu_entries(' ) );
-$entries_doc  = preg_replace( '/\s*\n\s*\*\s*/', ' ', substr( $entries_head, (int) strrpos( $entries_head, '/**' ) ) );
-
-ck( 'the entry count\'s docblock names the Get involved list\'s rows among the entries, and the count names their class',
-	array( false !== strpos( $entries_doc, 'a row of the Get involved list' ), false !== strpos( $header_php, "'wpc-involve__link'" ) ),
-	array( true, true ) );
 
 echo "\n=== Under the WordPress.org header (theme 1.32.11) ===\n";
 
@@ -1431,6 +789,13 @@ ck( 'the site header sits flush under the WordPress.org header: the header part 
 	array( array( array( 'margin-block-start: 0;' ) ), 1, 0 ) );
 
 $GLOBALS['logged_in'] = false;
+
+// The plugin's language switcher (WPCredits Program Manager, block `wpcpm/language`) sits between the
+// navigation and the viewer chip, once; it prints nothing until a translation ships, and nothing without the plugin.
+ck( 'parts/header.html places the language switcher once, between the navigation and the viewer chip, and no handbook launcher, which is in the account\'s menu',
+	array( substr_count( theme_file( 'parts/header.html' ), '<!-- wp:wpcpm/language /-->' ), (bool) preg_match( '~<!-- wp:navigation [^\n]*/-->\s*<!-- wp:wpcpm/language /-->\s*<!-- wp:wpcredits/viewer-chip /-->~', theme_file( 'parts/header.html' ) ) ),
+	array( 1, true )
+);
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 

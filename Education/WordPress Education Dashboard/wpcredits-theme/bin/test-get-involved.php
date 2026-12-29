@@ -7,7 +7,7 @@
  * One outlined button, "Get involved", takes the place of the visitor's two buttons "Become a sponsor"
  * and "Partner as an institution". It is a disclosure: a `<button>` with `aria-expanded` and
  * `aria-controls`, and a panel of role rows, mentors first, each an icon, a verb-first title and one
- * line. On a phone, and in a signed-in reader's Menu panel below 1200px, the same rows open the panel
+ * line. On a phone the same rows stand in the open menu's panel
  * under a "Get involved" heading. Checked here: the rows for each reader (the left-out rules, the
  * sponsor row only while the Partners page is public, the student row only while the plugin's form is
  * open), the markup, where the theme hooks and inserts it, the lone count and the entry count, and the
@@ -342,7 +342,7 @@ ck( 'with the levels live and the Partners page not published (pending, as live\
 		array( 'Mentor students', 'Partner as an institution' ),
 	) );
 
-ck( 'a signed-in reader who is already a mentor is not offered "Mentor students", one who acts for an institution not "Partner as an institution", one who acts for a sponsor not "Become a sponsor", as the 1.32.10 buttons left them out; a reader who is all three, with the form closed, is offered nothing',
+ck( 'the rows are the same for everyone, whatever they already are (the product owner, 29 December 2026): a signed-in reader, a mentor, an institution\'s member, a sponsor\'s, and one who is all three',
 	array(
 		rows_for( array( 'logged_in' => true, 'live' => true ) ),
 		rows_for( array( 'logged_in' => true, 'live' => true, 'mentor' => true ) ),
@@ -350,13 +350,7 @@ ck( 'a signed-in reader who is already a mentor is not offered "Mentor students"
 		rows_for( array( 'logged_in' => true, 'live' => true, 'members' => array( 'sponsor' ) ) ),
 		rows_for( array( 'logged_in' => true, 'live' => true, 'mentor' => true, 'members' => array( 'sponsor', 'institution' ) ) ),
 	),
-	array(
-		array( $mentor_row, $institution_row, $sponsor_row ),
-		array( $institution_row, $sponsor_row ),
-		array( $mentor_row, $sponsor_row ),
-		array( $mentor_row, $institution_row ),
-		array(),
-	) );
+	array_fill( 0, 5, rows_for( array( 'live' => true ) ) ) );
 
 ck( 'the student row needs the form open and its page published: open with no published page (an empty address) offers no row, and so does a closed form with a page',
 	array(
@@ -491,13 +485,6 @@ ck( 'each row is a link holding the role\'s icon, hidden from screen readers, th
 		array( 'https://site.example/become-a-mentor/', 'https://site.example/institution-application/', 'https://site.example/sponsor-application/', 'https://site.example/student-registration/' ),
 	) );
 
-ck( 'with every row left out there is no Get involved button, and no list in the panel',
-	array(
-		involve_html( 'wpcredits_involve_menu_html', array( 'logged_in' => true, 'mentor' => true, 'members' => array( 'sponsor', 'institution' ), 'live' => true ) ),
-		involve_html( 'wpcredits_involve_list_html', array( 'logged_in' => true, 'mentor' => true, 'members' => array( 'sponsor', 'institution' ), 'live' => true ) ),
-		'' !== involve_html( 'wpcredits_involve_menu_html' ),
-	),
-	array( '', '', true ) );
 
 $GLOBALS['request']    = array( 'singular' => 'page', 'id' => 77, 'templates' => array() );
 $GLOBALS['permalinks'] = array( 77 => 'https://site.example/institution-application' );
@@ -509,7 +496,7 @@ ck( 'on the institution application\'s own page its row is marked as the page be
 	array( found( $on_form_page, '//a[@aria-current]', 'href' ), found( $on_form_page, '//a[@aria-current]', 'aria-current' ) ),
 	array( array( 'https://site.example/institution-application/' ), array( 'page' ) ) );
 
-echo "\n=== The panel's list, for a phone and for the signed-in Menu panel ===\n";
+echo "\n=== The panel's list, for a phone ===\n";
 
 $list_html = involve_html( 'wpcredits_involve_list_html', array( 'live' => true ) );
 $lx        = dom_of( $list_html );
@@ -551,7 +538,7 @@ function hooked_types_for( array $state = array() ) {
 	return $types;
 }
 
-ck( 'a visitor\'s navigation ends with the Get involved block, after the Partners link while the Partners page is public; it replaces the two buttons, which are hooked no more; a signed-in reader is hooked the Partners link alone, on the front end and over the REST API, so the Site Editor is never offered the menu; nothing is hooked anywhere else',
+ck( 'the navigation ends with the Get involved block, after the Partners link while the Partners page is public, for a visitor and for a signed-in reader alike; over the REST API a signed-in reader is hooked the Partners link alone, so the Site Editor is never offered the menu; nothing is hooked anywhere else',
 	array(
 		hooked_types_for(),
 		hooked_types_for( array( 'live' => true ) ),
@@ -566,9 +553,9 @@ ck( 'a visitor\'s navigation ends with the Get involved block, after the Partner
 		array( 'wpcredits/get-involved' ),
 		array( 'wpcredits-theme/partners-link', 'wpcredits/get-involved' ),
 		array( 'wpcredits-theme/partners-link', 'wpcredits/get-involved' ),
+		array( 'wpcredits-theme/partners-link', 'wpcredits/get-involved' ),
 		array( 'wpcredits-theme/partners-link' ),
-		array( 'wpcredits-theme/partners-link' ),
-		array(),
+		array( 'wpcredits/get-involved' ),
 		array(),
 		array(),
 	) );
@@ -628,50 +615,6 @@ ck( 'a navigation that holds the menu is never a lone item, so on a phone it is 
 	array( $lone( array( $involve_item ) ), $lone( array( $partners_link, $involve_item ) ), $lone( array( $partners_link ) ) ),
 	array( false, false, true ) );
 
-$signed_in = static function ( array $reader, array $state = array() ) {
-	$was = array( WPCPM_Sponsor_Tiers::$live, WPCPM_Mentors_Dashboard::$mentor, $GLOBALS['members'] );
-
-	WPCPM_Sponsor_Tiers::$live       = $state['live'] ?? false;
-	WPCPM_Mentors_Dashboard::$mentor = $state['mentor'] ?? false;
-	$GLOBALS['members']              = $state['members'] ?? array();
-	$GLOBALS['logged_in']            = true;
-
-	$html = wpcredits_header_menu( wpcredits_test_header( $reader ), array( 'blockName' => 'core/group', 'attrs' => array( 'className' => 'wpc-header' ) ) );
-
-	$GLOBALS['logged_in'] = false;
-
-	list( WPCPM_Sponsor_Tiers::$live, WPCPM_Mentors_Dashboard::$mentor, $GLOBALS['members'] ) = $was;
-
-	return dom_of( $html );
-};
-
-$full      = $signed_in( array() );
-$alone     = $signed_in( array( 'nav' => array(), 'help' => false, 'student' => false, 'mentor' => false ) );
-$offered   = $signed_in( array( 'nav' => array(), 'help' => false, 'student' => false, 'mentor' => false ), array( 'mentor' => true, 'members' => array( 'sponsor', 'institution' ) ) );
-$first_of  = static function ( DOMXPath $page ) {
-	return found( $page, '//*[@id="wpc-header-menu"]/*[1]', 'class' );
-};
-
-ck( 'a signed-in reader\'s Menu panel opens with the list, the first thing in it, before the navigation, and holds no button: the rows the reader is offered under "Get involved"; Log out alone and the rows make a menu, as the 1.32.9 buttons did; a reader offered no row, with Log out alone, gets no Menu button and no list',
-	array(
-		$first_of( $full ),
-		found( $full, '//*[@id="wpc-header-menu"]//*[' . has( 'wpc-involve__title' ) . ']' ),
-		$full->query( '//*[' . has( 'wpc-involve__toggle' ) . ']' )->length,
-		$alone->query( '//button[' . has( 'wpc-menu-toggle' ) . ']' )->length,
-		found( $alone, '//*[@id="wpc-header-menu"]//*[' . has( 'wpc-involve__title' ) . ']' ),
-		$offered->query( '//button[' . has( 'wpc-menu-toggle' ) . ']' )->length,
-		$offered->query( '//*[' . has( 'wpc-involve-list' ) . ']' )->length,
-	),
-	array(
-		array( 'wpc-involve-list' ),
-		array( 'Mentor students', 'Partner as an institution' ),
-		0,
-		1,
-		array( 'Mentor students', 'Partner as an institution' ),
-		0,
-		0,
-	) );
-
 echo "\n=== The block ===\n";
 
 $block_json = json_decode( theme_file( 'blocks/get-involved/block.json' ), true );
@@ -696,8 +639,6 @@ ck( 'the Get involved block is the theme\'s, registered in functions.php: a dyna
 	) );
 
 echo "\n=== The sheet ===\n";
-
-$menu_at = '@media screen and ( max-width: 1199px )';
 
 ck( 'the panel is placed against the item under the button, so opening it shifts nothing, and is shown only while the button says it is expanded; without JavaScript it opens under the pointer and while the focus is in it, so its links are reached; it is the dropdowns\' panel, white on the bar\'s rule with 8px corners and their own shadow, and no other',
 	array(
@@ -725,18 +666,16 @@ ck( 'the button is outlined in the brand blue as the outline buttons were, the o
 		array( array( 'transform: rotate( 180deg );' ) ),
 	) );
 
-ck( 'the list shows only at the top of a panel: hidden in the bar, at every width and without JavaScript; shown in the phone\'s open menu, the overlay\'s whole width and read from the left, where the bar\'s menu is hidden, and in a signed-in reader\'s Menu panel below 1200px',
+ck( 'the list shows only at the top of a panel: hidden in the bar, at every width and without JavaScript; shown in the phone\'s open menu, the overlay\'s whole width and read from the left, where the bar\'s menu is hidden',
 	array(
 		rules_of( '.wpc-header .wpc-involve-list' ),
 		rules_of( '.wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wpc-involve-list', '@media ( max-width: 960px )' ),
 		rules_of( '.wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation-item.wpc-involve', '@media ( max-width: 960px )' ),
-		rules_of( '.wpc-js .wpc-header--menu .wpc-involve-list', $menu_at ),
 	),
 	array(
 		array( array( 'display: none;' ) ),
 		array( array( 'display: block;', 'text-align: left;', 'width: 100%;' ) ),
 		array( array( 'display: none;' ) ),
-		array( array( 'display: block;' ) ),
 	) );
 
 $panel_only = array_values( array_filter( sheet_rules(), static function ( $rule ) { return false !== strpos( $rule['selector'], 'wpc-nav__panel-only' ); } ) );
@@ -748,7 +687,6 @@ ck( 'nothing in the sheet names `wpc-nav__panel-only` any more, which only the s
 $open_at    = '@media ( max-width: 960px )';
 $open_list  = '.wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wpc-involve-list .wpc-involve__link';
 $link_hover = '.wpc-header .wpc-nav .wp-block-navigation-item__content:hover, .wpc-header .wpc-nav .wp-block-navigation-item__content:focus, .wpc-header .wpc-nav .wp-block-navigation-submenu__toggle:hover, .wpc-header .wpc-nav .wp-block-navigation-submenu__toggle[aria-expanded="true"]';
-$tinted     = array_values( array_filter( sheet_rules(), static function ( $rule ) use ( $menu_at ) { return $menu_at === $rule['at'] && false !== strpos( $rule['selector'], 'wpc-involve' ) && preg_grep( '/^background/', $rule['declarations'] ); } ) );
 
 ck( 'in a visitor\'s open phone menu every row answers the pointer alike: a Get involved row, the whole row, takes the tint the menu\'s links take under the pointer and in focus (`--wpc-chrome-hover`), its title staying ink as theirs do; in the signed-in Menu panel, where every row answers with the brand blue and no tint, the list\'s rows keep doing so; the wide bar\'s panel keeps its own hover',
 	array(
@@ -756,7 +694,6 @@ ck( 'in a visitor\'s open phone menu every row answers the pointer alike: a Get 
 		rules_of( $open_list . ':hover .wpc-involve__title, ' . $open_list . ':focus .wpc-involve__title', $open_at ),
 		rules_of( $link_hover ),
 		rules_of( '.wpc-header .wpc-involve-list .wpc-involve__link:hover, .wpc-header .wpc-involve-list .wpc-involve__link:focus' ),
-		count( $tinted ),
 		rules_of( '.wpc-header .wpc-involve__link:hover, .wpc-header .wpc-involve__link:focus' ),
 	),
 	array(
@@ -764,7 +701,6 @@ ck( 'in a visitor\'s open phone menu every row answers the pointer alike: a Get 
 		array( array( 'color: var( --wpc-ink );' ) ),
 		array( array( 'background: var( --wpc-chrome-hover );', 'color: var( --wpc-ink );' ) ),
 		array( array( 'background: none;' ) ),
-		0,
 		array( array( 'background: var( --wpc-chrome-hover );', 'color: var( --wpc-ink );' ) ),
 	) );
 

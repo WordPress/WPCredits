@@ -101,7 +101,7 @@ ck( 'a visitor is offered Students, Mentors, Institutions and Impact with its th
 	array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats, mentor-impact' ) );
 
 $GLOBALS['logged_in'] = true;
-ck( 'a signed-in reader, whose bar carries their own links too, is not offered Institutions', keys(), array( 'students', 'mentors', 'impact: student-impact, stats, mentor-impact' ) );
+ck( 'a signed-in reader is offered the same (the product owner, 29 December 2026)', keys(), array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats, mentor-impact' ) );
 $GLOBALS['logged_in'] = false;
 
 unset( $GLOBALS['pages']['mentor-impact'] );
@@ -160,7 +160,7 @@ ck( 'the FAQ entry is a link to its page by ID, labeled FAQ, with its own key cl
 	array( 'label' => 'FAQ', 'className' => 'wpc-nav__site wpc-nav__site--faq', 'type' => 'page', 'kind' => 'post-type', 'id' => 9, 'url' => 'https://site.example/faq/' ) );
 
 $GLOBALS['logged_in'] = true;
-ck( 'a signed-in reader, whose bar is full, is not offered FAQ, as not Institutions', keys(), array( 'students', 'mentors', 'impact: student-impact, stats, mentor-impact' ) );
+ck( 'a signed-in reader is offered FAQ too', keys(), array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats, mentor-impact', 'faq' ) );
 $GLOBALS['logged_in'] = false;
 
 page( 9, 'faq', 'draft' );

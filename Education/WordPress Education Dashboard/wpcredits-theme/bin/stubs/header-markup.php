@@ -6,7 +6,7 @@
  * header's script pages from them. Their shapes are copied from a real render of the header part on
  * WordPress 7.1: core's navigation with its open and close buttons, responsive container and dialog,
  * a submenu opened on click, the header part's groups, the handbook launcher's button and the viewer
- * chip's links, Log out and picture, or a guest's Log in. Nothing here is translated: a check that
+ * chip's picture with the links and Log out behind it, or a guest's Log in. Nothing here is translated: a check that
  * turns the stand-in's translated strings into brackets sees only what the theme's own filters print.
  *
  * Loaded with `require_once __DIR__ . '/stubs/header-markup.php';` after bin/stubs/hub-wp.php and the
@@ -140,7 +140,8 @@ function wpcredits_test_viewer_link( $label, $address, $current ) {
 /**
  * The site header as `render_block_core/group` receives it for the header part's outer group: the
  * `header` element around the inner group, which holds the brand (the site title alone, since
- * 1.24.24) and the group of links (the navigation, the Need help? button and the viewer chip).
+ * 1.24.24) and the group of links (the navigation, the plugin's language menu and the viewer chip, which
+ * holds the reader's own links and Need help?).
  *
  * @param array $reader Who is reading and what the header holds, each key optional:
  *                      - `signed_in` (true): a signed-in reader's chip, or a guest's Log in;
@@ -172,11 +173,12 @@ function wpcredits_test_header( array $reader = array() ) {
 	$ask  = $reader['signed_in'] && $reader['help'] ? '<button type="button" class="wpc-ask wp-block-wpcredits-handbook-launcher" data-wpcpm-handbook-open>Need help?</button>' : '';
 
 	if ( $reader['signed_in'] ) {
-		$chip = '<div class="wpc-viewer wp-block-wpcredits-viewer-chip">' . "\n"
+		$chip = '<div class="wpc-viewer wp-block-wpcredits-viewer-chip"><details class="wpc-viewer__account"><summary class="wpc-viewer__summary"><span class="wpc-viewer__avatar" data-initials="LA"></span><span class="wpc-viewer__name">Lee</span><span class="screen-reader-text">Your account</span></summary><div class="wpc-viewer__menu">' . "\n"
 			. ( $reader['student'] ? wpcredits_test_viewer_link( 'Student Report Card', 'https://site.example/student-dashboard/', 'student' === $reader['current'] ) : '' )
 			. ( $reader['mentor'] ? wpcredits_test_viewer_link( 'Mentor Report Card', 'https://site.example/mentor-dashboard/', 'mentor' === $reader['current'] ) : '' )
-			. "\t" . '<a class="wpc-viewer__logout" href="https://site.example/wp-login.php?action=logout&#038;redirect_to=https%3A%2F%2Fsite.example%2F&#038;_wpnonce=76b915537c">' . "\n\t\tLog out\t</a>\n\n"
-			. "\t" . '<span class="wpc-viewer__avatar" data-initials="LA">' . "\n\t\t\t" . '</span>' . "\n</div>";
+			. $ask
+			. "\t" . '<a class="wpc-viewer__logout" href="https://site.example/wp-login.php?action=logout&#038;redirect_to=https%3A%2F%2Fsite.example%2F&#038;_wpnonce=76b915537c">' . "\n\t\tLog out\t</a>\n"
+			. '</div></details></div>';
 	} else {
 		$chip = '<div class="wpc-viewer wpc-viewer--guest wp-block-wpcredits-viewer-chip"><a class="wpc-viewer__signin" href="https://site.example/wp-login.php">Log in</a></div>';
 	}
@@ -190,7 +192,7 @@ function wpcredits_test_header( array $reader = array() ) {
 
 <div class="wp-block-group wpc-nav__center is-content-justification-center is-layout-flex wp-container-core-group-is-layout-178b3da6 wp-block-group-is-layout-flex">' . $nav . '
 
-' . $ask . '
+<details class="wpcpm-language wpcpm-language--menu"><summary class="wpcpm-language__current">English</summary><form class="wpcpm-language__form"><button type="submit">Deutsch</button></form></details>
 
 ' . $chip . '
 </div>

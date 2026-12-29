@@ -532,96 +532,29 @@ ck( 'every call of the gate into the plugin is guarded, so the theme works witho
 	array( false, false, false, false, true ) );
 
 /**
- * Whether this request's reader is offered the Get involved menu's institution and sponsor rows, as
- * `wpcredits_partners_offers()` answers, for one kind of request, by what they act for and the roles they
- * hold, and the membership questions asked, each kind once with the user it was asked about (null, the
- * current user); the globals are put back.
+ * What a signed-in reader acts for, as `wpcredits_partners_acts_for()` answers it for the sign-in block's cards.
  *
- * @param string[] $members   What the reader acts for now: `sponsor`, `institution`.
- * @param string[] $roles     The plugin's roles the account holds.
- * @param bool     $logged_in Whether the reader is signed in.
- * @param string   $kind      The request, as hooked_for() takes it.
- * @return array `institution` and `sponsor` offered, then the questions.
+ * @param string[] $members What the reader acts for now: `sponsor`, `institution`.
+ * @param string[] $roles   The plugin's roles the account holds.
+ * @return bool[] For an institution, then for a sponsor.
  */
-function offered_to( array $members, array $roles = array(), $logged_in = true, $kind = 'front' ) {
-	$was = array( $GLOBALS['members'], $GLOBALS['viewer_roles'], $GLOBALS['asked'], $GLOBALS['logged_in'], $GLOBALS['rest_request'], $GLOBALS['is_admin'] );
+function acting_for( array $members, array $roles = array() ) {
+	$was = array( $GLOBALS['members'], $GLOBALS['viewer_roles'], $GLOBALS['asked'], $GLOBALS['logged_in'] );
 
 	$GLOBALS['members']      = $members;
 	$GLOBALS['viewer_roles'] = $roles;
-	$GLOBALS['asked']        = array();
-	$GLOBALS['logged_in']    = $logged_in;
-	$GLOBALS['rest_request'] = 'rest' === $kind;
-	$GLOBALS['is_admin']     = 'admin' === $kind;
+	$GLOBALS['logged_in']    = true;
 
-	$found = array( wpcredits_partners_offers( 'institution' ), wpcredits_partners_offers( 'sponsor' ) );
-	sort( $GLOBALS['asked'] );
-	$found[] = array_values( array_unique( array_map( 'json_encode', $GLOBALS['asked'] ) ) );
+	$found = array( wpcredits_partners_acts_for( 'institution' ), wpcredits_partners_acts_for( 'sponsor' ) );
 
-	list( $GLOBALS['members'], $GLOBALS['viewer_roles'], $GLOBALS['asked'], $GLOBALS['logged_in'], $GLOBALS['rest_request'], $GLOBALS['is_admin'] ) = $was;
+	list( $GLOBALS['members'], $GLOBALS['viewer_roles'], $GLOBALS['asked'], $GLOBALS['logged_in'] ) = $was;
 
 	return $found;
 }
 
-$asked_both = array( '["institution",null]', '["sponsor",null]' );
-
-ck( 'a signed-in reader is not offered the row for what they already act for (the product owner, 28 October 2026, of the buttons the rows replace), as the plugin\'s membership tests answer it for the current user: one who acts for a sponsor is offered the institution row alone, one who acts for an institution the sponsor row alone, one who acts for both neither; one who holds the sponsor or the institution role but acts for neither, and one who acts for nothing, both; a visitor both, never asked; a REST or wp-admin request neither, asking nothing',
-	array(
-		offered_to( array( 'sponsor' ) ),
-		offered_to( array( 'institution' ) ),
-		offered_to( array( 'sponsor', 'institution' ) ),
-		offered_to( array(), array( 'wpcpm_sponsor', 'wpcpm_institution' ) ),
-		offered_to( array() ),
-		offered_to( array( 'sponsor', 'institution' ), array( 'wpcpm_sponsor' ), false ),
-		offered_to( array(), array(), true, 'rest' ),
-		offered_to( array(), array(), true, 'admin' ),
-	),
-	array(
-		array( true, false, $asked_both ),
-		array( false, true, $asked_both ),
-		array( false, false, $asked_both ),
-		array( true, true, $asked_both ),
-		array( true, true, $asked_both ),
-		array( true, true, array() ),
-		array( false, false, array() ),
-		array( false, false, array() ),
-	) );
-
-/**
- * What a signed-in reader is offered in a world of its own: a fresh PHP run with the stub, inc/template-tags.php
- * and inc/partners.php, the plugin's classes as given and nothing else of it, with `REST_REQUEST` defined as
- * given or not at all (WordPress without `wp_is_serving_rest_request()`, which came in 6.5).
- *
- * @param array     $classes  Class name => true for an `is_member()` that answers true, false for none.
- * @param bool|null $constant `REST_REQUEST`'s value, or null to leave it undefined.
- * @return array|null `institution` and `sponsor` offered; null when the run did not print them.
- */
-function offered_world( array $classes, $constant = null ) {
-	$code = 'require ' . var_export( __DIR__ . '/stubs/hub-wp.php', true ) . '; require ' . var_export( WPCREDITS_THEME_DIR . 'inc/template-tags.php', true ) . '; $GLOBALS[\'logged_in\'] = true;';
-
-	if ( null !== $constant ) {
-		$code .= ' define( \'REST_REQUEST\', ' . var_export( $constant, true ) . ' );';
-	}
-
-	foreach ( $classes as $class => $member ) {
-		$code .= ' class ' . $class . ' { ' . ( $member ? 'public static function is_member( $user = null ) { return true; }' : '' ) . ' }';
-	}
-
-	$code .= ' require ' . var_export( WPCREDITS_THEME_DIR . 'inc/partners.php', true ) . ';';
-	$code .= ' echo json_encode( array( wpcredits_partners_offers( \'institution\' ), wpcredits_partners_offers( \'sponsor\' ) ) );';
-
-	return json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1' ), true );
-}
-
-ck( 'with no plugin, with a plugin whose dashboards have no `is_member()`, and with dashboards that would say yes but no plugin active (no Mentor Report Card), a signed-in reader is offered both rows; with the plugin and both tests saying yes, neither; where WordPress has no `wp_is_serving_rest_request()`, `REST_REQUEST` defined and true makes a request one to the REST API, offered neither, and false or undefined, the front end',
-	array(
-		offered_world( array() ),
-		offered_world( array( 'WPCPM_Mentors_Dashboard' => false, 'WPCPM_Sponsors_Dashboard' => false, 'WPCPM_Institutions_Dashboard' => false ) ),
-		offered_world( array( 'WPCPM_Sponsors_Dashboard' => true, 'WPCPM_Institutions_Dashboard' => true ) ),
-		offered_world( array( 'WPCPM_Mentors_Dashboard' => false, 'WPCPM_Sponsors_Dashboard' => true, 'WPCPM_Institutions_Dashboard' => true ) ),
-		offered_world( array(), true ),
-		offered_world( array(), false ),
-	),
-	array( array( true, true ), array( true, true ), array( true, true ), array( false, false ), array( false, false ), array( true, true ) ) );
+ck( 'who a signed-in reader acts for is the plugin\'s membership test, never the role the account holds, and nothing else of the name exists any more: the Get involved rows ask it no more',
+	array( acting_for( array( 'sponsor' ) ), acting_for( array( 'institution' ) ), acting_for( array(), array( 'wpcpm_sponsor', 'wpcpm_institution' ) ), function_exists( 'wpcredits_partners_offers' ) ),
+	array( array( false, true ), array( true, false ), array( false, false ), false ) );
 
 $hooks_of = static function ( $hook ) {
 	return array_map(
@@ -1737,21 +1670,18 @@ ck( 'the hook\'s docblock says the link is hooked while the levels are public, t
 	),
 	array( true, true, true, false, true ) );
 
-ck( 'the attrs docblock no longer says a signed-in reader has no button unless a menu saved in the Site Editor holds one, and says the Menu panel colors the Partners link\'s row on the Partners page',
-	array( false !== strpos( $attrs_doc, 'has no button unless' ), false !== strpos( preg_replace( '/\s*\n\s*\*\s*/', ' ', $attrs_doc ), 'the Menu panel below 1200px colors its row the same' ) ),
-	array( false, true ) );
+ck( 'the attrs docblock no longer says a signed-in reader has no button unless a menu saved in the Site Editor holds one, nor names the retired Menu panel',
+	array( false !== strpos( $attrs_doc, 'has no button unless' ), false !== strpos( preg_replace( '/\s*\n\s*\*\s*/', ' ', $attrs_doc ), 'Menu panel' ) ),
+	array( false, false ) );
 
-ck( 'setup step 3 of the readme says the theme adds Partners (while the levels are public) at the menu\'s end, then the Get involved menu for visitors who are not signed in, the same rows at the top of a signed-in reader\'s Menu panel below 1200px, each row left out for a reader it does not fit; that neither shows in the Site Editor, which is used signed in; and that the Partners link does show there while the levels are public',
+ck( 'setup step 3 of the readme says the theme adds Partners (while the levels are public) at the menu\'s end, then the Get involved menu, for everyone; that neither shows in the Site Editor, which is used signed in; and that the Partners link does show there while the levels are public',
 	array(
-		false !== strpos( $step_3, 'The theme itself adds, at the menu\'s end, Partners (while the partnership levels are public)' ),
-		false !== strpos( $step_3, 'the Get involved menu' ),
-		false !== strpos( $step_3, 'for visitors who are not signed in' ),
-		false !== strpos( $step_3, 'at the top of the Menu panel below 1200px' ),
+		false !== strpos( $step_3, 'The theme itself adds, at the menu\'s end, Partners (while the partnership levels are public), then the Get involved menu, for everyone.' ),
 		false !== strpos( $step_3, 'Neither shows in the Site Editor, which is used signed in' ),
 		false !== strpos( $step_3, 'the Partners link does show there while the levels are public' ),
-		false !== strpos( $step_3, 'Become a sponsor and Partner as an institution: in the bar' ),
+		false !== strpos( $step_3, 'Menu panel' ),
 	),
-	array( true, true, true, true, true, true, false ) );
+	array( true, true, true, false ) );
 
 $changelog_1_32_9 = preg_match( '/^= 1\.32\.9 =\s*(.*?)^= 1\.32\.8 =/ms', $readme, $found_log ) ? $found_log[1] : '';
 $panel_bullet     = preg_match( '/^\* A signed-in reader\'s Menu panel.*$/m', $changelog_1_32_9, $found_bullet ) ? $found_bullet[0] : '';
