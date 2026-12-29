@@ -27,7 +27,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * which card each comes from. The Duplicated students card's home is the Student Duplicate Finder:
  * its foot leads there in the finder's own words.
  *
- * A list stops at self::LIMIT rows. Under five of them a line says how many more there are, from a
+ * The two queues of students, waiting for a decision and waiting to graduate, draw the self::SHOWN
+ * who have waited longest, and their foot opens all of them on the Students view.
+ *
+ * A list stops at self::LIMIT rows. Under four of them a line says how many more there are, from a
  * count read apart from the rows, and links nowhere (`render_more_line()`). On the Institution
  * applications card: under the open applications, how many more wait, and under the fold of
  * rejected and spam applications, which wait for no decision, how many more are kept, each from its
@@ -54,6 +57,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class WPCPM_Administrators_Cards {
 	/** Most rows a list draws before it says how many more there are. */
 	const LIMIT = 50;
+
+	/** The most agreements to review and open requests the page reads: the oldest. */
+	const QUEUE = 200;
+
+	/** How many of a queue of students its card draws, the longest waiting; the Students view holds all of them. */
+	const SHOWN = 20;
+
+	/** Programs running's prefix for its sort and direction in the address (`WPCPM_List_State`). */
+	private const PROGRAMS = 'wpcpm_programs';
 	/** Closed requests shown under the open ones. */
 	const CLOSED_SHOWN = 20;
 	/** The state a registration waits for a decision in, as the list view keeps it. */
@@ -92,21 +104,17 @@ final class WPCPM_Administrators_Cards {
 	 */
 
 	/**
-	 * Every dataset the page draws, read once.
+	 * The Collaboration Agreements waiting for a review, as the page draws them.
 	 *
-	 * @return array
+	 * @param int[] $ids The documents, oldest first.
+	 * @return array[] Each: `id`, `record` (its school), `at` and `overdue`.
 	 */
-	public static function collect() {
+	public static function awaiting_rows( array $ids ): array {
 		$now    = time();
 		$review = max( 1, (int) WPCPM_Settings::get_value( 'agreement_review_days', 3 ) ) * DAY_IN_SECONDS;
+		$rows   = array();
 
-		// Read once: a test institution's items are listed and left out of every number, the overdue
-		// counts included, and the index is one option unserialized on each read.
-		$tests    = array_fill_keys( WPCPM_Test_Institutions::test_ids(), true );
-		$awaiting = array();
-		$overdue  = 0;
-
-		foreach ( WPCPM_Institution_Agreement::awaiting_review( 200 ) as $post_id ) {
+		foreach ( $ids as $post_id ) {
 			$post = get_post( (int) $post_id );
 
 			if ( ! $post instanceof WP_Post ) {
@@ -114,36 +122,64 @@ final class WPCPM_Administrators_Cards {
 			}
 
 			$at     = (int) get_post_time( 'U', true, $post );
-			$late   = ( $now - $at ) > $review;
-			$record = (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Agreement::META_INSTITUTION, true );
-
-			if ( $late && ! isset( $tests[ trim( $record ) ] ) ) {
-				++$overdue;
-			}
-
-			$awaiting[] = array(
+			$rows[] = array(
 				'id'      => (int) $post->ID,
-				'record'  => $record,
+				'record'  => (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Agreement::META_INSTITUTION, true ),
 				'at'      => $at,
-				'overdue' => $late,
+				'overdue' => ( $now - $at ) > $review,
 			);
 		}
 
-		$open_requests   = array();
-		$overdue_request = 0;
+		return $rows;
+	}
 
-		foreach ( WPCPM_Institution_Request::open_requests( 200 ) as $request_id ) {
+	/**
+	 * Schools' requests, as the page draws them: the facts of each that still has some.
+	 *
+	 * @param int[] $ids The requests, oldest first.
+	 * @return array[] `WPCPM_Institution_Request::facts()`.
+	 */
+	public static function open_request_rows( array $ids ): array {
+		$rows = array();
+
+		foreach ( $ids as $request_id ) {
 			$facts = WPCPM_Institution_Request::facts( (int) $request_id );
 
-			if ( empty( $facts ) ) {
-				continue;
+			if ( ! empty( $facts ) ) {
+				$rows[] = $facts;
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Every dataset the page draws, read once.
+	 *
+	 * @return array
+	 */
+	public static function collect() {
+		// Read once: a test institution's items are listed and left out of every number, the overdue
+		// counts included, and the index is one option unserialized on each read.
+		$tests    = array_fill_keys( WPCPM_Test_Institutions::test_ids(), true );
+		$awaiting = array();
+		$overdue  = 0;
+
+		foreach ( self::awaiting_rows( WPCPM_Institution_Agreement::awaiting_review( self::QUEUE ) ) as $row ) {
+			if ( $row['overdue'] && ! isset( $tests[ trim( $row['record'] ) ] ) ) {
+				++$overdue;
 			}
 
+			$awaiting[] = $row;
+		}
+
+		$open_requests   = self::open_request_rows( WPCPM_Institution_Request::open_requests( self::QUEUE ) );
+		$overdue_request = 0;
+
+		foreach ( $open_requests as $facts ) {
 			if ( ! empty( $facts['overdue'] ) && ! isset( $tests[ trim( (string) $facts['institution'] ) ] ) ) {
 				++$overdue_request;
 			}
-
-			$open_requests[] = $facts;
 		}
 
 		$closed_requests = array();
@@ -2167,7 +2203,10 @@ final class WPCPM_Administrators_Cards {
 	 * per-track finished count has no source in a row). Mentors are counted by distinct name:
 	 * a roster row carries no mentor record ID.
 	 *
-	 * @return array `tracks`, `finished`, `rows`, `quiet`, `read`, `semester`.
+	 * Who is in progress and in no track's figure - a student waiting to graduate, a paused one, one with no track yet -
+	 * is in `apart` under the words the rows use, so the figures add up to the rows, the test schools' left out.
+	 *
+	 * @return array `tracks`, `apart`, `finished`, `rows`, `quiet`, `read`, `semester`.
 	 */
 	public static function programs() {
 		$tracked  = WPCPM_Mentors_Sync::tracked_statuses();
@@ -2175,6 +2214,7 @@ final class WPCPM_Administrators_Cards {
 		$semester = WPCPM_Cohort::current();
 		$window   = WPCPM_Cohort::range( $semester );
 		$tracks   = array();
+		$apart    = array();
 		$finished = 0;
 		$rows     = array();
 		$quiet    = 0;
@@ -2245,6 +2285,8 @@ final class WPCPM_Administrators_Cards {
 
 					if ( $counted && isset( $tracks[ $track ] ) ) {
 						++$tracks[ $track ]['in_progress'];
+					} elseif ( $counted ) {
+						$apart[ $label ] = ( isset( $apart[ $label ] ) ? $apart[ $label ] : 0 ) + 1;
 					}
 
 					// The roster's own predicate, so this count and `groups()` cannot disagree.
@@ -2324,6 +2366,7 @@ final class WPCPM_Administrators_Cards {
 
 		return array(
 			'tracks'   => $tracks,
+			'apart'    => $apart,
 			'finished' => $finished,
 			'rows'     => $rows,
 			'quiet'    => $quiet,
@@ -2648,8 +2691,17 @@ final class WPCPM_Administrators_Cards {
 			}
 		);
 
-		// The history is read for the rows the card draws alone. A row the switch made has the switch's day, not the
-		// day the person registered, so it keeps no day.
+		return self::mark_enrollments( $queue );
+	}
+
+	/**
+	 * The registrations with what their history says, read for the rows the card draws alone: whether the address was
+	 * confirmed. A row the switch made has the switch's day, not the day the person registered, so it keeps no day.
+	 *
+	 * @param array[] $queue The registrations, in the order the card draws them.
+	 * @return array[]
+	 */
+	public static function mark_enrollments( array $queue ) {
 		foreach ( array_slice( array_keys( $queue ), 0, self::LIMIT ) as $at ) {
 			$made = self::enrollment_made( $queue[ $at ]['key'] );
 
@@ -2751,12 +2803,49 @@ final class WPCPM_Administrators_Cards {
 	 * card end on.
 	 *
 	 * @param string $show The filter's key: `registered` or `pending`.
+	 * @param string $sort What the list is sorted by, ascending; '' for its own order.
 	 * @return string Not escaped; '' when the page has no address.
 	 */
-	private static function students_view( $show ) {
+	private static function students_view( $show, $sort = '' ) {
 		$page = (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_STUDENTS );
 
-		return '' === $page ? '' : (string) add_query_arg( self::ARG_SHOW, (string) $show, $page );
+		if ( '' === $page || ! class_exists( 'WPCPM_Students_View' ) ) {
+			return '' === $page ? '' : (string) add_query_arg( self::ARG_SHOW, (string) $show, $page );
+		}
+
+		return WPCPM_Students_View::queue_url( (string) $show, class_exists( 'WPCPM_Work_Filter' ) ? WPCPM_Work_Filter::asked() : array(), (string) $sort );
+	}
+
+	/**
+	 * What a queue of students says and opens once it holds more than its card draws: a line over the list, and the
+	 * card's way out, which then opens all of them.
+	 *
+	 * @param array  $screen The card's way out: `label`, `href`, `context`.
+	 * @param int    $total  How many the queue holds, the test schools' students left out, as the card's head says it.
+	 * @param string $all    The Students view's address with all of them, the longest waiting first where it can say so.
+	 * @return array{0: string, 1: array} The line, escaped markup, '' for a queue drawn whole; and the way out.
+	 */
+	private static function longest_waiting( array $screen, $total, $all ) {
+		if ( $total <= self::SHOWN || '' === $all ) {
+			return array( '', $screen );
+		}
+
+		/* translators: %s: how many rows a list has. */
+		$screen['label'] = sprintf( _n( 'Show all %s', 'Show all %s', $total, 'wpcredits-program-manager' ), number_format_i18n( $total ) );
+		$screen['href']  = $all;
+
+		return array(
+			WPCPM_UI::intro(
+				sprintf(
+					/* translators: 1: how many students the card shows, 2: how many wait in all. */
+					_n( 'The %1$s who have waited longest, of %2$s.', 'The %1$s who have waited longest, of %2$s.', $total, 'wpcredits-program-manager' ),
+					number_format_i18n( self::SHOWN ),
+					number_format_i18n( $total )
+				),
+				'muted'
+			),
+			$screen,
+		);
 	}
 
 	/**
@@ -3248,7 +3337,7 @@ final class WPCPM_Administrators_Cards {
 			// A revoked school the handler refuses (outside the active stages, or not in the site's list) is not offered
 			// Reinstate, and one more line says why (1.123.102).
 			$block = $reinstate ? WPCPM_Institution_Agreement::reinstate_block( $row['record'] ) : array( 'reason' => '' );
-			$line = WPCPM_UI::row(
+			$line  = WPCPM_UI::row(
 				array(
 					'name'    => $name,
 					'href'    => self::institution_href( $row['record'] ),
@@ -3954,7 +4043,8 @@ final class WPCPM_Administrators_Cards {
 					'key'   => 'programs',
 					'title' => __( 'Programs running', 'wpcredits-program-manager' ),
 					'count' => $running,
-					'open'  => false,
+					// A press on one of its headings comes back to it, so it has to be open.
+					'open'  => self::programs_sorted(),
 					'state' => self::programs_phrase( $running, $institutions ),
 				)
 			)
@@ -3976,6 +4066,20 @@ final class WPCPM_Administrators_Cards {
 			);
 		}
 
+		// The students in progress that no track's box counts, so the boxes add up to the table under them.
+		$apart   = isset( $programs['apart'] ) ? (array) $programs['apart'] : array();
+		$none    = __( 'No track yet', 'wpcredits-program-manager' );
+		$pending = WPCPM_Program::label( WPCPM_Program::STATUS_PENDING );
+
+		foreach ( array( $pending => isset( $apart[ $pending ] ) ? $apart[ $pending ] : 0 ) + $apart as $name => $n ) {
+			printf(
+				'<li class="wpcpm-programs__tile"><span class="wpcpm-programs__name">%1$s</span><span class="wpcpm-programs__n">%2$s</span><span class="wpcpm-programs__l">%3$s</span></li>',
+				esc_html( $name ),
+				esc_html( number_format_i18n( (int) $n ) ),
+				$name === $none ? esc_html__( 'in progress', 'wpcredits-program-manager' ) : esc_html__( 'in progress, across every track', 'wpcredits-program-manager' )
+			);
+		}
+
 		printf(
 			'<li class="wpcpm-programs__tile"><span class="wpcpm-programs__name">%1$s</span><span class="wpcpm-programs__n">%2$s</span><span class="wpcpm-programs__l">%3$s</span></li>',
 			esc_html__( 'Finished this semester', 'wpcredits-program-manager' ),
@@ -3986,6 +4090,84 @@ final class WPCPM_Administrators_Cards {
 
 		self::render_programs_parts( $programs, $rows );
 		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * The columns Programs running sorts by, every one of them: a column's key => its name and what it holds.
+	 *
+	 * @return array[]
+	 */
+	private static function programs_sorts(): array {
+		return array(
+			'institution' => array( __( 'Institution', 'wpcredits-program-manager' ), 'text' ),
+			'in_progress' => array( __( 'In progress', 'wpcredits-program-manager' ), 'number' ),
+			'mentors'     => array( __( 'Mentors', 'wpcredits-program-manager' ), 'number' ),
+			'waiting'     => array( __( 'Waiting for a mentor', 'wpcredits-program-manager' ), 'number' ),
+			'ends'        => array( __( 'End dates', 'wpcredits-program-manager' ), 'date' ),
+			'agreement'   => array( __( 'Agreement', 'wpcredits-program-manager' ), 'text' ),
+			'report'      => array( __( 'Report', 'wpcredits-program-manager' ), 'text' ),
+		);
+	}
+
+	/**
+	 * What Programs running is sorted by, from the address. It opens by name, as `programs()` gives it.
+	 *
+	 * @return array `WPCPM_List_State::read()`.
+	 */
+	private static function programs_state(): array {
+		return WPCPM_List_State::read( self::PROGRAMS, array_keys( self::programs_sorts() ), 'institution' );
+	}
+
+	/**
+	 * Whether the address asks for Programs running in an order.
+	 *
+	 * @return bool
+	 */
+	private static function programs_sorted(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Whether a card is drawn open; the value is read by WPCPM_List_State, which checks it.
+		return isset( $_GET[ self::PROGRAMS . '_sort' ] );
+	}
+
+	/**
+	 * Its rows in the order asked: words by their letters whatever the case, an institution with no end date last.
+	 *
+	 * @param array[] $rows  `programs()`'s rows.
+	 * @param array   $state `programs_state()`.
+	 * @return array[]
+	 */
+	private static function programs_ordered( array $rows, array $state ): array {
+		$words = static function ( string $text ): string {
+			$text = remove_accents( $text );
+
+			return function_exists( 'mb_strtolower' ) ? mb_strtolower( $text, 'UTF-8' ) : strtolower( $text );
+		};
+		$count = static function ( string $key ): callable {
+			return static function ( array $row ) use ( $key ): int {
+				return (int) $row[ $key ];
+			};
+		};
+
+		return WPCPM_List_State::order(
+			$rows,
+			$state,
+			array(
+				'institution' => static function ( array $row ) use ( $words ): string {
+					return $words( (string) $row['name'] );
+				},
+				'in_progress' => $count( 'in_progress' ),
+				'mentors'     => $count( 'mentors' ),
+				'waiting'     => $count( 'waiting' ),
+				'ends'        => static function ( array $row ): ?string {
+					return '' !== (string) $row['earliest'] ? (string) $row['earliest'] : null;
+				},
+				'agreement'   => static function ( array $row ) use ( $words ): string {
+					return $words( WPCPM_Institution_Agreement::summary_label( (string) $row['agreement'] ) );
+				},
+				'report'      => static function ( array $row ) use ( $words ): string {
+					return $words( WPCPM_Semester_Report::state_label( (string) $row['report'] ) );
+				},
+			)
+		);
 	}
 
 	/**
@@ -4004,12 +4186,27 @@ final class WPCPM_Administrators_Cards {
 		if ( empty( $rows ) ) {
 			self::empty_line( __( 'No institution has a student in progress.', 'wpcredits-program-manager' ) );
 		} else {
-			$column = static function ( $key, $label, $kind, $header = false ) {
+			$state  = self::programs_state();
+			$home   = (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::view_of( 'programs' ) );
+			$column = static function ( $key, $label, $kind, $header = false ) use ( $state, $home ) {
+				$to = WPCPM_List_State::args(
+					$state,
+					array(
+						'sort' => $key,
+						'dir'  => WPCPM_List_State::heading_dir( $state, $key ),
+					)
+				);
+
 				return array(
 					'key'    => $key,
 					'label'  => $label,
 					'kind'   => $kind,
 					'header' => $header,
+					'sort'   => array(
+						// The sort is always written, the card's own included: the card is open while the address names one.
+						'href' => add_query_arg( $to + array( self::PROGRAMS . '_sort' => $key ), $home ) . '#wpcpm-programs-list',
+						'now'  => $state['sort'] === $key ? $state['dir'] : '',
+					),
 				);
 			};
 			$name   = $column( 'institution', __( 'Institution', 'wpcredits-program-manager' ), 'text', 'row' );
@@ -4030,7 +4227,19 @@ final class WPCPM_Administrators_Cards {
 			$doing['width'] = '22%';
 			// Seven columns: the sheet stacks it while the dashboard's main area is too narrow for it, which for this one is
 			// under 936px (Task 18d).
-			$out = WPCPM_UI::table_open(
+			// The list's own place, under the card's boxes: a sort comes back to it. Empty, so the parts keep their spacing.
+			$out = '<span id="wpcpm-programs-list"></span>' . WPCPM_UI::sort_alone(
+				array(
+					'id'      => 'wpcpm-programs-sort',
+					'name'    => self::PROGRAMS . '_sort',
+					'options' => self::programs_sorts(),
+					'value'   => $state['sort'],
+					'dir'     => $state['dir'],
+					'wide'    => 936,
+				),
+				array( WPCPM_Administrators_Dashboard::VIEW_ARG => WPCPM_Administrators_Dashboard::view_of( 'programs' ) ),
+				(string) WPCPM_Administrators_Dashboard::view_url() . '#wpcpm-programs-list'
+			) . WPCPM_UI::table_open(
 				array( $name, $doing, $guides, $wait, $ends, $agreed, $report ),
 				array(
 					'labelledby' => self::title_id( 'programs' ),
@@ -4038,7 +4247,7 @@ final class WPCPM_Administrators_Cards {
 				)
 			);
 
-			foreach ( $rows as $row ) {
+			foreach ( self::programs_ordered( $rows, $state ) as $row ) {
 				$breakdown = array();
 
 				foreach ( $row['by_status'] as $label => $n ) {
@@ -4119,17 +4328,15 @@ final class WPCPM_Administrators_Cards {
 		if ( empty( $rows ) ) {
 			self::empty_line( __( 'No registration waits for a decision.', 'wpcredits-program-manager' ) );
 		} else {
-			$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+			list( $line, $screen ) = self::longest_waiting( $screen, $count, $screen['href'] );
 
-			foreach ( array_slice( $rows, 0, self::LIMIT ) as $row ) {
+			$list = $line . WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+
+			foreach ( '' === $line ? $rows : array_slice( $rows, 0, self::SHOWN ) as $row ) {
 				$list .= self::enrollment_queue_row( $row );
 			}
 
 			echo $list . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row(); each value through esc_html(), esc_url() or WPCPM_UI::breakable() in enrollment_queue_row().
-
-			if ( count( $rows ) > self::LIMIT ) {
-				self::render_more_line( count( $rows ) - self::LIMIT );
-			}
 		}
 
 		if ( '' !== $screen['href'] ) {
@@ -4236,7 +4443,15 @@ final class WPCPM_Administrators_Cards {
 		if ( empty( $rows ) ) {
 			self::empty_line( __( 'No student is waiting to graduate.', 'wpcredits-program-manager' ) );
 		} else {
-			self::render_graduation_parts( $rows );
+			$line = '';
+
+			if ( $site ) {
+				list( $line, $screen ) = self::longest_waiting( $screen, $count, self::students_view( 'pending', 'waiting' ) );
+
+				$rows = '' === $line ? $rows : array_slice( $rows, 0, self::SHOWN );
+			}
+
+			self::render_graduation_parts( $rows, $line );
 		}
 
 		if ( '' !== $screen['href'] ) {
@@ -4257,9 +4472,10 @@ final class WPCPM_Administrators_Cards {
 	 * points rather than widen the table past the card (fix round 2 of 1.123.93). "Before" may wrap before its date;
 	 * every date stays whole.
 	 *
-	 * @param array[] $rows What `graduation()` returned, in its order.
+	 * @param array[] $rows What `graduation()` returned, in its order: the ones to draw.
+	 * @param string  $line What stands over the table when they are not all; escaped markup, or ''.
 	 */
-	private static function render_graduation_parts( array $rows ) {
+	private static function render_graduation_parts( array $rows, $line = '' ) {
 		$column  = static function ( $key, $label, $kind, $header = false ) {
 			return array(
 				'key'    => $key,
@@ -4282,7 +4498,7 @@ final class WPCPM_Administrators_Cards {
 		$intro   = $site
 			? __( 'These students have finished and wait for an Administrator: read their Student Report Card, ask the mentor if something is unclear, and approve the quiz on Learn. Then press Graduate and choose the day.', 'wpcredits-program-manager' )
 			: __( 'These students have finished and wait for an Administrator: read their Student Report Card, ask the mentor if something is unclear, and approve the quiz on Learn so the certificate goes out. Then set the graduation date in Airtable: the student leaves this list at the first students sync after that date.', 'wpcredits-program-manager' );
-		$out     = WPCPM_UI::intro( $intro, 'muted' )
+		$out     = WPCPM_UI::intro( $intro, 'muted' ) . $line
 			. WPCPM_UI::table_open(
 				$columns,
 				array(
@@ -4438,6 +4654,10 @@ final class WPCPM_Administrators_Cards {
 		$viewer = (int) get_current_user_id();
 		$on     = WPCPM_Student_Flags::MODE_ON === WPCPM_Student_Flags::mode();
 		$said   = WPCPM_Student_Flags::said();
+		$work   = class_exists( 'WPCPM_Work_Filter' ) && class_exists( 'WPCPM_Quiet_Students' ) && WPCPM_Work_Filter::shown();
+		$asked  = $work ? WPCPM_Work_Filter::asked() : array();
+		$chosen = $work && WPCPM_Work_Filter::chosen( $asked );
+		$whole  = $work ? WPCPM_Quiet_Students::whole() : null;
 
 		// The press this person just made here: the card opens, its body starting with the line.
 		if ( null !== $said ) {
@@ -4452,7 +4672,7 @@ final class WPCPM_Administrators_Cards {
 					'title'  => __( 'Students gone quiet', 'wpcredits-program-manager' ),
 					'help'   => WPCPM_Guide_Jobs::link( 'quiet-students', __( 'Students gone quiet', 'wpcredits-program-manager' ) ),
 					'count'  => $real,
-					'open'   => false,
+					'open'   => $chosen || null !== $whole,
 					'state'  => self::quiet_phrase( $real, $days, $at ),
 					'action' => null,
 				)
@@ -4465,7 +4685,42 @@ final class WPCPM_Administrators_Cards {
 			return;
 		}
 
-		self::render_quiet_students_parts( self::quiet_groups( $rows, $viewer ), $on );
+		if ( ! $work ) {
+			self::render_quiet_students_parts( self::quiet_groups( $rows, $viewer ), $on );
+			WPCPM_Dashboard_Card::close();
+			return;
+		}
+
+		$watch = WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_WATCH );
+		$bar   = WPCPM_Work_Filter::fields( $asked, $watch, array( WPCPM_Administrators_Dashboard::VIEW_ARG => WPCPM_Administrators_Dashboard::VIEW_WATCH ), '#wpcpm-quiet-students' );
+		$shown = WPCPM_Work_Filter::narrow( array( 'quiet_students' => $snapshot ), $asked )['quiet_students'];
+		$rows  = (array) $shown['rows'];
+
+		if ( empty( $rows ) ) {
+			echo $bar; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in fields().
+			self::empty_line( __( 'No student in what you chose has been quiet that long.', 'wpcredits-program-manager' ) );
+			WPCPM_Dashboard_Card::close();
+			return;
+		}
+
+		$n     = self::quiet_real( $shown );
+		$count = $chosen
+			/* translators: 1: how many of the quiet students are shown, 2: how many there are. */
+			? sprintf( _n( '%1$s of %2$s student', '%1$s of %2$s students', $real, 'wpcredits-program-manager' ), number_format_i18n( $n ), number_format_i18n( $real ) )
+			/* translators: %s: how many students. */
+			: sprintf( _n( '%s student', '%s students', $n, 'wpcredits-program-manager' ), number_format_i18n( $n ) );
+
+		$groups = self::quiet_groups( $rows, $viewer );
+		// Whether a group is drawn only in part: the file holds everyone, and its button then says so.
+		$cut = array() !== array_filter( $groups, static fn( array $group ): bool => count( $group['rows'] ) > self::SHOWN && (int) $group['manager'] !== $whole );
+
+		self::render_quiet_students_parts(
+			$groups,
+			$on,
+			$bar . WPCPM_UI::list_head( $count, WPCPM_Quiet_Students::file_form( WPCPM_Work_Filter::args( $asked ), $n, $cut ) ),
+			$whole,
+			(string) add_query_arg( array_map( 'rawurlencode', WPCPM_Work_Filter::args( $asked ) ), $watch )
+		);
 		WPCPM_Dashboard_Card::close();
 	}
 
@@ -4480,10 +4735,15 @@ final class WPCPM_Administrators_Cards {
 	 * carries that student's nonce, as today (`WPCPM_Student_Flags::talked_url()`), naming the student for a screen
 	 * reader as today. It records that somebody has been in touch and ends nothing, so it is not red.
 	 *
-	 * @param array[] $groups What `quiet_groups()` returned: `title` and `rows`, in their order.
-	 * @param bool    $on     Whether the reminders' switch is On.
+	 * With a head given, a group draws its first `SHOWN` rows, the longest quiet, and a link to the whole of it.
+	 *
+	 * @param array[]  $groups What `quiet_groups()` returned: `title`, `manager` and `rows`, in their order.
+	 * @param bool     $on     Whether the reminders' switch is On.
+	 * @param string   $head   What stands over the groups: the fields, the count and the file; escaped markup.
+	 * @param int|null $whole  The Administrator whose group is drawn whole, 0 for nobody's; null for none.
+	 * @param string   $url    The address "Show all" adds a group to; not escaped. '' draws every row.
 	 */
-	private static function render_quiet_students_parts( array $groups, $on ) {
+	private static function render_quiet_students_parts( array $groups, $on, $head = '', $whole = null, $url = '' ) {
 		$column  = static function ( $key, $label, $kind, $header = false ) {
 			return array(
 				'key'    => $key,
@@ -4500,7 +4760,7 @@ final class WPCPM_Administrators_Cards {
 		$action  = $column( 'action', '', 'action' );
 		$card    = self::title_id( 'quiet-students' );
 		$page    = (string) WPCPM_Students_Dashboard::page_url();
-		$out     = WPCPM_UI::intro( __( 'Students on a track who have not signed in, visited, had a call or group session, or saved or edited their report. Pressing We\'ve already talked records that somebody has been in touch.', 'wpcredits-program-manager' ), 'muted' );
+		$out     = WPCPM_UI::intro( __( 'Students on a track who have not signed in, visited, had a call or group session, or saved or edited their report. Pressing We\'ve already talked records that somebody has been in touch.', 'wpcredits-program-manager' ), 'muted' ) . $head;
 		$n       = 0;
 
 		// One form around every group, as today, so every press posts the card's action and its way back.
@@ -4509,6 +4769,8 @@ final class WPCPM_Administrators_Cards {
 		foreach ( $groups as $group ) {
 			// Today's group row had no id; the heading takes the card's anchor, `-group-` and its place.
 			$heading = self::SHELL['prefix'] . 'quiet-students-group-' . ( ++$n );
+			$total   = count( $group['rows'] );
+			$cut     = '' !== $url && $total > self::SHOWN && (int) $group['manager'] !== $whole;
 			$out    .= WPCPM_UI::heading( (string) $group['title'], 'h4', $heading )
 				. WPCPM_UI::table_open(
 					array( $student, $days, $seen, $mentor, $remind, $action ),
@@ -4522,7 +4784,7 @@ final class WPCPM_Administrators_Cards {
 					)
 				);
 
-			foreach ( $group['rows'] as $row ) {
+			foreach ( $cut ? array_slice( $group['rows'], 0, self::SHOWN ) : $group['rows'] as $row ) {
 				$id    = (int) $row['user_id'];
 				$name  = (string) $row['name'];
 				$link  = '' === $page ? esc_html( $name ) : sprintf( '<a href="%1$s">%2$s</a>', esc_url( add_query_arg( 'wpcpm_student_view', $id, $page ) ), esc_html( $name ) );
@@ -4553,6 +4815,15 @@ final class WPCPM_Administrators_Cards {
 			}
 
 			$out .= WPCPM_UI::table_close();
+
+			if ( $cut ) {
+				$out .= WPCPM_UI::fold_foot(
+					add_query_arg( WPCPM_Quiet_Students::ARG_WHOLE, (int) $group['manager'], $url ) . '#' . $heading,
+					/* translators: %s: how many rows a list has. */
+					sprintf( _n( 'Show all %s', 'Show all %s', $total, 'wpcredits-program-manager' ), number_format_i18n( $total ) ),
+					(string) $group['title']
+				);
+			}
 		}
 
 		echo $out . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in talked_card_form(); each value through esc_html() or esc_url() above, the mark in badge().
@@ -4564,7 +4835,7 @@ final class WPCPM_Administrators_Cards {
 	 *
 	 * @param array[] $rows   The snapshot's rows.
 	 * @param int     $viewer The viewer's account.
-	 * @return array[] Each `title` and `rows`, in their order.
+	 * @return array[] Each `title`, `manager` (an account, 0 for nobody) and `rows`, in their order.
 	 */
 	private static function quiet_groups( array $rows, $viewer ) {
 		// Own students, then the other program managers by name, then nobody's.
@@ -4587,8 +4858,9 @@ final class WPCPM_Administrators_Cards {
 
 			if ( ! isset( $groups[ $key ] ) ) {
 				$groups[ $key ] = array(
-					'title' => $title,
-					'rows'  => array(),
+					'title'   => $title,
+					'manager' => $manager,
+					'rows'    => array(),
 				);
 			}
 
@@ -4693,6 +4965,19 @@ final class WPCPM_Administrators_Cards {
 
 		/* translators: 1: what was last seen, such as "Signed in", 2: the date. */
 		return sprintf( __( '%1$s, %2$s', 'wpcredits-program-manager' ), self::quiet_kind( 'start' === $kind ? $from : $kind ), $date );
+	}
+
+	/**
+	 * What was last seen of a quiet student, in words with no date, as the list's file says it.
+	 *
+	 * @param array $row A snapshot row: `last_kind`, and `start_from` for kind `start`.
+	 * @return string '' for a start the row does not explain.
+	 */
+	public static function quiet_seen( array $row ) {
+		$kind = (string) ( $row['last_kind'] ?? '' );
+		$kind = 'start' === $kind ? (string) ( $row['start_from'] ?? '' ) : $kind;
+
+		return '' === $kind ? '' : self::quiet_kind( $kind );
 	}
 
 	/**
@@ -5034,7 +5319,7 @@ final class WPCPM_Administrators_Cards {
 				} else {
 					$words = __( 'Idle', 'wpcredits-program-manager' );
 				}
-				$screen   = isset( $row['screen'] ) ? (string) $row['screen'] : '';
+				$screen = isset( $row['screen'] ) ? (string) $row['screen'] : '';
 
 				$out .= WPCPM_UI::row_open()
 					. WPCPM_UI::cell( $sync, esc_html( $row['label'] ) )

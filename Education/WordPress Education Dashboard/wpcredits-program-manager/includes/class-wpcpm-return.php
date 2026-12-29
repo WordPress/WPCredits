@@ -58,6 +58,13 @@ final class WPCPM_Return {
 		if ( in_array( (string) $anchor, self::ANCHORS, true ) ) {
 			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ANCHOR_FIELD ), esc_attr( $anchor ) );
 		}
+
+		// Whose work the page showed: a decision comes back to the same page, not to everybody's.
+		if ( class_exists( 'WPCPM_Work_Filter' ) ) {
+			foreach ( WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked() ) as $name => $value ) {
+				printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
+			}
+		}
 	}
 
 	/**
@@ -86,16 +93,29 @@ final class WPCPM_Return {
 		}
 
 		$anchor = WPCPM_Request::posted_key( self::ANCHOR_FIELD );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The handler has checked its nonce before it asks for the way back; each value is checked in asked().
+		$shown = class_exists( 'WPCPM_Work_Filter' ) ? WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked( $_POST ) ) : array();
 
 		if ( ! in_array( $anchor, self::ANCHORS, true ) ) {
-			return $page;
+			return self::showing( $page, $shown );
 		}
 
 		// The decision's outcome is printed inside the card it comes back to (SDB-02, 1.123.58), at the view
 		// that draws the card (1.123.71).
 		WPCPM_Dashboard_Card::target( 'wpcpm-' . $anchor );
 
-		return WPCPM_Administrators_Dashboard::card_url( $anchor );
+		return self::showing( WPCPM_Administrators_Dashboard::card_url( $anchor ), $shown );
+	}
+
+	/**
+	 * An address with whose work it shows; the address as it is while it shows everybody's.
+	 *
+	 * @param string   $url   The address, with its anchor.
+	 * @param string[] $shown `WPCPM_Work_Filter::args()`.
+	 * @return string
+	 */
+	private static function showing( $url, array $shown ) {
+		return array() === $shown ? $url : add_query_arg( array_map( 'rawurlencode', $shown ), $url );
 	}
 
 	/**

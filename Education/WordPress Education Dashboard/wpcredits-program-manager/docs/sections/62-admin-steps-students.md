@@ -84,7 +84,7 @@ The student's access returns at once. No **Reopen** button means the student has
 
 ### Graduate a student
 
-**Students waiting to graduate** on **Overview** lists them.
+**Students waiting to graduate** on **Overview** lists the 20 who have waited longest. **Show all** opens the whole list.
 
 1. Press the student's name and read the Student Report Card.
 2. Approve the student's quiz in [Sensei grading on Learn](https://learn.wordpress.org/wp-admin/admin.php?page=sensei_grading).
@@ -121,9 +121,11 @@ The site cannot join two records.
 
 **Students gone quiet** on **Watch** lists them. When **Daily list** in Settings is **On**, you also get an email on Mondays.
 
-1. Start with **Your students**, who are at institutions assigned to you.
+1. Start with **Your students**, who are at institutions assigned to you. To see somebody else's, choose an **Administrator** or a **Country** and press **Show**.
 2. Write to the student or ask the mentor.
 3. Then press **We've already talked**.
+
+Each group shows its first 20 students. **Show all** opens the rest, and **Download as CSV** saves everyone as a spreadsheet file.
 
 ### Answer a student whose institution is not in the program
 

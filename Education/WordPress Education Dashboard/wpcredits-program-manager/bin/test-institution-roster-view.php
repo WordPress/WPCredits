@@ -98,6 +98,8 @@ function untrailingslashit( $s ) { return rtrim( (string) $s, '/\\' ); }
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function get_user_meta( $id, $k, $single = false ) { return $GLOBALS['umeta'][ (int) $id ][ $k ] ?? ''; }
 function get_user_by( $field, $value ) { return false; }
+function get_current_user_id() { return 0; }
+function remove_accents( $text, $locale = '' ) { return strtr( (string) $text, array( 'Ż' => 'Z', 'ż' => 'z', 'Ó' => 'O', 'ó' => 'o' ) ); }
 // The narrowed list asks whether a row's account exists before it links its name (1.123.98, the outside review).
 function get_userdata( $id ) { return $GLOBALS['users'][ (int) $id ] ?? false; }
 function get_queried_object_id() { return 12; }
@@ -315,6 +317,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-roster-view.php';
 
 // The program map is the compiled tracks' (bin/stubs/compiled-seeds.php).
@@ -1634,13 +1637,32 @@ function parts_student( $html, $name ) {
 	return '';
 }
 
+// A search says how many students it found, before the cohort's own numbers, which it never changes (1.123.137).
+$found_line = static function ( array $get ) { return preg_match( '/<\/form>(?:<p class="wpcpm-ui-lead[^"]*">|<p[^>]*>)([^<]*found[^<]*)<\/p>/', parts( $get ), $m ) ? $m[1] : ''; };
+ck( 'a search says under the form how many students it found, the list with no enrollment recorded counted too', array(
+	$found_line( array( 'wpcpm_roster_search' => 'Cy Example' ) ),
+	$found_line( array( 'wpcpm_roster_search' => 'zzz' ) ),
+	$found_line( array( 'wpcpm_roster_search' => 'Cy Example', 'wpcpm_roster_status' => 'current' ) ),
+	$found_line( array( 'wpcpm_roster_status' => 'waiting' ) ),
+	$found_line( array() ),
+), array( '1 student found for &quot;Cy Example&quot;.', '0 students found for &quot;zzz&quot;.', '0 students found for &quot;Cy Example&quot;.', '', '' ) );
+$other_line = static function ( array $get ) { return preg_match( '/<p[^>]*>(In other cohorts: .*?)<\/p>/', parts( $get ), $m ) ? $m[1] : ''; };
+$other_hal  = $other_line( array( 'wpcpm_roster_search' => 'Hal Example', 'wpcpm_roster_page' => '2' ) );
+ck( 'and names the other cohorts that hold one, each a link that keeps the search: a student of an earlier one is not missing', array(
+	strip_tags( $other_hal ),
+	1 === preg_match( '/<a href="[^"]*wpcpm_cohort=2025-H2[^"]*"/', $other_hal ),
+	1 === preg_match( '/wpcpm_roster_search=Hal/', $other_hal ), has( $other_hal, 'wpcpm_roster_page' ),
+	$other_line( array( 'wpcpm_roster_search' => 'zzz' ) ), $other_line( array() ),
+	$other_line( array( 'wpcpm_cohort' => '2025-H2', 'wpcpm_roster_search' => 'Hal Example' ) ),
+), array( 'In other cohorts: July to December 2025 (1)', true, true, false, '', '', '' ) );
 $on = parts();
 
 // What the old branch's filter form posted and offered, read from the class at db850661 (the last commit that drew it)
 // before it was deleted (Task 23): the parts are held to it.
-$old_pairs   = array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => '', 'wpcpm_roster_status' => '' );
-$old_manager = array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_institution_view' => 'recINSTAAA0000001', 'wpcpm_roster_search' => 'ada', 'wpcpm_roster_status' => 'current' );
-$old_plain   = array( 'page_id' => '12', 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => '', 'wpcpm_roster_status' => '' );
+// The sort is the form's fourth field since 1.123.137.
+$old_pairs   = array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => '', 'wpcpm_roster_sort' => 'name-asc', 'wpcpm_roster_status' => '' );
+$old_manager = array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_institution_view' => 'recINSTAAA0000001', 'wpcpm_roster_search' => 'ada', 'wpcpm_roster_sort' => 'name-asc', 'wpcpm_roster_status' => 'current' );
+$old_plain   = array( 'page_id' => '12', 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => '', 'wpcpm_roster_sort' => 'name-asc', 'wpcpm_roster_status' => '' );
 $old_cohorts = array( 'January to June 2026 (5)', 'July to December 2025 (2)', 'January to June 2025 (1)', 'No start date (1)' );
 $old_groups  = array( 'All students', 'Current', 'Waiting for a mentor', 'Finished', 'Not on the program now' );
 $old_export  = 'https://example.test/wp-admin/admin-post.php?action=wpcpm_export_roster&wpcpm_cohort=2026-H1&_wpnonce=nonce-wpcpm_export_roster';
@@ -1658,7 +1680,7 @@ ck( 'in a titled view nothing under the view\'s head repeats "Students" as a tit
 
 // The filter bar: today's GET form, today's names, now the view it belongs to.
 ck( 'the filter form posts today\'s names and values, and now the view', form_pairs( $on ), array_merge( $old_pairs, array( 'wpcpm_view' => 'students' ) ) );
-ck( 'and they are the cohort, the group and the search', form_pairs( $on ), array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => '', 'wpcpm_roster_status' => '', 'wpcpm_view' => 'students' ) );
+ck( 'and they are the cohort, the group, the search and the sort', form_pairs( $on ), array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => '', 'wpcpm_roster_sort' => 'name-asc', 'wpcpm_roster_status' => '', 'wpcpm_view' => 'students' ) );
 $on_manager  = parts( array( 'wpcpm_institution_view' => $A, 'wpcpm_roster_status' => 'current', 'wpcpm_roster_search' => 'ada' ), $A, array( 'can_manage' => true ) );
 $GLOBALS['opts']['permalink_structure'] = '';
 $on_plain = parts();
@@ -1671,10 +1693,10 @@ ck( 'an Administrator\'s form keeps the school viewed, and a page without pretty
 	array_merge( $old_plain, array( 'wpcpm_view' => 'students' ) ),
 ) );
 ck( 'with the hidden inputs in today\'s order, the view last', preg_match_all( '/<input type="hidden" name="([^"]*)"/', $on_manager, $hm ) ? $hm[1] : array(), array( 'wpcpm_institution_view', 'wpcpm_view' ) );
-ck( 'the three fields are the parts\' fields, each label above its box, in one row of fields', array(
+ck( 'the four fields are the parts\' fields, each label above its box, in one row of fields', array(
 	has( $on, '<div class="wpcpm-ui-fields"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-cohort">Cohort</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-roster-cohort" name="wpcpm_cohort">' ),
 	has( $on, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-status">Group</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-roster-status" name="wpcpm_roster_status">' ),
-	has( $on, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-search">Search</label><input type="search" class="wpcpm-ui-field__control" id="wpcpm-roster-search" name="wpcpm_roster_search" aria-describedby="wpcpm-roster-search-hint" value=""><p class="wpcpm-ui-field__hint" id="wpcpm-roster-search-hint">Name, WordPress.org username, tutor, field of study</p></div></div>' ),
+	has( $on, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-search">Search</label><input type="search" class="wpcpm-ui-field__control" id="wpcpm-roster-search" name="wpcpm_roster_search" aria-describedby="wpcpm-roster-search-hint" value=""><p class="wpcpm-ui-field__hint" id="wpcpm-roster-search-hint">Name, WordPress.org username, tutor, field of study</p></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">Sort by</label>' ),
 	has( $on, 'placeholder=' ),
 ), array( true, true, true, false ) );
 ck( 'the options are today\'s, in today\'s order', array(
@@ -2262,7 +2284,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.
 $GLOBALS['on_site'] = false;
 $off                = site_cases( $school_a, $school_b );
 
-ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', $off ), array(
+// Sort by, and how many a search found, are what 1.123.137 adds to them: without the two each drawing is the one it was.
+$before_sorts = static function ( $html ) { return preg_replace( array( '~<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">.*?</select></div>~s', '~(?<=</form>)<p[^>]*>\d+ students? found for [^<]*</p>~' ), '', $html ); };
+ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', array_map( $before_sorts, $off ) ), array(
 	'member'  => 'e26c6f1a28730c8531582fc2b595aeeb46aa882f',
 	'manager' => '0d4f710f483bc80d502a7f73b499146808b9d7d0',
 	'search'  => 'cc23d6855d23e34ee3ed4015f4a33c92765dfdcb',
@@ -2658,6 +2682,48 @@ ck( 'no page of the three cases holds an address', count( array_filter( array_me
 
 $GLOBALS['on_site'] = false;
 unset( $GLOBALS['umeta'][61], $GLOBALS['umeta'][64], $GLOBALS['umeta'][65] );
+
+echo "\n=== Sorted, twenty a group, a group on pages (1.123.137) ===\n";
+$lists_was = $GLOBALS['index'][ $A ];
+$lists_row = static function ( $n, $name, $start, $end, $hours ) { $id = 'recLISTSTUDENT' . sprintf( '%03d', $n ); return row( $id, $name, 'In Sensei', $start, array( 'end' => $end, 'hours' => $hours, 'has_mentor' => true, 'reports' => array( 'recLISTREPORT' . sprintf( '%04d', $n ) ) ) ); };
+$lists_rows = array( $lists_row( 1, 'zoe Example', '2026-02-01', '2026-06-30', '20' ), $lists_row( 2, 'Ada Example', '2026-03-01', '', '' ), $lists_row( 3, 'Żaneta Example', '2026-01-15', '2026-05-31', '9' ) );
+$lists_set  = static function ( array $rows ) use ( $A ) { $GLOBALS['index'][ $A ] = array( 'read' => 1788336000, 'rows' => array_combine( array_column( $rows, 'record_id' ), $rows ) ); };
+$lists_set( $lists_rows );
+$lists_asked = static function ( $sort ) { return implode( ', ', array_map( static function ( $name ) { return strtok( $name, ' ' ); }, names_drawn( group_rows( parts( array_filter( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_sort' => $sort ) ) ), 'current' ) ) ) ); };
+ck( 'the students of a group open by name, whatever the case and the accents, and sort by name, start day, end day and hours, both ways, nothing recorded last', array_map( $lists_asked, array( '', 'name-desc', 'start-asc', 'start-desc', 'end-asc', 'end-desc', 'hours-asc', 'hours-desc', 'nonsense-asc' ) ), array(
+	'Ada, Żaneta, zoe', 'zoe, Żaneta, Ada', 'Żaneta, zoe, Ada', 'Ada, zoe, Żaneta', 'Żaneta, zoe, Ada', 'zoe, Żaneta, Ada', 'Żaneta, zoe, Ada', 'zoe, Żaneta, Ada', 'Ada, Żaneta, zoe',
+) );
+$lists_many = array();
+foreach ( range( 1, 60 ) as $lists_n ) { $lists_many[] = $lists_row( $lists_n, sprintf( 'Student %03d', $lists_n ), '2026-02-01', '', '' ); }
+$lists_set( $lists_many );
+$lists_all = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_sort' => 'name-desc', 'wpcpm_roster_search' => 'student' ) );
+ck( 'a group of sixty draws twenty, says sixty, and ends with the way to all of them, which keeps the cohort, the search and the sort', array(
+	count( group_cards( $lists_all, 'current' ) ),
+	parts_phrase( $lists_all, 'current' ),
+	preg_match( '~<p class="wpcpm-ui-fold__foot"><a href="([^"]*)">Show all 60~', $lists_all, $lists_foot ),
+	html_entity_decode( str_replace( '&#038;', '&', $lists_foot[1] ?? '' ) ),
+), array( 20, '60 students', 1, '/institution-dashboard/?wpcpm_cohort=2026-H1&wpcpm_roster_search=student&wpcpm_roster_dir=desc&wpcpm_roster_status=current#wpcpm-roster-current' ) );
+$lists_one = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current' ) );
+$lists_two = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current', 'wpcpm_roster_page' => '2' ) );
+$lists_far = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current', 'wpcpm_roster_page' => '99' ) );
+ck( 'a group chosen is open whatever its length, fifty a page, and a page past the end is the last', array(
+	parts_open( $lists_one, 'current' ), count( group_cards( $lists_one, 'current' ) ), count( group_cards( $lists_two, 'current' ) ), names_drawn( group_rows( $lists_two, 'current' ) )[0] ?? '', count( group_cards( $lists_far, 'current' ) ),
+	has( $lists_one, 'wpcpm_roster_page=2' ), has( $lists_one, 'Show all' ), has( $lists_all, 'wpcpm-ui-paging' ),
+), array( true, 50, 10, 'Student 051', 10, true, false, false ) );
+$lists_finished = $lists_many;
+foreach ( $lists_finished as $lists_n => $lists_of ) { $lists_finished[ $lists_n ]['status'] = 'Graduate'; }
+$lists_set( array_slice( $lists_finished, 0, 3 ) );
+ck( 'Finished opens when it is the group chosen, and when a search finds somebody in it', array(
+	parts_open( parts( array( 'wpcpm_cohort' => '2026-H1' ) ), 'finished' ),
+	parts_open( parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'finished' ) ), 'finished' ),
+	parts_open( parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => 'student 002' ) ), 'finished' ),
+	parts_open( parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => 'nobody' ) ), 'finished' ),
+), array( false, true, true, false ) );
+$lists_set( $lists_many );
+$GLOBALS['decisions'] = array();
+$lists_forged         = parts( array( 'wpcpm_cohort' => 'x', 'wpcpm_roster_status' => array( 'current' ), 'wpcpm_roster_sort' => array( 'name' ), 'wpcpm_roster_page' => '-4', 'wpcpm_roster_rows' => '100000', 'wpcpm_institution_view' => $B ), $A );
+ck( 'an address changed to nonsense opens the list as usual, twenty of the school asked for and never another school\'s', array( count( group_cards( $lists_forged, 'current' ) ), has( $lists_forged, 'Student 001' ) ), array( 20, true ) );
+$GLOBALS['index'][ $A ] = $lists_was;
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

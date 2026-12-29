@@ -492,6 +492,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 // The switch of the shared parts, which each screen and dashboard names itself to while it draws, as the plugin
 // loads it before its modules.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
@@ -2094,7 +2095,7 @@ if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
 		const GROUND_MANAGER = 'manager';
 		public static function entries_for( $record_id, $limit = 50 ) {
 			$GLOBALS['history_reads'][] = array( 'audit', $record_id, $limit );
-			return isset( $GLOBALS['audit_rows'][ $record_id ] ) ? array_slice( $GLOBALS['audit_rows'][ $record_id ], 0, $limit ) : array();
+			return isset( $GLOBALS['audit_rows'][ $record_id ] ) ? array_slice( $GLOBALS['audit_rows'][ $record_id ], 0, $limit > 0 ? $limit : null ) : array();
 		}
 	}
 }
@@ -2169,7 +2170,7 @@ ck( 'an Administrator viewing an institution through the switcher gets the secti
 ck( 'with the line that says who it is for, once, in the view\'s head', array( substr_count( $out, '<p class="wpcpm-head__lede">Only Administrators see this section.</p>' ), substr_count( $out, 'Only Administrators see this section.' ) ), array( 1, 1 ) );
 ck( 'the answers the application gave', array( false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">Internship coordinator</td>' ), false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">English, Polish</td>' ), false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">Example Signer</td>' ) ), array( true, true, true ) );
 ck( 'and the history, in plain sentences, newest first, the revoke row with its note', 1 === preg_match( '/invitee@example\.test was accepted\..*account closed\. Note: Ended with the partnership\..*A student was linked to this institution\./s', $out ), true );
-ck( 'read for the institution being viewed, the history up to a hundred and one rows', $GLOBALS['history_reads'], array( array( 'record', $krakow ), array( 'audit', $krakow, 101 ) ) );
+ck( 'read for the institution being viewed, the whole history', $GLOBALS['history_reads'], array( array( 'record', $krakow ), array( 'audit', $krakow, 0 ) ) );
 ck( 'alone on its view: no card of another view, no read line', array( $GLOBALS['card_calls'], substr_count( $out, 'Read from the program records on' ) ), array( array(), 0 ) );
 ck( 'and no other view of the Administrator\'s draws it', array( substr_count( render_as( $manager, array( 'wpcpm_institution_view' => $krakow ) ), 'id="wpcpm-for-administrators"' ), substr_count( render_as( $manager, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'students' ) ), 'id="wpcpm-for-administrators"' ) ), array( 0, 0 ) );
 
@@ -2183,7 +2184,7 @@ ck( 'an Administrator on the page they land on is asked to choose, and no sectio
 $GLOBALS['history_reads'] = array();
 $out                      = render_as( $manager, array( 'wpcpm_institution_view' => $institute, 'wpcpm_view' => 'administrators' ) );
 ck( 'an institution with nothing kept and no history is still shown the section, with both empty states', array( substr_count( $out, 'id="wpcpm-for-administrators"' ), false !== strpos( $out, 'Nothing kept from the application.' ), false !== strpos( $out, 'Nothing has been recorded for this institution yet.' ) ), array( 1, true, true ) );
-ck( 'and asked about that institution, not Krakow', $GLOBALS['history_reads'], array( array( 'record', $institute ), array( 'audit', $institute, 101 ) ) );
+ck( 'and asked about that institution, not Krakow', $GLOBALS['history_reads'], array( array( 'record', $institute ), array( 'audit', $institute, 0 ) ) );
 
 // An Administrator on an institution whose agreement is not settled: the banner, and the section.
 $out = banner_for( WPCPM_Institution_Agreement::SUMMARY_SUBMITTED );

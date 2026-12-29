@@ -184,6 +184,10 @@ $frame_map = $by_selector( $frame );
 
 // A selector list is split on its commas above, so a :where() list is read from the raw sheet instead.
 $raw       = preg_replace( '#/\*.*?\*/#s', '', $parts_css );
+// The lists' own section holds what gives way to Sort by where a table stacks; the stacking is read without it.
+$lists_from = (int) strpos( $parts_css, '/* ---------- The heading that sorts, the paging line (lists)' );
+$lists_to   = (int) strpos( $parts_css, '/* ---------- The heading that sorts, the paging line (lists): to here' );
+$raw_lists  = preg_replace( '#/\*.*?\*/#s', '', substr( $parts_css, $lists_from, $lists_to - $lists_from ) );
 $has_where = 1 === preg_match( '/:where\(\s*\.wpcpm-frame,\s*\.wpcpm-dashboard,\s*\.wpcpm-wrap\s*\)\s*\{([^}]*)\}/', $raw, $m );
 ck( 'the tokens are declared on the zero-specificity :where() list', $has_where, true );
 $token_decls = array();
@@ -640,6 +644,7 @@ $t17_at = static function ( $sel ) use ( $parts ) { foreach ( $parts as $i => $r
 // Task 17, fix round 1: a wide table (seven columns or more) stacks while the dashboard's main area, the frame's own
 // container `wpcpm-main` (dashboard-frame.css), is narrower than 880px: exactly the phone's stacked table, the same
 // declarations for the same selectors (the wide modifier in place of the table's class).
+$raw    = str_replace( $raw_lists, '', $raw );
 $t17_cq = array();
 $t17_q  = '@container wpcpm-main ( max-width: 879.98px )';
 for ( $t17_o = 0; false !== ( $t17_a = strpos( $raw, $t17_q, $t17_o ) ); $t17_o = $t17_i ) {
@@ -1820,6 +1825,16 @@ foreach ( array( 479, 480, 481, 515, 515.98, 516, 517, 681, 681.98, 682, 683, 84
 	}
 }
 ck( 'Task 18f fix round 4: at each block\'s edge and a pixel either side the lines are the ruling\'s', array_keys( array_filter( $t18f_edges, static function ( $ok ) { return ! $ok; } ) ), array() );
+
+// Lists, 1.123.137: a wide table stacks its rows sooner, so its headings that sort give way to Sort by at that same width.
+foreach ( array( '879.98px' => '--wide', '935.98px' => '--wide-936' ) as $sorts_max => $sorts_wide ) {
+	$sorts_cq = 1 === preg_match( '~@container wpcpm-main \( max-width: ' . preg_quote( $sorts_max, '~' ) . ' \) \{(.*?)\n\}~s', $raw_lists, $sorts_m ) ? rules_of( $sorts_m[1] ) : array();
+	ck( "a stacked table$sorts_wide sorts by the field, never by a heading nobody sees", array(
+		$in( $sorts_cq, '.wpcpm-ui-table' . $sorts_wide . ' .wpcpm-ui-sort', 'display: none' ),
+		$in( $sorts_cq, '.wpcpm-ui-table' . $sorts_wide . ' .wpcpm-ui-sort__plain', 'display: inline' ),
+		$in( $sorts_cq, '.wpcpm-ui-sort-by' . $sorts_wide, 'display: contents' ),
+	), array( true, true, true ) );
+}
 
 echo "\n" . ( $fail ? "$fail of $checks checks failed" : "all $checks checks passed" ) . "\n";
 exit( $fail ? 1 : 0 );

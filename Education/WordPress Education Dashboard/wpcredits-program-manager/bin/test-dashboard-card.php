@@ -694,11 +694,12 @@ echo "\n=== Every card is drawn in the shell ===\n";
 // prints no piece of the shell by hand, so a change to the row reaches every card on both pages at
 // once. Some cards end early: Usage when there is no offer, and on the Administrator Dashboard
 // Offers running low, Sponsor terms ending, Sponsor reports and Students gone quiet when they hold nothing, and
-// Mentor impact when its figures could not be counted. Every other card of the page ends once since the cards' old
+// Mentor impact when its figures could not be counted. Students gone quiet ends in two more places since 1.123.137:
+// while the site does not keep the schools, and when nobody quiet is in what the reader chose. Every other card of the page ends once since the cards' old
 // branches left (Task 18b). Mentor impact is the cards class's twenty-second card.
 $early    = array(
 	'class-wpcpm-sponsor-usage.php'        => 1,
-	'class-wpcpm-administrators-cards.php' => 5,
+	'class-wpcpm-administrators-cards.php' => 7,
 );
 $drawers  = array(
 	'class-wpcpm-sponsor-tier-card.php'      => 2,

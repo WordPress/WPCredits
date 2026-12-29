@@ -25,14 +25,22 @@ The links under **In wp-admin** open the screens for accounts, applications, tra
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
+### See only your work, or one country's
+
+1. Open **Overview** and choose an **Administrator**, a **Country**, or both. **You** is your own schools.
+2. Press **Show**. The title says how many of all decisions you see.
+3. To see everything again, press **Clear all**.
+
+Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. **Students gone quiet** on **Watch** has the same two fields.
+
 ### Find, sort and download a long list
 
-**Students**, **Partnerships** and **Mentors** work the same way.
+**Students**, **Partnerships**, **Mentors** and **Mentor impact** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
-4. To sort **Students** or **Mentors**, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**.
+4. To sort **Students**, **Mentors** or **Mentor impact**, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
 6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is.
 
@@ -41,6 +49,7 @@ Most cards have a **How to do this** link, which opens the right task in this gu
 | **Students** | Track, institution, mentor, country, Administrator, start date |
 | **Partnerships** | Administrator, country, stage |
 | **Mentors** | Country, language, with or without current students |
+| **Mentor impact** | Name |
 
 **Administrator** shows the schools a person looks after: the ones assigned to them, and the unassigned ones in their countries. In **Partnerships**, **Not assigned** shows the schools nobody has taken. Your own list also holds the unassigned schools of countries that nobody looks after.
 
@@ -306,7 +315,7 @@ The student's access returns at once. No **Reopen** button means the student has
 
 ### Graduate a student
 
-**Students waiting to graduate** on **Overview** lists them.
+**Students waiting to graduate** on **Overview** lists the 20 who have waited longest. **Show all** opens the whole list.
 
 1. Press the student's name and read the Student Report Card.
 2. Approve the student's quiz in [Sensei grading on Learn](https://learn.wordpress.org/wp-admin/admin.php?page=sensei_grading).
@@ -343,9 +352,11 @@ The site cannot join two records.
 
 **Students gone quiet** on **Watch** lists them. When **Daily list** in Settings is **On**, you also get an email on Mondays.
 
-1. Start with **Your students**, who are at institutions assigned to you.
+1. Start with **Your students**, who are at institutions assigned to you. To see somebody else's, choose an **Administrator** or a **Country** and press **Show**.
 2. Write to the student or ask the mentor.
 3. Then press **We've already talked**.
+
+Each group shows its first 20 students. **Show all** opens the rest, and **Download as CSV** saves everyone as a spreadsheet file.
 
 ### Answer a student whose institution is not in the program
 
@@ -442,7 +453,8 @@ If a mentor does not answer, give their students another mentor.
 1. On the Administrator Dashboard, choose **Mentor impact**.
 2. Read the totals at the top, for example **With students now**, **The longest list** and **Students with no active mentor**.
 3. In the table, read a mentor's row: **In the program** counts their students now, then **To date**, **Graduated**, **Left** and **Schools**. **Calls**, **Group sessions** and **Notes** come from the **Engagement** tab.
-4. To see fewer rows, choose a filter such as **Without a student** or **More than five students**, or type a name under **Find a mentor** and choose **Find**.
+4. To see fewer rows, choose a filter such as **Without a student** or **More than five students**, or type a name under **Find a mentor by name** and press **Show**.
+5. To sort the table, press a column's heading. To save it, press **Download as CSV**.
 
 A student counts once, from their start day. **To date** also counts students who have not started yet.
 
@@ -1307,7 +1319,7 @@ For anything else, see [Change a student's mentor, track, dates, tutor or instit
 
 ### The For Administrators section of an institution's page
 
-Only Administrators see this view. It holds the school's Partnership card, the answers from its application, and **History**, which lists the last 100 changes.
+Only Administrators see this view. It holds the school's Partnership card, the answers from its application, and **History**, which lists every change, the newest first.
 
 Step by step: [Change where a school's partnership stands](#change-where-a-school-s-partnership-stands).
 

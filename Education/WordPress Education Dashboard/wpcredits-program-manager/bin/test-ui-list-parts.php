@@ -51,6 +51,8 @@ function is_admin() { return $GLOBALS['admin']; }
 function __( $s ) { return $s; }
 function esc_html__( $s ) { return esc_html( $s ); }
 function esc_attr__( $s ) { return esc_attr( $s ); }
+function wp_parse_url( $url, $part = -1 ) { return parse_url( $url, $part ); }
+function wp_parse_str( $query, &$out ) { parse_str( (string) $query, $out ); }
 function number_format_i18n( $number, $decimals = 0 ) { return number_format( (float) $number, (int) $decimals ); }
 
 require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
@@ -196,6 +198,33 @@ $ways = array( 'student-asc' => 'Student, A to Z', 'student-desc' => 'Student, Z
 ck( 'one select of the field part: a column and its way in one choice, in words that fit the column', $sort_by, '<div class="wpcpm-ui-sort-by">' . WPCPM_UI::field( array( 'id' => 'wpcpm-students-sort', 'name' => 'wpcpm_students_sort', 'label' => 'Sort by', 'type' => 'select', 'options' => $ways, 'value' => 'started-desc' ) ) . '</div>' );
 ck( 'it holds what the list is sorted by', one_of( '~<option value="([^"]*)" selected>~', $sort_by ), 'started-desc' );
 ck( 'a direction that is none is ascending', one_of( '~<option value="([^"]*)" selected>~', part( 'sort_by', array( 'id' => 'x', 'name' => 'x_sort', 'options' => array( 'a' => array( 'A', 'text' ) ), 'value' => 'a', 'dir' => 'sideways' ) ) ), 'a-asc' );
+ck( 'a list that never draws headings has the same field in view at every width', part( 'sort_field', array( 'id' => 'x', 'name' => 'x_sort', 'options' => array( 'a' => array( 'A', 'date' ) ), 'value' => 'a', 'dir' => 'desc' ) ), (string) preg_replace( '~^<div class="wpcpm-ui-sort-by">(.*)</div>$~s', '$1', part( 'sort_by', array( 'id' => 'x', 'name' => 'x_sort', 'options' => array( 'a' => array( 'A', 'date' ) ), 'value' => 'a', 'dir' => 'desc' ) ) ) );
+$wide_sorts = array_map( static function ( $wide ) { return one_of( '~^<div class="([^"]*)">~', part( 'sort_by', array( 'id' => 'x', 'name' => 'x_sort', 'options' => array( 'a' => array( 'A', 'text' ) ), 'value' => 'a', 'dir' => 'asc', 'wide' => $wide ) ) ); }, array( false, true, 936 ) );
+ck( 'Sort by says how wide its table is, as the table does, so the sheet shows it from the width the table stacks at', $wide_sorts, array( 'wpcpm-ui-sort-by', 'wpcpm-ui-sort-by wpcpm-ui-sort-by--wide', 'wpcpm-ui-sort-by wpcpm-ui-sort-by--wide wpcpm-ui-sort-by--wide-936' ) );
+ck( 'Sort by takes two columns of the fields, so its longest choice is read whole on a phone; and a row with no search has its fields alike', array(
+	1 === preg_match( '~\.wpcpm-ui-sort-by > \.wpcpm-ui-field \{\s*grid-column: span 2;\s*\}~', $sheet_lists = (string) file_get_contents( __DIR__ . '/../assets/css/parts.css' ) ),
+	1 === preg_match( '~\.wpcpm-ui-narrow--even > \.wpcpm-ui-field:first-child \{\s*grid-column: auto;\s*\}~', $sheet_lists ),
+	str_contains( WPCPM_UI::narrow( array( array( 'id' => 'a', 'name' => 'a', 'label' => 'A', 'type' => 'text' ) ) ), 'wpcpm-ui-narrow--even' ),
+	str_contains( WPCPM_UI::narrow( array( array( 'id' => 'a', 'name' => 'a', 'label' => 'A', 'type' => 'search' ) ) ), 'wpcpm-ui-narrow--even' ),
+), array( true, true, true, false ) );
+ck( 'a school\'s four fields fit one line of a 960px page: 12px apart, the search taking the room the others leave', array(
+	1 === preg_match( '~\n\.wpcpm-ui-fields \{[^}]*\n\tgap: var\( --wpcpm-f-gap \);~', $sheet_lists ),
+	1 === preg_match( '~\n\.wpcpm-ui-fields > \.wpcpm-ui-field:has\( > \[type="search"\] \) \{\s*flex: 1 1 160px;\s*\}~', $sheet_lists ),
+	1 === preg_match( '~\n\.wpcpm-ui-fields \.wpcpm-ui-field__control\[type="search"\] \{\s*max-width: none;\s*width: 100%;\s*\}~', $sheet_lists ),
+), array( true, true, true ) );
+ck( 'on a phone Page 1 of 2 has a line of its own over the four steps, so none of them drops to another line', preg_match_all( '~\t(?:\.wpcpm-wrap )?\.wpcpm-ui-paging__now \{\s*flex-basis: 100%;\s*order: -1;\s*padding-inline-start: 11px;\s*\}~', $sheet_lists ), 3 );
+$sort_alone = part( 'sort_alone', array( 'id' => 'x', 'name' => 'x_sort', 'options' => array( 'a' => array( 'A', 'text' ) ), 'value' => 'a', 'dir' => 'desc', 'wide' => 936 ), array( 'wpcpm_view' => 'reference' ), 'https://example.org/page/#wpcpm-x' );
+ck( 'a list with no other form has Sort by as a form of its own, with its Show, shown and hidden as one', array(
+	one_of( '~^<form ([^>]*)>~', $sort_alone ),
+	substr_count( $sort_alone, '<input type="hidden" name="wpcpm_view" value="reference" />' ),
+	substr_count( $sort_alone, 'type="submit"' ),
+	one_of( '~<option value="([^"]*)" selected>~', $sort_alone ),
+), array( 'method="get" action="https://example.org/page/#wpcpm-x" class="wpcpm-ui-sort-by wpcpm-ui-sort-by--wide wpcpm-ui-sort-by--wide-936"', 1, 1, 'a-desc' ) );
+ck( 'on a site with plain addresses the page\'s own argument travels with the form, since a form sent by GET drops its address\'s query', array(
+	substr_count( part( 'sort_alone', array( 'id' => 'x', 'name' => 'x_sort', 'options' => array( 'a' => array( 'A', 'text' ) ), 'value' => 'a', 'dir' => 'desc' ), array( 'wpcpm_view' => 'reference' ), 'https://example.org/?page_id=42&wpcpm_view=other#wpcpm-x' ), 'type="hidden"' ),
+	WPCPM_UI::hidden_fields( 'https://example.org/?page_id=42&wpcpm_view=other#wpcpm-x', array( 'wpcpm_view' => 'reference' ) ),
+	WPCPM_UI::hidden_fields( 'https://example.org/page/', array() ),
+), array( 2, '<input type="hidden" name="page_id" value="42" /><input type="hidden" name="wpcpm_view" value="reference" />', '' ) );
 ck( 'no options print nothing', part( 'sort_by', array( 'id' => 'x', 'name' => 'x_sort', 'options' => array(), 'value' => '', 'dir' => 'asc' ) ), '' );
 
 // ------------------------------------------------------------------ the fields that narrow

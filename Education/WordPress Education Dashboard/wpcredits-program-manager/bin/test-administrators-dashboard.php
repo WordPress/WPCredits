@@ -218,6 +218,7 @@ function add_filter( $h, $c, $p = 10, $n = 1 ) { $GLOBALS['calls'][] = array( 'a
 function add_shortcode( $tag, $c ) { $GLOBALS['calls'][] = array( 'add_shortcode', $tag ); }
 function register_block_type( $dir, $args = array() ) { $GLOBALS['calls'][] = array( 'register_block_type', $dir ); return true; }
 function wp_parse_url( $u, $c = -1 ) { return -1 === $c ? parse_url( (string) $u ) : parse_url( (string) $u, $c ); }
+function wp_parse_str( $query, &$out ) { parse_str( (string) $query, $out ); }
 function trailingslashit( $s ) { return rtrim( (string) $s, '/\\' ) . '/'; }
 function untrailingslashit( $s ) { return rtrim( (string) $s, '/\\' ); }
 function number_format_i18n( $n, $d = 0 ) { return (string) $n; }
@@ -1240,6 +1241,7 @@ if ( ! class_exists( 'WPCPM_Icons' ) ) {
 }
 if ( ! class_exists( 'WPCPM_UI' ) ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 }
 // The refusal markup the parts' boxes are drawn with, which the plugin loads on every request: the cards whose old
 // branches left draw their boxes on the parts in every block (Task 18b).
@@ -1284,6 +1286,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors.php';
 // What a department is part of, for the line under its name in the cards' tables: the real rules.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php';
+// Programs running's headings are addresses of the dashboard's view it is on.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-dashboard.php';
 // What an account owes when a Feedback form 3 finished on the site could not set its status (1.123.95): the real class.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-graduation.php';
 // The one helper that decides which institutions are tests, over the stand-ins of the index and of the
@@ -1334,6 +1338,9 @@ function ck( $label, $actual, $expected ) {
 	if ( ! $ok ) { $fail++; }
 	echo ( $ok ? 'ok   ' : 'FAIL ' ) . $label . "\n";
 	if ( ! $ok ) { echo '       exp: ' . var_export( $expected, true ) . "\n       got: " . var_export( $actual, true ) . "\n"; }
+}
+function remove_accents( $text, $locale = '' ) {
+	return strtr( (string) $text, array( 'ă' => 'a', 'Ă' => 'A', 'â' => 'a', 'Â' => 'A', 'î' => 'i', 'Î' => 'I', 'ș' => 's', 'Ș' => 'S', 'ț' => 't', 'Ț' => 'T' ) );
 }
 function has( $h, $n ) { return false !== strpos( (string) $h, (string) $n ); }
 /** Whether the words are in the text, a no-break space read as a space (Task 18f: a date kept whole in a cell or a row). */
@@ -2057,6 +2064,24 @@ array_pop( $GLOBALS['rosters'][ $A ]['rows'] );
 $GLOBALS['rosters'][ $A ]['rows'][] = $bare_row + array( 'enrolled' => true );
 $with_bare                         = WPCPM_Administrators_Cards::programs()['rows'][0];
 array_pop( $GLOBALS['rosters'][ $A ]['rows'] );
+// The boxes and the table are read together, so they count the same students (1.123.137): who is in progress and in no
+// track's box has a box of their own.
+$GLOBALS['rosters'][ $A ]['rows'][] = array( 'record_id' => 'recS0000000000010', 'status' => 'Pending graduation', 'start' => $in_early, 'end' => '2026-12-10', 'reports' => array(), 'mentor_name' => 'Marta Mentor Example', 'has_mentor' => true );
+$GLOBALS['rosters'][ $A ]['rows'][] = $bare_row + array( 'enrolled' => true );
+$GLOBALS['rosters'][ $A ]['rows'][] = array( 'record_id' => 'recS0000000000011', 'status' => 'Paused', 'start' => $in_early, 'end' => '2026-12-10', 'reports' => array(), 'mentor_name' => 'Marta Mentor Example', 'has_mentor' => true );
+$box_all                            = WPCPM_Administrators_Cards::programs();
+array_pop( $GLOBALS['rosters'][ $A ]['rows'] );
+array_pop( $GLOBALS['rosters'][ $A ]['rows'] );
+array_pop( $GLOBALS['rosters'][ $A ]['rows'] );
+$box_drawn = capture( static function () use ( $box_all ) { WPCPM_Administrators_Cards::render_programs( $box_all ); } );
+$box_plain = capture( static function () use ( $programs ) { WPCPM_Administrators_Cards::render_programs( $programs ); } );
+$box_read  = static function ( $html, $name ) { return preg_match( '#programs__name">' . preg_quote( $name, '#' ) . '</span><span class="wpcpm-programs__n">(\d+)</span><span class="wpcpm-programs__l">([^<]*)#', $html, $m ) ? $m[1] . ' ' . $m[2] : ''; };
+ck( 'a paused student is in a box of their own, and in no other', array( $box_read( $box_drawn, 'Paused' ), $box_read( $box_plain, 'Paused' ) ), array( '1 in progress, across every track', '' ) );
+ck( 'the boxes add up to the table: Pending graduation has a box, and No track yet has one while somebody has no track', array(
+	array_sum( array_column( $box_all['tracks'], 'in_progress' ) ) + array_sum( $box_all['apart'] ) === array_sum( array_column( $box_all['rows'], 'in_progress' ) ),
+	$box_read( $box_drawn, 'Pending graduation' ), $box_read( $box_drawn, 'No track yet' ),
+	$box_read( $box_plain, 'Pending graduation' ), $box_read( $box_plain, 'No track yet' ),
+), array( true, '1 in progress, across every track', '1 in progress', '0 in progress, across every track', '' ) );
 ck( 'an enrolled student with no track yet is in progress, under words of their own; a registration with no status is not',
 	array( $with_no_status['in_progress'], $with_bare['in_progress'], $with_bare['by_status']['No track yet'] ?? 0, isset( $with_no_status['by_status']['No track yet'] ), isset( $with_no_status['by_status'][''] ) ),
 	array( 3, 4, 1, false, false ) );
@@ -2567,7 +2592,7 @@ $prog = capture( static function () use ( $programs ) { WPCPM_Administrators_Car
 // <ul class="wpcpm-programs__tiles"> - which matches the needle as well as the tiles it
 // contains, the same reason the strip count above is nine. Counted from the class rather than
 // written down, so adding a track moves this number by itself.
-ck( 'the programs card draws a tile per track and a finished tile', substr_count( $prog, 'wpcpm-programs__tile' ), count( array_keys( WPCPM_Administrators_Cards::tracks() ) ) + 2 );
+ck( 'the programs card draws a tile per track, one for Pending graduation and a finished tile', substr_count( $prog, 'wpcpm-programs__tile' ), count( array_keys( WPCPM_Administrators_Cards::tracks() ) ) + 3 );
 ck( 'the institution row links through the switcher and carries its numbers', has( $prog, 'wpcpm_institution_view=' . $A ) && has( $prog, '2026-12-15' ) && has( $prog, 'Uniwersytet Alpha' ), true );
 ck( 'the quiet institutions are one closing line', has( $prog, '1 more institution' ), true );
 ck( 'and the read time is printed', has( $prog, 'Read from the program records' ), true );
@@ -3159,6 +3184,10 @@ if ( ! class_exists( 'WPCPM_Institution_Talks_View' ) ) {
 	class WPCPM_Institution_Talks_View {
 		public static function shown() { return ! empty( $GLOBALS['talks_on'] ); }
 		public static function due_count( $viewer_id ) { $GLOBALS['talks_due_for'][] = (int) $viewer_id; return (int) ( $GLOBALS['talks_due'] ?? 0 ); }
+		// Whose a school is, for the choice over the Overview's cards: the real rule is in bin/test-work-filter.php.
+		public static function facts() { return $GLOBALS['talks_facts'] ?? array(); }
+		public static function assignee_of( array $facts ) { return (int) $facts['assigned']; }
+		public static function looked_after_by( array $facts, $account ) { return (int) $facts['assigned'] === (int) $account; }
 		public static function render( WP_User $viewer, array $frame = array() ) {
 			echo '<p data-talks-view="' . (int) $viewer->ID . '">' . $frame['page_name'] . '</p>';
 			call_user_func( $frame['messages'] );
@@ -3194,6 +3223,112 @@ ck( 'Partnerships: a signed-out visitor asking for the view is asked to log in, 
 $GLOBALS['uid'] = 21;
 $talks_member   = WPCPM_Administrators_Dashboard::render( array() );
 ck( 'Partnerships: an account that is no Administrator asking for the view is told the page has nothing for it, and nothing of it is drawn', array( has( $talks_member, 'data-talks-view' ), has( $talks_member, 'wpcpm-frame' ) ), array( false, false ) );
+
+echo "\n=== The Overview narrowed to one Administrator or country (1.123.137) ===\n";
+$whole = WPCPM_Administrators_Dashboard::render( array() );
+ck( 'without the class of the choice the page has no fields', has( $whole, 'wpcpm_work_admin' ), false );
+$GLOBALS['talks_on'] = true;
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-work-filter.php';
+if ( ! class_exists( 'WPCPM_Settings_Choices' ) ) {
+	class WPCPM_Settings_Choices {
+		public static function __callStatic( $name, $args ) { return array( 3 => 'Example Three', 12 => 'Example Twelve' ); }
+	}
+}
+if ( ! function_exists( 'remove_accents' ) ) { function remove_accents( $s ) { return $s; } }
+if ( ! function_exists( 'update_meta_cache' ) ) { function update_meta_cache( $type, $ids ) { return array(); } }
+$GLOBALS['uid']         = 3;
+$GLOBALS['manage']      = array( 3, 12 );
+$GLOBALS['talks_facts'] = array(
+	'recINSTA000000001' => array( 'assigned' => 3, 'country' => 'IT', 'country_name' => 'Italy' ),
+	'recINSTB000000002' => array( 'assigned' => 12, 'country' => 'PL', 'country_name' => 'Poland' ),
+	'recINSTC000000003' => array( 'assigned' => 0, 'country' => '', 'country_name' => '' ),
+	'recINSTD000000004' => array( 'assigned' => 0, 'country' => 'BR', 'country_name' => 'Brazil' ),
+);
+function work_page( array $get, $view = '' ) {
+	$_GET = $get + ( '' !== $view ? array( WPCPM_Administrators_Dashboard::VIEW_ARG => $view ) : array() );
+	$html = WPCPM_Administrators_Dashboard::render( array() );
+	$_GET = array();
+	return $html;
+}
+function work_cards( $html ) {
+	preg_match_all( '#<section[^>]* id="wpcpm-([a-z-]+)"#', $html, $found );
+	return array_values( array_intersect( $found[1], array( 'applications', 'agreements', 'reports', 'requests', 'sponsor-applications', 'sponsor-posts', 'sponsor-agreements', 'sponsor-reports' ) ) );
+}
+function work_head( $html ) {
+	return array( 1 === preg_match( '#wpcpm-head__title">([^<]*)<#', $html, $m ) ? $m[1] : '', 1 === preg_match( '#wpcpm-head__lede">([^<]*)<#', $html, $m ) ? $m[1] : '' );
+}
+$whole  = work_page( array() );
+$twelve = work_page( array( 'wpcpm_work_admin' => '12' ) );
+ck( 'the fields stand over the cards, after the figures, both in view: Administrator, then Country, and Show', array(
+	1 === preg_match( '#</section>.*id="wpcpm-work-admin".*id="wpcpm-work-country".*Waiting for you#s', $whole ),
+	has( $whole, '<details' ) && 1 === preg_match( '#<details[^>]*>(?:(?!</details>).)*wpcpm-work-admin#s', $whole ),
+), array( true, false ) );
+ck( 'Administrator offers everyone, you, the others by name, and the schools nobody is assigned to', 1 === preg_match( '#<select[^>]*id="wpcpm-work-admin"[^>]*>\s*<option value=""[^>]*>All</option>\s*<option value="3"[^>]*>You</option>.*<option value="none"[^>]*>Not assigned</option>\s*</select>#s', $whole ), true );
+ck( 'with nothing chosen the page is as it was: every decision, every card', array( work_head( $whole )[0], work_cards( $whole ) ), array( '16 decisions wait for you', array( 'applications', 'agreements', 'reports', 'requests', 'sponsor-applications', 'sponsor-posts', 'sponsor-agreements', 'sponsor-reports' ) ) );
+ck( 'one Administrator: the head says how many of all are shown, and only the cards about schools are drawn', array( work_head( $twelve )[0], work_cards( $twelve ) ), array( '4 of 16 decisions shown', array( 'applications', 'agreements', 'reports', 'requests' ) ) );
+ck( 'what was left out is said, with how many', has( $twelve, 'Mentor applications and sponsors have no Administrator or country, so they are not shown here: 9 more wait there.' ), true );
+ck( 'and what is chosen is named, with the way to take it off and to clear all', array( has( $twelve, 'Clear all' ), 1 === preg_match( '#wpcpm-ui-chosen.*Administrator: #s', $twelve ) ), array( true, true ) );
+ck( 'the menu keeps the number of all of them', array( menu_items( $twelve )['Overview']['badge'], menu_items( $whole )['Overview']['badge'] ), array( '16 wait', '16 wait' ) );
+$mine = work_page( array( 'wpcpm_work_admin' => '3' ) );
+ck( 'your own: the cards that hold something of yours', array( work_head( $mine )[0], work_cards( $mine ) ), array( '2 of 16 decisions shown', array( 'reports', 'requests' ) ) );
+$brazil = work_page( array( 'wpcpm_work_country' => 'Brazil' ) );
+ck( 'a choice with nothing waiting says so, how many wait in all, and how to see them', array( work_head( $brazil ), work_cards( $brazil ), has( $brazil, 'Clear all' ) ), array( array( 'Nothing waits in what you chose', '16 decisions wait in all. Press Clear all to see them.' ), array(), true ) );
+ck( 'a choice the address names wrongly draws the whole page', work_head( work_page( array( 'wpcpm_work_admin' => '999', 'wpcpm_work_country' => 'Atlantis' ) ) )[0], '16 decisions wait for you' );
+ck( 'the page behind another view does not narrow', has( work_page( array( 'wpcpm_work_admin' => '12' ), WPCPM_Administrators_Dashboard::VIEW_REFERENCE ), 'id="wpcpm-work-admin"' ), false );
+
+echo "\n=== A decision on a narrowed page comes back to it ===\n";
+ck( 'every form that comes back to the page carries the choice, and none does on the whole page', array( substr_count( $twelve, 'name="wpcpm_work_admin" value="12"' ) >= 3, has( $whole, 'type="hidden" name="wpcpm_work_admin"' ) ), array( true, false ) );
+$_POST = array( 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'requests', 'wpcpm_work_admin' => '12', 'wpcpm_work_country' => 'Poland' );
+$back  = WPCPM_Return::url( 'https://example.test/other' );
+$_POST['wpcpm_work_admin'] = '999';
+unset( $_POST['wpcpm_work_country'] );
+$plain = WPCPM_Return::url( 'https://example.test/other' );
+$_POST = array();
+ck( 'the way back holds the choice and lands on the card; a wrong choice is dropped', array( has( $back, 'wpcpm_work_admin=12' ), has( $back, 'wpcpm_work_country=Poland' ), 1 === preg_match( '/#wpcpm-requests$/', $back ), has( $plain, 'wpcpm_work' ) ), array( true, true, true, false ) );
+$GLOBALS['talks_on'] = false;
+ck( 'while the site does not keep the record of institutions the page has no fields and takes no choice', array( has( work_page( array( 'wpcpm_work_admin' => '12' ) ), 'wpcpm_work_admin' ), work_head( work_page( array( 'wpcpm_work_admin' => '12' ) ) )[0] ), array( false, '16 decisions wait for you' ) );
+
+echo "\n=== Students gone quiet: one Administrator or country, twenty a group, and the file (1.123.137) ===\n";
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students.php';
+$GLOBALS['talks_on']   = true;
+$GLOBALS['flags_mode'] = 'preview';
+$gq_umeta              = $GLOBALS['umeta'] ?? array();
+$gq_rows               = array();
+foreach ( range( 1, 25 ) as $n ) {
+	$gq_rows[] = array( 'user_id' => 7000 + $n, 'record' => 'recQ' . $n, 'name' => 'Quiet ' . $n, 'days' => 60 - $n, 'last_at' => 1800000000 - $n * DAY_IN_SECONDS, 'last_kind' => 'sign_in', 'mentor_id' => 0, 'manager_id' => $n > 23 ? 3 : 12, 'test' => false, 'reminded_at' => 0, 'would_remind' => false, 'start_from' => '' );
+	$GLOBALS['umeta'][ 7000 + $n ][ WPCPM_Students_Sync::META_INSTITUTION ] = $n > 23 ? 'recINSTA000000001' : 'recINSTB000000002';
+}
+$gq_draw = static function ( array $get = array() ) use ( $gq_rows ) {
+	$_GET = $get;
+	$html = capture( static function () use ( $gq_rows ) { WPCPM_Administrators_Cards::render_quiet_students( array( 'at' => 1800000000, 'rows' => $gq_rows ) ); } );
+	$_GET = array();
+	return $html;
+};
+$gq_names = static function ( $html ) { preg_match_all( '/>(Quiet \d+)</', $html, $m ); return $m[1]; };
+$gq_all   = $gq_draw();
+ck( 'each group draws its twenty who have been quiet longest, and a link opens the whole of a longer one', array( count( $gq_names( $gq_all ) ), in_array( 'Quiet 20', $gq_names( $gq_all ), true ), in_array( 'Quiet 21', $gq_names( $gq_all ), true ), substr_count( $gq_all, 'Show all' ), 1 === preg_match( '#href="[^"]*wpcpm_view=watch[^"]*wpcpm_quiet_whole=12[^"]*\#wpcpm-quiet-students-group-2"[^>]*>Show all 23#', $gq_all ) ), array( 22, true, false, 1, true ) );
+$gq_whole = $gq_draw( array( 'wpcpm_quiet_whole' => '12' ) );
+ck( 'that group whole, the card open, and no such link any more', array( count( $gq_names( $gq_whole ) ), card_row( $gq_whole )['open'], has( $gq_whole, 'Show all' ) ), array( 25, true, false ) );
+ck( 'as the view opens it the card is folded; its fields are inside it, before the first group, and out of the form of its presses', array( card_row( $gq_all )['open'], 1 === preg_match( '#<form method="get".*id="wpcpm-work-admin".*</form>.*<form method="post".*wpcpm-quiet-students-group-1#s', $gq_all ) ), array( false, true ) );
+$gq_mine = $gq_draw( array( 'wpcpm_work_admin' => '3' ) );
+ck( 'one Administrator: their students, the card open, how many of all, and the badge keeps the whole number', array( $gq_names( $gq_mine ), card_row( $gq_mine )['open'], has( $gq_mine, '2 of 25 students' ), card_badge( $gq_mine ) ), array( array( 'Quiet 24', 'Quiet 25' ), true, true, card_badge( $gq_all ) ) );
+$gq_none = $gq_draw( array( 'wpcpm_work_country' => 'Brazil' ) );
+ck( 'a choice that holds nobody says so and keeps the fields', array( $gq_names( $gq_none ), has( $gq_none, 'No student in what you chose has been quiet that long.' ), has( $gq_none, 'id="wpcpm-work-admin"' ), has( $gq_none, 'Clear all' ) ), array( array(), true, true, true ) );
+ck( 'the file\'s form carries the choice and its own nonce', array( 1 === preg_match( '#name="action" value="wpcpm_quiet_csv"#', $gq_mine ), 1 === preg_match( '#name="action" value="wpcpm_quiet_csv".*?name="wpcpm_work_admin" value="3"#s', $gq_mine ) ), array( true, true ) );
+ck( 'while a group draws its first twenty the file\'s button says that the file holds everyone; whole, it does not have to', array( has( $gq_all, 'Download all 25 as CSV' ), has( $gq_whole, 'Download as CSV' ), has( $gq_whole, 'Download all' ), has( $gq_mine, 'Download as CSV' ) ), array( true, true, false, true ) );
+$gq_tested       = $gq_rows;
+$gq_tested[0]    = array( 'test' => true ) + $gq_tested[0];
+$gq_test_all     = capture( static function () use ( $gq_tested ) { WPCPM_Administrators_Cards::render_quiet_students( array( 'at' => 1800000000, 'rows' => $gq_tested ) ); } );
+ck( 'a test student is in no number, the button\'s included, and is marked as one in the file', array( has( $gq_test_all, '24 students' ), has( $gq_test_all, 'Download all 24 as CSV' ), WPCPM_Quiet_Students::matrix( array( $gq_tested[0] ) )[1][0] ), array( true, true, WPCPM_Test_Institutions::labeled( 'Quiet 1' ) ) );
+$gq_file = WPCPM_Quiet_Students::matrix( array_merge( array_slice( $gq_rows, 0, 1 ), array( array( 'user_id' => 1, 'last_kind' => 'start', 'start_from' => 'track', 'reminded_at' => 1800000000 ) + $gq_rows[24] ) ) );
+ck( 'the file: its headings, then a row a student, days as numbers and dates as days', array( $gq_file[0], $gq_file[1][0], $gq_file[1][4], $gq_file[1][5], $gq_file[1][6], $gq_file[1][7], $gq_file[2][6], $gq_file[2][7] ), array(
+	array( 'Student', 'Institution', 'Administrator', 'Mentor', 'Days quiet', 'Last seen', 'What was seen', 'Reminded' ),
+	'Quiet 1', '59', wp_date( 'Y-m-d', 1800000000 - DAY_IN_SECONDS ), 'Signed in', '', 'Track started', wp_date( 'Y-m-d', 1800000000 ),
+) );
+$GLOBALS['umeta']      = $gq_umeta;
+$GLOBALS['flags_mode'] = 'off';
+$GLOBALS['talks_on']   = false;
+unset( $GLOBALS['talks_facts'] );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $talks_kept;
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ], $GLOBALS['talks_on'], $GLOBALS['talks_due'], $GLOBALS['talks_due_for'] );
 // The Students and Mentors views (People release 2, the Administrator Dashboard's Students view): their own classes draw
@@ -3302,6 +3437,12 @@ if ( ! class_exists( 'WPCPM_Students_View' ) ) {
 			self::$calls[] = array( array_keys( $frame ), $frame['page_name'] ?? null, is_callable( $frame['messages'] ?? null ) );
 			echo '<p data-students-view="1">' . $frame['page_name'] . '</p>';
 			call_user_func( $frame['messages'] );
+		}
+		public static function queue_url( string $show, array $work = array(), string $sort = '' ): string {
+			return (string) add_query_arg(
+				array_filter( array( 'wpcpm_students_show' => $show, 'wpcpm_students_country' => (string) ( $work['country'] ?? '' ), 'wpcpm_students_admin' => (string) ( $work['admin'] ?? '' ), 'wpcpm_students_sort' => $sort ) ),
+				WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_STUDENTS )
+			);
 		}
 	}
 }
@@ -3694,6 +3835,42 @@ ck( 'the Reference view opens with a head of its own, its name in the serif and 
 	has( $out_ref, 'wpcpm-figures' ),
 	array_values( array_intersect( page_cards( $out_ref ), page_cards( $out_full ) ) ),
 ), array( true, false, array() ) );
+// Lists, 1.123.137: every heading of Programs running sorts, and a press comes back to the card.
+$prog_rows = array();
+foreach ( array( array( 'Uniwersytet Beta', 4, 2, 1, '2027-02-01' ), array( 'uniwersytet Alpha', 9, 1, 0, '' ), array( 'Uniwersytet Gamma', 1, 5, 3, '2026-12-15' ) ) as $prog_n => $prog_of ) {
+	$prog_rows[] = array_merge( $programs['rows'][0], array( 'record' => 'recPROG0000000000' . $prog_n, 'name' => $prog_of[0], 'in_progress' => $prog_of[1], 'mentors' => $prog_of[2], 'waiting' => $prog_of[3], 'earliest' => $prog_of[4], 'latest' => $prog_of[4] ) );
+}
+$prog_draw  = static function ( array $get ) use ( $programs, $prog_rows ) {
+	$was  = $_GET;
+	$_GET = $get;
+	$html = capture( static function () use ( $programs, $prog_rows ) { WPCPM_Administrators_Cards::render_programs( array( 'rows' => $prog_rows ) + $programs ); } );
+	$_GET = $was;
+
+	return $html;
+};
+$prog_names = static function ( $html ) { preg_match_all( '#Uniwersytet (Alpha|Beta|Gamma)(?=</a>|<)#i', (string) strstr( $html, '<tbody' ), $m ); return implode( ' ', $m[1] ); };
+ck( 'Programs running opens by name, and sorts by each column both ways, no end date last', array(
+	$prog_names( $prog_draw( array() ) ),
+	$prog_names( $prog_draw( array( 'wpcpm_programs_sort' => 'institution', 'wpcpm_programs_dir' => 'desc' ) ) ),
+	$prog_names( $prog_draw( array( 'wpcpm_programs_sort' => 'in_progress', 'wpcpm_programs_dir' => 'desc' ) ) ),
+	$prog_names( $prog_draw( array( 'wpcpm_programs_sort' => 'mentors' ) ) ),
+	$prog_names( $prog_draw( array( 'wpcpm_programs_sort' => 'waiting-desc' ) ) ),
+	$prog_names( $prog_draw( array( 'wpcpm_programs_sort' => 'ends' ) ) ),
+	$prog_names( $prog_draw( array( 'wpcpm_programs_sort' => 'ends', 'wpcpm_programs_dir' => 'desc' ) ) ),
+), array( 'Alpha Beta Gamma', 'Gamma Beta Alpha', 'Alpha Beta Gamma', 'Alpha Beta Gamma', 'Gamma Beta Alpha', 'Gamma Beta Alpha', 'Beta Gamma Alpha' ) );
+$prog_sorted = $prog_draw( array( 'wpcpm_programs_sort' => 'waiting', 'wpcpm_programs_dir' => 'desc' ) );
+ck( 'a sort lands on the list, under the card\'s boxes, whichever way it is asked', array(
+	1 === preg_match( '#<span id="wpcpm-programs-list"></span><form [^>]*action="[^"]*\#wpcpm-programs-list"#', $prog_sorted ),
+	strpos( $prog_sorted, 'id="wpcpm-programs-list"' ) < strpos( $prog_sorted, '<table' ),
+), array( true, true ) );
+ck( 'its seven headings are links back to the list, the one sorted by says so, and a sorted card is open', array(
+	preg_match_all( '#<a class="wpcpm-ui-sort[^"]*" href="[^"]*wpcpm_view=reference[^"]*\#wpcpm-programs-list"#', $prog_sorted ),
+	preg_match( '#aria-sort="descending"[^>]*><a [^>]*aria-label="Waiting for a mentor, sort ascending"#', $prog_sorted ),
+	1 === preg_match( '#<details[^>]* open#', $prog_sorted ),
+	1 === preg_match( '#<details[^>]* open#', $prog_draw( array() ) ),
+	has( $prog_sorted, 'id="wpcpm-programs-sort"' ),
+), array( 7, 1, true, false, true ) );
+
 // The menu down the side: the page's views, then the screens in wp-admin, then the help. Each item that
 // leaves the dashboard says so to a screen reader and carries the external icon.
 $menu     = menu_items( $out );
@@ -3702,6 +3879,13 @@ $ref_menu = menu_items( $out_ref );
 $ref_since  = 'since ' . gmdate( 'j F Y', (int) strtotime( WPCPM_Cohort::range( WPCPM_Cohort::current() )['from'] . ' 00:00:00 UTC' ) ) . ', on every offer';
 $ref_pinned = str_replace( $ref_since, 'since 1 July 2026, on every offer', without_view_items( $out_ref ), $ref_named );
 ck( 'Off: the Reference view names this semester\'s first day once', $ref_named, 1 );
+// Programs running's headings sort since 1.123.137: with each link read as its plain words, and Sort by's form taken
+// out, the view is the one it was.
+$ref_sorts  = 0;
+$ref_pinned = (string) preg_replace( '~<li class="wpcpm-programs__tile"><span class="wpcpm-programs__name">Pending graduation</span>.*?</li>~s', '', $ref_pinned, 1, $ref_apart );
+ck( 'Off: the Reference view has one box more, for Pending graduation (1.123.137)', $ref_apart, 1 );
+$ref_pinned = preg_replace( array( '~(?:<span id="wpcpm-programs-list"></span>)?<form method="get" action="[^"]*" class="wpcpm-ui-sort-by .*?</form>~s', '~(<th [^>]*?)(?: aria-sort="[a-z]+")?><a class="wpcpm-ui-sort[^>]*>.*?</a><span class="wpcpm-ui-sort__plain">([^<]*)</span></th>~' ), array( '', '$1>$2</th>' ), $ref_pinned, -1, $ref_sorts );
+ck( 'Off: the Reference view sorts one table, by its seven headings and by Sort by', $ref_sorts, 8 );
 ck( 'Off: the Reference view draws byte for byte as before the Students view, but for its one menu item', array( md5( $ref_pinned ), has( $out_ref, 'wpcpm_view=students' ) ), array( '9ccfbe718538dcf36081c888f4abd345', true ) );
 ck( 'the menu lists the page\'s views, Overview, Watch, Students and Reference (the Students view since the Students view was built, the wp-admin screens of the same name kept under In wp-admin), then the screens in wp-admin, each marked as leaving the dashboard, then the help', array(
 	array_keys( $menu ),
@@ -8324,7 +8508,9 @@ $tp_cells = static function ( $html ) use ( $tp_px ) {
 	$x   = $tp_px( str_replace( ' <span class="wpcpm-ui-cell__sub">', '<span class="wpcpm-ui-cell__sub">', $html ) );
 	$out = array( 'head' => array(), 'rows' => array() );
 	foreach ( $x->query( '//table/thead//th' ) as $th ) {
-		$out['head'][] = trim( $th->textContent );
+		// A heading that sorts says its name twice, as a link and as plain words for a stacked table: read once.
+		$tp_plain      = $x->query( './/span[@class="wpcpm-ui-sort__plain"]', $th );
+		$out['head'][] = trim( $tp_plain->length > 0 ? $tp_plain->item( 0 )->textContent : $th->textContent );
 	}
 	foreach ( $x->query( '//table/tbody/tr' ) as $tr ) {
 		$row = array();
@@ -8338,6 +8524,8 @@ $tp_cells = static function ( $html ) use ( $tp_px ) {
 $tp_varied = $data['programs'];
 $tp_varied['rows'][] = array_merge( $data['programs']['rows'][0], array( 'name' => 'Escuela <b>Beta</b>', 'earliest' => '', 'latest' => '', 'by_status' => array(), 'in_progress' => 1200 ) );
 $tp_varied['rows'][] = array_merge( $data['programs']['rows'][0], array( 'name' => 'Escuela Gamma', 'earliest' => '2026-12-01', 'latest' => '2027-01-31' ) );
+// programs() gives its rows by name, and the card draws them so: this row's name is the first by the alphabet too.
+$tp_varied['rows'][0]['name'] = 'A ' . $tp_varied['rows'][0]['name'];
 $tp_varied['read']   = 0;
 $tp_varied['quiet']  = 2;
 WPCPM_UI::set_live( array( 'administrator' ) );
@@ -8390,7 +8578,7 @@ ck( 'Programs running on, cell by cell against today\'s: the same column names i
 	    array (
 	      0 => 
 	      array (
-	        0 => 'Uniwersytet Alpha',
+	        0 => 'A Uniwersytet Alpha',
 	        1 => '31 WordPress Credits Program 150h, 1 Developer Track, 1 WordPress Credits Program 50h',
 	        2 => '1',
 	        3 => '1',
@@ -9351,15 +9539,15 @@ $dq_lq   = WPCPM_Administrators_Cards::collect()['enrollment_queue'];
 $dq_asked = array_column( $GLOBALS['audit_asked'], 0 );
 $dq_lcard = capture( static function () use ( $dq_lq ) { WPCPM_Administrators_Cards::render_enrollment_queue( $dq_lq ); } );
 $dq_lkeys = array_column( $dq_lq, 'key' );
-ck( 'a long queue: 52 registrations wait, the card draws the oldest 50 and says "2 more are waiting", and the history is read for those 50 alone, the whole of it', array(
+ck( 'a long queue: 52 registrations wait, the card draws the oldest 20 and says of how many, and the history is read for the oldest 50 alone, the whole of it', array(
 	count( $dq_lq ),
 	substr_count( $dq_lcard, '<li class="wpcpm-ui-list__row' ),
-	1 === preg_match( '/>2 more are waiting; they are listed here as these are decided\./', $dq_lcard ),
+	has( $dq_lcard, 'The 20 who have waited longest, of 52.' ),
 	count( $dq_asked ),
 	array_values( array_unique( array_column( $GLOBALS['audit_asked'], 1 ) ) ),
 	array_diff( $dq_asked, array_slice( $dq_lkeys, 0, 50 ) ),
 	has( $dq_lcard, '52 registrations' ),
-), array( 52, 50, true, 50, array( 0 ), array(), true ) );
+), array( 52, 20, true, 50, array( 0 ), array(), true ) );
 ck( 'a long queue: the switch\'s row is first by its post and a row whose day is not known is last, and of two on one day the lower key comes first', array(
 	$dq_lkeys[0],
 	end( $dq_lkeys ),
@@ -9368,7 +9556,7 @@ ck( 'a long queue: the switch\'s row is first by its post and a row whose day is
 	has( $dq_lcard, 'href="' . $dq_link( $dq_tie_a ) . '"' ),
 	has( $dq_lcard, 'href="' . $dq_link( $dq_tie_b ) . '"' ),
 	has( $dq_lcard, 'href="' . $dq_link( $dq_nodate ) . '"' ),
-), array( $dq_sw, $dq_nodate, 49, 50, true, false, false ) );
+), array( $dq_sw, $dq_nodate, 49, 50, false, false, false ) );
 $dq_sw_row = array_values( array_filter( $dq_lq, static function ( $r ) use ( $dq_sw ) { return $dq_sw === $r['key']; } ) )[0];
 preg_match( '#<li class="wpcpm-ui-list__row[^>]*>(?:(?!</li>).)*' . preg_quote( $dq_link( $dq_sw ), '#' ) . '(?:(?!</li>).)*</li>#su', $dq_lcard, $dq_sw_html );
 preg_match( '#<li class="wpcpm-ui-list__row[^>]*>(?:(?!</li>).)*' . preg_quote( $dq_link( $dq_deep ), '#' ) . '(?:(?!</li>).)*</li>#su', $dq_lcard, $dq_deep_html );
@@ -9378,7 +9566,7 @@ ck( 'a long queue: a row the switch made keeps "Address not confirmed" and draws
 	isset( $dq_sw_html[0] ) && has( $dq_sw_html[0], 'Address not confirmed' ),
 	isset( $dq_sw_html[0] ) && has( $dq_sw_html[0], 'Registered' ),
 	substr_count( $dq_lcard, 'Registered ' ),
-), array( true, 0, true, false, 48 ) );
+), array( true, 0, true, false, 18 ) );
 $dq_raw_long = WPCPM_Administrators_Dashboard::render( array() );
 ck( 'a long queue: the Overview\'s age is the oldest day a registration really has, not the switch\'s', row_marks( $dq_raw_long )['enrollments']['age'] ?? null, '59 days waiting' );
 ck( 'a long queue: a waiting enrollment with more than five newer history rows still shows "Address not confirmed", as the Students view reads the whole history', array(
@@ -9490,6 +9678,28 @@ ck( 'site mode: the graduation card with no student keeps its empty line, and th
 	has( capture( static function () { WPCPM_Administrators_Cards::render_graduation( array() ); } ), 'No student is waiting to graduate.' ),
 	has( $dq_page, 'wpcpm_students_show=pending' ),
 ), array( true, true ) );
+// The twenty who waited longest, and the way to all of them (1.123.137).
+$dq_many = array();
+foreach ( range( 1, 23 ) as $n ) {
+	$dq_many[] = array( 'record_id' => 'recSTUDENT00001' . sprintf( '%02d', $n ), 'name' => 'Student ' . $n, 'institution' => '', 'known' => true, 'test' => false, 'user_id' => 0, 'end' => '', 'hours' => '', 'mentor_name' => '', 'has_mentor' => false, 'at' => 1700000000 + $n, 'before' => false, 'owed' => false );
+}
+$dq_grad = static function ( array $rows ) { return capture( static function () use ( $rows ) { WPCPM_Administrators_Cards::render_graduation( $rows ); } ); };
+$dq_cut  = $dq_grad( $dq_many );
+ck( 'site mode: past twenty the card draws the twenty who waited longest, says so, and its foot opens all of them, the longest waiting first', array(
+	substr_count( $dq_cut, '</tr>' ) - 1,
+	1 === preg_match( '/Student 20\b/', $dq_cut ) && 0 === preg_match( '/Student 21\b/', $dq_cut ),
+	has( $dq_cut, 'The 20 who have waited longest, of 23.' ),
+	1 === preg_match( '#wpcpm-ui-fold__foot"><a href="[^"]*wpcpm_students_show=pending&wpcpm_students_sort=waiting">Show all 23#', $dq_cut ),
+), array( 20, true, true, true ) );
+$dq_twenty = $dq_grad( array_slice( $dq_many, 0, 20 ) );
+ck( 'site mode: twenty are drawn whole, with no such line', array( substr_count( $dq_twenty, '</tr>' ) - 1, has( $dq_twenty, 'waited longest' ), has( $dq_twenty, 'Show all' ) ), array( 20, false, false ) );
+$dq_regs = array();
+foreach ( range( 1, 23 ) as $n ) {
+	$dq_regs[] = array( 'key' => 'enrSITE00000010' . sprintf( '%02d', $n ), 'name' => 'Student ' . $n, 'track' => '', 'institution' => '', 'test' => false, 'at' => 1700000000 + $n, 'unconfirmed' => false );
+}
+$dq_queue = static function ( array $rows ) { return capture( static function () use ( $rows ) { WPCPM_Administrators_Cards::render_enrollment_queue( $rows ); } ); };
+$dq_cut   = $dq_queue( $dq_regs );
+ck( 'site mode: the registrations likewise', array( has( $dq_cut, 'Student 20<' ) && ! has( $dq_cut, 'Student 21<' ), has( $dq_cut, 'The 20 who have waited longest, of 23.' ), has( $dq_cut, 'wpcpm_students_show=registered">Show all 23' ), has( $dq_cut, 'as these are decided' ) ), array( true, true, true, false ) );
 // The filter's key and its two values are the Students view's own.
 $dq_view_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-view.php' );
 ck( 'the queue and the graduation card link the Students view by its own filter argument and the keys its counts() knows', array(

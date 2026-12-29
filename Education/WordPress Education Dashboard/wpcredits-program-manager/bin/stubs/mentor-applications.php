@@ -228,6 +228,9 @@ function wp_login_url( $redirect = '' ) {
 function get_privacy_policy_url() {
 	return isset( $GLOBALS['policy'] ) ? (string) $GLOBALS['policy'] : 'https://example.test/privacy/';
 }
+if ( ! function_exists( 'wp_parse_str' ) ) {
+	function wp_parse_str( $query, &$out ) { parse_str( (string) $query, $out ); }
+}
 function wp_parse_url( $url, $component = -1 ) {
 	return -1 === $component ? parse_url( (string) $url ) : parse_url( (string) $url, $component );
 }

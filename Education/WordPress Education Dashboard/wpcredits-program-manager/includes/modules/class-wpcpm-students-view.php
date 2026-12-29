@@ -81,8 +81,8 @@ final class WPCPM_Students_View {
 	/** The list's prefix for its sort, direction, page and rows (`WPCPM_List_State`). */
 	private const PREFIX = 'wpcpm_students';
 
-	/** What the list sorts by: its six columns, Student the first and the one it opens with, ascending. */
-	private const SORTS = array( 'student', 'track', 'state', 'mentor', 'started', 'hours' );
+	/** The sort, and the column, that the list has at Pending graduation alone: how long each has waited. */
+	private const WAITING = 'waiting';
 
 	/** The CSV's action on admin-post.php, and the key its nonce is made with. */
 	private const ACTION_CSV = 'wpcpm_students_csv';
@@ -213,7 +213,7 @@ final class WPCPM_Students_View {
 		$rows = array();
 
 		foreach ( $page['rows'] as $row ) {
-			$rows[] = self::shaped( $row );
+			$rows[] = self::shaped( $row ) + array( 'waits' => self::waits( $row ) );
 		}
 
 		$link    = static function ( array $list_args ) use ( $to, $find, $narrow ): string {
@@ -314,7 +314,8 @@ final class WPCPM_Students_View {
 				continue;
 			}
 
-			if ( '' !== $admin && ! isset( $theirs[ $institution ] ) ) {
+			// For Not assigned the schools are those somebody is assigned to, and everybody else is meant.
+			if ( '' !== $admin && ( self::NONE === $admin ) === isset( $theirs[ $institution ] ) ) {
 				continue;
 			}
 
@@ -632,8 +633,8 @@ final class WPCPM_Students_View {
 
 	/**
 	 * The institutions an Administrator looks after (`WPCPM_Institution_Talks_View::looked_after_by()`): a school assigned
-	 * to them, and one assigned to nobody in a country they look after. The talks are read once a request, and only when
-	 * an Administrator is asked.
+	 * to them, and one assigned to nobody in a country they look after. For `none`, the institutions somebody is assigned
+	 * to: a student at any other, or at none, is not assigned, as in the Overview's queues. The talks are read once a request, and only when an Administrator is asked.
 	 *
 	 * @param string $admin What was asked, trimmed.
 	 * @return array<string, bool> Record ID => true; empty for anything that is no account managing the program.
@@ -643,7 +644,13 @@ final class WPCPM_Students_View {
 			$set = array();
 			$id  = ctype_digit( $admin ) ? (int) $admin : 0;
 
-			if ( $id > 0 && user_can( $id, WPCPM_Roles::CAP_MANAGE ) && class_exists( 'WPCPM_Institution_Talks_View' ) ) {
+			if ( self::NONE === $admin && class_exists( 'WPCPM_Institution_Talks_View' ) ) {
+				foreach ( WPCPM_Institution_Talks_View::facts() as $key => $facts ) {
+					if ( is_array( $facts ) && WPCPM_Institution_Talks_View::assignee_of( $facts ) > 0 ) {
+						$set[ trim( (string) $key ) ] = true;
+					}
+				}
+			} elseif ( $id > 0 && user_can( $id, WPCPM_Roles::CAP_MANAGE ) && class_exists( 'WPCPM_Institution_Talks_View' ) ) {
 				foreach ( WPCPM_Institution_Talks_View::facts() as $key => $facts ) {
 					if ( is_array( $facts ) && WPCPM_Institution_Talks_View::looked_after_by( $facts, $id ) ) {
 						$set[ trim( (string) $key ) ] = true;
@@ -664,7 +671,7 @@ final class WPCPM_Students_View {
 	 * @return array `WPCPM_List_State::read()`.
 	 */
 	private static function list_state( int $user_id ): array {
-		return WPCPM_List_State::read( self::PREFIX, self::SORTS, 'student', 'asc', null, $user_id );
+		return WPCPM_List_State::read( self::PREFIX, array_keys( self::sort_names() ), 'student', 'asc', null, $user_id );
 	}
 
 	/**
@@ -686,49 +693,73 @@ final class WPCPM_Students_View {
 			$picked,
 			$state,
 			array(
-				'student' => static function ( array $row ) {
+				'student'     => static function ( array $row ) {
 					return self::fold( $row['name'] ?? '' );
 				},
-				'track'   => static function ( array $row ) use ( $tracks ) {
+				'track'       => static function ( array $row ) use ( $tracks ) {
 					$track = self::text( $row['track'] ?? '' );
 
 					return '' === $track ? null : self::fold( isset( $tracks[ $track ] ) ? $tracks[ $track ]['name'] : $track );
 				},
-				'state'   => static function ( array $row ) {
+				'state'       => static function ( array $row ) {
 					return self::fold( self::state_of( self::text( $row['state'] ?? '' ) )['words'] );
 				},
-				'mentor'  => static function ( array $row ) {
+				'mentor'      => static function ( array $row ) {
 					$mentor = self::text( $row['mentor'] ?? '' );
 
 					return '' === $mentor ? null : self::fold( self::mentor_name( $mentor ) );
 				},
-				'started' => static function ( array $row ) {
+				'started'     => static function ( array $row ) {
 					$day = self::day_of( self::text( $row['start'] ?? '' ) );
 
 					return '' === $day ? null : $day;
 				},
-				'hours'   => static function ( array $row ) {
+				'hours'       => static function ( array $row ) {
 					$hours = self::text( $row['hours'] ?? '' );
 
 					return is_numeric( $hours ) ? (float) $hours : null;
+				},
+				self::WAITING => static function ( array $row ) {
+					$at = self::waits( $row )['at'];
+
+					return $at > 0 ? $at : null;
 				},
 			)
 		);
 	}
 
 	/**
-	 * The columns the list sorts by, each with its heading and what it holds.
+	 * The columns the list sorts by, each with its heading and what it holds; at Pending graduation how long each student
+	 * has waited is one more.
 	 *
 	 * @return array[] A sort's key => the column's name, then 'text', 'date' or 'number'.
 	 */
 	private static function sort_names(): array {
-		return array(
+		$names = array(
 			'student' => array( __( 'Student', 'wpcredits-program-manager' ), 'text' ),
 			'track'   => array( __( 'Track', 'wpcredits-program-manager' ), 'text' ),
 			'state'   => array( __( 'State', 'wpcredits-program-manager' ), 'text' ),
 			'mentor'  => array( __( 'Mentor', 'wpcredits-program-manager' ), 'text' ),
 			'started' => array( __( 'Started', 'wpcredits-program-manager' ), 'date' ),
 			'hours'   => array( __( 'Hours', 'wpcredits-program-manager' ), 'number' ),
+		);
+
+		return 'pending' === self::shown() ? $names + array( self::WAITING => array( __( 'Waiting since', 'wpcredits-program-manager' ), 'date' ) ) : $names;
+	}
+
+	/**
+	 * Since when a student has waited to graduate: the day the site first saw them at Pending graduation.
+	 *
+	 * @param array $row A row of the list view.
+	 * @return array{at: int, before: bool} `at` a Unix time, 0 for none known; `before`, that they already waited then.
+	 */
+	private static function waits( array $row ): array {
+		$account = (int) ( $row['user_id'] ?? 0 );
+		$stamp   = $account > 0 ? get_user_meta( $account, WPCPM_Students_Sync::META_PENDING, true ) : '';
+
+		return array(
+			'at'     => is_array( $stamp ) ? max( 0, (int) ( $stamp['at'] ?? 0 ) ) : 0,
+			'before' => is_array( $stamp ) && ! empty( $stamp['before'] ),
 		);
 	}
 
@@ -1038,6 +1069,36 @@ final class WPCPM_Students_View {
 		);
 	}
 
+	/**
+	 * The list's address as a card of the Administrator Dashboard links to it: a filter, whose work the page shows, and
+	 * what the list is sorted by.
+	 *
+	 * @param string $show A filter's key.
+	 * @param array  $work `WPCPM_Work_Filter::asked()`: `admin`, and `country` by its name.
+	 * @param string $sort A column's key, sorted ascending; '' for the list's own order.
+	 * @return string Not escaped.
+	 */
+	public static function queue_url( string $show, array $work = array(), string $sort = '' ): string {
+		$country = (string) ( $work['country'] ?? '' );
+		self::schools();
+
+		foreach ( '' === $country ? array() : (array) self::$lands as $land ) {
+			if ( $country === $land['name'] ) {
+				$country = $land['id'];
+				break;
+			}
+		}
+
+		return self::url(
+			array(
+				self::ARG_SHOW         => $show,
+				self::ARG_COUNTRY      => $country,
+				self::ARG_ADMIN        => (string) ( $work['admin'] ?? '' ),
+				self::PREFIX . '_sort' => $sort,
+			)
+		);
+	}
+
 	/*
 	 * The drawing
 	 * --------------------------------------------------------------------
@@ -1216,6 +1277,8 @@ final class WPCPM_Students_View {
 			}
 		}
 
+		$admins[ self::NONE ] = __( 'Not assigned', 'wpcredits-program-manager' );
+
 		return array(
 			array(
 				'key'   => 'find',
@@ -1371,7 +1434,7 @@ final class WPCPM_Students_View {
 	 * The table, an enrollment a row, each heading a link that sorts the list, and under it the paging line; or the one
 	 * line that says none matches.
 	 *
-	 * @param array[]  $rows    The page's rows, as `rows()` shapes them.
+	 * @param array[]  $rows    The page's rows, as `rows()` shapes them, each with its `waits()`.
 	 * @param array    $chosen  `list_state()`.
 	 * @param array    $page    `WPCPM_List_State::slice()`: the page drawn, the pages and the rows the choices leave.
 	 * @param callable $address The list's address for some `WPCPM_List_State::args()`, not escaped.
@@ -1416,7 +1479,17 @@ final class WPCPM_Students_View {
 			'kind'  => 'num',
 		);
 		$none    = esc_html__( 'Not recorded', 'wpcredits-program-manager' );
+		$waiting = array(
+			'key'   => self::WAITING,
+			'label' => __( 'Waiting since', 'wpcredits-program-manager' ),
+			'kind'  => 'date',
+		);
 		$columns = array( $student, $track, $state, $mentor, $started, $hours );
+		$waits   = isset( self::sort_names()[ self::WAITING ] );
+
+		if ( $waits ) {
+			$columns[] = $waiting;
+		}
 
 		// Each heading sorts by its column: ascending, and descending on the column the list is sorted by ascending.
 		foreach ( $columns as $at => $column ) {
@@ -1449,7 +1522,15 @@ final class WPCPM_Students_View {
 			$out  .= '' === $row['mentor'] ? WPCPM_UI::cell( $mentor, esc_html__( 'No mentor', 'wpcredits-program-manager' ), 'empty' ) : WPCPM_UI::cell( $mentor, WPCPM_UI::breakable( $row['mentor'] ) );
 			$out  .= '' === $day ? WPCPM_UI::cell( $started, $none, 'empty' ) : WPCPM_UI::cell( $started, WPCPM_UI::whole( $day ) );
 			$out  .= '' === $row['hours'] ? WPCPM_UI::cell( $hours, $none, 'empty' ) : WPCPM_UI::cell( $hours, esc_html( $row['hours'] ) );
-			$out  .= WPCPM_UI::row_close();
+
+			if ( $waits ) {
+				$since = $row['waits']['at'] > 0 ? WPCPM_UI::whole( WPCPM_Dates::day( wp_date( 'Y-m-d', $row['waits']['at'] ) ) ) : '';
+				/* translators: %s: the first day the site saw the student waiting to graduate; they already waited before it. */
+				$since = '' !== $since && $row['waits']['before'] ? sprintf( esc_html__( 'Before %s', 'wpcredits-program-manager' ), $since ) : $since;
+				$out  .= '' === $since ? WPCPM_UI::cell( $waiting, $none, 'empty' ) : WPCPM_UI::cell( $waiting, $since );
+			}
+
+			$out .= WPCPM_UI::row_close();
 		}
 
 		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.

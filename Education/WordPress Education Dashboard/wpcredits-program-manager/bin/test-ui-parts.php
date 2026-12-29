@@ -786,7 +786,7 @@ ck( 'table_open: "wide" prints the modifier after the table\'s other classes; fa
 	// Fix round 3: Syncs and health and Students gone quiet again (true), as their least widths exceed 766px of card.
 	// 1.123.93: Students waiting to graduate (true, 880), five columns, about 560px least width as measured with sixty rows.
 	// The Mentor impact view: its table of mentors, ten columns (true).
-	array( 'class-wpcpm-administrators-cards.php 5', 'class-wpcpm-cohort-timeline-view.php 1', 'class-wpcpm-mentor-impact-view.php 1' ),
+	array( 'class-wpcpm-administrators-cards.php 6', 'class-wpcpm-cohort-timeline-view.php 1', 'class-wpcpm-mentor-impact-view.php 2' ),
 	str_replace( '<table class="wpcpm-ui-table ', '<table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--wide-936 ', $t ),
 	true,
 ) );

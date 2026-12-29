@@ -3489,7 +3489,7 @@
 	align-items: flex-start;
 	display: flex;
 	flex-wrap: wrap;
-	gap: var( --wpcpm-f-gap ) var( --wpcpm-f-apart );
+	gap: var( --wpcpm-f-gap );
 	min-width: 0;
 }
 
@@ -3501,8 +3501,13 @@
 	width: min-content;
 }
 
+.wpcpm-ui-fields > .wpcpm-ui-field:has( > [type="search"] ) {
+	flex: 1 1 160px;
+}
+
 .wpcpm-ui-fields .wpcpm-ui-field__control[type="search"] {
-	width: 320px;
+	max-width: none;
+	width: 100%;
 }
 
 .wpcpm-ui-fold__portrait,
@@ -4082,6 +4087,18 @@
 	grid-column: span 2;
 }
 
+/* A row with no search, as the Overview's Administrator and Country: its fields are as wide as each other. */
+
+.wpcpm-ui-narrow--even > .wpcpm-ui-field:first-child {
+	grid-column: auto;
+}
+
+/* Sort by, where it is drawn, is as wide as the search, so "In the program, most first" is read whole on a phone. */
+
+.wpcpm-ui-sort-by > .wpcpm-ui-field {
+	grid-column: span 2;
+}
+
 .wpcpm-ui-narrow .wpcpm-ui-field__control,
 .wpcpm-ui-narrow .wpcpm-ui-field__control--select,
 .wpcpm-ui-narrow .wpcpm-ui-field__control[role="combobox"] {
@@ -4212,6 +4229,12 @@
 		margin-inline-start: -11px;
 	}
 
+	.wpcpm-ui-paging__now {
+		flex-basis: 100%;
+		order: -1;
+		padding-inline-start: 11px;
+	}
+
 	.wpcpm-ui-paging__label {
 		padding-inline-start: 0;
 	}
@@ -4236,6 +4259,12 @@
 		margin-inline-start: -11px;
 	}
 
+	.wpcpm-ui-paging__now {
+		flex-basis: 100%;
+		order: -1;
+		padding-inline-start: 11px;
+	}
+
 	.wpcpm-ui-paging__label {
 		padding-inline-start: 0;
 	}
@@ -4258,8 +4287,44 @@
 		margin-inline-start: -11px;
 	}
 
+	.wpcpm-wrap .wpcpm-ui-paging__now {
+		flex-basis: 100%;
+		order: -1;
+		padding-inline-start: 11px;
+	}
+
 	.wpcpm-wrap .wpcpm-ui-paging__label {
 		padding-inline-start: 0;
+	}
+}
+
+/* A wide table stacks its rows sooner, so its headings give way to Sort by at that same width. */
+
+@container wpcpm-main ( max-width: 879.98px ) {
+	.wpcpm-ui-table--wide .wpcpm-ui-sort {
+		display: none;
+	}
+
+	.wpcpm-ui-table--wide .wpcpm-ui-sort__plain {
+		display: inline;
+	}
+
+	.wpcpm-ui-sort-by--wide {
+		display: contents;
+	}
+}
+
+@container wpcpm-main ( max-width: 935.98px ) {
+	.wpcpm-ui-table--wide-936 .wpcpm-ui-sort {
+		display: none;
+	}
+
+	.wpcpm-ui-table--wide-936 .wpcpm-ui-sort__plain {
+		display: inline;
+	}
+
+	.wpcpm-ui-sort-by--wide-936 {
+		display: contents;
 	}
 }
 

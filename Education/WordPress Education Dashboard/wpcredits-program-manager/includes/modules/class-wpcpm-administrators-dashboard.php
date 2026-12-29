@@ -688,14 +688,20 @@ final class WPCPM_Administrators_Dashboard {
 	 * What waits, read once for the head, the menu and the Waiting group: the queues with something in
 	 * them, how many decisions wait in all, and how long the oldest of each has waited.
 	 *
-	 * @param array $data   What `WPCPM_Administrators_Cards::collect()` returned.
-	 * @param array $counts What `WPCPM_Administrators_Cards::counts()` returned.
+	 * @param array      $data   What `WPCPM_Administrators_Cards::collect()` returned.
+	 * @param array      $counts What `WPCPM_Administrators_Cards::counts()` returned.
+	 * @param array|null $only   The queues to read, by their keys; null for every one.
 	 * @return array `total`, `queues` (every queue, each with `n`, `anchor` and `since`, 0 for unknown),
 	 *               `watch` (how many of the cards to watch have something to look at) and `oldest`, the
 	 *               queue key whose item has waited longest, or ''.
 	 */
-	private static function waiting( array $data, array $counts ) {
+	private static function waiting( array $data, array $counts, $only = null ) {
 		$queues = self::queues( $data );
+
+		if ( is_array( $only ) ) {
+			$queues = array_intersect_key( $queues, array_flip( $only ) );
+		}
+
 		$tests  = class_exists( 'WPCPM_Test_Institutions' ) ? array_fill_keys( WPCPM_Test_Institutions::test_ids(), true ) : array();
 		$total  = 0;
 		$oldest = '';
@@ -735,6 +741,17 @@ final class WPCPM_Administrators_Dashboard {
 			'watch'  => $watch,
 			'oldest' => $oldest,
 		);
+	}
+
+	/**
+	 * How many decisions wait in some of the queues.
+	 *
+	 * @param array    $wait What `waiting()` returned.
+	 * @param string[] $keys The queues' keys.
+	 * @return int
+	 */
+	private static function total_of( array $wait, array $keys ) {
+		return (int) array_sum( array_column( array_intersect_key( $wait['queues'], array_flip( $keys ) ), 'n' ) );
 	}
 
 	/**
@@ -971,8 +988,36 @@ final class WPCPM_Administrators_Dashboard {
 	 * @param array $wait What `waiting()` returned.
 	 */
 	private static function render_overview( array $data, array $wait ) {
-		self::render_head( $wait );
+		$narrows = class_exists( 'WPCPM_Work_Filter' ) && WPCPM_Work_Filter::shown();
+		$asked   = $narrows ? WPCPM_Work_Filter::asked() : array();
+		$all     = (int) $wait['total'];
+		$chosen  = $narrows && WPCPM_Work_Filter::chosen( $asked );
+
+		if ( $chosen ) {
+			$other = $all - self::total_of( $wait, WPCPM_Work_Filter::QUEUES );
+			$shown = WPCPM_Work_Filter::narrow( $data, $asked );
+			$wait  = self::waiting( $shown, WPCPM_Administrators_Cards::counts( $shown ), WPCPM_Work_Filter::QUEUES );
+		}
+
+		self::render_head( $wait, $chosen ? $all : null );
 		self::render_figures( $data );
+
+		if ( $narrows ) {
+			echo WPCPM_Work_Filter::fields( $asked, self::view_url( 'overview' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in fields().
+		}
+
+		if ( $chosen && $other > 0 ) {
+			$elsewhere = WPCPM_UI::intro(
+				sprintf(
+					/* translators: %s: how many decisions wait on the cards that are not shown. */
+					_n( 'Mentor applications and sponsors have no Administrator or country, so they are not shown here: %s more waits there.', 'Mentor applications and sponsors have no Administrator or country, so they are not shown here: %s more wait there.', $other, 'wpcredits-program-manager' ),
+					number_format_i18n( $other )
+				),
+				'muted'
+			);
+
+			echo $elsewhere; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
 
 		// The outcome of a decision is held for the card it came from, which prints it at the top of its
 		// body; the slot says it here, where it was, only when no card did (SDB-02, 1.123.58).
@@ -1093,15 +1138,33 @@ final class WPCPM_Administrators_Dashboard {
 	 * The head: the page's name, how many decisions wait in the serif, the oldest in words, and the one
 	 * action that opens it.
 	 *
-	 * @param array $wait What `waiting()` returned.
+	 * @param array    $wait What `waiting()` returned: what the page shows.
+	 * @param int|null $all  How many wait in all, while the page shows one Administrator's or country's; else null.
 	 */
-	private static function render_head( array $wait ) {
+	private static function render_head( array $wait, $all = null ) {
 		$total  = (int) $wait['total'];
 		$oldest = '' !== $wait['oldest'] && isset( $wait['queues'][ $wait['oldest'] ] ) ? $wait['queues'][ $wait['oldest'] ] : array();
 
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
 
 		echo self::page_name(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
+
+		if ( 0 === $total && null !== $all && $all > 0 ) {
+			printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'Nothing waits in what you chose', 'wpcredits-program-manager' ) );
+			printf(
+				'<p class="wpcpm-head__lede">%s</p>',
+				esc_html(
+					sprintf(
+						/* translators: %s: how many decisions wait. */
+						_n( '%s decision waits in all. Press Clear all to see it.', '%s decisions wait in all. Press Clear all to see them.', $all, 'wpcredits-program-manager' ),
+						number_format_i18n( $all )
+					)
+				)
+			);
+			echo '</div></header>';
+
+			return;
+		}
 
 		if ( 0 === $total ) {
 			printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'Nothing waits for you today', 'wpcredits-program-manager' ) );
@@ -1114,11 +1177,18 @@ final class WPCPM_Administrators_Dashboard {
 		printf(
 			'<p class="wpcpm-head__title">%s</p>',
 			esc_html(
-				sprintf(
-					/* translators: %s: how many decisions wait. */
-					_n( '%s decision waits for you', '%s decisions wait for you', $total, 'wpcredits-program-manager' ),
-					number_format_i18n( $total )
-				)
+				null === $all
+					? sprintf(
+						/* translators: %s: how many decisions wait. */
+						_n( '%s decision waits for you', '%s decisions wait for you', $total, 'wpcredits-program-manager' ),
+						number_format_i18n( $total )
+					)
+					: sprintf(
+						/* translators: 1: how many of the decisions that wait are shown, 2: how many wait in all. */
+						_n( '%1$s of %2$s decision shown', '%1$s of %2$s decisions shown', $all, 'wpcredits-program-manager' ),
+						number_format_i18n( $total ),
+						number_format_i18n( $all )
+					)
 			)
 		);
 

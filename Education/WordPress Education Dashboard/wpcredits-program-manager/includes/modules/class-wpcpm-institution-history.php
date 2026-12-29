@@ -28,7 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   and not the order they were stored in. A key the form does not ask is never shown, so a field
  *   name cannot reach the page. An institution approved before 1.123.29 has no record, and the card
  *   says so.
- * - *History.* The latest 100 rows of `WPCPM_Institution_Audit::entries_for()`, newest first: when,
+ * - *History.* Every row of `WPCPM_Institution_Audit::entries_for()`, newest first, on pages: when,
  *   who and what happened. The audit reads by the institution's record ID alone, so a sponsor's row,
  *   which reuses kind names such as `member_added`, never appears here.
  *
@@ -67,8 +67,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class WPCPM_Institution_History {
 
-	/** How many rows the History card draws. One more is read, to know whether there were more. */
-	const LIMIT = 100;
+	/** The History card's prefix for its page and rows in the address (`WPCPM_List_State`). */
+	private const PREFIX = 'wpcpm_history';
 
 	/** The kind of the row a stopped import leaves, which is worded from its facts and not from its message. */
 	const KIND_IMPORT_STOPPED = 'import_stopped';
@@ -226,23 +226,24 @@ class WPCPM_Institution_History {
 
 	/**
 	 * The history on the parts: a list of rows, the facts under: each sentence as it reads, then the moment whole in its
-	 * time element and who, as typed (the list breaks a word that would overflow). The line that says only the
-	 * latest are drawn follows, muted; "Nothing has been recorded for this institution yet." alone, the list's muted
+	 * time element and who, as typed (the list breaks a word that would overflow). The paging line follows when
+	 * there are more rows than the smallest page holds; "Nothing has been recorded for this institution yet." alone, the list's muted
 	 * line, when there is no row.
 	 *
 	 * @param string $record_id The institution's record ID.
 	 * @return string Escaped markup.
 	 */
 	private static function history_parts( $record_id ) {
-		list( $entries, $more ) = self::entries( $record_id );
+		$state = WPCPM_List_State::read( self::PREFIX, array( 'newest' ), 'newest', 'desc', null, get_current_user_id() );
+		$page  = WPCPM_List_State::slice( WPCPM_Institution_Audit::entries_for( $record_id, 0 ), $state );
 
-		if ( array() === $entries ) {
+		if ( 0 === $page['total'] ) {
 			return WPCPM_UI::list_empty( self::nothing_recorded() );
 		}
 
 		$out = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
 
-		foreach ( $entries as $entry ) {
+		foreach ( $page['rows'] as $entry ) {
 			$row   = self::row_facts( $entry );
 			$facts = array();
 
@@ -260,13 +261,52 @@ class WPCPM_Institution_History {
 			);
 		}
 
-		$out .= WPCPM_UI::list_close();
+		return $out . WPCPM_UI::list_close() . self::paging( $record_id, $page, $state );
+	}
 
-		if ( $more ) {
-			$out .= WPCPM_UI::intro( self::latest_line(), 'muted' );
+	/**
+	 * The paging line under the history; nothing under one that fits the smallest page.
+	 *
+	 * @param string $record_id The institution's record ID.
+	 * @param array  $page      `WPCPM_List_State::slice()`.
+	 * @param array  $state     `WPCPM_List_State::read()`.
+	 * @return string Escaped markup.
+	 */
+	private static function paging( $record_id, array $page, array $state ) {
+		if ( $page['total'] <= min( WPCPM_List_State::SIZES ) ) {
+			return '';
 		}
 
-		return $out;
+		$to    = static function ( array $change ) use ( $record_id, $state ): string {
+			return WPCPM_Institutions_Dashboard::view_url( WPCPM_Institutions_Dashboard::VIEW_ADMINISTRATORS, $record_id, WPCPM_List_State::args( $state, $change ) ) . '#wpcpm-' . self::KEY_HISTORY;
+		};
+		$sizes = array();
+
+		foreach ( WPCPM_List_State::SIZES as $size ) {
+			$sizes[] = array(
+				'size'    => $size,
+				'href'    => $to( array( 'size' => $size ) ),
+				'current' => $size === (int) $state['size'],
+			);
+		}
+
+		return WPCPM_UI::paging(
+			array(
+				'label' => __( 'History, pages', 'wpcredits-program-manager' ),
+				'from'  => $page['from'],
+				'to'    => $page['to'],
+				'total' => $page['total'],
+				'page'  => $page['page'],
+				'pages' => $page['pages'],
+				'hrefs' => array(
+					'first' => $page['page'] > 1 ? $to( array( 'page' => 1 ) ) : '',
+					'prev'  => $page['page'] > 1 ? $to( array( 'page' => $page['page'] - 1 ) ) : '',
+					'next'  => $page['page'] < $page['pages'] ? $to( array( 'page' => $page['page'] + 1 ) ) : '',
+					'last'  => $page['page'] < $page['pages'] ? $to( array( 'page' => $page['pages'] ) ) : '',
+				),
+				'sizes' => $sizes,
+			)
+		);
 	}
 
 	/**
@@ -293,18 +333,6 @@ class WPCPM_Institution_History {
 		}
 
 		return $out;
-	}
-
-	/**
-	 * The rows the History card draws, newest first, and whether there were more than it draws.
-	 *
-	 * @param string $record_id The institution's record ID.
-	 * @return array{0: array[], 1: bool}
-	 */
-	private static function entries( $record_id ) {
-		$entries = WPCPM_Institution_Audit::entries_for( $record_id, self::LIMIT + 1 );
-
-		return array( array_slice( $entries, 0, self::LIMIT ), count( $entries ) > self::LIMIT );
 	}
 
 	/**
@@ -358,19 +386,6 @@ class WPCPM_Institution_History {
 	 */
 	private static function nothing_recorded() {
 		return __( 'Nothing has been recorded for this institution yet.', 'wpcredits-program-manager' );
-	}
-
-	/**
-	 * The line under a history cut to its latest rows.
-	 *
-	 * @return string
-	 */
-	private static function latest_line() {
-		return sprintf(
-			/* translators: %s: how many of the latest rows are shown, e.g. 100. */
-			__( 'Showing the latest %s.', 'wpcredits-program-manager' ),
-			number_format_i18n( self::LIMIT )
-		);
 	}
 
 	/**

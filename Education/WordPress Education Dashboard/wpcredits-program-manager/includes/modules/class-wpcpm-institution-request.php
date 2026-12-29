@@ -1365,8 +1365,18 @@ class WPCPM_Institution_Request {
 	 */
 	public static function open_requests( $limit = 20 ) {
 		$limit = (int) $limit;
-		$limit = $limit > 0 ? min( $limit, self::QUEUE_MAX ) : self::QUEUE_MAX;
 
+		return self::open_ids( $limit > 0 ? min( $limit, self::QUEUE_MAX ) : self::QUEUE_MAX );
+	}
+
+	/**
+	 * The open requests, oldest first, as many as asked: a list of one Administrator's schools has to look past the
+	 * oldest `QUEUE_MAX` of everybody's.
+	 *
+	 * @param int $limit Most rows to read; -1 for every one.
+	 * @return int[]
+	 */
+	public static function open_ids( $limit = -1 ) {
 		$posts = get_posts(
 			array(
 				'post_type'        => self::POST_TYPE,

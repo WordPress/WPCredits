@@ -1440,7 +1440,8 @@ final class WPCPM_UI {
 
 	/**
 	 * The fields that narrow a list, always in view: side by side in one grid across the page's width, the search first
-	 * and as wide as two, and at the end one secondary Show that sends the list's form.
+	 * and as wide as two, and at the end one secondary Show that sends the list's form. With no search the fields are as
+	 * wide as each other.
 	 *
 	 * @param array[] $fields The fields, as `field()` takes them, the search first. `chosen()` reads the same ones.
 	 * @param string  $more   What the caller adds after them, as `sort_by()`; escaped markup.
@@ -1451,7 +1452,8 @@ final class WPCPM_UI {
 			return '';
 		}
 
-		$out = '<div class="wpcpm-ui-narrow" role="group" aria-label="' . esc_attr( __( 'Narrow the list', 'wpcredits-program-manager' ) ) . '">';
+		$even = 'search' === ( reset( $fields )['type'] ?? '' ) ? '' : ' wpcpm-ui-narrow--even';
+		$out  = '<div class="wpcpm-ui-narrow' . $even . '" role="group" aria-label="' . esc_attr( __( 'Narrow the list', 'wpcredits-program-manager' ) ) . '">';
 		foreach ( $fields as $field ) {
 			$out .= self::field( $field );
 		}
@@ -1557,10 +1559,24 @@ final class WPCPM_UI {
 	 * field of the list's form, so a search keeps the sort. `WPCPM_List_State::read()` reads its value.
 	 *
 	 * @param array $args id, name (the list's sort argument), options (a sort's key to its column's name and what it
-	 *                    holds: 'text', 'date' or 'number'), value (the sort the list has), dir ('asc' or 'desc').
+	 *                    holds: 'text', 'date' or 'number'), value (the sort the list has), dir ('asc' or 'desc'), wide
+	 *                    (what the list's table is given in `table_open()`: a wide table stacks sooner).
 	 * @return string Escaped markup; '' with no options.
 	 */
 	public static function sort_by( array $args ): string {
+		$field = self::sort_field( $args );
+
+		return '' === $field ? '' : '<div class="' . self::sort_by_class( $args['wide'] ?? false ) . '">' . $field . '</div>';
+	}
+
+	/**
+	 * Sort by as the field alone, for a list whose rows are never under headings: in view at every width, in its row of
+	 * fields.
+	 *
+	 * @param array $args `sort_by()`'s.
+	 * @return string Escaped markup; '' with no options.
+	 */
+	public static function sort_field( array $args ): string {
 		$options = isset( $args['options'] ) && is_array( $args['options'] ) ? $args['options'] : array();
 		if ( array() === $options ) {
 			return '';
@@ -1584,7 +1600,7 @@ final class WPCPM_UI {
 			$choices[ $key . '-desc' ] = sprintf( $ways[ $holds ][1], $name );
 		}
 
-		return '<div class="wpcpm-ui-sort-by">' . self::field(
+		return self::field(
 			array(
 				'id'      => (string) ( $args['id'] ?? '' ),
 				'name'    => (string) ( $args['name'] ?? '' ),
@@ -1593,7 +1609,71 @@ final class WPCPM_UI {
 				'options' => $choices,
 				'value'   => (string) ( $args['value'] ?? '' ) . ( 'desc' === ( $args['dir'] ?? '' ) ? '-desc' : '-asc' ),
 			)
-		) . '</div>';
+		);
+	}
+
+	/**
+	 * What travels with a form sent by GET, as hidden fields. Such a form drops its address's query, so what the query
+	 * holds goes with it: the page itself, on a site with plain addresses (`?page_id=42`).
+	 *
+	 * @param string $address The form's address; not escaped.
+	 * @param array  $args    What else to send, an argument => its value; it wins over the address's own.
+	 * @return string Escaped markup.
+	 */
+	public static function hidden_fields( string $address, array $args ): string {
+		$held = array();
+
+		if ( false !== strpos( $address, '?' ) ) {
+			wp_parse_str( (string) wp_parse_url( $address, PHP_URL_QUERY ), $held );
+		}
+
+		$out = '';
+
+		foreach ( array_merge( array_filter( $held, 'is_scalar' ), $args ) as $name => $value ) {
+			$out .= '<input type="hidden" name="' . esc_attr( (string) $name ) . '" value="' . esc_attr( (string) $value ) . '" />';
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Sort by for a list with no form of its own: a form that holds it and its Show, which the sheet shows and hides as
+	 * one, at the widths `sort_by()` is shown at.
+	 *
+	 * @param array  $args   `sort_by()`'s.
+	 * @param array  $hidden What the list's address holds besides its sort, an argument => its value.
+	 * @param string $action The list's address without arguments, with its anchor; not escaped.
+	 * @return string Escaped markup; '' with no options.
+	 */
+	public static function sort_alone( array $args, array $hidden, string $action ): string {
+		$sort_by = self::sort_by( $args );
+
+		if ( '' === $sort_by ) {
+			return '';
+		}
+
+		$out  = '<form method="get" action="' . esc_url( $action ) . '" class="' . self::sort_by_class( $args['wide'] ?? false ) . '">';
+		$out .= self::hidden_fields( $action, $hidden );
+
+		$show = self::button(
+			array(
+				'label' => __( 'Show', 'wpcredits-program-manager' ),
+				'kind'  => 'secondary',
+				'type'  => 'submit',
+			)
+		);
+
+		return $out . '<div class="wpcpm-ui-narrow">' . $sort_by . '<div class="wpcpm-ui-narrow__send">' . $show . '</div></div></form>';
+	}
+
+	/**
+	 * Sort by's classes: how wide its table is, in the table's own words, so the sheet shows it where that table stacks.
+	 *
+	 * @param bool|int $wide `table_open()`'s wide.
+	 * @return string
+	 */
+	private static function sort_by_class( $wide ): string {
+		return 'wpcpm-ui-sort-by' . ( $wide ? ' wpcpm-ui-sort-by--wide' : '' ) . ( 936 === $wide ? ' wpcpm-ui-sort-by--wide-936' : '' );
 	}
 
 	/**

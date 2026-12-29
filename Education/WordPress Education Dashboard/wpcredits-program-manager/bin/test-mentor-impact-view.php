@@ -20,7 +20,7 @@
  *   word and a figure the record cannot have is a blank cell, which the stacked table leaves out.
  * - **Find:** a name, accents and letter case aside; never a key.
  * - **What a person typed is text:** a name, an area and the words asked for are escaped where they are drawn.
- * - **Read-only:** one form, which gets, and no button but Find. A viewer who does not manage the program gets
+ * - **Read-only:** one form, which gets, and no button but Show. A viewer who does not manage the program gets
  *   nothing. Each report is read once a drawing.
  * - **When there is nothing to draw:** not counted is the head and one line; the copies in charge is nothing; a
  *   record with nobody in it is the totals at zero and "No mentor matches."; a report of the wrong shape draws
@@ -57,6 +57,11 @@ function sanitize_text_field( $s ) { return trim( preg_replace( '/[\r\n\t ]+/', 
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function wp_unslash( $s ) { return is_string( $s ) ? stripslashes( $s ) : $s; }
 function is_admin() { return false; }
+function get_current_user_id() { return (int) $GLOBALS['uid']; }
+function get_user_meta( $id, $key = '', $single = false ) { return array(); }
+function update_user_meta( $id, $key, $value ) { return true; }
+function admin_url( $path = '' ) { return 'https://example.org/wp-admin/' . $path; }
+function wp_create_nonce( $action = -1 ) { return 'nonce-' . $action; }
 function add_query_arg( $args, $url_or_value = null, $url = null ) {
 	if ( ! is_array( $args ) ) {
 		$args = array( $args => $url_or_value );
@@ -64,7 +69,10 @@ function add_query_arg( $args, $url_or_value = null, $url = null ) {
 		$url = $url_or_value;
 	}
 
-	return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $args );
+	// As core's: what is added is written as given, so its caller encodes it.
+	foreach ( $args as $name => $value ) { $url .= ( false === strpos( $url, '?' ) ? '?' : '&' ) . $name . '=' . $value; }
+
+	return $url;
 }
 // The letters of the suite's names, taken off as core's own takes them.
 function remove_accents( $text, $locale = '' ) {
@@ -118,6 +126,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 
 $view_file = WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-impact-view.php';
 
@@ -216,10 +225,10 @@ $public = array_map(
 	$class->getMethods( ReflectionMethod::IS_PUBLIC )
 );
 sort( $public );
-ck( 'a final class with four public methods, all static, and no init()', array( $class->isFinal(), $public ), array( true, array( 'counts', 'render', 'rows', 'shown' ) ) );
+ck( 'a final class with its public methods, all static: the file\'s three beside the view\'s four', array( $class->isFinal(), $public ), array( true, array( 'counts', 'handle_csv', 'init', 'matrix', 'render', 'rows', 'shown' ) ) );
 ck( 'the view\'s name and its two arguments', array( WPCPM_Mentor_Impact_View::VIEW, WPCPM_Mentor_Impact_View::ARG_SHOW, WPCPM_Mentor_Impact_View::ARG_FIND ), array( 'mentor-impact', 'wpcpm_impact_show', 'wpcpm_impact_find' ) );
 $source = (string) file_get_contents( $view_file );
-ck( 'it hooks nothing, writes nothing and asks no network', array( preg_match( '/add_(action|filter)\(|update_(option|post_meta|user_meta)\(|set_transient\(|wp_(insert|update|delete)_post\(|wp_remote_/', $source ) ), array( 0 ) );
+ck( 'it hooks the file\'s handler alone, writes nothing and asks no network', array( substr_count( $source, 'add_action(' ), preg_match( '/add_filter\(|update_(option|post_meta|user_meta)\(|set_transient\(|wp_(insert|update|delete)_post\(|wp_remote_/', $source ) ), array( 1, 0 ) );
 
 $after_mentors = static function ( $file ) {
 	return 1 === preg_match( "#class-wpcpm-mentors-view\\.php';\\nrequire_once [^\\n]*'includes/modules/class-wpcpm-mentor-impact-view\\.php';\\n#", (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ) );
@@ -274,7 +283,7 @@ ck( 'the totals, each figure and its count, the median with its decimal', table_
 	array( 'Not started yet', '3' ),
 	array( 'Students of no record', '2' ),
 ) );
-ck( 'the columns of the mentors, ten and no Since, and of the areas', array( has( $tables[1], '>Mentor</th>' ), has( $tables[1], '>State</th>' ), has( $tables[1], '>In the program</th>' ), has( $tables[1], '>To date</th>' ), has( $tables[1], '>Graduated</th>' ), has( $tables[1], '>Left</th>' ), has( $tables[1], '>Schools</th>' ), has( $tables[1], '>Calls</th>' ), has( $tables[1], '>Group sessions</th>' ), has( $tables[1], '>Notes</th>' ), has( $tables[1], '>Since</th>' ), substr_count( (string) strstr( $tables[1], '<table' ), '<th scope="col"' ), has( $tables[2], '>Area</th>' ), has( $tables[2], '>Mentors</th>' ), has( $tables[2], '>On the public page</th>' ), has( $tables[0], '>Figure</th>' ), has( $tables[0], '>Count</th>' ) ), array( true, true, true, true, true, true, true, true, true, true, false, 10, true, true, true, true, true ) );
+ck( 'the columns of the mentors, ten and no Since, and of the areas', array( has( $tables[1], 'wpcpm-ui-sort__label">Mentor</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">State</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">In the program</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">To date</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">Graduated</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">Left</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">Schools</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">Calls</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">Group sessions</span>' ), has( $tables[1], 'wpcpm-ui-sort__label">Notes</span>' ), has( $tables[1], '>Since</th>' ), substr_count( (string) strstr( $tables[1], '<table' ), '<th scope="col"' ), has( $tables[2], '>Area</th>' ), has( $tables[2], '>Mentors</th>' ), has( $tables[2], '>On the public page</th>' ), has( $tables[0], '>Figure</th>' ), has( $tables[0], '>Count</th>' ) ), array( true, true, true, true, true, true, true, true, true, true, false, 10, true, true, true, true, true ) );
 ck( 'the mentors, in the order the report gives, engagement beside the counts, a blank cell with no account or no row, a key for no name', table_rows( $tables[1] ), array(
 	array( 'Pădure <b>Înaltă</b>', 'Active', '6', '6', '0', '0', '1', '6', '2', '9' ),
 	array( 'Made-up Mentor', 'Active', '3', '4', '1', '0', '1', '', '', '' ),
@@ -284,7 +293,7 @@ ck( 'the mentors, in the order the report gives, engagement beside the counts, a
 ) );
 ck( 'no cell holds a hyphen alone, and a blank cell is marked blank for the stacked table', array( preg_match( '#>\s*-\s*<#', $page ), substr_count( $tables[1], 'wpcpm-ui-cell--blank' ) ), array( 0, 9 ) );
 // Counted in the mentors' table alone: the part before it holds the bar, whose six choices are links too.
-ck( 'a name is text, and the row\'s one link, to the mentor\'s card in the Mentors view', array( false === strpos( $page, '<b>Înaltă' ), substr_count( (string) strstr( $tables[1], '<table' ), '<a ' ), 1 === substr_count( $tables[1], 'href="https://example.org/administrator-dashboard/?wpcpm_view=mentors&amp;wpcpm_mentor=mP"' ) ), array( true, 5, true ) );
+ck( 'a name is text, and the row\'s one link, to the mentor\'s card in the Mentors view', array( false === strpos( $page, '<b>Înaltă' ), substr_count( (string) strstr( $tables[1], '<tbody' ), '<a ' ), 1 === substr_count( $tables[1], 'href="https://example.org/administrator-dashboard/?wpcpm_view=mentors&amp;wpcpm_mentor=mP"' ) ), array( true, 5, true ) );
 ck( 'the areas, the small one marked, a name as text', array( table_rows( $tables[2] ), false === strpos( $page, '<i>more' ) ), array( array( array( 'Core & <i>more</i>', '5', 'Yes' ), array( 'Docs', '2', 'No: fewer than five mentors' ) ), true ) );
 ck( 'the muted line on who counts, and how the count differs from the Mentors view\'s, once, between the totals and the bar', array( substr_count( $page, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">A student counts here once, from Enrolled on and from their start day, and test schools are left out. The Mentors view also counts registered students and students at test schools, so its count of mentors with no current student can differ.</p>' ), strpos( $page, '</table>' ) < strpos( $page, 'A student counts here' ), strpos( $page, 'A student counts here' ) < strpos( $page, '<form' ) ), array( 1, true, true ) );
 // Design, section 14: To date counts a student whatever the start, and no column says how many are still to start.
@@ -293,8 +302,8 @@ ck( 'the muted line on the students To date holds who are still to start, once, 
 // From the final review: a blank engagement cell is not a nought, and the page has to say what it means. The design
 // asked for a mark in the cell; a hyphen alone would be drawn as a dash, so one muted line says it, above the table.
 ck( 'the muted line on what a blank under Calls, Group sessions and Notes means, once, after the first one and before the bar', array( substr_count( $page, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Calls, Group sessions and Notes are the Engagement tab&#039;s figures for the mentor&#039;s account. They are blank for a record with no account, or with an account the tab has no row for.</p>' ), strpos( $page, 'A student counts here' ) < strpos( $page, 'They are blank for a record' ), strpos( $page, 'They are blank for a record' ) < strpos( $page, '<form' ) ), array( 1, true, true ) );
-ck( 'read-only: one form, which gets and keeps the view, and no button but Find', array( substr_count( $page, '<form' ), substr_count( $page, 'method="get"' ), substr_count( $page, '<button' ), has( $page, '<input type="hidden" name="wpcpm_view" value="mentor-impact" />' ), has( $page, 'name="wpcpm_impact_show" value="all"' ), has( $page, '>Find<' ), has( $page, 'A name.' ), has( $page, 'Find a mentor' ) ), array( 1, 1, 1, true, true, true, true, true ) );
-ck( 'the bar is the one div the filter and the search sit in', array( substr_count( $page, '<div class="wpcpm-ui-bar">' ), strpos( $page, '<div class="wpcpm-ui-bar">' ) < strpos( $page, 'data-wpcpm-filter="all"' ) ), array( 1, true ) );
+ck( 'read-only: two forms, which get: the bar, which keeps the view, and the file; no button but Show and Download as CSV', array( substr_count( $page, '<form' ), substr_count( $page, 'method="get"' ), substr_count( $page, '<button' ), has( $page, '<input type="hidden" name="wpcpm_view" value="mentor-impact" />' ), has( $page, 'name="wpcpm_impact_show" value="all"' ), has( $page, '>Show<' ), ! has( $page, 'A name.' ), has( $page, 'Find a mentor by name' ) ), array( 2, 2, 2, true, true, true, true, true ) );
+ck( 'the bar is the one div the filter sits in', array( substr_count( $page, '<div class="wpcpm-ui-bar">' ), strpos( $page, '<div class="wpcpm-ui-bar">' ) < strpos( $page, 'data-wpcpm-filter="all"' ) ), array( 1, true ) );
 
 // ------------------------------------------------------------------ the filter and find
 echo "--- the filter and find\n";
@@ -302,12 +311,13 @@ ck( 'each filter its rows', array_map( static function ( $show ) { return array_
 ck( 'find: a name, accents and case aside; never a key', array( array_column( WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], 'all', 'padure <b>inalta' ), 'key' ), WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], 'all', 'mQ' ) ), array( array( 'mP' ), array() ) );
 ck( 'find: part of a name, and with a filter', array( array_column( WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], 'all', 'MENTOR' ), 'key' ), array_column( WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], 'inactive', ' mentor ' ), 'key' ) ), array( array( 'mQ', 'mR', 'mT' ), array( 'mR' ) ) );
 $shown = draw( array( 'wpcpm_impact_show' => 'graduate' ) );
-ck( 'a filter asked for: its rows, the choice current, the other tables as they were', array( array_column( table_rows( explode( '</table>', $shown )[1] ), 0 ), array( substr_count( $shown, 'aria-current="page"' ), has( $shown, 'aria-current="page" data-wpcpm-filter="graduate"' ), has( $page, 'aria-current="page" data-wpcpm-filter="all"' ) ), explode( '</table>', $shown )[0] === $tables[0], explode( '</table>', $shown )[2] === $tables[2] ), array( array( 'Made-up Mentor', 'Another Mentor' ), array( 1, true, true ), true, true ) );
+ck( 'a filter asked for: its rows, the choice current, the other tables as they were', array( array_column( table_rows( explode( '</table>', $shown )[1] ), 0 ), array( substr_count( $shown, 'aria-current="page"' ), has( $shown, 'aria-current="page" data-wpcpm-filter="graduate"' ), has( $page, 'aria-current="page" data-wpcpm-filter="all"' ) ), explode( '</table>', $shown )[0] === $tables[0], strstr( explode( '</table>', $shown )[2], '<table' ) === strstr( $tables[2], '<table' ) ), array( array( 'Made-up Mentor', 'Another Mentor' ), array( 1, true, true ), true, true ) );
 ck( 'a filter that is none of the six is All', array( table_rows( explode( '</table>', draw( array( 'wpcpm_impact_show' => 'nonsense' ) ) )[1] ) === table_rows( $tables[1] ), has( draw( array( 'wpcpm_impact_show' => array( 'with' ) ) ), 'name="wpcpm_impact_show" value="all"' ) ), array( true, true ) );
 $found = draw( array( 'wpcpm_impact_show' => 'with', 'wpcpm_impact_find' => 'made-up "<script>' ) );
 ck( 'a search never narrows the filter\'s counts, keeps the filter, and is text in its field', array( filter_counts( $found ) === filter_counts( $page ), has( $found, 'No mentor matches.' ), false === strpos( $found, '"<script>' ), has( $found, 'name="wpcpm_impact_show" value="with"' ) ), array( true, true, true, true ) );
 $kept = draw( array( 'wpcpm_impact_show' => 'with', 'wpcpm_impact_find' => 'made-up' ) );
-ck( 'a find that matches: its row, the words kept in the field and in every choice\'s address, the totals and the areas as they were', array( array_column( table_rows( explode( '</table>', $kept )[1] ), 0 ), has( $kept, 'value="made-up"' ), substr_count( $kept, 'wpcpm_impact_find=made-up' ), count( explode( '</table>', $kept ) ) - 1 ), array( array( 'Made-up Mentor' ), true, 6, 3 ) );
+ck( 'a name with an ampersand stays whole in every address the list writes', substr_count( draw( array( 'wpcpm_impact_find' => 'Smith & Co' ) ), 'wpcpm_impact_find=Smith%20%26%20Co' ) > 0, true );
+ck( 'a find that matches: its row, the words kept in the field and in every choice\'s and heading\'s address, the totals and the areas as they were', array( array_column( table_rows( explode( '</table>', $kept )[1] ), 0 ), has( $kept, 'value="made-up"' ), substr_count( $kept, 'wpcpm_impact_find=made-up' ), count( explode( '</table>', $kept ) ) - 1 ), array( array( 'Made-up Mentor' ), true, 16, 3 ) );
 
 // ------------------------------------------------------------------ nothing to draw
 echo "--- nothing to draw\n";
@@ -398,6 +408,52 @@ $long                  = str_repeat( 'Abcdefghij', 10 );
 $GLOBALS['report']     = array( 'rows' => array_merge( array( $row( 'mL', $long, 'active', 131, 140, 5, 4, 41 ) ), $base_report['rows'] ) ) + $base_report;
 $cases['a long unbroken name'] = draw();
 ck( 'five cases, the long name broken at the parts\' break points and never cut', array( count( $cases ), 1 === preg_match( '#<wbr>#', $cases['a long unbroken name'] ), has( str_replace( '<wbr>', '', $cases['a long unbroken name'] ), $long ), strlen( $long ) ), array( 5, true, true, 100 ) );
+$GLOBALS['report'] = $base_report;
+
+echo "\n=== Sorted, on pages, as a file (1.123.137) ===\n";
+$GLOBALS['engagement'] = array( 'rows' => array( array( 'id' => 901, 'calls_held' => 2, 'sessions_held' => 0, 'notes' => 7 ), array( 'id' => 903, 'calls_held' => 9, 'sessions_held' => 1, 'notes' => 0 ) ) );
+$GLOBALS['report']     = array( 'rows' => array(
+	$row( 'mC', 'Mentor Cee', 'active', 9, 12, 1, 0, 903 ),
+	$row( 'mA', 'mentor Ada', 'inactive', 3, 30, 5, 1, 901 ),
+	$row( 'mB', 'Mentor Bob', 'active', 0, 2, 0, 2, 0 ),
+) ) + $base_report;
+$mentors = static function ( $html ) { return table_rows( explode( '</table>', $html )[1] ); };
+$order   = static function ( array $get ) use ( $mentors ) { return array_column( $mentors( draw( $get ) ), 0 ); };
+ck( 'it opens as before, by students in the program, the most first', $order( array() ), array( 'Mentor Cee', 'mentor Ada', 'Mentor Bob' ) );
+ck( 'by name both ways, whatever the case; by a number; by state', array( $order( array( 'wpcpm_impact_sort' => 'mentor' ) ), $order( array( 'wpcpm_impact_sort' => 'mentor', 'wpcpm_impact_dir' => 'desc' ) ), $order( array( 'wpcpm_impact_sort' => 'to_date', 'wpcpm_impact_dir' => 'desc' ) ), $order( array( 'wpcpm_impact_sort' => 'state' ) ) ), array( array( 'mentor Ada', 'Mentor Bob', 'Mentor Cee' ), array( 'Mentor Cee', 'Mentor Bob', 'mentor Ada' ), array( 'mentor Ada', 'Mentor Cee', 'Mentor Bob' ), array( 'Mentor Cee', 'Mentor Bob', 'mentor Ada' ) ) );
+ck( 'by calls, a mentor whose figure is blank comes last both ways', array( $order( array( 'wpcpm_impact_sort' => 'calls' ) ), $order( array( 'wpcpm_impact_sort' => 'calls', 'wpcpm_impact_dir' => 'desc' ) ) ), array( array( 'mentor Ada', 'Mentor Cee', 'Mentor Bob' ), array( 'Mentor Cee', 'mentor Ada', 'Mentor Bob' ) ) );
+$sorted = draw( array( 'wpcpm_impact_show' => 'with', 'wpcpm_impact_find' => 'mentor', 'wpcpm_impact_sort' => 'notes', 'wpcpm_impact_dir' => 'desc' ) );
+ck( 'every heading sorts and keeps the filter and the words; the one sorted by says so; Sort by holds each column', array(
+	substr_count( $sorted, 'class="wpcpm-ui-sort' ) >= 10,
+	1 === preg_match( '#aria-sort="descending"[^>]*><a class="[^"]*" href="[^"]*wpcpm_impact_show=with[^"]*wpcpm_impact_find=mentor[^"]*wpcpm_impact_sort=notes#', $sorted ),
+	has( $sorted, 'id="wpcpm-mentor-impact-sort"' ),
+	1 === preg_match( '#wpcpm-ui-filter.*?href="[^"]*wpcpm_impact_sort=notes[^"]*wpcpm_impact_dir=desc#s', $sorted ),
+), array( true, true, true, true ) );
+$many = array();
+foreach ( range( 1, 60 ) as $n ) { $many[] = $row( sprintf( 'm%03d', $n ), sprintf( 'Mentor %03d', $n ), 'active', 100 - $n, 100, 0, 0, 0 ); }
+$GLOBALS['report'] = array( 'rows' => $many ) + $base_report;
+$first = draw();
+$two   = draw( array( 'wpcpm_impact_page' => '2' ) );
+ck( 'fifty a page, with the pages and the count', array( count( $mentors( $first ) ), count( $mentors( $two ) ), has( $first, '60 mentors' ), 1 === preg_match( '#href="[^"]*wpcpm_impact_page=2#', $first ) ), array( 50, 10, true, true ) );
+ck( 'the list is far down its page, so each of its addresses comes back to it: a heading, a choice, a page, a chosen word and the form', array(
+	substr_count( $sorted, '<div id="wpcpm-mentor-impact-list">' ),
+	preg_match_all( '~href="[^"]*wpcpm_impact_[^"]*"~', $sorted, $impact_hrefs ),
+	array_filter( $impact_hrefs[0], static function ( $href ) { return '#wpcpm-mentor-impact-list"' !== substr( $href, -26 ); } ),
+	1 === preg_match( '~<form method="get" action="[^"]*#wpcpm-mentor-impact-list" role="search">~', $sorted ),
+	1 === preg_match( '~wpcpm_impact_page=2[^"]*#wpcpm-mentor-impact-list"~', $first ),
+), array( 1, count( $impact_hrefs[0] ), array(), true, true ) );
+ck( 'the search, Sort by and Show are one row of fields, as on the Mentors view, and the word chosen can be taken off', array(
+	1 === preg_match( '~<div class="wpcpm-ui-narrow".*?name="wpcpm_impact_find".*?name="wpcpm_impact_sort".*?<div class="wpcpm-ui-narrow__send">.*?Show~s', $sorted ),
+	has( $sorted, 'wpcpm-ui-chosen' ), has( $first, 'wpcpm-ui-chosen' ),
+), array( true, true, false ) );
+ck( 'the file is asked for with what the list holds: the filter, the words and the sort', 1 === preg_match( '#name="action" value="wpcpm_mentor_impact_csv".*name="wpcpm_impact_show" value="with".*name="wpcpm_impact_find" value="mentor".*name="wpcpm_impact_sort" value="notes".*name="wpcpm_impact_dir" value="desc".*Download as CSV#s', $sorted ), true );
+$GLOBALS['report'] = array( 'rows' => array( $row( 'mA', 'mentor Ada', 'inactive', 3, 30, 5, 1, 901 ), $row( 'mB', '', 'active', 0, 2, 0, 2, 0 ) ) ) + $base_report;
+$_GET = array();
+ck( 'the file: the table\'s columns, figures as numbers, blanks kept blank, a mentor with no name by their key', WPCPM_Mentor_Impact_View::matrix(), array(
+	array( 'Mentor', 'State', 'In the program', 'To date', 'Graduated', 'Left', 'Schools', 'Calls', 'Group sessions', 'Notes' ),
+	array( 'mentor Ada', 'Inactive', '3', '30', '5', '1', '1', '2', '0', '7' ),
+	array( 'mB', 'Active', '0', '2', '0', '2', '1', '', '', '' ),
+) );
 $GLOBALS['report'] = $base_report;
 
 if ( function_exists( 'wpcpm_layout_keep' ) ) {

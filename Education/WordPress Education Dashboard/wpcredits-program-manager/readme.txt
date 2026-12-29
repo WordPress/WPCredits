@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.136
+Stable tag: 1.123.137
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,19 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.137 =
+
+The remaining long lists can be narrowed, sorted and downloaded, and none is cut without saying so.
+
+* **Overview** has Administrator and Country: choose one or both and the page shows only the work of those schools, with how many of all decisions that is. **Students gone quiet** on **Watch** has the same two fields, shows twenty students a group with a link to the rest, and downloads as CSV.
+* The cards **Students waiting for a decision** and **Students waiting to graduate** show the twenty who have waited longest, and lead to the whole list. **Students** under **Pending graduation** has a column for how long each has waited, and its Administrator field has Not assigned.
+* **Mentor impact** sorts by each of its ten columns, has pages, and downloads as CSV. Before, it had one fixed order.
+* **Programs running** sorts by each column. Its boxes now count the same students as its table: Pending graduation has a box of its own, and so does Paused while somebody is paused. Before, those students were in the table alone.
+* On the **Students** list, **Not assigned** now also holds the students with no institution.
+* A school's **Students** view has Sort by, shows twenty students a group with a link to the rest, and opens by name. A search says how many students it found, and names the other cohorts that hold one.
+* A school's **History** lists every change, fifty to a page. Before, it stopped at the last 100.
+* On a page too narrow for a wide table, Sort by takes the place of the headings at the same width as the table folds.
 
 = 1.123.136 =
 

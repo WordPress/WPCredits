@@ -45,9 +45,11 @@ Each student gets an email when their place is ready. Do not send them to the re
 
 ### See how a student is doing
 
-1. Open **Students**. Choose a **Cohort** or a **Group**, or type a name in **Search**, and press **Show**. Each row shows the student's team and hours.
+1. Open **Students**. Choose a **Cohort** or a **Group**, or type a name in **Search**. Choose the order under **Sort by** and press **Show**. Each row shows the student's team and hours.
 2. Press the student's name to see their dates, mentor and progress.
 3. Open **Student Report Card** to read their report.
+
+A long group shows its first 20 students. **Show all** opens the whole group.
 
 To save the list, press **Download this cohort (CSV)**.
 

@@ -500,6 +500,11 @@ class WPCPM_Institution_Talks_View {
 	public static function looked_after_by( array $facts, $account ) {
 		return in_array( $facts['key'], $GLOBALS['mine'][ (int) $account ] ?? array(), true );
 	}
+
+	/** Whom a school is assigned to: School B alone to nobody. */
+	public static function assignee_of( array $facts ) {
+		return 'recSCHOOLB0000001' === $facts['key'] ? 0 : 7;
+	}
 }
 
 /** The Administrators by account, in name order, as the settings list them. */
@@ -878,7 +883,7 @@ if ( class_exists( 'WPCPM_Students_View' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are render, rows, counts and forget, init and handle_csv', $methods, array( 'counts', 'forget', 'handle_csv', 'init', 'render', 'rows' ) );
+	ck( 'the public methods are render, rows, counts, queue_url and forget, init and handle_csv', $methods, array( 'counts', 'forget', 'handle_csv', 'init', 'queue_url', 'render', 'rows' ) );
 	$signature = array();
 	foreach ( array( 'render', 'rows', 'counts' ) as $name ) {
 		$params = array();
@@ -1578,7 +1583,8 @@ ck( '"none" narrows to the students with no institution', $keys_of( 'all', '', a
 ck( 'a country no institution is in: nobody', $keys_of( 'all', '', array( 'country' => 'recCOUNTRY0000009' ) ), array() );
 $GLOBALS['talk_reads'] = 0;
 ck( 'narrowed to an Administrator: the students of the schools they look after', array( $keys_of( 'all', '', array( 'admin' => '7' ) ), count( $keys_of( 'all', '', array( 'admin' => ' 8 ' ) ) ) ), array( array( '101', '102', '104', '106', '111' ), 9 ) );
-ck( 'an Administrator with no school, an account that does not manage the program, a word, "none": nobody', array( $keys_of( 'all', '', array( 'admin' => '9' ) ), $keys_of( 'all', '', array( 'admin' => '31' ) ), $keys_of( 'all', '', array( 'admin' => 'nobody' ) ), $keys_of( 'all', '', array( 'admin' => 'none' ) ), $keys_of( 'all', '', array( 'admin' => '7.5' ) ) ), array( array(), array(), array(), array(), array() ) );
+ck( 'Not assigned holds a student with no institution too, as the Overview\'s queues do', in_array( '108', $keys_of( 'all', '', array( 'admin' => 'none' ) ), true ), true );
+ck( 'an Administrator with no school, an account that does not manage the program, a word: nobody', array( $keys_of( 'all', '', array( 'admin' => '9' ) ), $keys_of( 'all', '', array( 'admin' => '31' ) ), $keys_of( 'all', '', array( 'admin' => 'nobody' ) ), $keys_of( 'all', '', array( 'admin' => '7.5' ) ) ), array( array(), array(), array(), array() ) );
 $GLOBALS['talk_reads'] = 0;
 draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_admin' => '8' ) );
 $asked_reads = $GLOBALS['talk_reads'];
@@ -1626,14 +1632,14 @@ foreach ( $GLOBALS['combos'] as $combo ) {
 	$fields[ $combo['id'] ] = array( $combo['name'], $combo['label'], $combo['options'], $combo['current'] );
 }
 ck( 'Country is the one combobox, after Mentor: All, the countries of the institutions that have students, by name, then Not recorded', array( array_keys( $fields ), $fields['wpcpm-students-country'] ?? null ), array( array( 'wpcpm-students-institution', 'wpcpm-students-mentor', 'wpcpm-students-country' ), array( 'wpcpm_students_country', 'Country', array( '' => 'All', $pl => 'Poland', $ro => 'Romania', 'none' => 'Not recorded' ), $pl ) ) );
-ck( 'Administrator is a select: All, You, then the other Administrators by name; it holds what was asked', 1 === preg_match( '#<label class="wpcpm-ui-field__label" for="wpcpm-students-admin">Administrator</label><select class="[^"]*" id="wpcpm-students-admin" name="wpcpm_students_admin"><option value="">All</option><option value="7">You</option><option value="8" selected>Administrator B</option><option value="9">Administrator C</option></select>#', $fields_html ), true );
+ck( 'Administrator is a select: All, You, the other Administrators by name, then Not assigned; it holds what was asked', 1 === preg_match( '#<label class="wpcpm-ui-field__label" for="wpcpm-students-admin">Administrator</label><select class="[^"]*" id="wpcpm-students-admin" name="wpcpm_students_admin"><option value="">All</option><option value="7">You</option><option value="8" selected>Administrator B</option><option value="9">Administrator C</option><option value="none">Not assigned</option></select>#', $fields_html ), true );
 ck( 'two day boxes, each with what was asked', array(
 	1 === preg_match( '#<label class="wpcpm-ui-field__label" for="wpcpm-students-from">Started on or after</label><input type="date" class="[^"]*" id="wpcpm-students-from" name="wpcpm_students_from" value="2026-01-05">#', $fields_html ),
 	1 === preg_match( '#<label class="wpcpm-ui-field__label" for="wpcpm-students-to">Started on or before</label><input type="date" class="[^"]*" id="wpcpm-students-to" name="wpcpm_students_to" value="2026-12-31">#', $fields_html ),
 ), array( true, true ) );
 ck( 'the fields stand in this order, the search first, before the one Show', 1 === preg_match( '#<div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">.*id="wpcpm-students-find".*id="wpcpm-students-track".*id="wpcpm-students-institution".*id="wpcpm-students-mentor".*id="wpcpm-students-country".*id="wpcpm-students-admin".*id="wpcpm-students-from".*id="wpcpm-students-to".*<div class="wpcpm-ui-sort-by">.*</div>.*>Show</button></div></div></form>#s', $fields_html ), true );
 $as_other = draw( array(), 8 );
-ck( 'another Administrator reads their own name as You, first', 1 === preg_match( '#name="wpcpm_students_admin"><option value="" selected>All</option><option value="8">You</option><option value="7">Administrator A</option><option value="9">Administrator C</option></select>#', $as_other ), true );
+ck( 'another Administrator reads their own name as You, first', 1 === preg_match( '#name="wpcpm_students_admin"><option value="" selected>All</option><option value="8">You</option><option value="7">Administrator A</option><option value="9">Administrator C</option><option value="none">Not assigned</option></select>#', $as_other ), true );
 
 // ------------------------------------------------------------------ sort
 echo "--- sort\n";
@@ -1938,6 +1944,56 @@ $heavy   = draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_sort' =>
 $elapsed = microtime( true ) - $began;
 echo '     (1,250 rows sorted by hours, the last page of 100 drawn, in ' . round( $elapsed, 3 ) . " seconds; the pin is {$limit})\n";
 ck( 'sorted by another column and paged at 100, the last page holds the 50 left, in under ' . $limit . ' seconds', array( count( first_words( $heavy ) ), 1 === preg_match( '#<p class="wpcpm-ui-paging__line">1,201 to 1,250 of 1,250</p>#', $heavy ), $elapsed < $limit ), array( 50, true, true ) );
+$GLOBALS['umeta'] = array();
+keep_list( $base_students, $base_mentors );
+
+echo "\n=== The way here from the Overview's cards (1.123.137) ===\n";
+$from_card = WPCPM_Students_View::queue_url( 'pending', array( 'admin' => '7', 'country' => 'Romania' ), 'waiting' );
+parse_str( (string) parse_url( $from_card, PHP_URL_QUERY ), $asked );
+ck( 'the address holds the filter, the Administrator, the country as this list names it, and the sort', array( $asked['wpcpm_students_show'] ?? '', $asked['wpcpm_students_admin'] ?? '', $asked['wpcpm_students_country'] ?? '', $asked['wpcpm_students_sort'] ?? '' ), array( 'pending', '7', 'recCOUNTRY0000002', 'waiting' ) );
+parse_str( (string) parse_url( WPCPM_Students_View::queue_url( 'registered', array( 'admin' => '', 'country' => '' ) ), PHP_URL_QUERY ), $asked );
+ck( 'with nothing chosen only the filter', array_diff_key( $asked, array( 'wpcpm_view' => 1 ) ), array( 'wpcpm_students_show' => 'registered' ) );
+parse_str( (string) parse_url( WPCPM_Students_View::queue_url( 'pending', array( 'admin' => 'none', 'country' => 'none' ) ), PHP_URL_QUERY ), $asked );
+ck( 'nobody assigned, and no country, are said the same way', array( $asked['wpcpm_students_admin'] ?? '', $asked['wpcpm_students_country'] ?? '' ), array( 'none', 'none' ) );
+$nobody = draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_admin' => 'none' ) );
+$held   = array();
+foreach ( WPCPM_Institution_Talks_View::facts() as $school => $facts ) {
+	if ( 0 === WPCPM_Institution_Talks_View::assignee_of( $facts ) ) { $held[] = $school; }
+}
+$expect = array();
+foreach ( $base_students as $one ) {
+	if ( '' === trim( $one['institution'] ) || in_array( trim( $one['institution'] ), $held, true ) ) { $expect[] = $one['key']; }
+}
+sort( $expect );
+$got = array_column( WPCPM_Students_View::rows( 'all', '', array( 'admin' => 'none' ) ), 'key' );
+sort( $got );
+ck( 'Not assigned holds the students of the schools nobody is assigned to, and those of no school, and is a choice of the field', array( $got, count( $expect ) > 0, 1 === preg_match( '#<option value="none"[^>]*selected[^>]*>Not assigned</option>#', $nobody ) ), array( $expect, true, true ) );
+
+echo "\n=== Waiting since, at Pending graduation (1.123.137) ===\n";
+if ( ! class_exists( 'WPCPM_Students_Sync' ) ) {
+	class WPCPM_Students_Sync { const META_PENDING = 'wpcpm_student_pending_since'; }
+}
+$GLOBALS['umeta'] = array(
+	41 => array( WPCPM_Students_Sync::META_PENDING => array( 'at' => strtotime( '2026-12-10 09:00:00 UTC' ), 'before' => false ) ),
+	42 => array( WPCPM_Students_Sync::META_PENDING => array( 'at' => strtotime( '2026-11-14 09:00:00 UTC' ), 'before' => true ) ),
+);
+keep_list(
+	array(
+		student( 41, 'Student Ada', 'pending', array( 'user_id' => 41 ) ),
+		student( 42, 'Student Bob', 'pending', array( 'user_id' => 42 ) ),
+		student( 43, 'Student Cid', 'pending', array( 'user_id' => 43 ) ),
+		student( 44, 'Student Dan', 'active' ),
+	),
+	$base_mentors
+);
+$plain  = draw( array( 'wpcpm_students_show' => 'pending' ) );
+$oldest = draw( array( 'wpcpm_students_show' => 'pending', 'wpcpm_students_sort' => 'waiting', 'wpcpm_students_dir' => 'asc' ) );
+$newest = draw( array( 'wpcpm_students_show' => 'pending', 'wpcpm_students_sort' => 'waiting', 'wpcpm_students_dir' => 'desc' ) );
+$all    = draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_sort' => 'waiting' ) );
+ck( 'the column is there at Pending graduation, a heading that sorts, and in Sort by; at no other filter', array( isset( headings_of( $plain )['Waiting since'] ), ( false !== strpos( $plain, 'value="waiting' ) ), isset( headings_of( $all )['Waiting since'] ), ( false !== strpos( $all, 'value="waiting' ) ) ), array( true, true, false, false ) );
+ck( 'the day each has waited since; Before the day of the first look for one already waiting then; Not recorded for none', array( ( false !== strpos( $oldest, 'Before' ) ) && ( false !== strpos( $oldest, '14' ) ), 1 === preg_match( '#Student Cid.*?Not recorded.*?</tr>#s', $oldest ) ), array( true, true ) );
+ck( 'the longest waiting first, or last; one with no day comes last both ways', array( first_words( $oldest ), first_words( $newest ) ), array( array( 'Student Bob', 'Student Ada', 'Student Cid' ), array( 'Student Ada', 'Student Bob', 'Student Cid' ) ) );
+ck( 'at another filter that sort is none: the list is as it opens, by name', first_words( $all ), array( 'Student Ada', 'Student Bob', 'Student Cid', 'Student Dan' ) );
 $GLOBALS['umeta'] = array();
 keep_list( $base_students, $base_mentors );
 

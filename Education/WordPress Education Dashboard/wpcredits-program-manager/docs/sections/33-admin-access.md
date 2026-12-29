@@ -56,7 +56,7 @@ For anything else, see [[Change a student's mentor, track, dates, tutor or insti
 
 ### The For Administrators section of an institution's page
 
-Only Administrators see this view. It holds the school's Partnership card, the answers from its application, and **History**, which lists the last 100 changes.
+Only Administrators see this view. It holds the school's Partnership card, the answers from its application, and **History**, which lists every change, the newest first.
 
 Step by step: [[Change where a school's partnership stands]].
 

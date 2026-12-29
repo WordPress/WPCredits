@@ -47,6 +47,15 @@ final class WPCPM_Mentor_Impact_View {
 	/** Find: a name. */
 	const ARG_FIND = 'wpcpm_impact_find';
 
+	/** The list's prefix for its sort, direction, page and rows (`WPCPM_List_State`). */
+	private const PREFIX = 'wpcpm_impact';
+
+	/** The list's own place on the page, under the totals: every address of the list leads there. */
+	private const LIST_ID = 'wpcpm-mentor-impact-list';
+
+	/** The CSV's action on admin-post.php, and the key its nonce is made with. */
+	private const ACTION_CSV = 'wpcpm_mentor_impact_csv';
+
 	/** The choices of the filter, the first the default. */
 	private const SHOW = array( 'all', 'with', 'without', 'over', 'graduate', 'inactive' );
 
@@ -57,6 +66,13 @@ final class WPCPM_Mentor_Impact_View {
 	 */
 	public static function shown(): bool {
 		return class_exists( 'WPCPM_Mentor_Impact' ) && class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * Hook the file's handler.
+	 */
+	public static function init(): void {
+		add_action( 'admin_post_' . self::ACTION_CSV, array( __CLASS__, 'handle_csv' ) );
 	}
 
 	/**
@@ -111,8 +127,25 @@ final class WPCPM_Mentor_Impact_View {
 		echo WPCPM_UI::intro( __( 'A student counts here once, from Enrolled on and from their start day, and test schools are left out. The Mentors view also counts registered students and students at test schools, so its count of mentors with no current student can differ.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		echo WPCPM_UI::intro( __( 'To date also counts a mentor\'s students who have not started yet. Until their start day they are in no other column, except Left when they have already left.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		echo WPCPM_UI::intro( __( 'Calls, Group sessions and Notes are the Engagement tab\'s figures for the mentor\'s account. They are blank for a record with no account, or with an account the tab has no row for.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
-		self::render_bar( $show, $find, self::counted( $rows ) );
-		self::render_list( self::matching( $rows, $show, $find ) );
+		$state   = self::list_state( get_current_user_id() );
+		$engaged = self::engagement();
+		$page    = WPCPM_List_State::slice( self::ordered( self::matching( $rows, $show, $find ), $state, $engaged ), $state );
+		$link    = static function ( array $list_args ) use ( $show, $find ): string {
+			return self::address( $show, $find, $list_args );
+		};
+
+		echo '<div id="' . esc_attr( self::LIST_ID ) . '">';
+		self::render_bar( $show, $find, self::counted( $rows ), $state );
+
+		if ( $page['total'] > 0 ) {
+			/* translators: %s: how many mentors the list holds. */
+			$count = sprintf( _n( '%s mentor', '%s mentors', (int) $page['total'], 'wpcredits-program-manager' ), number_format_i18n( $page['total'] ) );
+
+			echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $state, $page ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in file_form().
+		}
+
+		self::render_list( $page['rows'], $engaged, $state, $page, $link );
+		echo '</div>';
 		self::render_areas( isset( $report['areas'] ) && is_array( $report['areas'] ) ? $report['areas'] : array() );
 	}
 
@@ -273,6 +306,170 @@ final class WPCPM_Mentor_Impact_View {
 		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $text, 'UTF-8' ) : strtolower( $text );
 	}
 
+	/**
+	 * The columns, each with its name and what it holds; every one sorts the list.
+	 *
+	 * @return array[] A column's key => its name, then 'text' or 'number'.
+	 */
+	private static function columns(): array {
+		return array(
+			'mentor'    => array( __( 'Mentor', 'wpcredits-program-manager' ), 'text' ),
+			'state'     => array( __( 'State', 'wpcredits-program-manager' ), 'text' ),
+			'now'       => array( __( 'In the program', 'wpcredits-program-manager' ), 'number' ),
+			'to_date'   => array( __( 'To date', 'wpcredits-program-manager' ), 'number' ),
+			'graduated' => array( __( 'Graduated', 'wpcredits-program-manager' ), 'number' ),
+			'left'      => array( __( 'Left', 'wpcredits-program-manager' ), 'number' ),
+			'schools'   => array( __( 'Schools', 'wpcredits-program-manager' ), 'number' ),
+			'calls'     => array( __( 'Calls', 'wpcredits-program-manager' ), 'number' ),
+			'sessions'  => array( __( 'Group sessions', 'wpcredits-program-manager' ), 'number' ),
+			'notes'     => array( __( 'Notes', 'wpcredits-program-manager' ), 'number' ),
+		);
+	}
+
+	/**
+	 * A figure of a mentor's row: the report's own, else the Engagement tab's; null for a record with no account, or an
+	 * account the tab has no row for.
+	 *
+	 * @param array  $row     A row of `clean()`.
+	 * @param string $key     The column's key.
+	 * @param array  $engaged `engagement()`.
+	 * @return int|null
+	 */
+	private static function figure( array $row, string $key, array $engaged ): ?int {
+		return $row[ $key ] ?? ( $row['user_id'] > 0 ? ( $engaged[ $row['user_id'] ][ $key ] ?? null ) : null );
+	}
+
+	/**
+	 * A state in words.
+	 *
+	 * @param array $row A row of `clean()`.
+	 * @return string
+	 */
+	private static function state_words( array $row ): string {
+		return WPCPM_Mentor_Records::ACTIVE === $row['state'] ? __( 'Active', 'wpcredits-program-manager' ) : __( 'Inactive', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What the list is sorted by, its page and its rows a page, from the address. It opens as the report gives it: the
+	 * most students in the program first.
+	 *
+	 * @param int $user_id The reader whose rows a page are read and kept; 0 for nobody (the file).
+	 * @return array `WPCPM_List_State::read()`.
+	 */
+	private static function list_state( int $user_id ): array {
+		return WPCPM_List_State::read( self::PREFIX, array_keys( self::columns() ), 'now', 'desc', null, $user_id );
+	}
+
+	/**
+	 * The rows in the order asked; a blank comes last both ways, and rows the sort holds equal keep the report's order.
+	 *
+	 * @param array[] $rows    `matching()`.
+	 * @param array   $state   `list_state()`.
+	 * @param array   $engaged `engagement()`.
+	 * @return array[]
+	 */
+	private static function ordered( array $rows, array $state, array $engaged ): array {
+		if ( 'now' === $state['sort'] && 'desc' === $state['dir'] ) {
+			return $rows;
+		}
+
+		$values = array();
+
+		foreach ( array_keys( self::columns() ) as $key ) {
+			$values[ $key ] = static function ( array $row ) use ( $key, $engaged ) {
+				return self::figure( $row, $key, $engaged );
+			};
+		}
+
+		$values['mentor'] = static function ( array $row ) {
+			return self::fold( '' !== $row['name'] ? $row['name'] : $row['key'] );
+		};
+		$values['state']  = static function ( array $row ) {
+			return self::fold( self::state_words( $row ) );
+		};
+
+		return WPCPM_List_State::order( $rows, $state, $values );
+	}
+
+	/*
+	 * The CSV
+	 * --------------------------------------------------------------------
+	 */
+
+	/**
+	 * Send the list as a CSV file, every page of it: the nonce, the capability, the mode, then the rows.
+	 */
+	public static function handle_csv(): void {
+		check_admin_referer( self::ACTION_CSV );
+
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) || ! self::shown() ) {
+			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		$body = WPCPM_Institution_Export::csv( self::matrix() );
+
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="mentor-impact-' . wp_date( 'Y-m-d' ) . '.csv"' );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'Cache-Control: private, no-store' );
+		header( 'Content-Length: ' . strlen( $body ) );
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The CSV itself, sent as the body of an attachment under its own Content-Type; each cell is quoted in csv().
+		echo $body;
+		exit;
+	}
+
+	/**
+	 * The file's cells: the table's headings, then a row for each mentor the address's choices leave, in its order. A
+	 * figure is a number, and a blank one an empty cell.
+	 *
+	 * @return array[]
+	 */
+	public static function matrix(): array {
+		$report  = WPCPM_Mentor_Impact::report();
+		$rows    = self::clean( isset( $report['rows'] ) && is_array( $report['rows'] ) ? $report['rows'] : array() );
+		$engaged = self::engagement();
+		$out     = array( array_column( self::columns(), 0 ) );
+
+		foreach ( self::ordered( self::matching( $rows, self::asked_show(), self::asked( self::ARG_FIND ) ), self::list_state( 0 ), $engaged ) as $row ) {
+			$cells = array( '' !== $row['name'] ? $row['name'] : $row['key'], self::state_words( $row ) );
+
+			foreach ( array_slice( array_keys( self::columns() ), 2 ) as $key ) {
+				$cells[] = (string) self::figure( $row, $key, $engaged );
+			}
+
+			$out[] = $cells;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The form that asks for the file, with what the list holds.
+	 *
+	 * @param string $show  The choice shown.
+	 * @param string $find  The words asked for.
+	 * @param array  $state `list_state()`.
+	 * @param array  $page  `WPCPM_List_State::slice()`.
+	 * @return string Escaped markup.
+	 */
+	private static function file_form( string $show, string $find, array $state, array $page ): string {
+		$out = '<form method="get" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+
+		foreach ( array(
+			'action'               => self::ACTION_CSV,
+			self::ARG_SHOW         => $show,
+			self::ARG_FIND         => $find,
+			self::PREFIX . '_sort' => $state['sort'],
+			self::PREFIX . '_dir'  => $state['dir'],
+		) as $name => $value ) {
+			$out .= sprintf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
+		}
+
+		return $out . WPCPM_UI::nonce( self::ACTION_CSV, '_wpnonce', false ) . WPCPM_UI::file_button( (int) $page['total'], (int) $page['pages'] ) . '</form>';
+	}
+
 	/*
 	 * The reader's choices
 	 * --------------------------------------------------------------------
@@ -312,15 +509,24 @@ final class WPCPM_Mentor_Impact_View {
 	 * @return string Not escaped.
 	 */
 	private static function url( array $args = array() ): string {
-		$url = (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW );
+		return WPCPM_List_State::address( (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW ), $args );
+	}
 
-		foreach ( $args as $name => $value ) {
-			if ( '' !== (string) $value ) {
-				$url = (string) add_query_arg( $name, (string) $value, $url );
-			}
-		}
-
-		return $url;
+	/**
+	 * The list's address with the filter, the words, then the sort, the page and the rows.
+	 *
+	 * @param string $show      The choice shown.
+	 * @param string $find      The words asked for.
+	 * @param array  $list_args `WPCPM_List_State::args()`.
+	 * @return string Not escaped.
+	 */
+	private static function address( string $show, string $find, array $list_args = array() ): string {
+		return self::url(
+			array(
+				self::ARG_SHOW => $show,
+				self::ARG_FIND => $find,
+			) + $list_args
+		) . '#' . self::LIST_ID;
 	}
 
 	/*
@@ -419,8 +625,9 @@ final class WPCPM_Mentor_Impact_View {
 	 * @param string $show   The choice shown.
 	 * @param string $find   The words asked for.
 	 * @param array  $counts `counted()`.
+	 * @param array  $state  `list_state()`.
 	 */
-	private static function render_bar( string $show, string $find, array $counts ): void {
+	private static function render_bar( string $show, string $find, array $counts, array $state ): void {
 		$items = array();
 
 		foreach ( array(
@@ -436,85 +643,102 @@ final class WPCPM_Mentor_Impact_View {
 				'key'     => $key,
 				'label'   => $label,
 				'count'   => $counts[ $key ],
-				'href'    => self::url(
-					array(
-						self::ARG_SHOW => $key,
-						self::ARG_FIND => $find,
-					)
-				),
+				'href'    => self::address( $key, $find, WPCPM_List_State::args( $state, array( 'page' => 1 ) ) ),
 				'current' => $show === $key,
 			);
 		}
 
-		echo '<form method="get" role="search">';
+		$fields = self::fields( $find );
+
+		// The list is far down its page: the form, like each of the list's addresses, comes back to it.
+		echo '<form method="get" action="' . esc_url( '#' . self::LIST_ID ) . '" role="search">';
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Administrators_Dashboard::VIEW_ARG ), esc_attr( self::VIEW ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_SHOW ), esc_attr( $show ) );
-		echo '<div class="wpcpm-ui-bar">';
-		echo WPCPM_UI::filter( array( 'items' => $items ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::filter().
-		$search = WPCPM_UI::search(
+		echo '<div class="wpcpm-ui-bar">' . WPCPM_UI::filter( array( 'items' => $items ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::filter().
+
+		$sort_by = WPCPM_UI::sort_by(
 			array(
-				'id'     => 'wpcpm-mentor-impact-find',
-				'name'   => self::ARG_FIND,
-				'label'  => __( 'Find a mentor', 'wpcredits-program-manager' ),
-				'hint'   => __( 'A name.', 'wpcredits-program-manager' ),
-				'value'  => $find,
-				'button' => __( 'Find', 'wpcredits-program-manager' ),
+				'id'      => 'wpcpm-mentor-impact-sort',
+				'name'    => self::PREFIX . '_sort',
+				'options' => self::columns(),
+				'value'   => $state['sort'],
+				'dir'     => $state['dir'],
+				'wide'    => true,
 			)
 		);
 
-		echo $search; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::search().
-		echo '</div></form>';
+		echo WPCPM_UI::narrow( $fields, $sort_by ) . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+
+		$clear = self::address( $show, '', WPCPM_List_State::args( $state, array( 'page' => 1 ) ) );
+
+		echo WPCPM_UI::chosen( $fields, static fn(): string => $clear, $clear ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
 	}
 
 	/**
-	 * The table, a mentor a row, or the one line that says none matches.
+	 * The fields that narrow the list: the search alone.
 	 *
-	 * @param array[] $rows `matching()`.
+	 * @param string $find The words asked for.
+	 * @return array[] As `WPCPM_UI::narrow()` takes them.
 	 */
-	private static function render_list( array $rows ): void {
+	private static function fields( string $find ): array {
+		return array(
+			array(
+				'key'   => 'find',
+				'id'    => 'wpcpm-mentor-impact-find',
+				'name'  => self::ARG_FIND,
+				'label' => __( 'Find a mentor by name', 'wpcredits-program-manager' ),
+				'type'  => 'search',
+				'value' => $find,
+			),
+		);
+	}
+
+	/**
+	 * The table, a mentor a row, each heading a link that sorts, and under it the paging line; or the one line that says
+	 * none matches.
+	 *
+	 * @param array[]  $rows    The page's rows.
+	 * @param array    $engaged `engagement()`.
+	 * @param array    $state   `list_state()`.
+	 * @param array    $page    `WPCPM_List_State::slice()`.
+	 * @param callable $address The list's address for some `WPCPM_List_State::args()`, not escaped.
+	 */
+	private static function render_list( array $rows, array $engaged, array $state, array $page, callable $address ): void {
 		if ( array() === $rows ) {
 			echo WPCPM_UI::list_empty( __( 'No mentor matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
 
 			return;
 		}
 
-		$mentor  = array(
-			'key'    => 'mentor',
-			'label'  => __( 'Mentor', 'wpcredits-program-manager' ),
-			'kind'   => 'text',
-			'header' => 'row',
-		);
-		$state   = array(
-			'key'   => 'state',
-			'label' => __( 'State', 'wpcredits-program-manager' ),
-			'kind'  => 'short',
-			'joins' => true,
-		);
-		$numbers = array(
-			'now'       => __( 'In the program', 'wpcredits-program-manager' ),
-			'to_date'   => __( 'To date', 'wpcredits-program-manager' ),
-			'graduated' => __( 'Graduated', 'wpcredits-program-manager' ),
-			'left'      => __( 'Left', 'wpcredits-program-manager' ),
-			'schools'   => __( 'Schools', 'wpcredits-program-manager' ),
-			'calls'     => __( 'Calls', 'wpcredits-program-manager' ),
-			'sessions'  => __( 'Group sessions', 'wpcredits-program-manager' ),
-			'notes'     => __( 'Notes', 'wpcredits-program-manager' ),
-		);
-		$columns = array( $mentor, $state );
+		$columns = array();
 
-		foreach ( $numbers as $key => $label ) {
-			$numbers[ $key ] = array(
+		foreach ( self::columns() as $key => $of ) {
+			$columns[ $key ] = array(
 				'key'   => $key,
-				'label' => $label,
-				'kind'  => 'num',
+				'label' => $of[0],
+				'kind'  => 'number' === $of[1] ? 'num' : 'text',
+				'sort'  => array(
+					'href' => $address(
+						WPCPM_List_State::args(
+							$state,
+							array(
+								'sort' => $key,
+								'dir'  => WPCPM_List_State::heading_dir( $state, $key ),
+							)
+						)
+					),
+					'now'  => $state['sort'] === $key ? $state['dir'] : '',
+				),
 			);
-			$columns[]       = $numbers[ $key ];
 		}
 
-		$engaged = self::engagement();
-		$card    = (string) WPCPM_Administrators_Dashboard::view_url( 'mentors' );
-		$out     = WPCPM_UI::table_open(
-			$columns,
+		$columns['mentor']['header'] = 'row';
+		$columns['state']['kind']    = 'short';
+		$columns['state']['joins']   = true;
+
+		$card = (string) WPCPM_Administrators_Dashboard::view_url( 'mentors' );
+		$out  = WPCPM_UI::table_open(
+			array_values( $columns ),
 			array(
 				'caption' => __( 'Mentors', 'wpcredits-program-manager' ),
 				'wide'    => true,
@@ -524,23 +748,50 @@ final class WPCPM_Mentor_Impact_View {
 		foreach ( $rows as $row ) {
 			$name = '' !== $row['name'] ? $row['name'] : $row['key'];
 			$link = '<a href="' . esc_url( add_query_arg( WPCPM_Administrators_Dashboard::ARG_MENTOR, $row['key'], $card ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>';
-			$held = $row['user_id'] > 0 && isset( $engaged[ $row['user_id'] ] ) ? $engaged[ $row['user_id'] ] : array();
-			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $mentor, $link );
-			$out .= WPCPM_UI::cell( $state, WPCPM_Mentor_Records::ACTIVE === $row['state'] ? WPCPM_UI::tag( __( 'Active', 'wpcredits-program-manager' ), 'green' ) : WPCPM_UI::tag( __( 'Inactive', 'wpcredits-program-manager' ) ) );
+			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $columns['mentor'], $link );
+			$out .= WPCPM_UI::cell( $columns['state'], WPCPM_UI::tag( self::state_words( $row ), WPCPM_Mentor_Records::ACTIVE === $row['state'] ? 'green' : '' ) );
 
-			foreach ( $numbers as $key => $column ) {
-				if ( isset( $row[ $key ] ) ) {
-					$out .= WPCPM_UI::cell( $column, esc_html( number_format_i18n( $row[ $key ] ) ) );
-				} else {
-					// An engagement figure: blank for a record with no account, or an account the tab has no row for.
-					$out .= WPCPM_UI::cell( $column, isset( $held[ $key ] ) ? esc_html( number_format_i18n( $held[ $key ] ) ) : '' );
-				}
+			foreach ( array_slice( $columns, 2 ) as $key => $column ) {
+				$figure = self::figure( $row, $key, $engaged );
+				$out   .= WPCPM_UI::cell( $column, null === $figure ? '' : esc_html( number_format_i18n( $figure ) ) );
 			}
 
 			$out .= WPCPM_UI::row_close();
 		}
 
-		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		$sizes = array();
+
+		foreach ( WPCPM_List_State::SIZES as $size ) {
+			$sizes[] = array(
+				'size'    => $size,
+				'href'    => $address( WPCPM_List_State::args( $state, array( 'size' => $size ) ) ),
+				'current' => $size === (int) $state['size'],
+			);
+		}
+
+		$to = static function ( int $number ) use ( $address, $state ): string {
+			return $address( WPCPM_List_State::args( $state, array( 'page' => $number ) ) );
+		};
+
+		$paging = WPCPM_UI::paging(
+			array(
+				'label' => __( 'Mentors, pages', 'wpcredits-program-manager' ),
+				'from'  => $page['from'],
+				'to'    => $page['to'],
+				'total' => $page['total'],
+				'page'  => $page['page'],
+				'pages' => $page['pages'],
+				'hrefs' => array(
+					'first' => $page['page'] > 1 ? $to( 1 ) : '',
+					'prev'  => $page['page'] > 1 ? $to( $page['page'] - 1 ) : '',
+					'next'  => $page['page'] < $page['pages'] ? $to( $page['page'] + 1 ) : '',
+					'last'  => $page['page'] < $page['pages'] ? $to( $page['pages'] ) : '',
+				),
+				'sizes' => $sizes,
+			)
+		);
+
+		echo $out . WPCPM_UI::table_close() . $paging; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 	}
 
 	/**

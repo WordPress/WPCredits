@@ -19,14 +19,22 @@ The links under **In wp-admin** open the screens for accounts, applications, tra
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
+### See only your work, or one country's
+
+1. Open **Overview** and choose an **Administrator**, a **Country**, or both. **You** is your own schools.
+2. Press **Show**. The title says how many of all decisions you see.
+3. To see everything again, press **Clear all**.
+
+Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. **Students gone quiet** on **Watch** has the same two fields.
+
 ### Find, sort and download a long list
 
-**Students**, **Partnerships** and **Mentors** work the same way.
+**Students**, **Partnerships**, **Mentors** and **Mentor impact** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
-4. To sort **Students** or **Mentors**, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**.
+4. To sort **Students**, **Mentors** or **Mentor impact**, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
 6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is.
 
@@ -35,6 +43,7 @@ Most cards have a **How to do this** link, which opens the right task in this gu
 | **Students** | Track, institution, mentor, country, Administrator, start date |
 | **Partnerships** | Administrator, country, stage |
 | **Mentors** | Country, language, with or without current students |
+| **Mentor impact** | Name |
 
 **Administrator** shows the schools a person looks after: the ones assigned to them, and the unassigned ones in their countries. In **Partnerships**, **Not assigned** shows the schools nobody has taken. Your own list also holds the unassigned schools of countries that nobody looks after.
 

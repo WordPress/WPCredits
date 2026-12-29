@@ -17,7 +17,7 @@
  *   kept from the application." for an institution approved before the answers were kept.
  * - **"History"** lists the entries newest first. A row holds the moment in the site's formats, who
  *   did it ("The site" for the system, "A removed account" for a user who is gone) and a plain
- *   sentence. The latest 100 are drawn, and "Showing the latest 100." says there were more.
+ *   sentence, fifty a page, down to the oldest.
  *   Rows that belong to a sponsor, whatever kind they carry and whatever key they were written
  *   under, never appear in an institution's history.
  * - **Plain sentences.** For every institution kind the plugin writes, `sentence()` is a non-empty
@@ -116,6 +116,11 @@ class WPCPM_Mentors_Sync {
  * The form's five site-only questions, in the form's order, with the labels it asks them under.
  * Checked against the class's source below.
  */
+/** The dashboard's address of a school's view, which the paging line's steps are. */
+class WPCPM_Institutions_Dashboard {
+	const VIEW_ADMINISTRATORS = 'administrators';
+	public static function view_url( string $view = '', string $record = '', array $args = array() ): string { return 'https://example.test/institution-dashboard/?' . http_build_query( array( 'wpcpm_view' => $view ) + $args + array( 'wpcpm_institution_view' => $record ) ); }
+}
 /** The switch of the institutions' record, as the people card's reason words ask it (T5). */
 class WPCPM_Institutions_Index {
 	public static function on_site() { return ! empty( $GLOBALS['t5_on_site'] ); }
@@ -180,6 +185,8 @@ function wp_date( $format, $time = null ) {
 	return gmdate( $format, (int) $time );
 }
 
+function get_current_user_id() { return 0; }
+function esc_url( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function get_option( $key, $default = false ) {
 	return $default;
 }
@@ -311,6 +318,7 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-institution-history.php
 require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
 require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
 require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/../includes/class-wpcpm-list-state.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
 
 $fail = 0;
@@ -463,21 +471,32 @@ $quiet = WPCPM_Institution_History::render( $empty );
 audit_row( $escaping, 'member_added', 'Added.', 9 );
 audit_row( $escaping, 'member_added', 'Added again.', 8 );
 
-echo "\n=== The latest 100 ===\n";
+echo "\n=== Fifty a page, down to the oldest (1.123.137) ===\n";
 
 for ( $n = 1; $n <= 101; $n++ ) {
 	audit_row( $crowded, 'invite_sent', sprintf( 'Entry %03d.', $n ), 7 );
 }
 
-$page = WPCPM_Institution_History::render( $crowded );
-ck( 'the newest hundred: the last is drawn and the first is not', array( false !== strpos( $page, 'Entry 101.' ), false !== strpos( $page, 'Entry 002.' ), false !== strpos( $page, 'Entry 001.' ) ), array( true, true, false ) );
-ck( 'and the line says there were more, once, after the list', array( substr_count( $page, 'Showing the latest 100.' ), strpos( $page, 'Showing the latest 100.' ) > strrpos( $page, 'Entry 002.' ) ), array( 1, true ) );
+$pages = array();
 
+foreach ( array( '', '2', '3', '99', 'nonsense' ) as $asked ) {
+	$_GET    = array_filter( array( 'wpcpm_history_page' => $asked ) );
+	$pages[] = preg_match_all( '~Entry (\\d+)\\.~', WPCPM_Institution_History::render( $crowded ), $drawn ) ? $drawn[1][0] . ' to ' . end( $drawn[1] ) : '';
+}
+
+$_GET = array();
+$page = WPCPM_Institution_History::render( $crowded );
+ck( 'the newest first, fifty a page, the oldest on the last; a page past the end is the last, and one that is no page the first', $pages, array( '101 to 052', '051 to 002', '001 to 001', '001 to 001', '101 to 052' ) );
+ck( 'the steps lead back to the History card of this school, and nothing says only the latest are shown', array(
+	1 === preg_match( '~href="[^"]*wpcpm_view=administrators[^"]*wpcpm_institution_view=' . $crowded . '[^"]*#wpcpm-admin-history"~', $page ),
+	false !== strpos( $page, 'wpcpm_history_page=2' ),
+	false !== strpos( $page, 'Showing the latest' ),
+), array( true, true, false ) );
 for ( $n = 1; $n <= 100; $n++ ) {
 	audit_row( $full, 'invite_sent', sprintf( 'Entry %03d.', $n ), 7 );
 }
 
-$page = WPCPM_Institution_History::render( $full );
+ck( 'a short history has no steps and no sizes', false !== strpos( WPCPM_Institution_History::render( $krakow ), 'wpcpm-ui-paging' ), false );
 
 echo "\n=== A sponsor's rows are not an institution's ===\n";
 
@@ -1497,16 +1516,16 @@ ck(
 	array( 1, 12, true, 11, true, true, false )
 );
 ck(
-	'the latest hundred and the line that says so, muted, after the list; nothing kept and nothing recorded each the list\'s one muted line',
+	'the newest fifty and the paging line, after the list; nothing kept and nothing recorded each the list\'s one muted line',
 	array(
 		preg_match_all( '/<li class="wpcpm-ui-list__row">/', $t22_new['crowded'] ),
-		false !== strpos( $t22_new['crowded'], '</ul><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Showing the latest 100.</p>' ),
+		false !== strpos( $t22_new['crowded'], '</ul><nav class="wpcpm-ui-paging"' ),
 		false !== strpos( $t22_new['empty'], '<p class="wpcpm-ui-list__empty">Nothing kept from the application.</p>' ),
 		false !== strpos( $t22_new['empty'], '<p class="wpcpm-ui-list__empty">Nothing has been recorded for this institution yet.</p>' ),
 		strpos( $t22_new['empty'], '<table' ),
 		strpos( $t22_new['empty'], '<ul' ),
 	),
-	array( 100, true, true, true, false, false )
+	array( 50, true, true, true, false, false )
 );
 
 // Who sees what does not move: the same policy question before anything is read, on both branches.
@@ -1524,7 +1543,11 @@ ck( 'and an ID that is no record is handed nothing on the parts either', array( 
 // on both, as today's list leaves it out (Task 28, W3).
 $t22_same = array();
 foreach ( $t22_records as $t22_key => $t22_record ) {
-	$t22_words = t22_words( $t22_new[ $t22_key ] );
+	// The old section drew a hundred at once and said so: the same hundred on one page, its paging line read as that line.
+	$_GET      = array( 'wpcpm_history_rows' => '100' );
+	$t22_long  = in_array( $t22_key, array( 'crowded', 'full' ), true ) ? preg_replace( '~<nav class="wpcpm-ui-paging".*?</nav>~s', 'crowded' === $t22_key ? '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Showing the latest 100.</p>' : '', t22_render( $t22_record, 'parts' ) ) : $t22_new[ $t22_key ];
+	$_GET      = array();
+	$t22_words = t22_words( $t22_long );
 	$t22_same[ $t22_key ] = md5( serialize( $t22_words ) );
 }
 ck(
@@ -1547,9 +1570,9 @@ ck(
 		static function ( $helper ) {
 			return substr_count( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-history.php' ), 'self::' . $helper . '(' ) >= 1;
 		},
-		array( 'answers' => 'answers', 'entries' => 'entries', 'row_facts' => 'row_facts', 'nothing_kept' => 'nothing_kept', 'nothing_recorded' => 'nothing_recorded', 'latest_line' => 'latest_line' )
+		array( 'answers' => 'answers', 'row_facts' => 'row_facts', 'nothing_kept' => 'nothing_kept', 'nothing_recorded' => 'nothing_recorded' )
 	),
-	array( 'answers' => true, 'entries' => true, 'row_facts' => true, 'nothing_kept' => true, 'nothing_recorded' => true, 'latest_line' => true )
+	array( 'answers' => true, 'row_facts' => true, 'nothing_kept' => true, 'nothing_recorded' => true )
 );
 
 // Fix round 1, point 2: `breakable()` is for a data table's cell. A sentence holding a 24-character address keeps it
