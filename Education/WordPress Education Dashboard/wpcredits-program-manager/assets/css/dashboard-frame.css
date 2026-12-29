@@ -226,6 +226,15 @@
 	background: var( --wpcpm-f-band );
 }
 
+/* Under the site's header, which has a menu button of its own on a phone: which menu this one opens. */
+.wpcpm-frame__menu-of {
+	border-inline-start: 1px solid var( --wpcpm-f-line );
+	color: var( --wpcpm-f-ink-2 );
+	font-weight: 400;
+	margin-inline-start: 4px;
+	padding-inline-start: 10px;
+}
+
 .wpcpm-frame__menu-button {
 	align-items: center;
 	background: var( --wpcpm-f-surface );

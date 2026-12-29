@@ -34,7 +34,10 @@ function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_url( $s ) { return (string) $s; }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
-function get_theme_support( $f ) { return 'wpcpm-dashboard-frame' === $f && array() !== $GLOBALS['support'] ? array( $GLOBALS['support'] ) : false; }
+function get_theme_support( $f ) {
+	if ( 'wpcpm-site-header' === $f ) { return ! empty( $GLOBALS['site_header'] ); }
+	return 'wpcpm-dashboard-frame' === $f && array() !== $GLOBALS['support'] ? array( $GLOBALS['support'] ) : false;
+}
 function home_url( $p = '/' ) { return 'https://example.test' . $p; }
 function wp_logout_url( $to = '' ) { return 'https://example.test/wp-login.php?action=logout'; }
 function get_avatar( $id, $size = 96, $d = '', $alt = '', $args = array() ) { return '<img class="wpcpm-frame__avatar" alt="" src="https://example.test/avatar.png">'; }
@@ -234,6 +237,20 @@ $home = '<a class="wpcpm-frame__home" href="https://example.test/">Homepage</a>'
 $menu = "\n" . '<details class="wpcpm-language wpcpm-language--menu"><summary>English</summary></details>' . "\n";
 ck( 'Homepage, the reader\'s language, then the account, whose menu holds Log out alone', $bar_of( new WP_User( 7 ) ), $home . $menu . $before );
 ck( 'an Administrator has no language menu', $bar_of( new WP_User( 7, true ) ), $home . $before );
+
+// The theme draws the site's own header on the dashboards too (theme 1.32.42; the owner, 29 December 2026: the same
+// menu for everyone, on every page). The frame then keeps the phone's Menu button alone.
+$GLOBALS['site_header'] = true;
+$GLOBALS['user']        = new WP_User( 7 );
+ob_start();
+WPCPM_Dashboard_Frame::open( $frame_args );
+WPCPM_Dashboard_Frame::close();
+$under_header = (string) ob_get_clean();
+ck( 'under the site\'s own header the frame prints the slim bar, with the Menu button, which names its menu, and nothing of the site\'s',
+	array( has( $under_header, 'wpcpm-frame__bar--slim' ), has( $under_header, 'wpcpm-frame__menu-button' ), has( $under_header, 'wpcpm-frame__brand' ), has( $under_header, 'wpcpm-frame__home' ), has( $under_header, 'wpcpm-frame__account' ), has( $under_header, 'wpcpm-language' ), has( $under_header, '<span>Menu</span><span class="wpcpm-frame__menu-of"> ' ) ),
+	array( true, true, false, false, false, false, true )
+);
+$GLOBALS['site_header'] = false;
 $GLOBALS['support'] = array();
 $GLOBALS['user']    = new WP_User( 7 );
 ob_start();
@@ -670,6 +687,13 @@ ck( 'and no menu, no Menu button, no Ask box, nothing that names a menu that is 
 ck( 'its root is the frame\'s, with the one-column class, and every element it opens is closed',
 	array( has( $notice, 'class="wpcpm-frame wpcpm-frame--student wpcpm-frame--bare' ), substr_count( $notice, '<div' ) === substr_count( $notice, '</div>' ) ),
 	array( true, true )
+);
+$GLOBALS['site_header'] = true;
+$under_header           = WPCPM_Dashboard_Frame::notice( 'student', 'Student Report Card', $sentence );
+$GLOBALS['site_header'] = false;
+ck( 'under the site\'s own header a notice has no bar of its own, and keeps the one H1 and the sentence',
+	array( has( $under_header, 'wpcpm-frame__bar' ), has( $under_header, 'action=logout' ), substr_count( $under_header, '<h1' ), substr_count( $under_header, $sentence ), substr_count( $under_header, '<div' ) === substr_count( $under_header, '</div>' ) ),
+	array( false, false, 1, 1, true )
 );
 $GLOBALS['user'] = null;
 $notice          = WPCPM_Dashboard_Frame::notice( 'student', 'Student Report Card', $sentence );

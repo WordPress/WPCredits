@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-29T19:28:47+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.133\n"
+"POT-Creation-Date: 2026-12-29T20:17:17+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.134\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -1528,53 +1528,53 @@ msgstr ""
 msgid "Public means everyone. Administrators can always read every level."
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:240
+#: includes/class-wpcpm-dashboard-frame.php:261
 msgid "Homepage"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:262
+#: includes/class-wpcpm-dashboard-frame.php:285
 msgid "Menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:322
-#: includes/class-wpcpm-dashboard-frame.php:334
+#: includes/class-wpcpm-dashboard-frame.php:346
+#: includes/class-wpcpm-dashboard-frame.php:358
 #: includes/help-center/class-wpcpm-help-center.php:452
 msgid "Ask about the program"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:326
+#: includes/class-wpcpm-dashboard-frame.php:350
 #: includes/tools/class-wpcpm-handbook-assistant.php:622
 #: includes/tools/class-wpcpm-handbook-assistant.php:1152
 #: includes/tools/class-wpcpm-handbook.php:842
 msgid "Ask"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:360
+#: includes/class-wpcpm-dashboard-frame.php:384
 msgid "Your account"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:362
+#: includes/class-wpcpm-dashboard-frame.php:386
 msgid "Log out"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:377
+#: includes/class-wpcpm-dashboard-frame.php:401
 msgid "Close menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:405
+#: includes/class-wpcpm-dashboard-frame.php:429
 #: includes/help-center/class-wpcpm-help-center-content.php:87
 msgid "Help"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:411
+#: includes/class-wpcpm-dashboard-frame.php:435
 msgid "Collapse menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:412
+#: includes/class-wpcpm-dashboard-frame.php:436
 msgid "Expand menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:470
+#: includes/class-wpcpm-dashboard-frame.php:494
 msgid "(in wp-admin)"
 msgstr ""
 
@@ -2671,12 +2671,12 @@ msgstr ""
 msgid "Good to know"
 msgstr ""
 
-#: includes/class-wpcpm-request.php:610
-#: includes/class-wpcpm-request.php:636
+#: includes/class-wpcpm-request.php:611
+#: includes/class-wpcpm-request.php:637
 msgid "Check before you go on"
 msgstr ""
 
-#: includes/class-wpcpm-request.php:642
+#: includes/class-wpcpm-request.php:643
 msgid "Go back without changing anything"
 msgstr ""
 

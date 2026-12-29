@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.133
+Stable tag: 1.123.134
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,14 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.134 =
+
+The site's own menu on every dashboard.
+
+* The dashboards, their guides and their updates have the same menu at the top as every other page: Students, Mentors, Institutions, Impact, FAQ and Get involved, the language, and your own links behind your picture. Before, their bar held Homepage alone. It needs WPCredits theme 1.32.42; with another theme the bar stays as it was.
+* On a phone the dashboard's own menu button says whose menu it opens, such as Menu, Student Report Card, since the site's menu has a button of its own above it.
+* For developers: a theme that draws its own header on the dashboards says so with `add_theme_support( 'wpcpm-site-header' )`.
 
 = 1.123.133 =
 

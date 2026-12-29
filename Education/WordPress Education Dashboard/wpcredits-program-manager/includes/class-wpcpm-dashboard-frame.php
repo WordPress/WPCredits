@@ -42,6 +42,9 @@ final class WPCPM_Dashboard_Frame {
 	/** What the theme declares when it draws the dashboard pages as a bare canvas for the frame. */
 	const THEME_SUPPORT = 'wpcpm-dashboard-frame';
 
+	/** What a theme declares when it draws the site's own header on the dashboards too, above the frame. */
+	const SITE_HEADER = 'wpcpm-site-header';
+
 	/** The menu's id, which the Menu button controls. */
 	const MENU_ID = 'wpcpm-frame-menu';
 
@@ -78,6 +81,18 @@ final class WPCPM_Dashboard_Frame {
 		$pages = is_array( $support ) && isset( $support[0] ) ? (array) $support[0] : array();
 
 		return in_array( (string) $page, $pages, true );
+	}
+
+	/**
+	 * Whether the frame prints the site's name, Homepage, the language and the account itself: only on a page the theme
+	 * leaves to it, and not where the theme draws the site's own header above the frame, whose menu is the same for
+	 * everyone on every page.
+	 *
+	 * @param string $page The dashboard's key, as `open()` takes it.
+	 * @return bool
+	 */
+	private static function draws_site( $page ) {
+		return self::owns_page( $page ) && ! get_theme_support( self::SITE_HEADER );
 	}
 
 	/**
@@ -166,13 +181,19 @@ final class WPCPM_Dashboard_Frame {
 		ob_start();
 
 		printf(
-			'<div class="wpcpm-frame wpcpm-frame--%1$s wpcpm-frame--bare%2$s" data-wpcpm-frame><div class="wpcpm-frame__bar">',
+			'<div class="wpcpm-frame wpcpm-frame--%1$s wpcpm-frame--bare%2$s" data-wpcpm-frame>',
 			esc_attr( sanitize_key( $page ) ),
 			esc_attr( WPCPM_UI::root_class() )
 		);
-		self::site();
+
+		if ( self::draws_site( $page ) ) {
+			echo '<div class="wpcpm-frame__bar">';
+			self::site();
+			echo '</div>';
+		}
+
 		printf(
-			'</div><div class="wpcpm-frame__body"><div class="wpcpm-frame__main"><header class="wpcpm-head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__title">%1$s</h1></div></header>%2$s</div></div></div>',
+			'<div class="wpcpm-frame__body"><div class="wpcpm-frame__main"><header class="wpcpm-head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__title">%1$s</h1></div></header>%2$s</div></div></div>',
 			esc_html( $title ),
 			$notice // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
 		);
@@ -207,17 +228,17 @@ final class WPCPM_Dashboard_Frame {
 	}
 
 	/**
-	 * The top bar, when the theme leaves the page to the frame.
+	 * The top bar, when the theme leaves the page to the frame and draws no header of the site's there.
 	 *
 	 * @param string $label The dashboard's full name.
 	 * @param string $page  The dashboard's key.
 	 */
 	private static function bar( $label, $page ) {
-		if ( ! self::owns_page( $page ) ) {
+		if ( ! self::draws_site( $page ) ) {
 			// The theme's header carries the site's name and its own menu; the Menu button still opens the
 			// dashboard's menu on a phone.
 			echo '<div class="wpcpm-frame__bar wpcpm-frame__bar--slim">';
-			self::menu_button( $label );
+			self::menu_button( $label, self::owns_page( $page ) );
 			echo '</div>';
 
 			return;
@@ -253,14 +274,17 @@ final class WPCPM_Dashboard_Frame {
 	 * The Menu button, shown on a phone, which opens the menu as a drawer.
 	 *
 	 * @param string $label The dashboard's full name, for a screen reader.
+	 * @param bool   $shown Whether everybody sees that name beside Menu: under the site's header, which has a menu
+	 *                      button of its own on a phone, it says which menu this one opens.
 	 */
-	private static function menu_button( $label ) {
+	private static function menu_button( $label, $shown = false ) {
 		printf(
-			'<button class="wpcpm-frame__menu-button" type="button" aria-controls="%1$s" aria-expanded="false">%2$s<span>%3$s</span><span class="screen-reader-text"> %4$s</span></button>',
+			'<button class="wpcpm-frame__menu-button" type="button" aria-controls="%1$s" aria-expanded="false">%2$s<span>%3$s</span><span class="%5$s"> %4$s</span></button>',
 			esc_attr( self::MENU_ID ),
 			WPCPM_Icons::svg( 'menu', 20 ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed icon from WPCPM_Icons.
 			esc_html__( 'Menu', 'wpcredits-program-manager' ),
-			esc_html( $label )
+			esc_html( $label ),
+			$shown ? 'wpcpm-frame__menu-of' : 'screen-reader-text'
 		);
 	}
 
