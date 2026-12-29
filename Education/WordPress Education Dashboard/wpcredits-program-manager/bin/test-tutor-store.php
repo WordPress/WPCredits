@@ -229,6 +229,9 @@ age( $p3, gmdate( 'Y-m-d H:i:s', $now - 89 * DAY_IN_SECONDS ) );
 ck( 'purge() removes the row one second past 90 days and says how many', WPCPM_Tutor_Store::purge( $now ), 1 );
 ck( 'the row exactly 90 days old stays, and the newer one', array_column( WPCPM_Tutor_Store::by_record( 'recA' ), 'body' ), array( 'exactly 90 days', 'newer' ) );
 ck( 'a second run removes nothing', WPCPM_Tutor_Store::purge( $now ), 0 );
+// From here on the real now counts, so the two rows kept above are dated by it.
+age( $p2, ago( 89 * DAY_IN_SECONDS ) );
+age( $p3, ago( 89 * DAY_IN_SECONDS ) );
 $fresh = WPCPM_Tutor_Store::add( 7, 'recA', 'student', 'today' );
 age( $fresh, ago( 91 * DAY_IN_SECONDS ) );
 ck( 'purge( 0 ) counts back from now', array( WPCPM_Tutor_Store::purge( 0 ), WPCPM_Tutor_Store::purge( 0 ) ), array( 1, 0 ) );

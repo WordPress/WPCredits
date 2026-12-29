@@ -3410,7 +3410,7 @@ $picker = ob_get_clean();
 ck( 'the picker posts Draft now', has( $picker, 'value="' . WPCPM_Semester_Report_Screen::ACTION_DRAFT . '"' ), true );
 ck( 'the institution options list the two active institutions with a roster', has( $picker, 'value="' . $A . '"' ) && has( $picker, 'value="' . $B . '"' ), true );
 ck( 'and not the one outside the active stages', has( $picker, 'value="' . $C . '"' ), false );
-ck( 'the cohort options include the finished semester and the current one', has( $picker, '2026-H1' ) && has( $picker, WPCPM_Cohort::current() ), true );
+ck( 'the cohort options include the finished semester, the current one and the one before', has( $picker, 'value="2026-H1"' ) && has( $picker, 'value="' . WPCPM_Cohort::current() . '"' ) && has( $picker, 'value="' . WPCPM_Cohort::previous( WPCPM_Cohort::current() ) . '"' ), true );
 
 // The institution is the one field for a long list, as the Emails tool's Email filter is: labeled,
 // taking typing and narrowing, the plain select still what the form sends without the script.
@@ -4472,7 +4472,20 @@ $t18_tab_draw = static function () use ( $t18_editing, $R18 ) {
 	WPCPM_Semester_Report_Screen::render_ask_form( $t18_editing );
 	WPCPM_Semester_Report_Screen::render_draft_form( $R18, '2023-H1' );
 	WPCPM_Semester_Report_Screen::render_draft_picker();
-	return t18_mask( (string) ob_get_clean() );
+	// The picker offers the current semester and the one before beside those on a roster, the newest of which is 2026-H1.
+	// The digest was taken in 2026-H2: the semesters after 2026-H1, one or two by the day, are put back as that one.
+	return (string) preg_replace_callback(
+		'#(?:<option value="\d{4}-H\d">[^<]*</option>)+#',
+		static function ( $list ) {
+			preg_match_all( '#<option value="(\d{4}-H\d)">[^<]*</option>#', $list[0], $options, PREG_SET_ORDER );
+			$kept = '';
+			foreach ( $options as $option ) {
+				$kept .= strcmp( $option[1], '2026-H1' ) > 0 ? '' : $option[0];
+			}
+			return '<option value="2026-H2">' . WPCPM_Cohort::label( '2026-H2' ) . '</option>' . $kept;
+		},
+		t18_mask( (string) ob_get_clean() )
+	);
 };
 $t18_tab_base = $t18_tab_draw();
 $t18_tab_each = array();

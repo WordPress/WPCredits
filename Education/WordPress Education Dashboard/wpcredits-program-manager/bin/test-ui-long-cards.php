@@ -1532,12 +1532,13 @@ update_post_meta( $real_att_sess, WPCPM_Mentor_Calls::META_START, 1797340800 - 1
 $GLOBALS['session_attendees'][ $real_att_sess ] = array( 42, 82 );
 
 // History older than the longest quiet setting (60 days) cannot break a quiet stretch: a year-old invented call
-// and a report saved 100 days ago stay as they are.
+// and a report saved 100 days ago stay as they are. Counted as the helper counts: from the rig's clock, or the real
+// one where that is earlier.
 $old_inv_call = wp_insert_post( array( 'post_type' => WPCPM_Mentor_Calls::POST_TYPE, 'post_status' => 'private', 'post_title' => 'Year-old invented call' ) );
 update_post_meta( $old_inv_call, WPCPM_Mentor_Calls::META_MENTOR, 81 );
 update_post_meta( $old_inv_call, WPCPM_Mentor_Calls::META_STUDENT, 42 );
-update_post_meta( $old_inv_call, WPCPM_Mentor_Calls::META_START, time() - 365 * DAY_IN_SECONDS );
-$old_report = time() - 100 * DAY_IN_SECONDS;
+update_post_meta( $old_inv_call, WPCPM_Mentor_Calls::META_START, min( 1797340800, time() ) - 365 * DAY_IN_SECONDS );
+$old_report = min( 1797340800, time() ) - 100 * DAY_IN_SECONDS;
 $GLOBALS['meta'][42][ WPCPM_Student_Activity::META_REPORT ] = $old_report;
 
 $out_q   = run_states( array( 'ensure_quiet' => true, 'student' => 42 ) );
@@ -1583,8 +1584,8 @@ ck( 'ensure_quiet moves an account date and a track start inside 60 days back to
 
 // Dates older than the 60-day window are the student's and stay: an acknowledgement makes the student talked
 // again, so the helper runs, and the 100-day-old account date and track start come out unchanged.
-$old_reg   = gmdate( 'Y-m-d H:i:s', time() - 100 * DAY_IN_SECONDS );
-$old_start = gmdate( 'Y-m-d', time() - 100 * DAY_IN_SECONDS );
+$old_reg   = gmdate( 'Y-m-d H:i:s', min( 1797340800, time() ) - 100 * DAY_IN_SECONDS );
+$old_start = gmdate( 'Y-m-d', min( 1797340800, time() ) - 100 * DAY_IN_SECONDS );
 $GLOBALS['users'][42]->user_registered                          = $old_reg;
 $GLOBALS['meta'][42][ WPCPM_Students_Sync::META_PROGRAM ]['start'] = $old_start;
 $GLOBALS['meta'][42][ WPCPM_Student_Activity::META_TALKED ]       = array( 'at' => time(), 'by' => 42 );

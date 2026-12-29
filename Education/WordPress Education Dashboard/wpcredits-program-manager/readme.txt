@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.128
+Stable tag: 1.123.129
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.129 =
+
+A mentor who was already active before the move to the site is not activated a second time.
+
+* Mentor applications: when the daily check finds the mentors' course of somebody who already is an active mentor, it files their application without a second invitation, a second Slack message or a new activation date. This happened to a mentor whose record came over from Airtable.
+* An activation that stopped halfway is still finished by the next check.
+* Translations: the words approved since the last version in Dutch, English (UK), German, Hindi, Turkish and Yoruba.
+* The plugin's own tests no longer depend on the day they run.
 
 = 1.123.128 =
 

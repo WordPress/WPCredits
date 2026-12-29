@@ -3693,7 +3693,11 @@ ck( 'the Reference view opens with a head of its own, its name in the serif and 
 // leaves the dashboard says so to a screen reader and carries the external icon.
 $menu     = menu_items( $out );
 $ref_menu = menu_items( $out_ref );
-ck( 'Off: the Reference view draws byte for byte as before the Students view, but for its one menu item', array( md5( without_view_items( $out_ref ) ), has( $out_ref, 'wpcpm_view=students' ) ), array( '9ccfbe718538dcf36081c888f4abd345', true ) );
+// The Sponsors card names this semester's first day, which moves each half-year; the drawing was pinned in the second half of 2026.
+$ref_since  = 'since ' . gmdate( 'j F Y', (int) strtotime( WPCPM_Cohort::range( WPCPM_Cohort::current() )['from'] . ' 00:00:00 UTC' ) ) . ', on every offer';
+$ref_pinned = str_replace( $ref_since, 'since 1 July 2026, on every offer', without_view_items( $out_ref ), $ref_named );
+ck( 'Off: the Reference view names this semester\'s first day once', $ref_named, 1 );
+ck( 'Off: the Reference view draws byte for byte as before the Students view, but for its one menu item', array( md5( $ref_pinned ), has( $out_ref, 'wpcpm_view=students' ) ), array( '9ccfbe718538dcf36081c888f4abd345', true ) );
 ck( 'the menu lists the page\'s views, Overview, Watch, Students and Reference (the Students view since the Students view was built, the wp-admin screens of the same name kept under In wp-admin), then the screens in wp-admin, each marked as leaving the dashboard, then the help', array(
 	array_keys( $menu ),
 	array_keys( array_filter( $menu, static function ( $item ) { return $item['external']; } ) ),

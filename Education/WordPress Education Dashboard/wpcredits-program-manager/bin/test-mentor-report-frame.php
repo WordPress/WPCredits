@@ -413,7 +413,8 @@ function world( $events = false, $offers = false ) {
 	student( 1, 1, 'recEXAMPLE001' );
 	student( 2, 20, 'recEXAMPLE002' );
 	$GLOBALS['mentors'] = array( 1 => 100, 2 => 100 );
-	$GLOBALS['notes']['recEXAMPLE002'] = array( gmdate( 'Y-m-d H:i:s', $T - 5 * $D ) );
+	// By the real clock, which the Overview counts a student's last note on.
+	$GLOBALS['notes']['recEXAMPLE002'] = array( gmdate( 'Y-m-d H:i:s', time() - 5 * $D ) );
 	$GLOBALS['umeta'][100][ WPCPM_Mentors_Sync::META_MENTEES ] = array(
 		array( 'record_id' => 'recEXAMPLE001', 'name' => 'Example Student One', 'end' => gmdate( 'Y-m-d', $T + 200 * $D ), 'is_past' => false ),
 		array( 'record_id' => 'recEXAMPLE002', 'name' => 'Example Student Two', 'end' => '', 'is_past' => false ),

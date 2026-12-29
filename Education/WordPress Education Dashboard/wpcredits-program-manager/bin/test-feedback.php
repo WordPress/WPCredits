@@ -1951,8 +1951,10 @@ ck( 'not frozen, with the freeze loaded: a send of Form 1 is one PATCH and lands
 	array( post_form( STUDENT, false, $fz_answer, true, 'f1' ), count( $GLOBALS['sent'] ) ),
 	array( 'feedback-saved', 1 ) );
 
-// Frozen since Monday 28 December 2026, 00:05 UTC, until 02:00 UTC.
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+// Frozen since Monday 28 December 2026, 00:05 UTC, until Monday 28 December 2037, 02:00 UTC.
+// The year is far ahead on purpose: what a freeze keeps is let go a day after its end by the real clock,
+// and 28 December 2037 is a Monday too, as the sentences below say.
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $fz_status = post_form( STUDENT, false, $fz_answer, false, 'f1' );
 $fz_flash  = isset( $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash'] ) ? $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash'] : array();
 $fz_kept   = isset( $fz_flash['kept:feedback:f1:user-' . STUDENT ]['values'] ) ? $fz_flash['kept:feedback:f1:user-' . STUDENT ]['values'] : null;
@@ -2015,11 +2017,11 @@ function fz_shows( $f1 ) {
 	);
 }
 
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 post_form( STUDENT, false, $fz_answer, false, 'f1' );
 $fz_entry = $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['kept:feedback:f1:user-' . STUDENT ] ?? null;
 ck( 'frozen, Form 1\'s typing is kept until the freeze\'s until time and a day more, by the clock it was kept at',
-	is_array( $fz_entry ) && isset( $fz_entry['at'], $fz_entry['for'] ) ? abs( ( (int) $fz_entry['at'] + (int) $fz_entry['for'] ) - ( 1798423200 + 86400 ) ) <= 1 : $fz_entry,
+	is_array( $fz_entry ) && isset( $fz_entry['at'], $fz_entry['for'] ) ? abs( ( (int) $fz_entry['at'] + (int) $fz_entry['for'] ) - ( 2145578400 + 86400 ) ) <= 1 : $fz_entry,
 	true );
 // Kept eleven minutes ago: past what a refusal is kept for today, well inside the freeze's.
 $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['kept:feedback:f1:user-' . STUDENT ]['at'] -= 660;
@@ -2035,7 +2037,7 @@ ck( 'lifted: the first drawing shows the typing, Form 1 open, no freeze sentence
 // freeze starts before the student opens the page again: the first drawing shows the answers and takes them, as after
 // any refusal; the second shows what is stored.
 feedback_post( $fz_answer, 'f1', 422 );
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $fz_plain_first                         = fz_shows( fz_f1_as_student() );
 $fz_plain_left                          = $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['kept:feedback:f1:user-' . STUDENT ] ?? null;
 ck( 'a plain refusal, then the freeze: the first drawing shows Form 1\'s answers, open, and lets them go; the second shows what is stored',
@@ -2929,7 +2931,7 @@ ck( 'site mode: the form the refused save came from is drawn open, with that sen
 
 // The freeze first, then the mode: between the switch's last two steps the site keeps the record and it is still
 // frozen. The same save then writes nothing and keeps the same typing under the same name, for the freeze's time.
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $sw_frozen = sw_save( SW_SID, 'f1', $sw_typed );
 $sw_f_kept = sw_kept( SW_SID, 'f1' );
 unset( $GLOBALS['opts']['wpcpm_people_freeze'] );

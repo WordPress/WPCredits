@@ -1004,6 +1004,7 @@ foreach ( array( $stale, $fresh, $other, $away ) as $path ) {
 	file_put_contents( $path, 'an invented screenshot' );
 }
 
+touch( $fresh, time() );
 touch( $stale, time() - 2 * 3600 );
 touch( $other, time() - 2 * 3600 );
 touch( $away, time() - 2 * 3600 );

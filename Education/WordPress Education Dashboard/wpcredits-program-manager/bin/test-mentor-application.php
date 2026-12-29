@@ -639,9 +639,9 @@ $before = answer_of( function () use ( $one ) { return WPCPM_Mentor_Application:
 ck( 'on 27 March 2027, 89 days and ten hours after the switch, 802 is not due', $before, '1/selected' );
 $after = answer_of( function () use ( $one, $two ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 29, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } );
 ck( 'and on 29 March it lapses, and so does 803', $after, array( 2, 'lapsed', 'lapsed' ) );
-$note = WPCPM_Mentor_Application::events( $one );
-$note = end( $note );
-ck( 'the note names the day the applicant was selected, never the day of the switch', $note['note'], 'Selected on 2025-03-01, and the mentors\' course had not shown 90 days later.' );
+// Found by its event: the application was received on the real day, which may be later than the lapse above.
+$note = array_column( WPCPM_Mentor_Application::events( $one ), 'note', 'event' );
+ck( 'the note names the day the applicant was selected, never the day of the switch', $note[ WPCPM_Mentor_Application::EVENT_LAPSED ] ?? null, 'Selected on 2025-03-01, and the mentors\' course had not shown 90 days later.' );
 ck( 'the feed then holds only what happened since the switch: the lapse, in March 2027, and no month before December 2026', answer_of( function () use ( $one ) { return counted_months( $one ); } ), array( '2027-03' => array( 'received' => 0, 'selected' => 0, 'activated' => 0, 'declined' => 0, 'lapsed' => 1 ) ) );
 
 list( $made, $one, $two ) = imported_world( true );

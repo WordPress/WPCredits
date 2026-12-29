@@ -2589,8 +2589,10 @@ ck( 'not frozen, with the freeze loaded: a save is one PATCH and lands on report
 	array( substr( $went, -strlen( '#wpcpm-report-form' ) ), count( $GLOBALS['report_sent'] ), report_next( static function () { return WPCPM_Student_Report_Form::status(); } ) ),
 	array( '#wpcpm-report-form', 1, 'report-saved' ) );
 
-// Frozen since Monday 28 December 2026, 00:05 UTC, until 02:00 UTC.
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+// Frozen since Monday 28 December 2026, 00:05 UTC, until Monday 28 December 2037, 02:00 UTC.
+// The year is far ahead on purpose: what a freeze keeps is let go a day after its end by the real clock,
+// and 28 December 2037 is a Monday too, as the sentences below say.
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $rf_frozen_sentence                     = "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then.";
 $rf_frozen_typed                        = array(
 	$rf_slack => "P\u{0103}dure \u{00CE}nalt\u{0103}",
@@ -2713,11 +2715,11 @@ function rf_shows( $page ) {
 	);
 }
 
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 report_post( $rf_frozen_typed, '', 0 );
 $rf_entry = rf_kept_entry();
 ck( 'frozen, the typing is kept until the freeze\'s until time and a day more, by the clock it was kept at',
-	is_array( $rf_entry ) && isset( $rf_entry['at'], $rf_entry['for'] ) ? abs( ( (int) $rf_entry['at'] + (int) $rf_entry['for'] ) - ( 1798423200 + 86400 ) ) <= 1 : $rf_entry,
+	is_array( $rf_entry ) && isset( $rf_entry['at'], $rf_entry['for'] ) ? abs( ( (int) $rf_entry['at'] + (int) $rf_entry['for'] ) - ( 2145578400 + 86400 ) ) <= 1 : $rf_entry,
 	true );
 
 // Kept eleven minutes ago: past what a refusal is kept for today, well inside the freeze's.
@@ -2734,7 +2736,7 @@ ck( 'lifted: the first drawing shows the typing in its boxes with the form open,
 	array( rf_shows( rf_page_as() ), rf_shows( rf_page_as() ), rf_kept_entry() ),
 	array( array( true, true, false, true, false ), array( false, false, false, false, true ), null ) );
 
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 report_post( $rf_frozen_typed, '', 0 );
 unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
 rf_page_as();
@@ -2746,7 +2748,7 @@ ck( 'a save after the lift stores the typing, and nothing is left kept',
 	array( 'report-saved', "P\u{0103}dure \u{00CE}nalt\u{0103}", null ) );
 
 // The hours box: the count kept, drawn in the box at every drawing while frozen, the form left shut.
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 rf_new_request();
 report_post( array( $rf_hours => '14' ), 'hours', 0 );
 $rf_box = static function ( $page ) use ( $rf_hours ) {
@@ -2772,7 +2774,7 @@ ck( 'lifted: the first drawing shows the count in the box, with no sentence; the
 // the freeze ends, and be saved over a correction made in between.
 rf_new_request();
 report_post( $rf_frozen_typed, '', 422 );
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $rf_plain_first                         = rf_shows( rf_page_as() );
 $rf_plain_left                          = rf_kept_entry();
 ck( 'a plain refusal, then the freeze: the first drawing shows the typing, the form open, and lets it go; the second shows what is stored',
@@ -2783,7 +2785,7 @@ unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
 // The same for the hours box alone: a count refused as unreadable keeps the box's value, and only it, the plain way.
 rf_new_request();
 report_post( array( $rf_hours => 'twelve' ), 'hours', 0 );
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $rf_plain_box = static function ( $page ) use ( $rf_hours ) {
 	$box = substr( $page, 0, (int) strpos( $page, '<details' ) );
 	return array( false !== strpos( report_control( $box, $rf_hours ), 'value="twelve"' ), false !== strpos( report_control( $box, $rf_hours ), 'value="5"' ) );
@@ -3534,13 +3536,13 @@ ck( 'a hand-made post naming a read-only question writes nothing to it, and the 
 
 echo "\n=== Frozen with the setting on, a save waits as it does with the setting off (People R2) ===\n";
 
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $rf_held = serialize( $GLOBALS['pmeta'][ $rf_pa_post ] );
 $rf_rows_before = count( rf_rows( $rf_pa_key ) );
 $went    = rf_site_post( $rf_pa, array( $rf_k_slack => 'frozen-slack', $rf_k_summ => $rf_wrote ) );
 $rf_kept = $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_pa_key ] ?? array();
 ck( 'frozen in site mode: nothing written, no row, no action, no request, report-frozen, and the typing kept for the freeze\'s length and a day',
-	array( serialize( $GLOBALS['pmeta'][ $rf_pa_post ] ) === $rf_held, count( rf_rows( $rf_pa_key ) ) - $rf_rows_before, $GLOBALS['fired'], $GLOBALS['report_sent'], abs( ( (int) ( $rf_kept['at'] ?? 0 ) + (int) ( $rf_kept['for'] ?? 0 ) ) - ( 1798423200 + 86400 ) ) <= 1 ),
+	array( serialize( $GLOBALS['pmeta'][ $rf_pa_post ] ) === $rf_held, count( rf_rows( $rf_pa_key ) ) - $rf_rows_before, $GLOBALS['fired'], $GLOBALS['report_sent'], abs( ( (int) ( $rf_kept['at'] ?? 0 ) + (int) ( $rf_kept['for'] ?? 0 ) ) - ( 2145578400 + 86400 ) ) <= 1 ),
 	array( true, 0, array(), array(), true ) );
 $rf_frozen_pages = array( rf_site_page( $rf_pa ), rf_site_page( $rf_pa ) );
 ck( 'and each drawing while frozen shows the typing and the freeze\'s sentence, the form open',
@@ -3564,7 +3566,7 @@ function rf_keep_across_switch( $sid, $stamp, array $report, $from = '' ) {
 	rf_on_site( false );
 	$GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_RECORD_ID ] = $stamp;
 	$GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_PROGRAM ]   = array( 'program' => WPCPM_Program::STATUS_150H, 'record_id' => $stamp );
-	$GLOBALS['opts']['wpcpm_people_freeze']                          = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	$GLOBALS['opts']['wpcpm_people_freeze']                          = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 	rf_site_post( $sid, $report, $from );
 	rf_on_site( true );
 	unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
@@ -3631,7 +3633,7 @@ function rf_keep_twice( $sid, $stamp, array $older, array $newer, $from = '' ) {
 	rf_on_site( false );
 	$GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_RECORD_ID ] = $stamp;
 	$GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_PROGRAM ]   = array( 'program' => WPCPM_Program::STATUS_150H, 'record_id' => $stamp );
-	$GLOBALS['opts']['wpcpm_people_freeze']                          = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	$GLOBALS['opts']['wpcpm_people_freeze']                          = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 	rf_site_post( $sid, $older );
 	rf_on_site( true );
 	rf_site_post( $sid, $newer, $from );
@@ -3656,7 +3658,7 @@ $rf_pj_post = rf_enrollment( 'recSTUDENTSROW003', $rf_pj, array( 'name' => 'Stud
 rf_on_site( false );
 $GLOBALS['umeta'][ $rf_pj ][ WPCPM_Students_Sync::META_RECORD_ID ] = 'recREPORTSROW0003';
 $GLOBALS['umeta'][ $rf_pj ][ WPCPM_Students_Sync::META_PROGRAM ]   = array( 'program' => WPCPM_Program::STATUS_150H, 'record_id' => 'recREPORTSROW0003' );
-$GLOBALS['opts']['wpcpm_people_freeze']                            = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze']                            = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 rf_site_post( $rf_pj, array( $rf_k_slack => 'j-frozen' ) );
 rf_on_site( true );
 $rf_frozen_page = rf_site_page( $rf_pj );
@@ -3687,7 +3689,7 @@ $rf_pp        = 73;
 $rf_pp_key    = 'recSTU0000000073B';
 $rf_pp_report = 'recREP0000000073C';
 $rf_pp_post   = rf_enrollment( $rf_pp_key, $rf_pp, array( 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}", 'email' => 'padure@example.org', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '8', 'answers' => array( 'Slack Name' => 'p-site-stored' ) ), array( 'students' => $rf_pp_key, 'reports' => $rf_pp_report ) );
-$rf_pp_frozen = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$rf_pp_frozen = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $rf_pp_steps  = array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) );
 
 /** The kept channels of the student's form, as stored: the enrollment's key's, then the Students Reports ID's. */
@@ -3731,7 +3733,7 @@ function rf_pp_queries() {
 rf_pp_way_back( true, array( $rf_k_slack => 'p-typed', $rf_k_summ => $rf_wrote ) );
 $rf_pp_kept = $GLOBALS['umeta'][ $rf_pp ][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_pp_key ] ?? array();
 ck( 'setting on and frozen: the save is refused and its typing kept under the enrollment\'s key, for the freeze\'s length and a day',
-	array( rf_pp_channels(), abs( ( (int) ( $rf_pp_kept['at'] ?? 0 ) + (int) ( $rf_pp_kept['for'] ?? 0 ) ) - ( 1798423200 + 86400 ) ) <= 1 ),
+	array( rf_pp_channels(), abs( ( (int) ( $rf_pp_kept['at'] ?? 0 ) + (int) ( $rf_pp_kept['for'] ?? 0 ) ) - ( 2145578400 + 86400 ) ) <= 1 ),
 	array( array( true, false ), true ) );
 $rf_pages = array( rf_site_page( $rf_pp ), rf_site_page( $rf_pp ) );
 ck( 'after a way back, the record still frozen: the copies\' form draws the typing in its boxes at each drawing, with the freeze\'s sentence, and keeps it',
@@ -3913,7 +3915,7 @@ ck( 'with no team list in site mode the team question says the list is not avail
 $rf_token = WPCPM_Lock::take( WPCPM_Enrollments::lock_name( $rf_ph ), 30 );
 rf_site_post( $rf_ph, array( $rf_k_slack => 'h-plain' ) );
 WPCPM_Lock::release( WPCPM_Enrollments::lock_name( $rf_ph ), $rf_token );
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $rf_pages = array( rf_site_page( $rf_ph ), rf_site_page( $rf_ph ) );
 unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
 ck( 'a refusal of the site\'s, then the freeze: the first drawing shows the typing and lets it go; the second shows what is stored',
@@ -4765,7 +4767,7 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $rf_settings_were;
 
 echo "\n--- Typing a freeze kept is not taken by opening another track ---\n";
 
-$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 rf_site_post( $rf_e, array( $rf_k_cur => 'freeze-kept-typing' ) );
 unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
 $rf_after_freeze = array( $rf_drawn_as( $rf_e_drp ), $rf_drawn_as( '' ), $rf_drawn_as( '' ) );

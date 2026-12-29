@@ -2055,9 +2055,12 @@ wpcpm_test_user( 112, 'zdzblo@example.org' );
 wpcpm_test_user( 114, 'admin.sample@example.org' );
 $GLOBALS['manage'][] = 114;
 
+// A day still to come, whenever the suite runs: the Graduate panel offers a stored day only until it passes.
+$graduates_on = gmdate( 'Y-m-d', time() + 5 * DAY_IN_SECONDS );
+
 $state_of = array(
 	'waiting'  => array( 'enrSITE0000000301', WPCPM_Enrollment_States::REGISTERED, array( 'mentor' => '', 'start' => '', 'graduates_on' => '' ) ),
-	'enrolled' => array( 'enrSITE0000000302', WPCPM_Enrollment_States::ENROLLED, array( 'graduates_on' => '2026-12-28' ) ),
+	'enrolled' => array( 'enrSITE0000000302', WPCPM_Enrollment_States::ENROLLED, array( 'graduates_on' => $graduates_on ) ),
 	'paused'   => array( 'enrSITE0000000303', WPCPM_Enrollment_States::PAUSED, array() ),
 	'pending'  => array( 'enrSITE0000000304', WPCPM_Enrollment_States::PENDING, array() ),
 	'dropped'  => array( 'enrSITE0000000305', WPCPM_Enrollment_States::DROPPED_OUT, array( 'current' => '', 'closed_from' => WPCPM_Enrollment_States::ENROLLED, 'reason' => 'Withdrew' ) ),
@@ -2184,7 +2187,7 @@ ck(
 	array(
 		panel_words( $panels_e['graduate']['body'] ),
 		panel_confirm( $panels_e['graduate']['body'] ),
-		1 === preg_match( '#id="wpcpm-enr-graduates_on-enrSITE0000000302" name="graduates_on" required[^>]*value="2026-12-28"#', $panels_e['graduate']['body'] ),
+		1 === preg_match( '#id="wpcpm-enr-graduates_on-enrSITE0000000302" name="graduates_on" required[^>]*value="' . $graduates_on . '"#', $panels_e['graduate']['body'] ),
 		1 === preg_match( '#id="wpcpm-enr-graduates_on-enrSITE0000000304" name="graduates_on" required[^>]*value="' . gmdate( 'Y-m-d' ) . '"#', decide_panels( decide_of( $decide['pending'] ) )['graduate']['body'] ),
 	),
 	array(

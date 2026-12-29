@@ -1468,6 +1468,26 @@ ck( 'an account holding an active record and the Mentor role is filed as already
 	array( $r['outcome'], $r['user_id'], record_writes(), $GLOBALS['queue'], $GLOBALS['slack'], $GLOBALS['searched'], array_intersect_key( WPCPM_Mentor_Application::airtable_of( get_post( $al ) ), array_flip( array( 'state', 'record' ) ) ), last_events( $al, 1 ) ),
 	array( 'already-mentor', 64, array(), array(), array(), array(), array( 'state' => 'already', 'record' => 'mntSITE0000000001' ), array( 'already a mentor' ) ) );
 
+// The move off Airtable gave each mentor's record the application of its address, a selected one too: a
+// mentor made one before the move, whose application then waits for a course they have completed.
+$moved = array();
+foreach ( array(
+	'a Mentor'         => array( 'wpcpm_mentor' ),
+	'an Administrator' => array( 'administrator' ),
+) as $kind => $held_roles ) {
+	site_world();
+	an_account( 68, 'Moved Example', 'zdzblo@example.org', $held_roles, array( 'wpcpm_mentor_record_id' => 'recMNT00000000002', 'wpcpm_mentor_active' => 1, WPCPM_Mentor_Provision::USER_ACTIVATED_AT => 1700000000 ) );
+	$mv = zdzblo_app();
+	update_post_meta( $mv, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000002' );
+	WPCPM_Mentor_Records::plant( array( 'key' => 'recMNT00000000002', 'user_id' => 68, 'application' => $mv ) );
+	$r              = WPCPM_Mentor_Activation::activate( $mv, 0 );
+	$moved[ $kind ] = array( $r['outcome'], $r['user_id'], record_writes(), $GLOBALS['queue'], $GLOBALS['slack'], (int) get_user_meta( 68, WPCPM_Mentor_Provision::USER_ACTIVATED_AT, true ), isset( $GLOBALS['umeta'][68][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] ), WPCPM_Mentor_Application::state_of( get_post( $mv ) ), last_events( $mv, 1 ), WPCPM_Mentor_Activation::activate( $mv, 0 )['outcome'] );
+}
+$moved_quietly = array( 'already-mentor', 68, array(), array(), array(), 1700000000, false, 'active', array( 'already a mentor' ), 'already' );
+ck( 'a mentor whose active record the move linked to this very application is filed as already a mentor: no second invitation, no Slack line, the day they were made one kept, and the application waits no more',
+	$moved,
+	array( 'a Mentor' => $moved_quietly, 'an Administrator' => $moved_quietly ) );
+
 site_world();
 an_account( 66, 'Ida Example', 'zdzblo@example.org', array( 'administrator' ) );
 WPCPM_Mentor_Records::plant( array( 'key' => 'mntSITE0000000003', 'user_id' => 66 ) );
@@ -1609,6 +1629,23 @@ $r = WPCPM_Mentor_Activation::activate( $kr, 0 );
 ck( 'the next try finishes it on that record: made a mentor, not filed as one already, no second record or account, the invitation sent once',
 	array( $r['outcome'], $r['user_id'], record_writes(), count( WPCPM_Mentor_Records::$records ), count( $GLOBALS['users'] ), $GLOBALS['queue'], last_events( $kr, 1 ), WPCPM_Mentor_Application::airtable_of( get_post( $kr ) )['record'] ),
 	array( 'activated', $second_account, array( 'insert' ), 1, 1, array( $second_account ), array( 'activated' ), 'mntMINT0000000001' ) );
+
+site_world();
+$kf                        = zdzblo_app();
+$GLOBALS['throw_on_write'] = WPCPM_Mentor_Application::META_STATE;
+$caught                    = '';
+try {
+	WPCPM_Mentor_Activation::activate( $kf, 0 );
+} catch ( RuntimeException $e ) {
+	$caught = $e->getMessage();
+}
+unset( $GLOBALS['throw_on_write'] );
+$third_account = $GLOBALS['users'] ? max( array_keys( $GLOBALS['users'] ) ) : 0;
+$no_hold       = ! isset( $GLOBALS['umeta'][ $third_account ][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] );
+$r             = WPCPM_Mentor_Activation::activate( $kf, 0 );
+ck( 'a request that dies while the application is filed, the hold let go already, is finished by the next try too: the account on the application tells it, and the invitation goes once',
+	array( $caught, $no_hold, $r['outcome'], $r['user_id'], count( WPCPM_Mentor_Records::$records ), count( $GLOBALS['users'] ), $GLOBALS['queue'] ),
+	array( 'write refused: ' . WPCPM_Mentor_Application::META_STATE, true, 'activated', $third_account, 1, 1, array( $third_account ) ) );
 
 site_world();
 $twice                         = zdzblo_app();

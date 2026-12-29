@@ -447,10 +447,13 @@ ck( 'with the clock two hours past the until time, holds() is still true and the
 echo "\n=== How long a save refused under the freeze keeps what was typed ===\n";
 fresh();
 ck( 'not frozen: kept_for() is the store\'s own lifetime', WPCPM_People_Freeze::kept_for( 600 ), 600 );
-WPCPM_People_Freeze::on( 1798423200, 3 );
-ck( 'frozen until 02:00: until then and a day more, counted from now on time(), the clock the stores date their entries by',
-	abs( WPCPM_People_Freeze::kept_for( 600 ) - ( 1798423200 + 86400 - time() ) ) <= 1, true );
-ck( 'and never less than the store\'s own lifetime', WPCPM_People_Freeze::kept_for( 1798423200 + 86400 - time() + 3600 ) >= 1798423200 + 86400 - time() + 3600, true );
+// Around the real now, since kept_for() counts on time() and not on the clock this suite holds.
+$GLOBALS['now'] = time();
+$kept_until     = time() + 7200;
+WPCPM_People_Freeze::on( $kept_until, 3 );
+ck( 'frozen: until its end and a day more, counted from now on time(), the clock the stores date their entries by',
+	abs( WPCPM_People_Freeze::kept_for( 600 ) - ( $kept_until + 86400 - time() ) ) <= 1, true );
+ck( 'and never less than the store\'s own lifetime', WPCPM_People_Freeze::kept_for( $kept_until + 86400 - time() + 3600 ) >= $kept_until + 86400 - time() + 3600, true );
 $kept_for_homes = array();
 foreach ( array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/*/*.php' ) ) as $kept_for_file ) {
 	if ( false !== strpos( (string) file_get_contents( $kept_for_file ), 'DAY_IN_SECONDS - time()' ) ) {

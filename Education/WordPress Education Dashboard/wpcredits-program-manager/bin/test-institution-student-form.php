@@ -1191,7 +1191,7 @@ if ( $site_child ) {
 	$off_posted = drawn_values( draw( 2, $k61, $inst_a, 61 ) );
 	$off_posted[ k( 'students', 'End Date' ) ]  = '2027-02-28';
 	$off_posted[ k( 'students', 'Full Name' ) ] = "P\u{0103}dure \u{00CE}nalt\u{0103}-Nowak";
-	$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 	save( 2, $k61, $off_posted );
 	ck( 'off and frozen: the post keeps the changed end date and Full Name under the Students Reports ID', array( flash_status(), site_kept( 2, $k61 ) ), array( 'student-frozen', array( 'students|Full Name' => "P\u{0103}dure \u{00CE}nalt\u{0103}-Nowak", 'students|End Date' => '2027-02-28' ) ) );
 	unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
@@ -1211,7 +1211,7 @@ if ( $site_child ) {
 	ck( 'and its Save writes the name and the end date to the enrollment', array( flash_status(), site_field( $p61, 'name' ), site_field( $p61, 'end' ), site_changes() ), array( 'student-saved', "P\u{0103}dure \u{00CE}nalt\u{0103}-Nowak", '2027-02-28', array( array( $k61, array( 'name', 'end' ), 2 ) ) ) );
 
 	site_world();
-	$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 	$frozen_site = drawn_values( draw( 2, $k61, $inst_a, 61 ) );
 	$frozen_site[ k( 'students', 'Start Date' ) ] = '2026-10-15';
 	$frozen_site[ k( 'students', 'Full Name' ) ]  = 'Hand Made Name';
@@ -2469,8 +2469,10 @@ reset_world();
 $went = save( 2, $report, array( k( 'students', 'Full Name' ) => 'Ada Nowak' ) );
 ck( 'not frozen, with the freeze loaded: a save claims, writes and lands on student-saved, as before', array( flash_status(), count( $GLOBALS['claims'] ), count( writes_to( 'tblSTUDENTS' ) ) ), array( 'student-saved', 1, 1 ) );
 
-// Frozen since Monday 28 December 2026, 00:05 UTC, until 02:00 UTC.
-$frozen_state    = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+// Frozen since Monday 28 December 2026, 00:05 UTC, until Monday 28 December 2037, 02:00 UTC.
+// The year is far ahead on purpose: what a freeze keeps is let go a day after its end by the real clock,
+// and 28 December 2037 is a Monday too, as the sentences below say.
+$frozen_state    = array( 'since' => 1798416300, 'until' => 2145578400, 'by' => 3, 'moved' => 0 );
 $frozen_sentence = "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then.";
 $frozen_name     = "\u{0179}d\u{017A}b\u{0142}o \u{0141}\u{0105}kowe";
 
@@ -2513,7 +2515,7 @@ ck( 'only the two boxes the member changed are kept, as they were typed, the nam
 	'students|Start Date' => '2026-03-15',
 ) );
 ck( 'kept until the freeze\'s until time and a day more, by the clock it was kept at',
-	is_array( $frozen_kept ) && isset( $frozen_kept['at'], $frozen_kept['for'] ) ? abs( ( (int) $frozen_kept['at'] + (int) $frozen_kept['for'] ) - ( 1798423200 + DAY_IN_SECONDS ) ) <= 1 : $frozen_kept,
+	is_array( $frozen_kept ) && isset( $frozen_kept['at'], $frozen_kept['for'] ) ? abs( ( (int) $frozen_kept['at'] + (int) $frozen_kept['for'] ) - ( 2145578400 + DAY_IN_SECONDS ) ) <= 1 : $frozen_kept,
 	true );
 ck( 'student-frozen is said in the error tone with the freeze\'s sentence, its time in UTC', WPCPM_Institution_Student_Form::messages()['student-frozen'], array( 'error', $frozen_sentence ) );
 $GLOBALS['umeta'][2]['wpcpm_timezone'] = 'Europe/Warsaw';

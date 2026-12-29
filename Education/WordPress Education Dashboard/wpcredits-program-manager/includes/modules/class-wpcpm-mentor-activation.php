@@ -67,6 +67,9 @@ final class WPCPM_Mentor_Activation {
 	/** Post meta, in site mode: the account an activation of this application made, for the try that finishes on it. */
 	private const META_MADE = '_wpcpm_mapp_made_account';
 
+	/** In site mode: why an account's invitation is held while its record is still to be made. */
+	private const HELD_UNRECORDED = 'unrecorded';
+
 	/**
 	 * The name of an account's lock.
 	 *
@@ -390,7 +393,9 @@ final class WPCPM_Mentor_Activation {
 	 * holding an active record of another application is a mentor on this site already, whatever its
 	 * roles, and is filed as one with that record's key: an account found by its username alone may
 	 * be somebody else's, whose record is never given to this applicant. An active record of this
-	 * application is an earlier try's, finished here.
+	 * application is an earlier try's, finished here, when that try left its mark
+	 * (`left_unfinished()`); without one it is a mentor's whom the move off Airtable linked to it,
+	 * filed as already a mentor too.
 	 *
 	 * Otherwise the key is the account's own record's, or a new one (`WPCPM_People_Keys::mint_mentor()`,
 	 * which throws when the system has no source of randomness: the answer is then `no-account` with
@@ -468,7 +473,7 @@ final class WPCPM_Mentor_Activation {
 			$how = 'created';
 		}
 
-		if ( null !== $own && self::mentor_already( $own, $post_id ) ) {
+		if ( null !== $own && self::mentor_already( $own, $user->ID, $post_id ) ) {
 			return self::file_already_mentor( $post_id, $user, (string) $own['key'], $how, $actor, array( $note ) );
 		}
 
@@ -532,7 +537,7 @@ final class WPCPM_Mentor_Activation {
 			if ( null !== $now ) {
 				update_user_meta( $user_id, WPCPM_Mentors_Sync::META_RECORD_ID, (string) $now['key'] );
 
-				if ( self::mentor_already( $now, $post_id ) ) {
+				if ( self::mentor_already( $now, $user_id, $post_id ) ) {
 					// Another request made the account a mentor meanwhile, and its invitation is its own.
 					delete_user_meta( $user_id, WPCPM_Mentor_Provision::USER_INVITE_HELD );
 					$account = get_userdata( $user_id );
@@ -626,14 +631,37 @@ final class WPCPM_Mentor_Activation {
 
 	/**
 	 * Whether an account's record makes it a mentor on this site already: active, and of another
-	 * application. Its roles are not asked.
+	 * application, or of this one with no activation of it left unfinished. The move off Airtable gave
+	 * a mentor's record the application of its address, a selected one too, so naming this application
+	 * is no sign of an earlier try. Its roles are not asked.
 	 *
 	 * @param array $record  The record.
+	 * @param int   $user_id The account.
 	 * @param int   $post_id The application.
 	 * @return bool
 	 */
-	private static function mentor_already( array $record, $post_id ) {
-		return WPCPM_Mentor_Records::ACTIVE === $record['state'] && (int) $record['application'] !== (int) $post_id;
+	private static function mentor_already( array $record, $user_id, $post_id ) {
+		if ( WPCPM_Mentor_Records::ACTIVE !== $record['state'] ) {
+			return false;
+		}
+
+		return (int) $record['application'] !== (int) $post_id || ! self::left_unfinished( $user_id, $post_id );
+	}
+
+	/**
+	 * Whether an earlier try at this application made its record and died before it filed the
+	 * application: the invitation is still held as it is before a record is made (`hold_invitation()`),
+	 * or the account is on the application, written once the record is made. An Administrator's account
+	 * is never held, so a try that died between those two writes is not seen for one; it is then filed
+	 * as already a mentor, and only the Slack line is lost.
+	 *
+	 * @param int $user_id The account.
+	 * @param int $post_id The application.
+	 * @return bool
+	 */
+	private static function left_unfinished( $user_id, $post_id ) {
+		return self::HELD_UNRECORDED === get_user_meta( (int) $user_id, WPCPM_Mentor_Provision::USER_INVITE_HELD, true )
+			|| (int) get_post_meta( (int) $post_id, WPCPM_Mentor_Application::META_USER, true ) === (int) $user_id;
 	}
 
 	/**
@@ -647,7 +675,7 @@ final class WPCPM_Mentor_Activation {
 		$account = get_userdata( $user_id );
 
 		if ( $account instanceof WP_User && ! in_array( WPCPM_Roles::ROLE_ADMIN, (array) $account->roles, true ) ) {
-			update_user_meta( $user_id, WPCPM_Mentor_Provision::USER_INVITE_HELD, 'unrecorded' );
+			update_user_meta( $user_id, WPCPM_Mentor_Provision::USER_INVITE_HELD, self::HELD_UNRECORDED );
 		}
 	}
 

@@ -8249,7 +8249,8 @@ $id = form_only() ? form_only()->ID : 0;
 WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
 WPCPM_Student_Registration_Process::run_hourly( time() + DAY_IN_SECONDS );
 $within = reg_state( $id );
-WPCPM_Student_Registration_Process::run_hourly( $T );
+$ends   = (int) ( get_post_meta( $id, WPCPM_Student_Registration::META_CONFIRM, true )['expires'] ?? 0 );
+WPCPM_Student_Registration_Process::run_hourly( $ends + WPCPM_Student_Registration::UNCONFIRMED_KEEP_DAYS * DAY_IN_SECONDS + 1 );
 
 ck( 'never confirmed: the student is sent the confirmation email and nothing more, and no Administrator hears of it; seven days past its link\'s end the hourly run deletes it',
 	array( mail_log(), $within, reg_kept( $id ), $GLOBALS['enr_inserts'], $GLOBALS['enr_made'] ),

@@ -1907,7 +1907,8 @@ function queue_off_recording() {
 }
 
 /**
- * A recording with each day it draws named by how far that day is from today, so a pin holds on any day.
+ * A recording with each day it draws named by how far that day is from today, and each reference made today in
+ * the year the pin was taken, so a pin holds on any day.
  *
  * @param array $recording What `queue_off_recording()` answered.
  * @return array
@@ -1918,6 +1919,8 @@ function queue_days_named( array $recording ) {
 	for ( $n = -400; $n <= 400; $n++ ) {
 		$days[ wp_date( 'F j, Y', time() + $n * DAY_IN_SECONDS ) ] = '{day ' . $n . '}';
 	}
+
+	$days[ 'MAPP-' . wp_date( 'Y' ) . '-' ] = 'MAPP-2026-';
 
 	array_walk_recursive(
 		$recording,
@@ -1953,12 +1956,16 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 	}
 }
 
-/** The record frozen for the move until Monday 28 December, 02:00 UTC, on a clock with no offset. */
+/**
+ * The record frozen for the move until Monday 28 December, 02:00 UTC, on a clock with no offset. In
+ * 2037, whose 28 December is a Monday too: what a freeze keeps is let go a day after its end by the
+ * real clock.
+ */
 function queue_freeze_on() {
 	$GLOBALS['site_offset']                    = 0;
 	$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array(
 		'since' => time() - 60,
-		'until' => gmmktime( 2, 0, 0, 12, 28, 2026 ),
+		'until' => gmmktime( 2, 0, 0, 12, 28, 2037 ),
 		'by'    => 1,
 		'moved' => 0,
 	);
@@ -2006,7 +2013,7 @@ ck( 'while the record is frozen, The course is completed makes nobody a mentor: 
 	array( $frozen['flash'], WPCPM_Mentor_Activation::$calls, $frozen['state'], kept( $fz, 'complete' ), detail()['message'] ?? null, WPCPM_Mentor_Checker_Slack::$flushed ),
 	array( 'mapp-frozen', array(), 'selected', 'Ünïcode note', '', 0 ) );
 ck( 'the note is kept until the freeze\'s end and a day more',
-	array( isset( $entry['for'] ) && abs( (int) $entry['for'] - ( gmmktime( 2, 0, 0, 12, 28, 2026 ) + DAY_IN_SECONDS - time() ) ) <= 2 ),
+	array( isset( $entry['for'] ) && abs( (int) $entry['for'] - ( gmmktime( 2, 0, 0, 12, 28, 2037 ) + DAY_IN_SECONDS - time() ) ) <= 2 ),
 	array( true ) );
 ck( 'the notice is the freeze\'s sentence, which is true: what was typed is kept, after who it was about',
 	notices_for( 4101, $flashed )['mapp-frozen'] ?? null,
