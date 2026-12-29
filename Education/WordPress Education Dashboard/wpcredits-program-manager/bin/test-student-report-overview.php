@@ -229,6 +229,8 @@ class WPCPM_Student_Report_Form {
 	public static function shown_key( $id ) { return $GLOBALS['shown'][ (int) $id ] ?? ''; }
 	public static function tracks_of( $id ) { return array(); }
 	public static function hours_unlogged( $s, $p ) { return false; }
+	// As the real one, which bin/test-report-proofs.php holds: true, or one of 1, true and yes.
+	public static function is_ticked( $value ) { return is_bool( $value ) ? $value : ( is_scalar( $value ) && in_array( strtolower( trim( (string) $value ) ), array( '1', 'true', 'yes' ), true ) ); }
 }
 class WPCPM_Student_Feedback {
 	public static function render( $s, $p ) { echo '<!-- feedback -->'; }
@@ -619,6 +621,24 @@ $GLOBALS['fields']  = array( 'Example screenshot' => array( 'type' => 'image', '
 $GLOBALS['answers'] = array( 'Example project' => 'https://example.test/project/' );
 $html               = page( 30, false );
 ck( 'a picture question, kept apart from the saved answers, is left out of both counts', array( has( figures_of( $html ), '1<small> / 1</small>' ), has( figures_of( $html ), 'Next:' ) ), array( true, false ) );
+$GLOBALS['fields']['Example mentoring'] = array( 'type' => 'checkbox', 'label' => 'Example mentoring' );
+$left_empty                             = figures_of( page( 30, false ) );
+$GLOBALS['answers']['Example mentoring'] = '1';
+$ticked                                 = figures_of( page( 30, false ) );
+ck( 'a tick box is left out of both counts, empty or ticked: leaving it empty is an answer too',
+	array( has( $left_empty, '1<small> / 1</small>' ), has( $left_empty, 'Next:' ), has( $ticked, '1<small> / 1</small>' ) ), array( true, false, true ) );
+// The outside review of 1.123.130: a tick box the form marks required is a question the student owes. It counts in
+// both figures, names itself as the next one while empty, and a stored "0" is an empty box.
+$GLOBALS['fields']['Example agreement'] = array( 'type' => 'checkbox', 'label' => 'Example agreement', 'required' => true );
+$owed_empty                              = figures_of( page( 30, false ) );
+$GLOBALS['answers']['Example agreement'] = '0';
+$owed_zero                               = figures_of( page( 30, false ) );
+$GLOBALS['answers']['Example agreement'] = '1';
+$owed_ticked                             = figures_of( page( 30, false ) );
+ck( 'a required tick box counts: owed while empty or stored as 0, answered once ticked',
+	array( has( $owed_empty, '1<small> / 2</small>' ), has( $owed_empty, 'Next: Example agreement' ), has( $owed_zero, '1<small> / 2</small>' ), has( $owed_ticked, '2<small> / 2</small>' ), has( $owed_ticked, 'Next:' ) ),
+	array( true, true, true, true, false ) );
+unset( $GLOBALS['fields']['Example agreement'], $GLOBALS['answers']['Example agreement'] );
 echo "\n=== The climb: the step the report form's answers put the student on ===\n";
 // Each group of questions the student answers is a step, in the form's order, and Graduate comes last. The current
 // step is the first with a question left; the questions are the ones the questions figure counts.
@@ -648,6 +668,21 @@ $head = head_of( page( 30, false ) );
 ck( 'every question answered puts the student on Graduate, saying so',
 	array( has( $head, 'Step 4 of 4' ), has( $head, '<span class="wpcpm-climb__name">Graduate</span>' ), has( $head, '<span class="wpcpm-climb__line">Every question in the report form is answered.</span>' ), has( $head, 'Next:' ) ),
 	array( true, true, true, false ) );
+$GLOBALS['fields']['Example mentoring'] = array( 'type' => 'checkbox', 'label' => 'Example mentoring', 'group' => 'project' );
+$head                                   = head_of( page( 30, false ) );
+ck( 'a tick box left empty never holds a step back, on the student\'s card and in the mentor\'s table',
+	array( has( $head, 'Step 4 of 4' ), has( $head, 'Next:' ), WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' )['current'] ?? null ), array( true, false, 3 ) );
+// And a required tick box left empty holds its step, on the student's card and in the mentor's table, until it is ticked.
+$GLOBALS['fields']['Example agreement'] = array( 'type' => 'checkbox', 'label' => 'Example agreement', 'required' => true, 'group' => 'project' );
+$held_head                               = head_of( page( 30, false ) );
+$held_step                               = WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' );
+$GLOBALS['answers']['Example agreement'] = true;
+$free_step                               = WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' );
+ck( 'a required tick box left empty holds its step and names itself; ticked, the step moves on',
+	array( has( $held_head, 'Step 4 of 4' ), has( $held_head, 'Next: Example agreement' ), ( $held_step['current'] ?? null ) < ( $free_step['current'] ?? null ), $free_step['current'] ?? null ),
+	array( false, true, true, 3 ) );
+unset( $GLOBALS['fields']['Example agreement'], $GLOBALS['answers']['Example agreement'] );
+unset( $GLOBALS['fields']['Example mentoring'] );
 $GLOBALS['answers']            = array();
 $GLOBALS['program']['status']  = 'Pending graduation';
 $GLOBALS['program']['program'] = 'Pending graduation';

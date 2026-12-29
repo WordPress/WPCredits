@@ -1144,6 +1144,19 @@ class WPCPM_Student_Report_Form {
 		);
 		$names  = array() !== $theirs ? $theirs : $names;
 
+		// A tick box left empty is an answer too ("no"), and nothing tells it from one not read yet: it does not hold back
+		// a run with other questions. One the form marks required is owed like any question, and stays. A run of tick
+		// boxes alone follows their values, so it reads done once ticked.
+		$asked = array_values(
+			array_filter(
+				$names,
+				static function ( $name ) use ( $fields ) {
+					return 'checkbox' !== ( $fields[ $name ]['type'] ?? '' ) || ! empty( $fields[ $name ]['required'] );
+				}
+			)
+		);
+		$names = array() !== $asked ? $asked : $names;
+
 		foreach ( $names as $name ) {
 			$spec = isset( $fields[ $name ] ) && is_array( $fields[ $name ] ) ? $fields[ $name ] : array();
 			$type = isset( $spec['type'] ) ? (string) $spec['type'] : 'text';
@@ -1151,6 +1164,15 @@ class WPCPM_Student_Report_Form {
 			if ( 'image' === $type ) {
 				// As the field draws it: a picture whose file has an address, or files on record the card cannot show.
 				if ( ! self::picture_held( $images[ $name ] ?? 0 ) && ( empty( $files[ $name ] ) || (int) $files[ $name ] <= 0 ) ) {
+					return 'todo';
+				}
+
+				continue;
+			}
+
+			if ( 'checkbox' === $type ) {
+				// As the field draws it: a stored "0" or "no" is an empty box.
+				if ( ! self::is_ticked( $values[ $name ] ?? null ) ) {
 					return 'todo';
 				}
 
@@ -1439,7 +1461,7 @@ class WPCPM_Student_Report_Form {
 					array(
 						'title'  => $run['title'],
 						'second' => $run['section'],
-						'tag'    => WPCPM_UI::tag( $state_word ),
+						'tag'    => WPCPM_UI::state_tag( 'done' === $state ? 'done' : ( $is_next ? 'next' : 'todo' ), $state_word ),
 						'open'   => $has_problem || $has_typing,
 					)
 				);
@@ -2869,7 +2891,7 @@ class WPCPM_Student_Report_Form {
 	 * @param mixed $value Stored value.
 	 * @return bool
 	 */
-	private static function is_ticked( $value ) {
+	public static function is_ticked( $value ) {
 		if ( is_bool( $value ) ) {
 			return $value;
 		}

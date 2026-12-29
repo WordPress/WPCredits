@@ -388,7 +388,8 @@ final class WPCPM_Student_Checklist {
 				'href'    => (string) $item['link'],
 				'tag'     => array(
 					'words' => $done ? __( 'Done', 'wpcredits-program-manager' ) : __( 'To do', 'wpcredits-program-manager' ),
-					'tone'  => $done ? 'green' : '',
+					'tone'  => $done ? 'green' : 'amber',
+					'icon'  => $done ? 'tick' : 'box',
 				),
 				'actions' => $actions,
 			)

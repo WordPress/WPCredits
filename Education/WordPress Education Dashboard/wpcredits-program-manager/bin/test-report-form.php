@@ -764,6 +764,15 @@ WPCPM_UI::enter( 'report-cards' );
 $rf_proof_parts = $rf_proof_draw();
 ck( 'proof report uses shared disclosures', strpos( $rf_proof_parts, 'wpcpm-ui-fold--inner' ) !== false, true );
 ck( 'proof report keeps disclosure state count', substr_count( $rf_proof_parts, '<details' ), substr_count( $rf_proof_legacy, '<details' ) );
+// Each row's state is a word, a color and an icon (the owner, 29 December 2026).
+preg_match_all( '/<span class="(wpcpm-status[^"]*)">(<svg[^>]*>.*?<\/svg>)?(done|next|to do)<\/span>/s', $rf_proof_parts, $rf_state_tags, PREG_SET_ORDER );
+$rf_state_looks = array();
+foreach ( $rf_state_tags as $rf_state_tag ) {
+	$rf_state_looks[ $rf_state_tag[3] ][ $rf_state_tag[1] . ( false !== strpos( $rf_state_tag[2], '<path d="M4.3 7.2' ) ? ' +tick' : ( false !== strpos( $rf_state_tag[2], '<path d="M2.5 7h9' ) ? ' +arrow' : ( false !== strpos( $rf_state_tag[2], '<rect ' ) ? ' +box' : ' +nothing' ) ) ) ] = true;
+}
+ksort( $rf_state_looks );
+ck( 'proof report: every row says its state, and each state has one look', array( count( $rf_state_tags ), array_map( 'array_keys', $rf_state_looks ) ), array( substr_count( $rf_proof_parts, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner' ), array_intersect_key( array( 'done' => array( 'wpcpm-status wpcpm-status--green wpcpm-status--icon +tick' ), 'next' => array( 'wpcpm-status wpcpm-status--blue wpcpm-status--icon +arrow' ), 'to do' => array( 'wpcpm-status wpcpm-status--amber wpcpm-status--icon +box' ) ), $rf_state_looks ) ) );
+ck( 'proof report: one row is the next one, and rows wait after it', array( isset( $rf_state_looks['next'] ), isset( $rf_state_looks['to do'] ) ), array( true, true ) );
 ck( 'read-only report uses shared value blocks', strpos( $rf_proof_draw( true ), 'wpcpm-ui-intro' ) !== false, true );
 $rf_field_method = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'render_field' );
 if ( PHP_VERSION_ID < 80100 ) { $rf_field_method->setAccessible( true ); }

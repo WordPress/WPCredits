@@ -121,6 +121,27 @@ ck( 'tag green', WPCPM_UI::tag( 'Done', 'green' ), '<span class="wpcpm-status wp
 ck( 'tag without a tone', WPCPM_UI::tag( 'New' ), '<span class="wpcpm-status">New</span>' );
 ck( 'tag with another tone is neutral', WPCPM_UI::tag( 'New', 'purple' ), '<span class="wpcpm-status">New</span>' );
 ck( 'tag escapes its words', WPCPM_UI::tag( '<b>', '' ), '<span class="wpcpm-status">&lt;b&gt;</span>' );
+// A tag can carry an icon and a fourth color (the owner, 29 December 2026: "should have colors and icon, for example
+// DONE should be green and checkbox"). The icon repeats the words for the eye and is hidden from a screen reader.
+$tick = '<svg class="wpcpm-status__icon wpcpm-status__icon--tick" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.75" y="1.75" width="10.5" height="10.5" rx="1.5"/><path d="M4.3 7.2l1.9 1.9 3.5-4"/></svg>';
+$box   = '<svg class="wpcpm-status__icon wpcpm-status__icon--box" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="1.75" y="1.75" width="10.5" height="10.5" rx="1.5"/></svg>';
+$arrow = '<svg class="wpcpm-status__icon wpcpm-status__icon--arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 7h9M8 3.5 11.5 7 8 10.5"/></svg>';
+ck( 'tag blue', WPCPM_UI::tag( 'Next', 'blue' ), '<span class="wpcpm-status wpcpm-status--blue">Next</span>' );
+ck( 'tag with a ticked box', WPCPM_UI::tag( 'Done', 'green', '', 'tick' ), '<span class="wpcpm-status wpcpm-status--green wpcpm-status--icon">' . $tick . 'Done</span>' );
+ck( 'tag with an empty box', WPCPM_UI::tag( 'To do', '', '', 'box' ), '<span class="wpcpm-status wpcpm-status--icon">' . $box . 'To do</span>' );
+ck( 'tag with an arrow', WPCPM_UI::tag( 'Next', 'blue', '', 'arrow' ), '<span class="wpcpm-status wpcpm-status--blue wpcpm-status--icon">' . $arrow . 'Next</span>' );
+ck( 'tag with an icon it does not know prints as a tag without one', WPCPM_UI::tag( 'New', '', '', 'star' ), '<span class="wpcpm-status">New</span>' );
+ck( 'tag with an icon keeps its tooltip', WPCPM_UI::tag( 'Done', 'green', 'All of it', 'tick' ), '<span class="wpcpm-status wpcpm-status--green wpcpm-status--icon" title="All of it">' . $tick . 'Done</span>' );
+ck( 'a step that is done: green, a ticked box', WPCPM_UI::state_tag( 'done', 'done' ), WPCPM_UI::tag( 'done', 'green', '', 'tick' ) );
+ck( 'the step to take next: blue, an arrow', WPCPM_UI::state_tag( 'next', 'next' ), WPCPM_UI::tag( 'next', 'blue', '', 'arrow' ) );
+ck( 'a step still to do: amber, an empty box (the owner, 29 December 2026: "TODO should be orange")', WPCPM_UI::state_tag( 'todo', 'to do' ), WPCPM_UI::tag( 'to do', 'amber', '', 'box' ) );
+ck( 'a state it does not know reads as still to do', WPCPM_UI::state_tag( 'later', 'later' ), WPCPM_UI::tag( 'later', 'amber', '', 'box' ) );
+ck( 'a row takes its tag\'s icon', false !== strpos( WPCPM_UI::row( array( 'name' => 'Example step', 'tag' => array( 'words' => 'Done', 'tone' => 'green', 'icon' => 'tick' ) ) ), '<span class="wpcpm-status wpcpm-status--green wpcpm-status--icon">' . $tick . 'Done</span>' ), true );
+$parts_css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/parts.css' );
+// The site ships a right-to-left language. An arrow that means "next" points the way the text runs, so the sheet turns
+// it over there; the boxes read the same both ways (the outside review of the small release, 29 December 2026).
+ck( 'each icon carries its own name, so the sheet can turn the arrow over in a right-to-left language', 1 === preg_match( '/\.wpcpm-ui-on \.wpcpm-status__icon--arrow:dir\(\s*rtl\s*\)\s*\{[^}]*transform:\s*scaleX\(\s*-1\s*\);[^}]*\}/', (string) file_get_contents( __DIR__ . '/../assets/css/parts.css' ) ), true );
+ck( 'the sheet draws the blue tag and the icon', array( 1 === preg_match( '/\.wpcpm-ui-on \.wpcpm-status--blue\s*\{[^}]*background:\s*var\(\s*--wpcpm-f-brand-tint\s*\);[^}]*border-color:\s*var\(\s*--wpcpm-f-brand-border\s*\);[^}]*color:\s*var\(\s*--wpcpm-f-brand\s*\);/', $parts_css ), 1 === preg_match( '/\.wpcpm-ui-on \.wpcpm-status__icon\s*\{[^}]*margin-inline-end:\s*4px;[^}]*vertical-align:\s*-3px;/', $parts_css ) ), array( true, true ) );
 ck( 'chip', WPCPM_UI::chip( 'Design' ), '<span class="wpcpm-ui-chip">Design</span>' );
 ck( 'chip escapes its words', WPCPM_UI::chip( 'A & B' ), '<span class="wpcpm-ui-chip">A &amp; B</span>' );
 ck( 'heading defaults to h4', WPCPM_UI::heading( 'Who is it for' ), '<h4 class="wpcpm-ui-h">Who is it for</h4>' );

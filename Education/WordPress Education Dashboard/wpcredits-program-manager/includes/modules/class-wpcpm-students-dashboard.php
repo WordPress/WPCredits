@@ -1624,7 +1624,8 @@ class WPCPM_Students_Dashboard {
 
 		// The questions the student answers in the form: not the fields the program fills in, not the hours, which have
 		// their own figure and are logged in My programs (so saved hours alone never read as an answered form), and not a
-		// picture question, whose screenshots are kept apart from the saved answers and would never count as given.
+		// picture question, whose screenshots are kept apart from the saved answers and would never count as given. Nor a
+		// tick box, unless the form marks it required: leaving it empty is an answer too, and would never count as one.
 		$fields = array_filter( $report['fields'], array( __CLASS__, 'asks_student' ), ARRAY_FILTER_USE_BOTH );
 
 		if ( array() === $fields ) {
@@ -1637,7 +1638,7 @@ class WPCPM_Students_Dashboard {
 		$next  = '';
 
 		foreach ( $fields as $name => $spec ) {
-			if ( self::answered( $values[ $name ] ?? '' ) ) {
+			if ( self::answered_as( $spec, $values[ $name ] ?? '' ) ) {
 				++$count;
 			} elseif ( '' === $next ) {
 				$next = isset( $spec['label'] ) ? (string) $spec['label'] : (string) $name;
@@ -1655,15 +1656,30 @@ class WPCPM_Students_Dashboard {
 
 	/**
 	 * Whether the student answers a report question: not a field the program fills in, not the hours, which have their
-	 * own figure and are logged in My programs (so saved hours alone never read as an answered form), and not a picture
-	 * question, whose screenshots are kept apart from the saved answers and would never count as given.
+	 * own figure and are logged in My programs (so saved hours alone never read as an answered form), not a picture
+	 * question, whose screenshots are kept apart from the saved answers and would never count as given, and not a tick
+	 * box, since leaving it empty is an answer too, unless the form marks it required.
 	 *
 	 * @param array      $spec The question's field.
 	 * @param string|int $name The question's name.
 	 * @return bool
 	 */
 	public static function asks_student( array $spec, $name ): bool {
-		return empty( $spec['read_only'] ) && 'Hours' !== $name && 'image' !== ( $spec['type'] ?? '' );
+		$type = $spec['type'] ?? '';
+
+		return empty( $spec['read_only'] ) && 'Hours' !== $name && 'image' !== $type && ( 'checkbox' !== $type || ! empty( $spec['required'] ) );
+	}
+
+	/**
+	 * Whether a question's saved answer says something: a tick box only when the form would draw it ticked (a stored
+	 * "0" is an empty box), every other question as `answered()` reads it.
+	 *
+	 * @param array $spec  The question's field.
+	 * @param mixed $value The saved value.
+	 * @return bool
+	 */
+	private static function answered_as( array $spec, $value ): bool {
+		return 'checkbox' === ( $spec['type'] ?? '' ) ? WPCPM_Student_Report_Form::is_ticked( $value ) : self::answered( $value );
 	}
 
 	/**
@@ -1728,7 +1744,7 @@ class WPCPM_Students_Dashboard {
 			}
 
 			foreach ( $asked as $name => $spec ) {
-				if ( ! self::answered( $values[ $name ] ?? '' ) ) {
+				if ( ! self::answered_as( $spec, $values[ $name ] ?? '' ) ) {
 					$at   = count( $names ) - 1;
 					$next = isset( $spec['label'] ) ? (string) $spec['label'] : (string) $name;
 					break;

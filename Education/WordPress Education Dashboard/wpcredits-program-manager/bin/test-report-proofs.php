@@ -412,6 +412,49 @@ if ( method_exists( 'WPCPM_Student_Report_Form', 'proof_state' ) ) {
 	$state_fields['Program Note'] = array( 'type' => 'text', 'read_only' => true );
 	ck( 'a question the program fills in does not hold back a run the student answered', WPCPM_Student_Report_Form::proof_state( array( 'Score', 'Program Note' ), $state_fields, array( 'Score' => '7', 'Program Note' => '' ), array() ), 'done' );
 	ck( 'a run of program-filled questions alone follows their values', array( WPCPM_Student_Report_Form::proof_state( array( 'Program Note' ), $state_fields, array( 'Program Note' => '' ), array() ), WPCPM_Student_Report_Form::proof_state( array( 'Program Note' ), $state_fields, array( 'Program Note' => 'Filled' ), array() ) ), array( 'todo', 'done' ) );
+	$state_fields['Mentor later'] = array( 'type' => 'checkbox' );
+	$box_run                      = array( 'Text', 'Mentor later' );
+	ck( 'a tick box left empty does not hold back a run the student answered: empty is an answer too',
+		array(
+			WPCPM_Student_Report_Form::proof_state( $box_run, $state_fields, array( 'Text' => 'ok' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $box_run, $state_fields, array( 'Text' => 'ok', 'Mentor later' => '' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $box_run, $state_fields, array( 'Text' => 'ok', 'Mentor later' => '1' ), array() ),
+		),
+		array( 'done', 'done', 'done' ) );
+	ck( 'a ticked box does not answer the questions beside it', WPCPM_Student_Report_Form::proof_state( $box_run, $state_fields, array( 'Mentor later' => '1' ), array() ), 'todo' );
+	ck( 'a run of tick boxes alone reads done once one is ticked',
+		array( WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '' ), array() ), WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '1' ), array() ) ),
+		array( 'todo', 'done' ) );
+	// The outside review of 1.123.130: the rule above also let a REQUIRED tick box left empty read as done, and a
+	// stored "0" count as a tick. A tick box the form marks required is owed like any question, and a tick box that
+	// is judged is done only when the form would draw it ticked.
+	$state_fields['Agreement'] = array( 'type' => 'checkbox', 'required' => true );
+	$must_run                  = array( 'Text', 'Agreement' );
+	ck( 'a required tick box left empty holds its run back, beside an answered question; ticked, the run is done',
+		array(
+			WPCPM_Student_Report_Form::proof_state( $must_run, $state_fields, array( 'Text' => 'ok' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $must_run, $state_fields, array( 'Text' => 'ok', 'Agreement' => '' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $must_run, $state_fields, array( 'Text' => 'ok', 'Agreement' => '0' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $must_run, $state_fields, array( 'Text' => 'ok', 'Agreement' => false ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $must_run, $state_fields, array( 'Text' => 'ok', 'Agreement' => '1' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $must_run, $state_fields, array( 'Text' => 'ok', 'Agreement' => true ), array() ),
+		),
+		array( 'todo', 'todo', 'todo', 'todo', 'done', 'done' ) );
+	ck( 'a required tick box beside an optional one alone: the required one decides',
+		array(
+			WPCPM_Student_Report_Form::proof_state( array( 'Agreement', 'Mentor later' ), $state_fields, array( 'Mentor later' => '1' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Agreement', 'Mentor later' ), $state_fields, array( 'Agreement' => true ), array() ),
+		),
+		array( 'todo', 'done' ) );
+	ck( 'a tick box that is judged is done only when the form would draw it ticked: a stored 0, "no" or false is an empty box',
+		array(
+			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '0' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => 'no' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => false ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => true ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => 'Yes' ), array() ),
+		),
+		array( 'todo', 'todo', 'todo', 'done', 'done' ) );
 	ck( 'multi-field run needs every field answered', WPCPM_Student_Report_Form::proof_state( array( 'Score', 'Text' ), $state_fields, array( 'Score' => '0', 'Text' => '' ), array() ), 'todo' );
 	ck( 'multi-field run with all answered is done', WPCPM_Student_Report_Form::proof_state( array( 'Score', 'Text' ), $state_fields, array( 'Score' => '0', 'Text' => 'ok' ), array() ), 'done' );
 }

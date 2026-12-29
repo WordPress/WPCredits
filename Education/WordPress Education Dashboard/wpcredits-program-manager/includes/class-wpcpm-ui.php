@@ -231,18 +231,56 @@ final class WPCPM_UI {
 	}
 
 	/**
-	 * A status tag (design 2.2): red, amber or green; any other tone is neutral.
+	 * The icons a status tag can carry, each drawn in the tag's own color on a 14px square: a ticked box, an empty
+	 * box and an arrow.
+	 */
+	const TAG_ICONS = array(
+		'tick'  => '<rect x="1.75" y="1.75" width="10.5" height="10.5" rx="1.5"/><path d="M4.3 7.2l1.9 1.9 3.5-4"/>',
+		'box'   => '<rect x="1.75" y="1.75" width="10.5" height="10.5" rx="1.5"/>',
+		'arrow' => '<path d="M2.5 7h9M8 3.5 11.5 7 8 10.5"/>',
+	);
+
+	/**
+	 * A status tag (design 2.2): red, amber, green or blue; any other tone is neutral.
+	 *
+	 * Blue is the brand's tint, for the one thing on a list that is the reader's to do next. An icon repeats what
+	 * the words say for the eye, before them, and is hidden from a screen reader: the words stay the state.
 	 *
 	 * @param string $words The words.
-	 * @param string $tone  red, amber, green or ''.
+	 * @param string $tone  red, amber, green, blue or ''.
 	 * @param string $title The tag's tooltip, '' for none (the tag then prints as before): today's words a tag kept from the
 	 *                      mark it replaces, such as the People card's "The program writes to this address about the
 	 *                      institution." (Institution Dashboard, Task 20).
+	 * @param string $icon  tick, box, arrow, or '' for none (any other value is none).
 	 * @return string Escaped markup.
 	 */
-	public static function tag( string $words, string $tone = '', string $title = '' ): string {
-		$class = in_array( $tone, array( 'red', 'amber', 'green' ), true ) ? 'wpcpm-status wpcpm-status--' . $tone : 'wpcpm-status';
-		return '<span class="' . $class . '"' . ( '' !== $title ? ' title="' . esc_attr( $title ) . '"' : '' ) . '>' . esc_html( $words ) . '</span>';
+	public static function tag( string $words, string $tone = '', string $title = '', string $icon = '' ): string {
+		$class = in_array( $tone, array( 'red', 'amber', 'green', 'blue' ), true ) ? 'wpcpm-status wpcpm-status--' . $tone : 'wpcpm-status';
+		$mark  = '';
+
+		if ( isset( self::TAG_ICONS[ $icon ] ) ) {
+			$class .= ' wpcpm-status--icon';
+			// The icon's own name is a fixed key of TAG_ICONS; the sheet turns the arrow over in a right-to-left language.
+			$mark = '<svg class="wpcpm-status__icon wpcpm-status__icon--' . $icon . '" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . self::TAG_ICONS[ $icon ] . '</svg>';
+		}
+
+		return '<span class="' . $class . '"' . ( '' !== $title ? ' title="' . esc_attr( $title ) . '"' : '' ) . '>' . $mark . esc_html( $words ) . '</span>';
+	}
+
+	/**
+	 * The tag of a step on a list a person works through, the same wherever such a list is drawn: done is green with
+	 * a ticked box, the step to take next is blue with an arrow, and a step still to do is amber with an empty box.
+	 *
+	 * @param string $state done, next, or anything else for a step still to do.
+	 * @param string $words The state in the reader's words.
+	 * @return string Escaped markup.
+	 */
+	public static function state_tag( string $state, string $words ): string {
+		if ( 'done' === $state ) {
+			return self::tag( $words, 'green', '', 'tick' );
+		}
+
+		return 'next' === $state ? self::tag( $words, 'blue', '', 'arrow' ) : self::tag( $words, 'amber', '', 'box' );
 	}
 
 	/**
@@ -959,7 +997,8 @@ final class WPCPM_UI {
 	}
 
 	/**
-	 * A tag from an array of `words` and `tone`, and its `title` when it has one (Task 20), or '' when there are no words.
+	 * A tag from an array of `words` and `tone`, and its `title` and `icon` when it has them (Task 20), or '' when there
+	 * are no words.
 	 *
 	 * @param mixed $tag An array with words and tone, or anything else for none.
 	 * @return string Escaped markup.
@@ -968,7 +1007,7 @@ final class WPCPM_UI {
 		if ( ! is_array( $tag ) || '' === (string) ( $tag['words'] ?? '' ) ) {
 			return '';
 		}
-		return self::tag( (string) $tag['words'], (string) ( $tag['tone'] ?? '' ), (string) ( $tag['title'] ?? '' ) );
+		return self::tag( (string) $tag['words'], (string) ( $tag['tone'] ?? '' ), (string) ( $tag['title'] ?? '' ), (string) ( $tag['icon'] ?? '' ) );
 	}
 
 	/**

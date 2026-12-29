@@ -361,6 +361,29 @@
 	border-color: var( --wpcpm-f-green-border );
 }
 
+/* Blue is the brand's tint: the one step on a list that is the reader's to take next. */
+
+.wpcpm-ui-on .wpcpm-status--blue {
+	background: var( --wpcpm-f-brand-tint );
+	border-color: var( --wpcpm-f-brand-border );
+	color: var( --wpcpm-f-brand );
+}
+
+/* A tag's icon (the owner, 29 December 2026) sits before the words, in the tag's color, and says what they say:
+   a state is never told by color alone. It hangs 3px under the baseline, which centers it in the tag and keeps
+   the tag's height. */
+
+.wpcpm-ui-on .wpcpm-status__icon {
+	margin-inline-end: 4px;
+	vertical-align: -3px;
+}
+
+/* The arrow of "next" points the way the text runs: turned over in a right-to-left language. */
+
+.wpcpm-ui-on .wpcpm-status__icon--arrow:dir( rtl ) {
+	transform: scaleX( -1 );
+}
+
 /* ---------- The topic chip (design 2.2) ---------- */
 
 .wpcpm-ui-chip {

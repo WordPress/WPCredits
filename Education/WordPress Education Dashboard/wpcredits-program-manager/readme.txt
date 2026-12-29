@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.129
+Stable tag: 1.123.130
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,14 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.130 =
+
+The steps of a list show their state with a color and an icon, and an optional tick box left empty no longer holds a student back.
+
+* Student Report Card: on the report form, each row's state is a colored tag with an icon. Done is green with a ticked box, the step to take next is blue with an arrow, and a step still to do is orange with an empty box. Before, all three were gray.
+* The start checklist's Done and To do tags take the same colors and icons.
+* Student Report Card: an optional tick box you leave empty no longer counts as an unanswered question, so it no longer keeps its row at To do or the progress line short of Graduate. A required tick box still counts.
 
 = 1.123.129 =
 

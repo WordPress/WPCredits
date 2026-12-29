@@ -466,7 +466,7 @@ ck( 'every rule setting the box\'s border, padding, height or radius has two cla
 $pr = '.wpcpm-ui-field .wpcpm-field__problem';
 ck( 'the refusal: red words, 14px/20px, 6px above', array( $has( $pr, 'color: var( --wpcpm-f-red )' ), $has( $pr, 'font: 400 14px/20px var( --wpcpm-f-sans )' ), $has( $pr, 'margin: var( --wpcpm-f-tie ) 0 0' ) ), array( true, true, true ) );
 // No selector names a legacy wpcpm class but the frame, the wrap, the dashboard, the button and the tag the
-// sheet takes over, and the refusal paragraph, which only the field's wrapper may name.
+// sheet takes over with the tag's own icon, and the refusal paragraph, which only the field's wrapper may name.
 $legacy = array();
 foreach ( $parts as $r ) {
 	if ( $pr === $r[0] ) {
@@ -474,7 +474,7 @@ foreach ( $parts as $r ) {
 	}
 	if ( preg_match_all( '/\.(wpcpm-(?!ui-)[\w-]*)/', $r[0], $mm ) ) {
 		foreach ( $mm[1] as $c ) {
-			if ( ! in_array( $c, array( 'wpcpm-frame', 'wpcpm-wrap', 'wpcpm-dashboard' ), true ) && 1 !== preg_match( '/^wpcpm-(btn|status)(--[\w-]+)?$/', $c ) ) {
+			if ( ! in_array( $c, array( 'wpcpm-frame', 'wpcpm-wrap', 'wpcpm-dashboard' ), true ) && 1 !== preg_match( '/^wpcpm-(btn|status)(--[\w-]+)?$/', $c ) && 1 !== preg_match( '/^wpcpm-status__icon(--[\w-]+)?$/', $c ) ) {
 				$legacy[] = $r[0];
 			}
 		}
