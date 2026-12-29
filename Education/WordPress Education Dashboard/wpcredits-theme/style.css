@@ -4,7 +4,7 @@ Theme URI: https://example.com/wpcredits-theme
 Author: Maciej Pilarski
 Author URI: https://example.com
 Description: A block theme and the front end for the WPCredits Program Manager plugin. Gives the program a landing page built from patterns, a branded login, and a full-width "Mentor Report Card" template that dresses the plugin's own page as a compact, triaged, printable list. Chrome follows the WordPress Education Initiatives site; inside the dashboard the patterns are wp-admin native.
-Version: 1.32.39
+Version: 1.32.40
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
@@ -1771,8 +1771,9 @@ p.is-style-pill {
 
 /* inc/notices.php prints these under the WordPress.org bar on every page, above the sticky
    header, so they scroll away with the page - which is right for a notice: it is read once,
-   where the header has to stay reachable. Held to the measure and centered, so the text does not
-   start at the window edge; the header's row is no longer held to it (1.32.6). */
+   where the header has to stay reachable. Held to the measure, and its words centered in it: the band
+   spans the window, and on a dashboard, whose menu starts at the window's edge, words that start at the
+   measure's edge line up with nothing. */
 /* Two classes, because the plugin's own sheet loads after this one on some pages. */
 .wpcpm-notices .wpcpm-notices__item {
 	background: var( --wpc-amber-tint );
@@ -1783,6 +1784,9 @@ p.is-style-pill {
 	color: var( --wpc-ink );
 	font: 13px/20px var( --wpc-font );
 	padding: 12px 0;
+	text-align: center;
+	/* Where the words take two lines, the lines are even: no last word alone on a line. */
+	text-wrap: balance;
 }
 
 /* The band spans the window; its text is held to the measure. */

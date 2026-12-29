@@ -146,6 +146,7 @@ ck( 'and that part gets every notice, on the page it opens too', WPCPM_Notices::
 
 $css = (string) file_get_contents( WPCREDITS_THEME_DIR . 'style.css' );
 ck( 'the band is dressed by the sheet every page loads, above the plugin\'s own sheet, whichever comes last', array( preg_match( '/^\.wpcpm-notices \.wpcpm-notices__item \{[^}]*background: var\( --wpc-amber-tint \);[^}]*border-left: 0;/ms', $css ), preg_match( '/^\.wpcpm-notices__item/m', $css ) ), array( 1, 0 ) );
+ck( 'the band\'s words are centered in the window, as the band spans it, in even lines (the owner, 29 December 2026)', preg_match( '/^\.wpcpm-notices \.wpcpm-notices__item \{[^}]*text-align: center;[^}]*text-wrap: balance;/ms', $css ), 1 );
 ck( 'and flush under the bar, without core\'s gap between two blocks of the page', preg_match( '/^\.wp-site-blocks > \.wpcpm-notices \{\s*margin-block-start: 0;/m', $css ), 1 );
 $without = array();
 foreach ( glob( WPCREDITS_THEME_DIR . 'templates/*.html' ) as $file ) {
