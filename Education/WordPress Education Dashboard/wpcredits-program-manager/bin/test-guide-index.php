@@ -1749,5 +1749,56 @@ WPCPM_Guide_Index::write( 'page:560', meta( 'guide', 'administrator', 560, 'Admi
 $cap = WPCPM_Guide_Index::headings( 'administrator' );
 ck( 'by default at most 250', array( count( $cap ), $cap[0], $cap[249] ), array( 250, 'Section 1', 'Section 250' ) );
 
+// The sections of a guide with their addresses, for the Help Center's Recommended guides ---------------------
+
+fresh_index();
+WPCPM_Guide_Index::write( 'page:559', meta( 'guide', 'mentor', 559, 'Mentor guide', 'https://example.test/mentor-guide/' ), array(
+	passage( '', '', 'Welcome to the guide.' ),
+	passage( 'Your students', 'your-students', 'Who your students are.' ),
+	passage( 'Your students > Students who have gone quiet', 'quiet', 'Not seen on the site for two weeks.' ),
+	passage( 'Your students > Students who have gone quiet', 'quiet', 'A second part of the same long section.' ),
+	passage( 'Calls', 'calls', 'Book a call.' ),
+) );
+WPCPM_Guide_Index::write( 'page:558', meta( 'guide', 'student', 558, 'Student guide', 'https://example.test/student-guide/' ), array( passage( 'Your report', 'report', 'Send it weekly.' ) ) );
+WPCPM_Guide_Index::write( 'page:2746', meta( 'faq', 'public', 2746, 'FAQ', 'https://example.test/faq/' ), array( passage( 'Does it cost anything?', 'cost', 'No.' ) ) );
+WPCPM_Guide_Index::write( 'handbook:1', meta( 'handbook', 'mentor', 0, 'Handbook', 'https://example.test/h/' ), array( passage( 'A handbook section', '', 'Text.' ) ) );
+ck( 'sections(): an audience\'s guide sections, each once with the address of its first passage, in the guide\'s order',
+    WPCPM_Guide_Index::sections( 'mentor' ),
+    array(
+        array( 'heading' => 'Your students', 'url' => 'https://example.test/mentor-guide/#your-students' ),
+        array( 'heading' => 'Your students > Students who have gone quiet', 'url' => 'https://example.test/mentor-guide/#quiet' ),
+        array( 'heading' => 'Calls', 'url' => 'https://example.test/mentor-guide/#calls' ),
+    ) );
+ck( 'only that audience\'s guide: no other guide, no FAQ, no handbook, nothing for none',
+    array( WPCPM_Guide_Index::sections( 'student' ), WPCPM_Guide_Index::sections( 'public' ), WPCPM_Guide_Index::sections( '' ), WPCPM_Guide_Index::sections( 'sponsor' ) ),
+    array( array( array( 'heading' => 'Your report', 'url' => 'https://example.test/student-guide/#report' ) ), array(), array(), array() ) );
+ck( 'at most the limit, the first ones', array( count( WPCPM_Guide_Index::sections( 'mentor', 2 ) ), WPCPM_Guide_Index::sections( 'mentor', 0 ) ), array( 2, array() ) );
+
+/** The queries a call makes of the passages' table. */
+function chunk_queries( callable $call ) {
+	$before = count( $GLOBALS['wpdb']->queries );
+	$out    = $call();
+
+	return array( $out, count( preg_grep( '/wp_wpcpm_guide_chunks/', array_slice( $GLOBALS['wpdb']->queries, $before ) ) ) );
+}
+
+$warm = chunk_queries( function () { return WPCPM_Guide_Index::sections( 'mentor' ); } );
+ck( 'F6: once asked, a guide\'s sections are kept by the index\'s version: asked again, as every page with the Help Center asks, they come with no query of the passages',
+    array( $warm[1], count( $warm[0] ), chunk_queries( function () { return WPCPM_Guide_Index::sections( 'mentor', 2 ); } )[1] ), array( 0, 3, 0 ) );
+ck( 'the version is its own option, read with the page\'s autoloaded options; the sections are not autoloaded',
+    array( is_string( $GLOBALS['opts']['wpcpm_guide_index_changed'] ?? null ) && '' !== $GLOBALS['opts']['wpcpm_guide_index_changed'], $GLOBALS['autoload']['wpcpm_guide_index_changed'] ?? null, $GLOBALS['autoload']['wpcpm_guide_index_sections'] ?? null ),
+    array( true, true, false ) );
+WPCPM_Guide_Index::write( 'page:559', meta( 'guide', 'mentor', 559, 'Mentor guide', 'https://example.test/mentor-guide/' ), array( passage( 'Office hours', 'hours', 'Every Tuesday.' ) ) );
+$after_write = chunk_queries( function () { return WPCPM_Guide_Index::sections( 'mentor' ); } );
+ck( 'a page written again moves the version: the next ask reads the passages once, and sees the change',
+    array( $after_write[1] > 0, array_column( $after_write[0], 'heading' ), chunk_queries( function () { return WPCPM_Guide_Index::sections( 'mentor' ); } )[1] ),
+    array( true, array( 'Office hours' ), 0 ) );
+WPCPM_Guide_Index::remove( 'page:559' );
+ck( 'a page taken out moves it too', WPCPM_Guide_Index::sections( 'mentor' ), array() );
+WPCPM_Guide_Index::sections( 'student' );
+WPCPM_Guide_Index::drop();
+ck( 'and drop() forgets the version and the sections with the tables',
+    array( array_key_exists( 'wpcpm_guide_index_changed', $GLOBALS['opts'] ), array_key_exists( 'wpcpm_guide_index_sections', $GLOBALS['opts'] ) ), array( false, false ) );
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

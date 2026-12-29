@@ -654,11 +654,16 @@ $probe = array(
 	'past_statuses'                 => array( 'Probe past' ),
 	'on_inactive'                   => 'keep',
 	'handbook_model'                => 'gemini-2.5-flash',
+	'handbook_backup_model'         => 'probe-backup',
 	'handbook_access'               => 'program',
 	'handbook_limit'                => '35',
 	// The AI Mentor (AI Mentor R3).
 	'tutor_accounts'                => "student-a\nstudent-b",
 	'tutor_turns'                   => '45',
+	// The Help Center release: who the AI Mentor is open to, off its default of every student, and the
+	// site's daily cap for all students together, off its default of 300.
+	'tutor_open'                    => 'listed',
+	'tutor_site_turns'              => '450',
 	'student_on_inactive'           => 'keep',
 	'checker_source_status'         => 'Probe status',
 	'checker_target_status'         => 'Probe target',
@@ -828,6 +833,30 @@ ck( 'and held at 1 at the least', $saved['tutor_turns'], 1 );
 $saved = WPCPM_Settings::save( array( 'tutor_accounts' => '' ) );
 ck( 'an empty box means nobody', $saved['tutor_accounts'], '' );
 WPCPM_Settings::save( array( 'tutor_turns' => '30' ) );
+
+// Who can use the AI Mentor, and its turns a day for all students together (the Help Center release, the owner's
+// decisions of 14 Dec 2026: every student by default, and the site's cap a setting, 300 as the code had it).
+ck( 'the AI Mentor is open to every student by default, and answers 300 messages a day for all students together',
+    array( WPCPM_Settings::defaults()['tutor_open'] ?? null, WPCPM_Settings::defaults()['tutor_site_turns'] ?? null ), array( 'students', 300 ) );
+ck( 'both belong to the Need help? screen\'s scope',
+    array( in_array( 'tutor_open', WPCPM_Settings::scope_keys( 'tool:handbook' ), true ), in_array( 'tutor_site_turns', WPCPM_Settings::scope_keys( 'tool:handbook' ), true ) ), array( true, true ) );
+$saved = WPCPM_Settings::save( array( 'tutor_open' => 'listed' ) );
+ck( 'the list can be chosen', $saved['tutor_open'], 'listed' );
+$saved = WPCPM_Settings::save( array( 'tutor_open' => 'students' ) );
+ck( 'and every student again', $saved['tutor_open'], 'students' );
+$saved = WPCPM_Settings::save( array( 'tutor_open' => 'listed' ) );
+$saved = WPCPM_Settings::save( array( 'tutor_open' => 'nobody' ) );
+ck( 'anything else is every student, the default', $saved['tutor_open'], 'students' );
+$saved = WPCPM_Settings::save( array( 'tutor_site_turns' => '1200' ) );
+ck( 'the turns for all students are saved as a number', $saved['tutor_site_turns'], 1200 );
+$saved = WPCPM_Settings::save( array( 'tutor_site_turns' => '20000' ) );
+ck( 'capped at 10,000', $saved['tutor_site_turns'], 10000 );
+$saved = WPCPM_Settings::save( array( 'tutor_site_turns' => '0' ) );
+ck( 'and held at 1 at the least', $saved['tutor_site_turns'], 1 );
+$saved = WPCPM_Settings::save( array( 'tutor_site_turns' => '450' ) );
+$saved = WPCPM_Settings::save( array( 'tutor_site_turns' => 'abc' ) );
+ck( 'something that is not a number leaves the saved turns as they were', $saved['tutor_site_turns'], 450 );
+WPCPM_Settings::save( array( 'tutor_site_turns' => '300' ) );
 
 // The plugin stores no AI key and chooses no provider (version 4: Settings > Connectors does), so a
 // key or a provider posted is not a setting, is not saved, and no mask of one exists to post back.
@@ -2171,9 +2200,9 @@ $sorted = static function ( array $map ) {
 	return $map;
 };
 
-ck( 'each scope holds the settings the design gives its tab or tool, fifteen for the Mentor Status Checker (its Slack webhook and channel since 1.122.4, Stop checking mentors in Airtable since 1.122.33) and eight for Need help? (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory)',
+ck( 'each scope holds the settings the design gives its tab or tool, fifteen for the Mentor Status Checker (its Slack webhook and channel since 1.122.4, Stop checking mentors in Airtable since 1.122.33) and eleven for Need help? (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
     array( $sorted( $scopes ), count( $by_design['tool:mentor-status-checker'] ), count( $by_design['tool:handbook'] ) ),
-    array( $sorted( $by_design ), 15, 8 ) );
+    array( $sorted( $by_design ), 15, 11 ) );
 
 // Every setting stored at its default with every switch on, and a save handed the round-trip probe
 // with every switch off: every setting the save may write shows as a change.
@@ -5163,7 +5192,7 @@ foreach ( array( 'text_row', 'select_row', 'checklist_row', 'reviewers_row' ) as
 
 $chosen = array( 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'teams_table', 'tutors_table', 'feedback_table', 'countries_table', 'institutions_name_field', 'teams_name_field', 'countries_name_field', 'mentor_status', 'checker_source_status', 'checker_target_status', 'institution_new_stage' );
 // The quiet students switch (Off, Preview, On) is a select of its own, a list of three, not a choice from Airtable.
-$offered_by_select = array_merge( $chosen, array( 'handbook_model', 'student_flags_mode' ) );
+$offered_by_select = array_merge( $chosen, array( 'handbook_model', 'handbook_backup_model', 'student_flags_mode' ) );
 sort( $chosen );
 sort( $offered_by_select );
 
@@ -5405,14 +5434,36 @@ ck( 'Need help? draws an AI Mentor section after Send to mentors, with its three
         strpos( $row, 'AI Mentor persona' ) < strpos( $row, 'AI Mentor turns a day' ),
     ),
     array( true, true, true, true, true ) );
-ck( 'the accounts are a box named tutor_accounts, its help the plan\'s',
-    array( false !== strpos( $row, 'name="tutor_accounts"' ), false !== strpos( $row, 'Logins of the student accounts that see the AI Mentor card, one a line.</p>' ), false !== strpos( $row, 'Empty: nobody.' ), false !== strpos( $row, 'Taking an account off this list deletes its AI Mentor notes at the next nightly run.' ), false !== strpos( $row, 'AI Mentor card, one a line. Empty' ) ), array( true, true, true, true, false ) );
+ck( 'Who can use the AI Mentor comes first in the section, two choices named tutor_open, Every student chosen by default',
+    array(
+        strpos( $row, '<h3>AI Mentor</h3>' ) < strpos( $row, 'Who can use the AI Mentor' ),
+        strpos( $row, 'Who can use the AI Mentor' ) < strpos( $row, 'AI Mentor for these accounts' ),
+        false !== strpos( $row, '<input type="radio" name="tutor_open" value="students" checked=\'checked\'> Every student</label>' ),
+        false !== strpos( $row, '<input type="radio" name="tutor_open" value="listed"> Only the accounts listed below</label>' ),
+        false !== strpos( $row, 'Administrators use the AI Mentor as themselves either way. A student also needs a record on this site.</p></details>' ),
+        true,
+    ),
+    array( true, true, true, true, true, true ) );
+ck( 'F2: its hint says what choosing the list does: students not on it lose the AI Mentor, and the next nightly run deletes their AI Mentor notes',
+    false !== strpos( $row, '<p class="description">If you choose Only the accounts listed below, students not on the list lose the AI Mentor, and the next nightly run deletes their AI Mentor notes.</p>' ),
+    true );
+ck( 'the accounts are a box named tutor_accounts, its help saying the list is used only when chosen',
+    array( false !== strpos( $row, 'name="tutor_accounts"' ), false !== strpos( $row, 'Used when the list is chosen above: logins of the student accounts that see the AI Mentor card, one a line.</p>' ), false !== strpos( $row, 'Empty: nobody.' ), false !== strpos( $row, 'While the list is used, taking an account off it deletes its AI Mentor notes at the next nightly run.' ), false !== strpos( $row, 'AI Mentor card, one a line. Empty' ) ), array( true, true, true, true, false ) );
 ck( 'the persona is a box named tutor_persona, its help the plan\'s',
     array( false !== strpos( $row, 'name="tutor_persona"' ), false !== strpos( $row, 'How the AI Mentor speaks.</p>' ), false !== strpos( $row, 'The program\'s rules are fixed and added after it.' ), false !== strpos( $row, 'speaks. The program' ) ), array( true, true, true, false ) );
 ck( 'and under its help, outside the fold, the warning that students can make the AI Mentor repeat it (finding 4 of the OWASP review of 27 Nov 2026)',
     array( false !== strpos( $row, 'How the AI Mentor speaks.</p><p class="description wpcpm-warning">Students can make the AI Mentor repeat this text, so keep anything private out of it.</p>' ) ), array( true ) );
 ck( 'the turns are a number from 1 to 200 named tutor_turns, holding 30, its help the plan\'s',
     array( false !== strpos( $row, 'name="tutor_turns" value="30" min="1" max="200"' ), false !== strpos( $row, 'How many messages one student may send a day.' ) ), array( true, true ) );
+ck( 'the turns for all students together are a number from 1 to 10,000 named tutor_site_turns, holding 300, after the turns a day',
+    array(
+        false !== strpos( $row, 'AI Mentor turns a day for all students together' ),
+        false !== strpos( $row, 'name="tutor_site_turns" value="300" min="1" max="10000"' ),
+        false !== strpos( $row, 'The most messages the AI Mentor answers in a day for every student together.' ),
+        strpos( $row, 'name="tutor_turns"' ) < strpos( $row, 'name="tutor_site_turns"' ),
+        strpos( $row, 'name="tutor_site_turns"' ) < strpos( $row, 'name="tutor_memory"' ),
+    ),
+    array( true, true, true, true, true ) );
 ck( 'Remember earlier sessions is a checkbox named tutor_memory, on by default, noting nothing stored is deleted when off',
     array( false !== strpos( $row, 'Remember earlier sessions' ), false !== strpos( $row, 'name="tutor_memory" value="1"' ), false !== strpos( $row, 'nothing already stored is deleted.' ) ), array( true, true, true ) );
 $GLOBALS['opts']['wpcpm_tutor_persona'] = 'Speak like a coach.';
@@ -5484,7 +5535,7 @@ foreach ( $states as $state => $html ) {
 
 			++$helps;
 
-						if ( sentences_in( $note[1] ) > 1 ) {
+			if ( sentences_in( $note[1] ) > 1 ) {
 				$two_or_more[ $state . ': ' . $row['label'] ][] = $note[1];
 			}
 		}
@@ -7878,6 +7929,78 @@ foreach ( array( 'api_token' => 'the token', 'schema_token' => 'the schema token
 		array( WPCPM_Settings::patch( array( $token_key => ' patNEW00000000000000 ' ) )[ $token_key ], WPCPM_Settings::patch( array( $token_key => 1234567890 ) )[ $token_key ] ),
 		array( 'patNEW00000000000000', '1234567890' ) );
 }
+
+echo "\n=== Backup model settings ===\n";
+$backup_before = WPCPM_Settings::get();
+store_settings( $defaults );
+ck( 'backup setting defaults to Gemini Flash Lite', WPCPM_Settings::defaults()['handbook_backup_model'] ?? null, 'gemini-flash-lite-latest' );
+ck( 'backup setting belongs only to Need help scope and its tool',
+	array( array_keys( array_filter( WPCPM_Settings::scopes(), static function ( $keys ) { return in_array( 'handbook_backup_model', $keys, true ); } ) ), in_array( 'handbook_backup_model', WPCPM_Tools::get( 'handbook' )->settings_keys(), true ) ),
+	array( array( 'tool:handbook' ), true ) );
+$backup_saved = WPCPM_Settings::patch( array( 'handbook_model' => " <b>main</b>\n model ", 'handbook_backup_model' => " <b>lite</b>\n model " ) );
+ck( 'backup setting sanitizes exactly like Model', array( $backup_saved['handbook_model'], $backup_saved['handbook_backup_model'] ?? null ), array( 'main model', 'lite model' ) );
+$backup_saved = WPCPM_Settings::save( array( 'handbook_backup_model' => 'scope-backup' ), 'tool:handbook' );
+ck( 'backup setting saves through Need help scope', $backup_saved['handbook_backup_model'] ?? null, 'scope-backup' );
+WPCPM_Settings::save( array( 'handbook_backup_model' => 'wrong-scope' ), 'people' );
+ck( 'another scope cannot change backup setting', WPCPM_Settings::get_value( 'handbook_backup_model' ), 'scope-backup' );
+$backup_saved = WPCPM_Settings::patch( array( 'handbook_backup_model' => '' ) );
+ck( 'backup setting accepts empty to disable it', $backup_saved['handbook_backup_model'] ?? null, '' );
+foreach ( array( 'patch', 'save' ) as $write ) {
+	set_transient( WPCPM_AI_Call::MODEL_CHECK, array( 'kept' => true ) );
+	WPCPM_Settings::$write( array( 'handbook_backup_model' => 'changed-' . $write ) );
+	ck( "backup setting change through $write forgets model check", get_transient( WPCPM_AI_Call::MODEL_CHECK ), false );
+}
+set_transient( WPCPM_AI_Call::MODEL_CHECK, array( 'kept' => true ) );
+WPCPM_Settings::patch( array( 'handbook_backup_model' => 'changed-save' ) );
+WPCPM_Settings::patch( array( 'handbook_backup_model' => 'dry-backup' ), true );
+ck( 'unchanged and dry backup patches keep model check', array( WPCPM_Settings::get_value( 'handbook_backup_model' ), get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( 'changed-save', array( 'kept' => true ) ) );
+store_settings( $defaults );
+$backup_html = draw_tool_settings( 'handbook' );
+$backup_rows = rows_of( $backup_html );
+$backup_labels = array_column( $backup_rows, 'label' );
+$backup_index = array_search( 'Backup model', $backup_labels, true );
+ck( 'Backup model label is drawn immediately after Model', false === $backup_index ? null : array_slice( $backup_labels, $backup_index - 1, 2 ), array( 'Model', 'Backup model' ) );
+ck( 'Backup model uses the same text field kind as Model',
+	array( false !== strpos( $backup_html, '<input type="text" id="wpcpm-handbook_backup_model" name="handbook_backup_model" value="gemini-flash-lite-latest" class="regular-text" autocomplete="off" />' ), false !== strpos( $forms_source, "WPCPM_Settings_Rows::select_row(\n\t\t\t'handbook_backup_model'" ) ), array( true, true ) );
+$backup_help = 'If the model above is busy or does not answer in time, the AI Mentor and Need help? ask this one instead.';
+ck( 'Backup model help is the specified text within 160 characters', array( help_of( $backup_html, 'Backup model' ), strlen( $backup_help ) <= 160 ), array( array( array( $backup_help ), array() ), true ) );
+store_settings( array_merge( $defaults, array( 'handbook_backup_model' => '"><b>backup</b>' ) ) );
+$backup_html = draw_tool_settings( 'handbook' );
+ck( 'Backup model value is escaped', array( false !== strpos( $backup_html, 'value="&quot;&gt;&lt;b&gt;backup&lt;/b&gt;"' ), false !== strpos( $backup_html, 'value=""><b>backup</b>' ) ), array( true, false ) );
+// models() currently lists only the main default. Exercise the list branch with a fixture
+// of the real Handbook class, changing only that list source and the class's name.
+$choice_source = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php' );
+$choice_source = str_replace( 'class WPCPM_Handbook extends', 'class WPCPM_Handbook_List_Fixture extends', $choice_source );
+$choice_source = str_replace( 'WPCPM_Settings_Choices::models()', '$GLOBALS[\'backup_list_fixture\']', $choice_source );
+eval( '?>' . $choice_source );
+store_settings( $defaults );
+foreach ( array(
+	array( 'gemini-flash-latest' => 'Main', 'gemini-flash-lite-latest' => 'Lite', 'other' => 'Other' ),
+	array( 'gemini-flash-lite-latest' => 'Lite', 'gemini-flash-latest' => 'Main' ),
+) as $fixture_index => $listed ) {
+	$GLOBALS['backup_list_fixture'] = $listed;
+	$fixture = new WPCPM_Handbook_List_Fixture();
+	$draw = new ReflectionMethod( $fixture, 'render_settings_rows' );
+	$draw->setAccessible( true );
+	ob_start();
+	$draw->invoke( $fixture );
+	$listed_html = ob_get_clean();
+	$lists = array();
+	foreach ( array( 'handbook_model', 'handbook_backup_model' ) as $name ) {
+		preg_match( '#<select\b[^>]*name="' . $name . '"[^>]*>(.*?)</select>#s', $listed_html, $select );
+		preg_match_all( '#<option\b[^>]*value="([^"]*)"[^>]*>(.*?)</option>#s', $select[1] ?? '', $options, PREG_SET_ORDER );
+		foreach ( $options as $option ) {
+			$lists[ $name ][ $option[1] ] = html_entity_decode( strip_tags( $option[2] ), ENT_QUOTES );
+		}
+	}
+	ck( "N1 Backup model list marks only Lite as default (fixture $fixture_index)",
+		array( $lists['handbook_backup_model']['gemini-flash-latest'] ?? null, $lists['handbook_backup_model']['gemini-flash-lite-latest'] ?? null, $lists['handbook_backup_model'][''] ?? null ), array( 'Main', 'Lite (default)', 'None' ) );
+	ck( "N1 Model list retains its main default (fixture $fixture_index)",
+		array( $lists['handbook_model']['gemini-flash-latest'] ?? null, $lists['handbook_model']['gemini-flash-lite-latest'] ?? null ), array( 'Main (default)', 'Lite' ) );
+}
+unset( $GLOBALS['backup_list_fixture'] );
+store_settings( $backup_before );
+delete_transient( WPCPM_AI_Call::MODEL_CHECK );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 

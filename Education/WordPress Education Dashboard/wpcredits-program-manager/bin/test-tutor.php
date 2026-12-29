@@ -144,8 +144,43 @@ function user_can( $user, $cap ) { return WPCPM_Roles::CAP_MANAGE === $cap && $u
 class WPCPM_Mentor_Calls {
 	public static function student_record( $id ) { return $GLOBALS['records'][ (int) $id ] ?? ''; }
 }
+// Whether the site keeps the record of its people: off until a check turns it on, as before the switch.
+class WPCPM_People {
+	public static $on = false;
+	public static function on_site() { return self::$on; }
+}
+// The enrollments the site holds, by key: true for one it keeps, false for one that was removed.
+class WPCPM_Enrollments {
+	public static $held = array();
+	// Whose each enrollment is, by key: an account's ID. One not named here is the account's whose stored record it is.
+	public static $by = array();
+	public static function find_by_key( $key, $with_removed = false ) {
+		$key = (string) $key;
+
+		return isset( self::$held[ $key ] ) && ( self::$held[ $key ] || $with_removed ) ? self::post_of( $key ) : 0;
+	}
+	// An account's own enrollments that the site keeps, as post IDs; a removed one is in no answer.
+	public static function by_person( $user_id, $fresh = false ) {
+		$own = array();
+
+		foreach ( self::$held as $key => $kept ) {
+			$holder = self::$by[ $key ] ?? array_search( (string) $key, $GLOBALS['records'], true );
+
+			if ( $kept && false !== $holder && (int) $holder === (int) $user_id ) {
+				$own[] = self::post_of( (string) $key );
+			}
+		}
+
+		return $own;
+	}
+	private static function post_of( string $key ): int {
+		return 7 + (int) array_search( $key, array_keys( self::$held ), true );
+	}
+}
 class WPCPM_Settings {
-	public static function get() { return array_merge( array( 'tutor_accounts' => '', 'tutor_turns' => 30 ), $GLOBALS['opts']['settings'] ?? array() ); }
+	// The suite's site keeps the list (**Only the accounts listed below**); the real default, Every student, is
+	// checked where it is set.
+	public static function get() { return array_merge( array( 'tutor_open' => 'listed', 'tutor_accounts' => '', 'tutor_turns' => 30 ), $GLOBALS['opts']['settings'] ?? array() ); }
 	// The suite's site lets the program's people ask Need help? (`program`), so its students can be offered the
 	// hand-off; the checks of `mentor`, the real default, and of `manage` set it.
 	public static function get_value( $key, $default = null ) { return $GLOBALS['opts']['settings'][ $key ] ?? ( array( 'handbook_access' => 'program' )[ $key ] ?? $default ); }
@@ -244,7 +279,8 @@ class WPCPM_Handbook_Answer {
 	const WORDS      = 12;
 	const WORD_CHARS = 40;
 	const NOTHING = 'Nothing in this site\'s guides or the WordPress Credits handbook answers that. Ask your mentor, or in the program\'s Slack channel.';
-	public static function provider_state(): string { return $GLOBALS['state']; }
+	// Each call counted, so a check can say a page did not ask it (F1 of the Help Center's review).
+	public static function provider_state(): string { $GLOBALS['state_asked'] = ( $GLOBALS['state_asked'] ?? 0 ) + 1; return $GLOBALS['state']; }
 	// The name Connectors gives the provider, '' while it names none.
 	public static function provider_label() { return $GLOBALS['provider_label']; }
 	public static function find( array $words, WP_User $asker ): array {
@@ -452,6 +488,42 @@ $GLOBALS['state'] = 'not_set_up';
 ck( 'and the provider is asked last: an unlisted student is told so before it', code_of( WPCPM_Tutor::may_chat( 2 ) ), 'wpcpm_tutor_not_listed' );
 $GLOBALS['state'] = 'ready';
 
+echo "\n=== Who may chat: the record names an enrollment the site keeps ===\n";
+
+// Once the site keeps the record, a stored key is not enough: an account can outlive its enrollment.
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'student-a' );
+$record_a                    = $GLOBALS['records'][1];
+ck( 'before the site keeps the record, the stored link is enough, as before', WPCPM_Tutor::may_chat( 1 ), true );
+WPCPM_People::$on = true;
+ck( 'the site keeps the record and no enrollment has the key: no record', code_of( WPCPM_Tutor::may_chat( 1 ) ), 'wpcpm_tutor_no_record' );
+WPCPM_Enrollments::$held = array( $record_a => false );
+ck( 'an enrollment that was removed: no record', code_of( WPCPM_Tutor::may_chat( 1 ) ), 'wpcpm_tutor_no_record' );
+WPCPM_Enrollments::$held = array( $record_a => true );
+ck( 'an enrollment the site keeps: may chat', WPCPM_Tutor::may_chat( 1 ), true );
+$GLOBALS['opts']['settings'] = array( 'tutor_open' => 'students', 'tutor_accounts' => '' );
+WPCPM_Enrollments::$held     = array();
+ck( 'under Every student too, a student account whose enrollment is gone is refused', code_of( WPCPM_Tutor::may_chat( 1 ) ), 'wpcpm_tutor_no_record' );
+WPCPM_Enrollments::$held = array( $record_a => true );
+ck( 'with its enrollment kept, Every student lets it in', WPCPM_Tutor::may_chat( 1 ), true );
+// A stamp left over from another student's record: the site keeps the enrollment, but it is another account's. The
+// account's words would be stored under that student's enrollment, so it is refused whoever the AI Mentor is open to.
+WPCPM_Enrollments::$by = array( $record_a => 2 );
+ck( 'an enrollment the site keeps for another account is not this account\'s record', code_of( WPCPM_Tutor::may_chat( 1 ) ), 'wpcpm_tutor_no_record' );
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'student-a' );
+ck( 'a listed account is refused the same way', code_of( WPCPM_Tutor::may_chat( 1 ) ), 'wpcpm_tutor_no_record' );
+WPCPM_Enrollments::$by       = array( $record_a => 1 );
+ck( 'the account that holds the enrollment may chat', WPCPM_Tutor::may_chat( 1 ), true );
+WPCPM_Enrollments::$by       = array();
+$GLOBALS['opts']['settings'] = array( 'tutor_open' => 'students', 'tutor_accounts' => '' );
+make_user( 42, 'admin-third', array( 'administrator' ) );
+$GLOBALS['managers'] = array( 42 );
+ck( 'an account that manages the program needs no enrollment', WPCPM_Tutor::may_chat( 42 ), true );
+$GLOBALS['managers']         = array();
+WPCPM_People::$on            = false;
+WPCPM_Enrollments::$held     = array();
+WPCPM_Enrollments::$by       = array();
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'student-a' );
+
 echo "\n=== Who may chat: an account that manages the program ===\n";
 
 make_user( 40, 'admin-own', array( 'administrator' ) );
@@ -474,6 +546,51 @@ ck( 'an Administrator role without the program\'s capability is still not a stud
 ck( 'nobody signed in and an unknown ID are still not a student', array( code_of( WPCPM_Tutor::may_chat( 0 ) ), code_of( WPCPM_Tutor::may_chat( 98 ) ) ), array( 'wpcpm_tutor_not_student', 'wpcpm_tutor_not_student' ) );
 $GLOBALS['managers']         = array();
 $GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'STUDENT-A' );
+
+echo "\n=== What a page may offer, without asking the provider (F1) ===\n";
+
+// The real model lookup, through the AI Client's stand-in, which records every request it is asked to make.
+$GLOBALS['ai_providers'] = array( 'google' => array( 'models' => array( 'gemini-flash-latest' ) ) );
+$GLOBALS['connectors']   = array( 'google' => array( 'name' => 'google', 'type' => 'ai_provider', 'authentication' => array( 'method' => 'api_key', 'setting_name' => 'connectors_ai_google_api_key' ) ) );
+$GLOBALS['opts']['connectors_ai_google_api_key'] = 'test-key-value';
+$GLOBALS['managers']     = array( 40 );
+WPCPM_AI_Call::forget_check();
+$GLOBALS['ai_lookups']   = array();
+$GLOBALS['state_asked']  = 0;
+
+/** may_offer() for an account, or why the suite cannot ask. */
+function offer( $id ) {
+	return method_exists( 'WPCPM_Tutor', 'may_offer' ) ? WPCPM_Tutor::may_offer( $GLOBALS['users'][ $id ] ) : 'no may_offer()';
+}
+
+ck( 'F1: with the model check lapsed, may_offer() offers the AI Mentor to a listed student with a record and asks the provider nothing: no request, no provider_state()',
+    array( offer( 1 ), $GLOBALS['ai_lookups'], $GLOBALS['state_asked'] ), array( true, array(), 0 ) );
+ck( 'the same account checks as may_chat(): not to an unlisted student, one without a record or a mentor; to an Administrator',
+    array( offer( 2 ), offer( 5 ), offer( 3 ), offer( 40 ) ), array( false, false, false, true ) );
+WPCPM_People::$on = true;
+ck( 'nor to a student whose record names no enrollment the site keeps, while an Administrator is still offered it', array( offer( 1 ), offer( 40 ) ), array( false, true ) );
+WPCPM_Enrollments::$held = array( $GLOBALS['records'][1] => true );
+ck( 'and with the enrollment kept the student is offered it again', offer( 1 ), true );
+WPCPM_Enrollments::$by = array( $GLOBALS['records'][1] => 2 );
+ck( 'but not while the enrollment its record names is another account\'s', offer( 1 ), false );
+WPCPM_Enrollments::$by   = array();
+WPCPM_People::$on        = false;
+WPCPM_Enrollments::$held = array();
+$offered = array();
+// Not $state: at the top level that is the stand-in's $GLOBALS['state'].
+foreach ( array( 'ready', 'unreachable', 'not_offered', 'refused' ) as $kept ) {
+	$GLOBALS['opts'][ 'T_' . WPCPM_AI_Call::MODEL_CHECK ] = array( 'model' => WPCPM_AI_Call::model(), 'provider' => 'ready' === $kept ? 'google' : '', 'state' => $kept, 'status' => 'refused' === $kept ? 401 : ( 'unreachable' === $kept ? 503 : 0 ) );
+	$offered[ $kept ] = offer( 1 );
+}
+ck( 'with a check kept, it reads it: ready and unreachable offer it, as may_chat() lets them chat; not offered and refused do not',
+    $offered, array( 'ready' => true, 'unreachable' => true, 'not_offered' => false, 'refused' => false ) );
+$GLOBALS['ai_providers'] = array();
+ck( 'with no provider set up, nobody is offered it', offer( 40 ), false );
+ck( 'and none of it made a request or asked provider_state()', array( $GLOBALS['ai_lookups'], $GLOBALS['state_asked'] ), array( array(), 0 ) );
+unset( $GLOBALS['opts']['connectors_ai_google_api_key'] );
+$GLOBALS['connectors'] = array();
+$GLOBALS['managers']   = array();
+WPCPM_AI_Call::forget_check();
 
 echo "\n=== init() ===\n";
 
@@ -2493,7 +2610,100 @@ $GLOBALS['current'] = 0;
 ck( 'a student\'s turn is as it was: their record, and the hand-off while they have a mentor',
     ( function () { script( asks( array( array( 'c1', 'offer_mentor_handoff', array() ) ) ), says( 'Shall I?' ) ); $o = WPCPM_Tutor::turn( 1, 'Can I ask my mentor?' ); $rows = WPCPM_Tutor_Store::by_record( 'rec0000000000000A' ); return array( $o['handoff'], $rows[ count( $rows ) - 1 ]['user_id'], count( $rows ) ); } )(), array( true, 1, 5 ) );
 
+echo "\n=== Who can use the AI Mentor: Every student (Help Center, 14 Dec 2026) ===\n";
+
+$GLOBALS['state']            = 'ready';
+$GLOBALS['managers']         = array( 40 );
+$GLOBALS['records']          = array( 1 => 'rec0000000000000A', 2 => 'rec0000000000000B', 5 => '', 6 => '' );
+$GLOBALS['opts']['settings'] = array( 'tutor_open' => 'students', 'tutor_accounts' => '' );
+ck( 'Every student: any student with a record may chat, with nobody listed',
+    array( WPCPM_Tutor::open_mode(), WPCPM_Tutor::open_to_anyone(), WPCPM_Tutor::may_chat( 1 ), WPCPM_Tutor::may_chat( 2 ) ), array( 'students', true, true, true ) );
+ck( 'and still not a student with no record, a mentor, or an Administrator role without the program\'s capability',
+    array( code_of( WPCPM_Tutor::may_chat( 5 ) ), code_of( WPCPM_Tutor::may_chat( 3 ) ), code_of( WPCPM_Tutor::may_chat( 4 ) ) ), array( 'wpcpm_tutor_no_record', 'wpcpm_tutor_not_student', 'wpcpm_tutor_not_student' ) );
+ck( 'is_open_to(): every student account, the list unread; never a mentor',
+    array( WPCPM_Tutor::is_open_to( $GLOBALS['users'][2] ), WPCPM_Tutor::is_open_to( $GLOBALS['users'][5] ), WPCPM_Tutor::is_open_to( $GLOBALS['users'][3] ) ), array( true, true, false ) );
+ck( 'an Administrator still uses it as themselves', WPCPM_Tutor::may_chat( 40 ), true );
+ck( 'and on an unlisted student\'s card gets the panel as themselves, then that student\'s line, which every student now has',
+    ( function () { $c = card( 2, 40, true ); return array( false !== strpos( $c, 'data-wpcpm-tutor-form' ), substr_count( $c, 'wpcpm-tutor__count' ) ); } )(), array( true, 1 ) );
+$GLOBALS['state'] = 'not_set_up';
+ck( 'an Administrator who may not chat sees the line on every student\'s card, listed or not',
+    array( WPCPM_Tutor::shows_card( $GLOBALS['users'][2], $GLOBALS['users'][40], true ), WPCPM_Tutor::shows_card( $GLOBALS['users'][6], $GLOBALS['users'][40], true ) ), array( true, true ) );
+$GLOBALS['state']            = 'ready';
+$GLOBALS['opts']['settings'] = array( 'tutor_open' => 'listed', 'tutor_accounts' => 'student-a' );
+ck( 'Only the accounts listed below: the list again',
+    array( WPCPM_Tutor::open_mode(), WPCPM_Tutor::open_to_anyone(), WPCPM_Tutor::may_chat( 1 ), code_of( WPCPM_Tutor::may_chat( 2 ) ), WPCPM_Tutor::is_open_to( $GLOBALS['users'][2] ), WPCPM_Tutor::is_open_to( $GLOBALS['users'][1] ) ),
+    array( 'listed', false, true, 'wpcpm_tutor_not_listed', false, true ) );
+$GLOBALS['opts']['settings'] = array( 'tutor_open' => 'nonsense' );
+ck( 'and anything else is Every student', WPCPM_Tutor::open_mode(), 'students' );
+$GLOBALS['managers'] = array();
+
+echo "\n=== AI Mentor turns a day for all students together (Help Center, 14 Dec 2026) ===\n";
+
+$GLOBALS['opts']['settings'] = array( 'tutor_site_turns' => 2 );
+ck( 'the setting sets the site\'s turns', WPCPM_Tutor::site_turns(), 2 );
+$GLOBALS['tapped']['wpcpm_tutor_site_turns'] = array( static function ( $turns ) { return $turns + 3; } );
+ck( 'and the filter still has the last word, given the setting', WPCPM_Tutor::site_turns(), 5 );
+unset( $GLOBALS['tapped']['wpcpm_tutor_site_turns'] );
+$GLOBALS['opts']['settings'] = array( 'tutor_site_turns' => 20000 );
+ck( 'a value past 10,000 is 10,000, and with nothing saved it is 300', array( WPCPM_Tutor::site_turns(), ( function () { $GLOBALS['opts']['settings'] = array(); return WPCPM_Tutor::site_turns(); } )() ), array( 10000, 300 ) );
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'STUDENT-A' );
+
+echo "\n=== The card's script on a page that draws no card: the Help Center's (14 Dec 2026) ===\n";
+
+// The Help Center fetches the card after the page loaded, so the page needs the script and its data before
+// any card is there. Last in this suite: once loaded, the request keeps them.
+$GLOBALS['assets'] = array( 'scripts' => array(), 'styles' => array(), 'enqueued' => array(), 'localized' => array() );
+ck( 'WPCPM_Tutor_Card::load() loads the card\'s script, its style and its data with no card drawn',
+    is_callable( array( 'WPCPM_Tutor_Card', 'load' ) ) ? ( function () { WPCPM_Tutor_Card::load(); return array( $GLOBALS['assets']['enqueued'], $GLOBALS['assets']['localized']['wpcpm-tutor'][0] ?? null, $GLOBALS['assets']['localized']['wpcpm-tutor'][1]['endpoint'] ?? null ); } )() : '(no load)',
+    array( array( 'style:wpcpm-tutor', 'script:wpcpm-tutor' ), 'wpcpmTutor', 'https://example.test/wp-json/wpcpm/v1/tutor/turn' ) );
+$GLOBALS['assets']['localized'] = array();
+WPCPM_Tutor_Card::load();
+card( 1, 1, false );
+ck( 'and once a request: again, or a card drawn after it, hands the script its data no second time',
+    $GLOBALS['assets']['localized'], array() );
+
+
+echo "\n=== Real backup replies through the tutor and memory readers ===\n";
+fresh();
+WPCPM_Tutor::for_tests();
+$GLOBALS['tapped']['wpcpm_ai_converse_reply'] = array();
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'student-a', 'handbook_model' => 'gemini-flash-latest', 'handbook_backup_model' => 'gemini-flash-lite-latest' );
+$GLOBALS['ai_providers'] = array( 'google' => array( 'models' => array( 'gemini-flash-latest', 'gemini-flash-lite-latest' ) ) );
+$GLOBALS['connectors'] = array( 'google' => array( 'name' => 'google', 'type' => 'ai_provider', 'authentication' => array( 'method' => 'api_key', 'setting_name' => 'connectors_ai_google_api_key' ) ) );
+$GLOBALS['opts']['connectors_ai_google_api_key'] = 'test-key-value';
+WPCPM_AI_Call::forget_check();
+delete_transient( 'wpcpm_ai_main_busy' );
+$GLOBALS['ai_prompts'] = array();
+$GLOBALS['ai_script'] = array( new WP_Error( 'prompt_failed', 'Busy', array( 'status' => 503 ) ), new Test_Result( new ModelMessage( array( new MessagePart( 'Backup reply.' ) ) ) ) );
+$backup_turn = WPCPM_Tutor::turn( 1, 'Hello' );
+ck( 'backup reply is accepted by tutor and a recovered turn counts once for student and site',
+	array( $backup_turn['text'], count( $GLOBALS['ai_prompts'] ), WPCPM_Ceiling::count( day_key_a(), DAY_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'tutor_site_day' ), DAY_IN_SECONDS ), array_column( rows_of_a(), 'body' ) ),
+	array( 'Backup reply.', 2, 1, 1, array( 'Hello', 'Backup reply.' ) ) );
+fresh();
+delete_transient( 'wpcpm_ai_main_busy' );
+$GLOBALS['ai_prompts'] = array();
+$GLOBALS['ai_script'] = array( new WP_Error( 'failed', 'HTTP 503' ), new WP_Error( 'failed', 'HTTP 500' ) );
+$backup_turn = WPCPM_Tutor::turn( 1, 'certificate' );
+ck( 'both models failing keeps tutor fallback passages and gives the unused daily place back',
+	array( $backup_turn['text'], count( $backup_turn['sources'] ), count( $GLOBALS['ai_prompts'] ), WPCPM_Ceiling::count( day_key_a(), DAY_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'tutor_site_day' ), DAY_IN_SECONDS ) ),
+	array( $fallback_sentence, 2, 2, 0, 0 ) );
+$backup_profile = array_fill_keys( WPCPM_Tutor_Memory::PROFILE_KEYS, array() );
+$backup_json = json_encode( array( 'profile' => $backup_profile, 'summary' => 'Practiced loops.' ) );
+delete_transient( 'wpcpm_ai_main_busy' );
+$GLOBALS['ai_script'] = array( new WP_Error( 'failed', 'timeout' ), new Test_Result( new ModelMessage( array( new MessagePart( $backup_json ) ) ) ) );
+$backup_reply = WPCPM_AI_Call::converse( 'Memory', array( new UserMessage( array( new MessagePart( 'Session' ) ) ) ), array() );
+$backup_reader = new ReflectionMethod( 'WPCPM_Tutor_Memory', 'parse_consolidation_reply' );
+if ( PHP_VERSION_ID < 80100 ) { $backup_reader->setAccessible( true ); }
+$backup_parsed = $backup_reader->invoke( null, $backup_reply, array() );
+ck( 'backup result carries model and the memory reader accepts the extra key', array( is_array( $backup_reply ) ? $backup_reply['model'] ?? null : null, $backup_parsed['summary'] ?? null ), array( 'gemini-flash-lite-latest', 'Practiced loops.' ) );
+
 echo "\n=== The AI Mentor card: shared parts branch and old-branch pin ===\n";
+
+// The Help Center's checks above loaded the card's data once for the request (`WPCPM_Tutor_Card::load()`), and a card
+// drawn after that hands the script no second copy. Each page starts with none, so this section starts so too.
+$tutor_loaded = new ReflectionProperty( 'WPCPM_Tutor_Card', 'loaded' );
+if ( PHP_VERSION_ID < 80100 ) { $tutor_loaded->setAccessible( true ); }
+$tutor_loaded->setValue( null, false );
 
 $GLOBALS['state']            = 'ready';
 $GLOBALS['provider_label']   = 'Google';

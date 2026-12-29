@@ -96,11 +96,21 @@ final class WPCPM_Tutor {
 	const BUSY_SECONDS = 60;
 
 	/**
-	 * The most turns the AI Mentor answers a day for every student together. With each student's own count
-	 * held, the list of accounts bounds the site; this is the stop for a list grown too long or a count that
-	 * went wrong. Filtered by `wpcpm_tutor_site_turns` (`site_turns()`).
+	 * The most turns the AI Mentor answers a day for every student together, while the setting
+	 * **AI Mentor turns a day for all students together** holds nothing: its default, and the code's own
+	 * figure before the setting (the Help Center release). Filtered by `wpcpm_tutor_site_turns` after the
+	 * setting (`site_turns()`).
 	 */
 	const SITE_TURNS = 300;
+
+	/** The most the setting **AI Mentor turns a day for all students together** takes. */
+	const SITE_TURNS_MAX = 10000;
+
+	/** **Who can use the AI Mentor**: every student with a record, the default (the owner, 14 Dec 2026). */
+	const OPEN_STUDENTS = 'students';
+
+	/** **Who can use the AI Mentor**: only the logins of **AI Mentor for these accounts**. */
+	const OPEN_LISTED = 'listed';
 
 	/**
 	 * The most places of the day one student is given back, when no model call answered a turn. A place given
@@ -188,6 +198,16 @@ final class WPCPM_Tutor {
 	}
 
 	/**
+	 * Whether the AI Mentor runs this request: `init()` ran, which it does only with Need help? on. The Help Center
+	 * asks it before it offers the AI Mentor.
+	 *
+	 * @return bool
+	 */
+	public static function is_on(): bool {
+		return self::$booted;
+	}
+
+	/**
 	 * Replace the clock a turn's time is counted by, and the day its outcome is counted under, as
 	 * `WPCPM_Ceiling::for_tests()` does for its windows. Test-only: a suite that has to say how long a call
 	 * took, or which day it is, hands a clock of its own, and null puts the real one back.
@@ -221,20 +241,10 @@ final class WPCPM_Tutor {
 			$user = get_userdata( (int) $user );
 		}
 
-		// An account that manages the program is above the student, record and listing checks: it uses the AI Mentor
-		// as itself. Every other account is answered by the three checks below, in their order.
-		if ( ! ( $user instanceof WP_User && $user->exists() && self::manages( $user ) ) ) {
-			if ( ! $user instanceof WP_User || ! $user->exists() || ! in_array( WPCPM_Roles::ROLE_STUDENT, (array) $user->roles, true ) ) {
-				return new WP_Error( 'wpcpm_tutor_not_student', 'The account is not a signed-in student.' );
-			}
+		$refused = self::account_refusal( $user );
 
-			if ( '' === WPCPM_Mentor_Calls::student_record( $user->ID ) ) {
-				return new WP_Error( 'wpcpm_tutor_no_record', 'The student has no record in the Students table.' );
-			}
-
-			if ( ! self::is_listed( $user ) ) {
-				return new WP_Error( 'wpcpm_tutor_not_listed', 'The account is not in the AI Mentor for these accounts setting.' );
-			}
+		if ( null !== $refused ) {
+			return $refused;
 		}
 
 		// `unreachable` is a lookup that failed, kept for 15 minutes: no sign the provider cannot answer, and a
@@ -244,6 +254,108 @@ final class WPCPM_Tutor {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether a page may offer the AI Mentor to an account, decided without asking the provider anything: the
+	 * account checks of `may_chat()`, then the provider as the last lookup left it (`WPCPM_AI_Call::known_state()`).
+	 * The Help Center asks it to choose its button's label, its footer and whether to load the card's script, on
+	 * every page. While no kept check says (the twelve hours ran out), the AI Mentor is offered, as it is while the
+	 * provider is `unreachable`: the card's route and the turn route ask `may_chat()`, which looks the model up.
+	 *
+	 * @param WP_User $user The account.
+	 * @return bool
+	 */
+	public static function may_offer( WP_User $user ): bool {
+		if ( null !== self::account_refusal( $user ) ) {
+			return false;
+		}
+
+		return in_array( WPCPM_AI_Call::known_state(), array( 'ready', 'unreachable', '' ), true );
+	}
+
+	/**
+	 * Why an account may not use the AI Mentor, the provider aside, or null when it may: the first failing check, in
+	 * order. An account that manages the program is above the student, record and listing checks: it uses the AI
+	 * Mentor as itself.
+	 *
+	 * @param WP_User|false|null $user The account, as `may_chat()` resolved it.
+	 * @return WP_Error|null
+	 */
+	private static function account_refusal( $user ): ?WP_Error {
+		if ( $user instanceof WP_User && $user->exists() && self::manages( $user ) ) {
+			return null;
+		}
+
+		if ( ! $user instanceof WP_User || ! $user->exists() || ! in_array( WPCPM_Roles::ROLE_STUDENT, (array) $user->roles, true ) ) {
+			return new WP_Error( 'wpcpm_tutor_not_student', 'The account is not a signed-in student.' );
+		}
+
+		if ( ! self::is_enrolled( WPCPM_Mentor_Calls::student_record( $user->ID ), (int) $user->ID ) ) {
+			return new WP_Error( 'wpcpm_tutor_no_record', 'The student has no record in the Students table.' );
+		}
+
+		if ( ! self::is_open_to( $user ) ) {
+			return new WP_Error( 'wpcpm_tutor_not_listed', 'The account is not in the AI Mentor for these accounts setting.' );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Whether a student's record stands for a student of the program: a key, and, once the site keeps the record, an
+	 * enrollment with that key that was not removed and is the account's own. An account can outlive its enrollment
+	 * and keep the key (`WPCPM_Mentor_Calls::student_record()` answers the stored link then), and under Every student
+	 * the role and the key alone would let it chat. A key left over from another student's record would do more: the
+	 * account's words are stored under the key, so they would land in that student's transcript. Before the site
+	 * keeps the record the key is all there is to ask.
+	 *
+	 * @param string $record  The student's record, as `WPCPM_Mentor_Calls::student_record()` answers it.
+	 * @param int    $user_id The account.
+	 * @return bool
+	 */
+	private static function is_enrolled( $record, int $user_id ): bool {
+		$record = is_string( $record ) ? trim( $record ) : '';
+
+		if ( '' === $record ) {
+			return false;
+		}
+
+		if ( ! class_exists( 'WPCPM_People' ) || ! class_exists( 'WPCPM_Enrollments' ) || ! WPCPM_People::on_site() ) {
+			return true;
+		}
+
+		$post = (int) WPCPM_Enrollments::find_by_key( $record, false );
+
+		return 0 !== $post && in_array( $post, array_map( 'intval', WPCPM_Enrollments::by_person( $user_id ) ), true );
+	}
+
+	/**
+	 * Whether **Who can use the AI Mentor** opens it to an account: under Every student, every student account;
+	 * under the list, an account the list names. A student's record and the provider are checked apart
+	 * (`may_chat()`), and an account that manages the program uses the AI Mentor as itself either way.
+	 *
+	 * @param WP_User $user The account.
+	 * @return bool
+	 */
+	public static function is_open_to( WP_User $user ): bool {
+		// One read of the settings for both questions.
+		$settings = WPCPM_Settings::get();
+
+		if ( self::OPEN_STUDENTS === self::open_mode( $settings ) ) {
+			return in_array( WPCPM_Roles::ROLE_STUDENT, (array) $user->roles, true );
+		}
+
+		return in_array( strtolower( trim( (string) $user->user_login ) ), self::logins_in( $settings['tutor_accounts'] ?? '' ), true );
+	}
+
+	/**
+	 * Whether the AI Mentor is open to every student, not to the accounts listed.
+	 *
+	 * @return bool
+	 */
+	public static function open_to_anyone(): bool {
+		return self::OPEN_STUDENTS === self::open_mode();
 	}
 
 	/**
@@ -286,7 +398,16 @@ final class WPCPM_Tutor {
 	 * @return string[]
 	 */
 	public static function accounts() {
-		$stored = WPCPM_Settings::get()['tutor_accounts'];
+		return self::logins_in( WPCPM_Settings::get()['tutor_accounts'] );
+	}
+
+	/**
+	 * The logins in a saved **AI Mentor for these accounts**: lowercased, trimmed, each once.
+	 *
+	 * @param mixed $stored The saved text, one login a line.
+	 * @return string[]
+	 */
+	private static function logins_in( $stored ): array {
 		$logins = array();
 
 		foreach ( preg_split( '/\R/', (string) $stored ) as $line ) {
@@ -420,6 +541,33 @@ final class WPCPM_Tutor {
 	}
 
 	/**
+	 * Who the AI Mentor is open to, as **Who can use the AI Mentor** says: `OPEN_STUDENTS` or `OPEN_LISTED`.
+	 * Anything but the list is every student, as the setting's own save makes it.
+	 *
+	 * @param array|null $settings The settings already read, or null to read them.
+	 * @return string
+	 */
+	public static function open_mode( ?array $settings = null ): string {
+		$settings = null === $settings ? WPCPM_Settings::get() : $settings;
+		$mode     = isset( $settings['tutor_open'] ) ? (string) $settings['tutor_open'] : self::OPEN_STUDENTS;
+
+		return self::OPEN_LISTED === $mode ? self::OPEN_LISTED : self::OPEN_STUDENTS;
+	}
+
+	/**
+	 * **AI Mentor turns a day for all students together** as saved, before the filter: SITE_TURNS while it
+	 * holds nothing.
+	 *
+	 * @return int From 1 to SITE_TURNS_MAX.
+	 */
+	public static function site_turns_setting(): int {
+		$settings = WPCPM_Settings::get();
+		$turns    = isset( $settings['tutor_site_turns'] ) && is_numeric( $settings['tutor_site_turns'] ) ? (int) $settings['tutor_site_turns'] : self::SITE_TURNS;
+
+		return max( 1, min( self::SITE_TURNS_MAX, $turns ) );
+	}
+
+	/**
 	 * How many of the day's messages a student has left: the one count the card draws and the route
 	 * answers with.
 	 *
@@ -461,8 +609,8 @@ final class WPCPM_Tutor {
 	}
 
 	/**
-	 * How many turns the AI Mentor answers a day for every student together: SITE_TURNS, or what the
-	 * `wpcpm_tutor_site_turns` filter makes of it.
+	 * How many turns the AI Mentor answers a day for every student together: **AI Mentor turns a day for all
+	 * students together** (300 while unsaved), or what the `wpcpm_tutor_site_turns` filter makes of it.
 	 *
 	 * @return int At least 1.
 	 */
@@ -470,9 +618,9 @@ final class WPCPM_Tutor {
 		/**
 		 * Filters how many turns the AI Mentor answers a day for every student together.
 		 *
-		 * @param int $turns SITE_TURNS, 300.
+		 * @param int $turns The setting, from 1 to 10,000; 300 while unsaved.
 		 */
-		return max( 1, (int) apply_filters( 'wpcpm_tutor_site_turns', self::SITE_TURNS ) );
+		return max( 1, (int) apply_filters( 'wpcpm_tutor_site_turns', self::site_turns_setting() ) );
 	}
 
 	/**
@@ -616,7 +764,7 @@ final class WPCPM_Tutor {
 
 		$kept = WPCPM_Tutor_Store::count_since( $student->ID, WPCPM_Tutor_Store::KEEP_DAYS );
 
-		if ( $kept < 1 && ! self::is_listed( $student ) ) {
+		if ( $kept < 1 && ! self::is_open_to( $student ) ) {
 			return false;
 		}
 
@@ -626,9 +774,9 @@ final class WPCPM_Tutor {
 	/**
 	 * The AI Mentor card on the Student Report Card: for the student themselves, while they may chat, the
 	 * panel; for somebody who manages the program and may chat, the panel as themselves (their own
-	 * conversation, their own day's messages, a line saying so), then, for a student who is listed or has a
-	 * message kept, the count line; for somebody who manages the program and may not chat, viewing a student
-	 * who is listed or has a message kept, one line with the count and the link to the transcript, never
+	 * conversation, their own day's messages, a line saying so), then, for a student the AI Mentor is open to
+	 * (`is_open_to()`) or who has a message kept, the count line; for somebody who manages the program and may
+	 * not chat, viewing such a student, one line with the count and the link to the transcript, never
 	 * the conversation; for anybody else,
 	 * and for everybody while Need help? is off, nothing, so the module is left out.
 	 *
@@ -648,7 +796,7 @@ final class WPCPM_Tutor {
 			$out  = WPCPM_Tutor_Card::panel( $viewer, ! $own );
 			$kept = WPCPM_Tutor_Store::count_since( $student->ID, WPCPM_Tutor_Store::KEEP_DAYS );
 
-			if ( ! $own && ( $kept > 0 || self::is_listed( $student ) ) ) {
+			if ( ! $own && ( $kept > 0 || self::is_open_to( $student ) ) ) {
 				$out .= WPCPM_Tutor_Card::count_line( $student, $kept );
 			}
 

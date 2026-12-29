@@ -1846,9 +1846,9 @@ ck( 'the tool reports itself off rather than unsynced',
     array( $tool->status_line(), $tool->is_ready() ), array( 'Switched off.', false ) );
 
 // Its settings are drawn and saved on its own screen, in its Settings section, under its own scope.
-ck( 'it keeps eight settings of its own, the switch among them, saved under its own scope: the provider and its key are Settings > Connectors\'',
+ck( 'it keeps eleven settings of its own, the switch among them, saved under its own scope: the provider and its key are Settings > Connectors\'',
     array( method_exists( $tool, 'settings_keys' ) ? $tool->settings_keys() : null, method_exists( $tool, 'settings_scope' ) ? $tool->settings_scope() : null ),
-    array( array( 'handbook_enabled', 'handbook_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_accounts', 'tutor_turns', 'tutor_memory' ), 'tool:handbook' ) );
+    array( array( 'handbook_enabled', 'handbook_model', 'handbook_backup_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_open', 'tutor_accounts', 'tutor_turns', 'tutor_site_turns', 'tutor_memory' ), 'tool:handbook' ) );
 
 // A page announcing a switched-off feature is worse than a blank one; a manager still needs
 // to know why the page they are looking at is empty.
@@ -5243,6 +5243,71 @@ $GLOBALS['requests']     = array();
 $GLOBALS['request_args'] = array();
 $GLOBALS['http_replies'] = array();
 delete_option( WPCPM_Guide_Sources::OPT_HANDBOOK );
+
+
+echo "\n=== Need help uses the shared backup rule ===\n";
+WPCPM_Settings::patch( array( 'handbook_model' => 'gemini-flash-latest', 'handbook_backup_model' => 'gemini-flash-lite-latest' ) );
+$GLOBALS['tapped']['wpcpm_handbook_model_reply'] = array();
+$backup_schema = array( 'type' => 'object', 'properties' => array( 'answer' => array( 'type' => 'string' ) ) );
+foreach ( array( 429, 500, 502, 503, 504, 'timeout', 'Network error', 'timed out', 'cURL error 28' ) as $why ) {
+	delete_transient( 'wpcpm_ai_main_busy' );
+	set_providers( array( 'google' => array( 'models' => array( 'gemini-flash-latest', 'gemini-flash-lite-latest' ) ) ) );
+	$GLOBALS['ai_prompts'] = array();
+	$GLOBALS['ai_script'] = array( new WP_Error( 'prompt_failed', (string) $why, is_int( $why ) ? array( 'status' => $why ) : null ), '{"answer":"Backup"}' );
+	$reply = WPCPM_Handbook_Answer::call_model( 'answer', 'Same system', 'Same prompt', $backup_schema, 1234, 30 );
+	$requests = array_map( 'built', $GLOBALS['ai_prompts'] );
+	ck( "Need help answer switches on $why with unchanged request contents",
+		array( $reply, array_column( $requests, 'model' ), $requests[0]['timeout'] ?? null,
+			isset( $requests[1] ) && $requests[1]['timeout'] >= 29 && $requests[1]['timeout'] <= 30,
+			isset( $requests[1] ) && $requests[0]['prompt'] === $requests[1]['prompt'] && $requests[0]['system'] === $requests[1]['system'] && $requests[0]['json'] === $requests[1]['json'] && $requests[1]['tokens'] === 1234 ),
+		array( '{"answer":"Backup"}', array( 'google/gemini-flash-latest', 'google/gemini-flash-lite-latest' ), 15.0, true, true ) );
+}
+foreach ( array( 400, 401, 403, 404, 'refusal' ) as $why ) {
+	delete_transient( 'wpcpm_ai_main_busy' );
+	$GLOBALS['ai_prompts'] = array();
+	$error = new WP_Error( 'refusal' === $why ? 'prompt_prevented' : 'prompt_failed', 'timeout', array( 'status' => is_int( $why ) ? $why : 503 ) );
+	$GLOBALS['ai_script'] = array( $error );
+	$reply = WPCPM_Handbook_Answer::call_model( 'answer', 'S', 'P', $backup_schema, 1234, 30 );
+	ck( "Need help answer does not switch on $why", array( $reply === $error, count( $GLOBALS['ai_prompts'] ), $GLOBALS['ai_prompts'][0]->args( 'using_request_options' )[0]->timeout, get_transient( 'wpcpm_ai_main_busy' ) ), array( true, 1, 15.0, false ) );
+}
+foreach ( array(
+	'F1 Need help returns core builder failure unchanged' => array( 'prompt_builder_error', 'No text content found in first candidate', array( 'status' => 500, 'exception_class' => 'RuntimeException' ), 30, 15.0 ),
+	'F3 Need help ignores core statusless message hints' => array( 'prompt_builder_error', '500 setTimeout failed', array( 'exception_class' => 'Error' ), 30, 15.0 ),
+) as $label => $case ) {
+	delete_transient( 'wpcpm_ai_main_busy' );
+	$GLOBALS['ai_prompts'] = array();
+	$error = new WP_Error( $case[0], $case[1], $case[2] );
+	$GLOBALS['ai_script'] = array( $error, '{"answer":"Unexpected backup"}' );
+	$reply = WPCPM_Handbook_Answer::call_model( 'words', 'S', 'P', $backup_schema, 1234, $case[3] );
+	ck( $label, array( $reply === $error, count( $GLOBALS['ai_prompts'] ), $GLOBALS['ai_prompts'][0]->args( 'using_request_options' )[0]->timeout ), array( true, 1, $case[4] ) );
+	if ( 30 === $case[3] ) {
+		ck( $label . ' without busy memory', get_transient( 'wpcpm_ai_main_busy' ), false );
+	}
+}
+// The search words have fifteen seconds, and that budget is never split: main gets all of it (F2). A main model that
+// says it is busy at once has left the backup the time, so the first question of a busy spell is still answered.
+delete_transient( 'wpcpm_ai_main_busy' );
+$GLOBALS['ai_prompts'] = array();
+$GLOBALS['ai_script']  = array( new WP_Error( 'prompt_upstream_server_error', 'high demand', array( 'status' => 503, 'exception_class' => 'ServerException' ) ), '{"answer":"Backup words"}' );
+$reply                 = WPCPM_Handbook_Answer::call_model( 'words', 'S', 'P', $backup_schema, 1234, 15 );
+$requests              = array_map( 'built', $GLOBALS['ai_prompts'] );
+ck( 'F2 Need help words budget stays wholly with main, and a main model busy at once leaves the words to the backup',
+	array( $reply, array_column( $requests, 'model' ), $requests[0]['timeout'] ?? null, isset( $requests[1] ) && $requests[1]['timeout'] > 14 && $requests[1]['timeout'] <= 15, (bool) get_transient( 'wpcpm_ai_main_busy' ) ),
+	array( '{"answer":"Backup words"}', array( 'google/gemini-flash-latest', 'google/gemini-flash-lite-latest' ), 15.0, true, true ) );
+set_transient( 'wpcpm_ai_main_busy', true, 600 );
+$GLOBALS['ai_prompts'] = array();
+$GLOBALS['ai_script'] = array( '{"answer":"Direct"}' );
+$reply = WPCPM_Handbook_Answer::call_model( 'answer', 'S', 'P', $backup_schema, 1234, 30 );
+ck( 'Need help shares busy memory and sends backup the whole timeout', array( $reply, array_column( array_map( 'built', $GLOBALS['ai_prompts'] ), 'model' ), $GLOBALS['ai_prompts'][0]->args( 'using_request_options' )[0]->timeout ), array( '{"answer":"Direct"}', array( 'google/gemini-flash-lite-latest' ), 30.0 ) );
+$backup_ai_source = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php' );
+$backup_hb_source = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php' );
+ck( 'converse and Need help call one shared helper named with_backup', array( substr_count( $backup_ai_source, 'self::with_backup(' ), substr_count( $backup_hb_source, 'WPCPM_AI_Call::with_backup(' ) ), array( 1, 1 ) );
+WPCPM_Settings::patch( array( 'handbook_backup_model' => '' ) );
+$GLOBALS['ai_prompts'] = array();
+$GLOBALS['ai_script'] = array( '{"answer":"Main"}' );
+$reply = WPCPM_Handbook_Answer::call_model( 'answer', 'S', 'P', $backup_schema, 1234, 30 );
+ck( 'Need help without backup keeps its full-time main call', array( method_exists( 'WPCPM_AI_Call', 'backup_model' ), $reply, array_column( array_map( 'built', $GLOBALS['ai_prompts'] ), 'model' ), $GLOBALS['ai_prompts'][0]->args( 'using_request_options' )[0]->timeout ), array( true, '{"answer":"Main"}', array( 'google/gemini-flash-latest' ), 30.0 ) );
+delete_transient( 'wpcpm_ai_main_busy' );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

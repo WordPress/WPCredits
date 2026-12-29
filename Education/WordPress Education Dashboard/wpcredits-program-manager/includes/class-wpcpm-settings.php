@@ -134,6 +134,7 @@ class WPCPM_Settings {
 			// a refused request and no answer. `gemini-flash-latest` cannot be retired out
 			// from under a site.
 			'handbook_model'                => 'gemini-flash-latest',
+			'handbook_backup_model'         => 'gemini-flash-lite-latest',
 			// Who may ask. `mentor` - mentors and program managers - is the default: the
 			// handbook is written for the people running the program, and most of it describes
 			// work students do not do. `program` widens it to students and institutions,
@@ -150,6 +151,11 @@ class WPCPM_Settings {
 			'tutor_accounts'                => '',
 			'tutor_turns'                   => 30,
 			'tutor_memory'                  => true,
+			// Who the AI Mentor is open to (the Help Center release, the owner's decision of 14 Dec 2026): every
+			// student with a record, or only the logins above; and how many messages it answers a day for all
+			// students together, the code's 300 until then.
+			'tutor_open'                    => 'students',
+			'tutor_site_turns'              => 300,
 			// On by default: a mentor logging in otherwise lands on a wp-admin
 			// screen that shows them nothing they can use.
 			'mentor_home'                   => true,
@@ -496,11 +502,14 @@ class WPCPM_Settings {
 			'tool:handbook'              => array(
 				'handbook_enabled',
 				'handbook_model',
+				'handbook_backup_model',
 				'handbook_access',
 				'handbook_limit',
 				'handbook_to_mentors',
+				'tutor_open',
 				'tutor_accounts',
 				'tutor_turns',
+				'tutor_site_turns',
 				'tutor_memory',
 			),
 			'tool:emails'                => array(
@@ -946,8 +955,10 @@ class WPCPM_Settings {
 			$clean['sponsor_tier_grace_until'] = self::date_or_stored( $input['sponsor_tier_grace_until'], $clean['sponsor_tier_grace_until'] );
 		}
 
-		if ( isset( $input['handbook_model'] ) ) {
-			$clean['handbook_model'] = sanitize_text_field( $input['handbook_model'] );
+		foreach ( array( 'handbook_model', 'handbook_backup_model' ) as $model_key ) {
+			if ( isset( $input[ $model_key ] ) ) {
+				$clean[ $model_key ] = sanitize_text_field( $input[ $model_key ] );
+			}
 		}
 
 		if ( isset( $input['handbook_access'] ) ) {
@@ -987,6 +998,16 @@ class WPCPM_Settings {
 
 		if ( isset( $input['tutor_turns'] ) ) {
 			$clean['tutor_turns'] = max( 1, min( 200, (int) $input['tutor_turns'] ) );
+		}
+
+		// Every student unless the list is chosen, so a typo never shuts the students out.
+		if ( isset( $input['tutor_open'] ) ) {
+			$clean['tutor_open'] = 'listed' === sanitize_key( (string) $input['tutor_open'] ) ? 'listed' : 'students';
+		}
+
+		// Something that is not a number keeps the saved cap: read as 0 it would leave the whole site one message a day.
+		if ( isset( $input['tutor_site_turns'] ) && is_numeric( $input['tutor_site_turns'] ) ) {
+			$clean['tutor_site_turns'] = max( 1, min( 10000, (int) $input['tutor_site_turns'] ) );
 		}
 
 		// Every boolean of the form arrives from the handler on every save, because an unchecked
@@ -1314,7 +1335,7 @@ class WPCPM_Settings {
 		update_option( self::OPT_NAME, $clean );
 
 		// A model's name that moved forgets which provider was found to offer the old one.
-		if ( self::changed( $current, $clean, array( 'handbook_model' ) ) && class_exists( 'WPCPM_Handbook_Answer' ) ) {
+		if ( self::changed( $current, $clean, array( 'handbook_model', 'handbook_backup_model' ) ) && class_exists( 'WPCPM_Handbook_Answer' ) ) {
 			WPCPM_Handbook_Answer::forget_check();
 		}
 

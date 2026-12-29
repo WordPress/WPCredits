@@ -27,3 +27,8 @@ If a tutor does not need to sign in, use **Add a tutor** under **Tutors**. You c
 ### Ask the program
 
 Open **Overview** and find **Your contact at the program**. Say which student or page you mean.
+
+### Get help
+
+1. Press the round **Help Center** button at the bottom right of any page.
+2. Type a word in **Search the guides**, or press a task under **Recommended guides**.

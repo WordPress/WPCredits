@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.131
+ * Version:           1.123.132
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.131' );
+define( 'WPCPM_VERSION', '1.123.132' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -274,6 +274,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-assistant.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center-content.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center-routes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-profile.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-runner.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-slack.php';
@@ -416,6 +419,9 @@ function wpcpm_bootstrap() {
 	// Need help?'s index of the guides, the FAQ and the handbook, booted here rather than by the tool, so the
 	// ability and the CLI find it whether or not the tool is switched on (AI Mentor R1).
 	WPCPM_Guide_Sources::init();
+	// The Help Center, the floating button and its panel on every front-end page for a signed-in account (design of
+	// 14 December 2026), booted here rather than by Need help?: its guides and resources stay while the tool is off.
+	WPCPM_Help_Center::init();
 	// The outcome figures' weekly read (1.122.24), booted here rather than by a module: the figures
 	// belong to the program, and the homepage reads them whichever modules a site runs.
 	WPCPM_Outcome_Figures::init();

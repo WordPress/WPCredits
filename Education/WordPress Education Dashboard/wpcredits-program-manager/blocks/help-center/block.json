@@ -1,0 +1,19 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "wpcpm/help-center",
+	"title": "Help Center",
+	"category": "widgets",
+	"icon": "editor-help",
+	"description": "The floating Help Center button and its panel: guide search, recommended guides, more resources and the AI Mentor. The plugin prints it at the end of every front-end page for a signed-in account; a template that places it gets it there instead.",
+	"keywords": [ "help", "wpcredits", "ai mentor" ],
+	"textdomain": "wpcredits-program-manager",
+	"supports": {
+		"html": false,
+		"multiple": false,
+		"inserter": false,
+		"interactivity": true
+	},
+	"style": "wpcpm-help-center",
+	"viewScriptModule": "wpcpm/help-center"
+}

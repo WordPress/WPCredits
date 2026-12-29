@@ -2323,6 +2323,22 @@
 <p>See <a href="#build-and-publish-a-new-track">Build and publish a new track</a> and <a href="#change-a-track-that-is-live">Change a track that is live</a>.</p>
 <!-- /wp:paragraph -->
 
+<!-- wp:heading {"level":3,"anchor":"help-center"} -->
+<h3 class="wp-block-heading" id="help-center">Help Center</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p>Every signed-in person has a round <strong>Help Center</strong> button at the bottom right of each page of the site. wp-admin does not have it. It has no settings of its own.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:table -->
+<figure class="wp-block-table"><table><thead><tr><th>Part</th><th>What it holds</th></tr></thead><tbody><tr><td><strong>Search the guides</strong></td><td>The guides, the FAQ and the handbook the person may read. The search runs on this site and asks no AI service</td></tr><tr><td><strong>Recommended guides</strong></td><td>Five tasks of the person's own guide</td></tr><tr><td><strong>More resources</strong></td><td>Their guide, Program updates, the FAQ and their Slack channel</td></tr><tr><td><strong>Ask the AI Mentor</strong></td><td>For a student who can use the AI Mentor, and for Administrators. Other people who may ask get <strong>Ask about the program</strong>, which opens Need help?</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:paragraph -->
+<p>A student with a mentor also sees <strong>Book a call with your mentor</strong> at the top.</p>
+<!-- /wp:paragraph -->
+
 <!-- wp:heading {"level":3,"anchor":"need-help"} -->
 <h3 class="wp-block-heading" id="need-help">Need help?</h3>
 <!-- /wp:heading -->
@@ -2344,7 +2360,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>At first</th><th>What to know</th></tr></thead><tbody><tr><td><strong>Model</strong></td><td><code>gemini-flash-latest</code></td><td>Leave it as it is</td></tr><tr><td><strong>Who can ask</strong></td><td><strong>Mentors and administrators</strong></td><td>Nobody can ask without signing in</td></tr><tr><td><strong>Questions per person per hour</strong></td><td>20</td><td>0 means no hourly limit</td></tr><tr><td><strong>Send to mentors</strong></td><td>Off</td><td>Lets students send a question to their mentor</td></tr><tr><td><strong>AI Mentor for these accounts</strong></td><td>Empty</td><td>The students who can use the AI Mentor. Empty means nobody</td></tr><tr><td><strong>AI Mentor persona</strong></td><td>Empty</td><td>How it speaks. Students can make it repeat this text</td></tr><tr><td><strong>AI Mentor turns a day</strong></td><td>30</td><td>For each student</td></tr><tr><td><strong>Remember earlier sessions</strong></td><td>On</td><td>Off deletes nothing</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>At first</th><th>What to know</th></tr></thead><tbody><tr><td><strong>Model</strong></td><td><code>gemini-flash-latest</code></td><td>Leave it as it is</td></tr><tr><td><strong>Backup model</strong></td><td><code>gemini-flash-lite-latest</code></td><td>The AI Mentor and Need help? use it when the main model is busy or slow. It must be a model of the same AI provider as the main model. Empty turns it off</td></tr><tr><td><strong>Who can ask</strong></td><td><strong>Mentors and administrators</strong></td><td>Nobody can ask without signing in</td></tr><tr><td><strong>Questions per person per hour</strong></td><td>20</td><td>0 means no hourly limit</td></tr><tr><td><strong>Send to mentors</strong></td><td>Off</td><td>Lets students send a question to their mentor</td></tr><tr><td><strong>Who can use the AI Mentor</strong></td><td><strong>Every student</strong></td><td>Or <strong>Only the accounts listed below</strong>. Students who are not on the list then lose the AI Mentor, and the next nightly run deletes their AI Mentor notes</td></tr><tr><td><strong>AI Mentor for these accounts</strong></td><td>Empty</td><td>The list for <strong>Only the accounts listed below</strong>. Empty then means no student</td></tr><tr><td><strong>AI Mentor persona</strong></td><td>Empty</td><td>How it speaks. Students can make it repeat this text</td></tr><tr><td><strong>AI Mentor turns a day</strong></td><td>30</td><td>For each student</td></tr><tr><td><strong>AI Mentor turns a day for all students together</strong></td><td>300</td><td>The most messages it answers in a day</td></tr><tr><td><strong>Remember earlier sessions</strong></td><td>On</td><td>Off deletes nothing</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->

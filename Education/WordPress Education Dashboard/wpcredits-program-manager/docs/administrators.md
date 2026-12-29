@@ -1186,6 +1186,19 @@ A copy made with **Duplicate** has the questions, but no course, hours target or
 
 See [Build and publish a new track](#build-and-publish-a-new-track) and [Change a track that is live](#change-a-track-that-is-live).
 
+### Help Center
+
+Every signed-in person has a round **Help Center** button at the bottom right of each page of the site. wp-admin does not have it. It has no settings of its own.
+
+| Part | What it holds |
+|---|---|
+| **Search the guides** | The guides, the FAQ and the handbook the person may read. The search runs on this site and asks no AI service |
+| **Recommended guides** | Five tasks of the person's own guide |
+| **More resources** | Their guide, Program updates, the FAQ and their Slack channel |
+| **Ask the AI Mentor** | For a student who can use the AI Mentor, and for Administrators. Other people who may ask get **Ask about the program**, which opens Need help? |
+
+A student with a mentor also sees **Book a call with your mentor** at the top.
+
 ### Need help?
 
 It answers from the guides, the FAQ and the program's handbook. It sends the question to an AI service without the person's name, address or record.
@@ -1199,12 +1212,15 @@ See [Set up Need help?](#set-up-need-help).
 | Setting | At first | What to know |
 |---|---|---|
 | **Model** | `gemini-flash-latest` | Leave it as it is |
+| **Backup model** | `gemini-flash-lite-latest` | The AI Mentor and Need help? use it when the main model is busy or slow. It must be a model of the same AI provider as the main model. Empty turns it off |
 | **Who can ask** | **Mentors and administrators** | Nobody can ask without signing in |
 | **Questions per person per hour** | 20 | 0 means no hourly limit |
 | **Send to mentors** | Off | Lets students send a question to their mentor |
-| **AI Mentor for these accounts** | Empty | The students who can use the AI Mentor. Empty means nobody |
+| **Who can use the AI Mentor** | **Every student** | Or **Only the accounts listed below**. Students who are not on the list then lose the AI Mentor, and the next nightly run deletes their AI Mentor notes |
+| **AI Mentor for these accounts** | Empty | The list for **Only the accounts listed below**. Empty then means no student |
 | **AI Mentor persona** | Empty | How it speaks. Students can make it repeat this text |
 | **AI Mentor turns a day** | 30 | For each student |
+| **AI Mentor turns a day for all students together** | 300 | The most messages it answers in a day |
 | **Remember earlier sessions** | On | Off deletes nothing |
 
 The site deletes AI Mentor conversations and notes after 90 days.

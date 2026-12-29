@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-29T14:16:58+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.131\n"
+"POT-Creation-Date: 2026-12-29T15:33:44+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.132\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -132,6 +132,7 @@ msgid "Mentor applications in one state, newest first, by reference: the day rec
 msgstr ""
 
 #: includes/class-wpcpm-abilities.php:296
+#: includes/help-center/class-wpcpm-help-center.php:341
 msgid "Search the guides"
 msgstr ""
 
@@ -1110,8 +1111,8 @@ msgstr ""
 #: includes/tools/class-wpcpm-duplicate-finder.php:459
 #: includes/tools/class-wpcpm-emails.php:302
 #: includes/tools/class-wpcpm-emails.php:810
-#: includes/tools/class-wpcpm-handbook.php:425
-#: includes/tools/class-wpcpm-handbook.php:482
+#: includes/tools/class-wpcpm-handbook.php:473
+#: includes/tools/class-wpcpm-handbook.php:530
 #: includes/tools/class-wpcpm-header-notices.php:118
 #: includes/tools/class-wpcpm-header-notices.php:218
 #: includes/tools/class-wpcpm-mentor-checker.php:685
@@ -1484,7 +1485,7 @@ msgid "Students and mentors"
 msgstr ""
 
 #: includes/class-wpcpm-content-access.php:115
-#: includes/tools/class-wpcpm-handbook.php:222
+#: includes/tools/class-wpcpm-handbook.php:234
 msgid "Administrators only"
 msgstr ""
 
@@ -1535,13 +1536,14 @@ msgstr ""
 
 #: includes/class-wpcpm-dashboard-frame.php:321
 #: includes/class-wpcpm-dashboard-frame.php:333
+#: includes/help-center/class-wpcpm-help-center.php:452
 msgid "Ask about the program"
 msgstr ""
 
 #: includes/class-wpcpm-dashboard-frame.php:325
 #: includes/tools/class-wpcpm-handbook-assistant.php:622
 #: includes/tools/class-wpcpm-handbook-assistant.php:1152
-#: includes/tools/class-wpcpm-handbook.php:794
+#: includes/tools/class-wpcpm-handbook.php:842
 msgid "Ask"
 msgstr ""
 
@@ -1558,6 +1560,7 @@ msgid "Close menu"
 msgstr ""
 
 #: includes/class-wpcpm-dashboard-frame.php:407
+#: includes/help-center/class-wpcpm-help-center-content.php:87
 msgid "Help"
 msgstr ""
 
@@ -2318,7 +2321,7 @@ msgstr[1] ""
 #: includes/modules/class-wpcpm-sponsors-table.php:426
 #: includes/modules/class-wpcpm-sponsors.php:4617
 #: includes/modules/class-wpcpm-sponsors.php:4764
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:302
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:303
 #: includes/tools/class-wpcpm-track-builder-screen.php:1368
 #, php-format
 msgid "%1$s (%2$s)"
@@ -2689,8 +2692,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-students-table.php:114
 #: includes/modules/class-wpcpm-students-view.php:361
 #: includes/modules/class-wpcpm-students-view.php:1035
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:169
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:534
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:170
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:543
 msgid "Student"
 msgstr ""
 
@@ -3017,12 +3020,14 @@ msgid "Save settings"
 msgstr ""
 
 #: includes/class-wpcpm-settings-screen.php:1378
+#: includes/help-center/class-wpcpm-help-center.php:404
 #: includes/modules/class-wpcpm-sponsor-application.php:1682
 #: includes/modules/class-wpcpm-students-dashboard.php:2836
 msgid "(opens in a new tab)"
 msgstr ""
 
 #: includes/class-wpcpm-settings-screen.php:1425
+#: includes/help-center/class-wpcpm-help-center-content.php:141
 #: includes/modules/class-wpcpm-administrator-guide-view.php:96
 #: includes/modules/class-wpcpm-administrators-dashboard.php:904
 msgid "Administrator guide"
@@ -3204,7 +3209,7 @@ msgid "The Airtable statuses that make a student current or past, and the one th
 msgstr ""
 
 #: includes/class-wpcpm-settings-screen.php:1736
-#: includes/class-wpcpm-settings.php:1825
+#: includes/class-wpcpm-settings.php:1846
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2045
 msgid "Currently mentoring"
 msgstr ""
@@ -3228,7 +3233,7 @@ msgid "With none, only current students are shown. A status in both lists counts
 msgstr ""
 
 #: includes/class-wpcpm-settings-screen.php:1760
-#: includes/class-wpcpm-settings.php:1824
+#: includes/class-wpcpm-settings.php:1845
 msgid "Mentor status to sync"
 msgstr ""
 
@@ -4516,7 +4521,7 @@ msgid "the old connection screen"
 msgstr ""
 
 #: includes/class-wpcpm-settings-screen.php:3394
-#: includes/class-wpcpm-settings.php:1827
+#: includes/class-wpcpm-settings.php:1848
 msgid "Institution starting stage"
 msgstr ""
 
@@ -4529,7 +4534,7 @@ msgid "The Current Stage an institution is created at in Airtable when its appli
 msgstr ""
 
 #: includes/class-wpcpm-settings-screen.php:3398
-#: includes/class-wpcpm-settings.php:1826
+#: includes/class-wpcpm-settings.php:1847
 msgid "Institution pipeline stages"
 msgstr ""
 
@@ -4640,71 +4645,71 @@ msgstr ""
 msgid "A settled invitation stays listed this many days, so an Administrator can still see who was invited and never came."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1035
+#: includes/class-wpcpm-settings.php:1056
 msgid "Give a link that starts with https://docs.google.com/ or https://drive.google.com/. The link saved before was kept."
 msgstr ""
 
 #. translators: %s: the entries that are not email addresses, in quotes, separated by commas.
-#: includes/class-wpcpm-settings.php:1072
+#: includes/class-wpcpm-settings.php:1093
 #, php-format
 msgid "%s is not an email address, so the list was not saved. Correct it or remove it, then save again."
 msgid_plural "%s are not email addresses, so the list was not saved. Correct them or remove them, then save again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-wpcpm-settings.php:1081
+#: includes/class-wpcpm-settings.php:1102
 msgid "Name at least one address, or tick the box above to mail every Administrator account."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1105
+#: includes/class-wpcpm-settings.php:1126
 msgid "Give a link that starts with https://. The link saved before was kept."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1122
+#: includes/class-wpcpm-settings.php:1143
 msgid "Give one IP address, such as 192.0.2.10, or leave the box empty. The address saved before was kept."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1159
+#: includes/class-wpcpm-settings.php:1180
 msgid "Give the address Slack showed when the incoming webhook was made, or type remove to clear it. The webhook saved before was kept."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1175
+#: includes/class-wpcpm-settings.php:1196
 msgid "Enter one email address, such as program@example.org, or leave the box empty to name none. The address saved before was kept."
 msgstr ""
 
 #. translators: 1: setting label, 2: its default value.
-#: includes/class-wpcpm-settings.php:1858
+#: includes/class-wpcpm-settings.php:1879
 #, php-format
 msgid "%1$s (now %2$s)"
 msgstr ""
 
 #. translators: %s: the settings that were reset, with their defaults.
-#: includes/class-wpcpm-settings.php:1870
+#: includes/class-wpcpm-settings.php:1891
 #, php-format
 msgid "These settings cannot be left blank, so their defaults were put back: %s."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1878
+#: includes/class-wpcpm-settings.php:1899
 msgid "With no status in the list, no student would count as current."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1878
+#: includes/class-wpcpm-settings.php:1899
 msgid "With nothing to filter by, a sync would read every row of the Airtable table and treat each one as current."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1884
+#: includes/class-wpcpm-settings.php:1905
 msgid "With no stage in the pipeline, the Institutions check would count every institution as having left it."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1885
+#: includes/class-wpcpm-settings.php:1906
 msgid "With no stage in the pipeline, the institutions sync would count every institution as having left it."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1889
+#: includes/class-wpcpm-settings.php:1910
 msgid "An approved application's institution is created at the starting stage, so there has to be one."
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1889
+#: includes/class-wpcpm-settings.php:1910
 msgid "An approved application's institution is created in Airtable at the starting stage, so there has to be one."
 msgstr ""
 
@@ -4824,7 +4829,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-call-calendar.php:1562
 #: includes/modules/class-wpcpm-call-calendar.php:1585
 #: includes/modules/class-wpcpm-sponsors.php:4037
-#: includes/modules/class-wpcpm-tutor-card.php:634
+#: includes/modules/class-wpcpm-tutor-card.php:660
 #: includes/tools/class-wpcpm-handbook-assistant.php:156
 msgid "Cancel"
 msgstr ""
@@ -4849,6 +4854,150 @@ msgstr ""
 #: includes/class-wpcpm-wporg-profile.php:112
 #, php-format
 msgid "Could not read the WordPress.org profile for %1$s (HTTP %2$d)."
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-content.php:87
+msgid "Help and AI Mentor"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-content.php:211
+msgid "Book a call with your mentor"
+msgstr ""
+
+#. translators: %s: the student's mentor, by name or by WordPress.org username.
+#: includes/help-center/class-wpcpm-help-center-content.php:213
+#, php-format
+msgid "%s publishes the hours they are free. Pick one, and add a note so they can prepare."
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-content.php:214
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2775
+#: includes/modules/class-wpcpm-student-flags.php:1472
+#: includes/modules/class-wpcpm-students-dashboard.php:495
+#: includes/modules/class-wpcpm-students-dashboard.php:2851
+msgid "Book a call"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-content.php:315
+#: includes/modules/class-wpcpm-administrator-updates-view.php:327
+#: includes/modules/class-wpcpm-administrators-dashboard.php:875
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1650
+#: includes/modules/class-wpcpm-mentors-dashboard.php:1372
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:728
+#: includes/modules/class-wpcpm-students-dashboard.php:887
+msgid "Program updates"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-content.php:322
+msgid "Frequently asked questions"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-content.php:348
+#: includes/modules/class-wpcpm-tutor-card.php:328
+#: includes/modules/class-wpcpm-tutor-card.php:408
+msgid "What the AI Mentor remembers about you"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-content.php:358
+msgid "Open the AI Mentor on your Student Report Card"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-routes.php:106
+#: includes/modules/class-wpcpm-tutor.php:1658
+msgid "The AI Mentor is not available to you."
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center-routes.php:137
+msgid "That is a lot of searches at once. Wait a minute, then try again."
+msgstr ""
+
+#. translators: %d: how many sections of the guides were found, 1.
+#: includes/help-center/class-wpcpm-help-center.php:222
+#, php-format
+msgid "%d result in the guides"
+msgstr ""
+
+#. translators: %d: how many sections of the guides were found, more than 1.
+#: includes/help-center/class-wpcpm-help-center.php:224
+#, php-format
+msgid "%d results in the guides"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:225
+msgid "Nothing in the guides matches those words."
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:227
+msgid "The search did not work. Try again in a moment."
+msgstr ""
+
+#. translators: %s: the words the person searched the guides for.
+#: includes/help-center/class-wpcpm-help-center.php:229
+#, php-format
+msgid "Ask the AI Mentor about \"%s\""
+msgstr ""
+
+#. translators: %s: the words the person searched the guides for.
+#: includes/help-center/class-wpcpm-help-center.php:231
+#, php-format
+msgid "Ask about the program: \"%s\""
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:245
+#: includes/help-center/class-wpcpm-help-center.php:289
+msgid "Help Center"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:269
+msgid "Recommended guides"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:270
+msgid "More resources"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:287
+msgid "Back to the Help Center"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:290
+#: includes/modules/class-wpcpm-students-dashboard.php:781
+#: includes/modules/class-wpcpm-tutor-card.php:88
+#: includes/modules/class-wpcpm-tutor-card.php:143
+#: includes/modules/class-wpcpm-tutor-card.php:538
+#: includes/modules/class-wpcpm-tutor-card.php:651
+#: includes/modules/class-wpcpm-tutor-store.php:492
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:540
+#: includes/tools/class-wpcpm-handbook.php:289
+msgid "AI Mentor"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:296
+msgid "More"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:310
+#: includes/modules/class-wpcpm-student-interests-tab.php:583
+#: includes/modules/class-wpcpm-student-report-form.php:979
+#: includes/tools/class-wpcpm-handbook-assistant.php:616
+msgid "Close"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:346
+#: includes/modules/class-wpcpm-mentors-dashboard.php:2546
+msgid "Clear the search"
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:429
+msgid "Opening the AI Mentor..."
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:430
+msgid "The AI Mentor did not open. Try again in a moment."
+msgstr ""
+
+#: includes/help-center/class-wpcpm-help-center.php:446
+msgid "Ask the AI Mentor"
 msgstr ""
 
 #: includes/mail/class-wpcpm-mail-catalog.php:75
@@ -8333,7 +8482,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-panel.php:1767
 #: includes/modules/class-wpcpm-institutions.php:5852
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1835
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:325
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:326
 #: includes/tools/class-wpcpm-emails.php:496
 #: includes/tools/class-wpcpm-track-history-screen.php:202
 #, php-format
@@ -9350,15 +9499,6 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrator-updates-view.php:259
 msgid "Program update"
-msgstr ""
-
-#: includes/modules/class-wpcpm-administrator-updates-view.php:327
-#: includes/modules/class-wpcpm-administrators-dashboard.php:875
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1650
-#: includes/modules/class-wpcpm-mentors-dashboard.php:1372
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:728
-#: includes/modules/class-wpcpm-students-dashboard.php:887
-msgid "Program updates"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:363
@@ -10545,6 +10685,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2755
 #: includes/modules/class-wpcpm-sponsor-offers.php:3232
 #: includes/modules/class-wpcpm-sponsors.php:4825
+#: includes/tools/class-wpcpm-handbook.php:224
 #: includes/tools/class-wpcpm-track-editor-screen.php:446
 #: includes/tools/class-wpcpm-track-editor-screen.php:873
 msgid "None"
@@ -11022,8 +11163,8 @@ msgid "Cohort timeline"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-dashboard.php:864
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:153
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:185
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:154
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:186
 msgid "AI Mentor transcripts"
 msgstr ""
 
@@ -14692,7 +14833,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-mentors.php:522
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:677
 #: includes/modules/class-wpcpm-sponsor-tools.php:840
-#: includes/modules/class-wpcpm-tutor-card.php:635
+#: includes/modules/class-wpcpm-tutor-card.php:661
 #: includes/tools/class-wpcpm-handbook-assistant.php:157
 #: includes/tools/class-wpcpm-handbook-assistant.php:1401
 msgid "Sending"
@@ -19344,13 +19485,6 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:2755
 msgid "Your contact at the program"
-msgstr ""
-
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2775
-#: includes/modules/class-wpcpm-student-flags.php:1472
-#: includes/modules/class-wpcpm-students-dashboard.php:495
-#: includes/modules/class-wpcpm-students-dashboard.php:2851
-msgid "Book a call"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:2783
@@ -25266,10 +25400,6 @@ msgstr ""
 msgid "Search students"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentors-dashboard.php:2546
-msgid "Clear the search"
-msgstr ""
-
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2759
 msgid "Not shown to school members"
 msgstr ""
@@ -25961,7 +26091,7 @@ msgid "Airtable IDs"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-changes.php:128
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:276
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:277
 #: includes/tools/class-wpcpm-emails.php:1097
 msgid "From"
 msgstr ""
@@ -36023,12 +36153,6 @@ msgstr ""
 msgid "Mark contacted"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-interests-tab.php:583
-#: includes/modules/class-wpcpm-student-report-form.php:979
-#: includes/tools/class-wpcpm-handbook-assistant.php:616
-msgid "Close"
-msgstr ""
-
 #: includes/modules/class-wpcpm-student-interests-tab.php:591
 msgid "Put back to New"
 msgstr ""
@@ -36058,8 +36182,8 @@ msgid "Links"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-questions.php:220
-#: includes/tools/class-wpcpm-handbook.php:520
-#: includes/tools/class-wpcpm-handbook.php:570
+#: includes/tools/class-wpcpm-handbook.php:568
+#: includes/tools/class-wpcpm-handbook.php:618
 msgid "Answered"
 msgstr ""
 
@@ -36984,17 +37108,6 @@ msgstr ""
 msgid "My mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:781
-#: includes/modules/class-wpcpm-tutor-card.php:66
-#: includes/modules/class-wpcpm-tutor-card.php:121
-#: includes/modules/class-wpcpm-tutor-card.php:516
-#: includes/modules/class-wpcpm-tutor-card.php:625
-#: includes/modules/class-wpcpm-tutor-store.php:492
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:531
-#: includes/tools/class-wpcpm-handbook.php:277
-msgid "AI Mentor"
-msgstr ""
-
 #: includes/modules/class-wpcpm-students-dashboard.php:796
 msgid "Your programs, past and current, then the course or the hours on record and your profile."
 msgstr ""
@@ -37763,228 +37876,223 @@ msgstr ""
 msgid "%s (Test)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:67
-#: includes/modules/class-wpcpm-tutor-card.php:122
+#: includes/modules/class-wpcpm-tutor-card.php:89
+#: includes/modules/class-wpcpm-tutor-card.php:144
 msgid "AI Mentor answers from the program's guides. It can be wrong; your mentor has the final word."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:70
-#: includes/modules/class-wpcpm-tutor-card.php:125
+#: includes/modules/class-wpcpm-tutor-card.php:92
+#: includes/modules/class-wpcpm-tutor-card.php:147
 msgid "You are using AI Mentor as yourself, so this conversation is yours, not this student's."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:78
-#: includes/modules/class-wpcpm-tutor-card.php:135
+#: includes/modules/class-wpcpm-tutor-card.php:100
+#: includes/modules/class-wpcpm-tutor-card.php:157
 msgid "Show earlier"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:89
-#: includes/modules/class-wpcpm-tutor-card.php:152
-#: includes/modules/class-wpcpm-tutor-card.php:630
+#: includes/modules/class-wpcpm-tutor-card.php:111
+#: includes/modules/class-wpcpm-tutor-card.php:174
+#: includes/modules/class-wpcpm-tutor-card.php:656
 #: includes/tools/class-wpcpm-handbook-assistant.php:161
 msgid "That did not work. Try again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:94
-#: includes/modules/class-wpcpm-tutor-card.php:176
+#: includes/modules/class-wpcpm-tutor-card.php:116
+#: includes/modules/class-wpcpm-tutor-card.php:198
 #: includes/tools/class-wpcpm-handbook-assistant.php:619
-#: includes/tools/class-wpcpm-handbook.php:792
+#: includes/tools/class-wpcpm-handbook.php:840
 msgid "Your question"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:96
-#: includes/modules/class-wpcpm-tutor-card.php:157
-#: includes/modules/class-wpcpm-tutor-card.php:633
+#: includes/modules/class-wpcpm-tutor-card.php:118
+#: includes/modules/class-wpcpm-tutor-card.php:179
+#: includes/modules/class-wpcpm-tutor-card.php:659
 #: includes/tools/class-wpcpm-handbook-assistant.php:155
 #: includes/tools/class-wpcpm-handbook-assistant.php:1411
 msgid "Send"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:174
+#: includes/modules/class-wpcpm-tutor-card.php:196
 msgid "AI Mentor needs JavaScript to send your question. Turn JavaScript on in your browser, then reload this page."
 msgstr ""
 
 #. translators: %s: the AI provider's name, or "an outside AI service".
-#: includes/modules/class-wpcpm-tutor-card.php:199
+#: includes/modules/class-wpcpm-tutor-card.php:221
 #, php-format
 msgid "Your messages are sent to %s to write the answers. They are kept for 90 days, and the program's Administrators can read them. Do not type anything confidential."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:200
+#: includes/modules/class-wpcpm-tutor-card.php:222
 #: includes/tools/class-wpcpm-handbook-assistant.php:771
 msgid "an outside AI service"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:220
-#: includes/modules/class-wpcpm-tutor-card.php:255
+#: includes/modules/class-wpcpm-tutor-card.php:242
+#: includes/modules/class-wpcpm-tutor-card.php:277
 msgid "No AI Mentor messages in the last 90 days."
 msgstr ""
 
 #. translators: %d: how many messages the student sent the AI Mentor in the last 90 days.
-#: includes/modules/class-wpcpm-tutor-card.php:224
-#: includes/modules/class-wpcpm-tutor-card.php:259
+#: includes/modules/class-wpcpm-tutor-card.php:246
+#: includes/modules/class-wpcpm-tutor-card.php:281
 #, php-format
 msgid "%d AI Mentor message in the last 90 days."
 msgid_plural "%d AI Mentor messages in the last 90 days."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:242
-#: includes/modules/class-wpcpm-tutor-card.php:273
+#: includes/modules/class-wpcpm-tutor-card.php:264
+#: includes/modules/class-wpcpm-tutor-card.php:295
 msgid "Read the transcript"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:306
-#: includes/modules/class-wpcpm-tutor-card.php:386
-msgid "What the AI Mentor remembers about you"
-msgstr ""
-
-#: includes/modules/class-wpcpm-tutor-card.php:308
-#: includes/modules/class-wpcpm-tutor-card.php:389
+#: includes/modules/class-wpcpm-tutor-card.php:330
+#: includes/modules/class-wpcpm-tutor-card.php:411
 msgid "The AI Mentor keeps these notes from your earlier chats to help next time. Forget removes a note at once, and any session summary that repeats it. Administrators can read these notes. Your messages themselves are kept for 90 days."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:328
-#: includes/modules/class-wpcpm-tutor-card.php:409
+#: includes/modules/class-wpcpm-tutor-card.php:350
+#: includes/modules/class-wpcpm-tutor-card.php:431
 msgid "Forget"
 msgstr ""
 
 #. translators: %s: date of the session summary in the site's date format.
-#: includes/modules/class-wpcpm-tutor-card.php:341
-#: includes/modules/class-wpcpm-tutor-card.php:432
+#: includes/modules/class-wpcpm-tutor-card.php:363
+#: includes/modules/class-wpcpm-tutor-card.php:454
 #, php-format
 msgid "Latest session summary (%s)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:354
-#: includes/modules/class-wpcpm-tutor-card.php:449
-#: includes/modules/class-wpcpm-tutor-memory.php:4268
+#: includes/modules/class-wpcpm-tutor-card.php:376
+#: includes/modules/class-wpcpm-tutor-card.php:471
+#: includes/modules/class-wpcpm-tutor-memory.php:4269
 msgid "Forget everything"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:507
-#: includes/modules/class-wpcpm-tutor-card.php:624
+#: includes/modules/class-wpcpm-tutor-card.php:529
+#: includes/modules/class-wpcpm-tutor-card.php:650
 #: includes/modules/class-wpcpm-tutor-store.php:489
 msgid "You"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:513
-#: includes/modules/class-wpcpm-tutor-card.php:514
-#: includes/modules/class-wpcpm-tutor-card.php:629
+#: includes/modules/class-wpcpm-tutor-card.php:535
+#: includes/modules/class-wpcpm-tutor-card.php:536
+#: includes/modules/class-wpcpm-tutor-card.php:655
 msgid "Not from the program's guides"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:562
-#: includes/modules/class-wpcpm-tutor-card.php:626
+#: includes/modules/class-wpcpm-tutor-card.php:584
+#: includes/modules/class-wpcpm-tutor-card.php:652
 #: includes/tools/class-wpcpm-handbook-assistant.php:162
 #: includes/tools/class-wpcpm-handbook-assistant.php:1319
-#: includes/tools/class-wpcpm-handbook.php:655
-#: includes/tools/class-wpcpm-handbook.php:836
+#: includes/tools/class-wpcpm-handbook.php:703
+#: includes/tools/class-wpcpm-handbook.php:884
 msgid "Sources"
 msgstr ""
 
 #. translators: 1: how many messages the student has left today, 2: how many they may send a day.
-#: includes/modules/class-wpcpm-tutor-card.php:588
+#: includes/modules/class-wpcpm-tutor-card.php:610
 #, php-format
 msgid "%1$d of %2$d message left today"
 msgid_plural "%1$d of %2$d messages left today"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:628
+#: includes/modules/class-wpcpm-tutor-card.php:654
 msgid "The AI Mentor is thinking..."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:631
+#: includes/modules/class-wpcpm-tutor-card.php:657
 #: includes/tools/class-wpcpm-handbook-assistant.php:153
 #: includes/tools/class-wpcpm-handbook-assistant.php:1407
 msgid "Send this to your mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:632
+#: includes/modules/class-wpcpm-tutor-card.php:658
 #: includes/tools/class-wpcpm-handbook-assistant.php:154
 #: includes/tools/class-wpcpm-handbook-assistant.php:1409
 msgid "Anything your mentor should know?"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:1142
+#: includes/modules/class-wpcpm-tutor-memory.php:1143
 msgid "Topics you know well"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:1143
+#: includes/modules/class-wpcpm-tutor-memory.php:1144
 msgid "Topics to practice"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:1144
+#: includes/modules/class-wpcpm-tutor-memory.php:1145
 msgid "How you like to learn"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:1145
+#: includes/modules/class-wpcpm-tutor-memory.php:1146
 msgid "What you are stuck on"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4204
-#: includes/modules/class-wpcpm-tutor-memory.php:4212
-#: includes/modules/class-wpcpm-tutor-memory.php:4252
-#: includes/modules/class-wpcpm-tutor-memory.php:4260
+#: includes/modules/class-wpcpm-tutor-memory.php:4205
+#: includes/modules/class-wpcpm-tutor-memory.php:4213
+#: includes/modules/class-wpcpm-tutor-memory.php:4253
+#: includes/modules/class-wpcpm-tutor-memory.php:4261
 msgid "You do not have permission to change this memory."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4221
-#: includes/modules/class-wpcpm-tutor-memory.php:4278
+#: includes/modules/class-wpcpm-tutor-memory.php:4222
+#: includes/modules/class-wpcpm-tutor-memory.php:4279
 msgid "Your notes are being updated right now. Try again in a minute."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4232
+#: includes/modules/class-wpcpm-tutor-memory.php:4233
 msgid "Your note was not forgotten. Try again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4267
+#: includes/modules/class-wpcpm-tutor-memory.php:4268
 msgid "Forget all the notes the AI Mentor keeps about you? This removes your saved notes and session summaries and cannot be undone. Your messages themselves are kept for 90 days."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4289
+#: includes/modules/class-wpcpm-tutor-memory.php:4290
 msgid "Your notes were not forgotten. Try again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4793
-#: includes/modules/class-wpcpm-tutor-memory.php:4810
-#: includes/modules/class-wpcpm-tutor-memory.php:4884
-#: includes/modules/class-wpcpm-tutor-memory.php:4899
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:434
+#: includes/modules/class-wpcpm-tutor-memory.php:4794
+#: includes/modules/class-wpcpm-tutor-memory.php:4811
+#: includes/modules/class-wpcpm-tutor-memory.php:4885
+#: includes/modules/class-wpcpm-tutor-memory.php:4900
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:443
 msgid "AI Mentor memory"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4862
+#: includes/modules/class-wpcpm-tutor-memory.php:4863
 msgid "Forgotten notes"
 msgstr ""
 
 #. translators: %d: number of notes the student asked the AI Mentor to forget.
-#: includes/modules/class-wpcpm-tutor-memory.php:4866
+#: includes/modules/class-wpcpm-tutor-memory.php:4867
 #, php-format
 msgid "%d note forgotten"
 msgid_plural "%d notes forgotten"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4877
-#: includes/modules/class-wpcpm-tutor-memory.php:4911
+#: includes/modules/class-wpcpm-tutor-memory.php:4878
+#: includes/modules/class-wpcpm-tutor-memory.php:4912
 msgid "Updated"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4903
+#: includes/modules/class-wpcpm-tutor-memory.php:4904
 msgid "Day"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4907
+#: includes/modules/class-wpcpm-tutor-memory.php:4908
 msgid "Summary"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4951
+#: includes/modules/class-wpcpm-tutor-memory.php:4952
 msgid "AI Mentor memory could not be erased right now because it is being updated. Try again in a minute."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-memory.php:4958
+#: includes/modules/class-wpcpm-tutor-memory.php:4959
 msgid "AI Mentor memory could not be erased. Run the erasure again."
 msgstr ""
 
@@ -38003,103 +38111,99 @@ msgid "Tool name"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-store.php:492
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:534
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:543
 msgid "Tool call"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:118
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:119
 msgid "This transcript could not be opened just now. Try again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:162
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:163
 msgid "No AI Mentor conversations in the last 90 days."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:175
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:176
 msgid "Messages"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:180
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:181
 msgid "Last message"
 msgstr ""
 
 #. translators: %s: the student's name, or their record ID when their account is no longer there.
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:246
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:247
 #, php-format
 msgid "Transcript of %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:249
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:250
 msgid "All AI Mentor transcripts"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:270
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:271
 msgid "Time"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:281
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:282
 msgid "Message"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:286
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:287
 msgid "Transcript"
 msgstr ""
 
 #. translators: %d: WordPress account ID.
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:297
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:445
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:298
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:454
 #, php-format
 msgid "Account #%d"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:317
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:318
 msgid "Read by"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:326
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:327
 msgid "A former Administrator"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:474
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:483
 msgid "Session summaries"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:331
+#: includes/modules/class-wpcpm-tutor.php:447
 msgid "You are the AI Mentor of the WordPress Credits program: a friendly, encouraging first-line mentor for students learning to contribute to WordPress. Keep answers short and practical, speak to the student as you, and end with one clear next step when there is one."
 msgstr ""
 
 #. translators: %d: how many messages a student may send the AI Mentor a day.
-#: includes/modules/class-wpcpm-tutor.php:443
+#: includes/modules/class-wpcpm-tutor.php:586
 #, php-format
 msgid "You have used today's %d message. The AI Mentor is back tomorrow. For anything urgent, ask your mentor or the WordPress Credits Slack channel."
 msgid_plural "You have used today's %d messages. The AI Mentor is back tomorrow. For anything urgent, ask your mentor or the WordPress Credits Slack channel."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-tutor.php:484
+#: includes/modules/class-wpcpm-tutor.php:627
 msgid "The AI Mentor has answered all the messages it can today and is back tomorrow. For anything urgent, ask your mentor or the WordPress Credits Slack channel."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:1032
-#: includes/tools/class-wpcpm-ai-call.php:555
+#: includes/modules/class-wpcpm-tutor.php:1175
+#: includes/tools/class-wpcpm-ai-call.php:758
 msgid "the AI service gave no usable reply"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:1360
-#: includes/modules/class-wpcpm-tutor.php:1366
+#: includes/modules/class-wpcpm-tutor.php:1503
+#: includes/modules/class-wpcpm-tutor.php:1509
 msgid "(link removed)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:1361
+#: includes/modules/class-wpcpm-tutor.php:1504
 msgid "(email removed)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:1429
+#: includes/modules/class-wpcpm-tutor.php:1572
 msgid "The AI Mentor could not answer just now, so here are the parts of the guides that match your message."
-msgstr ""
-
-#: includes/modules/class-wpcpm-tutor.php:1515
-msgid "The AI Mentor is not available to you."
 msgstr ""
 
 #: includes/modules/trait-wpcpm-accounts-screen.php:499
@@ -38127,24 +38231,24 @@ msgstr ""
 msgid "Open settings"
 msgstr ""
 
-#: includes/tools/class-wpcpm-ai-call.php:69
+#: includes/tools/class-wpcpm-ai-call.php:83
 msgid "this WordPress has no AI Client"
 msgstr ""
 
-#: includes/tools/class-wpcpm-ai-call.php:73
+#: includes/tools/class-wpcpm-ai-call.php:87
 msgid "AI support is switched off on this site"
 msgstr ""
 
-#: includes/tools/class-wpcpm-ai-call.php:191
+#: includes/tools/class-wpcpm-ai-call.php:205
 msgid "no AI provider is set up in Settings > Connectors"
 msgstr ""
 
-#: includes/tools/class-wpcpm-ai-call.php:406
+#: includes/tools/class-wpcpm-ai-call.php:500
 msgid "the AI provider did not answer a request for its models"
 msgstr ""
 
 #. translators: %s: the AI model's name.
-#: includes/tools/class-wpcpm-ai-call.php:422
+#: includes/tools/class-wpcpm-ai-call.php:516
 #, php-format
 msgid "no AI provider set up in Settings > Connectors offers the model %s"
 msgstr ""
@@ -39071,11 +39175,11 @@ msgstr[1] ""
 msgid "\"Handed to the mail server\" means the site passed the email on, not that it reached the inbox."
 msgstr ""
 
-#: includes/tools/class-wpcpm-guide-index.php:216
+#: includes/tools/class-wpcpm-guide-index.php:243
 msgid "The source's key, kind or audience is too long for the index."
 msgstr ""
 
-#: includes/tools/class-wpcpm-guide-index.php:314
+#: includes/tools/class-wpcpm-guide-index.php:342
 msgid "The database refused a write. The next run writes this source again."
 msgstr ""
 
@@ -39177,19 +39281,19 @@ msgctxt "a source of an answer"
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-answer.php:1160
+#: includes/tools/class-wpcpm-handbook-answer.php:1158
 msgid "the reply was not the JSON that was asked for"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-answer.php:1380
+#: includes/tools/class-wpcpm-handbook-answer.php:1363
 msgid "you have asked a lot of questions in the last hour"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-answer.php:1388
+#: includes/tools/class-wpcpm-handbook-answer.php:1371
 msgid "you have asked a lot of questions today"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-answer.php:1395
+#: includes/tools/class-wpcpm-handbook-answer.php:1378
 msgid "the assistant has reached its daily limit"
 msgstr ""
 
@@ -39213,7 +39317,7 @@ msgstr ""
 
 #: includes/tools/class-wpcpm-handbook-assistant.php:163
 #: includes/tools/class-wpcpm-handbook-assistant.php:1272
-#: includes/tools/class-wpcpm-handbook.php:820
+#: includes/tools/class-wpcpm-handbook.php:868
 msgid "This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed."
 msgstr ""
 
@@ -39303,7 +39407,7 @@ msgid "How do I approve a mentor application?"
 msgstr ""
 
 #: includes/tools/class-wpcpm-handbook-assistant.php:509
-#: includes/tools/class-wpcpm-handbook.php:791
+#: includes/tools/class-wpcpm-handbook.php:839
 msgid "How does a student get their certificate?"
 msgstr ""
 
@@ -39415,292 +39519,329 @@ msgid "Nothing is deleted, so switching it back on restores all of it."
 msgstr ""
 
 #. translators: %s: the name of the model the plugin uses by default.
-#: includes/tools/class-wpcpm-handbook.php:202
+#: includes/tools/class-wpcpm-handbook.php:204
+#: includes/tools/class-wpcpm-handbook.php:206
 #, php-format
 msgid "%s (default)"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:208
-#: includes/tools/class-wpcpm-handbook.php:648
+#: includes/tools/class-wpcpm-handbook.php:212
+#: includes/tools/class-wpcpm-handbook.php:696
 msgid "Model"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:211
+#: includes/tools/class-wpcpm-handbook.php:215
 msgid "The model's name as the provider lists it."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:213
+#: includes/tools/class-wpcpm-handbook.php:217
 msgid "Leave it as gemini-flash-latest unless you have a reason not to. It is an alias that always points at the current Gemini Flash, so it cannot be retired out from under this site, which has already happened twice to specific version numbers."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:219
+#: includes/tools/class-wpcpm-handbook.php:222
+msgid "Backup model"
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:225
+msgid "If the model above is busy or does not answer in time, the AI Mentor and Need help? ask this one instead."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:231
 msgid "Mentors and administrators"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:220
+#: includes/tools/class-wpcpm-handbook.php:232
 msgid "Students, institutions and sponsors as well"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:221
+#: includes/tools/class-wpcpm-handbook.php:233
 msgid "Anybody logged in to this site"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:236
+#: includes/tools/class-wpcpm-handbook.php:248
 msgid "Who can ask"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:242
+#: includes/tools/class-wpcpm-handbook.php:254
 msgid "Never anybody logged out, whatever this says."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:244
+#: includes/tools/class-wpcpm-handbook.php:256
 msgid "Each person is answered only from the guides their own access level lets them read, and from the FAQ and the WordPress Credits handbook."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:246
+#: includes/tools/class-wpcpm-handbook.php:258
 msgid "Questions per person per hour"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:252
+#: includes/tools/class-wpcpm-handbook.php:264
 msgid "How many questions one person may have answered in an hour; 0 removes this limit."
 msgstr ""
 
 #. translators: 1: the most questions one person may have sent to the AI provider in a day, 2: the most for the whole site.
-#: includes/tools/class-wpcpm-handbook.php:258
+#: includes/tools/class-wpcpm-handbook.php:270
 #, php-format
 msgid "Past the limit they get the parts of the guides that match their question, without a written answer. Whatever this says, at most %1$d questions a day from one person, and %2$d from everybody, go to the AI provider."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:264
+#: includes/tools/class-wpcpm-handbook.php:276
 msgid "Send to mentors"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:270
+#: includes/tools/class-wpcpm-handbook.php:282
 msgid "Let a student send a question to their mentor"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:271
+#: includes/tools/class-wpcpm-handbook.php:283
 msgid "A student with a mentor can send a question Need help? could not answer to their mentor, who gets an email and sees it on the Mentor Report Card."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:273
+#: includes/tools/class-wpcpm-handbook.php:285
 msgid "Leave it off until mentors are told."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:281
-msgid "AI Mentor for these accounts"
-msgstr ""
-
-#: includes/tools/class-wpcpm-handbook.php:283
-msgid "Logins of the student accounts that see the AI Mentor card, one a line."
-msgstr ""
-
-#: includes/tools/class-wpcpm-handbook.php:285
-msgid "Empty: nobody. Taking an account off this list deletes its AI Mentor notes at the next nightly run."
-msgstr ""
-
-#: includes/tools/class-wpcpm-handbook.php:290
-msgid "AI Mentor persona"
-msgstr ""
-
-#: includes/tools/class-wpcpm-handbook.php:292
-msgid "How the AI Mentor speaks."
+#: includes/tools/class-wpcpm-handbook.php:293
+msgid "Every student"
 msgstr ""
 
 #: includes/tools/class-wpcpm-handbook.php:294
-msgid "The program's rules are fixed and added after it."
-msgstr ""
-
-#: includes/tools/class-wpcpm-handbook.php:296
-msgid "Students can make the AI Mentor repeat this text, so keep anything private out of it."
-msgstr ""
-
-#: includes/tools/class-wpcpm-handbook.php:304
-msgid "AI Mentor turns a day"
+msgid "Only the accounts listed below"
 msgstr ""
 
 #: includes/tools/class-wpcpm-handbook.php:308
+msgid "Who can use the AI Mentor"
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:314
+msgid "If you choose Only the accounts listed below, students not on the list lose the AI Mentor, and the next nightly run deletes their AI Mentor notes."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:316
+msgid "Administrators use the AI Mentor as themselves either way. A student also needs a record on this site."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:320
+msgid "AI Mentor for these accounts"
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:322
+msgid "Used when the list is chosen above: logins of the student accounts that see the AI Mentor card, one a line."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:324
+msgid "Empty: nobody. While the list is used, taking an account off it deletes its AI Mentor notes at the next nightly run."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:329
+msgid "AI Mentor persona"
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:331
+msgid "How the AI Mentor speaks."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:333
+msgid "The program's rules are fixed and added after it."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:335
+msgid "Students can make the AI Mentor repeat this text, so keep anything private out of it."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:343
+msgid "AI Mentor turns a day"
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:347
 msgid "How many messages one student may send a day."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:311
+#: includes/tools/class-wpcpm-handbook.php:352
+msgid "AI Mentor turns a day for all students together"
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:356
+msgid "The most messages the AI Mentor answers in a day for every student together."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook.php:359
 msgid "Remember earlier sessions"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:317
+#: includes/tools/class-wpcpm-handbook.php:365
 msgid "Remember what each student worked on between sessions"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:318
+#: includes/tools/class-wpcpm-handbook.php:366
 msgid "Off stops memory updates, leaves earlier sessions out of turns and hides the fold on the Student Report Card; nothing already stored is deleted."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:435
+#: includes/tools/class-wpcpm-handbook.php:483
 msgid "Need help? is switched off, so it is not answering anybody."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:437
+#: includes/tools/class-wpcpm-handbook.php:485
 msgid "Turn it on in Settings"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:488
+#: includes/tools/class-wpcpm-handbook.php:536
 msgid "Rebuild the index from its button on the Need help? screen."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:501
+#: includes/tools/class-wpcpm-handbook.php:549
 msgid "A rebuild is already running."
 msgstr ""
 
 #. translators: %d: the number of passages the index holds.
-#: includes/tools/class-wpcpm-handbook.php:504
+#: includes/tools/class-wpcpm-handbook.php:552
 #, php-format
 msgid "The index was rebuilt: %d passages."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:521
-#: includes/tools/class-wpcpm-handbook.php:571
+#: includes/tools/class-wpcpm-handbook.php:569
+#: includes/tools/class-wpcpm-handbook.php:619
 msgid "Answered without a source"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:522
+#: includes/tools/class-wpcpm-handbook.php:570
 msgid "Nothing found in the guides"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:523
+#: includes/tools/class-wpcpm-handbook.php:571
 msgid "Failed after it was sent"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:524
+#: includes/tools/class-wpcpm-handbook.php:572
 msgid "Failed before it was sent"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:525
+#: includes/tools/class-wpcpm-handbook.php:573
 msgid "Past the hourly limit"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:526
+#: includes/tools/class-wpcpm-handbook.php:574
 msgid "Past a person's daily limit"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:527
-#: includes/tools/class-wpcpm-handbook.php:576
+#: includes/tools/class-wpcpm-handbook.php:575
+#: includes/tools/class-wpcpm-handbook.php:624
 msgid "Past the site's daily limit"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:528
+#: includes/tools/class-wpcpm-handbook.php:576
 msgid "Asked while another was being answered"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:534
+#: includes/tools/class-wpcpm-handbook.php:582
 msgid "Questions in the last 7 days"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:537
+#: includes/tools/class-wpcpm-handbook.php:585
 msgid "How each question ended, by UTC day. These counts hold no question or answer."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:541
-#: includes/tools/class-wpcpm-handbook.php:590
+#: includes/tools/class-wpcpm-handbook.php:589
+#: includes/tools/class-wpcpm-handbook.php:638
 msgid "How it ended"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:572
+#: includes/tools/class-wpcpm-handbook.php:620
 msgid "Ran out of time or calls"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:573
+#: includes/tools/class-wpcpm-handbook.php:621
 msgid "A model call failed"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:574
+#: includes/tools/class-wpcpm-handbook.php:622
 msgid "Sent while another was being answered"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:575
+#: includes/tools/class-wpcpm-handbook.php:623
 msgid "Past a student's daily limit"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:577
+#: includes/tools/class-wpcpm-handbook.php:625
 msgid "Place given back"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:583
+#: includes/tools/class-wpcpm-handbook.php:631
 msgid "AI Mentor messages in the last 7 days"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:586
+#: includes/tools/class-wpcpm-handbook.php:634
 msgid "How each message ended, by UTC day. When the model could not answer, the student got the matching parts of the guides. A place given back is also counted under how its message ended. These counts hold no message or reply."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:621
+#: includes/tools/class-wpcpm-handbook.php:669
 msgid "How answers are produced"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:627
+#: includes/tools/class-wpcpm-handbook.php:675
 msgid "Provider"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:632
+#: includes/tools/class-wpcpm-handbook.php:680
 msgid "None set up: answers are passages only."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:634
+#: includes/tools/class-wpcpm-handbook.php:682
 msgid "Set one up in Settings > Connectors"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:639
+#: includes/tools/class-wpcpm-handbook.php:687
 msgid "Offered"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:640
+#: includes/tools/class-wpcpm-handbook.php:688
 msgid "Not offered by the provider"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:641
+#: includes/tools/class-wpcpm-handbook.php:689
 msgid "Refused by the provider"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:642
+#: includes/tools/class-wpcpm-handbook.php:690
 msgid "The provider is not answering right now"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:643
+#: includes/tools/class-wpcpm-handbook.php:691
 msgid "No provider is set up"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:663
-#: includes/tools/class-wpcpm-handbook.php:669
+#: includes/tools/class-wpcpm-handbook.php:711
+#: includes/tools/class-wpcpm-handbook.php:717
 msgid "Rebuild the index"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:671
+#: includes/tools/class-wpcpm-handbook.php:719
 msgid "Reads every guide, the FAQ and the handbook again."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:690
+#: includes/tools/class-wpcpm-handbook.php:738
 msgid "None yet: the guides have not been read."
 msgstr ""
 
 #. translators: 1: a guide's title, 2: what went wrong when it was indexed.
-#: includes/tools/class-wpcpm-handbook.php:703
+#: includes/tools/class-wpcpm-handbook.php:751
 #, php-format
 msgid "%1$s: not indexed (%2$s)"
 msgstr ""
 
 #. translators: 1: a guide's title, 2: its number of passages, 3: when it was indexed.
-#: includes/tools/class-wpcpm-handbook.php:721
+#: includes/tools/class-wpcpm-handbook.php:769
 #, php-format
 msgid "%1$s: %2$d passage, indexed %3$s"
 msgid_plural "%1$s: %2$d passages, indexed %3$s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/tools/class-wpcpm-handbook.php:736
+#: includes/tools/class-wpcpm-handbook.php:784
 msgid "The handbook has not been read yet."
 msgstr ""
 
 #. translators: 1: when the handbook last synced, 2: the number of its pages.
-#: includes/tools/class-wpcpm-handbook.php:740
+#: includes/tools/class-wpcpm-handbook.php:788
 #, php-format
 msgid "The handbook last synced %1$s: %2$d page."
 msgid_plural "The handbook last synced %1$s: %2$d pages."
@@ -39708,33 +39849,33 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: when the handbook last tried to sync, 2: what went wrong.
-#: includes/tools/class-wpcpm-handbook.php:747
+#: includes/tools/class-wpcpm-handbook.php:795
 #, php-format
 msgid "The handbook last tried to sync %1$s and failed: %2$s"
 msgstr ""
 
 #. translators: %d: how many of the handbook's pages came without their address, modified time or text.
-#: includes/tools/class-wpcpm-handbook.php:759
+#: includes/tools/class-wpcpm-handbook.php:807
 #, php-format
 msgid "%d of its pages came incomplete and was kept as the index held it."
 msgid_plural "%d of its pages came incomplete and were kept as the index held them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/tools/class-wpcpm-handbook.php:773
+#: includes/tools/class-wpcpm-handbook.php:821
 msgid "Try a question"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:777
+#: includes/tools/class-wpcpm-handbook.php:825
 msgid "Asked as you: an Administrator's answer can come from every guide, and the Administrator guide comes first."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook.php:872
+#: includes/tools/class-wpcpm-handbook.php:920
 msgid "an account no longer on the site"
 msgstr ""
 
 #. translators: 1: the day, in the site's date format, 2: the name of the account that saved it.
-#: includes/tools/class-wpcpm-handbook.php:876
+#: includes/tools/class-wpcpm-handbook.php:924
 #, php-format
 msgid "Last changed on %1$s by %2$s."
 msgstr ""
@@ -42255,6 +42396,7 @@ msgid "manager"
 msgstr ""
 
 #: blocks/administrator-dashboard/block.json
+#: blocks/help-center/block.json
 #: blocks/institution-application/block.json
 #: blocks/institution-dashboard/block.json
 #: blocks/mentor-application/block.json
@@ -42277,6 +42419,26 @@ msgstr ""
 #: blocks/student-dashboard/block.json
 msgctxt "block keyword"
 msgid "program"
+msgstr ""
+
+#: blocks/help-center/block.json
+msgctxt "block title"
+msgid "Help Center"
+msgstr ""
+
+#: blocks/help-center/block.json
+msgctxt "block description"
+msgid "The floating Help Center button and its panel: guide search, recommended guides, more resources and the AI Mentor. The plugin prints it at the end of every front-end page for a signed-in account; a template that places it gets it there instead."
+msgstr ""
+
+#: blocks/help-center/block.json
+msgctxt "block keyword"
+msgid "help"
+msgstr ""
+
+#: blocks/help-center/block.json
+msgctxt "block keyword"
+msgid "ai mentor"
 msgstr ""
 
 #: blocks/institution-application/block.json

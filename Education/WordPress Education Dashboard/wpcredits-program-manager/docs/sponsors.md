@@ -113,6 +113,11 @@ You get an email with the answer.
 
 Write to your contact at the program. Give the person's name and work email address. Each person needs their own account.
 
+### Get help
+
+1. Press the round **Help Center** button at the bottom right of any page.
+2. Type a word in **Search the guides**, or press a task under **Recommended guides**.
+
 ### What you can and cannot see
 
 You see your own company's page and nobody else's. You see how many people took an offer or joined an event, and never their names. You see the names of the mentors you sponsor.

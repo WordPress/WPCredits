@@ -25,7 +25,7 @@ $GLOBALS['umeta']      = array();
 $GLOBALS['programs']   = array();
 $GLOBALS['events']     = true;
 $GLOBALS['tools']      = true;
-$GLOBALS['settings']   = array( 'tutor_accounts' => 'example-student' );
+$GLOBALS['settings']   = array( 'tutor_open' => 'listed', 'tutor_accounts' => 'example-student' );
 $GLOBALS['provider']   = 'ready';
 $GLOBALS['kept']       = 0;
 $GLOBALS['records']    = array( 12 => 'recExample0000001' );

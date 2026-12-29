@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.131
+Stable tag: 1.123.132
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,17 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.132 =
+
+The Help Center: a help button on every page for signed-in accounts, with a search of the guides and the AI Mentor inside.
+
+* New: the Help Center. Signed-in accounts get a round help button at the bottom right of every page of the site. It opens a panel with the next step, a search of the guides, recommended guide sections, more resources and the AI Mentor.
+* The search covers the guides, the FAQ and the WordPress Credits handbook. It runs on this site and never asks the AI provider.
+* AI Mentor: it can open inside the Help Center on any page, with the same conversation as on the Student Report Card.
+* AI Mentor: two new settings on Tools > Need help?. Who can use the AI Mentor is Every student at first, or only the accounts listed. AI Mentor turns a day for all students together is 300 at first.
+* AI Mentor and Need help?: a new setting, Backup model. When the model is busy or does not answer in time, they ask the backup, gemini-flash-lite-latest at first. Empty turns it off.
+* Guides: a new task, Get help, in the Student, Mentor, Institution and Sponsor guides, and the Help Center with its settings in the Administrator guide.
 
 = 1.123.131 =
 

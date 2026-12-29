@@ -441,7 +441,8 @@ final class WPCPM_Tutor_Memory {
 
 	/**
 	 * Whether an account is eligible for AI Mentor memory: exists, holds the student role,
-	 * is listed in AI Mentor for these accounts, and has a Students record.
+	 * is one **Who can use the AI Mentor** opens it to (every student, or the accounts listed),
+	 * and has a Students record.
 	 *
 	 * @param int $user_id Account ID.
 	 * @return bool
@@ -461,7 +462,7 @@ final class WPCPM_Tutor_Memory {
 			return false;
 		}
 
-		if ( ! class_exists( 'WPCPM_Tutor' ) || ! WPCPM_Tutor::is_listed( $user ) ) {
+		if ( ! class_exists( 'WPCPM_Tutor' ) || ! WPCPM_Tutor::is_open_to( $user ) ) {
 			return false;
 		}
 

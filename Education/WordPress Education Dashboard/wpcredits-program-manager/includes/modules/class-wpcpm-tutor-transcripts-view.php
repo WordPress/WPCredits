@@ -79,12 +79,13 @@ final class WPCPM_Tutor_Transcripts_View {
 	}
 
 	/**
-	 * Whether the menu shows the view: while the setting lists a login or the store keeps a conversation.
+	 * Whether the menu shows the view: while the AI Mentor is open to every student, or the setting lists a
+	 * login, or the store keeps a conversation.
 	 *
 	 * @return bool
 	 */
 	public static function shown() {
-		if ( class_exists( 'WPCPM_Tutor' ) && array() !== WPCPM_Tutor::accounts() ) {
+		if ( class_exists( 'WPCPM_Tutor' ) && ( WPCPM_Tutor::open_to_anyone() || array() !== WPCPM_Tutor::accounts() ) ) {
 			return true;
 		}
 
@@ -356,7 +357,15 @@ final class WPCPM_Tutor_Transcripts_View {
 			}
 		}
 
-		if ( class_exists( 'WPCPM_Tutor' ) && class_exists( 'WPCPM_Mentor_Calls' ) && function_exists( 'get_user_by' ) ) {
+		if ( class_exists( 'WPCPM_Tutor' ) && WPCPM_Tutor::open_to_anyone() ) {
+			// Every student: the record's own account, whoever wrote the rows.
+			$user = class_exists( 'WPCPM_Students_Sync' ) ? WPCPM_Students_Sync::user_for_record( (string) $record ) : null;
+			$uid  = $user instanceof WP_User ? (int) $user->ID : 0;
+
+			if ( $uid > 0 && ! in_array( $uid, $candidate_uids, true ) && WPCPM_Tutor_Memory::is_eligible_account( $uid ) ) {
+				$candidate_uids[] = $uid;
+			}
+		} elseif ( class_exists( 'WPCPM_Tutor' ) && class_exists( 'WPCPM_Mentor_Calls' ) && function_exists( 'get_user_by' ) ) {
 			foreach ( WPCPM_Tutor::accounts() as $login ) {
 				$user = get_user_by( 'login', $login );
 

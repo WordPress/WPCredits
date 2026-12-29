@@ -73,6 +73,14 @@ Open **My mentor** and press **Email** or **Slack**. Say what you tried and what
 
 No mentor yet? Press **Ask in the WordPress Credits Slack channel** under **Help**.
 
+### Get help
+
+1. Press the round **Help Center** button at the bottom right of any page.
+2. Type a word in **Search the guides**, or press a task under **Recommended guides**.
+3. For a question in your own words, press **Ask the AI Mentor**.
+
+The AI Mentor answers from the program's guides and can be wrong. Your mentor has the final word.
+
 ### Choose your language
 
 1. Press your photo at the top right, then the language above **Log out**.

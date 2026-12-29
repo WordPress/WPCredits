@@ -43,6 +43,9 @@ class WPCPM_AI_Call {
 	/** The most tokens a conversation reply may take. */
 	const MAX_TOKENS = 2048;
 
+	/** Transient remembering a busy main model for ten minutes. */
+	const MAIN_BUSY = 'wpcpm_ai_main_busy';
+
 	/*
 	 * The provider and the model
 	 * --------------------------------------------------------------------
@@ -57,6 +60,17 @@ class WPCPM_AI_Call {
 		$model = trim( (string) WPCPM_Settings::get_value( 'handbook_model', self::DEFAULT_MODEL ) );
 
 		return '' !== $model ? $model : self::DEFAULT_MODEL;
+	}
+
+	/**
+	 * The backup model, or none when it is blank or names the main model.
+	 *
+	 * @return string
+	 */
+	public static function backup_model(): string {
+		$model = trim( (string) WPCPM_Settings::get_value( 'handbook_backup_model', '' ) );
+
+		return self::model() === $model ? '' : $model;
 	}
 
 	/**
@@ -212,6 +226,43 @@ class WPCPM_AI_Call {
 	}
 
 	/**
+	 * What `WPCPM_Handbook_Answer::provider_state()` would say, read without asking the provider anything: from
+	 * the AI Client, the providers set up and the model check alone. A page that only decides what to print reads
+	 * this (the Help Center's button and footer), so a lapsed check never holds it up for a request; the routes
+	 * that answer ask `provider()`, which looks the model up again.
+	 *
+	 * @return string One of STATES, `not_set_up`, or '' while no kept check says (none, or a ready one naming a
+	 *                provider no longer set up): `provider()` would ask.
+	 */
+	public static function known_state(): string {
+		if ( null !== self::client_missing() ) {
+			return 'not_set_up';
+		}
+
+		$set_up = self::set_up();
+
+		if ( array() === $set_up ) {
+			return 'not_set_up';
+		}
+
+		$check = self::check();
+
+		if ( null === $check ) {
+			return '';
+		}
+
+		if ( 'not_offered' === $check['state'] ) {
+			return 'not_offered';
+		}
+
+		if ( 'ready' !== $check['state'] ) {
+			return self::state_of( self::lookup_failed( $check['status'], '' ) );
+		}
+
+		return in_array( $check['provider'], $set_up, true ) ? 'ready' : '';
+	}
+
+	/**
 	 * Ask the providers set up, in order, for the model, and keep the outcome.
 	 *
 	 * @param string[] $set_up The providers set up.
@@ -252,13 +303,56 @@ class WPCPM_AI_Call {
 	}
 
 	/**
+	 * The provider the people who ask are told their words go to: the one the kept check names while it is
+	 * still set up, else the first one set up, '' with none. Makes no request. The notices under Need help?
+	 * and the AI Mentor name it (`WPCPM_Handbook_Answer::provider_label()`), and the backup model is asked
+	 * of it alone.
+	 *
+	 * @return string A provider's ID, or ''.
+	 */
+	public static function named_provider(): string {
+		$set_up = self::set_up();
+		$check  = self::check();
+
+		if ( null !== $check && in_array( $check['provider'], $set_up, true ) ) {
+			return (string) $check['provider'];
+		}
+
+		return array() !== $set_up ? (string) $set_up[0] : '';
+	}
+
+	/**
 	 * The model, from the provider that offers it, for one call. When the provider the check named no
 	 * longer gives it (a key revoked since, the model withdrawn), every provider set up is asked again
 	 * and that outcome kept, so the next question reads it from the check.
 	 *
+	 * @param string $name A named model, or '' for the main model and its kept check.
 	 * @return \WordPress\AiClient\Providers\Models\Contracts\ModelInterface|WP_Error
 	 */
-	public static function model_object() {
+	public static function model_object( string $name = '' ) {
+		if ( '' !== $name && self::model() !== $name ) {
+			$missing = self::client_missing();
+
+			if ( null !== $missing ) {
+				return $missing;
+			}
+
+			// A backup lookup must never replace or shorten the main model's twelve-hour check. It is asked of
+			// the provider the notices name and of no other: a model that only a second provider offers would
+			// send a person's words where the notice under the box does not say.
+			$named = self::named_provider();
+
+			if ( '' === $named ) {
+				return self::not_offered( $name );
+			}
+
+			try {
+				return \WordPress\AiClient\AiClient::defaultRegistry()->getProviderModel( $named, $name );
+			} catch ( \Throwable $e ) {
+				return self::not_offered( $name );
+			}
+		}
+
 		$provider = self::provider();
 
 		if ( is_wp_error( $provider ) ) {
@@ -432,6 +526,116 @@ class WPCPM_AI_Call {
 		delete_transient( self::MODEL_CHECK );
 	}
 
+	/**
+	 * Make a call, trying the backup only when the main model is busy or slow.
+	 *
+	 * The callback builds a fresh prompt from the same input for either model. Its errors and throws
+	 * stay intact so each caller keeps its own error codes and counting rules.
+	 *
+	 * @param callable $call    Takes a model object and a timeout in seconds, returning a result or WP_Error.
+	 * @param int      $timeout The whole call's time budget in seconds.
+	 * @return array{result: mixed, model: string}|WP_Error The result and the model that answered.
+	 * @throws \Throwable The callback's failure when neither model can answer.
+	 */
+	public static function with_backup( callable $call, int $timeout ) {
+		$started = microtime( true );
+		$name    = self::model();
+		$backup  = self::backup_model();
+		$busy    = '' !== $backup && get_transient( self::MAIN_BUSY );
+		$spare   = $busy ? self::model_object( $backup ) : null;
+		$busy    = $busy && ! is_wp_error( $spare );
+		$model   = $busy ? $spare : self::model_object();
+
+		if ( is_wp_error( $model ) ) {
+			return $model;
+		}
+
+		// With no busy memory, a failed main lookup returns as before, without probing a backup. A backup that was
+		// looked up first and not found is asked for once more here: the main lookup may have named another provider
+		// since (a check forgotten by a settings save while the main model was busy), and the backup is that provider's.
+		if ( ! $busy && ( null === $spare || is_wp_error( $spare ) ) && '' !== $backup ) {
+			$spare = self::model_object( $backup );
+		}
+
+		if ( is_wp_error( $spare ) ) {
+			$spare = null;
+		}
+
+		$seconds = null !== $spare && ! $busy && $timeout >= 16 ? max( 8, intdiv( $timeout, 2 ) ) : $timeout;
+		$name    = $busy ? $backup : $name;
+
+		try {
+			$result = $call( $model, $seconds );
+		} catch ( \Throwable $e ) {
+			$result = $e;
+		}
+
+		if ( ! $busy && null !== $spare && self::busy_or_slow( $result ) ) {
+			set_transient( self::MAIN_BUSY, true, 600 );
+			$remaining = $timeout - ( microtime( true ) - $started );
+
+			// A short budget is never split, yet a main model that said so at once has left the backup its
+			// eight seconds: the time that is left decides, not the size of the budget.
+			if ( $remaining >= 8 ) {
+				$name   = $backup;
+				$result = $call( $spare, $remaining );
+			}
+		}
+
+		if ( $result instanceof \Throwable ) {
+			throw $result;
+		}
+
+		return is_wp_error( $result ) ? $result : array(
+			'result' => $result,
+			'model'  => $name,
+		);
+	}
+
+	/**
+	 * Whether a call failed with one of the busy statuses, or a statusless network or timeout error.
+	 *
+	 * @param mixed $error The call's result, WP_Error or exception.
+	 * @return bool
+	 */
+	private static function busy_or_slow( $error ): bool {
+		if ( is_wp_error( $error ) ) {
+			$data   = $error->get_error_data();
+			$status = self::status_of( $error );
+
+			// Core's status alone cannot distinguish an upstream failure from a blocked or empty reply.
+			if ( is_array( $data ) && array_key_exists( 'exception_class', $data ) ) {
+				$code = $error->get_error_code();
+
+				return 'prompt_network_error' === $code
+					|| ( 'prompt_client_error' === $code && 429 === $status )
+					|| ( 'prompt_upstream_server_error' === $code && in_array( $status, array( 500, 502, 503, 504 ), true ) );
+			}
+
+			// A refusal or a prompt that never went out must not be sent to another model.
+			if ( preg_match( '/refus|prevent|blocked|safety/i', $error->get_error_code() ) || in_array( $error->get_error_code(), array( 'wpcpm_handbook_client', 'wpcpm_handbook_model', 'wpcpm_handbook_provider' ), true ) ) {
+				return false;
+			}
+
+			$message = $error->get_error_message();
+		} elseif ( $error instanceof \Exception ) {
+			$status  = $error->getCode() >= 400 && $error->getCode() <= 599 ? (int) $error->getCode() : 0;
+			$message = $error->getMessage();
+		} else {
+			return false;
+		}
+
+		if ( 0 === $status && preg_match( '/\b([45][0-9]{2})\b/', $message, $matches ) ) {
+			$status = (int) $matches[1];
+		}
+
+		if ( 0 !== $status ) {
+			return in_array( $status, array( 429, 500, 502, 503, 504 ), true );
+		}
+
+		return 1 === preg_match( '/timed out|timeout|Network error|cURL error\s*28\b/i', $message );
+	}
+
 	/*
 	 * A turn of a conversation
 	 * --------------------------------------------------------------------
@@ -445,7 +649,7 @@ class WPCPM_AI_Call {
 	 * @param array  $declarations The library's `FunctionDeclaration` objects the model may call.
 	 * @param int    $timeout      How long to wait, in seconds.
 	 * @return array|WP_Error `text` (the reply's text, '' when it is calls alone), `calls` (each `id`,
-	 *                        `name`, `args`) and `message` (the model's message, kept whole for the next call).
+	 *                        `name`, `args`), `message` (the model's message, kept whole for the next call), and `model`.
 	 */
 	public static function converse( string $system, array $history, array $declarations, int $timeout = 30 ) {
 		/**
@@ -463,36 +667,37 @@ class WPCPM_AI_Call {
 			return $reply;
 		}
 
-		$model = self::model_object();
-
-		if ( is_wp_error( $model ) ) {
-			return $model;
-		}
-
 		try {
-			$builder = wp_ai_client_prompt( $history )
-				->using_system_instruction( $system )
-				->using_model( $model )
-				->using_temperature( 0.2 )
-				->using_max_tokens( self::MAX_TOKENS );
+			$reply = self::with_backup(
+				static function ( $model, $seconds ) use ( $system, $history, $declarations ) {
+					$builder = wp_ai_client_prompt( $history )
+						->using_system_instruction( $system )
+						->using_model( $model )
+						->using_temperature( 0.2 )
+						->using_max_tokens( self::MAX_TOKENS );
 
-			if ( array() !== $declarations ) {
-				$builder = $builder->using_function_declarations( ...array_values( $declarations ) );
-			}
+					if ( array() !== $declarations ) {
+						$builder = $builder->using_function_declarations( ...array_values( $declarations ) );
+					}
 
-			$builder = $builder->using_request_options(
-				\WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray(
-					array( \WordPress\AiClient\Providers\Http\DTO\RequestOptions::KEY_TIMEOUT => (float) $timeout )
-				)
+					$builder = $builder->using_request_options(
+						\WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray(
+							array( \WordPress\AiClient\Providers\Http\DTO\RequestOptions::KEY_TIMEOUT => (float) $seconds )
+						)
+					);
+					$result  = $builder->generate_text_result();
+
+					return is_wp_error( $result ) ? $result : self::read( $result );
+				},
+				$timeout
 			);
 
-			$result = $builder->generate_text_result();
-
-			if ( is_wp_error( $result ) ) {
-				return new WP_Error( 'wpcpm_ai_call', $result->get_error_message(), $result->get_error_data() );
+			if ( is_wp_error( $reply ) ) {
+				return in_array( $reply->get_error_code(), array( 'wpcpm_handbook_provider', 'wpcpm_handbook_model', 'wpcpm_handbook_lookup' ), true )
+					? $reply : new WP_Error( 'wpcpm_ai_call', $reply->get_error_message(), $reply->get_error_data() );
 			}
 
-			return self::read( $result );
+			return $reply['result'] + array( 'model' => $reply['model'] );
 		} catch ( \Throwable $e ) {
 			return new WP_Error( 'wpcpm_ai_call', $e->getMessage() );
 		}

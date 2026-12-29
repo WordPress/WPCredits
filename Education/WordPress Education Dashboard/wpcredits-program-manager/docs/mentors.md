@@ -106,6 +106,12 @@ An Administrator confirms that the student graduated. You both get an email abou
 
 If a student wants to stop or take a break, tell the Administrators. You cannot record it yourself.
 
+### Get help
+
+1. Press the round **Help Center** button at the bottom right of any page.
+2. Type a word in **Search the guides**, or press a task under **Recommended guides**.
+3. For a question in your own words, press **Ask about the program**.
+
 ### Choose your language
 
 1. Press your photo at the top right, then the language above **Log out**.

@@ -154,7 +154,7 @@ class WPCPM_Handbook extends WPCPM_Tool {
 	 * @return string[]
 	 */
 	public function settings_keys() {
-		return array( 'handbook_enabled', 'handbook_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_accounts', 'tutor_turns', 'tutor_memory' );
+		return array( 'handbook_enabled', 'handbook_model', 'handbook_backup_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_open', 'tutor_accounts', 'tutor_turns', 'tutor_site_turns', 'tutor_memory' );
 	}
 
 	/**
@@ -192,14 +192,18 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		// beside the model saved, would offer nothing to choose, so the field is then the text input it
 		// always was (`WPCPM_Settings_Rows::select_row()` with no list), holding the model saved. As a
 		// list, the default first, marked as the default; the model saved, when it is another, after it.
-		$models  = array();
-		$default = (string) WPCPM_Settings::defaults()['handbook_model'];
-		$listed  = WPCPM_Settings_Choices::models();
+		$models         = array();
+		$backup_models  = array();
+		$default        = (string) WPCPM_Settings::defaults()['handbook_model'];
+		$backup_default = (string) WPCPM_Settings::defaults()['handbook_backup_model'];
+		$listed         = WPCPM_Settings_Choices::models();
 
 		if ( array() !== array_diff( array_map( 'strval', array_keys( $listed ) ), array( $default ) ) ) {
 			foreach ( $listed as $model => $model_label ) {
 				/* translators: %s: the name of the model the plugin uses by default. */
 				$models[ $model ] = $default === (string) $model ? sprintf( __( '%s (default)', 'wpcredits-program-manager' ), $model_label ) : $model_label;
+				/* translators: %s: the name of the model the plugin uses by default. */
+				$backup_models[ $model ] = $backup_default === (string) $model ? sprintf( __( '%s (default)', 'wpcredits-program-manager' ), $model_label ) : $model_label;
 			}
 		}
 
@@ -211,6 +215,14 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			__( 'The model\'s name as the provider lists it.', 'wpcredits-program-manager' ),
 			'',
 			__( 'Leave it as gemini-flash-latest unless you have a reason not to. It is an alias that always points at the current Gemini Flash, so it cannot be retired out from under this site, which has already happened twice to specific version numbers.', 'wpcredits-program-manager' )
+		);
+
+		WPCPM_Settings_Rows::select_row(
+			'handbook_backup_model',
+			__( 'Backup model', 'wpcredits-program-manager' ),
+			$settings['handbook_backup_model'],
+			array() === $backup_models ? array() : array( '' => __( 'None', 'wpcredits-program-manager' ) ) + $backup_models,
+			__( 'If the model above is busy or does not answer in time, the AI Mentor and Need help? ask this one instead.', 'wpcredits-program-manager' )
 		);
 
 		// The people who manage the program are called Administrators, the name every screen gives
@@ -276,13 +288,40 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		// saved with this form's other settings but kept in its own option (`WPCPM_Tutor::save_persona()`).
 		printf( '<tr><td colspan="2"><h3>%s</h3></td></tr>', esc_html__( 'AI Mentor', 'wpcredits-program-manager' ) );
 
+		// Every student by default (the owner's decision of 14 Dec 2026), or only the logins of the next row.
+		$open_to = array(
+			WPCPM_Tutor::OPEN_STUDENTS => __( 'Every student', 'wpcredits-program-manager' ),
+			WPCPM_Tutor::OPEN_LISTED   => __( 'Only the accounts listed below', 'wpcredits-program-manager' ),
+		);
+
+		$open_radios = '';
+
+		foreach ( $open_to as $value => $label ) {
+			$open_radios .= sprintf(
+				'<label><input type="radio" name="tutor_open" value="%1$s"%2$s> %3$s</label><br>',
+				esc_attr( $value ),
+				checked( WPCPM_Tutor::open_mode(), $value, false ),
+				esc_html( $label )
+			);
+		}
+
+		$open_label = __( 'Who can use the AI Mentor', 'wpcredits-program-manager' );
+
+		printf(
+			'<tr><th scope="row">%1$s</th><td><fieldset>%2$s</fieldset><p class="description">%3$s</p>',
+			esc_html( $open_label ),
+			$open_radios, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built immediately above from escaped parts.
+			esc_html__( 'If you choose Only the accounts listed below, students not on the list lose the AI Mentor, and the next nightly run deletes their AI Mentor notes.', 'wpcredits-program-manager' )
+		);
+		WPCPM_Settings_Rows::close_row( $open_label, __( 'Administrators use the AI Mentor as themselves either way. A student also needs a record on this site.', 'wpcredits-program-manager' ) );
+
 		WPCPM_Settings_Rows::textarea_row(
 			'tutor_accounts',
 			__( 'AI Mentor for these accounts', 'wpcredits-program-manager' ),
 			WPCPM_Tutor::accounts_as_typed(),
-			__( 'Logins of the student accounts that see the AI Mentor card, one a line.', 'wpcredits-program-manager' ),
+			__( 'Used when the list is chosen above: logins of the student accounts that see the AI Mentor card, one a line.', 'wpcredits-program-manager' ),
 			'',
-			__( 'Empty: nobody. Taking an account off this list deletes its AI Mentor notes at the next nightly run.', 'wpcredits-program-manager' )
+			__( 'Empty: nobody. While the list is used, taking an account off it deletes its AI Mentor notes at the next nightly run.', 'wpcredits-program-manager' )
 		);
 
 		WPCPM_Settings_Rows::textarea_row(
@@ -306,6 +345,15 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			1,
 			200,
 			__( 'How many messages one student may send a day.', 'wpcredits-program-manager' )
+		);
+
+		WPCPM_Settings_Rows::number_row(
+			'tutor_site_turns',
+			__( 'AI Mentor turns a day for all students together', 'wpcredits-program-manager' ),
+			WPCPM_Tutor::site_turns_setting(),
+			1,
+			10000,
+			__( 'The most messages the AI Mentor answers in a day for every student together.', 'wpcredits-program-manager' )
 		);
 
 		$memory = __( 'Remember earlier sessions', 'wpcredits-program-manager' );

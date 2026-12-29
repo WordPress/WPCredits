@@ -1,0 +1,795 @@
+/**
+ * The Help Center: the floating button and its panel (design of 14 December 2026).
+ *
+ * DESIGN.md's operate surface: the system font stack, Blueberry for action and focus, 2px controls, 4px panels,
+ * hairlines, the floating shadow, 16/14/13/12px type. The button is round by the owner's ask; everything else keeps
+ * the site's square corners. Every rule is scoped to `.wpcpm-hc`, so the theme's own styles are left alone, and
+ * the AI Mentor card inside the panel gets what the Student Report Card's styles give it there.
+ */
+
+.wpcpm-hc {
+	--wpcpm-hc-primary: #3858e9;
+	--wpcpm-hc-primary-hover: #213fd4;
+	--wpcpm-hc-tint: #eff2ff;
+	--wpcpm-hc-tint-border: #c7d1ff;
+	--wpcpm-hc-ink: #1e1e1e;
+	--wpcpm-hc-ink-2: #40464d;
+	--wpcpm-hc-muted: #656a71;
+	--wpcpm-hc-line: #e6e6e6;
+	--wpcpm-hc-line-soft: #ededed;
+	--wpcpm-hc-line-card: #e4e4e4;
+	--wpcpm-hc-control: #8d8d8d;
+	--wpcpm-hc-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+	/* How far down the WordPress toolbar reaches: 0 without it. */
+	--wpcpm-hc-top: 0px;
+	/* What the AI Mentor card's own styles read, where the dashboards' tokens are not on the page. */
+	--wpcpm-border: #e4e4e4;
+	--wpcpm-control-border: #8d8d8d;
+	--wpcpm-ink-muted: #656a71;
+	--wpcpm-surface: #fff;
+	color: var(--wpcpm-hc-ink);
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	font-size: 16px;
+	height: 0;
+	line-height: 1.5;
+}
+
+/* The WordPress toolbar of a signed-in account, fixed at the top of the window: the panel keeps below it. */
+body.admin-bar .wpcpm-hc {
+	--wpcpm-hc-top: var(--wp-admin--admin-bar--height, 0px);
+}
+
+.wpcpm-hc [hidden] {
+	display: none !important;
+}
+
+.wpcpm-hc *,
+.wpcpm-hc *::before,
+.wpcpm-hc *::after {
+	box-sizing: border-box;
+}
+
+.wpcpm-hc .screen-reader-text {
+	border: 0;
+	clip-path: inset(50%);
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	padding: 0;
+	position: absolute;
+	white-space: nowrap;
+	width: 1px;
+}
+
+/* The button: a 68px Blueberry circle with no border or ring (owner, 14 Dec 2026) and the floating shadow, 20px from the corner. */
+.wpcpm-hc__button {
+	align-items: center;
+	background: var(--wpcpm-hc-primary);
+	border: 0;
+	border-radius: 50%;
+	bottom: 20px;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+	color: #fff;
+	cursor: pointer;
+	display: flex;
+	height: 68px;
+	justify-content: center;
+	margin: 0;
+	padding: 0;
+	position: fixed;
+	right: 20px;
+	width: 68px;
+	z-index: 99990;
+}
+
+.wpcpm-hc__button:hover {
+	background: var(--wpcpm-hc-primary-hover);
+}
+
+.wpcpm-hc__glyph {
+	height: 36px;
+	width: 36px;
+}
+
+.wpcpm-hc__glyph--close,
+.wpcpm-hc.is-open .wpcpm-hc__glyph--question {
+	display: none;
+}
+
+.wpcpm-hc.is-open .wpcpm-hc__glyph--close {
+	display: block;
+}
+
+/* The button pulses all the time while the panel is closed, once the store has started (owner, 14 Dec 2026): a Blueberry
+   halo grows out from behind the button and fades, with the timing of the Student Report Card climb's current dot. It
+   sits behind the question mark and never catches a click. The plain link that stands in for the button before the store
+   starts never pulses, and nothing pulses while the panel is open or under reduced motion. */
+.wpcpm-hc.is-started:not(.is-open) .wpcpm-hc__button::before {
+	animation: wpcpm-hc-pulse 2.4s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+	background: var(--wpcpm-hc-primary);
+	border-radius: 50%;
+	content: "";
+	inset: 0;
+	opacity: 0;
+	pointer-events: none;
+	position: absolute;
+	z-index: -1;
+}
+
+@keyframes wpcpm-hc-pulse {
+	0% {
+		opacity: 0.35;
+		transform: scale(1);
+	}
+
+	70%,
+	100% {
+		opacity: 0;
+		transform: scale(2.6);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wpcpm-hc.is-started:not(.is-open) .wpcpm-hc__button::before {
+		animation: none;
+		display: none;
+	}
+}
+
+/* The label: shown until the first open, then on hover and focus only, and never while the panel is open. */
+.wpcpm-hc__label {
+	background: var(--wpcpm-hc-ink);
+	border-radius: 2px;
+	bottom: 39px;
+	color: #fff;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.4;
+	opacity: 0;
+	padding: 6px 12px;
+	pointer-events: none;
+	position: fixed;
+	right: 98px;
+	transition: opacity 0.15s ease-out;
+	white-space: nowrap;
+	z-index: 99990;
+}
+
+.wpcpm-hc__label::after {
+	border-bottom: 6px solid transparent;
+	border-left: 6px solid var(--wpcpm-hc-ink);
+	border-top: 6px solid transparent;
+	content: "";
+	margin-top: -6px;
+	position: absolute;
+	right: -6px;
+	top: 50%;
+}
+
+.wpcpm-hc.is-new.is-started .wpcpm-hc__label,
+.wpcpm-hc__button:hover + .wpcpm-hc__label,
+.wpcpm-hc__button:focus-visible + .wpcpm-hc__label {
+	opacity: 1;
+}
+
+.wpcpm-hc.is-open .wpcpm-hc__label {
+	display: none;
+}
+
+/* The panel: 400px wide above the button, as tall as the window less the button and the toolbar, in every view, so
+   its top never moves; 4px corners, the floating shadow. The vh line is for a browser without dvh. */
+.wpcpm-hc__panel {
+	background: #fff;
+	border: 1px solid var(--wpcpm-hc-line-card);
+	border-radius: 4px;
+	bottom: 104px;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+	display: flex;
+	flex-direction: column;
+	height: calc(100vh - 124px - var(--wpcpm-hc-top));
+	height: calc(100dvh - 124px - var(--wpcpm-hc-top));
+	overflow: hidden;
+	position: fixed;
+	right: 16px;
+	width: 400px;
+	z-index: 99991;
+}
+
+.wpcpm-hc__head {
+	align-items: center;
+	border-bottom: 1px solid var(--wpcpm-hc-line);
+	display: flex;
+	flex: none;
+	gap: 4px;
+	min-height: 56px;
+	padding: 8px 8px 8px 20px;
+}
+
+.wpcpm-hc.is-mentor .wpcpm-hc__head {
+	padding-left: 8px;
+}
+
+.wpcpm-hc__title {
+	color: var(--wpcpm-hc-ink);
+	flex: 1;
+	font-family: inherit;
+	font-size: 16px;
+	font-weight: 600;
+	letter-spacing: normal;
+	line-height: 1.4;
+	margin: 0;
+	text-transform: none;
+}
+
+.wpcpm-hc__title:focus {
+	outline: none;
+}
+
+.wpcpm-hc__title:focus-visible {
+	outline: 2px solid var(--wpcpm-hc-primary);
+	outline-offset: 2px;
+}
+
+.wpcpm-hc__icon {
+	align-items: center;
+	background: none;
+	border: 0;
+	border-radius: 2px;
+	color: var(--wpcpm-hc-ink);
+	cursor: pointer;
+	display: inline-flex;
+	flex: none;
+	height: 40px;
+	justify-content: center;
+	margin: 0;
+	padding: 0;
+	width: 40px;
+}
+
+.wpcpm-hc__icon:hover {
+	background: var(--wpcpm-hc-tint);
+	color: var(--wpcpm-hc-primary);
+}
+
+.wpcpm-hc__svg {
+	height: 20px;
+	width: 20px;
+}
+
+.wpcpm-hc__more {
+	position: relative;
+}
+
+.wpcpm-hc__menu {
+	background: #fff;
+	border: 1px solid var(--wpcpm-hc-line-card);
+	border-radius: 4px;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+	list-style: none;
+	margin: 4px 0 0;
+	padding: 4px 0;
+	position: absolute;
+	right: 0;
+	top: 100%;
+	width: 260px;
+	z-index: 2;
+}
+
+.wpcpm-hc__menu li {
+	margin: 0;
+}
+
+.wpcpm-hc__menu-item {
+	background: none;
+	border: 0;
+	color: var(--wpcpm-hc-ink);
+	cursor: pointer;
+	display: block;
+	font: inherit;
+	font-size: 14px;
+	line-height: 1.4;
+	margin: 0;
+	padding: 10px 16px;
+	text-align: left;
+	text-decoration: none;
+	width: 100%;
+}
+
+.wpcpm-hc__menu-item:hover {
+	background: var(--wpcpm-hc-tint);
+	color: var(--wpcpm-hc-primary);
+}
+
+.wpcpm-hc__body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 24px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 20px;
+	position: relative;
+}
+
+.wpcpm-hc__lists {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+}
+
+/* The card: a soft Blueberry callout. */
+.wpcpm-hc__card {
+	background: var(--wpcpm-hc-tint);
+	border: 1px solid var(--wpcpm-hc-tint-border);
+	border-radius: 4px;
+	padding: 16px;
+}
+
+.wpcpm-hc__card-title {
+	align-items: center;
+	color: var(--wpcpm-hc-ink);
+	display: flex;
+	font-family: inherit;
+	font-size: 16px;
+	font-weight: 600;
+	gap: 8px;
+	letter-spacing: normal;
+	line-height: 1.4;
+	margin: 0 0 4px;
+	text-transform: none;
+}
+
+.wpcpm-hc__card-text {
+	color: var(--wpcpm-hc-ink-2);
+	font-size: 14px;
+	margin: 0 0 12px;
+}
+
+.wpcpm-hc__card-link {
+	align-items: center;
+	color: var(--wpcpm-hc-primary);
+	display: inline-flex;
+	font-size: 14px;
+	font-weight: 500;
+	gap: 6px;
+	text-decoration: none;
+}
+
+.wpcpm-hc__card-link:hover {
+	color: var(--wpcpm-hc-primary-hover);
+	text-decoration: underline;
+}
+
+.wpcpm-hc__card-link .wpcpm-hc__svg {
+	height: 16px;
+	width: 16px;
+}
+
+/* The search box: a 40px control with the search icon in it and Clear the search at its end. */
+.wpcpm-hc__search {
+	align-items: center;
+	display: flex;
+	position: relative;
+}
+
+.wpcpm-hc__search-icon {
+	color: var(--wpcpm-hc-muted);
+	left: 12px;
+	pointer-events: none;
+	position: absolute;
+}
+
+.wpcpm-hc__input {
+	-webkit-appearance: none;
+	appearance: none;
+	background: #fff;
+	border: 1px solid var(--wpcpm-hc-control);
+	border-radius: 2px;
+	box-shadow: none;
+	color: var(--wpcpm-hc-ink);
+	font: inherit;
+	font-size: 16px;
+	line-height: 1.4;
+	margin: 0;
+	min-height: 44px;
+	padding: 10px 44px 10px 40px;
+	width: 100%;
+}
+
+.wpcpm-hc__input::placeholder {
+	color: var(--wpcpm-hc-muted);
+	opacity: 1;
+}
+
+.wpcpm-hc__input::-webkit-search-cancel-button {
+	-webkit-appearance: none;
+	display: none;
+}
+
+.wpcpm-hc__input:focus {
+	border-color: var(--wpcpm-hc-primary);
+}
+
+.wpcpm-hc__clear {
+	height: 36px;
+	position: absolute;
+	right: 4px;
+	width: 36px;
+}
+
+/* A search's results: the count as an eyebrow, the sections in the hairline list, then the ask row. */
+.wpcpm-hc__results {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.wpcpm-hc__results .wpcpm-hc__eyebrow {
+	margin: 0;
+}
+
+.wpcpm-hc__message {
+	color: var(--wpcpm-hc-ink-2);
+	font-size: 14px;
+	margin: 0;
+}
+
+.wpcpm-hc__result {
+	color: var(--wpcpm-hc-ink);
+	display: block;
+	padding: 12px 14px;
+	text-decoration: none;
+}
+
+.wpcpm-hc__result:hover {
+	background: var(--wpcpm-hc-tint);
+}
+
+.wpcpm-hc__result-title {
+	color: var(--wpcpm-hc-primary);
+	display: block;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.wpcpm-hc__result:hover .wpcpm-hc__result-title {
+	color: var(--wpcpm-hc-primary-hover);
+	text-decoration: underline;
+}
+
+.wpcpm-hc__result-guide {
+	color: var(--wpcpm-hc-muted);
+	display: block;
+	font-size: 12px;
+	letter-spacing: 0.06em;
+	line-height: 1.4;
+	margin-top: 2px;
+	text-transform: uppercase;
+}
+
+.wpcpm-hc__snippet {
+	color: var(--wpcpm-hc-ink-2);
+	display: block;
+	font-size: 14px;
+	line-height: 1.5;
+	margin-top: 4px;
+	overflow-wrap: anywhere;
+}
+
+.wpcpm-hc__snippet:empty {
+	display: none;
+}
+
+.wpcpm-hc__snippet mark {
+	background: #ffe9de;
+	color: inherit;
+	padding: 0;
+}
+
+.wpcpm-hc__ask {
+	align-items: center;
+	background: #fff;
+	border: 1px solid var(--wpcpm-hc-tint-border);
+	border-radius: 4px;
+	color: var(--wpcpm-hc-primary);
+	cursor: pointer;
+	display: flex;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	gap: 10px;
+	line-height: 1.4;
+	margin: 8px 0 0;
+	min-height: 48px;
+	padding: 10px 12px 10px 14px;
+	text-align: left;
+	width: 100%;
+}
+
+.wpcpm-hc__ask span {
+	flex: 1;
+	overflow-wrap: anywhere;
+}
+
+.wpcpm-hc__ask:hover {
+	background: var(--wpcpm-hc-tint);
+	color: var(--wpcpm-hc-primary-hover);
+}
+
+/* The groups: an eyebrow over a hairline list. */
+.wpcpm-hc__eyebrow {
+	color: var(--wpcpm-hc-muted);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	line-height: 1.4;
+	margin: 0 0 8px;
+	text-transform: uppercase;
+}
+
+.wpcpm-hc__list {
+	border: 1px solid var(--wpcpm-hc-line-card);
+	border-radius: 4px;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-hc__list li {
+	margin: 0;
+}
+
+.wpcpm-hc__list li + li {
+	border-top: 1px solid var(--wpcpm-hc-line-soft);
+}
+
+.wpcpm-hc__link {
+	align-items: center;
+	color: var(--wpcpm-hc-ink);
+	display: flex;
+	font-size: 16px;
+	gap: 12px;
+	line-height: 1.4;
+	min-height: 48px;
+	padding: 10px 12px 10px 14px;
+	text-decoration: none;
+}
+
+.wpcpm-hc__link:hover {
+	background: var(--wpcpm-hc-tint);
+	color: var(--wpcpm-hc-primary);
+}
+
+.wpcpm-hc__link-text {
+	flex: 1;
+	overflow-wrap: anywhere;
+}
+
+.wpcpm-hc__end {
+	color: var(--wpcpm-hc-muted);
+	flex: none;
+	height: 16px;
+	width: 16px;
+}
+
+/* The AI Mentor view: the card the AI Mentor's own script runs, laid flat in the panel. Its heading stays for
+   screen readers, since the title bar already says AI Mentor. The view, the card and its section are columns
+   that fill the panel: the conversation takes what is left and scrolls, so the notices, the reply box, Send, its
+   count line and the note under it stay in view at the bottom. A window too short even for those scrolls the
+   view as a whole, so nothing is ever out of reach. */
+.wpcpm-hc__mentor {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 12px;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 16px 20px 20px;
+	position: relative;
+}
+
+.wpcpm-hc__mentor-card {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.wpcpm-hc__mentor-card:empty {
+	display: none;
+}
+
+.wpcpm-hc__mentor-card .wpcpm-tutor {
+	background: none;
+	border: 0;
+	border-radius: 0;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	margin: 0;
+	min-height: 0;
+	padding: 0;
+}
+
+/* The page's own rules for a section (the theme's `.wpc-dashboard-page .wpcpm-student__section`, its first-of-type
+   and `.wpc-student-page` variants, and the narrow-screen padding) would add a 32px inset and a hairline to the card
+   on a dashboard page. Four classes outrank all of them, so the card is flat in the panel on every page. */
+.wpcpm-hc .wpcpm-hc__mentor-card .wpcpm-tutor.wpcpm-student__section {
+	background: none;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	margin: 0;
+	min-height: 0;
+	padding: 0;
+}
+
+.wpcpm-hc__mentor-card .wpcpm-tutor > * {
+	flex: none;
+}
+
+/* The conversation: no height of its own in the panel, all that is left, and never under 80px. */
+.wpcpm-hc__mentor-card .wpcpm-tutor__log {
+	flex: 1 1 auto;
+	max-height: none;
+	min-height: 80px;
+}
+
+/* What the AI Mentor remembers, unfolded, scrolls inside its fold, so the conversation keeps its room. */
+.wpcpm-hc__mentor-card .wpcpm-tutor__memory-body {
+	max-height: 40vh;
+	overflow-y: auto;
+	position: relative;
+}
+
+.wpcpm-hc__mentor-card .wpcpm-tutor > .wpcpm-student__heading {
+	border: 0;
+	clip-path: inset(50%);
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	padding: 0;
+	position: absolute;
+	white-space: nowrap;
+	width: 1px;
+}
+
+.wpcpm-hc__mentor-card .wpcpm-student__note {
+	color: var(--wpcpm-hc-ink-2);
+	font-size: 14px;
+	line-height: 1.5;
+	margin: 8px 0 0;
+}
+
+.wpcpm-hc__mentor-card .wpcpm-tutor__intro {
+	margin-top: 0;
+}
+
+/* Send keeps the panel's 2px corners and size on every page: scoped under .wpcpm-hc so it outranks the theme's
+   .wpc-dashboard-page .wpcpm-button (8px) on dashboard pages (owner, 14 Dec 2026). */
+.wpcpm-hc .wpcpm-hc__mentor-card .wpcpm-button {
+	background: var(--wpcpm-hc-primary);
+	border: 0;
+	border-radius: 2px;
+	color: #fff;
+	cursor: pointer;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 20px;
+	min-height: 36px;
+	padding: 8px 16px;
+}
+
+.wpcpm-hc .wpcpm-hc__mentor-card .wpcpm-button:hover {
+	background: var(--wpcpm-hc-primary-hover);
+}
+
+.wpcpm-hc__mentor-card .wpcpm-button:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.wpcpm-hc__mentor-card .wpcpm-tutor__input {
+	font-size: 16px;
+}
+
+/* The footer: one primary button across the panel. */
+.wpcpm-hc__foot {
+	border-top: 1px solid var(--wpcpm-hc-line);
+	flex: none;
+	padding: 16px 20px;
+}
+
+.wpcpm-hc__primary {
+	align-items: center;
+	background: var(--wpcpm-hc-primary);
+	border: 0;
+	border-radius: 2px;
+	color: #fff;
+	cursor: pointer;
+	display: flex;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	gap: 8px;
+	justify-content: center;
+	margin: 0;
+	min-height: 40px;
+	padding: 8px 16px;
+	width: 100%;
+}
+
+.wpcpm-hc__primary:hover {
+	background: var(--wpcpm-hc-primary-hover);
+}
+
+.wpcpm-hc__primary .wpcpm-hc__svg {
+	height: 18px;
+	width: 18px;
+}
+
+/* Focus: the 2px Blueberry ring with a 2px offset on everything a keyboard reaches. */
+.wpcpm-hc a:focus-visible,
+.wpcpm-hc button:focus-visible,
+.wpcpm-hc input:focus-visible,
+.wpcpm-hc textarea:focus-visible,
+.wpcpm-hc summary:focus-visible {
+	outline: 2px solid var(--wpcpm-hc-primary);
+	outline-offset: 2px;
+}
+
+.wpcpm-hc__button:focus-visible {
+	outline-offset: 3px;
+}
+
+/* A phone: the panel fills the screen below the toolbar and the button hides while it is open. The room the page
+   keeps at its end, so the button never sits over its last control, is measured by the store at every width. */
+@media (max-width: 599px) {
+	.wpcpm-hc__panel {
+		border: 0;
+		border-radius: 0;
+		bottom: auto;
+		height: calc(100vh - var(--wpcpm-hc-top));
+		height: calc(100dvh - var(--wpcpm-hc-top));
+		left: 0;
+		right: 0;
+		top: var(--wpcpm-hc-top);
+		width: auto;
+	}
+
+	.wpcpm-hc.is-open .wpcpm-hc__button {
+		display: none;
+	}
+
+	.wpcpm-hc__label {
+		display: none;
+	}
+
+	.wpcpm-hc.is-new.is-started .wpcpm-hc__label {
+		display: block;
+	}
+
+	.wpcpm-hc.is-open .wpcpm-hc__label {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wpcpm-hc__label {
+		transition: none;
+	}
+}
+
+/* On paper, the page alone. */
+@media print {
+	.wpcpm-hc {
+		display: none !important;
+	}
+}

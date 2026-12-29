@@ -37,6 +37,28 @@ final class WPCPM_Tutor_Card {
 	}
 
 	/**
+	 * Whether this request has handed the script its data: `load()` does it once, and a card drawn after it
+	 * adds no second copy.
+	 *
+	 * @var bool
+	 */
+	private static $loaded = false;
+
+	/**
+	 * Load the card's script, its style and its data on a page that draws no card yet: the Help Center's, which
+	 * fetches the card when the panel's AI Mentor view opens and starts it with `window.wpcpmTutorMount()`. Once a
+	 * request. The caller has checked `WPCPM_Tutor::may_offer()`.
+	 */
+	public static function load(): void {
+		if ( self::$loaded ) {
+			return;
+		}
+
+		self::enqueue( WPCPM_Tutor::turns_a_day() );
+		self::$loaded = true;
+	}
+
+	/**
 	 * The panel: the heading and the line that says what the AI Mentor is, the conversation (the newest
 	 * turns shown, the older ones drawn hidden), the working, failure and limit lines the script shows,
 	 * the box with **Send** and the day's messages left, and under it the note of where the messages go.
@@ -608,6 +630,10 @@ final class WPCPM_Tutor_Card {
 
 		wp_enqueue_style( self::HANDLE );
 		wp_enqueue_script( self::HANDLE );
+
+		if ( self::$loaded ) {
+			return;
+		}
 
 		wp_localize_script(
 			self::HANDLE,

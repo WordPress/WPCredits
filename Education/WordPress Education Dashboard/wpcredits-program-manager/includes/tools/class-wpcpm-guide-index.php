@@ -29,6 +29,18 @@ final class WPCPM_Guide_Index {
 	const OPT_VERSION    = 'wpcpm_guide_index_version';
 	const OPT_STATE      = 'wpcpm_guide_index_state';
 
+	/**
+	 * The index's own version: moved by every write and removal, so what is kept from the passages is known stale.
+	 * OPT_VERSION is the tables' schema and never moves on a write. Autoloaded, so reading it costs a page nothing.
+	 */
+	const OPT_CHANGED = 'wpcpm_guide_index_changed';
+
+	/** The guides' sections, kept by the index's version for the Help Center (`sections()`); not autoloaded. */
+	const OPT_SECTIONS = 'wpcpm_guide_index_sections';
+
+	/** The most sections kept of a guide. */
+	const SECTIONS_KEPT = 250;
+
 	/** The terms' column, in characters. A longer term is cut, on its way in and in a query alike. */
 	const TERM_CHARS = 40;
 
@@ -166,6 +178,21 @@ KEY chunk_id (chunk_id)
 
 		delete_option( self::OPT_VERSION );
 		delete_option( self::OPT_STATE );
+		delete_option( self::OPT_CHANGED );
+		delete_option( self::OPT_SECTIONS );
+	}
+
+	/**
+	 * Move the index's version: the passages changed, or may have.
+	 *
+	 * @return string The new version.
+	 */
+	private static function changed(): string {
+		$version = uniqid( '', true );
+
+		update_option( self::OPT_CHANGED, $version, true );
+
+		return $version;
 	}
 
 	/**
@@ -302,6 +329,7 @@ KEY chunk_id (chunk_id)
 		$state                       = self::state();
 		$state['sources'][ $source ] = $entry;
 		update_option( self::OPT_STATE, $state, false );
+		self::changed();
 	}
 
 	/**
@@ -340,6 +368,8 @@ KEY chunk_id (chunk_id)
 			unset( $state['sources'][ $source ] );
 			update_option( self::OPT_STATE, $state, false );
 		}
+
+		self::changed();
 	}
 
 	/**
@@ -527,6 +557,85 @@ KEY chunk_id (chunk_id)
 			}
 
 			$out[] = $heading;
+
+			if ( count( $out ) >= $limit ) {
+				break;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The sections of an audience's guide with their addresses, for the Help Center's Recommended guides:
+	 * each heading path once, with the address of its first passage, in the guide's order, as `headings()`
+	 * reads them. Guides only, never the FAQ or the handbook.
+	 *
+	 * The Help Center asks on every page it is drawn on, so a guide's sections are kept, up to SECTIONS_KEPT, by
+	 * the index's version (OPT_CHANGED): asked again before a page is written or taken out, they come with no
+	 * query of the passages.
+	 *
+	 * @param string $audience The guide's audience, such as `student`.
+	 * @param int    $limit    The most sections given.
+	 * @return array<int, array{heading: string, url: string}>
+	 */
+	public static function sections( string $audience, int $limit = self::SECTIONS_KEPT ): array {
+		if ( '' === $audience || $limit < 1 ) {
+			return array();
+		}
+
+		if ( $limit > self::SECTIONS_KEPT ) {
+			return self::read_sections( $audience, $limit );
+		}
+
+		$version = (string) get_option( self::OPT_CHANGED, '' );
+		$kept    = get_option( self::OPT_SECTIONS, array() );
+		$kept    = is_array( $kept ) && '' !== $version && ( $kept['version'] ?? '' ) === $version && is_array( $kept['sections'] ?? null ) ? $kept : null;
+
+		if ( null !== $kept && isset( $kept['sections'][ $audience ] ) && is_array( $kept['sections'][ $audience ] ) ) {
+			return array_slice( $kept['sections'][ $audience ], 0, $limit );
+		}
+
+		$sections = self::read_sections( $audience, self::SECTIONS_KEPT );
+		$version  = '' !== $version ? $version : self::changed();
+		$kept     = null !== $kept ? $kept : array(
+			'version'  => $version,
+			'sections' => array(),
+		);
+
+		$kept['sections'][ $audience ] = $sections;
+		update_option( self::OPT_SECTIONS, $kept, false );
+
+		return array_slice( $sections, 0, $limit );
+	}
+
+	/**
+	 * The sections of an audience's guide, read from the passages: what `sections()` keeps.
+	 *
+	 * @param string $audience The guide's audience.
+	 * @param int    $limit    The most sections read.
+	 * @return array<int, array{heading: string, url: string}>
+	 */
+	private static function read_sections( string $audience, int $limit ): array {
+		global $wpdb;
+
+		$table = self::chunks_table();
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT heading, url FROM {$table} WHERE audience = %s AND kind = %s AND heading <> '' ORDER BY id", $audience, 'guide' ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- The table is ours; sections() keeps what this reads by the index's version.
+		$out   = array();
+		$seen  = array();
+
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$heading = trim( (string) ( $row['heading'] ?? '' ) );
+
+			if ( '' === $heading || isset( $seen[ $heading ] ) ) {
+				continue;
+			}
+
+			$seen[ $heading ] = true;
+			$out[]            = array(
+				'heading' => $heading,
+				'url'     => (string) ( $row['url'] ?? '' ),
+			);
 
 			if ( count( $out ) >= $limit ) {
 				break;

@@ -413,6 +413,8 @@ class WPCPM_Settings {
 	public static function get() {
 		return array_merge(
 			array(
+				// The suite's site keeps the list; Every student, the real default, is checked where it is set.
+				'tutor_open'       => 'listed',
 				'tutor_accounts'   => '',
 				'tutor_turns'      => 30,
 				'tutor_memory'     => true,
@@ -5041,6 +5043,59 @@ foreach ( array( 'loop1', 'loop2' ) as $pending_loop ) {
 		}
 	}
 }
+
+echo "\n=== Who can use the AI Mentor: Every student keeps every student's notes (Help Center, 14 Dec 2026) ===\n";
+
+$now = gmmktime( 12, 0, 0, 12, 7, 2026 );
+make_user( 1, 'student-one', array( 'wpcpm_student' ), array( 'wpcpm_view_student_content' ), 'student-one@example.org' );
+make_user( 2, 'student-two', array( 'wpcpm_student' ), array( 'wpcpm_view_student_content' ), 'student-two@example.org' );
+make_user( 3, 'mentor-one', array( 'wpcpm_mentor' ), array( 'wpcpm_view_mentor_content' ), 'mentor-one@example.org' );
+make_user( 8, 'no-record-student', array( 'wpcpm_student' ), array( 'wpcpm_view_student_content' ), 'no-record@example.org' );
+$GLOBALS['records']          = array( 1 => 'recSTUDENT0000001', 2 => 'recSTUDENT0000002', 3 => 'recMENTOR00000003' );
+$GLOBALS['opts']['settings'] = array( 'tutor_open' => 'students', 'tutor_accounts' => '', 'tutor_turns' => 30, 'tutor_memory' => true, 'handbook_enabled' => true );
+fresh_tables();
+mem( 'save_profile', 2, 'recSTUDENT0000002', array( 'mastered' => array( 'Kept under Every student' ) ) );
+add_turn( 2, 'recSTUDENT0000002', 'Every student turn', 'Reply', gmdate( 'Y-m-d H:i:s', $now - 60 ) );
+script( says( '{"profile":{"mastered":["Every student topic"],"shaky":[],"preferences":[],"blockers":[]},"summary":"Consolidated an unlisted student."}' ) );
+$every = mem( 'consolidate' );
+ck( 'Every student, nobody listed: a student with a record is eligible, the nightly run consolidates them and keeps their notes',
+	array( mem( 'is_eligible_account', 2 ), $every, mem( 'has_memory', 2 ), mem( 'get_profile', 2 )['mastered'] ?? null ),
+	array( true, 1, true, array( 'Every student topic' ) ) );
+ck( 'a mentor and a student with no record are still not eligible',
+	array( mem( 'is_eligible_account', 3 ), mem( 'is_eligible_account', 8 ) ), array( false, false ) );
+
+// The transcript of a record whose rows only an older account wrote shows the notes of the record's own account:
+// under the list, the listed login's; under Every student, the account the record belongs to. The stand-in for
+// the record's account is defined here, last in this suite.
+if ( ! class_exists( 'WPCPM_Students_Sync' ) ) {
+	class WPCPM_Students_Sync {
+		const META_PROGRAM     = 'wpcpm_student_program';
+		const META_INSTITUTION = 'wpcpm_student_institution';
+
+		public static function user_for_record( $record ) {
+			$id = array_search( (string) $record, $GLOBALS['records'], true );
+
+			return false === $id ? null : get_userdata( (int) $id );
+		}
+	}
+}
+$GLOBALS['wpdb']->query( 'DELETE FROM wp_wpcpm_tutor_turns WHERE user_id = 2' );
+add_turn( 9, 'recSTUDENT0000002', 'Written by an older account', 'Reply', gmdate( 'Y-m-d H:i:s', $now - 30 ) );
+$GLOBALS['current']         = 4;
+$_GET['wpcpm_tutor_record'] = 'recSTUDENT0000002';
+ob_start();
+WPCPM_Tutor_Transcripts_View::render_view( WPCPM_Administrators_Dashboard::page_name() );
+$every_html = (string) ob_get_clean();
+$GLOBALS['opts']['settings']['tutor_open'] = 'listed';
+ob_start();
+WPCPM_Tutor_Transcripts_View::render_view( WPCPM_Administrators_Dashboard::page_name() );
+$listed_html = (string) ob_get_clean();
+unset( $_GET['wpcpm_tutor_record'] );
+ck( 'Every student: the transcript shows the record\'s own account\'s notes; on an empty list, none',
+	array( has( $every_html, 'Written by an older account' ), has( $every_html, 'Every student topic' ), has( $listed_html, 'Written by an older account' ), has( $listed_html, 'Every student topic' ) ),
+	array( true, true, true, false ) );
+ck( 'and back on the list, the same student is not eligible', mem( 'is_eligible_account', 2 ), false );
+
 
 echo "\n=== House rules ===\n";
 $mem_file = WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php';

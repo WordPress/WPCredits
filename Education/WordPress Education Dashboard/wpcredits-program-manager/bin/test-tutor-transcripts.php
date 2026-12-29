@@ -79,6 +79,8 @@ class WPCPM_Administrators_Dashboard {
 }
 class WPCPM_Tutor {
 	public static function accounts() { return $GLOBALS['logins']; }
+	// The suite's site keeps the list unless a check sets Every student.
+	public static function open_to_anyone() { return ! empty( $GLOBALS['open_to_all'] ); }
 }
 
 function __( $s, $d = null ) { return $s; }
@@ -217,6 +219,9 @@ ck( 'a kept turn, with no listed login: shown', WPCPM_Tutor_Transcripts_View::sh
 $GLOBALS['wpdb']->drop_tutor_turns();
 WPCPM_Tutor_Store::reset();
 ck( 'no table and no login: not shown', WPCPM_Tutor_Transcripts_View::shown(), false );
+$GLOBALS['open_to_all'] = true;
+ck( 'with the AI Mentor open to every student, shown before anybody has written (Help Center, 14 Dec 2026)', WPCPM_Tutor_Transcripts_View::shown(), true );
+$GLOBALS['open_to_all'] = false;
 
 echo "\n=== The list ===\n";
 

@@ -972,42 +972,40 @@ class WPCPM_Handbook_Answer {
 			return $reply;
 		}
 
-		$model = self::model_object();
-
-		if ( is_wp_error( $model ) ) {
-			return $model;
-		}
-
 		try {
-			$builder = wp_ai_client_prompt( $prompt )
-				->using_system_instruction( $system )
-				->using_model( $model )
-				->using_temperature( 0.2 )
-				->using_max_tokens( $max_tokens )
-				->as_json_response( $schema )
-				->using_request_options(
-					\WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray(
-						array( \WordPress\AiClient\Providers\Http\DTO\RequestOptions::KEY_TIMEOUT => (float) $timeout )
-					)
-				);
-		} catch ( \Throwable $e ) {
-			// Thrown while the prompt was being set up: nothing was sent, and nothing is counted.
-			return new WP_Error( 'wpcpm_handbook_client', $e->getMessage() );
-		}
+			$reply = WPCPM_AI_Call::with_backup(
+				static function ( $model, $seconds ) use ( $system, $prompt, $schema, $max_tokens ) {
+					try {
+						$builder = wp_ai_client_prompt( $prompt )
+							->using_system_instruction( $system )
+							->using_model( $model )
+							->using_temperature( 0.2 )
+							->using_max_tokens( $max_tokens )
+							->as_json_response( $schema )
+							->using_request_options(
+								\WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray(
+									array( \WordPress\AiClient\Providers\Http\DTO\RequestOptions::KEY_TIMEOUT => (float) $seconds )
+								)
+							);
+					} catch ( \Throwable $e ) {
+						// Nothing was sent, so a failed prompt setup still gives the question's place back.
+						return new WP_Error( 'wpcpm_handbook_client', $e->getMessage() );
+					}
 
-		try {
-			$text = $builder->generate_text();
+					return $builder->generate_text();
+				},
+				$timeout
+			);
 		} catch ( \Throwable $e ) {
-			// The builder turns what the SDK throws into a WP_Error; what it lets through may come
-			// after the request went out, so it counts as a call sent.
+			// A generate_text() throw may follow a request, so it still counts as a call sent.
 			return new WP_Error( 'wpcpm_handbook_generate', $e->getMessage() );
 		}
 
-		if ( is_wp_error( $text ) ) {
-			return $text;
+		if ( is_wp_error( $reply ) ) {
+			return $reply;
 		}
 
-		return is_string( $text ) ? $text : self::bad_reply();
+		return is_string( $reply['result'] ) ? $reply['result'] : self::bad_reply();
 	}
 
 	/**
@@ -1191,15 +1189,6 @@ class WPCPM_Handbook_Answer {
 	}
 
 	/**
-	 * The model, from the provider that offers it, for one call: a fresh object each time.
-	 *
-	 * @return \WordPress\AiClient\Providers\Models\Contracts\ModelInterface|WP_Error
-	 */
-	private static function model_object() {
-		return WPCPM_AI_Call::model_object();
-	}
-
-	/**
 	 * Whether a question can reach a model: AI support on, the AI Client present, a provider set up in
 	 * Settings > Connectors, and the model offered by one of them.
 	 *
@@ -1247,13 +1236,7 @@ class WPCPM_Handbook_Answer {
 	 * @return string
 	 */
 	public static function provider_label() {
-		$set_up   = WPCPM_AI_Call::set_up();
-		$check    = WPCPM_AI_Call::check();
-		$provider = null !== $check && in_array( $check['provider'], $set_up, true ) ? $check['provider'] : '';
-
-		if ( '' === $provider ) {
-			$provider = array() !== $set_up ? $set_up[0] : '';
-		}
+		$provider = WPCPM_AI_Call::named_provider();
 
 		if ( '' === $provider ) {
 			return '';

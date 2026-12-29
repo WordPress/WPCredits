@@ -291,6 +291,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-ai-call.p
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-handbook-answer.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-handbook-assistant.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-handbook.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/help-center/class-wpcpm-help-center-content.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/help-center/class-wpcpm-help-center-routes.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/help-center/class-wpcpm-help-center.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-mentor-checker-profile.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-mentor-checker-runner.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-mentor-checker-slack.php';
@@ -369,6 +372,8 @@ delete_option( WPCPM_Track_Invites::OPTION );
 delete_metadata( 'user', 0, WPCPM_Student_Activity::META_REPORT, '', true );
 delete_metadata( 'user', 0, WPCPM_Student_Activity::META_EDITED, '', true );
 delete_metadata( 'user', 0, WPCPM_Student_Activity::META_TALKED, '', true );
+// That an account has opened the Help Center once, so its button no longer pulses (Help Center, 14 Dec 2026).
+delete_metadata( 'user', 0, WPCPM_Help_Center_Routes::META_SEEN, '', true );
 // The quiet students' daily list, the time the switch last went On, the week of the last Monday
 // email, the run's lock and each student's last reminder. The students module clears them too; a
 // plugin can be deleted from a state where that never ran.

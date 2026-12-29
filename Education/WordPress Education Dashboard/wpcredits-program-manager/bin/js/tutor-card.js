@@ -393,6 +393,7 @@ function build( html, source ) {
 
 	vm.runInNewContext( source, { window, document: doc, AbortController, console } );
 
+	page.window = window;
 	page.q = ( selector ) => root.querySelector( selector );
 	page.qa = ( selector ) => root.querySelectorAll( selector );
 	page.box = page.q( '[data-wpcpm-tutor-input]' );
@@ -1104,6 +1105,51 @@ async function handedOff() {
 			return { requests: page.requests.length, prevented: event.defaultPrevented, note: note.value };
 		}
 	);
+
+	await scenario( 'the script offers window.wpcpmTutorMount, and the card it started on is never started twice', { offered: 'function', again: false, marked: true, requests: 1 }, async () => {
+		const page = build( input.page, source );
+		const card = page.q( '[data-wpcpm-tutor]' );
+		const again = page.window.wpcpmTutorMount ? page.window.wpcpmTutorMount( card ) : null;
+
+		page.press( 'How do I send a report?' );
+		await settle();
+
+		return { offered: typeof page.window.wpcpmTutorMount, again, marked: card.hasAttribute( 'data-wpcpm-tutor-mounted' ), requests: page.requests.length };
+	} );
+
+	await scenario( 'a card added after the page loaded, as the Help Center adds it, is started by wpcpmTutorMount and sends', { before: false, mounted: true, requests: 1, url: 'https://example.test/wp-json/wpcpm/v1/tutor/turn', drawn: 'Here is how.' }, async () => {
+		const page = build( '<div id="host"></div>', source );
+		const host = page.doc.getElementById( 'host' );
+		const before = null !== page.q( '[data-wpcpm-tutor-mounted]' );
+
+		parse( input.page, page.doc, host );
+
+		const mounted = page.window.wpcpmTutorMount( page.q( '[data-wpcpm-tutor]' ) );
+
+		page.box = page.q( '[data-wpcpm-tutor-input]' );
+		page.send = page.q( '[data-wpcpm-tutor-send]' );
+		page.form = page.q( '[data-wpcpm-tutor-form]' );
+		page.press( 'How do I send a report?' );
+		page.answer( page.requests[ 0 ], 200, reply( 'Here is how.' ) );
+		await settle();
+
+		return { before, mounted, requests: page.requests.length, url: page.requests[ 0 ].url, drawn: textOf( page.last().querySelector( '.wpcpm-tutor__reply .wpcpm-tutor__text' ) ) };
+	} );
+
+	await scenario( 'with no card, or before the page has the script data, it starts nothing', { none: false, unset: false, marked: false }, async () => {
+		const page = build( '<div id="host"></div>', source );
+		const none = page.window.wpcpmTutorMount( null );
+
+		parse( input.page, page.doc, page.doc.getElementById( 'host' ) );
+		const data = page.window.wpcpmTutor;
+
+		page.window.wpcpmTutor = undefined;
+		const unset = page.window.wpcpmTutorMount( page.q( '[data-wpcpm-tutor]' ) );
+
+		page.window.wpcpmTutor = data;
+
+		return { none, unset, marked: page.q( '[data-wpcpm-tutor]' ).hasAttribute( 'data-wpcpm-tutor-mounted' ) };
+	} );
 
 	await scenario( 'mutation proof: the script drawing a reply from its html goes wrong on the scenario above', { mutated: true, differs: true }, async () => {
 		const mutated = source.replace( /data\.text/g, 'data.html' );
