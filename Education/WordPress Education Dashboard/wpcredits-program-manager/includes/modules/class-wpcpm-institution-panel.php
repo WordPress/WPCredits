@@ -112,7 +112,7 @@ class WPCPM_Institution_Panel {
 				'error',
 				sprintf(
 					/* translators: %s: the stage the talks with the institution are at, such as Revisit Later. */
-					__( 'Nothing was recorded: the talks with this institution are at %s. Move it to a stage where talks go on, then record the agreement.', 'wpcredits-program-manager' ),
+					__( 'Nothing was recorded: the partnership with this institution is at %s. Move it to an active stage, then record the agreement.', 'wpcredits-program-manager' ),
 					$stage
 				),
 			);
@@ -151,7 +151,7 @@ class WPCPM_Institution_Panel {
 			'agreement-reinstate-left'     => array(
 				'error',
 				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next Institutions check would close it again.', 'wpcredits-program-manager' )
+					? __( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Partnership card first: reinstated now, the next Institutions check would close it again.', 'wpcredits-program-manager' )
 					: __( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.', 'wpcredits-program-manager' ),
 			),
 			// A school the site's list no longer holds (round 3): the same sentence in both modes.
@@ -208,11 +208,11 @@ class WPCPM_Institution_Panel {
 			'agreement-on-file-revisit'    => $closed( 'Revisit Later' ),
 			'agreement-on-file-not-moving' => $closed( 'Not Moving Forward' ),
 			'agreement-on-file-spam'       => $closed( 'SPAM' ),
-			// Once the site keeps the record (release 2), the stage is the site's own, moved on the school's Talks card.
+			// Once the site keeps the record (release 2), the stage is the site's own, moved on the school's Partnership card.
 			'agreement-stage'              => array(
 				'error',
 				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Nothing was accepted. This institution\'s stage says the program is not going ahead with it. Change the stage on its Talks card first: accepting is the program saying yes, and it must not say yes to a record it has said no to.', 'wpcredits-program-manager' )
+					? __( 'Nothing was accepted. This institution\'s stage says the program is not going ahead with it. Change the stage on its Partnership card first: accepting is the program saying yes, and it must not say yes to a record it has said no to.', 'wpcredits-program-manager' )
 					: __( 'Nothing was accepted. Airtable\'s Current Stage for this institution says the program is not going ahead with it. Change the stage in Airtable first: accepting is the program saying yes, and it must not say yes to a record it has said no to.', 'wpcredits-program-manager' ),
 			),
 			// Once the site keeps the record its own row is written already and only Airtable's copy failed, which the sync's

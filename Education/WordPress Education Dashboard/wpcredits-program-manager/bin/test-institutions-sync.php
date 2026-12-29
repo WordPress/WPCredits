@@ -2589,7 +2589,7 @@ ck( 'and activate() reads the countries again', count( isset( $GLOBALS['calls'][
 
 /* ---- the gate closed and opened for one school (R2, Task 15) ---------------- */
 
-echo "\n=== close_gate() and open_gate(), for the Talks card ===\n";
+echo "\n=== close_gate() and open_gate(), for the Partnership card ===\n";
 
 reset_site( $seed );
 WPCPM_Institutions_Sync::start();

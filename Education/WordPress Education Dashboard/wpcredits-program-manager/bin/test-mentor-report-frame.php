@@ -11,7 +11,7 @@
  * - Each view draws its own cards: My students the list and the triage, Calls the calls, Availability the editor,
  *   Events and Tools the sponsors' lists. A view the reader may not open draws the Overview. No Resources
  *   column prints.
- * - The language picker prints once: in the account menu while the theme owns the page, at the top of the root
+ * - The language picker prints once: in the top bar while the theme owns the page, at the top of the root
  *   while it does not, and not at all for an Administrator.
  * - The choice state for an Administrator who names nobody, who is not a mentor, with several to choose from.
  * - `menu_args()` for the guide and the updates pages.
@@ -269,9 +269,10 @@ class WPCPM_Two_Factor {
 }
 /** The picker's stand-in: it prints nothing for an Administrator, as the real one does. */
 class WPCPM_Language {
-	public static function picker( $user ) {
+	public static function picker( $user = null, $modifier = '' ) {
+		$user = null === $user ? wp_get_current_user() : $user;
 		if ( $user instanceof WP_User && ! in_array( WPCPM_Roles::CAP_MANAGE, $user->caps, true ) ) {
-			echo "\n" . '<details class="wpcpm-language"><summary>English</summary></details>' . "\n";
+			echo "\n" . '<details class="wpcpm-language' . ( '' !== $modifier ? ' ' . $modifier : '' ) . '"><summary>English</summary></details>' . "\n";
 		}
 	}
 }
@@ -639,8 +640,8 @@ ck( 'the head names the mentor and never says "you"', has( $out, '<h2 class="wpc
 echo "\n=== Where the language picker prints ===\n";
 world();
 $owned = page( 100, array(), array( 'mentor' ) );
-ck( 'owned: one picker', substr_count( $owned, 'wpcpm-language' ), 1 );
-ck( 'owned: it is in the account menu', 1 === preg_match( '#wpcpm-frame__account-menu">[^<]*(\s*)<details class="wpcpm-language"#s', $owned ) );
+ck( 'owned: one picker', substr_count( $owned, '<details class="wpcpm-language' ), 1 );
+ck( 'owned: it is in the top bar, between Homepage and the account, and the account menu holds Log out alone', 1 === preg_match( '#class="wpcpm-frame__home"[^>]*>Homepage</a>\s*<details class="wpcpm-language wpcpm-language--menu">.*?</details>\s*<details class="wpcpm-frame__account">.*?<div class="wpcpm-frame__account-menu"><a [^>]*>Log out</a></div>#s', $owned ) );
 $bare = page( 100, array(), array() );
 ck( 'not owned: one picker', substr_count( $bare, 'wpcpm-language' ), 1 );
 ck( 'not owned: it is inside the root, before the head', strpos( $bare, 'wpcpm-mentor--overview' ) < strpos( $bare, 'wpcpm-language' ) && strpos( $bare, 'wpcpm-language' ) < strpos( $bare, '<header class="wpcpm-head' ) );
@@ -648,7 +649,7 @@ $admin_owned = page( 60, array( 'wpcpm_mentor' => '100' ), array( 'mentor' ) );
 $admin_bare  = page( 60, array( 'wpcpm_mentor' => '100' ), array() );
 ck( 'an Administrator gets none, owned or not', array( substr_count( $admin_owned, 'wpcpm-language' ), substr_count( $admin_bare, 'wpcpm-language' ) ), array( 0, 0 ) );
 $students_owned = page( 100, array( 'wpcpm_view' => 'students' ), array( 'mentor' ) );
-ck( 'one picker on every view', substr_count( $students_owned, 'wpcpm-language' ), 1 );
+ck( 'one picker on every view', substr_count( $students_owned, '<details class="wpcpm-language' ), 1 );
 
 echo "\n=== The choice state ===\n";
 world();

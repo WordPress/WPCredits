@@ -665,7 +665,7 @@ $at_limit_two = WPCPM_Person_Notes::add( $student_b, str_repeat( 'Ł', 5000 ), 7
 ck( '5,000 characters are taken, of one byte and of two, counted in characters', array( is_int( $at_limit ), is_int( $at_limit_two ) ), array( true, true ) );
 ck( 'a padded key is the key, trimmed', code_of( WPCPM_Person_Notes::add( ' ' . $student_b . ' ', 'Padded.', 7, array( 'date' => '2026-01-01 00:00:02' ) ) ), 'kept' );
 
-// The length and the UTF-8 test share one guard, as the talks notes': without mbstring both take the PCRE way.
+// The length and the UTF-8 test share one guard, as the partnership notes': without mbstring both take the PCRE way.
 $multibyte = new ReflectionProperty( 'WPCPM_Person_Notes', 'multibyte' );
 if ( PHP_VERSION_ID < 80100 ) {
 	$multibyte->setAccessible( true );

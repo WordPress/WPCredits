@@ -113,6 +113,15 @@ You get an email with the answer.
 
 Write to your contact at the program. Give the person's name and work email address. Each person needs their own account.
 
+### Choose your language
+
+1. At the top of any page, press the flag beside your photo.
+2. Press a language in the list.
+
+Your pages change to it, and so do the site's emails to you. Dates and a few new sentences can stay in English. To go back, choose English in the same list.
+
+If your language is not in the list, or a sentence could be better, help us translate the site. Choose **Help translate this site** at the end of the list, or open the [translation page](https://translate.wordpress.org/projects/meta/credits/). Sign in with your WordPress.org account, pick your language and suggest a translation. An editor for that language checks it. A new language joins the list once at least 80 percent of the text is translated and approved.
+
 ### Get help
 
 1. Press the round **Help Center** button at the bottom right of any page.

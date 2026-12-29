@@ -6247,13 +6247,13 @@ ck( 'the Its people row\'s help says either choice stops the agreement counting,
 ck( 'and its Details fold says an institution with no stage has not left',
     false !== strpos( $inst_html, 'An institution leaves the pipeline when Airtable moves it to a stage outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the sync leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.' ),
     true );
-// G8: once the site keeps the record, a school leaves the pipeline when its stage is moved on its Talks card.
+// G8: once the site keeps the record, a school leaves the pipeline when its stage is moved on its Partnership card.
 $g8_saved = WPCPM_Settings::get();
 WPCPM_Settings::patch( array( 'institutions_on_site' => true ) );
 $g8_site = html_entity_decode( draw_settings( 'institutions' ), ENT_QUOTES );
 WPCPM_Settings::patch( array( 'institutions_on_site' => ! empty( $g8_saved['institutions_on_site'] ) ) );
-ck( 'G8: in site mode the Its people fold\'s first sentence names the Talks card and its second the Institutions check, the rest word for word; off it reads as before', array(
-	false !== strpos( $g8_site, 'An institution leaves the pipeline when its stage is moved, on its Talks card, to one outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the Institutions check leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.' ),
+ck( 'G8: in site mode the Its people fold\'s first sentence names the Partnership card and its second the Institutions check, the rest word for word; off it reads as before', array(
+	false !== strpos( $g8_site, 'An institution leaves the pipeline when its stage is moved, on its Partnership card, to one outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the Institutions check leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.' ),
 	false !== strpos( $g8_site, 'when Airtable moves it' ),
 	false !== strpos( html_entity_decode( draw_settings( 'institutions' ), ENT_QUOTES ), 'An institution leaves the pipeline when Airtable moves it to a stage outside' ),
 ), array( true, false, true ) );

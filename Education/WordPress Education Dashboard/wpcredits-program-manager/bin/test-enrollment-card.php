@@ -1559,7 +1559,7 @@ function tr( $label, $value, $empty = false ) {
 }
 
 $students_url = 'https://example.org/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=';
-$line   = 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.';
+$line   = 'Read only: the site does not keep the record now. Change students and mentors in Airtable.';
 $line_p = '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">' . $line . '</p>';
 $head   = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">Administrator Dashboard</div><p class="wpcpm-head__title">Students</p>';
 $bare   = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"></div><p class="wpcpm-head__title">Students</p></div></header>';
@@ -2667,7 +2667,7 @@ $today                = gmdate( 'Y-m-d' );
 $move_url             = $students_url;
 $not_now              = 'Nothing was changed: this enrollment cannot make that move now. Read the card again.';
 $locked_said          = 'Nothing was changed: somebody else was changing this student\'s record at that moment. Try again in a minute.';
-$read_only            = 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.';
+$read_only            = 'Read only: the site does not keep the record now. Change students and mentors in Airtable.';
 
 wpcpm_test_user( 122, 'person.both@example.org' );
 

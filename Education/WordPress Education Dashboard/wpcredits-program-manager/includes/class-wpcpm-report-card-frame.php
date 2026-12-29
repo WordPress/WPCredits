@@ -531,19 +531,6 @@ final class WPCPM_Report_Card_Frame {
 	}
 
 	/**
-	 * The language picker's markup, for the account menu.
-	 *
-	 * @param WP_User $user The reader.
-	 * @return string Markup, or '' when the picker prints nothing (an Administrator, or no translation).
-	 */
-	public static function language( WP_User $user ): string {
-		ob_start();
-		WPCPM_Language::picker( $user );
-
-		return trim( (string) ob_get_clean() );
-	}
-
-	/**
 	 * One group: a section with its heading, its lead and its rows, or its quiet line.
 	 *
 	 * @param string  $key   `waiting` or `known`, after `wpcpm-report-card__` in the section's class.

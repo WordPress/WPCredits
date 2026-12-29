@@ -153,9 +153,18 @@
 /* On the shared parts, the timezone select is a field with its label above it, Use this timezone
    sits 16px under the box in its action row, and the device hint sits 16px under that row with
    its secondary button 8px under the muted sentence (Gate B). */
+/* The timezone and its button on one line, the button level with the box; on a phone the button goes under it. */
 .wpcpm-calls__zone--parts {
-	display: block;
+	align-items: flex-end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
 	margin: 0 0 16px;
+}
+
+.wpcpm-calls__zone--parts .wpcpm-ui-field,
+.wpcpm-calls__zone--parts > .wpcpm-ui-actions {
+	margin-top: 0;
 }
 
 .wpcpm-ui-note + .wpcpm-calls__zone--parts {
@@ -172,8 +181,9 @@
 	display: flex;
 	flex-direction: column;
 	font-size: inherit;
+	flex-basis: 100%;
 	gap: 8px;
-	margin-top: 16px;
+	margin-top: 4px;
 	opacity: 1;
 }
 
@@ -192,28 +202,49 @@
 	margin: 0 0 1.25em;
 }
 
-.wpcpm-calendar__head {
-	align-items: center;
+/* Earlier and Later, only while there are months to go to: each at its own end of the row. */
+.wpcpm-calendar__steps {
 	display: flex;
-	gap: 0.5em;
 	justify-content: space-between;
-	margin: 0 0 0.5em;
+	margin: 0 0 8px;
+}
+
+.wpcpm-calendar__nav--next {
+	margin-inline-start: auto;
+}
+
+/* The months stand side by side across the width, as many as fit from 270px, so a day is never as wide as a table's
+   column; on a phone one under another. A block may be narrower than its table's least width. */
+.wpcpm-calendar__months {
+	display: grid;
+	gap: 20px 24px;
+	grid-template-columns: repeat( auto-fit, minmax( min( 100%, 270px ), 1fr ) );
+}
+
+.wpcpm-calendar__block {
+	max-width: 640px;
+	min-width: 0;
 }
 
 .wpcpm-calendar__month {
-	margin: 0;
+	margin: 0 0 8px;
 	text-align: center;
 }
 
-/* The disabled halves are empty spans rather than absent, so the month name stays
-   centered in the row whether or not there is a month either side of it. */
-.wpcpm-calendar__nav {
-	flex: 0 0 auto;
-	min-width: 4em;
+.wpcpm-calendar__none,
+.wpcpm-calendar__legend {
+	color: var( --wpcpm-f-muted, inherit );
+	font-size: 14px;
+	line-height: 20px;
+	margin: 8px 0 0;
 }
 
-.wpcpm-calendar__nav.is-disabled {
-	min-height: 1px;
+.wpcpm-calendar__none {
+	text-align: center;
+}
+
+.wpcpm-calendar__legend {
+	margin-top: 14px;
 }
 
 .wpcpm-calendar__grid {
@@ -249,8 +280,8 @@
 	flex-direction: column;
 	gap: 1px;
 	justify-content: center;
-	min-height: 3em;
-	padding: 0.3em 0;
+	min-height: 44px;
+	padding: 3px 0;
 	text-decoration: none;
 }
 
@@ -277,6 +308,25 @@
 	box-shadow: inset 0 0 0 1px currentColor;
 }
 
+/* The day whose times are listed under the months: filled, so it is told from the other open days at a glance. */
+.wpcpm-calendar .wpcpm-calendar__cell.is-open.is-picked .wpcpm-calendar__day,
+.wpcpm-calendar .wpcpm-calendar__cell.is-open.is-picked .wpcpm-calendar__day:hover,
+.wpcpm-calendar .wpcpm-calendar__cell.is-open.is-picked .wpcpm-calendar__day:focus {
+	background: var( --wpcpm-f-brand, #3858e9 );
+	border-color: var( --wpcpm-f-brand, #3858e9 );
+	color: #ffffff;
+}
+
+.wpcpm-calendar .wpcpm-calendar__cell.is-open.is-picked .wpcpm-calendar__slots {
+	color: #ffffff;
+	opacity: 1;
+}
+
+.wpcpm-calendar .wpcpm-calendar__day:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand, currentColor );
+	outline-offset: 2px;
+}
+
 .wpcpm-calendar__number {
 	font-size: 0.95em;
 	line-height: 1.2;
@@ -292,6 +342,19 @@
 /* --------------------------------------------------------------------------
    One day's slots
    -------------------------------------------------------------------------- */
+/* A day pressed in the months lands on its times: with the months still in view above them where there is room, and at
+   the top on a phone, where the months stand one under another. */
+.wpcpm-slots {
+	scroll-margin-top: 16px;
+}
+
+@media ( min-width: 782px ) {
+
+	.wpcpm-slots {
+		scroll-margin-top: min( 420px, 50vh );
+	}
+}
+
 .wpcpm-slots__title {
 	margin: 0 0 0.2em;
 }

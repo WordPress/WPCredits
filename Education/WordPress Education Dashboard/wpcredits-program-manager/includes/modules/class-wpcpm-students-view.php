@@ -12,12 +12,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Where the Administrators see every live enrollment of the site's record: a view of the Administrator Dashboard's frame,
  * at `?wpcpm_view=students`, with each enrollment's student, track, state, mentor, start and hours, shown by state,
- * narrowed by track, institution and mentor, and found by name, address or WordPress.org username. Each row's name opens
- * the enrollment's card (`ARG_ENROLLMENT`).
+ * narrowed by track, institution, mentor, country, Administrator and start day, and found by name, address or
+ * WordPress.org username. Each row's name opens the enrollment's card (`ARG_ENROLLMENT`).
+ *
+ * **Sorted and paged.** A column's heading sorts the list by it, and a second press reverses it; the list is drawn a
+ * page at a time, 20, 50 or 100 rows. What the list is sorted by, its page and its rows are `WPCPM_List_State`'s, under
+ * the prefix `wpcpm_students`; every link the view draws keeps the state shown, the search, the narrowing and the sort.
+ * A student's country and Administrator are their institution's: the country the institutions' index holds for it, and
+ * the Administrators who look after the school (`WPCPM_Institution_Talks_View::looked_after_by()`).
  *
  * The view is the Mentors view's twin and is drawn from the same shared parts in the same order: the head, the frame's
  * messages, the muted line that says the record is read only (with the setting off), the bar in one GET form (the filter,
- * then the search, then the fold "Narrow the list"), the table, or one line when nothing matches. It has no CSS of its
+ * then the search, then the fields that narrow the list, always in view), the table, or one line when nothing matches. It has no CSS of its
  * own.
  *
  * **What "Current" means here.** The filter's Current is the list's own: Enrolled, Paused and Pending graduation. The
@@ -30,7 +36,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * address and the username are matched and never carried into a row.
  *
  * **The CSV.** With the site keeping the record, the foot of the view downloads the list as it is shown, with the filter,
- * the find and the narrowing it was asked with: reference, student, track, state, institution, mentor, start date and end
+ * the find, the narrowing and the sort it was asked with, and every page of it: reference, student, track, state, institution, mentor, start date and end
  * date, and no other column, so no address, username, answer, note, accessibility need or hours leaves the site in it. The
  * handler (`handle_csv()`, hooked by `init()`) checks the nonce, then the capability, then the mode, before any row is
  * read; the foot's form is the only thing that asks for it. The end date is the one meta value it reads, by one query
@@ -61,6 +67,22 @@ final class WPCPM_Students_View {
 
 	/** Narrow the list to one mentor. */
 	private const ARG_MENTOR_OF = 'wpcpm_students_mentor';
+
+	/** The address's argument for the country the list is narrowed to: a Countries record ID, or `none`. */
+	private const ARG_COUNTRY = 'wpcpm_students_country';
+
+	/** The address's argument for the Administrator the list is narrowed to: an account's ID. */
+	private const ARG_ADMIN = 'wpcpm_students_admin';
+
+	/** The address's arguments for the start days the list is narrowed to, each `Y-m-d`, both included. */
+	private const ARG_FROM = 'wpcpm_students_from';
+	private const ARG_TO   = 'wpcpm_students_to';
+
+	/** The list's prefix for its sort, direction, page and rows (`WPCPM_List_State`). */
+	private const PREFIX = 'wpcpm_students';
+
+	/** What the list sorts by: its six columns, Student the first and the one it opens with, ascending. */
+	private const SORTS = array( 'student', 'track', 'state', 'mentor', 'started', 'hours' );
 
 	/** The CSV's action on admin-post.php, and the key its nonce is made with. */
 	private const ACTION_CSV = 'wpcpm_students_csv';
@@ -96,6 +118,20 @@ final class WPCPM_Students_View {
 	private static $tracks = null;
 
 	/**
+	 * Each institution's country by record ID (`id`, a Countries record ID, and `name`), read with the names.
+	 *
+	 * @var array|null
+	 */
+	private static $lands = null;
+
+	/**
+	 * The institutions an Administrator's talks count as theirs, by the account asked: record ID => true.
+	 *
+	 * @var array
+	 */
+	private static $mine = array();
+
+	/**
 	 * The states' words and tones, read once for the request.
 	 *
 	 * @var array|null
@@ -117,6 +153,8 @@ final class WPCPM_Students_View {
 		self::$schools = null;
 		self::$tracks  = null;
 		self::$states  = null;
+		self::$lands   = null;
+		self::$mine    = array();
 	}
 
 	/**
@@ -150,8 +188,17 @@ final class WPCPM_Students_View {
 		$find   = self::asked( self::ARG_FIND );
 		$narrow = self::narrowed();
 		$counts = self::counts();
+		$state  = self::list_state( get_current_user_id() );
 
-		self::render_head( $counts, (string) $frame['page_name'] );
+		// The list's address with some choices: the state shown (left out when it is the one the list opens with), the
+		// search and the narrowing, then the sort, the page and the rows.
+		$to = static function ( string $words, array $by, array $list_args ) use ( $show ): string {
+			return self::address( 'current' === $show ? '' : $show, $words, $by, $list_args );
+		};
+		// One choice changed: the state and the sort stay, and the list starts at its first page.
+		$first = WPCPM_List_State::args( $state, array( 'page' => 1 ) );
+
+		self::render_head( $counts, (string) $frame['page_name'] . self::whose( $to, $find, $narrow, $first ) );
 
 		if ( is_callable( $frame['messages'] ) ) {
 			call_user_func( $frame['messages'] );
@@ -161,12 +208,34 @@ final class WPCPM_Students_View {
 			echo WPCPM_UI::intro( self::read_only_line(), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
 
-		self::render_bar( $show, $find, $narrow, $counts );
-		self::render_list( self::rows( $show, $find, $narrow ) );
+		// The rows the choices leave, in the order asked, and of them the page asked: only its rows are shaped.
+		$page = WPCPM_List_State::slice( self::ordered( self::picked( $show, $find, $narrow ), $state ), $state );
+		$rows = array();
 
-		if ( WPCPM_People::on_site() ) {
-			self::render_foot( $show, $find, $narrow );
+		foreach ( $page['rows'] as $row ) {
+			$rows[] = self::shaped( $row );
 		}
+
+		$link    = static function ( array $list_args ) use ( $to, $find, $narrow ): string {
+			return $to( $find, $narrow, $list_args );
+		};
+		$without = static function ( string $key ) use ( $to, $find, $narrow, $first ): string {
+			return 'find' === $key ? $to( '', $narrow, $first ) : $to( $find, array_merge( $narrow, array( $key => '' ) ), $first );
+		};
+		$fields  = self::fields( $find, $narrow );
+		$total   = (int) $page['total'];
+
+		self::render_bar( $show, $find, $narrow, $fields, $counts, $state );
+		echo WPCPM_UI::chosen( $fields, $without, $to( '', array_fill_keys( array_keys( $narrow ), '' ), $first ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
+
+		if ( $total > 0 ) {
+			/* translators: %s: how many enrollments the list holds. */
+			$count = sprintf( _n( '%s enrollment', '%s enrollments', $total, 'wpcredits-program-manager' ), number_format_i18n( $total ) );
+
+			echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $narrow, $state, $page ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in file_form().
+		}
+
+		self::render_list( $rows, $state, $page, $link );
 	}
 
 	/**
@@ -175,7 +244,7 @@ final class WPCPM_Students_View {
 	 * @return string
 	 */
 	private static function read_only_line(): string {
-		return __( 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.', 'wpcredits-program-manager' );
+		return __( 'Read only: the site does not keep the record now. Change students and mentors in Airtable.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -184,9 +253,13 @@ final class WPCPM_Students_View {
 	 *
 	 * @param string $show   A filter's key; anything else is `current`.
 	 * @param string $find   Words, an address or a WordPress.org username; '' for none.
-	 * @param array  $narrow `track` (a track's key), `institution` (a record ID) and `mentor` (a mentor's key), each
-	 *                       compared trimmed and exactly; `none` for the enrollments with none; '' or missing for no
-	 *                       narrowing.
+	 * @param array  $narrow `track` (a track's key), `institution` (a record ID), `mentor` (a mentor's key) and
+	 *                       `country` (the Countries record ID of the student's institution), each compared trimmed and
+	 *                       exactly, `none` for the enrollments with none; `admin` (an Administrator's account ID: the
+	 *                       students of the schools that Administrator's talks count as theirs; anything else finds
+	 *                       nobody); `from` and `to` (start days, `Y-m-d`, both included: while either is asked an
+	 *                       enrollment with no start day is left out; a day that is none narrows nothing). '' or missing
+	 *                       for no narrowing.
 	 * @return array[] Each: key, name, track (its name), state, institution (its name), mentor (their name), start (the
 	 *                 day as stored), hours (in words), unconfirmed (whether a waiting enrollment came from a
 	 *                 registration whose address nobody confirmed). Empty values are ''.
@@ -216,6 +289,11 @@ final class WPCPM_Students_View {
 		$track  = self::narrow_value( $narrow, 'track' );
 		$school = self::narrow_value( $narrow, 'institution' );
 		$mentor = self::narrow_value( $narrow, 'mentor' );
+		$land   = self::narrow_value( $narrow, 'country' );
+		$admin  = self::narrow_value( $narrow, 'admin' );
+		$theirs = '' !== $admin ? self::schools_of( $admin ) : array();
+		$from   = self::day_of( self::narrow_value( $narrow, 'from' ) );
+		$to     = self::day_of( self::narrow_value( $narrow, 'to' ) );
 		$words  = '' !== $find ? self::fold( $find ) : '';
 		$mail   = '' !== $find ? self::fold_case( $find ) : '';
 		$login  = '' !== $find ? WPCPM_Mentors_Sync::typed_username( $find ) : '';
@@ -226,8 +304,26 @@ final class WPCPM_Students_View {
 				continue;
 			}
 
-			if ( ! self::narrows( $track, self::text( $row['track'] ?? '' ) ) || ! self::narrows( $school, self::text( $row['institution'] ?? '' ) ) || ! self::narrows( $mentor, self::text( $row['mentor'] ?? '' ) ) ) {
+			$institution = self::text( $row['institution'] ?? '' );
+
+			if ( ! self::narrows( $track, self::text( $row['track'] ?? '' ) ) || ! self::narrows( $school, $institution ) || ! self::narrows( $mentor, self::text( $row['mentor'] ?? '' ) ) ) {
 				continue;
+			}
+
+			if ( '' !== $land && ! self::narrows( $land, self::land_of( $institution )['id'] ) ) {
+				continue;
+			}
+
+			if ( '' !== $admin && ! isset( $theirs[ $institution ] ) ) {
+				continue;
+			}
+
+			if ( '' !== $from || '' !== $to ) {
+				$day = self::day_of( self::text( $row['start'] ?? '' ) );
+
+				if ( '' === $day || ( '' !== $from && $day < $from ) || ( '' !== $to && $day > $to ) ) {
+					continue;
+				}
 			}
 
 			$name = self::text( $row['name'] ?? '' );
@@ -310,8 +406,8 @@ final class WPCPM_Students_View {
 	 * Send the list the reader was shown as a CSV file.
 	 *
 	 * In this order, before any row is read: the nonce, the capability, then the mode (with the setting off the record is
-	 * read only and nothing is exported). It is a read, so the freeze of the record does not hold it. The filter, the find
-	 * and the narrowing are the ones the foot's form carried.
+	 * read only and nothing is exported). It is a read, so the freeze of the record does not hold it. The filter, the find,
+	 * the narrowing and the sort are the ones the foot's form carried; the file holds every page.
 	 */
 	public static function handle_csv(): void {
 		check_admin_referer( self::ACTION_CSV );
@@ -324,7 +420,8 @@ final class WPCPM_Students_View {
 			wp_die( esc_html( self::read_only_line() ), 403 );
 		}
 
-		$body = WPCPM_Institution_Export::csv( self::matrix( self::picked( self::shown(), self::asked( self::ARG_FIND ), self::narrowed() ) ) );
+		// Every page of the list, in the order asked. No reader is named, so the rows per page are neither read nor kept.
+		$body = WPCPM_Institution_Export::csv( self::matrix( self::ordered( self::picked( self::shown(), self::asked( self::ARG_FIND ), self::narrowed() ), self::list_state( 0 ) ) ) );
 
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
@@ -520,6 +617,122 @@ final class WPCPM_Students_View {
 	}
 
 	/**
+	 * A day as the list compares it: the first ten characters of a value that starts with a day that exists.
+	 *
+	 * @param string $value A day as asked (`Y-m-d`) or as stored (a day, or a day and a time).
+	 * @return string `Y-m-d`, or '' for anything else.
+	 */
+	private static function day_of( string $value ): string {
+		if ( 1 !== preg_match( '/^(\d{4})-(\d{2})-(\d{2})(?!\d)/', $value, $m ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+			return '';
+		}
+
+		return $m[1] . '-' . $m[2] . '-' . $m[3];
+	}
+
+	/**
+	 * The institutions an Administrator looks after (`WPCPM_Institution_Talks_View::looked_after_by()`): a school assigned
+	 * to them, and one assigned to nobody in a country they look after. The talks are read once a request, and only when
+	 * an Administrator is asked.
+	 *
+	 * @param string $admin What was asked, trimmed.
+	 * @return array<string, bool> Record ID => true; empty for anything that is no account managing the program.
+	 */
+	private static function schools_of( string $admin ): array {
+		if ( ! isset( self::$mine[ $admin ] ) ) {
+			$set = array();
+			$id  = ctype_digit( $admin ) ? (int) $admin : 0;
+
+			if ( $id > 0 && user_can( $id, WPCPM_Roles::CAP_MANAGE ) && class_exists( 'WPCPM_Institution_Talks_View' ) ) {
+				foreach ( WPCPM_Institution_Talks_View::facts() as $key => $facts ) {
+					if ( is_array( $facts ) && WPCPM_Institution_Talks_View::looked_after_by( $facts, $id ) ) {
+						$set[ trim( (string) $key ) ] = true;
+					}
+				}
+			}
+
+			self::$mine[ $admin ] = $set;
+		}
+
+		return self::$mine[ $admin ];
+	}
+
+	/**
+	 * What the list is sorted by, its page and its rows a page, from the address.
+	 *
+	 * @param int $user_id The reader whose rows a page are read and kept; 0 for nobody (the file).
+	 * @return array `WPCPM_List_State::read()`.
+	 */
+	private static function list_state( int $user_id ): array {
+		return WPCPM_List_State::read( self::PREFIX, self::SORTS, 'student', 'asc', null, $user_id );
+	}
+
+	/**
+	 * The rows in the order asked. They come by name, then by key, and rows the sort holds equal stay so, both ways; a
+	 * row with nothing to sort by (no track, no mentor, no start day, no hours) comes last, both ways.
+	 *
+	 * @param array[] $picked `picked()`.
+	 * @param array   $state  `list_state()`.
+	 * @return array[]
+	 */
+	private static function ordered( array $picked, array $state ): array {
+		if ( 'student' === $state['sort'] && 'asc' === $state['dir'] ) {
+			return $picked;
+		}
+
+		$tracks = self::tracks();
+
+		return WPCPM_List_State::order(
+			$picked,
+			$state,
+			array(
+				'student' => static function ( array $row ) {
+					return self::fold( $row['name'] ?? '' );
+				},
+				'track'   => static function ( array $row ) use ( $tracks ) {
+					$track = self::text( $row['track'] ?? '' );
+
+					return '' === $track ? null : self::fold( isset( $tracks[ $track ] ) ? $tracks[ $track ]['name'] : $track );
+				},
+				'state'   => static function ( array $row ) {
+					return self::fold( self::state_of( self::text( $row['state'] ?? '' ) )['words'] );
+				},
+				'mentor'  => static function ( array $row ) {
+					$mentor = self::text( $row['mentor'] ?? '' );
+
+					return '' === $mentor ? null : self::fold( self::mentor_name( $mentor ) );
+				},
+				'started' => static function ( array $row ) {
+					$day = self::day_of( self::text( $row['start'] ?? '' ) );
+
+					return '' === $day ? null : $day;
+				},
+				'hours'   => static function ( array $row ) {
+					$hours = self::text( $row['hours'] ?? '' );
+
+					return is_numeric( $hours ) ? (float) $hours : null;
+				},
+			)
+		);
+	}
+
+	/**
+	 * The columns the list sorts by, each with its heading and what it holds.
+	 *
+	 * @return array[] A sort's key => the column's name, then 'text', 'date' or 'number'.
+	 */
+	private static function sort_names(): array {
+		return array(
+			'student' => array( __( 'Student', 'wpcredits-program-manager' ), 'text' ),
+			'track'   => array( __( 'Track', 'wpcredits-program-manager' ), 'text' ),
+			'state'   => array( __( 'State', 'wpcredits-program-manager' ), 'text' ),
+			'mentor'  => array( __( 'Mentor', 'wpcredits-program-manager' ), 'text' ),
+			'started' => array( __( 'Started', 'wpcredits-program-manager' ), 'date' ),
+			'hours'   => array( __( 'Hours', 'wpcredits-program-manager' ), 'number' ),
+		);
+	}
+
+	/**
 	 * One enrollment as the view draws it.
 	 *
 	 * @param array $row  A row of the list view.
@@ -614,6 +827,7 @@ final class WPCPM_Students_View {
 	private static function schools(): array {
 		if ( null === self::$schools ) {
 			$names = array();
+			$lands = array();
 
 			foreach ( WPCPM_Institutions_Index::rows() as $record_id => $row ) {
 				$name = is_array( $row ) ? self::text( $row['name'] ?? '' ) : '';
@@ -621,12 +835,38 @@ final class WPCPM_Students_View {
 				if ( '' !== $name ) {
 					$names[ trim( (string) $record_id ) ] = $name;
 				}
+
+				$land = is_array( $row ) ? self::text( $row['country'] ?? '' ) : '';
+
+				if ( '' !== $land ) {
+					$lands[ trim( (string) $record_id ) ] = array(
+						'id'   => $land,
+						'name' => self::text( $row['country_name'] ?? '' ),
+					);
+				}
 			}
 
 			self::$schools = $names;
+			self::$lands   = $lands;
 		}
 
 		return self::$schools;
+	}
+
+	/**
+	 * An institution's country, from the institutions' index.
+	 *
+	 * @param string $institution The institution's record ID, trimmed; '' for none.
+	 * @return array{id: string, name: string} The Countries record ID and the country's name, each '' when the index holds
+	 *                                         none for the institution, or does not hold the institution.
+	 */
+	private static function land_of( string $institution ): array {
+		self::schools();
+
+		return isset( self::$lands[ $institution ] ) ? self::$lands[ $institution ] : array(
+			'id'   => '',
+			'name' => '',
+		);
 	}
 
 	/**
@@ -731,13 +971,18 @@ final class WPCPM_Students_View {
 	/**
 	 * The narrowing asked for.
 	 *
-	 * @return string[] `track`, `institution` and `mentor`, each '' for none asked.
+	 * @return string[] `track`, `institution`, `mentor`, `country`, `admin`, `from` and `to`, each '' for none asked; a
+	 *                  day that is none is none asked.
 	 */
 	private static function narrowed(): array {
 		return array(
 			'track'       => self::asked( self::ARG_TRACK ),
 			'institution' => self::asked( self::ARG_INSTITUTION ),
 			'mentor'      => self::asked( self::ARG_MENTOR_OF ),
+			'country'     => self::asked( self::ARG_COUNTRY ),
+			'admin'       => self::asked( self::ARG_ADMIN ),
+			'from'        => self::day_of( self::asked( self::ARG_FROM ) ),
+			'to'          => self::day_of( self::asked( self::ARG_TO ) ),
 		);
 	}
 
@@ -764,15 +1009,33 @@ final class WPCPM_Students_View {
 	 * @return string Not escaped.
 	 */
 	private static function url( array $args = array() ): string {
-		$url = (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW );
+		return WPCPM_List_State::address( (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW ), $args );
+	}
 
-		foreach ( $args as $name => $value ) {
-			if ( '' !== (string) $value ) {
-				$url = (string) add_query_arg( $name, (string) $value, $url );
-			}
-		}
-
-		return $url;
+	/**
+	 * The address of the list with a reader's choices, in one order everywhere: the state shown, the search, the
+	 * narrowing, then the sort, the page and the rows.
+	 *
+	 * @param string   $show      The state shown; '' leaves it out.
+	 * @param string   $find      The words asked for.
+	 * @param string[] $narrow    `narrowed()`.
+	 * @param array    $list_args `WPCPM_List_State::args()`.
+	 * @return string Not escaped.
+	 */
+	private static function address( string $show, string $find, array $narrow, array $list_args = array() ): string {
+		return self::url(
+			array(
+				self::ARG_SHOW        => $show,
+				self::ARG_FIND        => $find,
+				self::ARG_TRACK       => $narrow['track'],
+				self::ARG_INSTITUTION => $narrow['institution'],
+				self::ARG_MENTOR_OF   => $narrow['mentor'],
+				self::ARG_COUNTRY     => $narrow['country'],
+				self::ARG_ADMIN       => $narrow['admin'],
+				self::ARG_FROM        => $narrow['from'],
+				self::ARG_TO          => $narrow['to'],
+			) + $list_args
+		);
 	}
 
 	/*
@@ -805,16 +1068,54 @@ final class WPCPM_Students_View {
 	}
 
 	/**
-	 * The bar and the fold under it, in one GET form that keeps the filter shown: the filter, the search, and "Narrow the
-	 * list".
+	 * Whose students are shown, at the head's end, with one link that shows the others: the students of the reader's own
+	 * schools in one press, and back to everybody's. The same as the Administrator field, which stays for anybody else's.
 	 *
-	 * @param string   $show   The filter shown.
+	 * @param callable $to     The list's address for some words, narrowing and `WPCPM_List_State::args()`.
+	 * @param string   $find   The words asked for, kept.
+	 * @param string[] $narrow The narrowing asked for; all but the Administrator is kept.
+	 * @param array    $first  The sort and the rows, at the first page.
+	 * @return string Escaped markup.
+	 */
+	private static function whose( callable $to, string $find, array $narrow, array $first ): string {
+		$viewer = get_current_user_id();
+		$names  = class_exists( 'WPCPM_Settings_Choices' ) ? WPCPM_Settings_Choices::manager_accounts() : array();
+		$mine   = (string) $viewer === $narrow['admin'];
+
+		if ( '' === $narrow['admin'] ) {
+			$label = __( 'Showing the students of all schools', 'wpcredits-program-manager' );
+		} elseif ( $mine ) {
+			$label = __( 'Showing the students of your schools', 'wpcredits-program-manager' );
+		} elseif ( isset( $names[ (int) $narrow['admin'] ] ) ) {
+			/* translators: %s: an Administrator's name. */
+			$label = sprintf( __( 'Showing the students of the schools of %s', 'wpcredits-program-manager' ), (string) $names[ (int) $narrow['admin'] ] );
+		} else {
+			$label = __( 'Showing no student', 'wpcredits-program-manager' );
+		}
+
+		return WPCPM_UI::viewing_switch(
+			$label,
+			'' === $narrow['admin'] ? __( 'Show your schools', 'wpcredits-program-manager' ) : __( 'Show all schools', 'wpcredits-program-manager' ),
+			$to( $find, array_merge( $narrow, array( 'admin' => '' === $narrow['admin'] ? (string) $viewer : '' ) ), $first )
+		);
+	}
+
+	/**
+	 * The filter and, under it, the fields that narrow, in one GET form with one button. The form keeps the state shown;
+	 * Sort by and Order, which the sheet shows only where the table stacks its rows and draws no headings, carry the sort
+	 * through it at every width.
+	 *
+	 * @param string   $show   The state shown.
 	 * @param string   $find   The words asked for.
 	 * @param string[] $narrow The narrowing asked for.
+	 * @param array[]  $fields `fields()`.
 	 * @param int[]    $counts `counts()`.
+	 * @param array    $state  `list_state()`.
 	 */
-	private static function render_bar( string $show, string $find, array $narrow, array $counts ): void {
+	private static function render_bar( string $show, string $find, array $narrow, array $fields, array $counts, array $state ): void {
 		$items = array();
+		// Another state of the filter keeps the search, the narrowing and the sort, and starts at its first page.
+		$kept = WPCPM_List_State::args( $state, array( 'page' => 1 ) );
 
 		foreach ( array(
 			'current'    => __( 'Current', 'wpcredits-program-manager' ),
@@ -829,15 +1130,7 @@ final class WPCPM_Students_View {
 				'key'     => $key,
 				'label'   => $label,
 				'count'   => $counts[ $key ],
-				'href'    => self::url(
-					array(
-						self::ARG_SHOW        => $key,
-						self::ARG_FIND        => $find,
-						self::ARG_TRACK       => $narrow['track'],
-						self::ARG_INSTITUTION => $narrow['institution'],
-						self::ARG_MENTOR_OF   => $narrow['mentor'],
-					)
-				),
+				'href'    => self::address( $key, $find, $narrow, $kept ),
 				'current' => $show === $key,
 			);
 		}
@@ -845,32 +1138,32 @@ final class WPCPM_Students_View {
 		echo '<form method="get" role="search">';
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Administrators_Dashboard::VIEW_ARG ), esc_attr( self::VIEW ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_SHOW ), esc_attr( $show ) );
-		echo '<div class="wpcpm-ui-bar">';
-		echo WPCPM_UI::filter( array( 'items' => $items ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::filter().
-		$search = WPCPM_UI::search(
+		echo '<div class="wpcpm-ui-bar">' . WPCPM_UI::filter( array( 'items' => $items ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::filter().
+
+		$sort_by = WPCPM_UI::sort_by(
 			array(
-				'id'     => 'wpcpm-students-find',
-				'name'   => self::ARG_FIND,
-				'label'  => __( 'Find a student', 'wpcredits-program-manager' ),
-				'hint'   => __( 'A name, an email address or a WordPress.org username.', 'wpcredits-program-manager' ),
-				'value'  => $find,
-				'button' => __( 'Find', 'wpcredits-program-manager' ),
+				'id'      => 'wpcpm-students-sort',
+				'name'    => self::PREFIX . '_sort',
+				'options' => self::sort_names(),
+				'value'   => $state['sort'],
+				'dir'     => $state['dir'],
 			)
 		);
 
-		echo $search; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::search().
-		echo '</div>';
-		self::render_narrow( $narrow );
-		echo '</form>';
+		echo WPCPM_UI::narrow( $fields, $sort_by ) . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 	}
 
 	/**
-	 * The fold "Narrow the list": a track, an institution and a mentor, and one secondary Show. Open only when a narrowing is
-	 * asked. A short fixed list (the tracks) is a select, a long one (the schools, the mentors) the one combobox.
+	 * The list's fields, each once: the search, then a track, an institution, a mentor, a country, an Administrator
+	 * and the first and the last day of starting. The institutions, the mentors and the countries are the ones the
+	 * list's students hold, each in the one combobox. `WPCPM_UI::narrow()` prints them and `WPCPM_UI::chosen()` says
+	 * which hold a choice.
 	 *
+	 * @param string   $find   The words asked for.
 	 * @param string[] $narrow The narrowing asked for.
+	 * @return array[] As `WPCPM_UI::field()` takes them, each with its `key`.
 	 */
-	private static function render_narrow( array $narrow ): void {
+	private static function fields( string $find, array $narrow ): array {
 		$all = __( 'All', 'wpcredits-program-manager' );
 
 		$tracks = array( '' => $all );
@@ -896,54 +1189,107 @@ final class WPCPM_Students_View {
 
 		$mentors += self::sorted( $named, array_keys( $named ) );
 
-		$open = '' !== $narrow['track'] || '' !== $narrow['institution'] || '' !== $narrow['mentor'];
-		$out  = WPCPM_UI::inner_open(
-			array(
-				'title' => __( 'Narrow the list', 'wpcredits-program-manager' ),
-				'open'  => $open,
-			)
+		// The countries of the institutions that have students, by name; a country the index names with no name is its ID.
+		$lands = array();
+
+		foreach ( array_unique( array_filter( array_map( array( __CLASS__, 'text' ), array_column( self::read()['enrollments'], 'institution' ) ) ) ) as $institution ) {
+			$land = self::land_of( $institution );
+
+			if ( '' !== $land['id'] ) {
+				$lands[ $land['id'] ] = '' !== $land['name'] ? $land['name'] : $land['id'];
+			}
+		}
+
+		$countries = array( '' => $all ) + self::sorted( $lands, array_keys( $lands ) ) + array( self::NONE => __( 'Not recorded', 'wpcredits-program-manager' ) );
+
+		// The Administrators: the reader first, as You, then the others by name.
+		$viewer   = get_current_user_id();
+		$accounts = class_exists( 'WPCPM_Settings_Choices' ) ? WPCPM_Settings_Choices::manager_accounts() : array();
+		$admins   = array(
+			''      => $all,
+			$viewer => __( 'You', 'wpcredits-program-manager' ),
 		);
-		$out .= WPCPM_UI::field(
+
+		foreach ( $accounts as $account => $name ) {
+			if ( (int) $account !== $viewer ) {
+				$admins[ (int) $account ] = (string) $name;
+			}
+		}
+
+		return array(
 			array(
+				'key'   => 'find',
+				'id'    => 'wpcpm-students-find',
+				'name'  => self::ARG_FIND,
+				'label' => __( 'Find a student', 'wpcredits-program-manager' ),
+				'type'  => 'search',
+				'value' => $find,
+				'attrs' => array( 'placeholder' => __( 'Name, email or username', 'wpcredits-program-manager' ) ),
+			),
+			array(
+				'key'     => 'track',
 				'id'      => 'wpcpm-students-track',
 				'name'    => self::ARG_TRACK,
 				'label'   => __( 'Track', 'wpcredits-program-manager' ),
 				'type'    => 'select',
 				'options' => $tracks,
 				'value'   => $narrow['track'],
-			)
-		);
-		$out .= WPCPM_UI::field(
+			),
 			array(
+				'key'     => 'institution',
 				'id'      => 'wpcpm-students-institution',
 				'name'    => self::ARG_INSTITUTION,
 				'label'   => __( 'Institution', 'wpcredits-program-manager' ),
 				'type'    => 'combo',
 				'options' => $schools,
 				'value'   => $narrow['institution'],
-			)
-		);
-		$out .= WPCPM_UI::field(
+			),
 			array(
+				'key'     => 'mentor',
 				'id'      => 'wpcpm-students-mentor',
 				'name'    => self::ARG_MENTOR_OF,
 				'label'   => __( 'Mentor', 'wpcredits-program-manager' ),
 				'type'    => 'combo',
 				'options' => $mentors,
 				'value'   => $narrow['mentor'],
-			)
-		);
-		$show = WPCPM_UI::button(
+			),
 			array(
-				'label' => __( 'Show', 'wpcredits-program-manager' ),
-				'kind'  => 'secondary',
-				'type'  => 'submit',
-			)
+				'key'     => 'country',
+				'id'      => 'wpcpm-students-country',
+				'name'    => self::ARG_COUNTRY,
+				'label'   => __( 'Country', 'wpcredits-program-manager' ),
+				'type'    => 'combo',
+				'options' => $countries,
+				'value'   => $narrow['country'],
+			),
+			array(
+				'key'     => 'admin',
+				'id'      => 'wpcpm-students-admin',
+				'name'    => self::ARG_ADMIN,
+				'label'   => __( 'Administrator', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'options' => $admins,
+				'value'   => $narrow['admin'],
+			),
+			array(
+				'key'   => 'from',
+				'id'    => 'wpcpm-students-from',
+				'name'  => self::ARG_FROM,
+				'label' => __( 'Started on or after', 'wpcredits-program-manager' ),
+				'type'  => 'date',
+				'value' => $narrow['from'],
+				'words' => WPCPM_Dates::day( $narrow['from'] ),
+			),
+			array(
+				'key'   => 'to',
+				'id'    => 'wpcpm-students-to',
+				'name'  => self::ARG_TO,
+				'label' => __( 'Started on or before', 'wpcredits-program-manager' ),
+				'type'  => 'date',
+				'value' => $narrow['to'],
+				'words' => WPCPM_Dates::day( $narrow['to'] ),
+			),
 		);
-		$out .= WPCPM_UI::actions( array( $show ) );
-		$out .= WPCPM_UI::inner_close();
-
-		echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built and escaped by the parts.
 	}
 
 	/**
@@ -981,49 +1327,56 @@ final class WPCPM_Students_View {
 	}
 
 	/**
-	 * The foot: the list as a CSV, in one GET form to admin-post.php that carries the view's arguments, with the one quiet
-	 * button and what it does. Drawn once the site keeps the record.
+	 * The form that asks for the list as a CSV file, at the end of the line over the list: one GET form to
+	 * admin-post.php, with the state shown, the search, the narrowing and the sort, and neither the page nor the rows:
+	 * the file holds every page.
 	 *
-	 * @param string   $show   The filter shown.
+	 * @param string   $show   The state shown.
 	 * @param string   $find   The words asked for.
 	 * @param string[] $narrow The narrowing asked for.
+	 * @param array    $state  `list_state()`.
+	 * @param array    $page   `WPCPM_List_State::slice()`: how many rows, on how many pages.
+	 * @return string Escaped markup; '' until the site keeps the record.
 	 */
-	private static function render_foot( string $show, string $find, array $narrow ): void {
-		$fields = array(
-			'action'              => self::ACTION_CSV,
-			self::ARG_SHOW        => $show,
-			self::ARG_FIND        => $find,
-			self::ARG_TRACK       => $narrow['track'],
-			self::ARG_INSTITUTION => $narrow['institution'],
-			self::ARG_MENTOR_OF   => $narrow['mentor'],
-		);
-
-		printf( '<form method="get" action="%s">', esc_url( admin_url( 'admin-post.php' ) ) );
-
-		foreach ( $fields as $name => $value ) {
-			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
+	private static function file_form( string $show, string $find, array $narrow, array $state, array $page ): string {
+		if ( ! WPCPM_People::on_site() ) {
+			return '';
 		}
 
-		echo WPCPM_UI::nonce( self::ACTION_CSV, '_wpnonce', false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
-
-		$button = WPCPM_UI::button(
-			array(
-				'label' => __( 'Download as CSV', 'wpcredits-program-manager' ),
-				'kind'  => 'quiet',
-				'type'  => 'submit',
-			)
+		$fields = array(
+			'action'               => self::ACTION_CSV,
+			self::ARG_SHOW         => $show,
+			self::ARG_FIND         => $find,
+			self::ARG_TRACK        => $narrow['track'],
+			self::ARG_INSTITUTION  => $narrow['institution'],
+			self::ARG_MENTOR_OF    => $narrow['mentor'],
+			self::ARG_COUNTRY      => $narrow['country'],
+			self::ARG_ADMIN        => $narrow['admin'],
+			self::ARG_FROM         => $narrow['from'],
+			self::ARG_TO           => $narrow['to'],
+			self::PREFIX . '_sort' => $state['sort'],
+			self::PREFIX . '_dir'  => $state['dir'],
 		);
 
-		echo WPCPM_UI::actions( array( $button ), __( 'The students this list shows, with their track, state, institution, mentor and dates. No answers, notes or accessibility needs.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::actions().
-		echo '</form>';
+		$out = '<form method="get" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+
+		foreach ( $fields as $name => $value ) {
+			$out .= sprintf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
+		}
+
+		return $out . WPCPM_UI::nonce( self::ACTION_CSV, '_wpnonce', false ) . WPCPM_UI::file_button( (int) $page['total'], (int) $page['pages'] ) . '</form>';
 	}
 
 	/**
-	 * The table, an enrollment a row, or the one line that says none matches.
+	 * The table, an enrollment a row, each heading a link that sorts the list, and under it the paging line; or the one
+	 * line that says none matches.
 	 *
-	 * @param array[] $rows `rows()`.
+	 * @param array[]  $rows    The page's rows, as `rows()` shapes them.
+	 * @param array    $chosen  `list_state()`.
+	 * @param array    $page    `WPCPM_List_State::slice()`: the page drawn, the pages and the rows the choices leave.
+	 * @param callable $address The list's address for some `WPCPM_List_State::args()`, not escaped.
 	 */
-	private static function render_list( array $rows ): void {
+	private static function render_list( array $rows, array $chosen, array $page, callable $address ): void {
 		if ( array() === $rows ) {
 			echo WPCPM_UI::list_empty( __( 'No student matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
 
@@ -1063,7 +1416,25 @@ final class WPCPM_Students_View {
 			'kind'  => 'num',
 		);
 		$none    = esc_html__( 'Not recorded', 'wpcredits-program-manager' );
-		$out     = WPCPM_UI::table_open( array( $student, $track, $state, $mentor, $started, $hours ), array( 'caption' => __( 'Students', 'wpcredits-program-manager' ) ) );
+		$columns = array( $student, $track, $state, $mentor, $started, $hours );
+
+		// Each heading sorts by its column: ascending, and descending on the column the list is sorted by ascending.
+		foreach ( $columns as $at => $column ) {
+			$columns[ $at ]['sort'] = array(
+				'href' => $address(
+					WPCPM_List_State::args(
+						$chosen,
+						array(
+							'sort' => $column['key'],
+							'dir'  => WPCPM_List_State::heading_dir( $chosen, $column['key'] ),
+						)
+					)
+				),
+				'now'  => $chosen['sort'] === $column['key'] ? $chosen['dir'] : '',
+			);
+		}
+
+		$out = WPCPM_UI::table_open( $columns, array( 'caption' => __( 'Students', 'wpcredits-program-manager' ) ) );
 
 		foreach ( $rows as $row ) {
 			$name  = '' !== $row['name'] ? $row['name'] : $row['key'];
@@ -1082,5 +1453,39 @@ final class WPCPM_Students_View {
 		}
 
 		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+
+		$sizes = array();
+
+		foreach ( WPCPM_List_State::SIZES as $size ) {
+			$sizes[] = array(
+				'size'    => $size,
+				'href'    => $address( WPCPM_List_State::args( $chosen, array( 'size' => $size ) ) ),
+				'current' => $size === (int) $chosen['size'],
+			);
+		}
+
+		$to = static function ( int $number ) use ( $address, $chosen ): string {
+			return $address( WPCPM_List_State::args( $chosen, array( 'page' => $number ) ) );
+		};
+
+		$paging = WPCPM_UI::paging(
+			array(
+				'label' => __( 'Students, pages', 'wpcredits-program-manager' ),
+				'from'  => $page['from'],
+				'to'    => $page['to'],
+				'total' => $page['total'],
+				'page'  => $page['page'],
+				'pages' => $page['pages'],
+				'hrefs' => array(
+					'first' => $page['page'] > 1 ? $to( 1 ) : '',
+					'prev'  => $page['page'] > 1 ? $to( $page['page'] - 1 ) : '',
+					'next'  => $page['page'] < $page['pages'] ? $to( $page['page'] + 1 ) : '',
+					'last'  => $page['page'] < $page['pages'] ? $to( $page['pages'] ) : '',
+				),
+				'sizes' => $sizes,
+			)
+		);
+
+		echo $paging; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::paging().
 	}
 }

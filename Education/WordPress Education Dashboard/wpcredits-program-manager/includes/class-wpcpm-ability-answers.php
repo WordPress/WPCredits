@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * The answers of Claude access: Phase A's four (1.123.30), counts, institution names, stages and labels,
- * with an institution's talks, talks notes and sign-up answers, and the schools assigned to the asking
+ * with an institution's talks, partnership notes and sign-up answers, and the schools assigned to the asking
  * account, since the design of 15 December 2026, and an institution's contact, since its amendment of
  * 17 December 2026; and Phase B's lookups of people, which point to a person by record ID and never by name.
  *
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * dashboard itself uses, so Claude's number and the screen's cannot differ: the Programs and Sponsors cards,
  * the attention strip and the syncs' health, the Engagement tab's report, the institutions and roster
  * indexes, the sponsors store, the mentor application feed, the published outcome figures and the cards the
- * students sync keeps on the students' accounts, the Talks card with its notes, and the institution sign-up
+ * students sync keeps on the students' accounts, the Partnership card with its notes, and the institution sign-up
  * form's answers. Nothing here calls Airtable, WordPress.org or any other address. Every builder reads,
  * except the two that write for the signed-in student and nobody else (`student_message()` and
  * `mentor_note()`), which hand the words to the student questions module. Every answer says when its
@@ -51,23 +51,23 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - **No person, but in written text and an institution's contact.** The person who accepted an
  *   institution's agreement, an account that acts for it, a student, a mentor, a sponsor's contact and the
  *   words of a sync's error never leave: the answers count them, leave them out or, in a lookup of people,
- *   give their record IDs (the product owner's decision of 25 October 2026). A talks note, a next step and a
+ *   give their record IDs (the product owner's decision of 25 October 2026). A partnership note, a next step and a
  *   permitted sign-up answer are given as written, with email addresses and phone numbers hidden
  *   (`masked()`), so a name written in one goes out (the product owner, 15 December 2026). An institution's
- *   contact goes out as one field: the contact person and their email address of its Talks card, else of
+ *   contact goes out as one field: the contact person and their email address of its Partnership card, else of
  *   its sign-up form, never masked (`contact_of()`, the product owner, 17 December 2026,
  *   WordPress/WPCredits#329). The contact's role, the signer and their title never do. No code here so
  *   much as names a field that holds a person, but two methods: `people_matching()`, which reads the
  *   address key and the username of a roster row to compare them with what was asked and gives back record
- *   IDs, and `contact_of()`, which reads the contact of the Talks card and of the sign-up form. A lookup of
+ *   IDs, and `contact_of()`, which reads the contact of the Partnership card and of the sign-up form. A lookup of
  *   a mentor (`mentor()`) hands what was
  *   asked to the command's own lookup of an account and reads of the account its Mentors record ID, its
  *   list of students and when it was written, of each student the record ID, status, hours, start and
  *   whether past, and of the mentor's row of the Engagement report its flags and two times.
  * - **Typed text is cleaned.** Every string a person or a sync wrote (an institution's name, a stage, a
- *   country, a city, a track or tier label, a next step, a talks note, a sign-up answer or a contact)
+ *   country, a city, a track or tier label, a next step, a partnership note, a sign-up answer or a contact)
  *   goes through `WPCPM_Abilities::text()` before masking and cutting where applicable, so it is one line
- *   without control or zero-width characters, at most 120 characters except next steps (200), talks notes
+ *   without control or zero-width characters, at most 120 characters except next steps (200), partnership notes
  *   and sign-up answers (1,500), guide passages (600) and a contact's email address, which is never cut.
  * - **Times are ISO 8601 in UTC,** or null when the source has never been read, through
  *   `WPCPM_Abilities::time()`.
@@ -976,7 +976,7 @@ class WPCPM_Ability_Answers {
 
 	/**
 	 * `wpcpm/institution-summary`: one institution's pipeline stage, Collaboration Agreement, member count
-	 * and students per group, with its Talks card fields, newest talks notes and sign-up answers.
+	 * and students per group, with its Partnership card fields, newest partnership notes and sign-up answers.
 	 *
 	 * Found by its record ID, or by three or more characters of its name (case-insensitive, in the name as
 	 * it is shown, cleaned). At most five come back, by name A to Z, and `more` says there were others. The
@@ -989,7 +989,7 @@ class WPCPM_Ability_Answers {
 	 * names stay as written. Next steps follow the same order with a 200-character cut.
 	 * `notes_more` says there were more than ten. `application` gives the sign-up answers of the permitted
 	 * questions (`application_of()`). `contact` says whom to write to (`contact_of()`): the contact person
-	 * and their email address of the Talks card, else of the sign-up form, never masked, or null; never the
+	 * and their email address of the Partnership card, else of the sign-up form, never masked, or null; never the
 	 * contact's role or the signer. The records of the matches go to the log, which also counts the notes
 	 * returned and the matches with a contact, across all matches.
 	 * The answer says when each of its two sources was read: `read_at` is the roster's (the students per
@@ -1250,7 +1250,7 @@ class WPCPM_Ability_Answers {
 	 * Whom to write to at an institution (the product owner, 17 December 2026, WordPress/WPCredits#329): the
 	 * contact person and their email address of one source, whole, or null.
 	 *
-	 * A source counts only when it gives something: a name, or an address `is_email()` takes. The Talks card
+	 * A source counts only when it gives something: a name, or an address `is_email()` takes. The Partnership card
 	 * is the source when it does: for a school the institution record's, for a lead the lead's
 	 * (`WPCPM_Institution_Talks::facts()`). Else the `Contact Person` and `Contact Email` of the application
 	 * `application_of()` reads (`newest_application()`) are, by the same test. Else there is none, so a
@@ -1263,7 +1263,7 @@ class WPCPM_Ability_Answers {
 	 * or their title.
 	 *
 	 * @param string $record_id The institution's record ID, or a lead key.
-	 * @param array  $facts     Its Talks card (`WPCPM_Institution_Talks::facts()`); empty when it has none.
+	 * @param array  $facts     Its Partnership card (`WPCPM_Institution_Talks::facts()`); empty when it has none.
 	 * @return array|null `name` (a string, or null when the source has none), `email` (a string, or null when
 	 *                    the source has none or it is not an email address) and `from` (`talks` or `sign-up`),
 	 *                    or null when neither source gives a name or an email address.
@@ -2360,7 +2360,7 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
-	 * A day as a roster row or Talks card holds it, when it is one: `Y-m-d`, a date that exists, or null.
+	 * A day as a roster row or Partnership card holds it, when it is one: `Y-m-d`, a date that exists, or null.
 	 *
 	 * @param mixed $value The value.
 	 * @return string|null
@@ -2848,13 +2848,13 @@ class WPCPM_Ability_Answers {
 										'type'        => array( 'integer', 'null' ),
 										'description' => __( 'Its estimated students as a whole number; null when absent or invalid.', 'wpcredits-program-manager' ),
 									),
-									'notes_total'        => self::integer( __( 'How many talks notes the school has, as the notes reader lists them.', 'wpcredits-program-manager' ) ),
+									'notes_total'        => self::integer( __( 'How many partnership notes the school has, as the notes reader lists them.', 'wpcredits-program-manager' ) ),
 								)
 							),
 							'notes'         => array(
 								'type'        => 'array',
 								'maxItems'    => 10,
-								'description' => __( 'The newest ten talks notes, by date then post ID descending. Names in a note stay as written.', 'wpcredits-program-manager' ),
+								'description' => __( 'The newest ten partnership notes, by date then post ID descending. Names in a note stay as written.', 'wpcredits-program-manager' ),
 								'items'       => self::object(
 									array(
 										'date' => self::when( __( 'When the note was written, ISO 8601 in UTC; null when its time is unavailable.', 'wpcredits-program-manager' ) ),
@@ -2883,7 +2883,7 @@ class WPCPM_Ability_Answers {
 							),
 							'notes_more'    => array(
 								'type'        => 'boolean',
-								'description' => __( 'True when the school has more than ten talks notes.', 'wpcredits-program-manager' ),
+								'description' => __( 'True when the school has more than ten partnership notes.', 'wpcredits-program-manager' ),
 							),
 							'contact'       => array_merge(
 								self::object(
@@ -2899,11 +2899,11 @@ class WPCPM_Ability_Answers {
 										'from'  => array(
 											'type'        => 'string',
 											'enum'        => array( 'talks', 'sign-up' ),
-											'description' => __( 'Where the contact comes from: talks for the school\'s Talks card, sign-up for its sign-up form.', 'wpcredits-program-manager' ),
+											'description' => __( 'Where the contact comes from: talks for the school\'s Partnership card, sign-up for its sign-up form.', 'wpcredits-program-manager' ),
 										),
 									),
 									null,
-									__( 'Whom to write to at the school: the contact person and their email address of its Talks card, or else of its sign-up form, never one from each and never hidden. Null when neither gives a name or an email address. The contact\'s role and the signer are never given.', 'wpcredits-program-manager' )
+									__( 'Whom to write to at the school: the contact person and their email address of its Partnership card, or else of its sign-up form, never one from each and never hidden. Null when neither gives a name or an email address. The contact\'s role and the signer are never given.', 'wpcredits-program-manager' )
 								),
 								array( 'type' => array( 'object', 'null' ) )
 							),
@@ -2940,7 +2940,7 @@ class WPCPM_Ability_Answers {
 			}
 		}
 
-		$row['newest_note_on'] = self::date_of_day( __( 'The UTC day of the newest talks note, as Y-m-d; null when there is none.', 'wpcredits-program-manager' ) );
+		$row['newest_note_on'] = self::date_of_day( __( 'The UTC day of the newest partnership note, as Y-m-d; null when there is none.', 'wpcredits-program-manager' ) );
 		$row['dashboard_url']  = $summary['dashboard_url'];
 
 		return self::object(

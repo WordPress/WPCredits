@@ -1851,7 +1851,7 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * Close one school's gate at once (Institutions off Airtable, release 2): the Talks card's save, when it moves the
+	 * Close one school's gate at once (Institutions off Airtable, release 2): the Partnership card's save, when it moves the
 	 * school out of the active stages, does here what the revoke phase does for every school that left them, so the
 	 * school's accounts lose their access with the save and not at the next run (Review Focus 1).
 	 *
@@ -1885,7 +1885,7 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * Open one school's gate again (Institutions off Airtable, release 2): the Talks card's save, when it moves the school
+	 * Open one school's gate again (Institutions off Airtable, release 2): the Partnership card's save, when it moves the school
 	 * back into the active stages, rebuilds the agreement option the save's move out deleted, from the site's own record:
 	 * the index row's agreement block and the Drive link the school's record keeps (`WPCPM_Institutions_Index::rebuild_block()`,
 	 * as the site-mode records phase rebuilds every option), so the school is never left locked (Review Focus 1).

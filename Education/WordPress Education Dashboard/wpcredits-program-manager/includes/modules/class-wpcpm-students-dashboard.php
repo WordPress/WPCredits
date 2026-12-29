@@ -1001,13 +1001,7 @@ class WPCPM_Students_Dashboard {
 			$counts = array();
 		}
 
-		// The reader's own language: theirs, never the student's being looked at. In the account menu while the theme
-		// draws the bar, at the top of the page as it always was when it does not; never twice.
-		$owned  = WPCPM_Dashboard_Frame::owns_page( self::FRAME_PAGE );
-		$picker = WPCPM_Report_Card_Frame::language( $viewer );
-		$menu   = self::frame_args( $view, $student, $views, $counts );
-
-		$menu['account'] = $owned ? $picker : '';
+		$menu = self::frame_args( $view, $student, $views, $counts );
 
 		// The Report Cards enter their surface of the shared parts, which WPCPM_UI::LIVE turns on.
 		WPCPM_UI::enter( 'report-cards' );
@@ -1019,8 +1013,10 @@ class WPCPM_Students_Dashboard {
 
 			echo '<div class="wpcpm-dashboard wpcpm-student wpcpm-student--' . esc_attr( $view ) . esc_attr( WPCPM_UI::root_class() ) . '">';
 
-			if ( ! $owned ) {
-				echo $picker; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The picker's own markup, escaped where it was built.
+			// The reader's own language, never the student's being looked at: in the frame's bar, or in the theme's header.
+			// With neither it stands at the top of the page; never twice.
+			if ( ! WPCPM_Dashboard_Frame::owns_page( self::FRAME_PAGE ) ) {
+				WPCPM_Language::picker( $viewer );
 			}
 
 			// As on the Mentor Report Card: the setup screen is in wp-admin, and a student has no

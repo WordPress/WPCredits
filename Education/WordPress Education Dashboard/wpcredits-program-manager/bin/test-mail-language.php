@@ -57,6 +57,7 @@ class WPCPM_Roles {
 	const ROLE_STUDENT = 'wpcpm_student', ROLE_MENTOR = 'wpcpm_mentor', ROLE_INSTITUTION = 'wpcpm_institution', ROLE_SPONSOR = 'wpcpm_sponsor', CAP_MANAGE = 'manage';
 }
 
+function wp_unslash( $value ) { return $value; }
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['filters'][ $hook ][] = $callback; return true; }
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) { return add_filter( $hook, $callback ); }
 function remove_filter( $hook, $callback, $priority = 10 ) {

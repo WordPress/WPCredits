@@ -597,7 +597,7 @@ $GLOBALS['program'] = array();
 $html = page( 30, false );
 ck( 'no program data produces neither an invented lede nor a figures band', array( has( head_of( $html ), 'wpcpm-head__lede' ), has( $html, 'wpcpm-figures' ) ), array( false, false ) );
 $GLOBALS['report_status'] = 'report-no-record';
-// Drawn as the frame draws it, the theme owning the page (the language picker in the account menu), as the other kept cases are.
+// Drawn as the frame draws it, the theme owning the page (the language picker in the top bar), as the other kept cases are.
 $html = page( 30, false, array( 'wpcpm_view' => 'report' ), array( 'student' ) );
 ck( 'a refused save with no program row falls back to the Overview and keeps its focused error at the top', array( has( $html, 'wpcpm-student--overview' ), has( $html, 'role="alert" tabindex="-1" data-wpcpm-card-message' ), has( $html, 'Your record could not be found in the program data, so there is nothing to save to.' ), strpos( $html, 'data-wpcpm-card-message' ) < strpos( $html, '<header' ) ), array( true, true, true, true ) );
 keep( 'Student Report Card, Overview with no program row and a refused save', $html );

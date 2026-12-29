@@ -399,7 +399,7 @@ class WPCPM_Institution_Approval {
 		$five = WPCPM_Institution_Application::site_answers( $application_id );
 		$site = $five;
 
-		// Once the site keeps the record (release 2), the application's estimate is the Talks card's estimated students
+		// Once the site keeps the record (release 2), the application's estimate is the Partnership card's estimated students
 		// too (`WPCPM_Institution_Talks::RECORD_KEYS`), in whole students, filling only what the record lacks. It is also
 		// in the Airtable record, so it never makes an approval refuse: a miss is said in the site's error log.
 		if ( WPCPM_Institutions_Index::on_site() ) {

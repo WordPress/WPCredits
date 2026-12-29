@@ -2330,11 +2330,11 @@ class WPCPM_Settings_Screen {
 			esc_html__( 'Leave its people in place, its representatives seeing only the Overview and the Agreement', 'wpcredits-program-manager' ),
 			esc_html__( 'Either way its agreement stops counting as recorded, and until it is back at an active stage its representatives see only the Overview and the Agreement.', 'wpcredits-program-manager' )
 		);
-		// Once the site keeps the record (release 2), a school's stage is moved on its Talks card.
+		// Once the site keeps the record (release 2), a school's stage is moved on its Partnership card.
 		WPCPM_Settings_Rows::close_row(
 			$its_people,
 			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'An institution leaves the pipeline when its stage is moved, on its Talks card, to one outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the Institutions check leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.', 'wpcredits-program-manager' )
+				? __( 'An institution leaves the pipeline when its stage is moved, on its Partnership card, to one outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the Institutions check leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.', 'wpcredits-program-manager' )
 				: __( 'An institution leaves the pipeline when Airtable moves it to a stage outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the sync leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.', 'wpcredits-program-manager' )
 		);
 

@@ -46,8 +46,11 @@ Your mentor can read it and cannot change it. You can change your answers at any
 ### Book a call with your mentor
 
 1. Open **My mentor** and check the time zone above the calendar. If a note says you have not saved one, choose yours under **Show times in** and press **Use this timezone**.
-2. Write what you want to talk about, if you like.
-3. Press a time. This books the call at once.
+2. In the calendar, press a day in blue. The small number is how many times are open that day.
+3. Write what you want to talk about, if you like.
+4. Press a time. This books the call at once.
+
+The line under the calendar gives the last day you can book.
 
 You both get an email with a calendar invitation, and a reminder the day before if you booked early enough.
 
@@ -83,10 +86,12 @@ The AI Mentor answers from the program's guides and can be wrong. Your mentor ha
 
 ### Choose your language
 
-1. Press your photo at the top right, then the language above **Log out**.
+1. At the top of any page, press the flag beside your photo.
 2. Press a language in the list.
 
 Your pages change to it, and so do the site's emails to you. Dates and a few new sentences can stay in English. To go back, choose English in the same list.
+
+If your language is not in the list, or a sentence could be better, help us translate the site. Choose **Help translate this site** at the end of the list, or open the [translation page](https://translate.wordpress.org/projects/meta/credits/). Sign in with your WordPress.org account, pick your language and suggest a translation. An editor for that language checks it. A new language joins the list once at least 80 percent of the text is translated and approved.
 
 ### Correct your details
 

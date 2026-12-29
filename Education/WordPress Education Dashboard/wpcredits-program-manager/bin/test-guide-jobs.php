@@ -63,9 +63,9 @@ foreach ( $m as $h ) {
 	$headings[ $h[1] ] = html_entity_decode( trim( strip_tags( $h[2] ) ), ENT_QUOTES, 'UTF-8' );
 }
 
-// 1.123.104 adds the Talks card and a lead's page (G5).
+// 1.123.104 adds the Partnership card and a lead's page (G5).
 ck( 'the list holds the twenty-one jobs', count( WPCPM_Guide_Jobs::JOBS ), 21 );
-ck( 'the two of 1.123.104 are the Talks card\'s and a lead\'s', array( WPCPM_Guide_Jobs::JOBS['talks-change']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['lead-close']['anchor'] ?? null ), array( 'change-where-a-school-s-talks-stand', 'close-reopen-or-delete-a-lead' ) );
+ck( 'the two of 1.123.104 are the Partnership card\'s and a lead\'s', array( WPCPM_Guide_Jobs::JOBS['talks-change']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['lead-close']['anchor'] ?? null ), array( 'change-where-a-school-s-partnership-stands', 'close-reopen-or-delete-a-lead' ) );
 foreach ( WPCPM_Guide_Jobs::JOBS as $key => $job ) {
 	ck( "$key: the anchor is an h3 of the guide", isset( $headings[ $job['anchor'] ] ), true );
 	ck( "$key: that heading's words are the title, exactly", $headings[ $job['anchor'] ] ?? null, $job['title'] );

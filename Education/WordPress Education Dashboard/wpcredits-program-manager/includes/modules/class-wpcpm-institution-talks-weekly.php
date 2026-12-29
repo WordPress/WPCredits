@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Once a week, on Monday at 07:00 UTC, each Administrator is emailed the follow-ups due in their own Mine of the
- * Talks view, the lines their menu's count counts.
+ * Partnerships view, the lines their menu's count counts.
  *
  * **One rule.** What an email lists is `WPCPM_Institution_Talks_View::due_for()`: the recipient's Mine (their schools,
  * the not assigned ones in their area, and the not assigned ones in nobody's area) read through

@@ -506,7 +506,7 @@ class WPCPM_Dashboards {
 	 *                              plain words escaped here (1.123.99: Viewing as institution's chosen school,
 	 *                              so a name its box cuts can be read, with the script or without). '' prints none.
 	 *     @type string     $add     The words of one more row the script ends the list with while what is typed is
-	 *                              on no row, with %s for what was typed (the Talks card's Part of): picking it keeps
+	 *                              on no row, with %s for what was typed (the Partnership card's Part of): picking it keeps
 	 *                              the name in an option of its own, its value `new:` and the name. Printed as
 	 *                              `data-wpcpm-add` on the select. '' prints none, and the field takes no new name.
 	 *     @type string     $add_name With `$add`: the name of a text box printed after the select inside

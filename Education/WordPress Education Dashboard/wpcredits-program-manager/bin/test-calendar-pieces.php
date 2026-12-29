@@ -405,25 +405,85 @@ WPCPM_Mentor_Calls::$taken  = false;
 ck( 'an Administrator on the student\'s page gets no events list with events on', strpos( drawing( 'render_student', $student, true, '', true ), 'wpcpm-sevents' ), false );
 $GLOBALS['uid'] = 12;
 
-// Exercise the real month and day link builder with fixed months, independent of today's slots.
-$by_day = array( '2026-12-14' => array( array() ), '2027-01-11' => array( array() ) );
-$month = new ReflectionMethod( 'WPCPM_Call_Calendar', 'render_month' );
-if ( PHP_VERSION_ID < 80100 ) { $month->setAccessible( true ); }
-foreach ( array( array( 'calls', 'wpcpm_mentor', 7 ), array( 'mentor', 'wpcpm_student_view', 12 ) ) as $view ) {
-	foreach ( array( '2026-12', '2027-01' ) as $shown ) {
-		$_GET = array( 'wpcpm_view' => $view[0], $view[1] => $view[2], 'wpcpm_month' => $shown, 'wpcpm_day' => '2026-12-14' );
-		ob_start();
-		$month->invoke( null, $by_day, $shown, new DateTimeZone( 'UTC' ) );
-		$html = (string) ob_get_clean();
-		preg_match_all( '/href="([^"]+)"/', $html, $links );
-		ck( $view[0] . ' ' . $shown . ': navigation and a day are linked', count( $links[1] ), 2 );
-		foreach ( $links[1] as $link ) {
-			parse_str( (string) parse_url( html_entity_decode( $link ), PHP_URL_QUERY ), $query );
-			ck( $view[0] . ' ' . $shown . ': paging keeps the view and person', array( $query['wpcpm_view'] ?? '', $query[ $view[1] ] ?? '', substr( $link, -12 ) ), array( $view[0], (string) $view[2], '#wpcpm-calls' ) );
-			ck( 'paging replaces the month and drops the stale day on month links', array( $query['wpcpm_month'] ?? '', $query['wpcpm_day'] ?? '' ), false !== strpos( $link, 'wpcpm_day=' ) ? array( $shown, '2026-12' === $shown ? '2026-12-14' : '2027-01-11' ) : array( '2026-12' === $shown ? '2027-01' : '2026-12', '' ) );
+// The months side by side (owner, 29 Dec 2026: "one month is two wide to display full width. Try displaying two or three
+// months next to each other to pick from"): the months from the one shown, two at the least and three at the most, a third
+// only while the open times reach it. Fixed months, independent of today's slots.
+function cal( $name, ...$args ) {
+	if ( ! method_exists( 'WPCPM_Call_Calendar', $name ) ) { return null; }
+	$method = new ReflectionMethod( 'WPCPM_Call_Calendar', $name );
+	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
+	ob_start();
+	$back = $method->invoke( null, ...$args );
+	$out  = (string) ob_get_clean();
+	return '' !== $out ? $out : $back;
+}
+$utc   = new DateTimeZone( 'UTC' );
+$days  = static function ( ...$dates ) { return array_fill_keys( $dates, array( array(), array() ) ); };
+$two   = $days( '2026-12-14', '2027-01-11' );
+$one   = $days( '2026-12-14' );
+$three = $days( '2026-11-30', '2026-12-14', '2027-01-11' );
+$five  = $days( '2026-08-03', '2026-09-07', '2026-10-05', '2026-11-02', '2026-12-07' );
+$gap   = $days( '2026-09-28', '2026-11-02' );
+$shown = static function ( $by_day, $asked = '' ) { $_GET = '' === $asked ? array() : array( 'wpcpm_month' => $asked ); $m = cal( 'shown_months', $by_day, new DateTimeZone( 'UTC' ) ); $_GET = array(); return $m; };
+ck( 'open times in two months: those two; in one: that one and the next; in three: all three', array( $shown( $two ), $shown( $one ), $shown( $three ) ), array( array( '2026-12', '2027-01' ), array( '2026-12', '2027-01' ), array( '2026-11', '2026-12', '2027-01' ) ) );
+ck( 'in five: the first three; asked for a later one, three from there, and never past the last with open times', array( $shown( $five ), $shown( $five, '2026-09' ), $shown( $five, '2026-11' ), $shown( $five, '2026-12' ) ), array( array( '2026-08', '2026-09', '2026-10' ), array( '2026-09', '2026-10', '2026-11' ), array( '2026-10', '2026-11', '2026-12' ), array( '2026-10', '2026-11', '2026-12' ) ) );
+ck( 'a month with nothing open between two is shown, so the months follow each other', $shown( $gap ), array( '2026-09', '2026-10', '2026-11' ) );
+ck( 'a month outside the open times, or no month at all, falls back to the first', array( $shown( $two, '2031-05' ), $shown( $two, 'soon' ), $shown( $two, '2026-13' ) ), array_fill( 0, 3, array( '2026-12', '2027-01' ) ) );
+$picked = static function ( $by_day, $months, $asked = '' ) { $_GET = '' === $asked ? array() : array( 'wpcpm_day' => $asked ); $d = cal( 'resolve_day', $by_day, $months ); $_GET = array(); return $d; };
+ck( 'the day picked: the one asked while it is open and in view, else the first open day in view', array( $picked( $two, array( '2026-12', '2027-01' ) ), $picked( $two, array( '2026-12', '2027-01' ), '2027-01-11' ), $picked( $five, array( '2026-10', '2026-11', '2026-12' ), '2026-08-03' ), $picked( $two, array( '2026-12', '2027-01' ), '2026-12-15' ) ), array( '2026-12-14', '2027-01-11', '2026-10-05', '2026-12-14' ) );
+
+/** The months drawn: caption's month => the open days' addresses, and what each link says. */
+function months_drawn( $html ) {
+	$out = array();
+	foreach ( preg_split( '#(?=<div class="wpcpm-calendar__block")#', (string) $html ) as $block ) {
+		if ( preg_match( '#<h4 class="wpcpm-calendar__month"[^>]*>([^<]*)</h4>#', $block, $m ) ) {
+			preg_match_all( '#<a class="wpcpm-calendar__day" href="([^"]*)" aria-label="([^"]*)"( aria-current="true")?>#', $block, $a, PREG_SET_ORDER );
+			$out[ $m[1] ] = array_map( static function ( $l ) { return array( html_entity_decode( $l[1] ), $l[2], isset( $l[3] ) ); }, $a );
 		}
 	}
+	return $out;
 }
+foreach ( array( array( 'calls', 'wpcpm_mentor', 7 ), array( 'mentor', 'wpcpm_student_view', 12 ) ) as $view ) {
+	$_GET = array( 'wpcpm_view' => $view[0], $view[1] => $view[2], 'wpcpm_month' => '2026-12', 'wpcpm_day' => '2026-12-14' );
+	$html = (string) cal( 'render_months', $two, array( '2026-12', '2027-01' ), '2027-01-11', $utc );
+	$drawn = months_drawn( $html );
+	ck( $view[0] . ': the two months side by side in one part, each under its own name', array( substr_count( $html, '<div class="wpcpm-calendar"' ), array_keys( $drawn ), substr_count( $html, '<table class="wpcpm-calendar__grid"' ) ), array( 1, array( 'December 2026', 'January 2027' ), 2 ) );
+	$links = array_merge( ...array_values( $drawn ) );
+	$asks  = array();
+	foreach ( $links as $link ) {
+		parse_str( (string) parse_url( $link[0], PHP_URL_QUERY ), $query );
+		$asks[] = array( $query['wpcpm_view'] ?? '', $query[ $view[1] ] ?? '', $query['wpcpm_month'] ?? '', $query['wpcpm_day'] ?? '', (string) parse_url( $link[0], PHP_URL_FRAGMENT ) );
+	}
+	ck( $view[0] . ': a day keeps the view, the person and the months in view, whichever month it is in, and lands on the times', $asks, array( array( $view[0], (string) $view[2], '2026-12', '2026-12-14', 'wpcpm-slots' ), array( $view[0], (string) $view[2], '2026-12', '2027-01-11', 'wpcpm-slots' ) ) );
+	ck( $view[0] . ': the picked day alone is marked as the current one', array_column( $links, 2 ), array( false, true ) );
+	ck( $view[0] . ': all the open months in view: no Earlier and no Later', substr_count( $html, 'wpcpm-calendar__nav' ), 0 );
+}
+$_GET = array( 'wpcpm_view' => 'mentor' );
+$cal_css = (string) preg_replace( array( '#/\*.*?\*/#s', '/\s+/' ), array( '', ' ' ), (string) file_get_contents( __DIR__ . '/../assets/css/calendar.css' ) );
+ck( 'the sheet: the months side by side, as many as fit from 270px, one under another on a phone; a day at least 44px high; the picked day filled in Blueberry over the theme\'s open day; a day lands with the months still in view', array(
+	false !== strpos( $cal_css, '.wpcpm-calendar__months { display: grid; gap: 20px 24px; grid-template-columns: repeat( auto-fit, minmax( min( 100%, 270px ), 1fr ) ); }' ),
+	1 === preg_match( '#\.wpcpm-calendar__day \{[^}]*min-height: 44px;#', $cal_css ),
+	1 === preg_match( '#\.wpcpm-calendar \.wpcpm-calendar__cell\.is-open\.is-picked \.wpcpm-calendar__day,[^{]*\{ background: var\( --wpcpm-f-brand, \#3858e9 \); border-color: var\( --wpcpm-f-brand, \#3858e9 \); color: \#ffffff; \}#', $cal_css ),
+	1 === preg_match( '#\.wpcpm-slots \{ scroll-margin-top: 16px; \} @media \( min-width: 782px \) \{ \.wpcpm-slots \{ scroll-margin-top: min\( 420px, 50vh \); \} \}#', $cal_css ),
+	substr_count( $cal_css, 'wpcpm-calendar__head' ),
+), array( true, true, true, true, 0 ) );
+$navs = static function ( $months ) use ( $five, $utc ) {
+	preg_match_all( '#<a class="wpcpm-calendar__nav[^"]*" href="([^"]*)" rel="(prev|next)">([^<]*)</a>#', (string) cal( 'render_months', $five, $months, '', $utc ), $m, PREG_SET_ORDER );
+	return array_map( static function ( $l ) { parse_str( (string) parse_url( html_entity_decode( $l[1] ), PHP_URL_QUERY ), $q ); return array( $l[2], $l[3], $q['wpcpm_month'] ?? '', isset( $q['wpcpm_day'] ), (string) parse_url( html_entity_decode( $l[1] ), PHP_URL_FRAGMENT ) ); }, $m );
+};
+ck( 'five open months: Later from the first three, Earlier from the last, both from between, with no day', array( $navs( array( '2026-08', '2026-09', '2026-10' ) ), $navs( array( '2026-09', '2026-10', '2026-11' ) ), $navs( array( '2026-10', '2026-11', '2026-12' ) ) ), array( array( array( 'next', 'Later', '2026-10', false, 'wpcpm-calendar' ) ), array( array( 'prev', 'Earlier', '2026-08', false, 'wpcpm-calendar' ), array( 'next', 'Later', '2026-10', false, 'wpcpm-calendar' ) ), array( array( 'prev', 'Earlier', '2026-08', false, 'wpcpm-calendar' ) ) ) );
+$html = (string) cal( 'render_months', $one, array( '2026-12', '2027-01' ), '2026-12-14', $utc );
+ck( 'a month with nothing open says so in words, and what the marks mean stands once under the months', array( substr_count( $html, '<p class="wpcpm-calendar__none">Nothing open this month.</p>' ), substr_count( $html, '<p class="wpcpm-calendar__legend">Days in blue have open times. The small number says how many.</p>' ), 1 === preg_match( '#</div><p class="wpcpm-calendar__legend">[^<]*</p></div>$#', $html ) ), array( 1, 1, true ) );
+ck( 'given the last day a call can be booked for, the same line says it', 1 === substr_count( (string) cal( 'render_months', $one, array( '2026-12', '2027-01' ), '2026-12-14', $utc, 'January 26, 2027' ), 'The small number says how many. You can book up to January 26, 2027.</p>' ), true );
+$warsaw   = new DateTimeZone( 'Europe/Warsaw' );
+$auckland = new DateTimeZone( 'Pacific/Auckland' );
+$two_days = array( 'timezone' => 'Europe/Warsaw', 'horizon' => 2 );
+$at_night = ( new DateTimeImmutable( '2026-10-24 00:30:00', $warsaw ) )->getTimestamp();
+$last     = static function ( $zone, array $by_day ) use ( $two_days, $at_night ) {
+	return cal( 'last_day', $two_days, $zone, $by_day, $at_night );
+};
+ck( 'that day is the last one of the mentor\'s own calendar, as the open times end with it, over the night the clocks change too; a time open on a later day of the viewer\'s is not past it', array( $last( $warsaw, array() ), $last( $warsaw, array( '2026-10-25' => array() ) ), $last( $auckland, array( '2026-10-27' => array() ) ) ), array( 'October 26, 2026', 'October 26, 2026', 'October 27, 2026' ) );
+$_GET = array();
 $_GET = array( 'wpcpm_view' => 'CALLS<script>!' );
 $current = new ReflectionMethod( 'WPCPM_Call_Calendar', 'current_url' );
 if ( PHP_VERSION_ID < 80100 ) { $current->setAccessible( true ); }

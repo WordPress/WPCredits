@@ -64,9 +64,10 @@ class WP_User {
 
 /** The picker's stand-in: it prints nothing for an Administrator, as the real one does. */
 class WPCPM_Language {
-	public static function picker( $user ) {
+	public static function picker( $user = null, $modifier = '' ) {
+		$user = null === $user ? wp_get_current_user() : $user;
 		if ( $user instanceof WP_User && ! $user->admin ) {
-			echo "\n" . '<details class="wpcpm-language"><summary>English</summary></details>' . "\n";
+			echo "\n" . '<details class="wpcpm-language' . ( '' !== $modifier ? ' ' . $modifier : '' ) . '"><summary>English</summary></details>' . "\n";
 		}
 	}
 }
@@ -210,19 +211,15 @@ $choice = $F::choice( 'mentor', 'Mentor Report Card', 'Choose a mentor', 'Pick t
 ck( 'the choice holds one title and the switcher', substr_count( $choice, 'wpcpm-head__title' ) . '|' . ( has( $choice, '<div class="wpcpm-report-card__choice"><form class="wpcpm-ui-viewing"><select></select></form></div>' ) ? 'switcher' : 'none' ), '1|switcher' );
 ck( 'and the title and the lede', has( $choice, '<h2 class="wpcpm-head__title">Choose a mentor</h2>' ) && has( $choice, '<p class="wpcpm-head__lede">Pick the mentor whose page you want to see.</p>' ), true );
 
-echo "--- the language picker\n";
-ck( 'an Administrator stand-in has none', $F::language( new WP_User( 5, true ) ), '' );
-ck( 'a reader gets the picker, trimmed', $F::language( new WP_User( 6 ) ), '<details class="wpcpm-language"><summary>English</summary></details>' );
-
-echo "--- the frame's account menu\n";
+echo "--- the frame's top bar\n";
 $GLOBALS['support'] = array( 'mentor' );
-$GLOBALS['user']    = new WP_User( 7 );
 $frame_args         = array( 'page' => 'mentor', 'label' => 'Mentor Report Card', 'groups' => array(), 'help' => array() );
-$account_of         = function ( array $args ) use ( $frame_args ) {
+$bar_of             = function ( $user ) use ( $frame_args ) {
+	$GLOBALS['user'] = $user;
 	ob_start();
-	WPCPM_Dashboard_Frame::open( array_merge( $frame_args, $args ) );
+	WPCPM_Dashboard_Frame::open( $frame_args );
 	$html = ob_get_clean();
-	return (string) substr( $html, (int) strpos( $html, '<details class="wpcpm-frame__account">' ), (int) strpos( $html, '</details>', (int) strpos( $html, '<details class="wpcpm-frame__account">' ) ) + 10 - (int) strpos( $html, '<details class="wpcpm-frame__account">' ) );
+	return preg_match( '#<div class="wpcpm-frame__nav">(.*?)</div></details></div>#s', $html, $m ) ? $m[1] . '</div></details>' : '';
 };
 $before = sprintf(
 	'<details class="wpcpm-frame__account"><summary>%1$s<span class="wpcpm-frame__account-name">%2$s</span>%3$s<span class="screen-reader-text"> %4$s</span></summary><div class="wpcpm-frame__account-menu"><a href="%5$s">%6$s</a></div></details>',
@@ -233,15 +230,16 @@ $before = sprintf(
 	'https://example.test/wp-login.php?action=logout',
 	'Log out'
 );
-ck( 'with no account the menu prints byte for byte as it did', $account_of( array() ), $before );
-ck( 'with an empty account too', $account_of( array( 'account' => '' ) ), $before );
-$with = $account_of( array( 'account' => '<form class="x"></form>' ) );
-ck( 'with an account the menu holds it before Log out', has( $with, '<div class="wpcpm-frame__account-menu"><form class="x"></form><a href="https://example.test/wp-login.php?action=logout">Log out</a></div>' ), true );
+$home = '<a class="wpcpm-frame__home" href="https://example.test/">Homepage</a>';
+$menu = "\n" . '<details class="wpcpm-language wpcpm-language--menu"><summary>English</summary></details>' . "\n";
+ck( 'Homepage, the reader\'s language, then the account, whose menu holds Log out alone', $bar_of( new WP_User( 7 ) ), $home . $menu . $before );
+ck( 'an Administrator has no language menu', $bar_of( new WP_User( 7, true ) ), $home . $before );
 $GLOBALS['support'] = array();
+$GLOBALS['user']    = new WP_User( 7 );
 ob_start();
-WPCPM_Dashboard_Frame::open( array_merge( $frame_args, array( 'account' => '<form class="x"></form>' ) ) );
+WPCPM_Dashboard_Frame::open( $frame_args );
 $not_owned = ob_get_clean();
-ck( 'a page the theme does not own draws no account menu, so none holds the markup', has( $not_owned, '<form class="x">' ), false );
+ck( 'a page the theme does not leave to the frame gets no language menu from it: the theme\'s header has it', has( $not_owned, 'wpcpm-language' ), false );
 
 echo "--- the print block\n";
 $css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/dashboard-frame.css' );
@@ -431,15 +429,16 @@ ck( 'My course: the button drops level with the box only while the hours box is 
 	),
 	array( true, 0 ) );
 $frame_css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard-frame.css' );
-$language  = '.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language';
-ck( 'the language in the account menu is a row in the flow, never over Log out, and one class heavier than the theme\'s rule that lifts it into a card\'s title row', array( has( rc_rule( $frame_css, $language . ' {' ), 'position: static' ), has( rc_rule( $frame_css, $language . '__form {' ), 'position: relative' ) ), array( true, true ) );
-ck( 'its list takes the room the window has and scrolls in itself, so every language can be reached in a low one, and stops in the middle of a row, so that it is seen to go on',
-	array( has( rc_rule( $frame_css, $language . '__form {' ), 'max-height: calc( 100vh - 240px )' ), has( rc_rule( $frame_css, $language . '__form {' ), 'max-height: max( 126px, round( down, 100svh - 258px, 36px ) + 18px )' ), has( rc_rule( $frame_css, $language . '__form {' ), 'overflow-y: auto' ), has( rc_rule( (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard.css' ), '.wpcpm-language__choice {' ), 'min-height: 36px' ) ),
-	array( true, true, true, true ) );
+$lang_css  = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/language.css' );
+ck( 'the language menu stands in the bar, one class heavier than the theme\'s rule that lifts it into a card\'s title row', array( has( rc_rule( $frame_css, '.wpcpm-frame .wpcpm-frame__nav .wpcpm-language--menu {' ), 'inset: auto' ), has( rc_rule( $frame_css, '.wpcpm-frame .wpcpm-frame__nav .wpcpm-language--menu {' ), 'position: relative' ) ), array( true, true ) );
+$lang_opens = rc_rule( $lang_css, '.wpcpm-language--menu .wpcpm-language__form {' );
+ck( 'what opens takes the room the window has and scrolls in itself, the link after the last language with it, so every language can be reached in a low one, and stops in the middle of a row, so that it is seen to go on; the list has no height or scroll of its own',
+	array( has( $lang_opens, 'max-height: calc( 100vh - 140px )' ), has( $lang_opens, 'max-height: max( 132px, round( down, 100svh - 152px, 36px ) + 24px )' ), has( $lang_opens, 'overflow-y: auto' ), has( rc_rule( $lang_css, '.wpcpm-language__choice {' ), 'min-height: 36px' ), 1 === preg_match( '/\.wpcpm-language--menu \.wpcpm-language__list \{[^}]*(max-height|overflow)/', $lang_css ) ),
+	array( true, true, true, true, false ) );
 ck( 'on a phone a button longer than its line breaks into two, after the rule that keeps it on one',
 	preg_match( '/@media \(max-width: 480px\) \{\s*\.wpcpm-ui-on \.wpcpm-btn \{\s*white-space: normal;\s*\}\s*\}(?!.*\n\.wpcpm-ui-on \.wpcpm-btn \{)/s', (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/parts.css' ) ),
 	1 );
-ck( 'its name is shown on a phone too', has( rc_rule( $frame_css, $language . '__current > .wpcpm-language__flag + .wpcpm-language__name {' ), 'clip-path: none' ), true );
+ck( 'on a phone the bar holds the flag alone, and the list opens under the whole bar', array( 1 === preg_match( '#@media \( max-width: 600px \) \{\s*\.wpcpm-language--menu \{\s*position: static;#', $lang_css ), 1 === preg_match( '#\.wpcpm-language__flag \+ \.wpcpm-language__name \{\s*clip-path: inset\( 50% \);#', $lang_css ) ), array( true, true ) );
 ck( 'the profile list\'s cells: 12px above and below, 16px before the next column', array( has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {' ), 'padding: 12px 0' ), has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {' ), 'padding-inline-end: 16px' ) ), array( true, true ) );
 $box = rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-hours input[type="number"],' );
 ck( 'the hours box in the parts\' field look: a 40px box with the control border, 2px corners, the label 14px bold, the hint muted',

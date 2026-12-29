@@ -1,0 +1,211 @@
+/* The reader's own language, a small switcher beside their name at the top of every page (1.123.73, in the bar itself
+   since 1.123.133): the flag and the name of the language being read, which opens a short list under it. A `details`, so
+   it opens and closes with no script. Quiet on purpose: the page's type at 13px, no box until it is open or under the
+   pointer. Start and end, never left and right, so it sits on the left in a right-to-left language. */
+.wpcpm-language {
+	font-size: 13px;
+	line-height: 1.4;
+	margin-block: 0 8px;
+	margin-inline-start: auto;
+	position: relative;
+	width: fit-content;
+}
+
+.wpcpm-language__current {
+	align-items: center;
+	border: 1px solid transparent;
+	border-radius: 2px;
+	cursor: pointer;
+	display: flex;
+	gap: 6px;
+	list-style: none;
+	min-height: 32px;
+	padding: 0 8px;
+}
+
+.wpcpm-language__current::-webkit-details-marker {
+	display: none;
+}
+
+/* The chevron, drawn, so its corner is on the right in every language: it turns when the list is open. */
+.wpcpm-language__current::after {
+	border-block-end: 1.5px solid currentColor;
+	border-right: 1.5px solid currentColor;
+	content: "";
+	height: 5px;
+	margin-block-end: 3px;
+	opacity: 0.7;
+	transform: rotate( 45deg );
+	width: 5px;
+}
+
+.wpcpm-language[open] > .wpcpm-language__current::after {
+	margin-block-end: -3px;
+	transform: rotate( 225deg );
+}
+
+.wpcpm-language__current:hover,
+.wpcpm-language[open] > .wpcpm-language__current {
+	border-color: var( --wpcpm-border, #e6e6e6 );
+}
+
+.wpcpm-language__current:focus-visible,
+.wpcpm-language__choice:focus-visible {
+	outline: 2px solid var( --wpcpm-accent, #3858e9 );
+	outline-offset: 1px;
+}
+
+.wpcpm-language__flag {
+	font-size: 15px;
+	line-height: 1;
+}
+
+.wpcpm-language__form {
+	background: Canvas;
+	border: 1px solid var( --wpcpm-border, #e6e6e6 );
+	border-radius: 4px;
+	color: CanvasText;
+	box-shadow: 0 4px 12px rgba( 0, 0, 0, 0.08 );
+	inset-block-start: calc( 100% + 4px );
+	inset-inline-end: 0;
+	min-width: 100%;
+	padding: 4px;
+	position: absolute;
+	z-index: 10;
+}
+
+.wpcpm-language__list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-language__choice {
+	align-items: center;
+	background: transparent;
+	border: 0;
+	border-radius: 2px;
+	color: inherit;
+	cursor: pointer;
+	display: flex;
+	font: inherit;
+	gap: 8px;
+	min-height: 36px;
+	padding: 0 10px;
+	text-align: start;
+	white-space: nowrap;
+	width: 100%;
+}
+
+.wpcpm-language__choice:hover {
+	background: var( --wpcpm-surface, #f6f6f6 );
+}
+
+.wpcpm-language__choice[aria-current="true"] {
+	font-weight: 600;
+}
+
+/* The small link under the language list pointing readers to translate.wordpress.org. */
+.wpcpm-language__translate {
+	border-block-start: 1px solid var( --wpcpm-border, #e6e6e6 );
+	border-radius: 2px;
+	color: var( --wpcpm-ink-muted, #656a71 );
+	display: block;
+	font-size: 12px;
+	line-height: 1.5;
+	margin-block-start: 4px;
+	padding: 6px 10px 4px;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.wpcpm-language__translate:hover {
+	color: var( --wpcpm-accent, #3858e9 );
+	text-decoration: underline;
+}
+
+.wpcpm-language__translate:focus-visible {
+	outline: 2px solid var( --wpcpm-accent, #3858e9 );
+	outline-offset: 1px;
+}
+
+/* In the bar at the top of a page, beside the reader's name (the theme's header, or the dashboards' own bar): the list
+   opens under it, at least 12rem wide, over the page. What opens takes the room the window has and scrolls in itself,
+   the link after the last language with it, so that every language can be reached in a low one; where that is not enough
+   it ends in the middle of a 36px row, so that it is seen to go on. */
+.wpcpm-language--menu {
+	margin: 0;
+}
+
+.wpcpm-language--menu .wpcpm-language__current {
+	min-height: 36px;
+	white-space: nowrap;
+}
+
+.wpcpm-language--menu .wpcpm-language__form {
+	background: #ffffff;
+	border: 1px solid var( --wpcpm-border, #e6e6e6 );
+	border-radius: 2px;
+	box-sizing: border-box;
+	box-shadow: 0 4px 14px rgba( 0, 0, 0, 0.07 );
+	color: #1e1e1e;
+	inset-block-start: calc( 100% + 4px );
+	inset-inline-end: 0;
+	max-height: calc( 100vh - 140px );
+	max-height: max( 132px, round( down, 100svh - 152px, 36px ) + 24px );
+	min-width: 12rem;
+	overflow-y: auto;
+	position: absolute;
+	z-index: 100;
+}
+
+/* A language with no flag starts where the others' names do. */
+.wpcpm-language--menu .wpcpm-language__choice > .wpcpm-language__flag {
+	flex: 0 0 20px;
+}
+
+.wpcpm-language--menu .wpcpm-language__choice > .wpcpm-language__name:first-child {
+	margin-inline-start: 28px;
+}
+
+/* On a phone the bar holds the flag alone (a language with no flag keeps its name), and the list opens across the
+   screen, 16px from each side, under the whole bar: the bar is what it is placed against, not the flag. */
+@media ( max-width: 600px ) {
+	.wpcpm-language--menu {
+		position: static;
+	}
+
+	.wpcpm-language--menu .wpcpm-language__current:has( .wpcpm-language__flag )::after {
+		content: none;
+	}
+
+	/* The flag alone wears the menu button's hairline, so it is seen to be a button too. */
+	.wpcpm-language--menu .wpcpm-language__current {
+		border-color: var( --wpcpm-border, #e6e6e6 );
+	}
+
+	.wpcpm-language--menu .wpcpm-language__current > .wpcpm-language__flag + .wpcpm-language__name {
+		clip-path: inset( 50% );
+		height: 1px;
+		overflow: hidden;
+		position: absolute;
+		white-space: nowrap;
+		width: 1px;
+	}
+
+	/* Rows a finger can hit, and what opens ending in the middle of one of them. */
+	.wpcpm-language--menu .wpcpm-language__form {
+		inset-inline: 16px;
+		max-height: max( 160px, round( down, 100svh - 158px, 44px ) + 28px );
+		min-width: 0;
+	}
+
+	.wpcpm-language--menu .wpcpm-language__choice {
+		min-height: 44px;
+	}
+
+	.wpcpm-language--menu .wpcpm-language__choice,
+	.wpcpm-language--menu .wpcpm-language__translate {
+		white-space: normal;
+	}
+}

@@ -44,7 +44,7 @@ The card is under **Your institution**. Tutors do not see it.
 | **Contact and agreement** | Representatives and Administrators. It is saved at once |
 | **Name and address** | Administrators. A representative sends a request, one at a time, and you approve it |
 | Tracks | Administrators |
-| Assigned Administrator | Administrators, on the school's Talks card |
+| Assigned Administrator | Administrators, on the school's Partnership card |
 
 Step by step: [[Correct a school's details and its tracks]], [[Handle a school's request]].
 
@@ -56,15 +56,15 @@ For anything else, see [[Change a student's mentor, track, dates, tutor or insti
 
 ### The For Administrators section of an institution's page
 
-Only Administrators see this view. It holds the school's Talks card, the answers from its application, and **History**, which lists the last 100 changes.
+Only Administrators see this view. It holds the school's Partnership card, the answers from its application, and **History**, which lists the last 100 changes.
 
-Step by step: [[Change where a school's talks stand]].
+Step by step: [[Change where a school's partnership stands]].
 
-### A student's or a mentor's own language
+### A person's own language
 
-Students and mentors can choose a language: they press their photo at the top right, then the language above **Log out**. The site's emails to them use it too. Administrators do not see this menu, so ask the person to change it.
+Everybody except Administrators can choose a language: they press the flag at the top of any page. For somebody who is signed in, the site's emails use it too. Administrators do not see this menu, so ask the person to change it.
 
-The list holds the languages in which at least 80 percent of the text is translated and approved on translate.wordpress.org. A new language, or a corrected sentence, comes with the next release of the plugin.
+The list holds the languages in which at least 80 percent of the text is translated and approved on [translate.wordpress.org](https://translate.wordpress.org/projects/meta/credits/). Anybody with a WordPress.org account can suggest a translation there. A new language, or a corrected sentence, comes with the next release of the plugin.
 
 ### The views of an institution's page
 

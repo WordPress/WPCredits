@@ -90,7 +90,7 @@ class WPCPM_Privacy_Guard {
 	 *
 	 * Calls and group sessions share one type, mentor and institution notes another; the audit log
 	 * has its own, and so, since 1.123.29, do the institutions' records, which name a contact and
-	 * who signs for the institution, and, since Institutions release 2, the talks notes, which name the
+	 * who signs for the institution, and, since Institutions release 2, the partnership notes, which name the
 	 * people a school talks with, and the leads, which name a contact person and an address, and, since People release 1, the mentor records, the person notes and the enrollments, and, since People release 2, the graduates' snapshots. These are the types `maybe_upgrade()` flips and
 	 * bin/test-privacy-guard.php holds to `private`.
 	 *

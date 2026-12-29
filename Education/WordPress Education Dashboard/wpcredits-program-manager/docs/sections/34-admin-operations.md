@@ -18,7 +18,7 @@ A school whose Administrator has lost the role shows no contact. Assign somebody
 
 See [[Give a country or a region to an Administrator]].
 
-### The talks with institutions
+### Partnerships with institutions
 
 | Stage | What it does |
 |---|---|
@@ -32,7 +32,7 @@ Moving a school to *Revisit Later*, *Not Moving Forward* or *SPAM* closes its In
 
 Only Administrators see **Program details** and the notes.
 
-See [[Change where a school's talks stand]].
+See [[Change where a school's partnership stands]].
 
 ### Pages the plugin owns
 

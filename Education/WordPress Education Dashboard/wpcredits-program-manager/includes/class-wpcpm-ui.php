@@ -1333,7 +1333,8 @@ final class WPCPM_UI {
 	 * has none: its label column is made of row headers the caller prints).
 	 *
 	 * @param array[] $columns Each: key, label ('' for an action column), kind (text, num, date, short,
-	 *                         action), width ('' for auto).
+	 *                         action), width ('' for auto), sort (a heading that sorts the list: href, the address a
+	 *                         press goes to, and now, 'asc' or 'desc' on the column the list is sorted by).
 	 * @param array   $args    keyvalue (bool), caption, labelledby, end (bool: the table ends its card although it is not
 	 *                         the body's last child, as a table inside the card's one form is; its last row then draws no
 	 *                         hairline of its own, as a table that is the body's last child draws none), wide (bool: a
@@ -1392,10 +1393,298 @@ final class WPCPM_UI {
 		$out .= '<thead role="rowgroup"><tr role="row">';
 		foreach ( $columns as $column ) {
 			$label = (string) ( $column['label'] ?? '' );
-			$out  .= '<th scope="col" role="columnheader" class="wpcpm-ui-cell--' . esc_attr( (string) ( $column['kind'] ?? 'text' ) ) . '">'
-				. ( '' !== $label ? esc_html( $label ) : '<span class="screen-reader-text">' . esc_html__( 'Action', 'wpcredits-program-manager' ) . '</span>' ) . '</th>';
+			$sort  = '' !== $label && isset( $column['sort'] ) && is_array( $column['sort'] ) ? self::sort_heading( $label, $column['sort'] ) : array( '', '' );
+			$out  .= '<th scope="col" role="columnheader" class="wpcpm-ui-cell--' . esc_attr( (string) ( $column['kind'] ?? 'text' ) ) . '"' . $sort[0] . '>';
+			if ( '' !== $sort[1] ) {
+				$out .= $sort[1] . '</th>';
+				continue;
+			}
+			$out .= ( '' !== $label ? esc_html( $label ) : '<span class="screen-reader-text">' . esc_html__( 'Action', 'wpcredits-program-manager' ) . '</span>' ) . '</th>';
 		}
 		return $out . '</tr></thead><tbody role="rowgroup">';
+	}
+
+	/**
+	 * A column heading that sorts its list: the column's name as a link, and what the list is sorted by said twice,
+	 * on the heading cell (`aria-sort`) and by an arrow on the link, never by color alone.
+	 *
+	 * @param string $label The column's name.
+	 * @param array  $sort  href (the address a press goes to; none, or one that is no address, draws the heading as one
+	 *                      that does not sort), now ('asc' or 'desc' on the column the list is sorted by, '' on any other).
+	 * @return string[] The heading cell's attribute, with its leading space, or ''; and the link, or ''.
+	 */
+	private static function sort_heading( string $label, array $sort ): array {
+		$href = esc_url( (string) ( $sort['href'] ?? '' ) );
+		if ( '' === $href ) {
+			return array( '', '' );
+		}
+
+		$now = (string) ( $sort['now'] ?? '' );
+		$now = in_array( $now, array( 'asc', 'desc' ), true ) ? $now : '';
+		// A press on the column sorted ascending asks for descending; any other press asks for ascending.
+		$name = 'asc' === $now
+			/* translators: %s: a column's name, as "Student". The name a screen reader says for the column's heading, which is a link that sorts the list. */
+			? __( '%s, sort descending', 'wpcredits-program-manager' )
+			/* translators: %s: a column's name, as "Student". The name a screen reader says for the column's heading, which is a link that sorts the list. */
+			: __( '%s, sort ascending', 'wpcredits-program-manager' );
+
+		return array(
+			'' !== $now ? ' aria-sort="' . ( 'asc' === $now ? 'ascending' : 'descending' ) . '"' : '',
+			'<a class="wpcpm-ui-sort' . ( '' !== $now ? ' wpcpm-ui-sort--' . $now : '' ) . '" href="' . $href . '" aria-label="' . esc_attr( sprintf( $name, $label ) ) . '">'
+				. '<span class="wpcpm-ui-sort__label">' . esc_html( $label ) . '</span><span class="wpcpm-ui-sort__arrow" aria-hidden="true"></span></a>'
+				// Where the table stacks its rows the headings are clipped, for a screen reader alone: the sheet then shows
+				// these plain words in place of the link, which would take the keyboard's focus where nobody sees it.
+				. '<span class="wpcpm-ui-sort__plain">' . esc_html( $label ) . '</span>',
+		);
+	}
+
+	/**
+	 * The fields that narrow a list, always in view: side by side in one grid across the page's width, the search first
+	 * and as wide as two, and at the end one secondary Show that sends the list's form.
+	 *
+	 * @param array[] $fields The fields, as `field()` takes them, the search first. `chosen()` reads the same ones.
+	 * @param string  $more   What the caller adds after them, as `sort_by()`; escaped markup.
+	 * @return string Escaped markup; '' with no fields.
+	 */
+	public static function narrow( array $fields, string $more = '' ): string {
+		if ( array() === $fields ) {
+			return '';
+		}
+
+		$out = '<div class="wpcpm-ui-narrow" role="group" aria-label="' . esc_attr( __( 'Narrow the list', 'wpcredits-program-manager' ) ) . '">';
+		foreach ( $fields as $field ) {
+			$out .= self::field( $field );
+		}
+		$show = self::button(
+			array(
+				'label' => __( 'Show', 'wpcredits-program-manager' ),
+				'kind'  => 'secondary',
+				'type'  => 'submit',
+			)
+		);
+
+		return $out . $more . '<div class="wpcpm-ui-narrow__send">' . $show . '</div></div>';
+	}
+
+	/**
+	 * What is chosen, under the fields that narrow: each field that holds a value, by its name and its choice in words,
+	 * as a link that takes that one choice off; then Clear all, which takes off all of them.
+	 *
+	 * @param array[]  $fields  The fields `narrow()` prints. A field's choice reads as its `words`, else as its option's,
+	 *                          else as its value.
+	 * @param callable $without A field's `key` => the list's address without that choice; not escaped.
+	 * @param string   $clear   The list's address with nothing chosen; not escaped.
+	 * @return string Escaped markup; '' with nothing chosen.
+	 */
+	public static function chosen( array $fields, callable $without, string $clear ): string {
+		$items = '';
+		foreach ( $fields as $field ) {
+			$value = (string) ( $field['value'] ?? '' );
+			if ( '' === $value ) {
+				continue;
+			}
+			$said = sprintf(
+				/* translators: 1: a field's name, as "Country", 2: what is chosen in it, as "Poland". */
+				__( '%1$s: %2$s', 'wpcredits-program-manager' ),
+				(string) ( $field['label'] ?? '' ),
+				(string) ( $field['words'] ?? $field['options'][ $value ] ?? $value )
+			);
+			/* translators: %s: a choice that narrows a list, as "Country: Poland". The name a screen reader says for the link that takes it off. */
+			$name   = sprintf( __( 'Remove %s', 'wpcredits-program-manager' ), $said );
+			$items .= '<li><a class="wpcpm-ui-chosen__item" href="' . esc_url( (string) $without( (string) ( $field['key'] ?? '' ) ) ) . '" aria-label="' . esc_attr( $name ) . '">'
+				. '<span class="wpcpm-ui-chosen__words">' . esc_html( $said ) . '</span>' . WPCPM_Icons::ui( 'close', 16 ) . '</a></li>';
+		}
+
+		return '' === $items ? '' : '<div class="wpcpm-ui-chosen"><ul class="wpcpm-ui-chosen__items" aria-label="' . esc_attr( __( 'What is chosen', 'wpcredits-program-manager' ) ) . '">' . $items . '</ul>'
+			. self::clear_link( $clear ) . '</div>';
+	}
+
+	/**
+	 * The line over a list: how many rows it holds, and at its end what can be done with all of them.
+	 *
+	 * @param string $count The rows, in words, as "34 enrollments".
+	 * @param string $end   What stands at the line's end, as the form that sends the list as a file; escaped markup.
+	 * @param string $note  Words beside the count that say what the rows have in common, or ''.
+	 * @return string Escaped markup.
+	 */
+	public static function list_head( string $count, string $end = '', string $note = '' ): string {
+		return '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">' . esc_html( $count ) . '</p>'
+			. ( '' === $note ? '' : '<p class="wpcpm-ui-list-head__note">' . esc_html( $note ) . '</p>' ) . $end . '</div>';
+	}
+
+	/**
+	 * The button that sends a list as a CSV file. Where the list has more pages than one it says that the file holds
+	 * them all, which the page's rows would leave in doubt.
+	 *
+	 * @param int $total How many rows the list holds.
+	 * @param int $pages How many pages it is on.
+	 * @return string Escaped markup.
+	 */
+	public static function file_button( int $total = 0, int $pages = 1 ): string {
+		return self::button(
+			array(
+				/* translators: %s: how many rows the list holds, on all its pages. */
+				'label' => $pages > 1 ? sprintf( __( 'Download all %s as CSV', 'wpcredits-program-manager' ), number_format_i18n( $total ) ) : __( 'Download as CSV', 'wpcredits-program-manager' ),
+				'kind'  => 'quiet',
+				'type'  => 'submit',
+			)
+		);
+	}
+
+	/**
+	 * Whose rows a list shows, at the head's end: the words, and one quiet link that shows the others. No Save: the link
+	 * is the switch.
+	 *
+	 * @param string $label What is shown, as "Showing your schools".
+	 * @param string $link  The link's words, as "Show all schools".
+	 * @param string $href  Its address, not escaped.
+	 * @return string Escaped markup.
+	 */
+	public static function viewing_switch( string $label, string $link, string $href ): string {
+		return '<div class="wpcpm-ui-viewing"><span class="' . self::VIEWING_LABEL . '">' . esc_html( $label ) . '</span>' . self::button(
+			array(
+				'label' => $link,
+				'kind'  => 'quiet',
+				'href'  => $href,
+				'side'  => 'front',
+			)
+		) . '</div>';
+	}
+
+	/**
+	 * Sort by, as one select: what sorts a list where its table stacks its rows and draws no headings. Each choice is a
+	 * column and its way, in words that fit the column. The sheet shows it only at those widths. At every width it is a
+	 * field of the list's form, so a search keeps the sort. `WPCPM_List_State::read()` reads its value.
+	 *
+	 * @param array $args id, name (the list's sort argument), options (a sort's key to its column's name and what it
+	 *                    holds: 'text', 'date' or 'number'), value (the sort the list has), dir ('asc' or 'desc').
+	 * @return string Escaped markup; '' with no options.
+	 */
+	public static function sort_by( array $args ): string {
+		$options = isset( $args['options'] ) && is_array( $args['options'] ) ? $args['options'] : array();
+		if ( array() === $options ) {
+			return '';
+		}
+
+		$ways = array(
+			/* translators: %s: a column's name. */
+			'text'   => array( __( '%s, A to Z', 'wpcredits-program-manager' ), __( '%s, Z to A', 'wpcredits-program-manager' ) ),
+			/* translators: %s: the name of a column of dates. */
+			'date'   => array( __( '%s, oldest first', 'wpcredits-program-manager' ), __( '%s, newest first', 'wpcredits-program-manager' ) ),
+			/* translators: %s: the name of a column of numbers. */
+			'number' => array( __( '%s, fewest first', 'wpcredits-program-manager' ), __( '%s, most first', 'wpcredits-program-manager' ) ),
+		);
+
+		$choices = array();
+
+		foreach ( $options as $key => $column ) {
+			list( $name, $holds ) = $column;
+
+			$choices[ $key . '-asc' ]  = sprintf( $ways[ $holds ][0], $name );
+			$choices[ $key . '-desc' ] = sprintf( $ways[ $holds ][1], $name );
+		}
+
+		return '<div class="wpcpm-ui-sort-by">' . self::field(
+			array(
+				'id'      => (string) ( $args['id'] ?? '' ),
+				'name'    => (string) ( $args['name'] ?? '' ),
+				'label'   => __( 'Sort by', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'options' => $choices,
+				'value'   => (string) ( $args['value'] ?? '' ) . ( 'desc' === ( $args['dir'] ?? '' ) ? '-desc' : '-asc' ),
+			)
+		) . '</div>';
+	}
+
+	/**
+	 * The paging line under a list of records: the rows shown and the total, the steps to the first, the previous, the
+	 * next and the last page, and the rows per page.
+	 *
+	 * @param array $args label (the navigation's name, as "Students, pages"), from, to, total, page, pages, hrefs (first,
+	 *                    prev, next, last: an address, or '' where there is no page to go to, which prints the word as
+	 *                    one that is off), sizes (each: size, href, current).
+	 * @return string Escaped markup; '' for no rows. One page prints no steps. A list no longer than the smallest size
+	 *                prints no sizes: there is nothing to choose.
+	 */
+	public static function paging( array $args ): string {
+		$total = (int) ( $args['total'] ?? 0 );
+		if ( $total <= 0 ) {
+			return '';
+		}
+
+		$pages = max( 1, (int) ( $args['pages'] ?? 1 ) );
+		$page  = min( $pages, max( 1, (int) ( $args['page'] ?? 1 ) ) );
+		$out   = '<nav class="wpcpm-ui-paging" aria-label="' . esc_attr( (string) ( $args['label'] ?? '' ) ) . '">';
+		$out  .= '<p class="wpcpm-ui-paging__line">' . esc_html(
+			sprintf(
+				/* translators: 1: the number of the first row shown, 2: the number of the last row shown, 3: how many rows the list holds. As "51 to 100 of 1,234". */
+				__( '%1$s to %2$s of %3$s', 'wpcredits-program-manager' ),
+				number_format_i18n( (int) ( $args['from'] ?? 0 ) ),
+				number_format_i18n( (int) ( $args['to'] ?? 0 ) ),
+				number_format_i18n( $total )
+			)
+		) . '</p>';
+
+		if ( $pages > 1 ) {
+			$hrefs = isset( $args['hrefs'] ) && is_array( $args['hrefs'] ) ? $args['hrefs'] : array();
+			$step  = static function ( string $key, string $words ) use ( $hrefs ): string {
+				$href = esc_url( (string) ( $hrefs[ $key ] ?? '' ) );
+
+				return '' !== $href
+					? '<a class="wpcpm-ui-paging__step" href="' . $href . '">' . esc_html( $words ) . '</a>'
+					: '<span class="wpcpm-ui-paging__step wpcpm-ui-paging__step--off" aria-disabled="true">' . esc_html( $words ) . '</span>';
+			};
+
+			$out .= '<div class="wpcpm-ui-paging__steps">'
+				. $step( 'first', __( 'First', 'wpcredits-program-manager' ) )
+				. $step( 'prev', __( 'Previous', 'wpcredits-program-manager' ) )
+				. '<span class="wpcpm-ui-paging__now">' . esc_html(
+					sprintf(
+						/* translators: 1: the number of the page shown, 2: how many pages the list has. As "Page 2 of 25". */
+						__( 'Page %1$s of %2$s', 'wpcredits-program-manager' ),
+						number_format_i18n( $page ),
+						number_format_i18n( $pages )
+					)
+				) . '</span>'
+				. $step( 'next', __( 'Next', 'wpcredits-program-manager' ) )
+				. $step( 'last', __( 'Last', 'wpcredits-program-manager' ) )
+				. '</div>';
+		}
+
+		$sizes = array();
+		foreach ( isset( $args['sizes'] ) && is_array( $args['sizes'] ) ? $args['sizes'] : array() as $size ) {
+			$href = is_array( $size ) ? esc_url( (string) ( $size['href'] ?? '' ) ) : '';
+			if ( '' !== $href && (int) ( $size['size'] ?? 0 ) > 0 ) {
+				$sizes[] = array( (int) $size['size'], $href, ! empty( $size['current'] ) );
+			}
+		}
+
+		if ( array() !== $sizes && $total > min( array_column( $sizes, 0 ) ) ) {
+			$words = __( 'Rows per page', 'wpcredits-program-manager' );
+			$out  .= '<div class="wpcpm-ui-paging__sizes" role="group" aria-label="' . esc_attr( $words ) . '"><span class="wpcpm-ui-paging__label">' . esc_html( $words ) . '</span>';
+			foreach ( $sizes as $size ) {
+				$out .= '<a class="wpcpm-ui-paging__size' . ( $size[2] ? ' wpcpm-ui-paging__size--current' : '' ) . '" href="' . $size[1] . '"' . ( $size[2] ? ' aria-current="true"' : '' ) . '>' . esc_html( number_format_i18n( $size[0] ) ) . '</a>';
+			}
+			$out .= '</div>';
+		}
+
+		return $out . '</nav>';
+	}
+
+	/**
+	 * The link that takes every filter, the search and the sort off a list: the quiet button, as a link.
+	 *
+	 * @param string $href The list's address with nothing chosen; '' prints nothing.
+	 * @return string Escaped markup.
+	 */
+	public static function clear_link( string $href ): string {
+		return '' === $href ? '' : self::button(
+			array(
+				'label' => __( 'Clear all', 'wpcredits-program-manager' ),
+				'kind'  => 'quiet',
+				'href'  => $href,
+			)
+		);
 	}
 
 	/**
@@ -1718,6 +2007,7 @@ final class WPCPM_UI {
 				)
 			);
 		}
+
 		return $out . $under . '</div>';
 	}
 

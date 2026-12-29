@@ -5,7 +5,7 @@
 3. The school enrolls its students, or you do it for them.
 4. After the semester, the site drafts a report. You check it and approve it.
 
-A school that has not applied yet is a lead. Leads and schools are both in **Talks**.
+A school that has not applied yet is a lead. Leads and schools are both in **Partnerships**.
 
 To open a school's page, go to `WPCredits Program > Institutions > Pipeline`, find the school and press **Open its page**.
 
@@ -76,21 +76,21 @@ The school's Institution Dashboard opens. Nobody is emailed.
 
 The school is emailed either way. After a revoke, representatives see only the **Overview** and the **Agreement**, and tutors see nothing. Open invitations are canceled, and putting the agreement back does not bring them back.
 
-### Follow the talks that are due
+### Follow up with the schools that are due
 
 You get an email on Mondays when you have follow-ups due.
 
-1. On the Administrator Dashboard, choose **Talks** and read **Follow-ups due**.
+1. On the Administrator Dashboard, choose **Partnerships** and read **Follow-ups due**.
 2. Open a school, read **Next step** and **Notes**, and get in touch.
 3. Set a later date in **Follow up on** and press **Save**.
 
 To look up any school, type its name in **Find a school**.
 
-### Change where a school's talks stand
+### Change where a school's partnership stands
 
 {{clip:change-a-schools-stage}}
 
-1. Open the school from **Talks**.
+1. Open the school from **Partnerships**.
 2. Change the **Stage**, the **Next step**, the **Follow up on** date or the **Assigned Administrator**.
 3. Press **Save**.
 4. To keep a record of a conversation, open **Add a note**.
@@ -105,23 +105,23 @@ You cannot choose **Confirmed**. The site sets it when you accept or record the 
 
 Two departments of one university that applied apart are two records. Link them, and every figure counts the university once.
 
-1. Open the department from **Talks**.
+1. Open the department from **Partnerships**.
 2. In **Part of**, type the institution's name and pick it. If it is not on the list, type its full name and pick **New institution**.
 3. Press **Save**.
 4. Do the same for the other department, and pick the same institution.
 
 Each department keeps its own contact, students, agreement and Institution Dashboard. An institution's own page lists its **Departments**. To undo, choose **Stands alone** and press **Save**.
 
-### Add a lead, or move one into the talks
+### Add a lead, or make one an institution
 
-1. In **Talks**, press **Add a lead**, fill in the **Name** and press **Add the lead**.
-2. When the talks begin, open the lead, choose a new **Stage** and press **Save**.
+1. In **Partnerships**, press **Add a lead**, fill in the **Name** and press **Add the lead**.
+2. When you start talking with the school, open the lead, choose a new **Stage** and press **Save**. The lead is then an institution.
 
 The school is not emailed.
 
 ### Close, reopen or delete a lead
 
-1. Open the lead from **Talks**. **Find a school** finds closed leads too.
+1. Open the lead from **Partnerships**. **Find a school** finds closed leads too.
 2. Press **Close this lead** or **Reopen this lead**.
 3. To delete a closed lead, press **Delete this lead**, then press it again. The contact and the notes go too.
 

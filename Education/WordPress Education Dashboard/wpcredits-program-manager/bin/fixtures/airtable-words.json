@@ -93,13 +93,13 @@
 			"Registrations in review are the students the program has not placed yet: Students rows with no status, and registrations the site has not written to Airtable. Interested leads are not counted."
 		],
 		"includes/modules/class-wpcpm-enrollment-card.php": [
-			"Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable."
+			"Read only: the site does not keep the record now. Change students and mentors in Airtable."
 		],
 		"includes/modules/class-wpcpm-institution-details.php": [
 			"Airtable did not take the change, so nothing was changed here either."
 		],
 		"includes/modules/class-wpcpm-institution-history.php": [
-			"The institution's talks were brought over from Airtable."
+			"The partnership with the institution was brought over from Airtable."
 		],
 		"includes/modules/class-wpcpm-institution-members.php": [
 			"That is not an Airtable record ID."
@@ -208,7 +208,7 @@
 			"wrote the Airtable row"
 		],
 		"includes/modules/class-wpcpm-mentor-card.php": [
-			"Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable."
+			"Read only: the site does not keep the record now. Change students and mentors in Airtable."
 		],
 		"includes/modules/class-wpcpm-mentor-provision.php": [
 			"Skipped %1$s: the account \"%2$s\" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.",
@@ -223,7 +223,7 @@
 			"Not in Airtable"
 		],
 		"includes/modules/class-wpcpm-mentors-view.php": [
-			"Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable."
+			"Read only: the site does not keep the record now. Change students and mentors in Airtable."
 		],
 		"includes/modules/class-wpcpm-mentors.php": [
 			"%s mentor made from an application has no Airtable row yet.",
@@ -327,7 +327,7 @@
 			"Skipped %s: Airtable has no valid email address, and WordPress cannot create an account without one."
 		],
 		"includes/modules/class-wpcpm-students-view.php": [
-			"Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable."
+			"Read only: the site does not keep the record now. Change students and mentors in Airtable."
 		],
 		"includes/modules/class-wpcpm-students.php": [
 			"Accounts are created with a random password and no email. Usernames come from the student's WordPress.org profile where Airtable has one, and from their email address otherwise.",

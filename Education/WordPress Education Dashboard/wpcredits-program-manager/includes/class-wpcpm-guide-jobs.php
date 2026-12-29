@@ -82,12 +82,12 @@ class WPCPM_Guide_Jobs {
 			'title'  => 'Follow up students who have gone quiet',
 		),
 		'add-lead'                => array(
-			'anchor' => 'add-a-lead-or-move-one-into-the-talks',
-			'title'  => 'Add a lead, or move one into the talks',
+			'anchor' => 'add-a-lead-or-make-one-an-institution',
+			'title'  => 'Add a lead, or make one an institution',
 		),
 		'talks-change'            => array(
-			'anchor' => 'change-where-a-school-s-talks-stand',
-			'title'  => "Change where a school's talks stand",
+			'anchor' => 'change-where-a-school-s-partnership-stands',
+			'title'  => "Change where a school's partnership stands",
 		),
 		'lead-close'              => array(
 			'anchor' => 'close-reopen-or-delete-a-lead',

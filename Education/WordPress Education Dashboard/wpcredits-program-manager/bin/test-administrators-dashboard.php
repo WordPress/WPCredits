@@ -3152,9 +3152,9 @@ ck( 'a run\'s outcome found on the Institutions screen\'s channel says sync unti
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = WPCPM_Administrators_Dashboard::VIEW_WATCH;
 $out_watch = WPCPM_Administrators_Dashboard::render( array() );
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
-// The Talks view (Institutions off Airtable, release 2, Task 16): its own class draws it (bin/test-institution-talks-view.php);
+// The Partnerships view (Institutions off Airtable, release 2, Task 16): its own class draws it (bin/test-institution-talks-view.php);
 // here the page's part, with the view stood in for at its contract, declared only now so every check above ran without it.
-echo "\n=== The Talks view in the frame (Task 16) ===\n";
+echo "\n=== The Partnerships view in the frame (Task 16) ===\n";
 if ( ! class_exists( 'WPCPM_Institution_Talks_View' ) ) {
 	class WPCPM_Institution_Talks_View {
 		public static function shown() { return ! empty( $GLOBALS['talks_on'] ); }
@@ -3172,28 +3172,28 @@ $talks_menu_before = array_keys( menu_items( WPCPM_Administrators_Dashboard::ren
 $GLOBALS['talks_on'] = false;
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = WPCPM_Administrators_Dashboard::VIEW_TALKS;
 $talks_off = WPCPM_Administrators_Dashboard::render( array() );
-ck( 'Talks: outside site mode the menu has no Talks item and ?wpcpm_view=talks draws the Overview', array( array_keys( menu_items( $talks_off ) ) === $talks_menu_before, has( $talks_off, 'wpcpm-administrator--overview' ), has( $talks_off, 'data-talks-view' ), isset( menu_items( $talks_off )['Talks'] ) ), array( true, true, false, false ) );
+ck( 'Partnerships: outside site mode the menu has no Partnerships item and ?wpcpm_view=talks draws the Overview', array( array_keys( menu_items( $talks_off ) ) === $talks_menu_before, has( $talks_off, 'wpcpm-administrator--overview' ), has( $talks_off, 'data-talks-view' ), isset( menu_items( $talks_off )['Talks'] ) ), array( true, true, false, false ) );
 $GLOBALS['talks_on']      = true;
 $GLOBALS['talks_due']     = 3;
 $GLOBALS['talks_due_for'] = array();
 $talks_on  = WPCPM_Administrators_Dashboard::render( array() );
 $talks_nav = menu_items( $talks_on );
 $talks_html = $talks_on;
-$talks_at  = array_search( 'Talks', array_keys( $talks_nav ), true );
-ck( 'Talks: in site mode the view is drawn in the page\'s root, named talks, with the page\'s name and its messages and card slot', array( has( $talks_on, 'wpcpm-administrator--talks' ), has( $talks_on, 'data-talks-view="' . (int) $GLOBALS['uid'] . '"' ), substr_count( $talks_on, '<!-- wpcpm-card-message -->' ) ), array( true, true, 0 ) );
-ck( 'Talks: the menu item after Watch, current on the view, the viewer\'s own due count in amber', array( array_keys( $talks_nav )[ $talks_at - 1 ] ?? null, $talks_nav['Talks']['current'] ?? null, $talks_nav['Talks']['badge'] ?? null, $talks_nav['Talks']['tone'] ?? null, $talks_nav['Talks']['url'] ?? null, array_values( array_unique( $GLOBALS['talks_due_for'] ) ) ), array( 'Watch', true, '3', 'amber', WPCPM_Administrators_Dashboard::page_url() . '?wpcpm_view=talks', array( (int) $GLOBALS['uid'] ) ) );
-ck( 'Talks: its icon is the chat bubble', has( $talks_on, WPCPM_Icons::svg( 'chat', 20 ) ) || has( $talks_on, 'M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z' ), true );
+$talks_at  = array_search( 'Partnerships', array_keys( $talks_nav ), true );
+ck( 'Partnerships: in site mode the view is drawn in the page\'s root, named talks, with the page\'s name and its messages and card slot', array( has( $talks_on, 'wpcpm-administrator--talks' ), has( $talks_on, 'data-talks-view="' . (int) $GLOBALS['uid'] . '"' ), substr_count( $talks_on, '<!-- wpcpm-card-message -->' ) ), array( true, true, 0 ) );
+ck( 'Partnerships: the menu item after Watch, current on the view, the viewer\'s own due count in amber', array( array_keys( $talks_nav )[ $talks_at - 1 ] ?? null, $talks_nav['Partnerships']['current'] ?? null, $talks_nav['Partnerships']['badge'] ?? null, $talks_nav['Partnerships']['tone'] ?? null, $talks_nav['Partnerships']['url'] ?? null, array_values( array_unique( $GLOBALS['talks_due_for'] ) ) ), array( 'Watch', true, '3', 'amber', WPCPM_Administrators_Dashboard::page_url() . '?wpcpm_view=talks', array( (int) $GLOBALS['uid'] ) ) );
+ck( 'Partnerships: its icon is the chat bubble', has( $talks_on, WPCPM_Icons::svg( 'chat', 20 ) ) || has( $talks_on, 'M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z' ), true );
 $GLOBALS['talks_due'] = 0;
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
 $talks_zero = menu_items( WPCPM_Administrators_Dashboard::render( array() ) );
-ck( 'Talks: with nothing due the item has no badge, and on the Overview it is not current', array( $talks_zero['Talks']['badge'] ?? null, $talks_zero['Talks']['current'] ?? null ), array( '', false ) );
+ck( 'Partnerships: with nothing due the item has no badge, and on the Overview it is not current', array( $talks_zero['Partnerships']['badge'] ?? null, $talks_zero['Partnerships']['current'] ?? null ), array( '', false ) );
 $GLOBALS['uid'] = 0;
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = WPCPM_Administrators_Dashboard::VIEW_TALKS;
 $talks_out = WPCPM_Administrators_Dashboard::render( array() );
-ck( 'Talks: a signed-out visitor asking for the view is asked to log in, and nothing of it is drawn', array( has( $talks_out, 'Log in to see the Administrator Dashboard.' ), has( $talks_out, 'data-talks-view' ) ), array( true, false ) );
+ck( 'Partnerships: a signed-out visitor asking for the view is asked to log in, and nothing of it is drawn', array( has( $talks_out, 'Log in to see the Administrator Dashboard.' ), has( $talks_out, 'data-talks-view' ) ), array( true, false ) );
 $GLOBALS['uid'] = 21;
 $talks_member   = WPCPM_Administrators_Dashboard::render( array() );
-ck( 'Talks: an account that is no Administrator asking for the view is told the page has nothing for it, and nothing of it is drawn', array( has( $talks_member, 'data-talks-view' ), has( $talks_member, 'wpcpm-frame' ) ), array( false, false ) );
+ck( 'Partnerships: an account that is no Administrator asking for the view is told the page has nothing for it, and nothing of it is drawn', array( has( $talks_member, 'data-talks-view' ), has( $talks_member, 'wpcpm-frame' ) ), array( false, false ) );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $talks_kept;
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ], $GLOBALS['talks_on'], $GLOBALS['talks_due'], $GLOBALS['talks_due_for'] );
 // The Students and Mentors views (People release 2, the Administrator Dashboard's Students view): their own classes draw
@@ -3266,13 +3266,14 @@ function without_view_items( $html ) {
 // fragment (`?wpcpm_report=2026-H1#wpcpm-report&wpcpm_institution_view=...`), which WordPress never does; with the
 // stand-in now as WordPress builds it, the Overview's report links read `...&wpcpm_institution_view=...#wpcpm-report`.
 // Same length, only those links moved; nothing the page prints changed.
-ck( 'Off: the Overview and Watch views and the Talks view draw byte for byte as before the Students view, but for its one menu item (the hashes of the drawings taken on the unchanged page, as any day draws them)', array(
+// The third was repinned 29 Dec 2026: its menu says Partnerships where it said Talks, and with that word put back it is as before.
+ck( 'Off: the Overview and Watch views and the Partnerships view draw byte for byte as before the Students view, but for its one menu item (the hashes of the drawings taken on the unchanged page, as any day draws them)', array(
 	md5( on_any_day( without_view_items( $out ), clock_days() ) ),
 	md5( on_any_day( without_view_items( $out_watch ), clock_days() ) ),
 	md5( on_any_day( without_view_items( $talks_html ), clock_days() ) ),
 	strlen( on_any_day( without_view_items( $out ), clock_days() ) ),
 	strlen( $out ) - strlen( without_view_items( $out ) ) > 0,
-), array( '73faed39123049aadff0c73e29f6369c', '8b5589f5fdb6cd72372b81b1012f9ddf', '361576ca9cc2943fd2438effff05b010', 58368, true ) );
+), array( '73faed39123049aadff0c73e29f6369c', '8b5589f5fdb6cd72372b81b1012f9ddf', 'dea32075807bf2cde578eeb536328839', 58368, true ) );
 ck( 'the dashboard\'s names for the two views and their cards\' arguments', array_map( static function ( $name ) { return defined( 'WPCPM_Administrators_Dashboard::' . $name ) ? constant( 'WPCPM_Administrators_Dashboard::' . $name ) : null; }, array( 'VIEW_STUDENTS', 'VIEW_MENTORS', 'ARG_ENROLLMENT', 'ARG_MENTOR' ) ), array( 'students', 'mentors', 'wpcpm_enrollment', 'wpcpm_mentor' ) );
 $sm_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-dashboard.php' );
 ck( 'view_url()\'s docblock names the two new views', 1 === preg_match( '#@param string \$view `overview`, `watch`, `cohort-timeline`, `ai-mentor`, `reference`, `students` or `mentors`\.#', $sm_source ), true );
@@ -3328,7 +3329,7 @@ $GLOBALS['talks_on']  = true;
 $GLOBALS['talks_due'] = 0;
 $talks_students       = menu_items( WPCPM_Administrators_Dashboard::render( array() ) );
 unset( $GLOBALS['talks_on'], $GLOBALS['talks_due'] );
-ck( 'Students: with Talks shown, the item comes after Talks', array_slice( array_keys( $talks_students ), 0, 4 ), array( 'Overview', 'Watch', 'Talks', 'Students' ) );
+ck( 'Students: with Partnerships shown, the item comes after it', array_slice( array_keys( $talks_students ), 0, 4 ), array( 'Overview', 'Watch', 'Partnerships', 'Students' ) );
 if ( ! class_exists( 'WPCPM_Mentors_View' ) ) {
 	class WPCPM_Mentors_View {
 		public static $calls = array();
@@ -3465,7 +3466,7 @@ $GLOBALS['tt_shown'] = true;
 $icons_rows          = menu_icons( WPCPM_Administrators_Dashboard::render( array() ) );
 unset( $GLOBALS['talks_on'], $GLOBALS['tt_shown'] );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $icons_kept;
-ck( 'the menu\'s rows as drawn with Talks, Mentors and AI Mentor transcripts shown: the views, the screens in wp-admin, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Talks', 'Students', 'Mentors', 'AI Mentor transcripts', 'The program', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ) );
+ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views, the screens in wp-admin, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Partnerships', 'Students', 'Mentors', 'AI Mentor transcripts', 'The program', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ) );
 ck( 'no row of the menu is drawn without an icon', array_values( array_filter( $icons_rows, static function ( $row ) { return '' === $row[1]; } ) ), array() );
 ck( 'the Students view\'s row draws the people icon and the Mentors view\'s the award, neither the icon of its screen in wp-admin (users, profile)', array( $icons_rows[3] ?? null, $icons_rows[4] ?? null, $icons_rows[7] ?? null, $icons_rows[8] ?? null ), array( array( 'Students', 'people' ), array( 'Mentors', 'award' ), array( 'Students', 'users' ), array( 'Mentors', 'profile' ) ) );
 ck( 'the people icon is a line drawing of the menu\'s set, as its neighbours are: stroked in the text\'s color, not filled, hidden from a screen reader', array(
@@ -6584,7 +6585,7 @@ $b_row = static function ( $html, $name ) {
 $b_off      = $b_draw( false );
 $b_on       = $b_draw( true );
 $b_line_off = '<p class="wpcpm-ui-note">' . esc_html( 'At the stage "' . $b_stage . '". Reinstate after it moves to an active stage in Airtable.' ) . '</p>';
-$b_line_on  = '<p class="wpcpm-ui-note">' . esc_html( 'At the stage "' . $b_stage . '". Reinstate after it moves to an active stage on its Talks card.' ) . '</p>';
+$b_line_on  = '<p class="wpcpm-ui-note">' . esc_html( 'At the stage "' . $b_stage . '". Reinstate after it moves to an active stage on its Partnership card.' ) . '</p>';
 ck( 'B2: the school outside the active stages is listed with its name, its date and its note, no Reinstate form, and the line in Airtable\'s words with the setting off', array(
 	'' !== $b_row( $b_off, $b_name ),
 	has( $b_row( $b_off, $b_name ), '<p class="wpcpm-ui-list__note">' . esc_html( 'Revoked after the rector wrote ' . $b_word . ' twice.' ) . '</p>' ),
@@ -6593,7 +6594,7 @@ ck( 'B2: the school outside the active stages is listed with its name, its date 
 	has( $b_row( $b_off, $b_name ), 'Reinstate<' ),
 	has( $b_off, 'name="wpcpm_agreement_post" value="605"' ),
 ), array( true, true, true, false, false, false ) );
-ck( 'B2: in site mode the line sends the Administrator to the Talks card, and nothing else of the row changes', array(
+ck( 'B2: in site mode the line sends the Administrator to the Partnership card, and nothing else of the row changes', array(
 	has( $b_row( $b_on, $b_name ), '<div class="wpcpm-ui-list__more">' . $b_line_on . '</div>' ),
 	has( $b_on, 'in Airtable.' ),
 	str_replace( $b_line_on, $b_line_off, $b_on ) === $b_off,

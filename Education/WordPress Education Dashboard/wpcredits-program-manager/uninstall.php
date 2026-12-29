@@ -42,6 +42,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-learn.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-content-access.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-privacy-guard.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-sign-ins.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-list-state.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-slack.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-wporg-profile.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-program.php';
@@ -426,6 +427,8 @@ delete_metadata( 'user', 0, WPCPM_Sponsors::PER_PAGE_OPTION, '', true );
 
 // Pending one-shot messages. Nobody is going to read "Saved." after the plugin is gone.
 delete_metadata( 'user', 0, WPCPM_Flash::META, '', true );
+// The rows a page each person chose on the Administrator Dashboard's lists.
+delete_metadata( 'user', 0, WPCPM_List_State::META, '', true );
 
 // The four header notices, both one-time setup flags, and the posts and audience meta the
 // briefly post-backed version left behind. `delete_all()` removes the option and the posts;

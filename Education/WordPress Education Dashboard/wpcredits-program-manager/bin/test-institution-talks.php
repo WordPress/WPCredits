@@ -1,13 +1,13 @@
 <?php
 /**
- * The talks with a school, read (Institutions off Airtable, release 2): what the Talks card, the Talks view
+ * The talks with a school, read (Institutions off Airtable, release 2): what the Partnership card, the Partnerships view
  * and the weekly email read of one school or of all of them, from the index's row and the school's record
  * on the site.
  *
  * What is pinned here and why:
  *
  * - **The names later tasks write by.** The seven record keys the talks are kept under, the record key of
- *   the application's answers, the two history kinds, and the Talks view's name and its lead argument.
+ *   the application's answers, the two history kinds, and the Partnerships view's name and its lead argument.
  * - **`facts()` is one school's talks:** the index row's name, stage, country, city, website and contact,
  *   the assigned Administrator, the seven keys and the application's answers. A key the index does not
  *   hold, a key of neither shape and a lead key the site keeps no lead for are null (the leads are
@@ -17,8 +17,8 @@
  *   compared byte for byte.
  * - **`stages()`** is Lead, then the agreement's order, then the three that close the talks; **`closed()`**
  *   is those three.
- * - **`url()`** is a school's Talks card through `card_url()`, a lead's page on the Administrator
- *   Dashboard's Talks view, and '' for anything else.
+ * - **`url()`** is a school's Partnership card through `card_url()`, a lead's page on the Administrator
+ *   Dashboard's Partnerships view, and '' for anything else.
  * - **Wired in:** both files are required by the loader and by uninstall.php, the module boots the notes and
  *   its uninstall deletes them.
  *
@@ -299,9 +299,9 @@ echo "\n=== url() ===\n";
 
 $GLOBALS['card'] = array();
 // The card is the first of the For Administrators view since Task 15 (PROVISIONAL, owner question 1).
-ck( 'a school\'s Talks card, through card_url(), on the For Administrators view', WPCPM_Institution_Talks::url( $deck ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . $deck . '#wpcpm-talks' );
+ck( 'a school\'s Partnership card, through card_url(), on the For Administrators view', WPCPM_Institution_Talks::url( $deck ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . $deck . '#wpcpm-talks' );
 ck( 'asked of card_url() with the card and the school', $GLOBALS['card'], array( array( 'talks', $deck, '', array() ) ) );
-ck( 'a lead\'s page is the Talks view with the lead', WPCPM_Institution_Talks::url( 'lead-5' ), 'https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-5' );
+ck( 'a lead\'s page is the Partnerships view with the lead', WPCPM_Institution_Talks::url( 'lead-5' ), 'https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-5' );
 ck( 'anything else has no address', array( WPCPM_Institution_Talks::url( 'anything' ), WPCPM_Institution_Talks::url( 'lead-0' ), WPCPM_Institution_Talks::url( '' ) ), array( '', '', '' ) );
 ck( 'a key is read with the space around it trimmed', WPCPM_Institution_Talks::url( ' lead-5 ' ), 'https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-5' );
 

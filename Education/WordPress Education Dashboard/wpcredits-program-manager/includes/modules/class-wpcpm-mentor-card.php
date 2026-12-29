@@ -535,7 +535,7 @@ final class WPCPM_Mentor_Card {
 	 * @return string
 	 */
 	private static function read_only_line(): string {
-		return __( 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.', 'wpcredits-program-manager' );
+		return __( 'Read only: the site does not keep the record now. Change students and mentors in Airtable.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1014,7 +1014,7 @@ final class WPCPM_Mentor_Card {
 		}
 
 		if ( ! WPCPM_People::on_site() ) {
-			echo WPCPM_UI::intro( __( 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			echo WPCPM_UI::intro( __( 'Read only: the site does not keep the record now. Change students and mentors in Airtable.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
 
 		if ( null === $found ) {

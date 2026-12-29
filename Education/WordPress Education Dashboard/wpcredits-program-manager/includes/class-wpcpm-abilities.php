@@ -269,12 +269,12 @@ class WPCPM_Abilities {
 			),
 			'wpcpm/institution-summary'       => array(
 				__( 'One institution', 'wpcredits-program-manager' ),
-				__( 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has, and its newest talks notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its signer or the contact\'s role, with email addresses and phone numbers hidden. It gives its contact person and their email address too, not hidden, from its Talks card or else its sign-up form. A record marked Spam is never a match.', 'wpcredits-program-manager' ),
+				__( 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its partnership: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many partnership notes it has, and its newest partnership notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its signer or the contact\'s role, with email addresses and phone numbers hidden. It gives its contact person and their email address too, not hidden, from its Partnership card or else its sign-up form. A record marked Spam is never a match.', 'wpcredits-program-manager' ),
 				'institutions',
 			),
 			'wpcpm/assigned-institutions'     => array(
 				__( 'Schools assigned to you', 'wpcredits-program-manager' ),
-				__( 'Every institution whose Talks card is assigned to you, 25 a page, the soonest follow-up first and those with none last: each one\'s record id, name, stage, country, city, next step, follow-up, last contact and first students dates, estimated students, how many talks notes it has and the day of the newest, with the address of its page on the site. Open leads assigned to you are counted, not listed. Ask One institution by record id for its notes and sign-up answers. A record marked Spam is never listed.', 'wpcredits-program-manager' ),
+				__( 'Every institution whose Partnership card is assigned to you, 25 a page, the soonest follow-up first and those with none last: each one\'s record id, name, stage, country, city, next step, follow-up, last contact and first students dates, estimated students, how many partnership notes it has and the day of the newest, with the address of its page on the site. Open leads assigned to you are counted, not listed. Ask One institution by record id for its notes and sign-up answers. A record marked Spam is never listed.', 'wpcredits-program-manager' ),
 				'assigned',
 			),
 			'wpcpm/find-student'              => array(
@@ -416,7 +416,7 @@ class WPCPM_Abilities {
 	 * `LIST_MAX`), the time taken and the name and id of the application password. A lookup of people
 	 * (`PEOPLE`) keeps each string of its input only in its short form (`short_form()`), on every path that
 	 * logs: answered, refused at a ceiling and failed. A row that cannot be written does not take the answer
-	 * with it. A call returning institution talks notes also logs how many notes went out, across all
+	 * with it. A call returning institution partnership notes also logs how many notes went out, across all
 	 * matches; one returning none has no notes key. A call returning an institution's contact also logs
 	 * how many matches had one (`contacts`), never the contact; one returning none has no contacts key.
 	 *
@@ -679,7 +679,7 @@ class WPCPM_Abilities {
 	 *
 	 * @param mixed $value What was typed.
 	 * @param int   $max   The most characters kept; `TEXT_MAX` for a short text, more for a guide passage,
-	 *                    institution next step or talks note.
+	 *                    institution next step or partnership note.
 	 * @return string
 	 */
 	public static function text( $value, $max = self::TEXT_MAX ) {
@@ -779,7 +779,7 @@ class WPCPM_Abilities {
 	 * @param mixed      $records  The record ids of the rows that went out.
 	 * @param string     $route    The REST route a fenced request asked for; the row has a `route` only when
 	 *                             this is not empty.
-	 * @param int        $notes    How many institution talks notes went out; zero adds no key.
+	 * @param int        $notes    How many institution partnership notes went out; zero adds no key.
 	 * @param int        $contacts How many matches had their institution's contact go out; zero adds no key.
 	 */
 	private static function log( $ability, $input, $outcome, $reason, $begin, $records = array(), $route = '', $notes = 0, $contacts = 0 ) {

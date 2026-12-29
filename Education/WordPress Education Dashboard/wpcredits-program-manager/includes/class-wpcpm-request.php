@@ -415,9 +415,10 @@ class WPCPM_Request {
 	 * different column. Safe for the same reason as posted_verbatim(): the value is matched
 	 * against what the site holds and escaped on output.
 	 *
-	 * @param string $name     Key in the posted fields.
-	 * @param string $fallback Fallback when the key is absent.
-	 * @return string
+	 * @param string      $name     Key in the posted fields.
+	 * @param string|null $fallback Fallback when the key is absent; null tells an absent key from an empty one.
+	 * @return string|null The value, or the fallback.
+	 * @phpstan-return ($fallback is null ? string|null : string)
 	 */
 	public static function posted_exact( $name, $fallback = '' ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The caller's handler verifies the nonce before reaching here.

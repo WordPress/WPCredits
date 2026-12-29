@@ -1,6 +1,6 @@
 <?php
 /**
- * The language a signed-in person reads the site in: the one their own profile keeps.
+ * The language a signed-in person or visitor reads the site in.
  *
  * @package WPCreditsProgramManager
  */
@@ -10,18 +10,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * A student's and a mentor's pages in their own language (1.123.73).
+ * Participant pages in the reader's chosen language (1.123.73, extended for every visitor).
  *
  * WordPress keeps a language with every account and reads wp-admin in it, but draws the site's own
- * pages in the site's language whoever is looking. Students and mentors are never in wp-admin: their
- * pages are the Student Report Card and the Mentor Report Card. So two things were missing, and this
- * class is both.
+ * pages in the site's language whoever is looking. Students, mentors, and signed-out visitors read
+ * the front end rather than wp-admin, so this class supplies both halves of their language choice.
  *
- * **The pages follow the account.** `follow()` answers WordPress's question of which language a
- * request is in (`pre_determine_locale`) with the signed-in person's own, on the site's pages as
- * wp-admin already does. Everything that is loaded after it is in that language with no second
- * step: this plugin's sentences, the theme's and WordPress's own. The emails already followed the
- * account (`WPCPM_Mail`), so a person's choice is one choice.
+ * **The pages follow the reader.** `follow()` answers WordPress's question of which language a
+ * request is in (`pre_determine_locale`) with the signed-in person's account locale, or, when
+ * nobody is signed in, with the visitor's cookie locale when it names an offered catalog. That
+ * applies on the site's pages, `admin-ajax.php`, `admin-post.php`, and REST requests; wp-admin
+ * screens, scheduled jobs, and WP-CLI stay WordPress's. A signed-in account's own choice always
+ * wins and the cookie is not read for it.
  *
  * **WordPress's own files for a language are not needed** (1.123.128). It switches an email to a
  * language, and draws a page from right to left, only when its own translation of itself is on the
@@ -30,25 +30,27 @@ if ( ! defined( 'ABSPATH' ) ) {
  * to left. With those files there, both stand aside. What they still bring is WordPress's own
  * words, the names of the months among them, which stay in English without them.
  *
- * **A place to choose.** `picker()` is a small switcher at the top of the two pages: the flag and
- * the name of the language being read, which opens a short list (the owner, 11 November 2026: "a
- * subtle language switcher flag", not a form with a list and a button). Pressing a language keeps
- * it where WordPress keeps it, the account's own `locale`, and the page comes back in it. It is a
- * `details` element holding a form of buttons, so it opens, closes and saves with no script. It is
- * about the reader's own account, never the one being looked at, as the two-factor prompt is.
+ * **A place to choose.** `picker()` is a small switcher beside the reader's name at the top of every page: the flag
+ * and the name of the language being read, which opens a short list (the owner, 11 November 2026: "a subtle language
+ * switcher flag", not a form with a list and a button). It is printed once on a page: by the theme's header, through
+ * the `wpcpm/language` block, or by the dashboards' own top bar (`WPCPM_Dashboard_Frame`), and at the top of a
+ * dashboard while the theme draws neither. It is a `details` element holding a form of buttons, so it opens, closes and
+ * saves with no script. A signed-in reader's choice is kept where WordPress keeps it, the account's own `locale`; a
+ * visitor's in the `wordpress_wpcpm_language` cookie, with no nonce, as the header stands on cached pages, and choosing
+ * the site's language takes the cookie away. `adopt_cookie()` gives a visitor's choice to the account they sign up for.
  *
  * Only a language this plugin has a translation for is offered, and only such a language is
  * followed: the catalogs in `languages/` are the list. A language whose catalog a release took out
  * (it fell under the mark the download step sets) goes back to the site's language by itself, so
  * nobody is left on a page that is half English because of a choice they made months ago. With no
- * catalog at all, the form is not printed and nothing changes.
+ * catalog at all, or for an Administrator, the switcher prints nothing.
  *
  * The sentences a catalog does not hold stay in English: translators are given what students and
  * mentors read (`bin/translators-pot.php`), not the whole plugin.
  */
 final class WPCPM_Language {
 
-	/** The form's action, and its nonce's. */
+	/** The form's action, and its signed-in nonce's. */
 	const ACTION = 'wpcpm_language';
 
 	/** The posted field: a locale, or '' for the site's language. */
@@ -57,8 +59,20 @@ final class WPCPM_Language {
 	/** Where WordPress keeps an account's language. */
 	const META = 'locale';
 
+	/** The cookie that holds a signed-out visitor's offered locale. */
+	const COOKIE = 'wordpress_wpcpm_language';
+
 	/** The switcher's id. */
 	const ANCHOR = 'wpcpm-language';
+
+	/** The header block's name. */
+	const BLOCK = 'wpcpm/language';
+
+	/** The switcher's stylesheet handle. */
+	const STYLE = 'wpcpm-language';
+
+	/** Where readers can help translate the site. */
+	const TRANSLATE_URL = 'https://translate.wordpress.org/projects/meta/credits/';
 
 	/**
 	 * The country whose flag stands for a language WordPress names without one (`ja`). Only where
@@ -101,6 +115,20 @@ final class WPCPM_Language {
 	private static $catalogs = null;
 
 	/**
+	 * Whether the switcher has already printed on this request.
+	 *
+	 * @var bool
+	 */
+	private static $printed = false;
+
+	/**
+	 * Optional cookie writer for offline tests; null calls PHP's `setcookie()`.
+	 *
+	 * @var callable|null
+	 */
+	private static $cookie_writer = null; // @phpstan-ignore property.unusedType (A test sets it by reflection.)
+
+	/**
 	 * Hooks.
 	 */
 	public static function init() {
@@ -112,14 +140,74 @@ final class WPCPM_Language {
 		add_action( 'setup_theme', array( __CLASS__, 'offer' ) );
 		add_action( 'after_setup_theme', array( __CLASS__, 'stop_offering' ), 0 );
 		add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'handle' ) );
+		add_action( 'admin_post_nopriv_' . self::ACTION, array( __CLASS__, 'handle' ) );
+		add_action( 'user_register', array( __CLASS__, 'adopt_cookie' ) );
+		add_action( 'init', array( __CLASS__, 'register_block' ) );
 	}
 
 	/**
-	 * The language of a request on the site's pages: the signed-in person's own, when it is one
-	 * this plugin is translated into.
+	 * Register (but do not enqueue) the switcher's stylesheet.
+	 */
+	public static function register_assets() {
+		if ( function_exists( 'wp_style_is' ) && ! wp_style_is( self::STYLE, 'registered' ) ) {
+			wp_register_style(
+				self::STYLE,
+				WPCPM_PLUGIN_URL . 'assets/css/language.css',
+				array(),
+				WPCPM_VERSION
+			);
+		}
+	}
+
+	/**
+	 * Register and enqueue the switcher's stylesheet.
+	 */
+	public static function enqueue_style() {
+		self::register_assets();
+
+		if ( function_exists( 'wp_enqueue_style' ) ) {
+			wp_enqueue_style( self::STYLE );
+		}
+	}
+
+	/**
+	 * Register the server-rendered `wpcpm/language` header block and its stylesheet.
+	 */
+	public static function register_block() {
+		self::register_assets();
+
+		$block_dir = WPCPM_PLUGIN_DIR . 'blocks/language';
+
+		if ( ! function_exists( 'register_block_type' ) || ! file_exists( $block_dir . '/block.json' ) ) {
+			return;
+		}
+
+		register_block_type(
+			$block_dir,
+			array(
+				'render_callback' => array( __CLASS__, 'render_block' ),
+			)
+		);
+	}
+
+	/**
+	 * Block render callback for `wpcpm/language`.
 	 *
-	 * WordPress already reads the account in wp-admin, so wp-admin is left to it. So are the
-	 * command line and the scheduled jobs, which have nobody signed in.
+	 * @return string
+	 */
+	public static function render_block() {
+		ob_start();
+		self::picker( null, 'wpcpm-language--menu' );
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * The language of a request: the signed-in person's own account locale, or a signed-out
+	 * visitor's offered cookie locale.
+	 *
+	 * Applies on the site's pages, `admin-ajax.php`, `admin-post.php`, and REST requests.
+	 * wp-admin screens, scheduled jobs, and WP-CLI stay WordPress's. A signed-in account's own
+	 * choice always wins and the cookie is not read for it.
 	 *
 	 * While WordPress has switched to another language, as it does to write an email in its reader's,
 	 * the answer is WordPress's too: this one would bring back the language of whoever pressed the
@@ -133,12 +221,27 @@ final class WPCPM_Language {
 			return $locale;
 		}
 
+		// While no language ships, nothing here may change a request: do not even ask who is signed in.
+		if ( ! self::catalogs() ) {
+			return $locale;
+		}
+
 		// Asked before the plugins have loaded, WordPress cannot say who is signed in yet.
 		if ( ! did_action( 'plugins_loaded' ) || ! function_exists( 'is_user_logged_in' ) ) {
 			return $locale;
 		}
 
-		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) || ! is_user_logged_in() ) {
+		if ( wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			return $locale;
+		}
+
+		if ( is_admin() && ! self::is_front_admin_endpoint() ) {
+			return $locale;
+		}
+
+		// WordPress's login page has a list of languages of its own, and what is chosen in it stands there.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only whether a language was asked for.
+		if ( function_exists( 'is_login' ) && is_login() && ( ! empty( $_GET['wp_lang'] ) || ! empty( $_COOKIE['wp_lang'] ) ) ) {
 			return $locale;
 		}
 
@@ -147,9 +250,39 @@ final class WPCPM_Language {
 			return $locale;
 		}
 
-		$own = self::chosen( get_current_user_id() );
+		if ( is_user_logged_in() ) {
+			$own = self::chosen( get_current_user_id() );
 
-		return '' !== $own ? $own : $locale;
+			return '' !== $own ? $own : $locale;
+		}
+
+		$cookie = self::cookie_locale();
+
+		return '' !== $cookie ? $cookie : $locale;
+	}
+
+	/**
+	 * Whether an `is_admin()` request is `admin-ajax.php` or `admin-post.php` rather than a
+	 * wp-admin screen.
+	 *
+	 * @return bool
+	 */
+	private static function is_front_admin_endpoint() {
+		if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
+			return true;
+		}
+
+		global $pagenow;
+
+		if ( ! empty( $pagenow ) ) {
+			return 'admin-post.php' === $pagenow;
+		}
+
+		// Before vars.php sets $pagenow, fall back to the running script name.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Compared strictly against a fixed filename, never stored or echoed.
+		$script = isset( $_SERVER['SCRIPT_NAME'] ) && is_string( $_SERVER['SCRIPT_NAME'] ) ? basename( wp_unslash( $_SERVER['SCRIPT_NAME'] ) ) : '';
+
+		return 'admin-post.php' === $script;
 	}
 
 	/**
@@ -252,6 +385,51 @@ final class WPCPM_Language {
 		$own = (string) get_user_meta( (int) $user_id, self::META, true );
 
 		return '' !== $own && in_array( $own, self::catalogs(), true ) ? $own : '';
+	}
+
+	/**
+	 * The language a signed-out visitor's cookie names, when it is one that is offered; '' otherwise.
+	 *
+	 * @return string
+	 */
+	public static function cookie_locale() {
+		if ( ! isset( $_COOKIE[ self::COOKIE ] ) || ! is_scalar( $_COOKIE[ self::COOKIE ] ) ) {
+			return '';
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Matched strictly against the offered catalogs below, never stored or printed raw.
+		$value = (string) wp_unslash( $_COOKIE[ self::COOKIE ] );
+
+		return '' !== $value && in_array( $value, self::catalogs(), true ) ? $value : '';
+	}
+
+	/**
+	 * Copy a visitor's offered language cookie onto the account they just registered for
+	 * themselves.
+	 *
+	 * Only runs on self-signup (nobody signed in at that moment) and never overwrites an existing
+	 * `locale` meta value. Accounts created by a signed-in Administrator or an import are untouched.
+	 *
+	 * @param int $user_id The newly registered account's ID.
+	 */
+	public static function adopt_cookie( $user_id ) {
+		$user_id = (int) $user_id;
+
+		if ( $user_id <= 0 || is_user_logged_in() ) {
+			return;
+		}
+
+		if ( '' !== (string) get_user_meta( $user_id, self::META, true ) ) {
+			return;
+		}
+
+		$cookie = self::cookie_locale();
+
+		if ( '' === $cookie ) {
+			return;
+		}
+
+		update_user_meta( $user_id, self::META, $cookie );
 	}
 
 	/**
@@ -388,40 +566,61 @@ final class WPCPM_Language {
 	}
 
 	/**
-	 * The switcher a person chooses their language on, printed at the top of their own page.
+	 * The switcher a person chooses their language on, printed at most once per request.
 	 *
-	 * Nothing is printed when there is no translation to choose, or to a reader who is not looking
-	 * at their own page (an Administrator reading a student's): the choice is the account's own.
+	 * Prints for both signed-in participants and signed-out visitors. Nothing is printed when
+	 * there is no translation to choose, to an Administrator, or after the switcher has already
+	 * printed earlier on the same request.
 	 *
-	 * @param WP_User|int|null $user The reader.
+	 * @param WP_User|int|null $user     The reader, or null for the current visitor, or 0 for signed out.
+	 * @param string           $modifier Optional extra class on the `<details>` element (e.g. `wpcpm-language--menu`).
 	 */
-	public static function picker( $user ) {
-		$user = WPCPM_Roles::resolve_user( $user );
-
-		if ( ! $user instanceof WP_User || ! $user->exists() || ! self::catalogs() || current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+	public static function picker( $user = null, $modifier = '' ) {
+		if ( self::$printed || ! self::catalogs() || current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
 		}
 
-		$chosen  = self::chosen( $user->ID );
+		$signed_in = false;
+		$resolved  = null;
+
+		if ( 0 !== $user && '0' !== $user ) {
+			$resolved  = WPCPM_Roles::resolve_user( $user );
+			$signed_in = $resolved instanceof WP_User && $resolved->exists();
+		}
+
+		$chosen  = $signed_in ? self::chosen( $resolved->ID ) : self::cookie_locale();
 		$site    = function_exists( 'get_locale' ) ? (string) get_locale() : 'en_US';
 		$choices = self::choices( $site, self::catalogs() );
 		$current = isset( $choices[ $chosen ] ) ? $choices[ $chosen ] : $choices[''];
 
-		echo '<details class="wpcpm-language" id="' . esc_attr( self::ANCHOR ) . '">';
+		self::$printed = true;
+		self::enqueue_style();
+
+		$classes = 'wpcpm-language' . ( '' !== (string) $modifier ? ' ' . trim( (string) $modifier ) : '' );
+
+		echo '<details class="' . esc_attr( $classes ) . '" id="' . esc_attr( self::ANCHOR ) . '">';
 
 		// What is being read, small: the flag, then the name in its own language. "Language" is said
-		// to a screen reader, which is told nothing by a flag.
+		// to a screen reader, which is told nothing by a flag, and so is the country of a name that
+		// has one, "English (United States)": the flag shows it, and the bar has no room for both.
+		$region = 1 === preg_match( '/^(.+?)\s+(\([^()]+\))$/u', (string) $current['name'], $name ) && '' !== (string) $current['flag'];
+
 		printf(
-			'<summary class="wpcpm-language__current"><span class="screen-reader-text">%1$s</span>%2$s<span class="wpcpm-language__name" lang="%3$s">%4$s</span></summary>',
+			'<summary class="wpcpm-language__current"><span class="screen-reader-text">%1$s</span>%2$s<span class="wpcpm-language__name" lang="%3$s">%4$s%5$s</span></summary>',
 			esc_html__( 'Language:', 'wpcredits-program-manager' ),
 			wp_kses( self::flag_markup( $current['flag'] ), self::FLAG_TAGS ),
 			esc_attr( $current['lang'] ),
-			esc_html( $current['name'] )
+			esc_html( $region ? $name[1] : $current['name'] ),
+			$region ? '<span class="screen-reader-text"> ' . esc_html( $name[2] ) . '</span>' : ''
 		);
 
 		echo '<form class="wpcpm-language__form" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION ) . '">';
-		wp_nonce_field( self::ACTION, '_wpnonce', true, true );
+
+		if ( $signed_in ) {
+			wp_nonce_field( self::ACTION, '_wpnonce', true, true );
+		}
+
 		echo '<ul class="wpcpm-language__list">';
 
 		foreach ( $choices as $value => $choice ) {
@@ -437,6 +636,11 @@ final class WPCPM_Language {
 		}
 
 		echo '</ul>';
+		printf(
+			'<a class="wpcpm-language__translate" href="%1$s">%2$s</a>',
+			esc_url( self::TRANSLATE_URL ),
+			esc_html__( 'Help translate this site', 'wpcredits-program-manager' )
+		);
 		echo '</form>';
 		echo '</details>';
 	}
@@ -453,27 +657,64 @@ final class WPCPM_Language {
 
 	/**
 	 * Keep the language a person chose.
+	 *
+	 * Signed in: checks the nonce and saves or deletes the account's `locale` meta.
+	 * Signed out: no nonce (the header lives on cached pages); sets or deletes the language cookie
+	 * when the posted value is an offered locale or empty, and leaves it alone otherwise.
 	 */
 	public static function handle() {
-		check_admin_referer( self::ACTION );
+		if ( is_user_logged_in() ) {
+			check_admin_referer( self::ACTION );
 
-		if ( ! is_user_logged_in() ) {
-			wp_die( esc_html__( 'Sign in to choose your language.', 'wpcredits-program-manager' ), '', array( 'response' => 403 ) );
+			$user_id = get_current_user_id();
+			$asked   = WPCPM_Request::posted_exact( self::FIELD, null );
+
+			// Only what the list offered is kept; anything else leaves the account as it was.
+			if ( '' === $asked ) {
+				delete_user_meta( $user_id, self::META );
+			} elseif ( null !== $asked && in_array( $asked, self::catalogs(), true ) ) {
+				update_user_meta( $user_id, self::META, $asked );
+			}
+		} else {
+			$asked = WPCPM_Request::posted_exact( self::FIELD, null );
+			$year  = defined( 'YEAR_IN_SECONDS' ) ? YEAR_IN_SECONDS : 365 * 86400;
+
+			if ( '' === $asked ) {
+				self::write_cookie( '', time() - $year );
+			} elseif ( null !== $asked && in_array( $asked, self::catalogs(), true ) ) {
+				self::write_cookie( $asked, time() + $year );
+			}
 		}
 
-		$user_id = get_current_user_id();
-		$asked   = WPCPM_Request::posted_exact( self::FIELD );
-
-		// Only what the list offered is kept; anything else leaves the account as it was.
-		if ( '' === $asked ) {
-			delete_user_meta( $user_id, self::META );
-		} elseif ( in_array( $asked, self::catalogs(), true ) ) {
-			update_user_meta( $user_id, self::META, $asked );
-		}
+		nocache_headers();
 
 		// Back to the page, at its top, where the switcher is: the page in the language chosen is
 		// what says it was kept.
 		wp_safe_redirect( (string) strtok( WPCPM_Request::back( home_url( '/' ) ), '#' ) );
 		exit;
+	}
+
+	/**
+	 * Write or expire the visitor's language cookie with PHP 7.4's options array.
+	 *
+	 * @param string $value   An offered locale, or '' when expiring the cookie.
+	 * @param int    $expires Unix timestamp for cookie expiry.
+	 */
+	private static function write_cookie( $value, $expires ) {
+		$options = array(
+			'expires'  => (int) $expires,
+			'path'     => defined( 'COOKIEPATH' ) && '' !== COOKIEPATH ? COOKIEPATH : '/',
+			'domain'   => defined( 'COOKIE_DOMAIN' ) && is_string( COOKIE_DOMAIN ) ? COOKIE_DOMAIN : '',
+			'secure'   => function_exists( 'is_ssl' ) && is_ssl(),
+			'httponly' => true,
+			'samesite' => 'Lax',
+		);
+
+		if ( null !== self::$cookie_writer ) {
+			call_user_func( self::$cookie_writer, self::COOKIE, (string) $value, $options );
+			return;
+		}
+
+		setcookie( self::COOKIE, (string) $value, $options );
 	}
 }

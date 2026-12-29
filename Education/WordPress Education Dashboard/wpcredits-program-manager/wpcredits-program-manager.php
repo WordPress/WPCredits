@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.132
+ * Version:           1.123.133
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.132' );
+define( 'WPCPM_VERSION', '1.123.133' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -37,6 +37,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-wporg-profile.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-program.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
@@ -375,6 +376,12 @@ function wpcpm_bootstrap() {
 	// The Students view's "Download as CSV" handler, on admin-post (People release 2); it sends nothing while the
 	// setting people_on_site is off.
 	WPCPM_Students_View::init();
+	// The Mentors view's "Download as CSV" handler, on admin-post; it sends nothing while the setting people_on_site
+	// is off.
+	WPCPM_Mentors_View::init();
+	// The Talks view's "Download as CSV" handler, on admin-post; it sends nothing until the site keeps the record of
+	// institutions.
+	WPCPM_Institution_Talks_View::init();
 	// The mentor card's three forms, on admin-post (People release 2); each saves nothing while the setting
 	// people_on_site is off.
 	WPCPM_Mentor_Card::init();

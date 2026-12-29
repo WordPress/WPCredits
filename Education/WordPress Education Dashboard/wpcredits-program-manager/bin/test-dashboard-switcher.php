@@ -508,7 +508,7 @@ if ( '' === $node ) {
 		$wrap[ 'recW' . $n ] = 'Name ' . $n;
 	}
 
-	// A field that takes a name that is not on its list (the Talks card's Part of), in a form of its own: no box for
+	// A field that takes a name that is not on its list (the Partnership card's Part of), in a form of its own: no box for
 	// a browser without the script, which a page with the script never holds.
 	ob_start();
 	echo '<form method="post">';

@@ -220,7 +220,7 @@ final class WPCPM_Enrollment_Card {
 	 * @return string Plain text.
 	 */
 	private static function read_only_words(): string {
-		return __( 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.', 'wpcredits-program-manager' );
+		return __( 'Read only: the site does not keep the record now. Change students and mentors in Airtable.', 'wpcredits-program-manager' );
 	}
 
 	/*

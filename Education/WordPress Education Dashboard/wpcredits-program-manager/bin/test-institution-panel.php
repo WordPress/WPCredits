@@ -2763,9 +2763,9 @@ foreach ( array( 'agreement-on-file-revisit', 'agreement-on-file-not-moving', 'a
 	$on_file_closed[ $slug ] = WPCPM_Institution_Panel::messages()[ $slug ] ?? null;
 }
 ck( 'on file at a closed stage is refused in a sentence of its own for each closed stage', $on_file_closed, array(
-	'agreement-on-file-revisit'    => array( 'error', 'Nothing was recorded: the talks with this institution are at Revisit Later. Move it to a stage where talks go on, then record the agreement.' ),
-	'agreement-on-file-not-moving' => array( 'error', 'Nothing was recorded: the talks with this institution are at Not Moving Forward. Move it to a stage where talks go on, then record the agreement.' ),
-	'agreement-on-file-spam'       => array( 'error', 'Nothing was recorded: the talks with this institution are at SPAM. Move it to a stage where talks go on, then record the agreement.' ),
+	'agreement-on-file-revisit'    => array( 'error', 'Nothing was recorded: the partnership with this institution is at Revisit Later. Move it to an active stage, then record the agreement.' ),
+	'agreement-on-file-not-moving' => array( 'error', 'Nothing was recorded: the partnership with this institution is at Not Moving Forward. Move it to an active stage, then record the agreement.' ),
+	'agreement-on-file-spam'       => array( 'error', 'Nothing was recorded: the partnership with this institution is at SPAM. Move it to an active stage, then record the agreement.' ),
 ) );
 ck( 'on file for a school not on the site\'s list any more is refused in a sentence of its own, tied to the on-file form, and acceptance keeps its own',
 	array( WPCPM_Institution_Panel::messages()['agreement-on-file-unlisted'] ?? null, WPCPM_Institution_Panel::messages()['agreement-unlisted'] ?? null ),
@@ -5106,13 +5106,13 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Collaboration Agreement: message agreement-on-file-revisit, none, administrator', $t21_on_file_kept['agreement-on-file-revisit'] );
 }
 
-// F3 (a): once the site keeps the record, the stage that refuses an acceptance is the site's own, moved on the Talks card.
+// F3 (a): once the site keeps the record, the stage that refuses an acceptance is the site's own, moved on the Partnership card.
 $f3_off                   = WPCPM_Institution_Panel::messages()['agreement-stage'][1];
 $GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
 $f3_on                    = WPCPM_Institution_Panel::messages()['agreement-stage'][1];
 $GLOBALS['stub_settings'] = array();
-ck( 'F3: the stage refusal names the site\'s stage and the Talks card in site mode, and Airtable with the setting off', array( $f3_on, $f3_off ), array(
-	'Nothing was accepted. This institution\'s stage says the program is not going ahead with it. Change the stage on its Talks card first: accepting is the program saying yes, and it must not say yes to a record it has said no to.',
+ck( 'F3: the stage refusal names the site\'s stage and the Partnership card in site mode, and Airtable with the setting off', array( $f3_on, $f3_off ), array(
+	'Nothing was accepted. This institution\'s stage says the program is not going ahead with it. Change the stage on its Partnership card first: accepting is the program saying yes, and it must not say yes to a record it has said no to.',
 	'Nothing was accepted. Airtable\'s Current Stage for this institution says the program is not going ahead with it. Change the stage in Airtable first: accepting is the program saying yes, and it must not say yes to a record it has said no to.',
 ) );
 
@@ -5213,9 +5213,9 @@ $b_off                    = WPCPM_Institution_Panel::messages()['agreement-reins
 $GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
 $b_on                     = WPCPM_Institution_Panel::messages()['agreement-reinstate-left'] ?? null;
 $GLOBALS['stub_settings'] = array();
-ck( 'B1: the refusal of a reinstatement outside the pipeline names Airtable and the institutions sync with the setting off, and the Talks card and the Institutions check in site mode', array( $b_off, $b_on ), array(
+ck( 'B1: the refusal of a reinstatement outside the pipeline names Airtable and the institutions sync with the setting off, and the Partnership card and the Institutions check in site mode', array( $b_off, $b_on ), array(
 	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.' ),
-	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next Institutions check would close it again.' ),
+	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Partnership card first: reinstated now, the next Institutions check would close it again.' ),
 ) );
 ck( 'B1: and, like agreement-reinstate-standing, no one form of the block owns it', array( 1 === preg_match( "/'on-file'\\s*=> array\\([^)]*'agreement-reinstate-left'/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php' ) ), 1 === preg_match( "/'on-file'\\s*=> array\\([^)]*'agreement-reinstate-standing'/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php' ) ) ), array( false, false ) );
 

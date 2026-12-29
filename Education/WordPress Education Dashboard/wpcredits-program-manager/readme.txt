@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.132
+Stable tag: 1.123.133
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,27 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.133 =
+
+A language menu at the top of every page, a booking calendar that shows two or three months side by side, and lists on the Administrator Dashboard that can be narrowed, sorted and downloaded.
+
+* Talks is called Partnerships: the list of schools in contact with the program, from first contact to signed agreement. The page says so under its name, and a school's own card is its Partnership card.
+* New: the language menu, a flag at the top of every page, for visitors too. It replaces the list behind the photo on the Report Cards. The site's emails follow the language a person chooses there.
+* Booking a call: the calendar shows two or three months side by side on a wide window and one under another on a phone. Earlier and Later move it, and a line says the last day that can be booked.
+* Students: the list narrows by country, Administrator and start date as well as by track, institution and mentor.
+* Partnerships: the schools narrow by Administrator, country and stage (WordPress/WPCredits#334). Thanks to webtechpooja for the idea.
+* Mentors: the list narrows by country, language, and whether a mentor has current students.
+* The fields that narrow a list are always in view, side by side across the page; there is no fold to open. What is chosen stands over the list, and a press takes it off.
+* Partnerships: Not assigned, under Administrator, shows the schools nobody has taken. A line over the list says why a school with nobody is in it.
+* Students and Mentors sort by a column: press its heading, and press again to reverse the order. On a phone one field, Sort by, does it.
+* Students and Mentors show 20, 50 or 100 rows a page, 50 at first, and the site remembers each person's choice.
+* Clear all takes off the search and the narrowing at once, and keeps the sort.
+* Download as CSV is on Partnerships and Mentors too. Each file holds every page of what the list shows, and no email address. With more pages than one the button says how many rows that is.
+* A list's address holds its choices, so an Administrator can send a narrowed list to another as a link.
+* Fixed: a search with "&", "+" or "#" in it was cut short in the links of the Students and Partnerships lists.
+* Fixed: in Partnerships, an Administrator whose only school already has students saw an empty page.
+* Guides: Choose your language is in every guide and says how to help translate the site, and the Administrator guide has a new task, Find, sort and download a long list.
 
 = 1.123.132 =
 

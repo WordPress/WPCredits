@@ -4,7 +4,7 @@
  *
  * What is pinned here and why:
  *
- * - **One rule.** An email lists exactly the recipient's own Mine follow-ups due, as the Talks view's menu count has
+ * - **One rule.** An email lists exactly the recipient's own Mine follow-ups due, as the Partnerships view's menu count has
  *   them (`WPCPM_Institution_Talks_View::due_for()`): the schools assigned to them, the not assigned ones in their
  *   area, and the not assigned ones in nobody's area, which are in every recipient's email. A school assigned to an
  *   account that no longer manages the program counts as not assigned. What is due is `WPCPM_Institution_Talks::due()`
@@ -382,22 +382,22 @@ $want  = "These follow-ups are due, oldest first:\r\n"
 	. "Not assigned to anybody:\r\n"
 	. '«11»架空山学園大学: Call the dean, due 15 November 2026: ' . url_of( 'recEXA00000000011' ) . "\r\n"
 	. "\r\n"
-	. 'Open the Talks view: https://example.test/administrator-dashboard/?wpcpm_view=talks';
+	. 'Open Partnerships: https://example.test/administrator-dashboard/?wpcpm_view=talks';
 ck( 'Piotr\'s email: his own three, oldest first, then the school of nobody\'s area under its heading, each line built in his language; a lead\'s link is its page', $piotr['body'], $want );
-ck( 'and the lead\'s link is the lead\'s page on the Talks view, a school\'s its Talks card', array( url_of( 'lead-5' ), has( url_of( 'recEXA00000000002' ), 'institution-dashboard' ) ), array( 'https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-5', true ) );
+ck( 'and the lead\'s link is the lead\'s page on the Partnerships view, a school\'s its Partnership card', array( url_of( 'lead-5' ), has( url_of( 'recEXA00000000002' ), 'institution-dashboard' ) ), array( 'https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-5', true ) );
 ck( 'its subject counts the four lines it holds', $piotr['subject'], '[Education Directory] Follow-ups due this week: 4' );
 ck( 'Confirmed, Student, Not Moving Forward, SPAM, an unknown stage, a later follow-up and a closed lead are never listed', array_values( array_filter( array( 'Confirmed Example', 'Student Example', 'Not Moving Example', 'Spam Example', 'Rejected Example', 'Later Example', 'Closed Lead' ), static function ( $n ) { return has( implode( "\n", array_map( static function ( $m ) { return $m['body']; }, $GLOBALS['mails'] ) ), $n ); } ) ), array() );
 
 $ana = mails_to( 7 )[0];
 ck( 'Ana\'s email: her own school at Revisit Later, then the two not assigned schools of her Mine, oldest first', array( $ana['subject'], $ana['body'] ), array(
 	'[Education Directory] Follow-ups due this week: 3',
-	"These follow-ups are due, oldest first:\r\n«7»Revisit Example School: Write in spring, due 18 November 2026: " . url_of( 'recEXA00000000009' ) . "\r\n\r\nNot assigned to anybody:\r\n«7»架空山学園大学: Call the dean, due 15 November 2026: " . url_of( 'recEXA00000000011' ) . "\r\n«7»جامعة الواحة الخضراء المتخيلة, due 17 November 2026: " . url_of( 'recEXA00000000010' ) . "\r\n\r\nOpen the Talks view: https://example.test/administrator-dashboard/?wpcpm_view=talks",
+	"These follow-ups are due, oldest first:\r\n«7»Revisit Example School: Write in spring, due 18 November 2026: " . url_of( 'recEXA00000000009' ) . "\r\n\r\nNot assigned to anybody:\r\n«7»架空山学園大学: Call the dean, due 15 November 2026: " . url_of( 'recEXA00000000011' ) . "\r\n«7»جامعة الواحة الخضراء المتخيلة, due 17 November 2026: " . url_of( 'recEXA00000000010' ) . "\r\n\r\nOpen Partnerships: https://example.test/administrator-dashboard/?wpcpm_view=talks",
 ) );
 
 $mei = mails_to( 12 )[0];
 ck( 'Mei, with nothing of her own: no first part and no heading over it, only the not assigned ones, the former Administrator\'s school among them', array( $mei['subject'], $mei['body'] ), array(
 	'[Education Directory] Follow-ups due this week: 2',
-	"Not assigned to anybody:\r\n«12»架空山学園大学: Call the dean, due 15 November 2026: " . url_of( 'recEXA00000000011' ) . "\r\n«12»Former Example School, due 16 November 2026: " . url_of( 'recEXA00000000012' ) . "\r\n\r\nOpen the Talks view: https://example.test/administrator-dashboard/?wpcpm_view=talks",
+	"Not assigned to anybody:\r\n«12»架空山学園大学: Call the dean, due 15 November 2026: " . url_of( 'recEXA00000000011' ) . "\r\n«12»Former Example School, due 16 November 2026: " . url_of( 'recEXA00000000012' ) . "\r\n\r\nOpen Partnerships: https://example.test/administrator-dashboard/?wpcpm_view=talks",
 ) );
 ck( 'no email says "None of the schools assigned to you is due."', array_values( array_filter( $GLOBALS['mails'], static function ( $m ) { return has( $m['body'], 'None of the schools' ); } ) ), array() );
 ck( 'each email holds exactly the lines its reader\'s menu count counts (one function, due_for())', array_map( static function ( $m ) { return array( (int) $m['to']->ID, substr_count( $m['body'], ', due ' ), WPCPM_Institution_Talks_View::due_count( (int) $m['to']->ID ) ); }, $GLOBALS['mails'] ), array( array( 7, 3, 3 ), array( 11, 4, 4 ), array( 12, 2, 2 ) ) );
@@ -439,17 +439,17 @@ $GLOBALS['leads']   = array();
 school( 'recEXA00000000001', "Szkoła\n<b>Pogrubiona</b>\t{talks_link} {count}", 'Info Sent', PL, 7, '2026-11-10', "Call\r\nthe <i>dean</i>\t{follow_ups}" );
 WPCPM_Institution_Talks_Weekly::run( MONDAY );
 $odd = mails_to( 7 )[0]['body'] ?? '';
-ck( 'words_stay_in_line: a name and a next step holding line breaks, a tab, HTML and placeholders stay on their own line, nothing expanded and no line added', $odd, "These follow-ups are due, oldest first:\r\n«7»Szkoła <b>Pogrubiona</b> {talks_link} {count}: Call the <i>dean</i> {follow_ups}, due 10 November 2026: " . url_of( 'recEXA00000000001' ) . "\r\n\r\nOpen the Talks view: https://example.test/administrator-dashboard/?wpcpm_view=talks" );
+ck( 'words_stay_in_line: a name and a next step holding line breaks, a tab, HTML and placeholders stay on their own line, nothing expanded and no line added', $odd, "These follow-ups are due, oldest first:\r\n«7»Szkoła <b>Pogrubiona</b> {talks_link} {count}: Call the <i>dean</i> {follow_ups}, due 10 November 2026: " . url_of( 'recEXA00000000001' ) . "\r\n\r\nOpen Partnerships: https://example.test/administrator-dashboard/?wpcpm_view=talks" );
 
 echo "\n=== An edit that drops both lists ===\n";
 $placeholders = WPCPM_Mail_Templates::get( 'institution-follow-ups-weekly' )['placeholders'];
-ck( 'edit_needs_a_list: an edit whose body holds neither list is refused', WPCPM_Mail_Templates::refusal( $placeholders, '[{site_name}] Follow-ups: {count}', "Open the Talks view: {talks_link}" ), 'Nothing was saved: this email needs {follow_ups} or {unassigned_follow_ups}.' );
+ck( 'edit_needs_a_list: an edit whose body holds neither list is refused', WPCPM_Mail_Templates::refusal( $placeholders, '[{site_name}] Follow-ups: {count}', "Open Partnerships: {talks_link}" ), 'Nothing was saved: this email needs {follow_ups} or {unassigned_follow_ups}.' );
 ck( 'edit_needs_a_list: one holding either list is not', array( WPCPM_Mail_Templates::refusal( $placeholders, 'Follow-ups', "{follow_ups}\n\n{talks_link}" ), WPCPM_Mail_Templates::refusal( $placeholders, 'Follow-ups', "{unassigned_follow_ups}\n\n{talks_link}" ) ), array( '', '' ) );
 // An edit stored with neither list (saved before the rule, or written around the screen) is set aside: the run
 // sends the shipped body.
 $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ] = array(
 	'templates' => array(
-		'institution-follow-ups-weekly' => array( 'subject' => 'Due: {count}', 'body' => "Open the Talks view: {talks_link}", 'by' => 7, 'at' => 1795000000, 'shipped' => WPCPM_Mail_Templates::shipped_fingerprint( 'institution-follow-ups-weekly' ) ),
+		'institution-follow-ups-weekly' => array( 'subject' => 'Due: {count}', 'body' => "Open Partnerships: {talks_link}", 'by' => 7, 'at' => 1795000000, 'shipped' => WPCPM_Mail_Templates::shipped_fingerprint( 'institution-follow-ups-weekly' ) ),
 	),
 );
 world();
@@ -459,7 +459,7 @@ unset( $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ] );
 // Round 2, point 4: an email whose one_of holds a single name is refused in the one-name sentence, never " or {x}".
 $single = $placeholders;
 $single['unassigned_follow_ups']['one_of'] = false;
-ck( 'one_of_single_name: a single needed name is said as one required placeholder', WPCPM_Mail_Templates::refusal( $single, '[{site_name}] Follow-ups: {count}', "Open the Talks view: {talks_link}" ), 'Nothing was saved: this email needs {follow_ups}.' );
+ck( 'one_of_single_name: a single needed name is said as one required placeholder', WPCPM_Mail_Templates::refusal( $single, '[{site_name}] Follow-ups: {count}', "Open Partnerships: {talks_link}" ), 'Nothing was saved: this email needs {follow_ups}.' );
 $templates_src = (string) file_get_contents( __DIR__ . '/../includes/mail/class-wpcpm-mail-templates.php' );
 ck( 'G1: the refusal and the set-aside reason are one translatable sentence each, with two placeholders, and no "or" translated alone', array(
 	false !== strpos( $templates_src, "__( 'Nothing was saved: this email needs %1\$s or %2\$s.', 'wpcredits-program-manager' )" ),
@@ -471,10 +471,10 @@ echo "\n=== The template ===\n";
 $catalog = WPCPM_Mail_Catalog::emails();
 $entry   = WPCPM_Mail_Templates::get( 'institution-follow-ups-weekly' );
 ck( 'the catalog names it, for the Administrator, in the Institutions area', array( $catalog['institution-follow-ups-weekly']['label'] ?? null, $catalog['institution-follow-ups-weekly']['audience'] ?? null, $catalog['institution-follow-ups-weekly']['module'] ?? null ), array( 'Institution follow-ups due this week, to the Administrator', 'administrator', 'institutions' ) );
-ck( 'its subject, body and line ending', array( $entry['subject'], $entry['body'], $entry['eol'] ), array( '[{site_name}] Follow-ups due this week: {count}', "These follow-ups are due, oldest first:\n{follow_ups}\n\nNot assigned to anybody:\n{unassigned_follow_ups}\n\nOpen the Talks view: {talks_link}", "\r\n" ) );
-ck( 'its placeholders, the Talks view\'s link required, the two lists in the body alone', array( array_keys( $entry['placeholders'] ), WPCPM_Mail_Templates::required( $entry['placeholders'] ), WPCPM_Mail_Templates::body_only( $entry['placeholders'] ) ), array( array( 'site_name', 'count', 'follow_ups', 'unassigned_follow_ups', 'talks_link' ), array( 'talks_link' ), array( 'follow_ups', 'unassigned_follow_ups' ) ) );
+ck( 'its subject, body and line ending', array( $entry['subject'], $entry['body'], $entry['eol'] ), array( '[{site_name}] Follow-ups due this week: {count}', "These follow-ups are due, oldest first:\n{follow_ups}\n\nNot assigned to anybody:\n{unassigned_follow_ups}\n\nOpen Partnerships: {talks_link}", "\r\n" ) );
+ck( 'its placeholders, the Partnerships view\'s link required, the two lists in the body alone', array( array_keys( $entry['placeholders'] ), WPCPM_Mail_Templates::required( $entry['placeholders'] ), WPCPM_Mail_Templates::body_only( $entry['placeholders'] ) ), array( array( 'site_name', 'count', 'follow_ups', 'unassigned_follow_ups', 'talks_link' ), array( 'talks_link' ), array( 'follow_ups', 'unassigned_follow_ups' ) ) );
 $example = WPCPM_Mail_Templates::render( 'institution-follow-ups-weekly', WPCPM_Mail_Templates::example_values( 'institution-follow-ups-weekly' ) );
-ck( 'its example holds both parts and the link', array( has( $example['body'], "These follow-ups are due, oldest first:\r\nExample University: Send the agreement again, due " ), has( $example['body'], "\r\n\r\nNot assigned to anybody:\r\nExample Institute: Call the dean, due " ), has( $example['body'], 'Open the Talks view: https://example.test/administrator-dashboard/?wpcpm_view=talks' ) ), array( true, true, true ) );
+ck( 'its example holds both parts and the link', array( has( $example['body'], "These follow-ups are due, oldest first:\r\nExample University: Send the agreement again, due " ), has( $example['body'], "\r\n\r\nNot assigned to anybody:\r\nExample Institute: Call the dean, due " ), has( $example['body'], 'Open Partnerships: https://example.test/administrator-dashboard/?wpcpm_view=talks' ) ), array( true, true, true ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

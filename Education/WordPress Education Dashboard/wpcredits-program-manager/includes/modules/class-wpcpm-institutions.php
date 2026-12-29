@@ -451,7 +451,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	public function description() {
 		// Once the site keeps the record (release 2), the records are the site's own (1.123.102).
 		if ( class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site() ) {
-			return __( 'Educational institutions, the students each one has in the program, and the state of every Collaboration Agreement. The site keeps their records: a school\'s stage, next step and notes are on its Talks card. Each institution has an Institution Dashboard, its own people and its students; their accounts are created and invited on the Accounts tab.', 'wpcredits-program-manager' );
+			return __( 'Educational institutions, the students each one has in the program, and the state of every Collaboration Agreement. The site keeps their records: a school\'s stage, next step and notes are on its Partnership card. Each institution has an Institution Dashboard, its own people and its students; their accounts are created and invited on the Accounts tab.', 'wpcredits-program-manager' );
 		}
 
 		return __( 'Educational institution records from Airtable, the students each one has in the program, and the state of every Collaboration Agreement. Each institution has an Institution Dashboard, its own people and its students; their accounts are created and invited on the Accounts tab.', 'wpcredits-program-manager' );
@@ -731,7 +731,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		// The institutions' own records (1.123.29) outlive the applications' purge on purpose, so
 		// this is the one thing that removes the answers an application told us.
 		WPCPM_Institution_Record::delete_all();
-		// And the talks notes (Institutions release 2), which nothing else ever removes.
+		// And the partnership notes (Institutions release 2), which nothing else ever removes.
 		WPCPM_Institution_Talk_Notes::delete_all();
 		// And the leads, which name a contact person and an address, and are never anywhere else.
 		WPCPM_Institution_Leads::delete_all();
@@ -4319,7 +4319,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 	/**
 	 * The paragraph that names the leads of the talks an application's name or address matches (the owner's wave of
-	 * release 2, X2), each a link to its page in the Talks view: an application approved under a lead's name would make an
+	 * release 2, X2), each a link to its page in the Partnerships view: an application approved under a lead's name would make an
 	 * institution, the lead's move into the talks would then be refused as taken, and its notes would stay on the lead.
 	 * Approving is not blocked: moved first, the lead is the institution the approval adopts.
 	 *
@@ -4347,16 +4347,16 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 		if ( $matched ) {
 			/* translators: %s: the names of the leads, each a link to its page, as a list. */
-			$sentence = esc_html__( 'Also in the talks under this name or this address: %s. A lead\'s notes do not move by themselves: copy what matters to the institution\'s Talks card.', 'wpcredits-program-manager' );
+			$sentence = esc_html__( 'Also in Partnerships under this name or this address: %s. A lead\'s notes do not move by themselves: copy what matters to the institution\'s Partnership card.', 'wpcredits-program-manager' );
 		} elseif ( count( $leads ) > 1 ) {
 			/* translators: %s: the names of the leads, each a link to its page, as a list. */
-			$sentence = esc_html__( 'Leads in the talks carry this name or this address: %s. Move the right one into the talks as an institution before you approve, so its notes come with it. Approving then adopts that institution.', 'wpcredits-program-manager' );
+			$sentence = esc_html__( 'Leads in Partnerships carry this name or this address: %s. Make the right one an institution before you approve, so its notes come with it. Approving then adopts that institution.', 'wpcredits-program-manager' );
 		} elseif ( '' !== (string) ( reset( $leads )['closed'] ?? '' ) ) {
 			/* translators: %s: the lead's name, a link to its page. */
-			$sentence = esc_html__( 'A closed lead in the talks carries this name or this address: %s. Reopen it and move it into the talks as an institution before you approve, so its notes come with it. Approving then adopts that institution.', 'wpcredits-program-manager' );
+			$sentence = esc_html__( 'A closed lead in Partnerships carries this name or this address: %s. Reopen it and make it an institution before you approve, so its notes come with it. Approving then adopts that institution.', 'wpcredits-program-manager' );
 		} else {
 			/* translators: %s: the lead's name, a link to its page. */
-			$sentence = esc_html__( 'A lead in the talks carries this name or this address: %s. Move it into the talks as an institution before you approve, so its notes come with it. Approving then adopts that institution.', 'wpcredits-program-manager' );
+			$sentence = esc_html__( 'A lead in Partnerships carries this name or this address: %s. Make it an institution before you approve, so its notes come with it. Approving then adopts that institution.', 'wpcredits-program-manager' );
 		}
 
 		return '<p>' . sprintf( $sentence, wp_sprintf_l( '%l', $links ) ) . '</p>';
@@ -5167,7 +5167,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		if ( empty( $rows ) ) {
 			echo '<p>' . esc_html(
 				WPCPM_Institutions_Index::on_site()
-					? __( 'No institutions yet. One is added when an application is approved or a lead is moved into the talks.', 'wpcredits-program-manager' )
+					? __( 'No institutions yet. One is added when an application is approved or a lead becomes an institution.', 'wpcredits-program-manager' )
 					: __( 'No institution records yet. Run a sync to read them.', 'wpcredits-program-manager' )
 			) . '</p>';
 			echo '</div>';
@@ -5978,10 +5978,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					'<p class="description">%s</p>',
 					esc_html(
 						sprintf(
-							// Once the site keeps the record (release 2), the stage is moved on the school's Talks card.
+							// Once the site keeps the record (release 2), the stage is moved on the school's Partnership card.
 							WPCPM_Institutions_Index::on_site()
 								/* translators: %s: the institution's stage. */
-								? __( 'At the stage "%s", which is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next Institutions check would close it again.', 'wpcredits-program-manager' )
+								? __( 'At the stage "%s", which is outside the pipeline. Move it to an active stage on its Partnership card first: reinstated now, the next Institutions check would close it again.', 'wpcredits-program-manager' )
 								/* translators: %s: the institution's Current Stage in Airtable. */
 								: __( 'At the stage "%s", which is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.', 'wpcredits-program-manager' ),
 							self::stage_label( $item['stage'] )

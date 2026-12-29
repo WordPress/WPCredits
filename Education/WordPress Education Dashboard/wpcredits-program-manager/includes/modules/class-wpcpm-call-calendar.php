@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class WPCPM_Call_Calendar {
 
-	/** Query argument naming the month on show, as `Y-m`. */
+	/** Query argument naming the first month on show, as `Y-m`. */
 	const ARG_MONTH = 'wpcpm_month';
 
 	/** Query argument naming the selected day, as `Y-m-d`. */
@@ -33,6 +33,15 @@ class WPCPM_Call_Calendar {
 
 	/** Anchor both dashboards' call sections carry. */
 	const ANCHOR = 'wpcpm-calls';
+
+	/** Anchor of the months, where Earlier and Later land. */
+	const ANCHOR_MONTHS = 'wpcpm-calendar';
+
+	/** Anchor of the picked day's times, where a day lands. */
+	const ANCHOR_DAY = 'wpcpm-slots';
+
+	/** The most months drawn side by side. */
+	const MONTHS = 3;
 
 	const STYLE  = 'wpcpm-call-calendar';
 	const SCRIPT = 'wpcpm-call-calendar';
@@ -238,10 +247,10 @@ class WPCPM_Call_Calendar {
 		}
 
 		$by_day = self::group_by_day( $slots, $zone );
-		$month  = self::resolve_month( $by_day, $zone );
-		$day    = self::resolve_day( $by_day, $month );
+		$months = self::shown_months( $by_day, $zone );
+		$day    = self::resolve_day( $by_day, $months );
 
-		self::render_month( $by_day, $month, $zone );
+		self::render_months( $by_day, $months, $day, $zone, self::last_day( $schedule, $zone, $by_day ) );
 		self::render_day( $by_day, $day, $zone, $student, $can_manage && ! $viewer_is_student );
 
 		self::close_student( $student, $viewer_is_student, $can_manage, $events );
@@ -322,9 +331,9 @@ class WPCPM_Call_Calendar {
 				echo WPCPM_UI::list_empty( __( 'Your mentor has availability set but nothing is open at the moment: every slot in the current window is taken. Check back in a few days.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
 			} else {
 				$by_day = self::group_by_day( $slots, $zone );
-				$month  = self::resolve_month( $by_day, $zone );
-				$day    = self::resolve_day( $by_day, $month );
-				self::render_month( $by_day, $month, $zone );
+				$months = self::shown_months( $by_day, $zone );
+				$day    = self::resolve_day( $by_day, $months );
+				self::render_months( $by_day, $months, $day, $zone, self::last_day( $schedule, $zone, $by_day ) );
 				self::render_day( $by_day, $day, $zone, $student, $can_manage && ! $own );
 			}
 		}
@@ -421,69 +430,73 @@ class WPCPM_Call_Calendar {
 	}
 
 	/**
-	 * Which month to draw.
+	 * The calendar months the open times reach, from the first to the last with nothing left out between, so that the
+	 * months follow each other. The month after the only one is added: two stand side by side at the least.
 	 *
-	 * @param array        $by_day Slots keyed by day.
-	 * @param DateTimeZone $zone Viewer's timezone.
-	 * @return string `Y-m`.
+	 * @param array        $by_day Slots keyed by day, in order.
+	 * @param DateTimeZone $zone   Viewer's timezone.
+	 * @return string[] Each `Y-m`.
 	 */
-	private static function resolve_month( array $by_day, DateTimeZone $zone ) {
-		$months = array();
+	private static function months( array $by_day, DateTimeZone $zone ): array {
+		$dates = array_keys( $by_day );
+		$first = substr( array() !== $dates ? (string) reset( $dates ) : (string) wp_date( 'Y-m-d', time(), $zone ), 0, 7 );
+		$last  = array() !== $dates ? substr( (string) end( $dates ), 0, 7 ) : $first;
+		$at    = new DateTimeImmutable( $first . '-01 12:00:00', $zone );
+		$out   = array( $at->format( 'Y-m' ) );
 
-		foreach ( array_keys( $by_day ) as $date ) {
-			$months[ substr( $date, 0, 7 ) ] = true;
-		}
+		do {
+			$at    = $at->modify( 'first day of next month' );
+			$out[] = $at->format( 'Y-m' );
+		} while ( end( $out ) < $last );
 
-		$months = array_keys( $months );
-
-		$asked = WPCPM_Request::text( self::ARG_MONTH );
-
-		// Only a month the calendar actually spans. Anything else - a hand-typed
-		// argument, a stale bookmark - falls back rather than drawing an empty grid the
-		// navigation cannot escape from.
-		if ( preg_match( '/^\d{4}-\d{2}$/', $asked ) && in_array( $asked, $months, true ) ) {
-			return $asked;
-		}
-
-		if ( ! empty( $months ) ) {
-			return $months[0];
-		}
-
-		return wp_date( 'Y-m', time(), $zone );
+		return $out;
 	}
 
 	/**
-	 * Which day's slots to list.
+	 * Which months to draw: three at the most, from the month asked. Only a month the open times reach counts; anything
+	 * else - a hand-typed argument, a stale bookmark - falls back to the first. Near the end the last three are drawn.
 	 *
-	 * @param array  $by_day Slots keyed by day.
-	 * @param string $month  Month on show, `Y-m`.
+	 * @param array        $by_day Slots keyed by day.
+	 * @param DateTimeZone $zone   Viewer's timezone.
+	 * @return string[] Each `Y-m`, in order.
+	 */
+	private static function shown_months( array $by_day, DateTimeZone $zone ): array {
+		$months = self::months( $by_day, $zone );
+		$at     = (int) array_search( WPCPM_Request::text( self::ARG_MONTH ), $months, true );
+
+		return array_slice( $months, max( 0, min( $at, count( $months ) - self::MONTHS ) ), self::MONTHS );
+	}
+
+	/**
+	 * Which day's slots to list: the day asked while it is open and in view, else the soonest open day in view, so the
+	 * page always opens on something bookable rather than on an instruction to click.
+	 *
+	 * @param array    $by_day Slots keyed by day.
+	 * @param string[] $months `shown_months()`.
 	 * @return string `Y-m-d`, or an empty string.
 	 */
-	private static function resolve_day( array $by_day, $month ) {
+	private static function resolve_day( array $by_day, array $months ) {
+		$open  = array_values(
+			array_filter(
+				array_map( 'strval', array_keys( $by_day ) ),
+				static function ( string $date ) use ( $months ): bool {
+					return in_array( substr( $date, 0, 7 ), $months, true );
+				}
+			)
+		);
 		$asked = WPCPM_Request::text( self::ARG_DAY );
 
-		if ( '' !== WPCPM_Mentor_Availability::date_string( $asked ) && isset( $by_day[ $asked ] ) ) {
-			return $asked;
-		}
-
-		// Default to the soonest day in the month being shown, so the page always opens
-		// on something bookable rather than on an instruction to click.
-		foreach ( array_keys( $by_day ) as $date ) {
-			if ( 0 === strpos( $date, $month . '-' ) ) {
-				return $date;
-			}
-		}
-
-		return '';
+		return in_array( $asked, $open, true ) ? $asked : (string) ( $open[0] ?? '' );
 	}
 
 	/**
 	 * The current page's URL with calendar arguments replaced.
 	 *
-	 * @param array $args Arguments to set.
+	 * @param array  $args   Arguments to set.
+	 * @param string $anchor Where on the page it lands.
 	 * @return string
 	 */
-	private static function url( array $args ) {
+	private static function url( array $args, string $anchor ) {
 		// `wpcpm_call` used to be stripped here too, because the outcome traveled in the
 		// URL and a month link had to shed it. It is a flash now, so there is nothing to
 		// strip - and leaving the name here would suggest otherwise.
@@ -492,7 +505,7 @@ class WPCPM_Call_Calendar {
 			self::current_url()
 		);
 
-		return add_query_arg( $args, $base ) . '#' . self::ANCHOR;
+		return add_query_arg( $args, $base ) . '#' . $anchor;
 	}
 
 	/**
@@ -531,57 +544,96 @@ class WPCPM_Call_Calendar {
 	}
 
 	/**
-	 * Render the month grid.
+	 * Render the months side by side, as many as the width holds, with one line under them that says what the marks mean.
+	 * Earlier and Later stand over them only while there are months to go to.
 	 *
 	 * @param array        $by_day Slots keyed by day.
-	 * @param string       $month  Month on show, `Y-m`.
+	 * @param string[]     $months `shown_months()`.
+	 * @param string       $day    The day whose times are listed, `Y-m-d`, or ''.
 	 * @param DateTimeZone $zone   Viewer's timezone.
+	 * @param string       $until  The last day that can be booked, in words, or ''.
 	 */
-	private static function render_month( array $by_day, $month, DateTimeZone $zone ) {
-		global $wp_locale;
+	private static function render_months( array $by_day, array $months, $day, DateTimeZone $zone, $until = '' ) {
+		$all   = self::months( $by_day, $zone );
+		$at    = (int) array_search( $months[0], $all, true );
+		$steps = '';
 
-		$months = array();
-
-		foreach ( array_keys( $by_day ) as $date ) {
-			$months[ substr( $date, 0, 7 ) ] = true;
+		// A step moves by what is in view, and stops at the first and at the last three.
+		foreach ( array(
+			'prev' => array( $at > 0, max( 0, $at - self::MONTHS ), __( 'Earlier', 'wpcredits-program-manager' ) ),
+			'next' => array( $at + count( $months ) < count( $all ), min( $at + self::MONTHS, count( $all ) - self::MONTHS ), __( 'Later', 'wpcredits-program-manager' ) ),
+		) as $rel => $step ) {
+			if ( $step[0] ) {
+				$steps .= sprintf(
+					'<a class="wpcpm-calendar__nav wpcpm-calendar__nav--%2$s" href="%1$s" rel="%2$s">%3$s</a>',
+					esc_url( self::url( array( self::ARG_MONTH => $all[ $step[1] ] ), self::ANCHOR_MONTHS ) ),
+					esc_attr( $rel ),
+					esc_html( $step[2] )
+				);
+			}
 		}
 
-		$months = array_keys( $months );
-		$at     = array_search( $month, $months, true );
-		$first  = new DateTimeImmutable( $month . '-01 00:00:00', $zone );
-		$today  = wp_date( 'Y-m-d', time(), $zone );
+		echo '<div class="wpcpm-calendar" id="' . esc_attr( self::ANCHOR_MONTHS ) . '">';
 
-		echo '<div class="wpcpm-calendar">';
+		if ( '' !== $steps ) {
+			echo '<div class="wpcpm-calendar__steps">' . $steps . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+		}
 
-		// Header: month name, and prev/next only where there is a month to go to.
-		echo '<div class="wpcpm-calendar__head">';
+		echo '<div class="wpcpm-calendar__months">';
 
-		if ( false !== $at && $at > 0 ) {
-			printf(
-				'<a class="wpcpm-calendar__nav" href="%1$s" rel="prev">%2$s</a>',
-				esc_url( self::url( array( self::ARG_MONTH => $months[ $at - 1 ] ) ) ),
-				esc_html__( 'Earlier', 'wpcredits-program-manager' )
-			);
-		} else {
-			echo '<span class="wpcpm-calendar__nav is-disabled" aria-hidden="true"></span>';
+		foreach ( $months as $month ) {
+			self::render_month( $by_day, $month, $months[0], $day, $zone );
 		}
 
 		printf(
-			'<h4 class="wpcpm-calendar__month">%s</h4>',
+			'</div><p class="wpcpm-calendar__legend">%1$s%2$s</p></div>',
+			esc_html__( 'Days in blue have open times. The small number says how many.', 'wpcredits-program-manager' ),
+			/* translators: %s: the last date a call can be booked for. */
+			'' === $until ? '' : ' ' . esc_html( sprintf( __( 'You can book up to %s.', 'wpcredits-program-manager' ), $until ) )
+		);
+	}
+
+	/**
+	 * The last day a call can be booked for, in words: a month that is not drawn is past it, or has nothing open.
+	 *
+	 * The open times end with a day of the mentor's calendar (`WPCPM_Mentor_Availability::slots()`), counted in whole
+	 * days, as they are there, so that the clocks changing moves nothing. For a viewer far away a time of that day may
+	 * fall on their next one, and then that is the last.
+	 *
+	 * @param array        $schedule The mentor's schedule.
+	 * @param DateTimeZone $zone     Viewer's timezone.
+	 * @param array        $by_day   Slots keyed by the viewer's day, `Y-m-d`.
+	 * @param int          $now      The time it is asked at, or 0 for now.
+	 * @return string
+	 */
+	private static function last_day( array $schedule, DateTimeZone $zone, array $by_day, $now = 0 ) {
+		$today = ( new DateTimeImmutable( '@' . ( (int) $now > 0 ? (int) $now : time() ) ) )->setTimezone( WPCPM_Mentor_Availability::timezone( $schedule['timezone'] ) );
+		$last  = $today->setTime( 0, 0 )->modify( '+' . (int) $schedule['horizon'] . ' days' )->format( 'Y-m-d' );
+		$last  = array() !== $by_day ? max( $last, (string) max( array_keys( $by_day ) ) ) : $last;
+
+		// Noon, so that the day stands whatever the clocks do.
+		return (string) wp_date( get_option( 'date_format' ), ( new DateTimeImmutable( $last . ' 12:00:00', $zone ) )->getTimestamp(), $zone );
+	}
+
+	/**
+	 * Render one month: its name, its grid and, with nothing open in it, the words that say so.
+	 *
+	 * @param array        $by_day Slots keyed by day.
+	 * @param string       $month  The month, `Y-m`.
+	 * @param string       $from   The first month in view, `Y-m`.
+	 * @param string       $day    The day whose times are listed, `Y-m-d`, or ''.
+	 * @param DateTimeZone $zone   Viewer's timezone.
+	 */
+	private static function render_month( array $by_day, $month, $from, $day, DateTimeZone $zone ) {
+		global $wp_locale;
+
+		$first = new DateTimeImmutable( $month . '-01 00:00:00', $zone );
+		$today = wp_date( 'Y-m-d', time(), $zone );
+
+		printf(
+			'<div class="wpcpm-calendar__block"><h4 class="wpcpm-calendar__month">%s</h4>',
 			esc_html( wp_date( 'F Y', $first->getTimestamp(), $zone ) )
 		);
-
-		if ( false !== $at && $at < ( count( $months ) - 1 ) ) {
-			printf(
-				'<a class="wpcpm-calendar__nav" href="%1$s" rel="next">%2$s</a>',
-				esc_url( self::url( array( self::ARG_MONTH => $months[ $at + 1 ] ) ) ),
-				esc_html__( 'Later', 'wpcredits-program-manager' )
-			);
-		} else {
-			echo '<span class="wpcpm-calendar__nav is-disabled" aria-hidden="true"></span>';
-		}
-
-		echo '</div>';
 
 		$start_of_week = (int) get_option( 'start_of_week', 1 );
 
@@ -646,17 +698,23 @@ class WPCPM_Call_Calendar {
 					$classes[] = 'is-today';
 				}
 
+				if ( $date === $day ) {
+					$classes[] = 'is-picked';
+				}
+
 				printf( '<td class="%s">', esc_attr( implode( ' ', $classes ) ) );
 
 				if ( $count > 0 ) {
 					printf(
-						'<a class="wpcpm-calendar__day" href="%1$s" aria-label="%2$s"><span class="wpcpm-calendar__number">%3$s</span><span class="wpcpm-calendar__slots">%4$s</span></a>',
+						'<a class="wpcpm-calendar__day" href="%1$s" aria-label="%2$s"%5$s><span class="wpcpm-calendar__number">%3$s</span><span class="wpcpm-calendar__slots">%4$s</span></a>',
+						// The months in view stay where they are, whichever of them the day is in.
 						esc_url(
 							self::url(
 								array(
-									self::ARG_MONTH => $month,
+									self::ARG_MONTH => $from,
 									self::ARG_DAY   => $date,
-								)
+								),
+								self::ANCHOR_DAY
 							)
 						),
 						esc_attr(
@@ -668,7 +726,8 @@ class WPCPM_Call_Calendar {
 							)
 						),
 						esc_html( number_format_i18n( $number ) ),
-						esc_html( number_format_i18n( $count ) )
+						esc_html( number_format_i18n( $count ) ),
+						$date === $day ? ' aria-current="true"' : ''
 					);
 				} else {
 					printf(
@@ -684,6 +743,17 @@ class WPCPM_Call_Calendar {
 		}
 
 		echo '</tbody></table>';
+
+		$open = false;
+
+		foreach ( array_keys( $by_day ) as $date ) {
+			$open = $open || 0 === strpos( (string) $date, $month . '-' );
+		}
+
+		if ( ! $open ) {
+			printf( '<p class="wpcpm-calendar__none">%s</p>', esc_html__( 'Nothing open this month.', 'wpcredits-program-manager' ) );
+		}
+
 		echo '</div>';
 	}
 
@@ -697,12 +767,12 @@ class WPCPM_Call_Calendar {
 	 * @param bool         $on_behalf  Whether a manager is booking for somebody else.
 	 */
 	private static function render_day( array $by_day, $day, DateTimeZone $zone, WP_User $student, $on_behalf ) {
-		echo '<div class="wpcpm-slots">';
+		echo '<div class="wpcpm-slots" id="' . esc_attr( self::ANCHOR_DAY ) . '">';
 
 		if ( '' === $day || empty( $by_day[ $day ] ) ) {
 			printf(
 				'<p class="wpcpm-calls__empty">%s</p>',
-				esc_html__( 'Nothing open in this month. Try a later one.', 'wpcredits-program-manager' )
+				esc_html__( 'Nothing open in these months. Try later ones.', 'wpcredits-program-manager' )
 			);
 			echo '</div>';
 

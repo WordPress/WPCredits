@@ -1,0 +1,15 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "wpcpm/language",
+	"title": "Language Switcher",
+	"category": "widgets",
+	"icon": "translation",
+	"description": "Lets visitors and signed-in participants choose the language for the site's participant screens.",
+	"textdomain": "wpcredits-program-manager",
+	"supports": {
+		"html": false,
+		"inserter": false
+	},
+	"style": "wpcpm-language"
+}

@@ -619,10 +619,10 @@ $stored = array(
 	'tutor_added'           => 'Tess Tutor was added to the tutors.',
 	'tutor_removed'         => 'Tess Tutor was removed from the tutors.',
 	// As the agreement path stores it in site mode (Institutions off Airtable, release 2, Task 13).
-	'talks_stage'           => 'The stage of the talks moved from Agreement Sent to Confirmed.',
+	'talks_stage'           => 'The stage of the partnership moved from Agreement Sent to Confirmed.',
 	// As a lead's save stores it (Institutions off Airtable, release 2, Task 14), the row the school keeps once
 	// the lead is promoted.
-	'talks_saved'           => 'The talks were updated: Next step, Follow up on.',
+	'talks_saved'           => 'The partnership was updated: Next step, Follow up on.',
 	// As the import stores it (Institutions off Airtable, release 2, Task 18).
 	'talks_imported'        => 'Brought over from Airtable: 4 notes, the next step and the follow-up.',
 );
@@ -703,7 +703,7 @@ ck( 'for all forty kinds, a stored message, an empty one or a leaking one gives 
 ck( 'each kind has words of its own', array( count( $worded ), count( array_unique( $worded ) ) ), array( 40, 40 ) );
 ck( 'a single list of forty is worded at its forty', WPCPM_Institution_History::sentence( array( 'kind' => 'import_rows_unimportable', 'message' => '', 'data' => array( 'rows' => 40, 'user' => 7 ) ) ), '40 rows of that day\'s lists could not be imported by the time of this check.' );
 ck( 'a day of rows that could not be imported is worded from its count, whatever the message says', array( $returned['import_rows_unimportable'], WPCPM_Institution_History::sentence( array( 'kind' => 'import_rows_unimportable', 'message' => 'Record recABCDEFGHIJKLMN anna@example.edu', 'data' => array( 'rows' => 34, 'user' => 7 ) ) ) ), array( '21 rows of that day\'s lists could not be imported by the time of this check.', '34 rows of that day\'s lists could not be imported by the time of this check.' ) );
-ck( 'the import\'s row has its own words, and keeps the stored sentence, which says what came', array( $worded['talks_imported'], $returned['talks_imported'] ), array( 'The institution\'s talks were brought over from Airtable.', 'Brought over from Airtable: 4 notes, the next step and the follow-up.' ) );
+ck( 'the import\'s row has its own words, and keeps the stored sentence, which says what came', array( $worded['talks_imported'], $returned['talks_imported'] ), array( 'The partnership with the institution was brought over from Airtable.', 'Brought over from Airtable: 4 notes, the next step and the follow-up.' ) );
 $GLOBALS['t5_on_site'] = true;
 $imported_on_site      = array(
 	WPCPM_Institution_History::sentence( array( 'kind' => 'talks_imported', 'message' => '', 'data' => array() ) ),
@@ -711,10 +711,10 @@ $imported_on_site      = array(
 	WPCPM_Institution_History::sentence( array( 'kind' => 'talks_imported', 'message' => 'Brought over from the Outreach Tracker: 2 notes and the lead owner.', 'data' => array() ) ),
 );
 $GLOBALS['t5_on_site'] = false;
-ck( 'once the site keeps the institutions\' record the import\'s row says the old records, and still says what came', $imported_on_site, array( 'The institution\'s talks were brought over from the old records.', 'Brought over from the old records: 4 notes, the next step and the follow-up.', 'Brought over from the Outreach Tracker: 2 notes and the lead owner.' ) );
-ck( 'the talks\' save has its own words, and keeps the stored sentence, which names the fields', array( $worded['talks_saved'], $returned['talks_saved'] ), array( 'The talks with the institution were updated.', 'The talks were updated: Next step, Follow up on.' ) );
-ck( 'a change of Part of is read as stored: the institution now, and the one before', WPCPM_Institution_History::sentence( array( 'kind' => 'talks_saved', 'message' => 'The talks were updated: Part of. The institution is now part of Example City College. Before, it was part of Example College.', 'data' => array( 'changed' => array( 'part_of' ), 'part_of' => array( 'from' => 'Example College', 'to' => 'Example City College' ) ) ) ), 'The talks were updated: Part of. The institution is now part of Example City College. Before, it was part of Example College.' );
-ck( 'the stage row has its own words, and keeps the stored sentence, which names the stages', array( $worded['talks_stage'], $returned['talks_stage'] ), array( 'The stage of the talks with the institution was changed.', 'The stage of the talks moved from Agreement Sent to Confirmed.' ) );
+ck( 'once the site keeps the institutions\' record the import\'s row says the old records, and still says what came', $imported_on_site, array( 'The partnership with the institution was brought over from the old records.', 'Brought over from the old records: 4 notes, the next step and the follow-up.', 'Brought over from the Outreach Tracker: 2 notes and the lead owner.' ) );
+ck( 'the talks\' save has its own words, and keeps the stored sentence, which names the fields', array( $worded['talks_saved'], $returned['talks_saved'] ), array( 'The partnership with the institution was updated.', 'The partnership was updated: Next step, Follow up on.' ) );
+ck( 'a change of Part of is read as stored: the institution now, and the one before', WPCPM_Institution_History::sentence( array( 'kind' => 'talks_saved', 'message' => 'The partnership was updated: Part of. The institution is now part of Example City College. Before, it was part of Example College.', 'data' => array( 'changed' => array( 'part_of' ), 'part_of' => array( 'from' => 'Example College', 'to' => 'Example City College' ) ) ) ), 'The partnership was updated: Part of. The institution is now part of Example City College. Before, it was part of Example College.' );
+ck( 'the stage row has its own words, and keeps the stored sentence, which names the stages', array( $worded['talks_stage'], $returned['talks_stage'] ), array( 'The stage of the partnership with the institution was changed.', 'The stage of the partnership moved from Agreement Sent to Confirmed.' ) );
 ck( 'the tutor rows have their own words, and keep the stored sentence, which names the person', array( $worded['tutor_added'], $worded['tutor_removed'], $returned['tutor_added'], $returned['tutor_removed'] ), array( 'A tutor was added to the institution\'s list.', 'A tutor was removed from the institution\'s list.', 'Tess Tutor was added to the tutors.', 'Tess Tutor was removed from the tutors.' ) );
 ck( 'the assignment row has its own words, and keeps the stored one when it is plain', array( $worded['assignment_changed'], $returned['assignment_changed'] ), array( 'The institution\'s assigned Administrator was changed.', 'Ana Admin is now the assigned Administrator.' ) );
 ck( 'and a sentence ends with a full stop', array_values( array_filter( $worded, static function ( $sentence ) { return '.' !== substr( $sentence, -1 ); } ) ), array() );
@@ -834,7 +834,7 @@ foreach ( $reasons as $reason => $words ) {
 	);
 }
 // T5 (the trial's second pass): once the site keeps the record, a revoked membership ended when the school left the
-// active stages, by the Talks card's move or the sync's revoke phase; with the setting off, the words as before.
+// active stages, by the Partnership card's move or the sync's revoke phase; with the setting off, the words as before.
 $GLOBALS['t5_on_site'] = true;
 $t5_on                 = array( WPCPM_Institution_People::reason_label( 'revoked' ), $member_row( 'member_removed', array( 'user' => 10, 'reason' => 'revoked' ) ), WPCPM_Institution_People::reason_label( 'removed' ) );
 $GLOBALS['t5_on_site'] = false;

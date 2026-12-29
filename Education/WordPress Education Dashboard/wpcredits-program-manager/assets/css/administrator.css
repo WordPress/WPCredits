@@ -159,6 +159,18 @@
 	min-width: 0;
 }
 
+/* A list's own parts are one group, not five sections of the view: 16px from its fields to what is chosen, to the
+   count and from the rows to the pages, and 12px from the count to the rows, out of the view's 28px between sections. */
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-chosen,
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-list-head,
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-paging {
+	margin-top: -12px;
+}
+
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-list-head + * {
+	margin-top: -16px;
+}
+
 .wpcpm-overview {
 	align-items: start;
 	display: grid;

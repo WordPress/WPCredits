@@ -11,7 +11,7 @@
  * - A view the reader may not open draws the Overview.
  * - The menu: the views, the updates, the guide, "Start here" while it is published, the Slack link; counts in words.
  * - "Choose a student" for an Administrator with nobody chosen, who is not a student, with more than one to choose.
- * - The language picker: once in the frame's account menu when the theme owns the page, once at the top of the
+ * - The language picker: once in the frame's top bar when the theme owns the page, once at the top of the
  *   page when it does not, never for an Administrator.
  * - The drawings go to the layout harness on the surface `student`.
  *
@@ -168,9 +168,10 @@ class WPCPM_Dashboards {
 class WPCPM_Two_Factor { public static function prompt( $u ) {} }
 // The picker prints nothing for an Administrator, as the real one does.
 class WPCPM_Language {
-	public static function picker( $user ) {
+	public static function picker( $user = null, $modifier = '' ) {
+		$user = null === $user ? wp_get_current_user() : $user;
 		if ( $user instanceof WP_User && ! in_array( 'administrator', $user->roles, true ) ) {
-			echo '<details class="wpcpm-language"><summary class="wpcpm-language__current"><span class="wpcpm-language__name">English</span></summary></details>';
+			echo '<details class="wpcpm-language' . ( '' !== $modifier ? ' ' . $modifier : '' ) . '"><summary class="wpcpm-language__current"><span class="wpcpm-language__name">English</span></summary></details>';
 		}
 	}
 }
@@ -587,14 +588,14 @@ $GLOBALS['frozen'] = '';
 
 echo "\n=== The language picker ===\n";
 $counts = array(
-	'owned'     => substr_count( page( 30, false, array(), array( 'student' ) ), '<details class="wpcpm-language"' ),
-	'not owned' => substr_count( page( 30, false, array(), array() ), '<details class="wpcpm-language"' ),
-	'admin'     => substr_count( page( 1, true, array( 'wpcpm_student_view' => '30' ), array( 'student' ) ), '<details class="wpcpm-language"' ),
+	'owned'     => substr_count( page( 30, false, array(), array( 'student' ) ), '<details class="wpcpm-language' ),
+	'not owned' => substr_count( page( 30, false, array(), array() ), '<details class="wpcpm-language' ),
+	'admin'     => substr_count( page( 1, true, array( 'wpcpm_student_view' => '30' ), array( 'student' ) ), '<details class="wpcpm-language' ),
 );
 ck( 'once when the theme owns the page, once when it does not, never for an Administrator', array_values( $counts ), array( 1, 1, 0 ) );
 $owned = page( 30, false, array(), array( 'student' ) );
-ck( 'owned: it is in the account menu, before Log out, and not at the top of the page', array(
-	1 === preg_match( '#<div class="wpcpm-frame__account-menu"><details class="wpcpm-language">.*?</details><a href="[^"]*">Log out</a>#', $owned ),
+ck( 'owned: it is in the top bar, between Homepage and the account, the account menu holds Log out alone, and it is not at the top of the page', array(
+	1 === preg_match( '#class="wpcpm-frame__home"[^>]*>Homepage</a><details class="wpcpm-language wpcpm-language--menu">.*?</details><details class="wpcpm-frame__account">.*?<div class="wpcpm-frame__account-menu"><a href="[^"]*">Log out</a></div>#s', $owned ),
 	has( $owned, '<div class="wpcpm-dashboard wpcpm-student wpcpm-student--overview wpcpm-ui-on"><details' ),
 ), array( true, false ) );
 $loose = page( 30, false, array(), array() );

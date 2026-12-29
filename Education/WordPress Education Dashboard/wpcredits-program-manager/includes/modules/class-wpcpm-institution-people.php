@@ -887,7 +887,7 @@ class WPCPM_Institution_People {
 		$labels = array(
 			WPCPM_Institution_Members::REASON_REMOVED => __( 'Their access was removed', 'wpcredits-program-manager' ),
 			WPCPM_Institution_Members::REASON_LEFT    => __( 'They removed their own access', 'wpcredits-program-manager' ),
-			// Once the site keeps the record (release 2), a school leaves the active stages on its Talks card or in the
+			// Once the site keeps the record (release 2), a school leaves the active stages on its Partnership card or in the
 			// sync's revoke phase, which then works from the site's list (the trial's round, T5).
 			WPCPM_Institution_Members::REASON_REVOKED => class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
 				? __( 'Ended when the institution left the active stages', 'wpcredits-program-manager' )

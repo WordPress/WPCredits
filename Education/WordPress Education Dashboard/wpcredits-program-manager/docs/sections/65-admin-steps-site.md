@@ -38,7 +38,7 @@ A student registration goes to the Administrator of the school's country or regi
 2. For a region, choose the Administrator beside it. For one country, use **Add a country**.
 3. Press **Save settings**.
 
-New applications from that place go to that Administrator. Schools that already have an Administrator keep them. To change one, open the school from **Talks**.
+New applications from that place go to that Administrator. Schools that already have an Administrator keep them. To change one, open the school from **Partnerships**.
 
 ### Edit an email
 

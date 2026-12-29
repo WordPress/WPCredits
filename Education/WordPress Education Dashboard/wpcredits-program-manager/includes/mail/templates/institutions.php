@@ -83,7 +83,7 @@ $wpcpm_placeholders = static function () use ( $wpcpm_sample_changes ) {
 			'example' => '3',
 		),
 		'follow_ups'            => array(
-			'means'     => __( 'The follow-ups due of the schools assigned to the Administrator, oldest first, a line to each: the school, the next step, the day and the link to its talks. Empty leaves the list and its heading out. The email needs it or the other list, in its body.', 'wpcredits-program-manager' ),
+			'means'     => __( 'The follow-ups due of the schools assigned to the Administrator, oldest first, a line to each: the school, the next step, the day and the link to its card. Empty leaves the list and its heading out. The email needs it or the other list, in its body.', 'wpcredits-program-manager' ),
 			'example'   => static function () use ( $on ) {
 				$talks = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_ADMIN );
 				$talks = '' !== $talks ? add_query_arg( 'wpcpm_view', 'talks', $talks ) : home_url( '/' );
@@ -95,7 +95,7 @@ $wpcpm_placeholders = static function () use ( $wpcpm_sample_changes ) {
 			'one_of'    => true,
 		),
 		'unassigned_follow_ups' => array(
-			'means'     => __( 'The follow-ups due of the schools assigned to nobody that the Administrator\'s Talks view lists as theirs, in the same lines. Empty leaves the list and its heading out. The email needs it or the other list, in its body.', 'wpcredits-program-manager' ),
+			'means'     => __( 'The follow-ups due of the schools assigned to nobody that the Administrator\'s Partnerships view lists as theirs, in the same lines. Empty leaves the list and its heading out. The email needs it or the other list, in its body.', 'wpcredits-program-manager' ),
 			'example'   => static function () use ( $on ) {
 				$talks = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_ADMIN );
 
@@ -105,7 +105,7 @@ $wpcpm_placeholders = static function () use ( $wpcpm_sample_changes ) {
 			'one_of'    => true,
 		),
 		'talks_link'            => array(
-			'means'   => __( 'The Talks view of the Administrator Dashboard. The email needs it, in its body.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The Partnerships view of the Administrator Dashboard. The email needs it, in its body.', 'wpcredits-program-manager' ),
 			'example' => static function () {
 				$page = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_ADMIN );
 
@@ -1037,7 +1037,7 @@ return array(
 	// The Monday email of follow-ups due (Institutions release 2): the two parts are each left out with their heading
 	// when they have no line, and an Administrator with no line is sent nothing.
 	'institution-follow-ups-weekly'      => array(
-		'trigger'      => __( 'On Mondays at 07:00 UTC, once a week, once the site keeps the record of institutions: to each Administrator with an area or an assigned school who has follow-ups due in the Talks view\'s Mine. Nothing goes to an Administrator with none.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'On Mondays at 07:00 UTC, once a week, once the site keeps the record of institutions: to each Administrator with an area or an assigned school who has follow-ups due in the Partnerships view\'s Mine. Nothing goes to an Administrator with none.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: a number of follow-ups. */
 			__( '[%1$s] Follow-ups due this week: %2$s', 'wpcredits-program-manager' ),
@@ -1050,7 +1050,7 @@ return array(
 				__( 'Not assigned to anybody:', 'wpcredits-program-manager' ) . "\n{unassigned_follow_ups}",
 				sprintf(
 					/* translators: %s: a link. */
-					__( 'Open the Talks view: %s', 'wpcredits-program-manager' ),
+					__( 'Open Partnerships: %s', 'wpcredits-program-manager' ),
 					'{talks_link}'
 				),
 			)

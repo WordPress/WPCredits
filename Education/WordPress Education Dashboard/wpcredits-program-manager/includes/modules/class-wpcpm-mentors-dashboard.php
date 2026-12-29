@@ -1232,13 +1232,13 @@ class WPCPM_Mentors_Dashboard {
 			} else {
 				$view = self::view( $mentor, $viewer, $can_manage );
 
-				// The reader's own language goes to the account menu while the theme draws the bar; with no bar it stays
-				// at the top of the root, below. Theirs, never the mentor's being looked at.
-				WPCPM_Dashboard_Frame::open( self::menu_args( $view, $mentor ) + array( 'account' => $owned ? WPCPM_Report_Card_Frame::language( $viewer ) : '' ) );
+				WPCPM_Dashboard_Frame::open( self::menu_args( $view, $mentor ) );
 			}
 
 			printf( '<div class="wpcpm-dashboard wpcpm-mentor wpcpm-mentor--%1$s%2$s">', esc_attr( $view ), esc_attr( WPCPM_UI::root_class() ) );
 
+			// The reader's own language, never the mentor's being looked at: in the frame's bar, or in the theme's header.
+			// With neither it stands at the top of the page; never twice.
 			if ( ! $owned && ! $choosing ) {
 				WPCPM_Language::picker( $viewer );
 			}

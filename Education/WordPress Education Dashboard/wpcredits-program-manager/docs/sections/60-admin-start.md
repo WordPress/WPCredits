@@ -8,7 +8,7 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 | --- | --- |
 | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
 | **Watch** | Look at what may need care. Nothing here waits for a decision. |
-| **Talks** | Follow the schools you are talking with. |
+| **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
 | **Students** | Find a student, enroll, change, graduate. |
 | **Mentors** | Find a mentor and see how many students each one has. |
 | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
@@ -18,3 +18,24 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 The links under **In wp-admin** open the screens for accounts, applications, tracks, tools and settings.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
+
+### Find, sort and download a long list
+
+**Students**, **Partnerships** and **Mentors** work the same way.
+
+1. On the Administrator Dashboard, choose the list.
+2. Type a name, or make your choices in the fields over the list, and press **Show**.
+3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
+4. To sort **Students** or **Mentors**, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**.
+5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
+6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is.
+
+| List | You can narrow it by |
+| --- | --- |
+| **Students** | Track, institution, mentor, country, Administrator, start date |
+| **Partnerships** | Administrator, country, stage |
+| **Mentors** | Country, language, with or without current students |
+
+**Administrator** shows the schools a person looks after: the ones assigned to them, and the unassigned ones in their countries. In **Partnerships**, **Not assigned** shows the schools nobody has taken. Your own list also holds the unassigned schools of countries that nobody looks after.
+
+The page's address holds your choices. Send it to another Administrator, and they see the same list. In **Partnerships**, choose **You** under **Administrator** before you send it, or they see their own schools.

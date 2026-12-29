@@ -1,6 +1,6 @@
 <?php
 /**
- * The Talks view of the Administrator Dashboard (Institutions off Airtable, release 2, Task 16).
+ * The Partnerships view of the Administrator Dashboard (Institutions off Airtable, release 2, Task 16).
  *
  * @package WPCreditsProgramManager
  */
@@ -21,8 +21,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * fold. A stage over `SHOWN` rows shows that many and one quiet "Show all N". Student is not a group (the approved design
  * draws Lead to Confirmed), and a closed lead is in no group: Find finds both, in all the talks.
  *
- * **A lead's page** (`ARG_LEAD`): the frame's head with the lead's name as the view's title, then its Talks card
- * (`WPCPM_Institution_Talks::render()`, without the name). A lead that became an institution links to its Talks card.
+ * **Narrow the list**, three fields under Find, always in view: an Administrator (the schools their own Mine shows, over Mine and All), a
+ * country and a stage. Everything the view says of the schools shown is then of the ones left: the head's count, the
+ * follow-ups due, the lists by stage, what Find found and the file. **Download as CSV** (`handle_csv()`) sends the
+ * schools shown, in the view's order.
+ *
+ * **A lead's page** (`ARG_LEAD`): the frame's head with the lead's name as the view's title, then its Partnership card
+ * (`WPCPM_Institution_Talks::render()`, without the name). A lead that became an institution links to its Partnership card.
  * The menu is the way back.
  *
  * What is due is `WPCPM_Institution_Talks::due()`'s (one list of stages, `DUE_STAGES`); the menu's count is the
@@ -41,6 +46,21 @@ final class WPCPM_Institution_Talks_View {
 
 	/** The stage group shown whole, by its slug (`slug()`). */
 	const ARG_WHOLE = 'wpcpm_talks_whole';
+
+	/** Narrow to an Administrator's schools, by their user ID; it wins over Mine and All. */
+	const ARG_ADMIN = 'wpcpm_talks_admin';
+
+	/** Narrow to a country, by its name; `none` for the schools with none recorded. */
+	const ARG_COUNTRY = 'wpcpm_talks_country';
+
+	/** Narrow to a stage, by its slug (`slug()`). */
+	const ARG_STAGE = 'wpcpm_talks_stage';
+
+	/** The action that sends the schools shown as a CSV file, and the action of its nonce. */
+	const ACTION_CSV = 'wpcpm_talks_csv';
+
+	/** What the country is asked with for the schools that have none recorded. */
+	const NONE = 'none';
 
 	/** The rows a stage group shows before its "Show all N". */
 	const SHOWN = 20;
@@ -67,6 +87,13 @@ final class WPCPM_Institution_Talks_View {
 	private static $reads = 0;
 
 	/**
+	 * Hook the CSV's handler.
+	 */
+	public static function init() {
+		add_action( 'admin_post_' . self::ACTION_CSV, array( __CLASS__, 'handle_csv' ) );
+	}
+
+	/**
 	 * Every school's talks, read once per request.
 	 *
 	 * @return array<string, array> `WPCPM_Institution_Talks::all_facts()`, each without its `program_details`.
@@ -75,7 +102,7 @@ final class WPCPM_Institution_Talks_View {
 		if ( null === self::$facts ) {
 			self::$facts = array();
 
-			// Everything but the Program details, which only the Talks card prints.
+			// Everything but the Program details, which only the Partnership card prints.
 			foreach ( WPCPM_Institution_Talks::all_facts() as $key => $one ) {
 				unset( $one['program_details'] );
 				self::$facts[ $key ] = $one;
@@ -115,25 +142,45 @@ final class WPCPM_Institution_Talks_View {
 	/**
 	 * The schools a reader is shown, oldest follow-up first, then by name. With words to find: every school whose name
 	 * holds them, without regard to case or accents, at any stage, a closed lead too, whoever it is assigned to. Without:
-	 * every school but a closed lead, and for `mine` only the viewer's (`is_mine()`).
+	 * every school but a closed lead, and for `mine` only the viewer's (`is_mine()`). A narrowing holds for both: a
+	 * school passes each one asked.
 	 *
 	 * @param array  $facts     `WPCPM_Institution_Talks::all_facts()`.
 	 * @param string $who       `mine` or `all`.
 	 * @param int    $viewer_id The viewer.
 	 * @param string $find      Words to find, or ''.
+	 * @param array  $narrow    `admin` (an Administrator's user ID: the schools their Mine shows, whatever `$who` is;
+	 *                          an account that does not manage the program has none), `country` (a country's name, or
+	 *                          `none`) and `stage` (a stage's slug); each '' or left out for none.
 	 * @return array[] The schools' facts.
 	 */
-	public static function rows( array $facts, $who, $viewer_id, $find ) {
-		$find = self::fold( $find );
-		$out  = array();
+	public static function rows( array $facts, $who, $viewer_id, $find, array $narrow = array() ) {
+		$find    = self::fold( $find );
+		$admin   = self::narrow_value( $narrow, 'admin' );
+		$country = self::narrow_value( $narrow, 'country' );
+		$stage   = self::narrow_value( $narrow, 'stage' );
+		$holder  = self::account( $admin );
+		$out     = array();
 
 		foreach ( $facts as $one ) {
 			if ( ! is_array( $one ) || ! isset( $one['key'] ) ) {
 				continue;
 			}
 
-			// A school's Program details are the Talks card's alone: no row, due table or email holds them.
+			// A school's Program details are the Partnership card's alone: no row, due table or email holds them.
 			unset( $one['program_details'] );
+
+			if ( '' !== $admin && ! ( self::NONE === $admin ? 0 === self::assignee( $one ) : self::looked_after_by( $one, $holder ) ) ) {
+				continue;
+			}
+
+			if ( '' !== $country && ( self::NONE === $country ? '' : $country ) !== trim( (string) $one['country_name'] ) ) {
+				continue;
+			}
+
+			if ( '' !== $stage && self::slug( $one['stage'] ) !== $stage ) {
+				continue;
+			}
 
 			if ( '' !== $find ) {
 				if ( false !== strpos( self::fold( (string) $one['name'] ), $find ) ) {
@@ -147,7 +194,7 @@ final class WPCPM_Institution_Talks_View {
 				continue;
 			}
 
-			if ( self::MINE === $who && ! self::is_mine( $one, (int) $viewer_id ) ) {
+			if ( '' === $admin && self::MINE === $who && ! self::is_mine( $one, (int) $viewer_id ) ) {
 				continue;
 			}
 
@@ -197,6 +244,32 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
+	 * Whether a school is one an Administrator looks after: assigned to them, or assigned to nobody in a country they
+	 * look after. Choosing a person under Administrator asks this, in the talks and in the Students list, so both hold
+	 * the same schools and read the same for whoever opens them.
+	 *
+	 * @param array $facts   `facts()`.
+	 * @param int   $account The Administrator.
+	 * @return bool
+	 */
+	public static function looked_after_by( array $facts, $account ) {
+		$assigned = self::assignee( $facts );
+		$holder   = $assigned > 0 ? $assigned : self::area_holder( $facts );
+
+		return $holder > 0 && (int) $account === $holder;
+	}
+
+	/**
+	 * Whose countries hold a school.
+	 *
+	 * @param array $facts `facts()`.
+	 * @return int A user ID; 0 with no country, or one nobody looks after.
+	 */
+	private static function area_holder( array $facts ) {
+		return '' !== (string) $facts['country'] ? (int) WPCPM_Institution_Areas::administrator_for( (string) $facts['country'] ) : 0;
+	}
+
+	/**
 	 * Draw the view, or a lead's page when one is asked for.
 	 *
 	 * @param WP_User $viewer The Administrator reading it.
@@ -223,11 +296,13 @@ final class WPCPM_Institution_Talks_View {
 		$viewer_id = (int) $viewer->ID;
 		$who       = self::who();
 		$find      = self::asked( self::ARG_FIND, true );
+		$narrow    = self::narrowed();
 		$facts     = self::facts();
-		$shown     = self::rows( $facts, $who, $viewer_id, '' );
+		$words     = '' !== self::fold( $find );
+		$shown     = self::rows( $facts, $who, $viewer_id, $words ? $find : '', $narrow );
 		$due       = WPCPM_Institution_Talks::due( $shown, self::today() );
 
-		self::render_head( $due, $who, $find, (string) $frame['page_name'] );
+		self::render_head( $due, $who, $find, $narrow, $viewer_id, (string) $frame['page_name'] );
 		self::messages( $frame );
 
 		// A lead deleted from its page lands here, and the view says so where it shows an outcome (X4).
@@ -238,16 +313,119 @@ final class WPCPM_Institution_Talks_View {
 		}
 
 		// Find stands directly over what it filters; Add a lead is the view's last block, opened by the head's button.
-		self::render_find( $who, $find );
+		self::render_find( $who, $find, $narrow, $viewer_id );
 
-		if ( '' !== self::fold( $find ) ) {
-			self::render_found( self::rows( $facts, $who, $viewer_id, $find ) );
+		if ( $words ) {
+			self::render_line( $shown, $who, $find, $narrow, $viewer_id );
+			self::render_found( $shown, $narrow );
 		} else {
+			self::render_line( self::listed( $shown ), $who, $find, $narrow, $viewer_id );
 			self::render_due( $due );
-			self::render_stages( $shown, $who );
+			self::render_stages( $shown, $who, $narrow );
 		}
 
 		self::render_add();
+	}
+
+	/**
+	 * The schools the lists draw, stage by stage in their order: the line over them counts these and the file holds
+	 * these. A school that already has students is in none.
+	 *
+	 * @param array[] $rows `rows()`.
+	 * @return array[]
+	 */
+	private static function listed( array $rows ) {
+		$groups = array_column( self::by_stage( $rows ), 'rows' );
+
+		return array() !== $groups ? array_merge( ...$groups ) : array();
+	}
+
+	/*
+	 * The file
+	 * --------------------------------------------------------------------
+	 */
+
+	/**
+	 * Send the schools shown as a CSV file: the ones the address's choices leave, in the view's order.
+	 *
+	 * In this order, before the talks are read: the nonce, the capability, then the mode (the view is there only once the
+	 * site keeps the record of institutions).
+	 */
+	public static function handle_csv() {
+		check_admin_referer( self::ACTION_CSV );
+
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		if ( ! self::shown() ) {
+			wp_die( esc_html__( 'Partnerships are listed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		$find = self::asked( self::ARG_FIND, true );
+		$rows = self::rows( self::facts(), self::who(), get_current_user_id(), $find, self::narrowed() );
+
+		// Without words to find the view draws the schools stage by stage, so the file holds them so.
+		if ( '' === self::fold( $find ) ) {
+			$rows = self::listed( $rows );
+		}
+
+		$body = WPCPM_Institution_Export::csv( self::matrix( $rows ) );
+
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="partnerships-' . wp_date( 'Y-m-d' ) . '.csv"' );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'Cache-Control: private, no-store' );
+		header( 'Content-Length: ' . strlen( $body ) );
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The CSV itself, sent as the body of an attachment under its own Content-Type; escaping it as HTML would corrupt every cell holding an ampersand or a quotation mark.
+		echo $body;
+		exit;
+	}
+
+	/**
+	 * The file's cells: the headings, then a row for each school. No contact, no next step and no note: the seven columns
+	 * below and nothing else. What is not recorded is an empty cell; a school with no name is named by its key, as in the
+	 * lists.
+	 *
+	 * @param array[] $rows The schools' facts, in the order to write them.
+	 * @return array[] Rows of cells.
+	 */
+	private static function matrix( array $rows ) {
+		$out = array(
+			array(
+				__( 'School', 'wpcredits-program-manager' ),
+				__( 'Part of', 'wpcredits-program-manager' ),
+				__( 'Stage', 'wpcredits-program-manager' ),
+				__( 'Country', 'wpcredits-program-manager' ),
+				__( 'Administrator', 'wpcredits-program-manager' ),
+				__( 'Follow up on', 'wpcredits-program-manager' ),
+				__( 'Estimated students', 'wpcredits-program-manager' ),
+			),
+		);
+
+		foreach ( $rows as $one ) {
+			$part  = self::part_of( $one );
+			$stage = (string) $one['stage'];
+
+			if ( ! empty( $one['closed'] ) ) {
+				/* translators: %s: a stage of the talks, as "Lead". */
+				$stage = sprintf( __( '%s (closed)', 'wpcredits-program-manager' ), $stage );
+			}
+
+			$out[] = array(
+				self::name_of( $one ),
+				'' !== $part ? WPCPM_Institution_Groups::label( $part ) : '',
+				$stage,
+				trim( (string) $one['country_name'] ),
+				WPCPM_Institution_Assignment::label( self::assignee( $one ) ),
+				trim( (string) $one['follow_up'] ),
+				trim( (string) $one['estimated_students'] ),
+			);
+		}
+
+		return $out;
 	}
 
 	/*
@@ -296,6 +474,143 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
+	 * The narrowing asked for.
+	 *
+	 * @return string[] `admin`, `country` and `stage`, each '' for none asked; a stage the field does not offer is none
+	 *                  asked.
+	 */
+	private static function narrowed() {
+		$stage = self::asked( self::ARG_STAGE );
+
+		return array(
+			'admin'   => self::asked( self::ARG_ADMIN ),
+			'country' => self::asked( self::ARG_COUNTRY, true ),
+			'stage'   => isset( self::stage_choices()[ $stage ] ) ? $stage : '',
+		);
+	}
+
+	/**
+	 * One value of a narrowing: its words, trimmed; '' for none, and for a value that is no word.
+	 *
+	 * @param array  $narrow The narrowing given to `rows()`.
+	 * @param string $name   `admin`, `country` or `stage`.
+	 * @return string
+	 */
+	private static function narrow_value( array $narrow, $name ) {
+		return isset( $narrow[ $name ] ) && is_scalar( $narrow[ $name ] ) ? trim( (string) $narrow[ $name ] ) : '';
+	}
+
+	/**
+	 * The account an Administrator is asked by.
+	 *
+	 * @param string $admin What was asked, trimmed.
+	 * @return int A user ID; 0 for anything that is no account managing the program.
+	 */
+	private static function account( $admin ) {
+		$id = ctype_digit( $admin ) ? (int) $admin : 0;
+
+		return $id > 0 && user_can( $id, WPCPM_Roles::CAP_MANAGE ) ? $id : 0;
+	}
+
+	/**
+	 * The stages the lists draw, in their order, each with whether its list is folded: Lead to Confirmed and "No stage"
+	 * open, then folded Revisit Later, Not Moving Forward, SPAM and each stage the site's lists do not hold, A to Z.
+	 * Student is none of them.
+	 *
+	 * @param string[] $held The stages the schools are at.
+	 * @return array<string, bool>
+	 */
+	private static function drawn_stages( array $held ) {
+		$revisit = array( WPCPM_Institution_Talks::STAGE_REVISIT );
+		$unknown = array_values( array_diff( $held, WPCPM_Institution_Talks::stages(), array( '' ) ) );
+		usort( $unknown, 'strcasecmp' );
+
+		return array_fill_keys( self::open_stages(), false )
+			+ array( '' => false )
+			+ array_fill_keys( array_merge( $revisit, array_diff( WPCPM_Institution_Talks::closed(), $revisit ), $unknown ), true );
+	}
+
+	/**
+	 * Schools by the stage they are at, as the view draws them: only the stages that hold one, in `drawn_stages()`'s
+	 * order. A Student school is in none.
+	 *
+	 * @param array[] $shown The schools, in order.
+	 * @return array[] Each: `stage`, `folded` and `rows`.
+	 */
+	private static function by_stage( array $shown ) {
+		$groups = array();
+		$out    = array();
+
+		foreach ( $shown as $one ) {
+			$groups[ (string) $one['stage'] ][] = $one;
+		}
+
+		foreach ( self::drawn_stages( array_map( 'strval', array_keys( $groups ) ) ) as $stage => $folded ) {
+			if ( isset( $groups[ $stage ] ) ) {
+				$out[] = array(
+					'stage'  => (string) $stage,
+					'folded' => $folded,
+					'rows'   => $groups[ $stage ],
+				);
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The stages the Stage field offers: every one the lists can draw, whether or not a school is at it now.
+	 *
+	 * @return array<string, string> A stage's slug => its name.
+	 */
+	private static function stage_choices() {
+		$held = array();
+		$out  = array();
+
+		foreach ( self::facts() as $one ) {
+			if ( empty( $one['closed'] ) ) {
+				$held[ (string) $one['stage'] ] = (string) $one['stage'];
+			}
+		}
+
+		foreach ( self::drawn_stages( array_values( $held ) ) as $stage => $folded ) {
+			$out[ self::slug( $stage ) ] = '' !== (string) $stage ? (string) $stage : __( 'No stage', 'wpcredits-program-manager' );
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The countries that hold a school in the lists, by name; neither a closed lead's nor a Student school's.
+	 *
+	 * @return array<string, string> A country's name => itself.
+	 */
+	private static function country_choices() {
+		$out = array();
+
+		foreach ( self::by_stage( self::rows( self::facts(), self::ALL, 0, '' ) ) as $group ) {
+			foreach ( $group['rows'] as $one ) {
+				$name = trim( (string) $one['country_name'] );
+
+				if ( '' !== $name ) {
+					$out[ $name ] = $name;
+				}
+			}
+		}
+
+		uasort(
+			$out,
+			static function ( $a, $b ) {
+				$by = strcmp( self::fold( $a ), self::fold( $b ) );
+
+				return 0 !== $by ? $by : strcmp( $a, $b );
+			}
+		);
+
+		return $out;
+	}
+
+	/**
 	 * Whether a school is the viewer's (Task 16 fix round 1, V3): assigned to them; or assigned to nobody (`assignee()`)
 	 * and in their area; or assigned to nobody and in nobody's area (no country, or one no area holds), which is every
 	 * Administrator's, so no school drops out of every Mine. The head's count and the menu's both read this.
@@ -305,15 +620,7 @@ final class WPCPM_Institution_Talks_View {
 	 * @return bool
 	 */
 	private static function is_mine( array $facts, $viewer_id ) {
-		$assigned = self::assignee( $facts );
-
-		if ( $assigned > 0 ) {
-			return $assigned === (int) $viewer_id;
-		}
-
-		$holder = '' !== (string) $facts['country'] ? (int) WPCPM_Institution_Areas::administrator_for( (string) $facts['country'] ) : 0;
-
-		return 0 === $holder || $holder === (int) $viewer_id;
+		return self::looked_after_by( $facts, $viewer_id ) || ( 0 === self::assignee( $facts ) && 0 === self::area_holder( $facts ) );
 	}
 
 	/**
@@ -358,19 +665,33 @@ final class WPCPM_Institution_Talks_View {
 	 * @return string Not escaped.
 	 */
 	private static function url( array $args = array() ) {
-		$url = (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Institution_Talks::VIEW_TALKS );
-
-		foreach ( $args as $name => $value ) {
-			if ( '' !== (string) $value ) {
-				$url = (string) add_query_arg( $name, (string) $value, $url );
-			}
-		}
-
-		return $url;
+		return WPCPM_List_State::address( (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Institution_Talks::VIEW_TALKS ), $args );
 	}
 
 	/**
-	 * A stage's slug, for its anchor and `ARG_WHOLE`.
+	 * The view's address with a reader's choices, in one order everywhere: whose schools, the words to find, the
+	 * narrowing.
+	 *
+	 * @param string   $who    `mine` or `all`; '' leaves it out.
+	 * @param string   $find   Words to find.
+	 * @param string[] $narrow `narrowed()`.
+	 * @param array    $more   Arguments after them.
+	 * @return string Not escaped.
+	 */
+	private static function address( $who, $find, array $narrow, array $more = array() ) {
+		return self::url(
+			array(
+				self::ARG_WHO     => $who,
+				self::ARG_FIND    => $find,
+				self::ARG_ADMIN   => $narrow['admin'],
+				self::ARG_COUNTRY => $narrow['country'],
+				self::ARG_STAGE   => $narrow['stage'],
+			) + $more
+		);
+	}
+
+	/**
+	 * A stage's slug, for its anchor, `ARG_WHOLE` and `ARG_STAGE`.
 	 *
 	 * @param string $stage A stage, '' for none.
 	 * @return string
@@ -398,48 +719,38 @@ final class WPCPM_Institution_Talks_View {
 	 */
 
 	/**
-	 * The head: the page's name and, at its end, Mine or All; how many follow-ups are due in the serif; the oldest in
-	 * words.
+	 * The head: the page's name and, at its end, Mine or All; the view's name in the serif; under it what the list
+	 * holds, how many follow-ups are due, and the oldest.
 	 *
-	 * @param array[] $due       The follow-ups due of the schools shown.
-	 * @param string  $who       `mine` or `all`.
-	 * @param string  $find      Words to find, kept for the switch.
-	 * @param string  $page_name The page's H1, escaped, or ''.
+	 * @param array[]  $due       The follow-ups due of the schools shown.
+	 * @param string   $who       `mine` or `all`.
+	 * @param string   $find      Words to find, kept for the switch; with any, the schools shown are what Find found.
+	 * @param string[] $narrow    `narrowed()`, kept for the switch.
+	 * @param int      $viewer_id The viewer.
+	 * @param string   $page_name The page's H1, escaped, or ''.
 	 */
-	private static function render_head( array $due, $who, $find, $page_name ) {
+	private static function render_head( array $due, $who, $find, array $narrow, $viewer_id, $page_name ) {
 		$n = count( $due );
 
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo WPCPM_UI::head_row( $page_name . self::who_control( $who, $find ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name() and who_control().
+		echo WPCPM_UI::head_row( $page_name . self::who_control( $who, $find, $narrow, $viewer_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name() and who_control().
 
 		if ( 0 === $n ) {
-			printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'No follow-up is due', 'wpcredits-program-manager' ) );
-			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'No school has a follow-up date today or earlier.', 'wpcredits-program-manager' ) );
-			echo self::add_button() . '</div></header>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in add_button().
-
-			return;
+			$waits = '' === implode( '', $narrow ) && '' === self::fold( $find ) ? __( 'No follow-up is due.', 'wpcredits-program-manager' ) : __( 'No follow-up is due for the schools shown.', 'wpcredits-program-manager' );
+		} else {
+			$waits = sprintf(
+				/* translators: 1: how many follow-ups are due, 2: a school's name, 3: the day its follow-up was due. */
+				_n( '%1$s follow-up is due: %2$s, since %3$s.', '%1$s follow-ups are due. The oldest, %2$s, has been due since %3$s.', $n, 'wpcredits-program-manager' ),
+				number_format_i18n( $n ),
+				self::name_of( $due[0] ),
+				WPCPM_Dates::day( (string) $due[0]['follow_up'] )
+			);
 		}
 
 		printf(
-			'<p class="wpcpm-head__title">%s</p>',
-			esc_html(
-				sprintf(
-					/* translators: %s: how many follow-ups are due. */
-					_n( '%s follow-up is due', '%s follow-ups are due', $n, 'wpcredits-program-manager' ),
-					number_format_i18n( $n )
-				)
-			)
-		);
-		printf(
-			'<p class="wpcpm-head__lede">%s</p>',
-			esc_html(
-				sprintf(
-					/* translators: 1: a school's name, 2: the day its follow-up was due. */
-					__( 'The oldest, %1$s, has been due since %2$s.', 'wpcredits-program-manager' ),
-					self::name_of( $due[0] ),
-					WPCPM_Dates::day( (string) $due[0]['follow_up'] )
-				)
-			)
+			'<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s</p>',
+			esc_html__( 'Partnerships', 'wpcredits-program-manager' ),
+			esc_html( __( 'Schools in contact with the program, from first contact to signed agreement.', 'wpcredits-program-manager' ) . ' ' . $waits )
 		);
 		echo self::add_button() . '</div></header>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in add_button().
 	}
@@ -464,31 +775,39 @@ final class WPCPM_Institution_Talks_View {
 
 	/**
 	 * Mine or All: one small control at the head's top right, the shown one said in the muted label, the other a quiet
-	 * link. No Save: the link is the switch.
+	 * link. No Save: the link is the switch. While an Administrator is chosen under Find the label says whose schools
+	 * are shown, and the link goes to all schools.
 	 *
-	 * @param string $who  `mine` or `all`.
-	 * @param string $find Words to find, kept.
+	 * @param string   $who       `mine` or `all`.
+	 * @param string   $find      Words to find, kept.
+	 * @param string[] $narrow    `narrowed()`; the country and the stage are kept, the Administrator is not.
+	 * @param int      $viewer_id The viewer.
 	 * @return string Escaped markup.
 	 */
-	private static function who_control( $who, $find ) {
-		$mine = self::MINE === $who;
+	private static function who_control( $who, $find, array $narrow, $viewer_id ) {
+		$to_all = self::MINE === $who || '' !== $narrow['admin'];
+		$label  = self::MINE === $who ? __( 'Showing your schools', 'wpcredits-program-manager' ) : __( 'Showing all schools', 'wpcredits-program-manager' );
 
-		return '<div class="wpcpm-ui-viewing">'
-			. '<span class="wpcpm-ui-viewing__label">' . esc_html( $mine ? __( 'Showing your schools', 'wpcredits-program-manager' ) : __( 'Showing all schools', 'wpcredits-program-manager' ) ) . '</span>'
-			. WPCPM_UI::button(
-				array(
-					'label' => $mine ? __( 'Show all schools', 'wpcredits-program-manager' ) : __( 'Show your schools', 'wpcredits-program-manager' ),
-					'kind'  => 'quiet',
-					'href'  => self::url(
-						array(
-							self::ARG_WHO  => $mine ? self::ALL : self::MINE,
-							self::ARG_FIND => $find,
-						)
-					),
-					'side'  => 'front',
-				)
-			)
-			. '</div>';
+		if ( '' !== $narrow['admin'] ) {
+			$holder = self::account( $narrow['admin'] );
+
+			if ( self::NONE === $narrow['admin'] ) {
+				$label = __( 'Showing the schools not assigned yet', 'wpcredits-program-manager' );
+			} elseif ( $holder < 1 ) {
+				$label = __( 'Showing no school', 'wpcredits-program-manager' );
+			} elseif ( (int) $viewer_id === $holder ) {
+				$label = __( 'Showing your schools', 'wpcredits-program-manager' );
+			} else {
+				/* translators: %s: an Administrator's name. */
+				$label = sprintf( __( 'Showing the schools of %s', 'wpcredits-program-manager' ), WPCPM_Institution_Assignment::label( $holder ) );
+			}
+		}
+
+		return WPCPM_UI::viewing_switch(
+			$label,
+			$to_all ? __( 'Show all schools', 'wpcredits-program-manager' ) : __( 'Show your schools', 'wpcredits-program-manager' ),
+			self::address( $to_all ? self::ALL : self::MINE, $find, array_merge( $narrow, array( 'admin' => '' ) ) )
+		);
 	}
 
 	/*
@@ -497,53 +816,163 @@ final class WPCPM_Institution_Talks_View {
 	 */
 
 	/**
-	 * Find: one search box in a GET form, as the roster's filter bar, and Find; Clear while words are asked for.
+	 * The one GET form of the list, over what it filters: the fields that narrow and one Show. Under it, what is chosen,
+	 * each a link that takes it off; the control that says whose schools are shown stays as it is.
 	 *
-	 * @param string $who  `mine` or `all`.
-	 * @param string $find Words asked for.
+	 * @param string   $who       `mine` or `all`.
+	 * @param string   $find      Words to find.
+	 * @param string[] $narrow    `narrowed()`.
+	 * @param int      $viewer_id The viewer.
 	 */
-	private static function render_find( $who, $find ) {
-		echo '<form class="wpcpm-talks-view__find" method="get" role="search">';
+	private static function render_find( $who, $find, array $narrow, $viewer_id ) {
+		$fields  = self::fields( $who, $find, $narrow, $viewer_id );
+		$without = static function ( string $key ) use ( $who, $find, $narrow ): string {
+			return 'find' === $key ? self::address( $who, '', $narrow ) : self::address( $who, $find, array_merge( $narrow, array( $key => '' ) ) );
+		};
+
+		echo '<form method="get" role="search">';
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Administrators_Dashboard::VIEW_ARG ), esc_attr( WPCPM_Institution_Talks::VIEW_TALKS ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_WHO ), esc_attr( $who ) );
+		echo WPCPM_UI::narrow( $fields ) . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::narrow().
+		echo WPCPM_UI::chosen( $fields, $without, self::address( $who, '', array_fill_keys( array_keys( $narrow ), '' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
+	}
 
-		$field = WPCPM_UI::field(
+	/**
+	 * The list's fields, each once: the search, then an Administrator, a country and a stage. `WPCPM_UI::narrow()` prints
+	 * them and `WPCPM_UI::chosen()` says which hold a choice. The Administrator field's first choice is what the list
+	 * shows with none picked: You while it holds the viewer's schools, All (then You) while it holds everyone's.
+	 *
+	 * @param string   $who       `mine` or `all`.
+	 * @param string   $find      Words to find.
+	 * @param string[] $narrow    `narrowed()`.
+	 * @param int      $viewer_id The viewer, first among the Administrators, as You.
+	 * @return array[] As `WPCPM_UI::field()` takes them, each with its `key`.
+	 */
+	private static function fields( $who, $find, array $narrow, $viewer_id ) {
+		$all    = __( 'All', 'wpcredits-program-manager' );
+		$you    = __( 'You', 'wpcredits-program-manager' );
+		$mine   = self::MINE === $who;
+		$admins = array(
+			''               => $mine ? __( 'You or nobody', 'wpcredits-program-manager' ) : $all,
+			(int) $viewer_id => $you,
+		);
+
+		foreach ( WPCPM_Institution_Assignment::choices() as $account => $name ) {
+			if ( (int) $account !== (int) $viewer_id ) {
+				$admins[ (int) $account ] = (string) $name;
+			}
+		}
+
+		$admins[ self::NONE ] = __( 'Not assigned', 'wpcredits-program-manager' );
+
+		return array(
 			array(
+				'key'   => 'find',
 				'id'    => 'wpcpm-talks-find',
 				'name'  => self::ARG_FIND,
 				'label' => __( 'Find a school', 'wpcredits-program-manager' ),
 				'type'  => 'search',
 				'value' => $find,
-			)
-		);
-
-		// A row of fields, as the Students view's filter bar: the search box 320px, then its one secondary Find, as the bar's
-		// Show, and Clear while a query stands (fix round 2, F1).
-		echo '<div class="wpcpm-ui-fields">' . $field . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field().
-
-		$buttons = array(
-			WPCPM_UI::button(
-				array(
-					'label' => __( 'Find', 'wpcredits-program-manager' ),
-					'kind'  => 'secondary',
-					'side'  => 'front',
-				)
+			),
+			array(
+				'key'     => 'admin',
+				'id'      => 'wpcpm-talks-admin',
+				'name'    => self::ARG_ADMIN,
+				'label'   => __( 'Administrator', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'options' => $admins,
+				'value'   => $narrow['admin'],
+			),
+			array(
+				'key'     => 'country',
+				'id'      => 'wpcpm-talks-country',
+				'name'    => self::ARG_COUNTRY,
+				'label'   => __( 'Country', 'wpcredits-program-manager' ),
+				'type'    => 'combo',
+				'options' => array( '' => $all ) + self::country_choices() + array( self::NONE => __( 'Not recorded', 'wpcredits-program-manager' ) ),
+				'value'   => $narrow['country'],
+			),
+			array(
+				'key'     => 'stage',
+				'id'      => 'wpcpm-talks-stage',
+				'name'    => self::ARG_STAGE,
+				'label'   => __( 'Stage', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'options' => array( '' => $all ) + self::stage_choices(),
+				'value'   => $narrow['stage'],
 			),
 		);
+	}
 
-		if ( '' !== $find ) {
-			$buttons[] = WPCPM_UI::button(
-				array(
-					'label' => __( 'Clear', 'wpcredits-program-manager' ),
-					'kind'  => 'quiet',
-					'href'  => self::url( array( self::ARG_WHO => $who ) ),
-					'side'  => 'front',
-				)
-			);
+	/**
+	 * The line over the lists: how many schools they hold, and at its end the form that asks for all of them as a CSV
+	 * file. With words to find the line says where it looked. An Administrator's schools hold those of their countries
+	 * that nobody is assigned to (`is_mine()`), whose rows say "Not assigned": with one of them in the lists the line
+	 * says why it is there. No school, no line.
+	 *
+	 * @param array[]  $shown     The schools shown, as `facts()` gives them.
+	 * @param string   $who       `mine` or `all`.
+	 * @param string   $find      Words to find.
+	 * @param string[] $narrow    `narrowed()`.
+	 * @param int      $viewer_id The viewer.
+	 */
+	private static function render_line( array $shown, $who, $find, array $narrow, $viewer_id ) {
+		$n = count( $shown );
+
+		if ( $n < 1 ) {
+			return;
 		}
 
-		echo WPCPM_UI::actions( $buttons ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::button() and WPCPM_UI::actions().
-		echo '</form>';
+		if ( '' === self::fold( $find ) || '' !== implode( '', $narrow ) ) {
+			/* translators: %s: how many schools the list holds. */
+			$words = _n( '%s school', '%s schools', $n, 'wpcredits-program-manager' );
+		} else {
+			/* translators: %s: how many schools match. */
+			$words = _n( '%s school matches, among all schools', '%s schools match, among all schools', $n, 'wpcredits-program-manager' );
+		}
+
+		$admin  = self::narrow_value( $narrow, 'admin' );
+		$holder = self::account( $admin );
+		$note   = '';
+
+		if ( self::NONE !== $admin && in_array( 0, array_map( array( __CLASS__, 'assignee' ), $shown ), true ) ) {
+			if ( $holder === (int) $viewer_id ) {
+				$note = __( 'Assigned to you, or in your countries and not assigned yet.', 'wpcredits-program-manager' );
+			} elseif ( $holder > 0 ) {
+				$names = WPCPM_Institution_Assignment::choices();
+				/* translators: %s: an Administrator's name. */
+				$note = sprintf( __( 'Assigned to %s, or in their countries and not assigned yet.', 'wpcredits-program-manager' ), (string) ( $names[ $holder ] ?? '' ) );
+			} elseif ( self::MINE === $who && '' === self::fold( $find ) ) {
+				$note = __( 'Assigned to you, or to nobody yet.', 'wpcredits-program-manager' );
+			}
+		}
+
+		echo WPCPM_UI::list_head( sprintf( $words, number_format_i18n( $n ) ), self::file_form( $who, $find, $narrow ), $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in file_form().
+	}
+
+	/**
+	 * The form that asks for the list as a CSV file: one GET form to admin-post.php with the view's choices.
+	 *
+	 * @param string   $who    `mine` or `all`.
+	 * @param string   $find   Words to find.
+	 * @param string[] $narrow `narrowed()`.
+	 * @return string Escaped markup.
+	 */
+	private static function file_form( $who, $find, array $narrow ) {
+		$out = '<form method="get" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+
+		foreach ( array(
+			'action'          => self::ACTION_CSV,
+			self::ARG_WHO     => $who,
+			self::ARG_FIND    => $find,
+			self::ARG_ADMIN   => $narrow['admin'],
+			self::ARG_COUNTRY => $narrow['country'],
+			self::ARG_STAGE   => $narrow['stage'],
+		) as $name => $value ) {
+			$out .= sprintf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
+		}
+
+		return $out . WPCPM_UI::nonce( self::ACTION_CSV, '_wpnonce', false ) . WPCPM_UI::file_button() . '</form>';
 	}
 
 	/**
@@ -721,57 +1150,52 @@ final class WPCPM_Institution_Talks_View {
 	 * The schools by stage: Lead to Confirmed, each holding schools, an in-view heading over its list; "No stage" after
 	 * them; then folded, Revisit Later, Not Moving Forward, SPAM and each stage the site's lists do not hold, A to Z.
 	 *
-	 * @param array[] $shown The schools shown, in order.
-	 * @param string  $who   `mine` or `all`.
+	 * @param array[]  $shown  The schools shown, in order.
+	 * @param string   $who    `mine` or `all`.
+	 * @param string[] $narrow `narrowed()`; a folded stage it names is drawn open.
 	 */
-	private static function render_stages( array $shown, $who ) {
-		$groups = array();
-
-		foreach ( $shown as $one ) {
-			$groups[ (string) $one['stage'] ][] = $one;
-		}
+	private static function render_stages( array $shown, $who, array $narrow ) {
+		$groups = self::by_stage( $shown );
 
 		echo '<section class="wpcpm-talks-view__stages">';
 
 		if ( array() === $groups ) {
-			echo WPCPM_UI::list_empty( self::MINE === $who ? __( 'You have no school in the talks yet.', 'wpcredits-program-manager' ) : __( 'No school is in the talks yet.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			if ( '' !== implode( '', $narrow ) ) {
+				$none = __( 'No school matches.', 'wpcredits-program-manager' );
+			} else {
+				$none = self::MINE === $who ? __( 'You have no school in Partnerships yet.', 'wpcredits-program-manager' ) : __( 'No school is in Partnerships yet.', 'wpcredits-program-manager' );
+			}
+
+			echo WPCPM_UI::list_empty( $none ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
 			echo '</section>';
 
 			return;
 		}
 
 		$whole  = self::asked( self::ARG_WHOLE );
-		$folded = WPCPM_Institution_Talks::closed();
-		$known  = WPCPM_Institution_Talks::stages();
-		$open   = self::open_stages();
+		$folded = array();
 
-		foreach ( $open as $stage ) {
-			if ( isset( $groups[ $stage ] ) ) {
-				self::render_group( $stage, $stage, $groups[ $stage ], $who, $whole, false );
+		foreach ( $groups as $group ) {
+			if ( $group['folded'] ) {
+				$folded[] = $group;
+				continue;
 			}
-		}
 
-		if ( isset( $groups[''] ) ) {
-			self::render_group( '', __( 'No stage', 'wpcredits-program-manager' ), $groups[''], $who, $whole, false );
+			self::render_group( $group, $who, $narrow, $whole );
 		}
 
 		// The open groups end their section; the folded ones follow it, together, as the view's next block (the page's
 		// 28px under it), each card fold the parts' fold apart from the next.
 		echo '</section>';
 
-		$unknown = array_values( array_diff( array_keys( $groups ), $known, array( '' ) ) );
-		usort( $unknown, 'strcasecmp' );
-
-		$last = array_values( array_intersect( array_merge( array( WPCPM_Institution_Talks::STAGE_REVISIT ), array_diff( $folded, array( WPCPM_Institution_Talks::STAGE_REVISIT ) ), $unknown ), array_keys( $groups ) ) );
-
-		if ( array() === $last ) {
+		if ( array() === $folded ) {
 			return;
 		}
 
 		echo '<div class="wpcpm-talks-view__folded">';
 
-		foreach ( $last as $stage ) {
-			self::render_group( $stage, $stage, $groups[ $stage ], $who, $whole, true );
+		foreach ( $folded as $group ) {
+			self::render_group( $group, $who, $narrow, $whole );
 		}
 
 		echo '</div>';
@@ -793,15 +1217,16 @@ final class WPCPM_Institution_Talks_View {
 	 * One stage's group: its heading with its count in words (a fold of the parts for a folded one), the first `SHOWN`
 	 * rows, and one quiet "Show all N" when it holds more, unless it is the group asked for whole.
 	 *
-	 * @param string  $stage  The stage, '' for none.
-	 * @param string  $title  Its name as the reader reads it.
-	 * @param array[] $rows   Its schools, in order.
-	 * @param string  $who    `mine` or `all`.
-	 * @param string  $whole  The group asked for whole, by its slug, or ''.
-	 * @param bool    $folded Whether it is drawn folded.
+	 * @param array    $group  An entry of `by_stage()`: the stage, whether it is drawn folded, and its schools in order.
+	 * @param string   $who    `mine` or `all`.
+	 * @param string[] $narrow `narrowed()`.
+	 * @param string   $whole  The group asked for whole, by its slug, or ''.
 	 */
-	private static function render_group( $stage, $title, array $rows, $who, $whole, $folded ) {
-		$slug   = self::slug( $stage );
+	private static function render_group( array $group, $who, array $narrow, $whole ) {
+		$rows   = $group['rows'];
+		$folded = $group['folded'];
+		$slug   = self::slug( $group['stage'] );
+		$title  = '' !== $group['stage'] ? $group['stage'] : __( 'No stage', 'wpcredits-program-manager' );
 		$id     = 'wpcpm-talks-stage-' . $slug;
 		$n      = count( $rows );
 		$phrase = sprintf(
@@ -812,7 +1237,7 @@ final class WPCPM_Institution_Talks_View {
 		$all = $whole === $slug;
 
 		if ( $folded ) {
-			printf( '<section class="wpcpm-ui-fold-card" id="%1$s"><details class="wpcpm-ui-fold"%2$s><summary class="wpcpm-ui-fold__head">', esc_attr( $id ), $all ? ' open' : '' );
+			printf( '<section class="wpcpm-ui-fold-card" id="%1$s"><details class="wpcpm-ui-fold"%2$s><summary class="wpcpm-ui-fold__head">', esc_attr( $id ), $all || $narrow['stage'] === $slug ? ' open' : '' );
 			$head = WPCPM_UI::fold_head(
 				array(
 					'size'   => 'card',
@@ -845,12 +1270,7 @@ final class WPCPM_Institution_Talks_View {
 							/* translators: %s: how many schools the group holds. */
 							'label' => sprintf( __( 'Show all %s', 'wpcredits-program-manager' ), number_format_i18n( $n ) ),
 							'kind'  => 'quiet',
-							'href'  => self::url(
-								array(
-									self::ARG_WHO   => $who,
-									self::ARG_WHOLE => $slug,
-								)
-							) . '#' . $id,
+							'href'  => self::address( $who, '', $narrow, array( self::ARG_WHOLE => $slug ) ) . '#' . $id,
 							'side'  => 'front',
 						)
 					),
@@ -867,32 +1287,24 @@ final class WPCPM_Institution_Talks_View {
 
 	/**
 	 * What Find found: a heading with the count in words over the list, each row's stage its status tag ("Closed" for a
-	 * closed lead); "No school matches that name." when none.
+	 * closed lead); "No school matches that name." when none. Within a narrowing neither line says that it looked in all
+	 * the talks.
 	 *
-	 * @param array[] $found The schools found.
+	 * @param array[]  $found  The schools found.
+	 * @param string[] $narrow `narrowed()`.
 	 */
-	private static function render_found( array $found ) {
+	private static function render_found( array $found, array $narrow ) {
+		$within = '' !== implode( '', $narrow );
+
 		echo '<section class="wpcpm-talks-view__found">';
 
 		if ( array() === $found ) {
-			echo WPCPM_UI::list_empty( __( 'No school matches that name.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::list_empty( $within ? __( 'No school matches.', 'wpcredits-program-manager' ) : __( 'No school matches that name.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
 			echo '</section>';
 
 			return;
 		}
 
-		$n = count( $found );
-
-		$heading = WPCPM_UI::heading(
-			sprintf(
-				/* translators: %s: how many schools match. */
-				_n( '%s school in all the talks matches that name', '%s schools in all the talks match that name', $n, 'wpcredits-program-manager' ),
-				number_format_i18n( $n )
-			),
-			'h2'
-		);
-
-		echo $heading; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 		echo WPCPM_UI::list_open(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 
 		foreach ( $found as $one ) {
@@ -1019,8 +1431,8 @@ final class WPCPM_Institution_Talks_View {
 	 */
 
 	/**
-	 * A lead's page: the head, the lead's name the view's title, then its Talks card, which does not say the name again.
-	 * A lead that became an institution says so, its name a link to the school's Talks card (Task 16 fix round 1, G1: the
+	 * A lead's page: the head, the lead's name the view's title, then its Partnership card, which does not say the name again.
+	 * A lead that became an institution says so, its name a link to the school's Partnership card (Task 16 fix round 1, G1: the
 	 * assignee's email still points here); any other key says it is no lead in the talks. No way back of its own: the menu
 	 * is the way back.
 	 *
@@ -1038,13 +1450,13 @@ final class WPCPM_Institution_Talks_View {
 			$line = sprintf(
 				'<p class="wpcpm-head__lede">%s</p>',
 				sprintf(
-					/* translators: %s: the school's name, a link to its Talks card. */
+					/* translators: %s: the school's name, a link to its Partnership card. */
 					esc_html__( 'This lead is an institution now: %s.', 'wpcredits-program-manager' ),
 					self::name_link( $school )
 				)
 			);
 		} elseif ( null === $facts ) {
-			$line = sprintf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'This lead is not in the talks.', 'wpcredits-program-manager' ) );
+			$line = sprintf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'This lead is not in Partnerships.', 'wpcredits-program-manager' ) );
 		}
 
 		// A note refused for a lead whose page has no card to show it on: one message in the view's own column, directly
@@ -1053,7 +1465,7 @@ final class WPCPM_Institution_Talks_View {
 
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
 		echo (string) $frame['page_name']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
-		printf( '<p class="wpcpm-head__title">%s</p>', null !== $facts ? WPCPM_UI::breakable( self::name_of( $facts ) ) : esc_html__( 'Talks', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::breakable().
+		printf( '<p class="wpcpm-head__title">%s</p>', null !== $facts ? WPCPM_UI::breakable( self::name_of( $facts ) ) : esc_html__( 'Partnerships', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::breakable().
 
 		if ( ! $refused ) {
 			echo $line; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and in name_link().

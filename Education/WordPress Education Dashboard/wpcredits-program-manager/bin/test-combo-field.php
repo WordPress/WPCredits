@@ -158,7 +158,7 @@ ck(
 ck( 'invalid on its own marks both and describes neither', array( substr_count( combo( array( 'invalid' => true ) ), 'aria-invalid="true"' ), strpos( combo( array( 'invalid' => true ) ), 'aria-describedby' ) ), array( 2, false ) );
 ck( 'a field not refused carries neither, by default and when asked for false', array( strpos( $html, 'aria-invalid' ), strpos( combo( array( 'invalid' => false ) ), 'aria-invalid' ) ), array( false, false ) );
 
-// A field that takes a name that is not on its list (the Talks card's Part of): the select carries the words of the
+// A field that takes a name that is not on its list (the Partnership card's Part of): the select carries the words of the
 // extra row for the script, and a browser without the script is given a box for the name, after the select.
 $adds = combo(
 	array(

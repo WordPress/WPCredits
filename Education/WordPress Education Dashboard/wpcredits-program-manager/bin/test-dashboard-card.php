@@ -861,10 +861,10 @@ ck( 'and after a press on an At a glance tile, which stays on screen, the focus 
 	),
 	array( true, 1 )
 );
-// Institutions off Airtable, release 2, Task 16 fix round 2 (F2): the Talks view's Add a lead stays on screen in the head
+// Institutions off Airtable, release 2, Task 16 fix round 2 (F2): the Partnerships view's Add a lead stays on screen in the head
 // after it opens its fold; marked `data-wpcpm-focus-card`, it moves the focus to the fold's summary as a tile does. The
-// mark is the one condition, so no other link on either dashboard changes; only the Talks view prints it.
-ck( 'a link marked data-wpcpm-focus-card, still on screen, moves the focus to the summary of the fold it opened, and only the Talks view marks one (F2)',
+// mark is the one condition, so no other link on either dashboard changes; only the Partnerships view prints it.
+ck( 'a link marked data-wpcpm-focus-card, still on screen, moves the focus to the summary of the fold it opened, and only the Partnerships view marks one (F2)',
 	array(
 		substr_count( $opener, "link.closest( '[data-wpcpm-focus-card]' )" ),
 		array_values( array_filter( array_map( static function ( $file ) {

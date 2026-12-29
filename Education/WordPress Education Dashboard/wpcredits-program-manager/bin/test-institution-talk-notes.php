@@ -1,6 +1,6 @@
 <?php
 /**
- * The talks notes (Institutions off Airtable, release 2): dated, signed notes an Administrator adds to a
+ * The partnership notes (Institutions off Airtable, release 2): dated, signed notes an Administrator adds to a
  * school's talks, kept on the site as private posts, never edited, only added.
  *
  * What is pinned here and why:

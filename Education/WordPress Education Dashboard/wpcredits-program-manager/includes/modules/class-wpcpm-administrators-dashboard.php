@@ -52,7 +52,7 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	const VIEW_WATCH = 'watch';
 	/**
-	 * The Talks view (Institutions off Airtable, release 2, Task 16): every school's talks, at `?wpcpm_view=talks`, only
+	 * The Partnerships view (Institutions off Airtable, release 2, Task 16): every school's talks, at `?wpcpm_view=talks`, only
 	 * while the site keeps the record of institutions (`WPCPM_Institution_Talks_View::shown()`).
 	 */
 	const VIEW_TALKS = 'talks';
@@ -460,7 +460,7 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * Whether the Talks view is the page's (Task 16): only while the site keeps the record of institutions, so outside
+	 * Whether the Partnerships view is the page's (Task 16): only while the site keeps the record of institutions, so outside
 	 * site mode the menu has no Talks and `?wpcpm_view=talks` draws the Overview.
 	 *
 	 * @return bool
@@ -828,11 +828,11 @@ final class WPCPM_Administrators_Dashboard {
 			),
 		);
 
-		// Talks (Task 16), after Watch: the viewer's own follow-ups due beside it, in amber, and nothing when none is.
+		// Partnerships (the talks with schools, Task 16), after Watch: the viewer's own follow-ups due beside it, in amber, and nothing when none is.
 		if ( self::talks_shown() ) {
 			$due     = WPCPM_Institution_Talks_View::due_count( get_current_user_id() );
 			$items[] = WPCPM_Dashboard_Frame::item(
-				__( 'Talks', 'wpcredits-program-manager' ),
+				__( 'Partnerships', 'wpcredits-program-manager' ),
 				self::view_url( self::VIEW_TALKS ),
 				'chat',
 				array(
@@ -1055,7 +1055,7 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The Talks view (Task 16), drawn by its own class in this page's frame: the page's name for its head, and this page's
+	 * The Partnerships view (Task 16), drawn by its own class in this page's frame: the page's name for its head, and this page's
 	 * outcomes and card slot after the head, as the other views print them.
 	 *
 	 * @param WP_User $viewer The Administrator reading it.
@@ -1075,7 +1075,7 @@ final class WPCPM_Administrators_Dashboard {
 
 	/**
 	 * What the Students and Mentors views are given: the page's name for their head, and a callable that prints this page's
-	 * outcomes and card slot after the head, as the Talks view's does.
+	 * outcomes and card slot after the head, as the Partnerships view's does.
 	 *
 	 * @return array `page_name` and `messages`.
 	 */

@@ -615,8 +615,8 @@ $GLOBALS['mails'] = array();
 
 ck( 'an empty name is refused', said( WPCPM_Institution_Leads::add( array( 'name' => '  ' ), 7 ) ), array( 'wpcpm_lead_name', 'Give the school\'s name.' ) );
 ck( 'a name over 200 characters is refused', said( WPCPM_Institution_Leads::add( array( 'name' => str_repeat( 'a', 201 ) ), 7 ) )[1] ?? null, 'The school\'s name can be at most 200 characters long.' );
-ck( 'a name a lead already has, in other case and space, is refused', said( WPCPM_Institution_Leads::add( array( 'name' => '  example POLYTECHNIC ' ), 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in the talks.' ) );
-ck( 'and so is an institution\'s', said( WPCPM_Institution_Leads::add( array( 'name' => 'example university' ), 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in the talks.' ) );
+ck( 'a name a lead already has, in other case and space, is refused', said( WPCPM_Institution_Leads::add( array( 'name' => '  example POLYTECHNIC ' ), 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in Partnerships.' ) );
+ck( 'and so is an institution\'s', said( WPCPM_Institution_Leads::add( array( 'name' => 'example university' ), 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in Partnerships.' ) );
 ck( 'name_taken() answers with the key that holds the name', array( WPCPM_Institution_Leads::name_taken( ' Example Polytechnic' ), WPCPM_Institution_Leads::name_taken( 'EXAMPLE UNIVERSITY' ), WPCPM_Institution_Leads::name_taken( 'Nowhere College' ), WPCPM_Institution_Leads::name_taken( '' ) ), array( 'lead-5', $school, '', '' ) );
 ck( 'an assignee who is not an Administrator is refused', said( WPCPM_Institution_Leads::add( array( 'name' => 'Example Seminary', 'assigned' => 30 ), 7 ) ), array( 'wpcpm_lead_assigned', 'Only an Administrator can be assigned a school.' ) );
 ck( 'an address that is none is refused', said( WPCPM_Institution_Leads::add( array( 'name' => 'Example Seminary', 'contact_email' => 'not an address' ), 7 ) ), array( 'wpcpm_lead_email', 'That contact email is not an email address.' ) );
@@ -642,17 +642,17 @@ echo "\n=== update() writes the lead's own rows ===\n";
 $GLOBALS['mails'] = array();
 ck( 'a change of the next step and the follow-up is saved', WPCPM_Institution_Leads::update( 'lead-5', array( 'next_step' => 'Call the dean', 'follow_up' => '2026-12-01' ), 7 ), true );
 $rows = WPCPM_Institution_Audit::entries_for_lead( 'lead-5', 0 );
-ck( 'one talks_saved row under the lead, naming the fields', array( count( $rows ), $rows[0]['kind'] ?? null, $rows[0]['message'] ?? null, $rows[0]['data']['changed'] ?? null, $rows[0]['actor'] ?? null ), array( 1, 'talks_saved', 'The talks were updated: Next step and Follow up on.', array( 'next_step', 'follow_up' ), 7 ) );
+ck( 'one talks_saved row under the lead, naming the fields', array( count( $rows ), $rows[0]['kind'] ?? null, $rows[0]['message'] ?? null, $rows[0]['data']['changed'] ?? null, $rows[0]['actor'] ?? null ), array( 1, 'talks_saved', 'The partnership was updated: Next step and Follow up on.', array( 'next_step', 'follow_up' ), 7 ) );
 ck( 'a reassignment is saved', WPCPM_Institution_Leads::update( 'lead-5', array( 'assigned' => 12 ), 7 ), true );
 $rows = WPCPM_Institution_Audit::entries_for_lead( 'lead-5', 0 );
 ck( 'with one assignment_changed row', array( $rows[0]['kind'] ?? null, $rows[0]['message'] ?? null, $rows[0]['data'] ?? null ), array( 'assignment_changed', 'Mei Admin is now the assigned Administrator.', array( 'from' => 11, 'to' => 12 ) ) );
 ck( 'and the new assignee is emailed once', array( count( $GLOBALS['mails'] ), $GLOBALS['mails'][0][0] ?? null ), array( 1, 12 ) );
 ck( 'an unchanged save changes nothing and writes no row', array( WPCPM_Institution_Leads::update( 'lead-5', array( 'next_step' => 'Call the dean', 'assigned' => 12 ), 7 ), count( WPCPM_Institution_Audit::entries_for_lead( 'lead-5', 0 ) ) ), array( false, 2 ) );
-ck( 'a rename to a name another school has is refused', said( WPCPM_Institution_Leads::update( 'lead-5', array( 'name' => 'Example Academy' ), 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in the talks.' ) );
+ck( 'a rename to a name another school has is refused', said( WPCPM_Institution_Leads::update( 'lead-5', array( 'name' => 'Example Academy' ), 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in Partnerships.' ) );
 ck( 'and a rename to its own name in other case is a change', array( WPCPM_Institution_Leads::update( 'lead-5', array( 'name' => 'Example polytechnic' ), 7 ), WPCPM_Institution_Leads::get( 'lead-5' )['name'] ), array( true, 'Example polytechnic' ) );
 WPCPM_Institution_Leads::update( 'lead-5', array( 'name' => 'Example Polytechnic' ), 7 );
 ck( 'a refused change writes nothing', array( said( WPCPM_Institution_Leads::update( 'lead-5', array( 'next_step' => 'x', 'help_desk' => 'ftp://x' ), 7 ) )[0] ?? null, WPCPM_Institution_Leads::get( 'lead-5' )['next_step'] ), array( 'wpcpm_lead_help_desk', 'Call the dean' ) );
-ck( 'a lead the site does not keep is refused', said( WPCPM_Institution_Leads::update( 'lead-999', array( 'next_step' => 'x' ), 7 ) ), array( 'wpcpm_lead_gone', 'That lead is not in the talks any more.' ) );
+ck( 'a lead the site does not keep is refused', said( WPCPM_Institution_Leads::update( 'lead-999', array( 'next_step' => 'x' ), 7 ) ), array( 'wpcpm_lead_gone', 'That lead is not in Partnerships any more.' ) );
 ck( 'no institution reader lists a lead\'s rows', array( WPCPM_Institution_Audit::entries_for( $school, 0 ), WPCPM_Institution_Audit::sponsor_entries( '', 0 ) ), array( array(), array() ) );
 
 echo "\n=== Closed, not promoted (PROVISIONAL, owner question 3) ===\n";
@@ -744,11 +744,11 @@ ck( 'a lead another request holds is refused', ( function () {
 } )(), array( 'wpcpm_lead_busy', 'Somebody else is changing this lead. Try again in a while.' ) );
 ck( 'promote_refuses_student: to Student, which comes after Confirmed, is refused as Confirmed is', said( WPCPM_Institution_Leads::promote( 'lead-5', 'Student', 7 ) ), array( 'wpcpm_lead_confirmed', 'Confirmed is set when the Collaboration Agreement is accepted or recorded as on file.' ) );
 $GLOBALS['on_site'] = false;
-ck( 'promote_refused_outside_site_mode: before any request', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_not_on_site', 'A lead is moved into the talks only once the site keeps the record of institutions.' ) );
+ck( 'promote_refused_outside_site_mode: before any request', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_not_on_site', 'A lead becomes an institution only once the site keeps the record of institutions.' ) );
 $GLOBALS['on_site'] = true;
 // Another school took the name after the lead was added: an institution the index now holds.
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows']['recEXA00000000009'] = row( 'recEXA00000000009', ' EXAMPLE polytechnic', 'Info Sent' );
-ck( 'promote_checks_the_name_again: a name an institution has taken since is refused under the lock', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in the talks.' ) );
+ck( 'promote_checks_the_name_again: a name an institution has taken since is refused under the lock', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in Partnerships.' ) );
 unset( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows']['recEXA00000000009'] );
 ck( 'none of those made a school\'s ID', $GLOBALS['created'], array() );
 
@@ -774,7 +774,7 @@ ck( 'the record keeps the lead\'s old key, and promoted_to() finds the school by
 ck( 'the notes are the new record\'s', array( count( WPCPM_Institution_Talk_Notes::for_key( $new ) ), count( WPCPM_Institution_Talk_Notes::for_key( 'lead-5' ) ) ), array( 2, 0 ) );
 $moved = WPCPM_Institution_Audit::entries_for( $new, 0 );
 ck( 'the history rows are the new record\'s, with one talks_stage row on top', array_column( $moved, 'kind' ), array( 'talks_stage', 'talks_saved', 'talks_saved', 'assignment_changed', 'talks_saved' ) );
-ck( 'the stage row says from Lead, to the stage', array( $moved[0]['data'] ?? null, $moved[0]['message'] ?? null, $moved[0]['subject'] ?? null, $moved[0]['actor'] ?? null ), array( array( 'from' => 'Lead', 'to' => 'First Contact Made' ), 'The stage of the talks moved from Lead to First Contact Made.', $new, 7 ) );
+ck( 'the stage row says from Lead, to the stage', array( $moved[0]['data'] ?? null, $moved[0]['message'] ?? null, $moved[0]['subject'] ?? null, $moved[0]['actor'] ?? null ), array( array( 'from' => 'Lead', 'to' => 'First Contact Made' ), 'The stage of the partnership moved from Lead to First Contact Made.', $new, 7 ) );
 ck( 'a moved row is about the record now', array( $moved[1]['institution'] ?? null, $moved[1]['subject'] ?? null ), array( $new, $new ) );
 ck( 'and the lead has none', WPCPM_Institution_Audit::entries_for_lead( 'lead-5', 0 ), array() );
 ck( 'the lead is gone', array( WPCPM_Institution_Leads::get( 'lead-5' ), isset( $GLOBALS['posts'][5] ), WPCPM_Institution_Leads::by_source( 'outreach:recOUT00000000001' ) ), array( null, false, $new ) );
@@ -912,7 +912,7 @@ $after_row_id = (int) substr( $after_row, 5 );
 update_post_meta( $after_row_id, WPCPM_Institution_Leads::META_PROMOTED, 'recNEW00000000007' );
 update_post_meta( $after_row_id, WPCPM_Institution_Leads::META_PROMOTED_STAGE, 'Info Sent' );
 WPCPM_Institutions_Index::insert( row( 'recNEW00000000007', 'Example Hochschule Sechs', 'Info Sent' ) );
-WPCPM_Institution_Audit::record( array( 'kind' => WPCPM_Institution_Talks::LOG_STAGE, 'institution' => 'recNEW00000000007', 'subject' => 'recNEW00000000007', 'actor' => 7, 'ground' => 'manager', 'evidence' => WPCPM_Institution_Audit::EVIDENCE_INDEX, 'message' => 'The stage of the talks moved from Lead to Info Sent.', 'data' => array( 'from' => 'Lead', 'to' => 'Info Sent' ) ) );
+WPCPM_Institution_Audit::record( array( 'kind' => WPCPM_Institution_Talks::LOG_STAGE, 'institution' => 'recNEW00000000007', 'subject' => 'recNEW00000000007', 'actor' => 7, 'ground' => 'manager', 'evidence' => WPCPM_Institution_Audit::EVIDENCE_INDEX, 'message' => 'The stage of the partnership moved from Lead to Info Sent.', 'data' => array( 'from' => 'Lead', 'to' => 'Info Sent' ) ) );
 ck( 'promote_stage_row_once: a resume that finds the Lead row written writes no second', array( WPCPM_Institution_Leads::promote( $after_row, 'Info Sent', 7 ), array_column( WPCPM_Institution_Audit::entries_for( 'recNEW00000000007', 0 ), 'kind' ) ), array( 'recNEW00000000007', array( 'talks_stage' ) ) );
 
 // Fix wave, E1: a resume whose record the index holds already is not checked against the names again: another
@@ -931,7 +931,7 @@ echo "\n=== O4: a promotion deletes the lead only after everything moved ===\n";
 // the history rows' key. The lead stays whole and unfinished, the promotion answers that the move did not finish under
 // a code of its own and sends nothing (round 2, R2), and the next promotion finishes it with no second create and one
 // send.
-$o4_refusal = array( 'wpcpm_lead_move_unfinished', 'This lead\'s move into the talks as an institution did not finish. Choose the stage again and save to finish it.' );
+$o4_refusal = array( 'wpcpm_lead_move_unfinished', 'This lead has not finished becoming an institution. Choose the stage again and save to finish it.' );
 $o4_n       = 0;
 foreach ( array(
 	'the record' => WPCPM_Institution_Record::META_ANSWERS,

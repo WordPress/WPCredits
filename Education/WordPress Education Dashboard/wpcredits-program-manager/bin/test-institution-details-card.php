@@ -1316,21 +1316,23 @@ ck( 'what is on record is read again under the school\'s lock, and written and l
 ck( 'and the email goes once the lock is let go', in_order( implode( '|', $GLOBALS['events'] ), array( 'lock delete', 'mail institution-details-saved' ) ), true );
 
 fresh();
-$GLOBALS['opts']['wpcpm_req_lock_details_' . A ] = (string) ( time() + 300 );
+$held = (string) ( time() + 300 );
+$GLOBALS['opts']['wpcpm_req_lock_details_' . A ] = $held;
 $out     = post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two' ) );
 $flashed = flash_of( 7 );
 $page    = draw( 7 );
 $saving = 'Someone else is saving your institution&#039;s details at this moment, so nothing was done. Try again in a moment.';
-ck( 'its typing comes back, and the lock it found is left to its holder', array( box( disclosure( $page, 'now' ), 'wpcpm_details_contact_person' ), $GLOBALS['opts'][ 'wpcpm_req_lock_details_' . A ] ?? null ), array( 'Contact Two', (string) ( time() + 300 ) ) );
+ck( 'its typing comes back, and the lock it found is left to its holder', array( box( disclosure( $page, 'now' ), 'wpcpm_details_contact_person' ), $GLOBALS['opts'][ 'wpcpm_req_lock_details_' . A ] ?? null ), array( 'Contact Two', $held ) );
 ck( 'in a status of its own, not the deciding sentence of a request', array( $flashed['status'] ?? null, has( $page, 'deciding this request' ) ), array( 'saving-busy', false ) );
 ck( 'a save that finds the school\'s lock held saves, records and sends nothing', array( $out, has( plain( $page ), html_entity_decode( $saving, ENT_QUOTES ) ), $GLOBALS['patched'], $GLOBALS['index'][ A ]['contact_person'], audit( A, 'details_saved' ), $GLOBALS['mail'] ), array( fold_back( 'now' ), true, array(), 'Contact One', array(), array() ) );
 
 fresh();
-$GLOBALS['opts']['wpcpm_req_lock_details_' . A ] = (string) ( time() + 300 );
+$held = (string) ( time() + 300 );
+$GLOBALS['opts']['wpcpm_req_lock_details_' . A ] = $held;
 $out  = post_as( 7, 'checked', array( 'wpcpm_details_city' => 'Valencia' ) );
 $page = draw( 7 );
 $form = disclosure( $page, 'checked' );
-ck( 'and its typing comes back in the open form, the lock left to its holder', array( is_open( $form ), box( $form, 'wpcpm_details_city' ), $GLOBALS['opts'][ 'wpcpm_req_lock_details_' . A ] ?? null ), array( true, 'Valencia', (string) ( time() + 300 ) ) );
+ck( 'and its typing comes back in the open form, the lock left to its holder', array( is_open( $form ), box( $form, 'wpcpm_details_city' ), $GLOBALS['opts'][ 'wpcpm_req_lock_details_' . A ] ?? null ), array( true, 'Valencia', $held ) );
 
 $released = array();
 fresh();
@@ -1547,12 +1549,12 @@ $gone = assign_part( draw( 1 ) );
 ck( 'an account that lost the capability reads so, and is not offered or chosen again', array( has( plain( $gone ), 'Cy Chief (not an Administrator now)' ), array_keys( end( $GLOBALS['combos'] )['options'] ), end( $GLOBALS['combos'] )['current'] ), array( true, array( 0, 12, 1 ), 0 ) );
 $GLOBALS['manage'] = array( 1, 12, 13 );
 
-// Once the site keeps the record (R2, Task 15), who follows a school up is changed on its Talks card, and the details card
-// draws the section no more; the assignment email's link lands on the Talks card.
+// Once the site keeps the record (R2, Task 15), who follows a school up is changed on its Partnership card, and the details card
+// draws the section no more; the assignment email's link lands on the Partnership card.
 $GLOBALS['on_site'] = true;
 $on_site_page       = draw( 1 );
 ck( 'in site mode the details card draws no Assigned Administrator section, and the rest of the card as before', array( has( $on_site_page, 'Assigned Administrator' ), has( $on_site_page, 'wpcpm_institution_assign' ), has( $on_site_page, 'Tracks offered' ), has( $on_site_page, 'Contact and agreement' ) ), array( false, false, true, true ) );
-ck( 'and the assignment\'s page link is the Talks card on the For Administrators view', WPCPM_Institution_Assignment::page_url( A ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . A . '#wpcpm-talks' );
+ck( 'and the assignment\'s page link is the Partnership card on the For Administrators view', WPCPM_Institution_Assignment::page_url( A ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . A . '#wpcpm-talks' );
 $GLOBALS['on_site'] = false;
 ck( 'while the setting is off the section is drawn and the link is the details card, as before', array( has( draw( 1 ), 'Assigned Administrator' ), WPCPM_Institution_Assignment::page_url( A ) ), array( true, 'https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_institution_view=' . A . '#wpcpm-details' ) );
 

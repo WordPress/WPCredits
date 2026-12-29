@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * stage, country, city, website, contact) and the school's record on the site (`WPCPM_Institution_Record`),
  * which keeps the talks fields under `RECORD_KEYS`, the assigned Administrator and the application's answers.
  *
- * This is the read side, for the Talks card on a school's page, the Talks view on the Administrator Dashboard
+ * This is the read side, for the Partnership card on a school's page, the Partnerships view on the Administrator Dashboard
  * and the weekly email. The fields are written by the card's save and by the import, through
  * `WPCPM_Institution_Record::set()`; the notes are `WPCPM_Institution_Talk_Notes`.
  *
@@ -47,10 +47,10 @@ class WPCPM_Institution_Talks {
 	/** The history kind of a save of the talks' other fields. */
 	const LOG_SAVED = 'talks_saved';
 
-	/** The Talks view of the Administrator Dashboard, as its view argument names it. */
+	/** The Partnerships view of the Administrator Dashboard, as its view argument names it. */
 	const VIEW_TALKS = 'talks';
 
-	/** The query argument that names a lead on the Talks view: its page. */
+	/** The query argument that names a lead on the Partnerships view: its page. */
 	const ARG_LEAD = 'wpcpm_lead';
 
 	/** The stage of a school the program has not talked to yet, before every stage of the agreement's order. */
@@ -59,7 +59,7 @@ class WPCPM_Institution_Talks {
 	/** What a lead key starts with; the rest is its post's ID. */
 	const LEAD_PREFIX = 'lead-';
 
-	/** The Talks card's anchor: on a school's For Administrators view, and on a lead's page. */
+	/** The Partnership card's anchor: on a school's For Administrators view, and on a lead's page. */
 	const ANCHOR = 'wpcpm-talks';
 
 	/** The card's admin-post actions, each with its nonce's name before the key: the fields, a note, a lead closed and reopened. */
@@ -74,7 +74,7 @@ class WPCPM_Institution_Talks {
 	/** The id of Delete this lead's own form, which its button in the card's action row submits. */
 	const DELETE_FORM = 'wpcpm-talks-delete';
 
-	/** The flash channel a lead deleted leaves its name on, for the Talks view to say. */
+	/** The flash channel a lead deleted leaves its name on, for the Partnerships view to say. */
 	const DELETED_FLASH = 'institution_talks_deleted';
 
 	/** The nonce field the close and reopen presses carry beside the save's own, in the one form. */
@@ -234,7 +234,7 @@ class WPCPM_Institution_Talks {
 
 	/**
 	 * Whether a school's follow-up can count as due: its talks go on (PROVISIONAL, owner question 5, from the count on the
-	 * live records of 19 November 2026). The one place that says which stages count, read by the Talks view, the menu's
+	 * live records of 19 November 2026). The one place that says which stages count, read by the Partnerships view, the menu's
 	 * count and the Monday email: a lead that is not closed, First Contact Made to Agreement Sent, Revisit Later, and a
 	 * school with no stage (''). Confirmed, Student, Not Moving Forward, SPAM and a stage the site's lists do not hold
 	 * never count; their follow-up date stays on the card.
@@ -289,8 +289,8 @@ class WPCPM_Institution_Talks {
 	}
 
 	/**
-	 * The page of a school's talks: its Talks card on the Institution Dashboard, or a lead's page on the
-	 * Administrator Dashboard's Talks view. Not escaped: `esc_url()` in markup, as it is for a mail's link.
+	 * The page of a school's talks: its Partnership card on the Institution Dashboard, or a lead's page on the
+	 * Administrator Dashboard's Partnerships view. Not escaped: `esc_url()` in markup, as it is for a mail's link.
 	 *
 	 * @param string $key A record ID or a lead key.
 	 * @return string '' for a key of neither shape and while the page has no address.
@@ -417,7 +417,7 @@ class WPCPM_Institution_Talks {
 	}
 
 	/*
-	 * The Talks card's save (Institutions off Airtable, release 2, Task 15)
+	 * The Partnership card's save (Institutions off Airtable, release 2, Task 15)
 	 * --------------------------------------------------------------------
 	 */
 
@@ -429,14 +429,14 @@ class WPCPM_Institution_Talks {
 	 */
 	public static function messages() {
 		return array(
-			'saved'           => array( 'success', __( 'The talks are saved.', 'wpcredits-program-manager' ) ),
+			'saved'           => array( 'success', __( 'Your changes are saved.', 'wpcredits-program-manager' ) ),
 			// A save made on values someone changed after the card was drawn (X1): the card shows them as stored now.
 			'changed'         => array( 'error', self::changed_sentence() ),
-			'saved-mailed'    => array( 'success', __( 'The talks are saved, and the assigned Administrator has been emailed.', 'wpcredits-program-manager' ) ),
+			'saved-mailed'    => array( 'success', __( 'Your changes are saved, and the assigned Administrator has been emailed.', 'wpcredits-program-manager' ) ),
 			'nothing'         => array( 'info', __( 'Nothing was changed.', 'wpcredits-program-manager' ) ),
 			'refused'         => array( 'error', __( 'Nothing was saved. Correct what is marked below and save again.', 'wpcredits-program-manager' ) ),
 			'busy'            => array( 'error', self::busy_sentence() ),
-			'promoted'        => array( 'success', __( 'The lead is an institution now. Its talks go on here.', 'wpcredits-program-manager' ) ),
+			'promoted'        => array( 'success', __( 'The lead is an institution now, and this is its card.', 'wpcredits-program-manager' ) ),
 			'note-added'      => array( 'success', __( 'The note is added.', 'wpcredits-program-manager' ) ),
 			'note-again'      => array( 'info', __( 'That note is already added.', 'wpcredits-program-manager' ) ),
 			'note-busy'       => array( 'error', self::busy_sentence() ),
@@ -446,14 +446,14 @@ class WPCPM_Institution_Talks {
 			// A close or a reopen pressed over changes not saved yet: the typing stays in the form (fix round 1, U2).
 			'closed-typed'    => array( 'success', __( 'The lead is closed. What you typed is not saved yet: press Save to keep it.', 'wpcredits-program-manager' ) ),
 			'reopened-typed'  => array( 'success', __( 'The lead is reopened. What you typed is not saved yet: press Save to keep it.', 'wpcredits-program-manager' ) ),
-			// Add a lead on the Talks view lands on the new lead's page (Task 16); a first note refused stands over Add a note.
+			// Add a lead on the Partnerships view lands on the new lead's page (Task 16); a first note refused stands over Add a note.
 			'lead-added'      => array( 'success', __( 'The lead is added.', 'wpcredits-program-manager' ) ),
 			'lead-added-note' => array( 'warning', __( 'The lead is added, but its note is not. Correct the note below and add it again.', 'wpcredits-program-manager' ) ),
 		);
 	}
 
 	/**
-	 * Land on a lead just added, from the Talks view's Add a lead (Task 16): its page, with "The lead is added." over the
+	 * Land on a lead just added, from the Partnerships view's Add a lead (Task 16): its page, with "The lead is added." over the
 	 * card's fields; or, when its first note was refused, the one warning over Add a note, the note kept in its box and the
 	 * refusal under it. **This does not return.**
 	 *
@@ -486,7 +486,7 @@ class WPCPM_Institution_Talks {
 	 * @return string
 	 */
 	private static function changed_sentence() {
-		return __( 'Nothing was saved: these talks changed after you opened the card. The card shows them as they are now. Make your change again and save.', 'wpcredits-program-manager' );
+		return __( 'Nothing was saved: somebody changed this card after you opened it. It shows their changes now. Make yours again and save.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -536,7 +536,7 @@ class WPCPM_Institution_Talks {
 	 * @return string
 	 */
 	private static function busy_sentence() {
-		return __( 'Someone else is changing these talks just now, so nothing was saved. Try again in a moment.', 'wpcredits-program-manager' );
+		return __( 'Someone else is changing this card just now, so nothing was saved. Try again in a moment.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -797,7 +797,7 @@ class WPCPM_Institution_Talks {
 
 				// A lead's stage is the promotion's to refuse, in its own words.
 				if ( $lead ) {
-					return in_array( $value, self::stages(), true ) ? $value : new WP_Error( 'wpcpm_talks_stage', __( 'Choose the stage the talks are at.', 'wpcredits-program-manager' ) );
+					return in_array( $value, self::stages(), true ) ? $value : new WP_Error( 'wpcpm_talks_stage', __( 'Choose the stage the partnership is at.', 'wpcredits-program-manager' ) );
 				}
 
 				if ( array_key_exists( $value, self::stage_options( $facts ) ) ) {
@@ -809,10 +809,10 @@ class WPCPM_Institution_Talks {
 				}
 
 				if ( in_array( $value, WPCPM_Institution_Leads::promotion_stages(), true ) && ! empty( $facts['settled'] ) ) {
-					return new WP_Error( 'wpcpm_talks_settled', __( 'This institution\'s Collaboration Agreement is settled, so its talks are at Confirmed or Student.', 'wpcredits-program-manager' ) );
+					return new WP_Error( 'wpcpm_talks_settled', __( 'This institution\'s Collaboration Agreement is settled, so its stage is Confirmed or Student.', 'wpcredits-program-manager' ) );
 				}
 
-				return new WP_Error( 'wpcpm_talks_stage', __( 'Choose the stage the talks are at.', 'wpcredits-program-manager' ) );
+				return new WP_Error( 'wpcpm_talks_stage', __( 'Choose the stage the partnership is at.', 'wpcredits-program-manager' ) );
 
 			case 'assigned':
 				$user_id = ctype_digit( $value ) ? (int) $value : -1;
@@ -1016,7 +1016,7 @@ class WPCPM_Institution_Talks {
 		$actor = (int) $actor;
 
 		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return new WP_Error( 'wpcpm_talks_not_on_site', __( 'The talks are changed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_talks_not_on_site', __( 'Partnerships are changed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ) );
 		}
 
 		if ( '' === $key ) {
@@ -1462,7 +1462,7 @@ class WPCPM_Institution_Talks {
 	}
 
 	/**
-	 * "The talks were updated: Next step and Follow up on.": the fields saved, in the card's order, as their labels read,
+	 * "The partnership was updated: Next step and Follow up on.": the fields saved, in the card's order, as their labels read,
 	 * the sentence a lead's save stores too (`WPCPM_Institution_Leads::update()`).
 	 *
 	 * @param string[] $fields Fields of `editable()`.
@@ -1471,7 +1471,7 @@ class WPCPM_Institution_Talks {
 	private static function saved_sentence( array $fields ) {
 		return sprintf(
 			/* translators: %s: the names of the fields that changed, as a list, as "Next step and Follow up on". */
-			__( 'The talks were updated: %s.', 'wpcredits-program-manager' ),
+			__( 'The partnership was updated: %s.', 'wpcredits-program-manager' ),
 			wp_sprintf_l( '%l', array_map( array( __CLASS__, 'label' ), $fields ) )
 		);
 	}
@@ -1536,12 +1536,12 @@ class WPCPM_Institution_Talks {
 				'message'     => '' === $from
 					? sprintf(
 						/* translators: %s: the stage the talks moved to. */
-						__( 'The stage of the talks was set to %s.', 'wpcredits-program-manager' ),
+						__( 'The stage of the partnership was set to %s.', 'wpcredits-program-manager' ),
 						$to
 					)
 					: sprintf(
 						/* translators: 1: the stage the talks were at, 2: the stage they moved to. */
-						__( 'The stage of the talks moved from %1$s to %2$s.', 'wpcredits-program-manager' ),
+						__( 'The stage of the partnership moved from %1$s to %2$s.', 'wpcredits-program-manager' ),
 						$from,
 						$to
 					),
@@ -1637,7 +1637,7 @@ class WPCPM_Institution_Talks {
 	 * @return WP_Error
 	 */
 	private static function gone() {
-		return new WP_Error( 'wpcpm_talks_gone', __( 'That school is not in the talks any more.', 'wpcredits-program-manager' ) );
+		return new WP_Error( 'wpcpm_talks_gone', __( 'That school is not in Partnerships any more.', 'wpcredits-program-manager' ) );
 	}
 
 	/*
@@ -1835,7 +1835,7 @@ class WPCPM_Institution_Talks {
 	 * Delete a closed lead (the owner's wave of release 2, X4): its own nonce keyed to the lead, a lead key, the policy and
 	 * the setting, then `WPCPM_Institution_Leads::trash()`. The first press deletes nothing: the card is drawn again with
 	 * the question, in the warning tone, and Delete this lead's form carries the confirmation; the second moves the lead
-	 * and its notes to WordPress's Trash and lands on the Talks view, which says so. A refusal is said over the card's
+	 * and its notes to WordPress's Trash and lands on the Partnerships view, which says so. A refusal is said over the card's
 	 * fields. **This does not return.**
 	 */
 	public static function handle_delete() {
@@ -1893,7 +1893,7 @@ class WPCPM_Institution_Talks {
 	}
 
 	/**
-	 * What the Talks view says once a lead is deleted, taken whether or not it is printed: "The lead <name> was deleted."
+	 * What the Partnerships view says once a lead is deleted, taken whether or not it is printed: "The lead <name> was deleted."
 	 *
 	 * @return string '' when no lead was deleted.
 	 */
@@ -2073,7 +2073,7 @@ class WPCPM_Institution_Talks {
 
 	/**
 	 * Flash the outcome and go back to the card. **This does not return.** The way back is rebuilt here: a school's
-	 * Talks card through `card_url()` (its For Administrators view, the school named for an Administrator), and a lead's
+	 * Partnership card through `card_url()` (its For Administrators view, the school named for an Administrator), and a lead's
 	 * page at the card.
 	 *
 	 * @param string $key    The school's key the outcome is about.
@@ -2182,7 +2182,7 @@ class WPCPM_Institution_Talks {
 	 */
 
 	/**
-	 * Draw the Talks card for one school: the first card of the For Administrators view of the Institution Dashboard
+	 * Draw the Partnership card for one school: the first card of the For Administrators view of the Institution Dashboard
 	 * (PROVISIONAL, owner question 1), and the card of a lead's page.
 	 *
 	 * Nothing at all outside site mode, and for a reader the policy refuses (`ACT_TALKS`, the Administrators alone): a
@@ -2240,7 +2240,7 @@ class WPCPM_Institution_Talks {
 	 */
 	private static function render_parts( array $facts, $flash, array $kept, array $note, $named = true ) {
 		$facts = self::with_agreement( $facts );
-		$title = __( 'Talks', 'wpcredits-program-manager' );
+		$title = __( 'Partnership', 'wpcredits-program-manager' );
 
 		// How to do this, as the dashboards' other cards carry it (1.123.104, G5): a lead's page to closing or reopening
 		// the lead, a school's card to changing its stage, next step and follow-up date.
@@ -2808,7 +2808,7 @@ class WPCPM_Institution_Talks {
 			$rows[] = array( __( 'Lead owner', 'wpcredits-program-manager' ), (string) $facts['lead_owner'], 'text' );
 		}
 
-		// The records that are part of this one, each by its own name, a link to its Talks card.
+		// The records that are part of this one, each by its own name, a link to its Partnership card.
 		$departments = array();
 
 		foreach ( ! empty( $facts['departments'] ) && is_array( $facts['departments'] ) ? $facts['departments'] : array() as $record_id ) {

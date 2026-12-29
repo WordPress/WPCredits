@@ -461,7 +461,7 @@ class WPCPM_Institution_Agreement {
 	/**
 	 * Take the school's agreement lock (`lock_name()`), the one acceptance, recording on file and every other
 	 * agreement transition decide the school's stage under, for a caller outside this class that changes the stage:
-	 * the Talks card's save (Institutions off Airtable, release 2), so a stage cannot move between another path's
+	 * the Partnership card's save (Institutions off Airtable, release 2), so a stage cannot move between another path's
 	 * check and its write. Non-blocking, as every taker of it is: a held lock answers false at once, and a lock
 	 * older than `LOCK_TIMEOUT` is taken over. The caller lets it go with `release_lock()` on every path.
 	 *
@@ -1067,12 +1067,12 @@ class WPCPM_Institution_Agreement {
 				'message'     => '' === $from
 					? sprintf(
 						/* translators: %s: the stage the talks moved to. */
-						__( 'The stage of the talks was set to %s.', 'wpcredits-program-manager' ),
+						__( 'The stage of the partnership was set to %s.', 'wpcredits-program-manager' ),
 						self::STAGE_CONFIRMED
 					)
 					: sprintf(
 						/* translators: 1: the stage the talks were at, 2: the stage they moved to. */
-						__( 'The stage of the talks moved from %1$s to %2$s.', 'wpcredits-program-manager' ),
+						__( 'The stage of the partnership moved from %1$s to %2$s.', 'wpcredits-program-manager' ),
 						$from,
 						self::STAGE_CONFIRMED
 					),

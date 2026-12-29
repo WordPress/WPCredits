@@ -109,8 +109,8 @@ class WPCPM_Institution_Talk_Notes {
 			self::POST_TYPE,
 			array(
 				'labels'              => array(
-					'name'          => __( 'Talks notes', 'wpcredits-program-manager' ),
-					'singular_name' => __( 'Talks note', 'wpcredits-program-manager' ),
+					'name'          => __( 'Partnership notes', 'wpcredits-program-manager' ),
+					'singular_name' => __( 'Partnership note', 'wpcredits-program-manager' ),
 				),
 				'public'              => false,
 				'publicly_queryable'  => false,

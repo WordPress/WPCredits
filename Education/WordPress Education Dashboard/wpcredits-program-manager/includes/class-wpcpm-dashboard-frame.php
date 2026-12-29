@@ -98,8 +98,6 @@ final class WPCPM_Dashboard_Frame {
 	 *     @type string $audience `student`, `mentor`, `institution`, `sponsor` or `administrator`: whose
 	 *                           dashboard this is, which the Ask box sends along so the question is answered
 	 *                           first from that dashboard's guide. Empty for none.
-	 *     @type string $account  Markup, escaped by the caller, printed in the account menu before Log out (the
-	 *                           language picker of a Report Card). Empty for none: the menu prints as it always did.
 	 * }
 	 */
 	public static function open( array $args ) {
@@ -111,7 +109,6 @@ final class WPCPM_Dashboard_Frame {
 				'groups'   => array(),
 				'help'     => array(),
 				'audience' => '',
-				'account'  => '',
 			),
 			$args
 		);
@@ -131,7 +128,7 @@ final class WPCPM_Dashboard_Frame {
 		// A folded menu is put back before the first paint, so it never opens and then folds.
 		echo '<script>try{if(window.localStorage.getItem("wpcpm-frame-folded")==="1"){document.currentScript.parentNode.setAttribute("data-folded","")}}catch(e){}</script>';
 
-		self::bar( (string) $args['label'], (string) $args['page'], (string) $args['account'] );
+		self::bar( (string) $args['label'], (string) $args['page'] );
 
 		echo '<div class="wpcpm-frame__body">';
 
@@ -214,9 +211,8 @@ final class WPCPM_Dashboard_Frame {
 	 *
 	 * @param string $label The dashboard's full name.
 	 * @param string $page  The dashboard's key.
-	 * @param string $extra Markup for the account menu, or ''.
 	 */
-	private static function bar( $label, $page, $extra = '' ) {
+	private static function bar( $label, $page ) {
 		if ( ! self::owns_page( $page ) ) {
 			// The theme's header carries the site's name and its own menu; the Menu button still opens the
 			// dashboard's menu on a phone.
@@ -229,22 +225,27 @@ final class WPCPM_Dashboard_Frame {
 
 		echo '<div class="wpcpm-frame__bar">';
 		self::menu_button( $label );
-		self::site( $extra );
+		self::site();
 		echo '</div>';
 	}
 
 	/**
-	 * What the top bar holds on every page: the site's name, Homepage and the account menu.
-	 *
-	 * @param string $extra Markup for the account menu, or ''.
+	 * What the top bar holds on every page: the site's name, Homepage, the reader's language and the account menu.
 	 */
-	private static function site( $extra = '' ) {
+	private static function site() {
 		// The site's name is the same in every language: its two words went to translators one by one, and came
 		// back as "Opleiding Folder" (28 December 2026).
 		printf( '<a class="wpcpm-frame__brand" href="%1$s"><b>Education</b> Directory</a>', esc_url( home_url( '/' ) ) );
 		echo '<div class="wpcpm-frame__nav">';
 		printf( '<a class="wpcpm-frame__home" href="%1$s">%2$s</a>', esc_url( home_url( '/' ) ), esc_html__( 'Homepage', 'wpcredits-program-manager' ) );
-		self::account( $extra );
+
+		// The reader's own language, in the same place as in the theme's header on every other page. It prints nothing
+		// to an Administrator, nor while the plugin has no translation.
+		if ( class_exists( 'WPCPM_Language' ) ) {
+			WPCPM_Language::picker( null, 'wpcpm-language--menu' );
+		}
+
+		self::account();
 		echo '</div>';
 	}
 
@@ -336,10 +337,8 @@ final class WPCPM_Dashboard_Frame {
 
 	/**
 	 * The viewer's photo and first name, with Log out behind them.
-	 *
-	 * @param string $extra Markup, escaped by the caller, printed in the menu before Log out, or ''.
 	 */
-	private static function account( $extra = '' ) {
+	private static function account() {
 		$user = wp_get_current_user();
 
 		if ( ! $user || ! $user->exists() ) {
@@ -354,14 +353,13 @@ final class WPCPM_Dashboard_Frame {
 		}
 
 		printf(
-			'<details class="wpcpm-frame__account"><summary>%1$s<span class="wpcpm-frame__account-name">%2$s</span>%3$s<span class="screen-reader-text"> %4$s</span></summary><div class="wpcpm-frame__account-menu">%7$s<a href="%5$s">%6$s</a></div></details>',
+			'<details class="wpcpm-frame__account"><summary>%1$s<span class="wpcpm-frame__account-name">%2$s</span>%3$s<span class="screen-reader-text"> %4$s</span></summary><div class="wpcpm-frame__account-menu"><a href="%5$s">%6$s</a></div></details>',
 			get_avatar( $user->ID, 28, '', '', array( 'class' => 'wpcpm-frame__avatar' ) ),
 			esc_html( $first ),
 			WPCPM_Icons::svg( 'chevron-down', 16 ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed icon from WPCPM_Icons.
 			esc_html__( 'Your account', 'wpcredits-program-manager' ),
 			esc_url( wp_logout_url( home_url( '/' ) ) ),
-			esc_html__( 'Log out', 'wpcredits-program-manager' ),
-			$extra // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
+			esc_html__( 'Log out', 'wpcredits-program-manager' )
 		);
 	}
 

@@ -212,16 +212,16 @@ ck( 'on the parts a student who chose a zone gets no hint and no second button',
 $parts_zone_rule = scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts' );
 $parts_long_rule = scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts .wpcpm-ui-field .wpcpm-ui-field__control--long' );
 $parts_hint_rule = scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint' );
-ck( 'on the parts the zone form stacks as a block, caps the long select to its card and sets the hint 16px under the action row with 8px to its button', array(
+ck( 'on the parts the zone and its button stand on one line, the button level with the box, the long select is held to its card, and the hint takes the line under them, 8px to its button', array(
 	$parts_zone_rule,
 	$parts_long_rule,
 	array_intersect_key( $parts_hint_rule, array_flip( array( 'align-items', 'display', 'flex-direction', 'font-size', 'gap', 'margin-top', 'opacity' ) ) ),
 	scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint[hidden]' ),
 	scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint > .wpcpm-ui-intro--muted' ),
 ), array(
-	array( 'display' => 'block', 'margin' => '0 0 16px' ),
+	array( 'align-items' => 'flex-end', 'display' => 'flex', 'flex-wrap' => 'wrap', 'gap' => '12px', 'margin' => '0 0 16px' ),
 	array( 'max-width' => 'min( 100%, 640px )', 'min-width' => 'min( 200px, 100% )' ),
-	array( 'align-items' => 'flex-start', 'display' => 'flex', 'flex-direction' => 'column', 'font-size' => 'inherit', 'gap' => '8px', 'margin-top' => '16px', 'opacity' => '1' ),
+	array( 'align-items' => 'flex-start', 'display' => 'flex', 'flex-direction' => 'column', 'font-size' => 'inherit', 'gap' => '8px', 'margin-top' => '4px', 'opacity' => '1' ),
 	array( 'display' => 'none' ),
 	array( 'margin' => '0' ),
 ) );

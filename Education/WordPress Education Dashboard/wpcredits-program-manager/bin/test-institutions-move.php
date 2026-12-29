@@ -1228,7 +1228,7 @@ $done4 = WPCPM_Institutions_Move::apply( $plan4 );
 ck(
 	'the refusal is a failure naming the row, and its notes wait for the next run',
 	array( $done4['failed'], $done4['notes'], $done4['joined'] ),
-	array( array( 'The Outreach Tracker row szkoła istniejąca was not joined to Szkoła Istniejąca: That lead is not in the talks any more.' ), 0, 0 )
+	array( array( 'The Outreach Tracker row szkoła istniejąca was not joined to Szkoła Istniejąca: That lead is not in Partnerships any more.' ), 0, 0 )
 );
 
 echo "\n=== A cell brought once is not brought again in another shape (m2) ===\n";

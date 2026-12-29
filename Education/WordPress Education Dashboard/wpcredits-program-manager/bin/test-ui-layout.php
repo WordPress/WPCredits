@@ -983,7 +983,7 @@ JS;
 		ck( 'the Agreement\'s signer tick, drawn by the panel, stands 14px under the kind\'s choice group in every kept case at 960 and 358 (' . count( $tick_cases ) . ' cases)', array_values( array_filter( array_keys( $tick_gaps ), 'is_int' ) ), array( 14 ) );
 		ck( 'two of the Agreement\'s steps stand 16px apart where either holds a form', $step_gaps, array( 'with a form 16' ) );
 	}
-	// 1.123.104, round 5: Open the help desk link reads as its field's hint line, on the Talks card's own markup as the
+	// 1.123.104, round 5: Open the help desk link reads as its field's hint line, on the Partnership card's own markup as the
 	// card suite keeps it (a school with a long address, a lead's page): the link's first letter on the box's start
 	// edge, and its distance under the box a hint's distance on the same card (Program details' hint under its box), at
 	// main 960 and 358.

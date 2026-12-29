@@ -89,7 +89,7 @@ final class WPCPM_Institution_Policy {
 	const ACT_EDIT_DETAILS = 'edit_details';
 
 	/**
-	 * The talks with a school (Institutions off Airtable, release 2): the Talks card's save, its note and a lead's
+	 * The talks with a school (Institutions off Airtable, release 2): the Partnership card's save, its note and a lead's
 	 * close and reopen. The program's own business, so the manager ground alone: a member never reads the card and
 	 * a member's post is refused.
 	 */

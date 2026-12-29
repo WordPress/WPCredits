@@ -14,7 +14,7 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 | --- | --- |
 | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
 | **Watch** | Look at what may need care. Nothing here waits for a decision. |
-| **Talks** | Follow the schools you are talking with. |
+| **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
 | **Students** | Find a student, enroll, change, graduate. |
 | **Mentors** | Find a mentor and see how many students each one has. |
 | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
@@ -25,6 +25,27 @@ The links under **In wp-admin** open the screens for accounts, applications, tra
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
+### Find, sort and download a long list
+
+**Students**, **Partnerships** and **Mentors** work the same way.
+
+1. On the Administrator Dashboard, choose the list.
+2. Type a name, or make your choices in the fields over the list, and press **Show**.
+3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
+4. To sort **Students** or **Mentors**, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**.
+5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
+6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is.
+
+| List | You can narrow it by |
+| --- | --- |
+| **Students** | Track, institution, mentor, country, Administrator, start date |
+| **Partnerships** | Administrator, country, stage |
+| **Mentors** | Country, language, with or without current students |
+
+**Administrator** shows the schools a person looks after: the ones assigned to them, and the unassigned ones in their countries. In **Partnerships**, **Not assigned** shows the schools nobody has taken. Your own list also holds the unassigned schools of countries that nobody looks after.
+
+The page's address holds your choices. Send it to another Administrator, and they see the same list. In **Partnerships**, choose **You** under **Administrator** before you send it, or they see their own schools.
+
 ## Schools
 
 1. A school applies on the site, and you approve it. The site makes its account and sends an invitation.
@@ -32,7 +53,7 @@ Most cards have a **How to do this** link, which opens the right task in this gu
 3. The school enrolls its students, or you do it for them.
 4. After the semester, the site drafts a report. You check it and approve it.
 
-A school that has not applied yet is a lead. Leads and schools are both in **Talks**.
+A school that has not applied yet is a lead. Leads and schools are both in **Partnerships**.
 
 To open a school's page, go to `WPCredits Program > Institutions > Pipeline`, find the school and press **Open its page**.
 
@@ -103,21 +124,21 @@ The school's Institution Dashboard opens. Nobody is emailed.
 
 The school is emailed either way. After a revoke, representatives see only the **Overview** and the **Agreement**, and tutors see nothing. Open invitations are canceled, and putting the agreement back does not bring them back.
 
-### Follow the talks that are due
+### Follow up with the schools that are due
 
 You get an email on Mondays when you have follow-ups due.
 
-1. On the Administrator Dashboard, choose **Talks** and read **Follow-ups due**.
+1. On the Administrator Dashboard, choose **Partnerships** and read **Follow-ups due**.
 2. Open a school, read **Next step** and **Notes**, and get in touch.
 3. Set a later date in **Follow up on** and press **Save**.
 
 To look up any school, type its name in **Find a school**.
 
-### Change where a school's talks stand
+### Change where a school's partnership stands
 
 *Clip: Change a school's stage, next step and follow-up date: a new stage, a next step, the days to follow up and of the last contact, and Save (27 seconds, no sound).*
 
-1. Open the school from **Talks**.
+1. Open the school from **Partnerships**.
 2. Change the **Stage**, the **Next step**, the **Follow up on** date or the **Assigned Administrator**.
 3. Press **Save**.
 4. To keep a record of a conversation, open **Add a note**.
@@ -132,23 +153,23 @@ You cannot choose **Confirmed**. The site sets it when you accept or record the 
 
 Two departments of one university that applied apart are two records. Link them, and every figure counts the university once.
 
-1. Open the department from **Talks**.
+1. Open the department from **Partnerships**.
 2. In **Part of**, type the institution's name and pick it. If it is not on the list, type its full name and pick **New institution**.
 3. Press **Save**.
 4. Do the same for the other department, and pick the same institution.
 
 Each department keeps its own contact, students, agreement and Institution Dashboard. An institution's own page lists its **Departments**. To undo, choose **Stands alone** and press **Save**.
 
-### Add a lead, or move one into the talks
+### Add a lead, or make one an institution
 
-1. In **Talks**, press **Add a lead**, fill in the **Name** and press **Add the lead**.
-2. When the talks begin, open the lead, choose a new **Stage** and press **Save**.
+1. In **Partnerships**, press **Add a lead**, fill in the **Name** and press **Add the lead**.
+2. When you start talking with the school, open the lead, choose a new **Stage** and press **Save**. The lead is then an institution.
 
 The school is not emailed.
 
 ### Close, reopen or delete a lead
 
-1. Open the lead from **Talks**. **Find a school** finds closed leads too.
+1. Open the lead from **Partnerships**. **Find a school** finds closed leads too.
 2. Press **Close this lead** or **Reopen this lead**.
 3. To delete a closed lead, press **Delete this lead**, then press it again. The contact and the notes go too.
 
@@ -221,7 +242,7 @@ Read the **State** column in **Students**.
 | Pending graduation | You: graduate the student |
 | Graduated, Dropped out, Not continuing, Did not complete, Spam | Nobody |
 
-To list students without a mentor, open **Narrow the list**, set **Mentor** to **No mentor** and press **Show**.
+To list students without a mentor, set **Mentor** to **No mentor** and press **Show**.
 
 ### Review a registration
 
@@ -592,7 +613,7 @@ A student registration goes to the Administrator of the school's country or regi
 2. For a region, choose the Administrator beside it. For one country, use **Add a country**.
 3. Press **Save settings**.
 
-New applications from that place go to that Administrator. Schools that already have an Administrator keep them. To change one, open the school from **Talks**.
+New applications from that place go to that Administrator. Schools that already have an Administrator keep them. To change one, open the school from **Partnerships**.
 
 ### Edit an email
 
@@ -768,8 +789,8 @@ You decide things on the Administrator Dashboard. The screens under `WPCredits P
 
 | Word | What it means |
 | --- | --- |
-| Lead | A school that has not applied and is not in the talks yet |
-| Stage | Where the talks with a school stand |
+| Lead | A school that has not applied and is not an institution on the site yet |
+| Stage | Where the partnership with a school stands |
 | Due | The follow-up date is today or earlier. A closed lead is never due, nor is a school at **Confirmed**, **Student**, **Not Moving Forward** or **SPAM** |
 | Pipeline | The schools at the stages ticked in [The Advanced tab](#the-advanced-tab) |
 | Held | Kept for an Administrator to look at. Nothing was refused |
@@ -1273,7 +1294,7 @@ The card is under **Your institution**. Tutors do not see it.
 | **Contact and agreement** | Representatives and Administrators. It is saved at once |
 | **Name and address** | Administrators. A representative sends a request, one at a time, and you approve it |
 | Tracks | Administrators |
-| Assigned Administrator | Administrators, on the school's Talks card |
+| Assigned Administrator | Administrators, on the school's Partnership card |
 
 Step by step: [Correct a school's details and its tracks](#correct-a-school-s-details-and-its-tracks), [Handle a school's request](#handle-a-school-s-request).
 
@@ -1285,15 +1306,15 @@ For anything else, see [Change a student's mentor, track, dates, tutor or instit
 
 ### The For Administrators section of an institution's page
 
-Only Administrators see this view. It holds the school's Talks card, the answers from its application, and **History**, which lists the last 100 changes.
+Only Administrators see this view. It holds the school's Partnership card, the answers from its application, and **History**, which lists the last 100 changes.
 
-Step by step: [Change where a school's talks stand](#change-where-a-school-s-talks-stand).
+Step by step: [Change where a school's partnership stands](#change-where-a-school-s-partnership-stands).
 
-### A student's or a mentor's own language
+### A person's own language
 
-Students and mentors can choose a language: they press their photo at the top right, then the language above **Log out**. The site's emails to them use it too. Administrators do not see this menu, so ask the person to change it.
+Everybody except Administrators can choose a language: they press the flag at the top of any page. For somebody who is signed in, the site's emails use it too. Administrators do not see this menu, so ask the person to change it.
 
-The list holds the languages in which at least 80 percent of the text is translated and approved on translate.wordpress.org. A new language, or a corrected sentence, comes with the next release of the plugin.
+The list holds the languages in which at least 80 percent of the text is translated and approved on [translate.wordpress.org](https://translate.wordpress.org/projects/meta/credits/). Anybody with a WordPress.org account can suggest a translation there. A new language, or a corrected sentence, comes with the next release of the plugin.
 
 ### The views of an institution's page
 
@@ -1334,7 +1355,7 @@ A school whose Administrator has lost the role shows no contact. Assign somebody
 
 See [Give a country or a region to an Administrator](#give-a-country-or-a-region-to-an-administrator).
 
-### The talks with institutions
+### Partnerships with institutions
 
 | Stage | What it does |
 |---|---|
@@ -1348,7 +1369,7 @@ Moving a school to *Revisit Later*, *Not Moving Forward* or *SPAM* closes its In
 
 Only Administrators see **Program details** and the notes.
 
-See [Change where a school's talks stand](#change-where-a-school-s-talks-stand).
+See [Change where a school's partnership stands](#change-where-a-school-s-partnership-stands).
 
 ### Pages the plugin owns
 

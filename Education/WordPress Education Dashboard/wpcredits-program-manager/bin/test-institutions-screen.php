@@ -918,7 +918,7 @@ if ( ! class_exists( 'WPCPM_Institution_Record' ) ) {
 }
 
 if ( ! class_exists( 'WPCPM_Institution_Talk_Notes' ) ) {
-	/** Stands in for the talks notes (Institutions release 2): booted and swept at uninstall, drawn nowhere here. */
+	/** Stands in for the partnership notes (Institutions release 2): booted and swept at uninstall, drawn nowhere here. */
 	class WPCPM_Institution_Talk_Notes {
 		const POST_TYPE = 'wpcpm_inst_note';
 		public static function init() { $GLOBALS['calls'][] = array( 'WPCPM_Institution_Talk_Notes::init' ); }
@@ -927,7 +927,7 @@ if ( ! class_exists( 'WPCPM_Institution_Talk_Notes' ) ) {
 }
 
 if ( ! class_exists( 'WPCPM_Institution_Talks' ) ) {
-	/** Stands in for the Talks card (Institutions release 2, Task 15): its handlers booted, drawn nowhere here. */
+	/** Stands in for the Partnership card (Institutions release 2, Task 15): its handlers booted, drawn nowhere here. */
 	class WPCPM_Institution_Talks {
 		public static function init() { $GLOBALS['calls'][] = array( 'WPCPM_Institution_Talks::init' ); }
 		public static function url( $key ) { return 'https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $key; }
@@ -2497,7 +2497,7 @@ $a13_on  = in_site_mode( static function () { return render_tab( 'pipeline' ); }
 $a13_off = render_tab( 'pipeline' );
 update_option( WPCPM_Institutions_Index::OPT_NAME, $a13_rows, false );
 ck( 'A13: an empty list says in site mode how one is added, and with the setting off to run a sync', array(
-	false !== strpos( $a13_on, '<p>No institutions yet. One is added when an application is approved or a lead is moved into the talks.</p>' ),
+	false !== strpos( $a13_on, '<p>No institutions yet. One is added when an application is approved or a lead becomes an institution.</p>' ),
 	false !== strpos( $a13_on, 'Run a sync to read them.' ),
 	false !== strpos( $a13_off, '<p>No institution records yet. Run a sync to read them.</p>' ),
 ), array( true, false, true ) );
@@ -3582,12 +3582,12 @@ ck( 'a revoked school at a stage outside the pipeline is listed, with the line i
 	isset( $stage_by[7101] ),
 ), array( 3, true, true, false, false, false ) );
 ck( 'a revoked school with no stage, and one at an active stage, keep the form', array( isset( $stage_by[7102] ), isset( $stage_by[7103] ), substr_count( $stage_card, '<form' ) ), array( true, true, 2 ) );
-// F3 (b): once the site keeps the record, the stage is moved on the school's Talks card, and the line says so.
+// F3 (b): once the site keeps the record, the stage is moved on the school's Partnership card, and the line says so.
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
 $site_card = render_tab( 'agreements' );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
-ck( 'F3: in site mode the line sends the Administrator to the Talks card and names the Institutions check, the rest word for word; off, it reads as before', array(
-	false !== strpos( $site_card, esc_html( 'At the stage "Not Moving Forward", which is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next Institutions check would close it again.' ) ),
+ck( 'F3: in site mode the line sends the Administrator to the Partnership card and names the Institutions check, the rest word for word; off, it reads as before', array(
+	false !== strpos( $site_card, esc_html( 'At the stage "Not Moving Forward", which is outside the pipeline. Move it to an active stage on its Partnership card first: reinstated now, the next Institutions check would close it again.' ) ),
 	false !== strpos( $site_card, 'in Airtable first' ),
 	false !== strpos( render_tab( 'agreements' ), $left_line ),
 ), array( true, false, true ) );
@@ -3870,9 +3870,9 @@ $words_fprint = '(the start of the fingerprint the plugin\'s tests check, which 
 ck( 'the description says what the module holds, and where the institutions\' accounts are made', $words_module->description(), $words_lede );
 ck( 'and the screen prints it as its lede', false !== strpos( render_screen(), '<p class="wpcpm-lede">' . esc_html( $words_lede ) . '</p>' ), true );
 ck( 'the sync card says what the sync reads and rebuilds, in the program\'s words', false !== strpos( render_tab( 'sync' ), '<h2>Airtable sync</h2><p class="description">' . esc_html( $words_sync ) . '</p>' ), true );
-// 1.123.102, Part A, items 1 and 21: once the site keeps the record, the lede says so and names the Talks card, and the
+// 1.123.102, Part A, items 1 and 21: once the site keeps the record, the lede says so and names the Partnership card, and the
 // run's card is the Institutions check, saying what a run does then.
-$a1_lede = 'Educational institutions, the students each one has in the program, and the state of every Collaboration Agreement. The site keeps their records: a school\'s stage, next step and notes are on its Talks card. Each institution has an Institution Dashboard, its own people and its students; their accounts are created and invited on the Accounts tab.';
+$a1_lede = 'Educational institutions, the students each one has in the program, and the state of every Collaboration Agreement. The site keeps their records: a school\'s stage, next step and notes are on its Partnership card. Each institution has an Institution Dashboard, its own people and its students; their accounts are created and invited on the Accounts tab.';
 $a21_sync = 'Reads the site\'s list of institutions and rebuilds each institution\'s agreement state and its access from it.';
 list( $a1_desc, $a1_screen, $a21_tab ) = in_site_mode( static function () use ( $words_module ) { return array( $words_module->description(), render_screen(), render_tab( 'sync' ) ); } );
 ck( 'A1: in site mode the description and the lede say the site keeps the records, the old words gone', array( $a1_desc, false !== strpos( $a1_screen, '<p class="wpcpm-lede">' . esc_html( $a1_lede ) . '</p>' ), false !== strpos( $a1_screen, esc_html( $words_lede ) ) ), array( $a1_lede, true, false ) );
@@ -4888,7 +4888,7 @@ ck( 'site_search_without_airtable: in site mode, Airtable not connected, the sea
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = $token_was ?? '';
 
 // The owner's wave, X2: in site mode the panel also names the leads of this name or this address, each a link to its
-// page in the Talks view, after what it says of the institutions; approving is not blocked.
+// page in the Partnerships view, after what it says of the institutions; approving is not blocked.
 $x2_one    = array( 'lead-41' => array( 'key' => 'lead-41', 'name' => 'Universidad <Example>', 'closed' => '' ) );
 $x2_closed = array( 'lead-42' => array( 'key' => 'lead-42', 'name' => 'Universidad Example Cerrada', 'closed' => '2026-11-01' ) );
 $x2_link   = '<a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-41">Universidad &lt;Example&gt;</a>';
@@ -4897,15 +4897,15 @@ $GLOBALS['calls']        = array();
 $x2_page                 = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) );
 $x2_asked                = array_values( array_filter( $GLOBALS['calls'], static function ( $call ) { return is_array( $call ) && 'WPCPM_Institution_Leads::matching' === $call[0]; } ) );
 ck( 'X2: one open lead: one paragraph after what is said of the institutions, its name a link to its page', array(
-	false !== strpos( $x2_page, '<p>A lead in the talks carries this name or this address: ' . $x2_link . '. Move it into the talks as an institution before you approve, so its notes come with it. Approving then adopts that institution.</p>' ),
-	strpos( $x2_page, 'No institution on the site carries this name' ) < strpos( $x2_page, 'A lead in the talks carries' ),
+	false !== strpos( $x2_page, '<p>A lead in Partnerships carries this name or this address: ' . $x2_link . '. Make it an institution before you approve, so its notes come with it. Approving then adopts that institution.</p>' ),
+	strpos( $x2_page, 'No institution on the site carries this name' ) < strpos( $x2_page, 'A lead in Partnerships carries' ),
 	count( $x2_asked ),
 ), array( true, true, 1 ) );
 ck( 'X2: the leads are asked by the application\'s name and address', array( $x2_asked[0][1] ?? null, '' !== (string) ( $x2_asked[0][2] ?? '' ) ), array( 'Universidad Example', true ) );
 $GLOBALS['lead_matches'] = $x2_closed;
-ck( 'X2: one closed lead: its own sentence', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), '<p>A closed lead in the talks carries this name or this address: <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-42">Universidad Example Cerrada</a>. Reopen it and move it into the talks as an institution before you approve, so its notes come with it. Approving then adopts that institution.</p>' ), true );
+ck( 'X2: one closed lead: its own sentence', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), '<p>A closed lead in Partnerships carries this name or this address: <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-42">Universidad Example Cerrada</a>. Reopen it and make it an institution before you approve, so its notes come with it. Approving then adopts that institution.</p>' ), true );
 $GLOBALS['lead_matches'] = $x2_one + $x2_closed;
-ck( 'X2: more than one: the linked names joined as a list', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), '<p>Leads in the talks carry this name or this address: ' . $x2_link . ' and <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-42">Universidad Example Cerrada</a>. Move the right one into the talks as an institution before you approve, so its notes come with it. Approving then adopts that institution.</p>' ), true );
+ck( 'X2: more than one: the linked names joined as a list', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), '<p>Leads in Partnerships carry this name or this address: ' . $x2_link . ' and <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-42">Universidad Example Cerrada</a>. Make the right one an institution before you approve, so its notes come with it. Approving then adopts that institution.</p>' ), true );
 WPCPM_Institutions_Index::write( array( 'recEXA00000000001' => array( 'record_id' => 'recEXA00000000001', 'name' => 'Universidad Example', 'stage' => 'Info Sent', 'contact_email' => '' ) ), time() );
 $GLOBALS['lead_matches'] = array();
 $x2_alone                = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) );
@@ -4913,17 +4913,17 @@ $GLOBALS['lead_matches'] = $x2_one;
 $x2_both                 = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) );
 // Round 2, I2: an institution of that name already matched, so the move would be refused as taken: the one sentence that
 // says so, for one lead or several, open or closed.
-$x2_also = '<p>Also in the talks under this name or this address: ' . $x2_link . '. A lead&#039;s notes do not move by themselves: copy what matters to the institution&#039;s Talks card.</p>';
+$x2_also = '<p>Also in Partnerships under this name or this address: ' . $x2_link . '. A lead&#039;s notes do not move by themselves: copy what matters to the institution&#039;s Partnership card.</p>';
 ck( 'I2: when an institution matched, the leads are named after it in their own sentence, and nothing else of the page changes', array(
 	false !== strpos( $x2_both, 'recEXA00000000001' ),
-	strpos( $x2_both, 'recEXA00000000001' ) < strpos( $x2_both, 'Also in the talks under this name' ),
+	strpos( $x2_both, 'recEXA00000000001' ) < strpos( $x2_both, 'Also in Partnerships under this name' ),
 	str_replace( $x2_also, '', $x2_both ) === $x2_alone,
 	false !== strpos( $x2_both, 'Move it into the talks' ),
 ), array( true, true, true, false ) );
 $GLOBALS['lead_matches'] = $x2_one + $x2_closed;
-ck( 'I2: the same sentence for several leads, a closed one among them', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), '<p>Also in the talks under this name or this address: ' . $x2_link . ' and <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-42">Universidad Example Cerrada</a>. A lead&#039;s notes do not move by themselves: copy what matters to the institution&#039;s Talks card.</p>' ), true );
+ck( 'I2: the same sentence for several leads, a closed one among them', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), '<p>Also in Partnerships under this name or this address: ' . $x2_link . ' and <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-42">Universidad Example Cerrada</a>. A lead&#039;s notes do not move by themselves: copy what matters to the institution&#039;s Partnership card.</p>' ), true );
 $GLOBALS['lead_matches'] = $x2_closed;
-ck( 'I2: and for one closed lead', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), 'Also in the talks under this name or this address: <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-42">Universidad Example Cerrada</a>. A lead' ), true );
+ck( 'I2: and for one closed lead', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), 'Also in Partnerships under this name or this address: <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-42">Universidad Example Cerrada</a>. A lead' ), true );
 WPCPM_Institutions_Index::write( array(), time() );
 $GLOBALS['lead_matches'] = array();
 ck( 'X2: no lead matched, nothing more is said', false !== strpos( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ), 'in the talks carr' ), false );
@@ -6691,7 +6691,7 @@ ck( 'boot() wires every handler this module has, the retention cron and the scre
 // Everything `boot()` starts, in order. Read as a slice so a handler added later fails here
 // rather than passing unnoticed: this assertion is the only thing that says the module's
 // pieces are actually started, and a subset check would say nothing.
-ck( 'boots the post types and the Talks card\'s handlers, then every module this screen owns (the institution\'s notes among them no more), then hands the cron to the sync', array_slice( $GLOBALS['calls'], 0, 14 ), array(
+ck( 'boots the post types and the Partnership card\'s handlers, then every module this screen owns (the institution\'s notes among them no more), then hands the cron to the sync', array_slice( $GLOBALS['calls'], 0, 14 ), array(
 	array( 'WPCPM_Institution_Agreement::init' ),
 	array( 'WPCPM_Institution_Audit::init' ),
 	array( 'WPCPM_Institution_Record::init' ),
@@ -6825,7 +6825,7 @@ ck( 'uninstall() drops the three options, every delete_all(), the membership sta
 	in_array( 'WPCPM_Institution_Request::delete_all', $names, true ),
 	// The institutions' own records (1.123.29) outlive the applications' purge, so this is what removes them.
 	in_array( 'WPCPM_Institution_Record::delete_all', $names, true ),
-	// And the talks notes (Institutions release 2), which nothing else removes.
+	// And the partnership notes (Institutions release 2), which nothing else removes.
 	in_array( 'WPCPM_Institution_Talk_Notes::delete_all', $names, true ),
 	// And the leads (Institutions release 2), which name a contact person and an address.
 	in_array( 'WPCPM_Institution_Leads::delete_all', $names, true ),

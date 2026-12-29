@@ -117,7 +117,7 @@ class WPCPM_Institutions_Move {
 	/** The longest value of a lead's text fields, as `WPCPM_Institution_Leads::MAX_LENGTHS` holds them. */
 	const LEAD_LIMIT = 200;
 
-	/** The most students a school can be estimated to send, as the Talks card's. */
+	/** The most students a school can be estimated to send, as the Partnership card's. */
 	const MAX_STUDENTS = 100000;
 
 	/** Where the summary tells the operator to keep a saved read. */

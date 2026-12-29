@@ -4232,7 +4232,7 @@ ck( 'the index row is at Confirmed, confirmed on today, its agreement block Acce
 	array( 'Confirmed', $today, 'Accepted', 'Program template', $today, 'Kasia Manager', '2025-11-04' ) );
 ck( 'and one talks_stage row says the stage moved, from and to, on the manager\'s ground',
 	array( count( stage_rows() ), stage_rows()[0]['data'] ?? null, stage_rows()[0]['ground'] ?? null, stage_rows()[0]['evidence'] ?? null, stage_rows()[0]['message'] ?? null ),
-	array( 1, array( 'from' => 'Agreement Sent', 'to' => 'Confirmed' ), 'manager', 'index', 'The stage of the talks moved from Agreement Sent to Confirmed.' ) );
+	array( 1, array( 'from' => 'Agreement Sent', 'to' => 'Confirmed' ), 'manager', 'index', 'The stage of the partnership moved from Agreement Sent to Confirmed.' ) );
 site_sync();
 ck( 'a site-mode sync after it neither unsettles the school nor detaches a member',
 	array( WPCPM_Institution_Agreement::is_settled( 'recAAAAAAAAAAAAA1' ), $GLOBALS['members']['recAAAAAAAAAAAAA1'] ?? array() ),

@@ -1223,7 +1223,7 @@ function list_rows( $html ) {
 	return $rows;
 }
 
-$line  = 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.';
+$line  = 'Read only: the site does not keep the record now. Change students and mentors in Airtable.';
 $line_p = '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">' . $line . '</p>';
 $head  = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">Administrator Dashboard</div><p class="wpcpm-head__title">Mentors</p>';
 $gone  = $head . '<p class="wpcpm-head__lede">This mentor is not on the site&#039;s record.</p></div></header><div class="frame-messages">MESSAGES</div>';
@@ -1811,7 +1811,7 @@ ck(
 	array( $redirect_to( $m1 ), $was, 0, 'Romania' )
 );
 $off_card = draw( $m1, 7, false );
-ck( 'the read-only line of the flash is told on the card', outcome_of( $off_card ), 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.' );
+ck( 'the read-only line of the flash is told on the card', outcome_of( $off_card ), 'Read only: the site does not keep the record now. Change students and mentors in Airtable.' );
 
 // --- site mode: the drawing
 $site_now = draw( $m1 );
@@ -2310,7 +2310,7 @@ $moment_of = static function ( $date ) {
 };
 $max_note  = str_repeat( 'a', 5001 );
 $sentence_long = 'A note is at most 5,000 characters.';
-$read_only = 'Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable.';
+$read_only = 'Read only: the site does not keep the record now. Change students and mentors in Airtable.';
 $erased_line = 'Nothing was changed: this mentor\'s record was erased at their request.';
 $not_found   = 'Nothing was changed: this mentor is not on the site\'s record any more.';
 $lock_line   = 'Nothing was changed: somebody else was changing this mentor\'s record at that moment. Try again in a minute.';
@@ -2651,7 +2651,7 @@ $was = $wide_world();
 $r   = submit_note( $m1, '   ' );
 $d   = draw( $m1 );
 $nf  = fold_of( $d, 'Notes' );
-ck( 'an empty note: the Talks card\'s line over the card and "Write the note first." at the field, once; the Notes fold open; nothing written', array( $r['end'], outcome_of( $d ), substr_count( $d, 'Write the note first.' ), null !== $nf ? $nf['open'] : null, $wide_world() ), array( $redirect_to( $m1 ), 'The note was not added. Correct what is marked below and add it again.', 1, true, $was ) );
+ck( 'an empty note: the Partnership card\'s line over the card and "Write the note first." at the field, once; the Notes fold open; nothing written', array( $r['end'], outcome_of( $d ), substr_count( $d, 'Write the note first.' ), null !== $nf ? $nf['open'] : null, $wide_world() ), array( $redirect_to( $m1 ), 'The note was not added. Correct what is marked below and add it again.', 1, true, $was ) );
 $r  = submit_note( $m1, $max_note );
 $d  = draw( $m1 );
 $nf = fold_of( $d, 'Notes' );

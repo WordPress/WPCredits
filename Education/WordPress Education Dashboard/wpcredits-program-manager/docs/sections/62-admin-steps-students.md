@@ -20,7 +20,7 @@ Read the **State** column in **Students**.
 | Pending graduation | You: graduate the student |
 | Graduated, Dropped out, Not continuing, Did not complete, Spam | Nobody |
 
-To list students without a mentor, open **Narrow the list**, set **Mentor** to **No mentor** and press **Show**.
+To list students without a mentor, set **Mentor** to **No mentor** and press **Show**.
 
 ### Review a registration
 

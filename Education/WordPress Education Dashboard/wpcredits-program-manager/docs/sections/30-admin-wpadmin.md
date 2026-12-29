@@ -6,8 +6,8 @@ You decide things on the Administrator Dashboard. The screens under `WPCredits P
 
 | Word | What it means |
 | --- | --- |
-| Lead | A school that has not applied and is not in the talks yet |
-| Stage | Where the talks with a school stand |
+| Lead | A school that has not applied and is not an institution on the site yet |
+| Stage | Where the partnership with a school stands |
 | Due | The follow-up date is today or earlier. A closed lead is never due, nor is a school at **Confirmed**, **Student**, **Not Moving Forward** or **SPAM** |
 | Pipeline | The schools at the stages ticked in [[The Advanced tab]] |
 | Held | Kept for an Administrator to look at. Nothing was refused |

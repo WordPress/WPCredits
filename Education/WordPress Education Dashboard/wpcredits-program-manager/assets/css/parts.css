@@ -3879,6 +3879,392 @@
 
 /* ---------- The search field of the bar: to here ---------- */
 
+/* ---------- The heading that sorts, the paging line (lists): from here ---------- */
+
+/* A column's name as a link that sorts the list: the heading's own color and weight, the arrow after the name. The
+   whole link is the target, and never wraps apart from its arrow. */
+
+.wpcpm-ui-sort {
+	align-items: center;
+	color: inherit;
+	display: inline-flex;
+	font: inherit;
+	gap: 4px;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.wpcpm-ui-table--wide thead .wpcpm-ui-sort {
+	white-space: normal;
+}
+
+.wpcpm-ui-sort:hover {
+	color: var( --wpcpm-f-primary-hover );
+}
+
+.wpcpm-ui-sort:hover .wpcpm-ui-sort__label {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.wpcpm-ui-sort:focus-visible {
+	border-radius: 2px;
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+/* The arrows: small triangles drawn with borders, so they take the heading's color in every theme. A column the list is
+   not sorted by shows both, up and down, muted: they say that a press sorts by it. The column the list is sorted by is in
+   ink and keeps the one arrow of its order. The room is the same in each, so no heading moves when the sort changes. */
+
+.wpcpm-ui-sort__arrow {
+	flex: none;
+	height: 11px;
+	opacity: 0.8;
+	position: relative;
+	width: 8px;
+}
+
+.wpcpm-ui-sort__arrow::before,
+.wpcpm-ui-sort__arrow::after {
+	border-inline: 4px solid transparent;
+	content: "";
+	inset-inline-start: 0;
+	position: absolute;
+}
+
+.wpcpm-ui-sort__arrow::before {
+	border-bottom: 4px solid currentcolor;
+	inset-block-start: 0;
+}
+
+.wpcpm-ui-sort__arrow::after {
+	border-top: 4px solid currentcolor;
+	inset-block-end: 0;
+}
+
+.wpcpm-ui-sort:hover .wpcpm-ui-sort__arrow,
+.wpcpm-ui-sort:focus-visible .wpcpm-ui-sort__arrow {
+	opacity: 1;
+}
+
+.wpcpm-ui-sort--asc,
+.wpcpm-ui-sort--desc {
+	color: var( --wpcpm-f-ink );
+}
+
+.wpcpm-ui-sort--asc .wpcpm-ui-sort__arrow,
+.wpcpm-ui-sort--desc .wpcpm-ui-sort__arrow {
+	opacity: 1;
+}
+
+.wpcpm-ui-sort--asc .wpcpm-ui-sort__arrow::before {
+	border-bottom-width: 5px;
+	inset-block-start: 3px;
+}
+
+.wpcpm-ui-sort--desc .wpcpm-ui-sort__arrow::after {
+	border-top-width: 5px;
+	inset-block-end: 3px;
+}
+
+.wpcpm-ui-sort--asc .wpcpm-ui-sort__arrow::after,
+.wpcpm-ui-sort--desc .wpcpm-ui-sort__arrow::before {
+	content: none;
+}
+
+/* The paging line: the rows shown at the start, the steps and the rows per page at the end, 16px under the list. It
+   wraps when the three do not fit. */
+
+.wpcpm-ui-paging {
+	align-items: center;
+	color: var( --wpcpm-f-ink-2 );
+	display: flex;
+	flex-wrap: wrap;
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	gap: 8px 24px;
+	margin-top: 16px;
+}
+
+.wpcpm-ui-paging__line {
+	margin: 0 auto 0 0;
+}
+
+.wpcpm-ui-paging__steps,
+.wpcpm-ui-paging__sizes {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.wpcpm-ui-paging__now,
+.wpcpm-ui-paging__label {
+	padding: 0 8px;
+	white-space: nowrap;
+}
+
+/* A step and a size: the filter item's box, so the two read as one family. */
+
+.wpcpm-ui-paging__step,
+.wpcpm-ui-paging__size {
+	align-items: center;
+	border: 1px solid transparent;
+	border-radius: 2px;
+	box-sizing: border-box;
+	color: var( --wpcpm-f-brand );
+	display: inline-flex;
+	font-weight: 500;
+	justify-content: center;
+	min-height: 32px;
+	min-width: 32px;
+	padding: 5px 10px;
+	text-decoration: none;
+}
+
+.wpcpm-ui-paging__step:hover,
+.wpcpm-ui-paging__size:hover {
+	color: var( --wpcpm-f-primary-hover );
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.wpcpm-ui-paging__step:focus-visible,
+.wpcpm-ui-paging__size:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+/* A step with no page to go to: the word stays, muted, so the line does not move from page to page. */
+
+.wpcpm-ui-paging__step--off,
+.wpcpm-ui-paging__step--off:hover {
+	color: var( --wpcpm-f-muted );
+	text-decoration: none;
+}
+
+/* The current size: the filter's current item. */
+
+.wpcpm-ui-paging__size--current,
+.wpcpm-ui-paging__size--current:hover {
+	background: var( --wpcpm-f-brand-tint );
+	border-color: var( --wpcpm-f-brand-border );
+	color: var( --wpcpm-f-ink );
+	font-weight: 600;
+	text-decoration: none;
+}
+
+/* wp-admin: WordPress's own face (design 3.1). */
+
+.wpcpm-wrap .wpcpm-ui-paging {
+	font-family: inherit;
+	font-size: 13px;
+}
+
+/* The fields that narrow a list, always in view: side by side across the whole width, as many to a line as fit from
+   150px and never fewer than two, the search as wide as two. So the Students list's eight take two lines of a wide page.
+   Show is the grid's last item, level with the boxes. The two Sort by fields are the grid's own where they are drawn. */
+
+.wpcpm-ui-narrow {
+	align-items: end;
+	display: grid;
+	gap: var( --wpcpm-f-field ) var( --wpcpm-f-gap );
+	grid-template-columns: repeat( auto-fit, minmax( min( 150px, calc( 50% - 6px ) ), 1fr ) );
+	margin: var( --wpcpm-f-block ) 0 0;
+}
+
+.wpcpm-ui-narrow .wpcpm-ui-field {
+	margin-top: 0;
+	min-width: 0;
+}
+
+.wpcpm-ui-narrow > .wpcpm-ui-field:first-child {
+	grid-column: span 2;
+}
+
+.wpcpm-ui-narrow .wpcpm-ui-field__control,
+.wpcpm-ui-narrow .wpcpm-ui-field__control--select,
+.wpcpm-ui-narrow .wpcpm-ui-field__control[role="combobox"] {
+	max-width: none;
+	min-width: 0;
+	width: 100%;
+}
+
+/* What is chosen, under the fields: each choice a link that takes itself off, in the filter's current look, then Clear
+   all. A long choice breaks inside its own box. */
+
+.wpcpm-ui-chosen {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: var( --wpcpm-f-gap ) 0 0;
+}
+
+.wpcpm-ui-chosen__items {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	list-style: none;
+	margin: 0;
+	min-width: 0;
+	padding: 0;
+}
+
+.wpcpm-ui-chosen__items > li {
+	margin: 0;
+	max-width: 100%;
+	min-width: 0;
+}
+
+.wpcpm-ui-chosen__item {
+	align-items: center;
+	background: var( --wpcpm-f-brand-tint );
+	border: 1px solid var( --wpcpm-f-brand-border );
+	border-radius: 2px;
+	box-sizing: border-box;
+	color: var( --wpcpm-f-ink );
+	display: inline-flex;
+	font: 500 14px/20px var( --wpcpm-f-sans );
+	gap: 6px;
+	max-width: 100%;
+	min-height: 32px;
+	padding: 5px 8px 5px 10px;
+	text-decoration: none;
+}
+
+.wpcpm-ui-chosen__item:hover {
+	border-color: var( --wpcpm-f-brand );
+	color: var( --wpcpm-f-primary-hover );
+}
+
+.wpcpm-ui-chosen__item:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+.wpcpm-ui-chosen__words {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-ui-chosen__item svg {
+	flex: none;
+}
+
+/* The line over a list: how many rows, and at its end the file of them. */
+
+.wpcpm-ui-list-head {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px var( --wpcpm-f-gap );
+	justify-content: space-between;
+	margin: var( --wpcpm-f-block ) 0 0;
+	min-height: 40px;
+}
+
+.wpcpm-ui-list-head__count {
+	color: var( --wpcpm-f-ink );
+	font: 600 16px/24px var( --wpcpm-f-sans );
+	margin: 0;
+}
+
+.wpcpm-ui-list-head__note {
+	color: var( --wpcpm-f-ink-2 );
+	font: 400 14px/24px var( --wpcpm-f-sans );
+	margin: 0;
+	margin-inline-end: auto;
+}
+
+/* Where the file's button takes a line of its own, as on a phone, its words start where the count does. */
+.wpcpm-ui-list-head > form {
+	margin-inline-start: -9px;
+}
+
+/* Where the table stacks its rows its headings are clipped: they stay for a screen reader, and nobody sees them. A link
+   there would take the keyboard's focus out of sight, so the heading's plain words take its place, and one
+   select among the fields that narrow, Sort by, does the sorting. It is a field of the list's form at every width, drawn only here. The
+   paging line wraps here: its first step's words (a step's own 1px and 10px back) and its label start at the line's edge. */
+
+.wpcpm-ui-sort__plain {
+	display: none;
+}
+
+.wpcpm-ui-sort-by {
+	display: none;
+}
+
+@media (max-width: 600px) {
+	.wpcpm-ui-sort {
+		display: none;
+	}
+
+	.wpcpm-ui-sort__plain {
+		display: inline;
+	}
+
+	.wpcpm-ui-sort-by {
+		display: contents;
+	}
+
+	.wpcpm-ui-paging__steps {
+		margin-inline-start: -11px;
+	}
+
+	.wpcpm-ui-paging__label {
+		padding-inline-start: 0;
+	}
+}
+
+/* The same while the frame's main area is under 800px, as every phone rule of the parts is. */
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-ui-sort {
+		display: none;
+	}
+
+	.wpcpm-ui-sort__plain {
+		display: inline;
+	}
+
+	.wpcpm-ui-sort-by {
+		display: contents;
+	}
+
+	.wpcpm-ui-paging__steps {
+		margin-inline-start: -11px;
+	}
+
+	.wpcpm-ui-paging__label {
+		padding-inline-start: 0;
+	}
+}
+
+@media (max-width: 782px) {
+	.wpcpm-wrap .wpcpm-ui-sort {
+		display: none;
+	}
+
+	.wpcpm-wrap .wpcpm-ui-sort__plain {
+		display: inline;
+	}
+
+	.wpcpm-wrap .wpcpm-ui-sort-by {
+		display: contents;
+	}
+
+	.wpcpm-wrap .wpcpm-ui-paging__steps {
+		margin-inline-start: -11px;
+	}
+
+	.wpcpm-wrap .wpcpm-ui-paging__label {
+		padding-inline-start: 0;
+	}
+}
+
+/* ---------- The heading that sorts, the paging line (lists): to here ---------- */
+
 /* On a phone a button longer than its line breaks into two: a translation can be twice the English, and one that does
    not break pushes the whole page sideways. */
 

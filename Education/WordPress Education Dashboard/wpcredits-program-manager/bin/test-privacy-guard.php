@@ -285,7 +285,7 @@ $GLOBALS['db'] = array(
 WPCPM_Privacy_Guard::maybe_upgrade();
 ck( 'the three private types are made private', array( $GLOBALS['db'][1]['status'], $GLOBALS['db'][2]['status'], $GLOBALS['db'][3]['status'] ), array( 'private', 'private', 'private' ) );
 ck( 'and so is the institution record, which names an institution\'s contact and who signs for it', $GLOBALS['db'][6]['status'], 'private' );
-ck( 'and a talks note, which names the people a school talks with (Institutions release 2)', $GLOBALS['db'][7]['status'], 'private' );
+ck( 'and a partnership note, which names the people a school talks with (Institutions release 2)', $GLOBALS['db'][7]['status'], 'private' );
 ck( 'and a lead, which names a contact person and an address (Institutions release 2)', $GLOBALS['db'][8]['status'], 'private' );
 ck( 'and a mentor record and a person note, which name a mentor and the people a note is about (People release 1)', array( $GLOBALS['db'][9]['status'], $GLOBALS['db'][10]['status'] ), array( 'private', 'private' ) );
 ck( 'and an enrollment, which names a student and holds their report answers (People release 1)', $GLOBALS['db'][11]['status'], 'private' );
@@ -306,7 +306,7 @@ foreach ( array( 'class-wpcpm-mentor-calls.php', 'class-wpcpm-mentor-notes.php',
 		$publish[] = $file;
 	}
 }
-ck( 'no call, note, session, audit row, institution record, talks note, lead, mentor record, person note, enrollment or snapshot is inserted as publish', $publish, array() );
+ck( 'no call, note, session, audit row, institution record, partnership note, lead, mentor record, person note, enrollment or snapshot is inserted as publish', $publish, array() );
 ck( 'the guard names the types it flips', WPCPM_Privacy_Guard::private_post_types(), array( 'wpcpm_mentor_call', 'wpcpm_mentor_note', 'wpcpm_audit_entry', 'wpcpm_inst_record', 'wpcpm_inst_note', 'wpcpm_inst_lead', 'wpcpm_mentor_rec', 'wpcpm_person_note', 'wpcpm_enrollment', 'wpcpm_grad_snapshot' ) );
 ck( 'ten types in all', count( WPCPM_Privacy_Guard::private_post_types() ), 10 );
 

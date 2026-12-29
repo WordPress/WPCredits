@@ -991,18 +991,17 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	// Institution Dashboard, Task 15: the roster's groups print the card fold's section, disclosure, head and body by hand (planner's P7: a card shell would be drawn open); the filter bar's row of fields; a view's blocks. Each student is inner_open().
 	'includes/modules/class-wpcpm-institution-roster-view.php'  => array( 'wpcpm-ui-block', 'wpcpm-ui-fields', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	'includes/modules/class-wpcpm-institution-student-view.php' => array( 'wpcpm-ui-block' ),
-	// Institutions off Airtable, release 2, Task 16: the Talks view's folded stage groups print the card fold's section,
+	// Institutions off Airtable, release 2, Task 16: the Partnerships view's folded stage groups print the card fold's section,
 	// disclosure, head and body by hand, as the roster's groups do (a stage name is data, so no card shell); Mine or All is
-	// the head's one small control in the Viewing as control's classes, its label and a quiet link; Find is a row of fields,
-	// as the Students view's filter bar (fix round 1, V1).
-	'includes/modules/class-wpcpm-institution-talks-view.php'   => array( 'wpcpm-ui-fields', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-viewing', 'wpcpm-ui-viewing__label' ),
+	// the head's one small control in the Viewing as control's classes, its label and a quiet link.
+	'includes/modules/class-wpcpm-institution-talks-view.php'   => array( 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	// The editor's disclosure shell and field sets are containers for shared fields.
 	'includes/modules/class-wpcpm-mentor-availability.php'      => array( 'wpcpm-ui-choices', 'wpcpm-ui-choices--set', 'wpcpm-ui-fold', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-h' ),
 	// The Mentor impact view: the one div its filter and its search sit in, as the Mentors view's (the part prints neither).
 	'includes/modules/class-wpcpm-mentor-impact-view.php'       => array( 'wpcpm-ui-bar' ),
 	// The filter and search helpers do not print their surrounding bar.
 	'includes/modules/class-wpcpm-mentors-dashboard.php'        => array( 'wpcpm-ui-bar' ),
-	// The Mentors view (task B11): its Find and Show bar, a row of fields as the Talks view's, written by hand as its entry says.
+	// The Mentors view (task B11): the one div its filter sits in (the part prints none).
 	'includes/modules/class-wpcpm-mentors-view.php'             => array( 'wpcpm-ui-bar' ),
 	// Institution Dashboard, Task 18: Semester reports is the view's content, a block with no head (M22); the report's document, as it prints, in a block that lets a long word break.
 	'includes/modules/class-wpcpm-semester-report-screen.php'   => array( 'wpcpm-ui-block', 'wpcpm-ui-doc' ),
@@ -1059,11 +1058,11 @@ ck( 'cell_sub: with markup it prints the markup the caller escaped; with none, t
 	WPCPM_UI::cell_sub( 'A <b>' ) === WPCPM_UI::cell_sub( 'A <b>', '' ),
 ), array( ' <span class="wpcpm-ui-cell__sub"><a href="x">School</a> <span class="wpcpm-badge wpcpm-badge--test">Test</span></span>', true ) );
 // The table of Students waiting to graduate prints the helper, the Institution Dashboard's Enroll students check
-// table (a data table's cell) and the head's title (the layout harness faults without it, Task 22b), and the Talks card's
-// school name (Institutions off Airtable, release 2, Task 15: a 40-character word in it), and the Talks view's names, places
+// table (a data table's cell) and the head's title (the layout harness faults without it, Task 22b), and the Partnership card's
+// school name (Institutions off Airtable, release 2, Task 15: a 40-character word in it), and the Partnerships view's names, places
 // and next steps (Task 16); no other file. A later task that needs it elsewhere changes this pin on purpose and says so.
 // The departments release adds the institution's name in "Part of <institution>", which a person typed.
-ck( 'breakable: called by the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Talks card, the Talks view, the Students view, the Mentors view (its names and addresses), the mentor card (a student\'s name), the Mentor impact view (a mentor\'s name and an area\'s), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, the Calls agenda, and the line that says which institution a department is part of', array_values( array_filter( array_map( static function ( $file ) {
+ck( 'breakable: called by the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Partnership card, the Partnerships view, the Students view, the Mentors view (its names and addresses), the mentor card (a student\'s name), the Mentor impact view (a mentor\'s name and an area\'s), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, the Calls agenda, and the line that says which institution a department is part of', array_values( array_filter( array_map( static function ( $file ) {
 	return preg_match( '/WPCPM_UI::breakable\(/', (string) file_get_contents( $file ) ) ? basename( $file ) : '';
 }, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-groups.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentor-impact-view.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php' ) );
 

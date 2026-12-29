@@ -437,8 +437,10 @@ $fingerprint = static function ( array $entries ) {
 // Four more changed on purpose with WordPress/WPCredits#315, and no other: the student's invitation gained the line
 // and the link that join their course (#298), and the three one-to-one booking emails the other person's clock (#311).
 // And the invitation's link is marked for the body alone, since the mail log keeps subjects (the review of the departments build).
+// The Monday email of follow-ups due says Partnerships where it said Talks, in its last line, its trigger and what its
+// placeholders mean; with those words put back it is as before.
 $others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return 'enrollments' !== $entry['module']; } ), array( 'student-registration-confirm' => true ) ) );
-ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( var_export( $others, true ) ) ), array( 114, 'd25d8452f1f861ced09db94d8ea785ba' ) );
+ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( var_export( $others, true ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 
 // Each area's file read alone, in a scope of its own, as the registry reads it: a file that leaned on a
 // variable another file set would find it unset here, and say so.
@@ -620,7 +622,7 @@ $shape = array(
 	'institution-details-withdrawn' => array( "\r\n", array(), array() ),
 	// An institution assigned to an Administrator: its link is needed, in the body or the subject.
 	'institution-assigned'          => array( "\r\n", array( 'institution_link' ), array() ),
-	// The Monday email of follow-ups due (Institutions release 2): the Talks view's link needed, the two lists in the
+	// The Monday email of follow-ups due (Institutions release 2): the Partnerships view's link needed, the two lists in the
 	// body alone; neither list is needed, since each part is left out with its heading when it has no line.
 	'institution-follow-ups-weekly' => array( "\r\n", array( 'talks_link' ), array( 'follow_ups', 'unassigned_follow_ups' ) ),
 	'report-drafted'                => array( "\n", array( 'semester' ), array() ),

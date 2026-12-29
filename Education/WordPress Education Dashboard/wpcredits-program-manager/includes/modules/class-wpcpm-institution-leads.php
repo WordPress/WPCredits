@@ -158,7 +158,7 @@ class WPCPM_Institution_Leads {
 	/** The statuses a lead is read in: every one but the trash, an unfinished draft and an auto-draft. */
 	const READ_STATUSES = array( 'publish', 'private', 'pending', 'future' );
 
-	/** The Talks view's Add a lead (Task 16): its admin-post action. */
+	/** The Partnerships view's Add a lead (Task 16): its admin-post action. */
 	const ACTION_ADD = 'wpcpm_talks_add_lead';
 
 	/** The flash channel a refused Add a lead says why on. */
@@ -167,7 +167,7 @@ class WPCPM_Institution_Leads {
 	/** Add a lead's form, as `WPCPM_Typed_Text::keep()` names it. */
 	const ADD_FORM = 'talks-add';
 
-	/** Add a lead's anchor on the Talks view: its card's section. */
+	/** Add a lead's anchor on the Partnerships view: its card's section. */
 	const ADD_ANCHOR = 'wpcpm-add-lead';
 
 	/** Who added a lead (a user ID), so a second press of Add the lead by the same account is known (Task 16 fix round 1, G4). */
@@ -437,7 +437,7 @@ class WPCPM_Institution_Leads {
 	}
 
 	/**
-	 * Add a lead from the Talks view's Add a lead (Task 16): the nonce, then an Administrator in site mode, else the
+	 * Add a lead from the Partnerships view's Add a lead (Task 16): the nonce, then an Administrator in site mode, else the
 	 * policy's one refusal (403) and nothing written. A refusal of `add()` stands over the form, linked to its box, the
 	 * typing kept; a lead made lands on its page (`WPCPM_Institution_Talks::land_added()`), with its first note when one
 	 * was typed. A note refused leaves the lead made, and says so over Add a note. **This does not return.**
@@ -453,7 +453,7 @@ class WPCPM_Institution_Leads {
 
 		$posted = array();
 
-		// Read as the Talks card reads the same fields: verbatim, and cleaned by `add()`, so markup typed is kept whole and
+		// Read as the Partnership card reads the same fields: verbatim, and cleaned by `add()`, so markup typed is kept whole and
 		// escaped where it is drawn, never stripped (the whole-branch wave of release 2, W7).
 		foreach ( self::ADD_FIELDS as $field ) {
 			$posted[ $field ] = (string) WPCPM_Request::posted_verbatim( $field );
@@ -1084,7 +1084,7 @@ class WPCPM_Institution_Leads {
 	 */
 	public static function promote( $key, $stage, $actor ) {
 		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return new WP_Error( 'wpcpm_lead_not_on_site', __( 'A lead is moved into the talks only once the site keeps the record of institutions.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_lead_not_on_site', __( 'A lead becomes an institution only once the site keeps the record of institutions.', 'wpcredits-program-manager' ) );
 		}
 
 		$actor   = (int) $actor;
@@ -1239,7 +1239,7 @@ class WPCPM_Institution_Leads {
 		if ( $notes > 0 ) {
 			return sprintf(
 				/* translators: 1: the lead's name, 2: how many notes it has. */
-				_n( 'Deleting removes %1$s, its contact and its %2$d note from the talks. Press Delete this lead again to confirm.', 'Deleting removes %1$s, its contact and its %2$d notes from the talks. Press Delete this lead again to confirm.', $notes, 'wpcredits-program-manager' ),
+				_n( 'Deleting removes %1$s, its contact and its %2$d note from Partnerships. Press Delete this lead again to confirm.', 'Deleting removes %1$s, its contact and its %2$d notes from Partnerships. Press Delete this lead again to confirm.', $notes, 'wpcredits-program-manager' ),
 				$name,
 				$notes
 			);
@@ -1247,7 +1247,7 @@ class WPCPM_Institution_Leads {
 
 		return sprintf(
 			/* translators: %s: the lead's name. */
-			__( 'Deleting removes %s and its contact from the talks. Press Delete this lead again to confirm.', 'wpcredits-program-manager' ),
+			__( 'Deleting removes %s and its contact from Partnerships. Press Delete this lead again to confirm.', 'wpcredits-program-manager' ),
 			$name
 		);
 	}
@@ -1436,7 +1436,7 @@ class WPCPM_Institution_Leads {
 					'evidence'    => WPCPM_Institution_Audit::EVIDENCE_INDEX,
 					'message'     => sprintf(
 						/* translators: 1: the stage the talks were at, 2: the stage they are at now. */
-						__( 'The stage of the talks moved from %1$s to %2$s.', 'wpcredits-program-manager' ),
+						__( 'The stage of the partnership moved from %1$s to %2$s.', 'wpcredits-program-manager' ),
 						self::STAGE,
 						$stage
 					),
@@ -1539,7 +1539,7 @@ class WPCPM_Institution_Leads {
 		}
 
 		if ( ! in_array( $stage, self::promotion_stages(), true ) ) {
-			return new WP_Error( 'wpcpm_lead_stage', __( 'Choose the stage the talks are at.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_lead_stage', __( 'Choose the stage the partnership is at.', 'wpcredits-program-manager' ) );
 		}
 
 		return null;
@@ -1649,7 +1649,7 @@ class WPCPM_Institution_Leads {
 	/**
 	 * Whether a lead's move into the talks began and did not finish: Airtable's record was made and kept on the lead
 	 * (`META_PROMOTED`), and the lead is still a lead, so the index never took the row (the whole-branch wave of release
-	 * 2, W5). Choosing a stage on its Talks card and saving goes on with that record (`promote()`).
+	 * 2, W5). Choosing a stage on its Partnership card and saving goes on with that record (`promote()`).
 	 *
 	 * @param string $key A lead key.
 	 * @return bool
@@ -1661,7 +1661,7 @@ class WPCPM_Institution_Leads {
 	}
 
 	/**
-	 * The name of a lead's own lock, the one a promotion, a save of its Talks card and a delete hold (the owner's wave of
+	 * The name of a lead's own lock, the one a promotion, a save of its Partnership card and a delete hold (the owner's wave of
 	 * release 2, X1 and X4).
 	 *
 	 * @param string $key A lead key.
@@ -1675,7 +1675,7 @@ class WPCPM_Institution_Leads {
 
 	/**
 	 * Take a lead's own lock (`lock_name()`, one try, `LOCK_TTL`) for a caller outside this class that reads the lead and
-	 * then writes it, the Talks card's save of a lead, and drop this request's copy of the lead once it is held
+	 * then writes it, the Partnership card's save of a lead, and drop this request's copy of the lead once it is held
 	 * (`forget_cached()`), so what the caller reads under the lock is the table's (the outside review of release 2, O3).
 	 * The caller lets it go with `WPCPM_Lock::release( lock_name( $key ), $token )` on every path.
 	 *
@@ -1739,14 +1739,14 @@ class WPCPM_Institution_Leads {
 
 	/**
 	 * Why a note cannot be added to a lead the site no longer keeps: one that is an institution now (`promoted_to()`),
-	 * whose Talks card takes notes for it (round 2, R3), or one that is gone.
+	 * whose Partnership card takes notes for it (round 2, R3), or one that is gone.
 	 *
 	 * @param string $key A lead key.
 	 * @return WP_Error `wpcpm_lead_promoted` or `wpcpm_lead_gone`.
 	 */
 	private static function not_here( $key ) {
 		return '' !== self::promoted_to( $key )
-			? new WP_Error( 'wpcpm_lead_promoted', __( 'This lead is an institution now. Add the note on its Talks card.', 'wpcredits-program-manager' ) )
+			? new WP_Error( 'wpcpm_lead_promoted', __( 'This lead is an institution now. Add the note on its Partnership card.', 'wpcredits-program-manager' ) )
 			: self::gone();
 	}
 
@@ -1755,7 +1755,7 @@ class WPCPM_Institution_Leads {
 	 * keeps every post and meta row it read for the rest of a request, so a critical section that read the lead before
 	 * its lock (a handler's first read) would read that copy again under it, and a change another request saved in
 	 * between would be missed. Every critical section of this class that reads a lead and then writes it (a close, a
-	 * reopen, a delete, a promotion, the eraser's blanking) and the Talks card's save of a lead (`take_lock()`) call this
+	 * reopen, a delete, a promotion, the eraser's blanking) and the Partnership card's save of a lead (`take_lock()`) call this
 	 * first, once the lead's lock is held.
 	 *
 	 * @param int $post_id The lead's post.
@@ -1766,16 +1766,16 @@ class WPCPM_Institution_Leads {
 	}
 
 	/**
-	 * What the Talks card says of such a lead, and why Close refuses it.
+	 * What the Partnership card says of such a lead, and why Close refuses it.
 	 *
 	 * @return string
 	 */
 	public static function unfinished_sentence() {
-		return __( 'This lead\'s move into the talks as an institution did not finish. Choose the stage again and save to finish it.', 'wpcredits-program-manager' );
+		return __( 'This lead has not finished becoming an institution. Choose the stage again and save to finish it.', 'wpcredits-program-manager' );
 	}
 
 	/**
-	 * A single-line field as both of a lead's paths keep it, Add a lead and the Talks card (round 2 of the whole-branch
+	 * A single-line field as both of a lead's paths keep it, Add a lead and the Partnership card (round 2 of the whole-branch
 	 * wave, point 2): every run of whitespace, tabs and line breaks included, one space, then trimmed. Markup is kept
 	 * whole: it is escaped where it is drawn.
 	 *
@@ -1810,7 +1810,7 @@ class WPCPM_Institution_Leads {
 	}
 
 	/**
-	 * "The talks were updated: Next step and Follow up on.": the fields that changed, in the order of `GIVEN`,
+	 * "The partnership was updated: Next step and Follow up on.": the fields that changed, in the order of `GIVEN`,
 	 * each named as its label is.
 	 *
 	 * @param string[] $changed Field keys.
@@ -1819,7 +1819,7 @@ class WPCPM_Institution_Leads {
 	private static function changed_sentence( array $changed ) {
 		return sprintf(
 			/* translators: %s: the names of the fields that changed, as a list, as "Next step and Follow up on". */
-			__( 'The talks were updated: %s.', 'wpcredits-program-manager' ),
+			__( 'The partnership was updated: %s.', 'wpcredits-program-manager' ),
 			wp_sprintf_l( '%l', array_map( array( __CLASS__, 'label' ), $changed ) )
 		);
 	}
@@ -1954,7 +1954,7 @@ class WPCPM_Institution_Leads {
 
 		$value = trim( (string) $value );
 
-		// One line, as the Talks card draws each of these, by the one rule both paths share (`one_line()`).
+		// One line, as the Partnership card draws each of these, by the one rule both paths share (`one_line()`).
 		if ( in_array( $field, self::ONE_LINE, true ) ) {
 			$value = self::one_line( $value );
 		}
@@ -2002,7 +2002,7 @@ class WPCPM_Institution_Leads {
 
 	/**
 	 * The one rule of a help desk link, a lead's and a school's (1.123.104, round 4): an address that starts with https://.
-	 * The Talks card asks it for a school too, so a person meets one rule and one sentence for the field.
+	 * The Partnership card asks it for a school too, so a person meets one rule and one sentence for the field.
 	 *
 	 * @param string $value The link, trimmed; '' is no link and is never refused.
 	 * @return WP_Error|null The refusal, or null when the link is fine.
@@ -2134,7 +2134,7 @@ class WPCPM_Institution_Leads {
 	 * @return WP_Error
 	 */
 	private static function gone() {
-		return new WP_Error( 'wpcpm_lead_gone', __( 'That lead is not in the talks any more.', 'wpcredits-program-manager' ) );
+		return new WP_Error( 'wpcpm_lead_gone', __( 'That lead is not in Partnerships any more.', 'wpcredits-program-manager' ) );
 	}
 
 	/**
@@ -2143,7 +2143,7 @@ class WPCPM_Institution_Leads {
 	 * @return WP_Error
 	 */
 	private static function taken() {
-		return new WP_Error( 'wpcpm_lead_taken', __( 'A school of that name is already in the talks.', 'wpcredits-program-manager' ) );
+		return new WP_Error( 'wpcpm_lead_taken', __( 'A school of that name is already in Partnerships.', 'wpcredits-program-manager' ) );
 	}
 
 	/**
