@@ -4,7 +4,7 @@
  * start, the page to check first, and what a press says. What is done to each student's record is held, on the real
  * record, by bin/test-enrollment-card.php.
  *
- * - **What can be done is in sight before anybody is selected**: every action a student of the page can take is a button.
+ * - **What can be done is in sight before anybody is selected**: every action a student of the list can take is a button, on whatever page the student is.
  * - **Nothing is done by the bar.** It opens a page that says who it is for, who is left out and why, and what it asks.
  * - **Every way back is to the list as it stood**, with the same students selected after Go back.
  *
@@ -86,7 +86,7 @@ echo "=== The bar and the boxes ===\n";
 here();
 $GLOBALS['meta_reads'] = array();
 $list = page( array( 'wpcpm_students_show' => 'all' ) );
-ck( 'before anybody is selected, every action a student of this page can take is a button, in three groups; the ones that end an enrollment are red', acts_in( $list ), array(
+ck( 'before anybody is selected, every action a student of this list can take is a button, in three groups; the ones that end an enrollment are red', acts_in( $list ), array(
 	'Enrollment' => array( 'Enroll', 'Graduate', 'Mark as pending graduation', 'Pause', 'Reopen' ),
 	'Email'      => array( 'Send invites', 'Resend invites', 'Send the welcome email' ),
 	'Leaving'    => array( 'Drop out (red)', 'Not continuing (red)', 'Did not complete (red)', 'Mark as spam (red)' ),
@@ -108,7 +108,7 @@ ck( 'every row has a box that knows what its student can take: by the state, the
 ) );
 ck( 'which emails went is read by that one meta key', array_values( array_unique( $GLOBALS['meta_reads'] ) ), array( WPCPM_Enrollments::FIELDS['mailed'] ) );
 $GLOBALS['mailed'] = array_fill_keys( array( 'ada', 'bob', 'cid', 'dan', 'eve', 'gus', 'ida' ), array( 'welcome' => array( 'by' => 'site' ) ) );
-ck( 'an action nobody of the page can take is no button: the welcome email once everybody has had it', acts_in( page() )['Email'], array( 'Send invites', 'Resend invites' ) );
+ck( 'an action nobody of the list can take is no button: the welcome email once everybody has had it', acts_in( page() )['Email'], array( 'Send invites', 'Resend invites' ) );
 ck( 'the students who left can be reopened, and those never invited still can be', acts_in( page( array( 'wpcpm_students_show' => 'left' ) ) ), array( 'Enrollment' => array( 'Reopen' ), 'Email' => array( 'Send invites' ) ) );
 ck( 'the boxes and the bar are the same under Never invited', array( array_keys( cans_in( page( array( 'wpcpm_students_invite' => 'never' ) ) ) ), array_keys( acts_in( page( array( 'wpcpm_students_invite' => 'never' ) ) ) ) ), array( array( 'ada', 'bob', 'dan', 'eve' ), array( 'Enrollment', 'Email', 'Leaving' ) ) );
 ck( 'where to change one student alone is said over the list', has( plain( $list ), 'Press a name to open one student and change their track, mentor or dates.' ), true );
@@ -295,20 +295,21 @@ function crowd() {
 crowd();
 $all  = array( 'wpcpm_students_show' => 'all' );
 $list = page( $all );
-ck( 'a list of more pages than one offers them all, beside the page\'s own', array_keys( links_in( $list ) ), array( 'Select all 50 on this page', 'Select all 70 on all 2 pages', 'Clear selection' ) );
+ck( 'a list of more pages than one offers them all, beside the page\'s own', array_keys( links_in( $list ) ), array( 'Select all 20 on this page', 'Select all 70 on all 4 pages', 'Clear selection' ) );
 ck( 'a list of one page does not', array_keys( links_in( page( array( 'wpcpm_students_show' => 'paused' ) ) ) ), array( 'Select all 5 on this page', 'Clear selection' ) );
-$every = links_in( $list )['Select all 70 on all 2 pages'];
+$every = links_in( $list )['Select all 70 on all 4 pages'];
 $whole = page( $every );
-ck( 'chosen: the page\'s rows are selected, and the bar counts everybody and says where the others are', array( count( selected_in( $whole ) ), has( plain( $whole ), '70 selected, 20 of them on other pages To leave one out, clear the box; the others stay selected. Press a button.' ) ), array( 50, true ) );
-ck( 'what the script needs to go on counting: how many are on other pages, and what they can take', 1 === preg_match( '#data-wpcpm-rest="20" data-wpcpm-rest-can="([^"]*)"#', $whole, $m ) ? array_values( array_diff( explode( ' ', $m[1] ), array( 'graduate', 'pause', 'pending', 'welcome', 'drop_out', 'not_continuing', 'failed' ) ) ) : 'none', array( 'resume' ) );
-ck( 'an action only a student of another page can take is a button too', array( in_array( 'Resume', acts_in( $list )['Enrollment'], true ), in_array( 'Resume', acts_in( $whole )['Enrollment'], true ) ), array( false, true ) );
-ck( 'the page alone, and nobody, are one press away again', array( links_in( $whole )['Select only the 50 on this page'] ?? null, links_in( $whole )['Clear selection'] ?? null, isset( links_in( $whole )['Select all 70 on all 2 pages'] ) ), array( $all + array( Bulk::name( 'select' ) => '1' ), $all, false ) );
+ck( 'chosen: the page\'s rows are selected, and the bar counts everybody and says where the others are', array( count( selected_in( $whole ) ), has( plain( $whole ), '70 selected, 50 of them on other pages To leave one out, clear the box; the others stay selected. Press a button.' ) ), array( 20, true ) );
+ck( 'what the script needs to go on counting: how many are on other pages, and what they can take', 1 === preg_match( '#data-wpcpm-rest="50" data-wpcpm-rest-can="([^"]*)"#', $whole, $m ) ? array_values( array_diff( explode( ' ', $m[1] ), array( 'graduate', 'pause', 'pending', 'welcome', 'drop_out', 'not_continuing', 'failed' ) ) ) : 'none', array( 'resume' ) );
+ck( 'an action only a student of another page can take is a button too, before anybody is selected as well: the list goes on in pages, what can be done with it does not', array( in_array( 'Resume', acts_in( $list )['Enrollment'], true ), in_array( 'Resume', acts_in( $whole )['Enrollment'], true ), acts_in( $list ) === acts_in( page( $all + array( 'wpcpm_students_page' => '4' ) ) ) ), array( true, true, true ) );
+ck( 'and nobody is said to be selected for it', array( has( $list, 'data-wpcpm-rest' ), has( plain( $list ), 'on other pages' ) ), array( false, false ) );
+ck( 'the page alone, and nobody, are one press away again', array( links_in( $whole )['Select only the 20 on this page'] ?? null, links_in( $whole )['Clear selection'] ?? null, isset( links_in( $whole )['Select all 70 on all 4 pages'] ) ), array( $all + array( Bulk::name( 'select' ) => '1' ), $all, false ) );
 $press = static function ( $html, $act, array $keys ) { return bulk_press( 'handle_check', $html, 'Clear selection', array( Bulk::name( 'do' ) => $act, Bulk::name( 'selected' ) => $keys ) ); };
 $went  = $press( $whole, 'pause', selected_in( $whole ) );
 $page  = page( way( $went ) );
 ck( 'the page to check is for everybody of every page it fits, and names who is left out', array( title_in( $page ), count( rows_in( $page ) ), out_in( $page )[0] ?? '' ), array( 'Pause 62 enrollments', 62, '8 of the 70 you selected are left out' ) );
 $back = page( way( 'redirect:' . html_entity_decode( preg_match( '#href="([^"]*)">Go back</a>#', $page, $m ) ? $m[1] : '' ) ) );
-ck( 'Go back keeps those on other pages selected too', array( count( selected_in( $back ) ), has( plain( $back ), '70 selected, 20 of them on other pages' ) ), array( 50, true ) );
+ck( 'Go back keeps those on other pages selected too', array( count( selected_in( $back ) ), has( plain( $back ), '70 selected, 50 of them on other pages' ) ), array( 20, true ) );
 ck( 'and a press from there is for all of them again', title_in( page( way( $press( $back, 'pause', selected_in( $back ) ) ) ) ), 'Pause 62 enrollments' );
 $some = array_values( array_diff( selected_in( $whole ), array( 'ada', 'z01' ) ) );
 $page = page( way( $press( $whole, 'pause', $some ) ) );

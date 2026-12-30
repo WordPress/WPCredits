@@ -390,6 +390,7 @@ final class WPCPM_UI {
 	 *                    `attrs` may also hold `inputmode` (text, url, email, numeric, decimal, tel, search or none; any
 	 *                    other value prints none), printed after the others: a box of text that brings the address keyboard,
 	 *                    as today's forms draw a website (Institution Dashboard, Task 19). Without it the box is as before.
+	 *                    And `readonly`, for a box whose text is there to be copied (the Sponsors view's listing).
 	 *                    type `combo`: the one combobox (`WPCPM_Dashboards::render_combo()`, the field the application form
 	 *                    draws for a long list) in a field's wrapper, its label and its boxes in the field's classes, the need
 	 *                    word after the label, the hint and the refusal under it and tied to both boxes; it also takes
@@ -447,7 +448,7 @@ final class WPCPM_UI {
 			$common .= ' aria-required="true"';
 		}
 		if ( isset( $args['attrs'] ) && is_array( $args['attrs'] ) ) {
-			foreach ( array( 'minlength', 'maxlength', 'min', 'max', 'step', 'placeholder', 'autocomplete' ) as $attr ) {
+			foreach ( array( 'minlength', 'maxlength', 'min', 'max', 'step', 'placeholder', 'autocomplete', 'readonly' ) as $attr ) {
 				if ( isset( $args['attrs'][ $attr ] ) && '' !== (string) $args['attrs'][ $attr ] ) {
 					$common .= ' ' . $attr . '="' . esc_attr( (string) $args['attrs'][ $attr ] ) . '"';
 				}
@@ -765,7 +766,7 @@ final class WPCPM_UI {
 	 * follow their decisions. Only one panel is open: the first decision in that order with `open` keeps it.
 	 *
 	 * @param array $args id (the area's id, unique per item, as `wpcpm-decide-app-123`), title (default
-	 *                    "Decide"), level (the heading's, h4 by default), side, decisions: a list, each with key
+	 *                    "Decide", '' prints no heading), level (the heading's, h4 by default), side, decisions: a list, each with key
 	 *                    (unique in the area, normalised by sanitize_key()), label (the opener or the button),
 	 *                    kind (primary, secondary, danger), form_attrs (the form's class, method, action, enctype
 	 *                    and data-* attributes, printed as given; true prints a bare attribute; no id: the form
@@ -934,7 +935,7 @@ final class WPCPM_UI {
 			self::enqueue_script();
 		}
 
-		return '<div class="wpcpm-ui-decide" id="' . esc_attr( $base ) . '">' . self::heading( $title, (string) ( $args['level'] ?? 'h4' ) )
+		return '<div class="wpcpm-ui-decide" id="' . esc_attr( $base ) . '">' . ( '' !== $title ? self::heading( $title, (string) ( $args['level'] ?? 'h4' ) ) : '' )
 			. '<div class="wpcpm-ui-actions">' . $row . '</div>' . $panels . '</div>';
 	}
 
@@ -1970,11 +1971,15 @@ final class WPCPM_UI {
 	 * It prints a paragraph, not a list item, so a caller prints it outside the list: after list_close(), or in
 	 * place of the list.
 	 *
-	 * @param string $text The words.
+	 * @param string $text  The words.
+	 * @param array  $where `label` and `href` of the place where the rows are, when the choices leave them out here
+	 *                      (1.123.143); empty for none.
 	 * @return string Escaped markup.
 	 */
-	public static function list_empty( string $text ): string {
-		return '<p class="wpcpm-ui-list__empty">' . esc_html( $text ) . '</p>';
+	public static function list_empty( string $text, array $where = array() ): string {
+		$link = isset( $where['label'], $where['href'] ) ? ' <a href="' . esc_url( $where['href'] ) . '">' . esc_html( $where['label'] ) . '</a>' : '';
+
+		return '<p class="wpcpm-ui-list__empty">' . esc_html( $text ) . $link . '</p>';
 	}
 
 	/**
@@ -2149,13 +2154,35 @@ final class WPCPM_UI {
 			$out .= '<div class="wpcpm-ui-pick-bar__message">' . $args['message'] . '</div>';
 		}
 
-		return $out . '<div class="wpcpm-ui-pick-bar__count"><div class="wpcpm-ui-pick-bar__say" role="status">'
+		return $out . self::pick_opener( $label, (array) ( $args['acts'] ?? array() ), '' !== (string) ( $args['message'] ?? '' ) ) . '<div class="wpcpm-ui-pick-bar__count"><div class="wpcpm-ui-pick-bar__say" role="status">'
 			. '<p class="wpcpm-ui-pick-bar__words" data-wpcpm-picked="' . esc_attr( $words ) . '" data-wpcpm-unpicked="' . esc_attr( $label ) . '">' . esc_html( $on > 0 ? sprintf( $words, number_format_i18n( $on ) ) : $label ) . '</p>'
 			. '<p class="wpcpm-ui-pick-bar__hint" data-wpcpm-picked="' . esc_attr( $next ) . '" data-wpcpm-unpicked="' . esc_attr( $hint ) . '">' . esc_html( $on > 0 ? $next : $hint ) . '</p></div>'
 			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['all'] ?? '' ) ) . '" data-wpcpm-pick-all' . ( '' !== $whole ? '' : ' hidden' ) . '>' . esc_html( $whole ) . '</a>'
 			. ( '' !== $every ? '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( $every ) . '">' . esc_html( (string) ( $args['every_label'] ?? '' ) ) . '</a>' : '' )
 			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['none'] ?? '' ) ) . '" data-wpcpm-pick-none' . ( $on > 0 ? '' : ' hidden' ) . '>' . esc_html__( 'Clear selection', 'wpcredits-program-manager' ) . '</a></div>'
 			. ( '' !== $button ? '<div class="wpcpm-ui-pick-bar__fields">' . $fields . '<div class="wpcpm-ui-pick-bar__send">' . $button . '</div></div>' : self::pick_acts( (string) ( $args['acts_name'] ?? '' ), (array) $args['acts'] ) ) . '</form>';
+	}
+
+	/**
+	 * The bar as one line, for a window under 800px (short pages, 1.123.143): what the bar is for and the names of its
+	 * acts. It is a fold with nothing in it: the sheet shows what follows it once it is open, or once a row is selected,
+	 * so it works with no script, and draws no such line from 800px, where the acts are in view.
+	 *
+	 * @param string  $label What the bar is for.
+	 * @param array[] $acts  `pick_bar()`'s; none for a bar with one press, whose label says what that does.
+	 * @param bool    $open  Whether the bar has something to say about a press.
+	 * @return string Escaped markup.
+	 */
+	private static function pick_opener( string $label, array $acts, bool $open ): string {
+		$names = array();
+
+		foreach ( $acts as $group ) {
+			$names = array_merge( $names, array_column( (array) $group['buttons'], 'label' ) );
+		}
+
+		return '<details class="wpcpm-ui-pick-bar__fold"' . ( $open ? ' open' : '' ) . '><summary class="wpcpm-ui-pick-bar__opener"><span class="wpcpm-ui-pick-bar__title">' . esc_html( $label ) . '</span>'
+			. ( array() === $names ? '' : ' <span class="wpcpm-ui-pick-bar__names">' . esc_html( implode( ', ', $names ) ) . '</span>' )
+			. '<span class="wpcpm-ui-pick-bar__chev" aria-hidden="true">' . WPCPM_Icons::ui( 'chevron', 20 ) . '</span></summary></details>';
 	}
 
 	/**
@@ -2229,6 +2256,50 @@ final class WPCPM_UI {
 		return '<div class="wpcpm-ui-pick-jump" data-wpcpm-pick-jump="' . esc_attr( (string) ( $args['id'] ?? '' ) ) . '" hidden><p class="wpcpm-ui-pick-bar__words" data-wpcpm-picked="'
 			/* translators: %s: a number of rows of a list, 0 or more: how many are selected. The same words stand for every number. */
 			. esc_attr__( '%s selected', 'wpcredits-program-manager' ) . '"></p><a class="wpcpm-btn wpcpm-btn--primary" href="#' . esc_attr( (string) ( $args['id'] ?? '' ) ) . '">' . esc_html( (string) ( $args['label'] ?? '' ) ) . '</a></div>';
+	}
+
+	/**
+	 * The pages one record is split into (short pages, 1.123.143): a row of links under its name, the page shown marked for
+	 * the eye and for a screen reader. Each page has an address of its own, so it can be sent, printed and gone back to.
+	 *
+	 * @param array $args label (the row's name for a screen reader: the record's), items (each: label; href; current, true for
+	 *                    the page shown; count, how many a page with a list holds, 0 too, none for a page without one).
+	 * @return string Escaped markup; '' for fewer than two pages.
+	 */
+	public static function pages( array $args ): string {
+		$items = isset( $args['items'] ) && is_array( $args['items'] ) ? $args['items'] : array();
+		$out   = '';
+
+		foreach ( $items as $item ) {
+			$out .= '<li><a href="' . esc_url( (string) ( $item['href'] ?? '' ) ) . '"' . ( ! empty( $item['current'] ) ? ' aria-current="page"' : '' ) . '>'
+				. esc_html( (string) ( $item['label'] ?? '' ) )
+				. ( isset( $item['count'] ) ? ' <span class="wpcpm-ui-count">' . esc_html( number_format_i18n( (int) $item['count'] ) ) . '</span>' : '' )
+				. '</a></li>';
+		}
+
+		return count( $items ) < 2 ? '' : '<nav class="wpcpm-ui-pages" aria-label="' . esc_attr( (string) ( $args['label'] ?? '' ) ) . '"><ul role="list">' . $out . '</ul></nav>';
+	}
+
+	/**
+	 * The facts of a record to read, side by side in as many columns as fit (short pages, 1.123.143), where a table of a name
+	 * and a value a row would take a line each.
+	 *
+	 * @param array[] $facts Each: label; value (plain text, its line breaks kept) or html (markup the caller escaped, in its
+	 *                       place); none (the words for a value that is not there, "Not recorded" without them); wide, true
+	 *                       for a long one that takes the whole line.
+	 * @return string Escaped markup; '' for no fact.
+	 */
+	public static function facts( array $facts ): string {
+		$out = '';
+
+		foreach ( $facts as $fact ) {
+			$html = isset( $fact['html'] ) ? (string) $fact['html'] : nl2br( esc_html( trim( (string) ( $fact['value'] ?? '' ) ) ) );
+			$none = '' === $html;
+			$html = $none ? esc_html( isset( $fact['none'] ) ? (string) $fact['none'] : __( 'Not recorded', 'wpcredits-program-manager' ) ) : $html;
+			$out .= '<div' . ( ! empty( $fact['wide'] ) ? ' class="wpcpm-ui-facts__wide"' : ( ! empty( $fact['long'] ) ? ' class="wpcpm-ui-facts__long"' : '' ) ) . '><dt>' . esc_html( (string) ( $fact['label'] ?? '' ) ) . '</dt><dd' . ( $none ? ' class="wpcpm-ui-facts__none"' : '' ) . '>' . $html . '</dd></div>';
+		}
+
+		return '' === $out ? '' : '<dl class="wpcpm-ui-facts">' . $out . '</dl>';
 	}
 
 	/**

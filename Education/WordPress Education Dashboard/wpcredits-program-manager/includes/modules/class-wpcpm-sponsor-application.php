@@ -3077,6 +3077,16 @@ class WPCPM_Sponsor_Application {
 	}
 
 	/**
+	 * The IDs of the applications in some states, oldest first: no post and no meta is read.
+	 *
+	 * @param string[] $states States to include.
+	 * @return int[]
+	 */
+	public static function application_ids( $states ) {
+		return array_map( 'intval', self::query( $states, 'ids' ) );
+	}
+
+	/**
 	 * The query behind both of the above.
 	 *
 	 * @param array  $states States to include; anything that is not a state is dropped.
@@ -3275,13 +3285,14 @@ class WPCPM_Sponsor_Application {
 	 */
 
 	/**
-	 * Where the manager's queue opens one application.
+	 * Where the manager's queue opens one application: the Sponsors screen's until that screen has moved, then the
+	 * application's own place in its card on the Administrator Dashboard.
 	 *
 	 * @param int $post_id Application post ID.
 	 * @return string
 	 */
 	public static function queue_url( $post_id ) {
-		return add_query_arg( array( self::QUERY_QUEUE => (int) $post_id ), admin_url( 'admin.php?page=wpcpm-sponsors' ) );
+		return WPCPM_Admin_Redirects::sponsors( '', array( self::QUERY_QUEUE => (int) $post_id ) );
 	}
 
 	/**
@@ -3485,7 +3496,7 @@ class WPCPM_Sponsor_Application {
 			'sapp-incomplete'   => array( 'error', __( 'That application holds no company name or no address, so there is nothing to create a record from.', 'wpcredits-program-manager' ) ),
 			'sapp-record'       => array( 'error', __( 'The sponsor record could not be saved just now. Press Approve again in a moment.', 'wpcredits-program-manager' ) ),
 			'sapp-account'      => array( 'error', __( 'The sponsor record was created, but the account could not be made. Press Approve again once the problem is fixed.', 'wpcredits-program-manager' ) ),
-			'account-conflict'  => array( 'error', __( 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\'s dashboard. Ask the company for another address, or, if the company is already a sponsor here, attach the existing account on purpose from Manage accounts on the Sponsors screen\'s Accounts tab.', 'wpcredits-program-manager' ) ),
+			'account-conflict'  => array( 'error', WPCPM_Admin_Redirects::sponsors_moved() ? __( 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\'s dashboard. Ask the company for another address. If the company is already a sponsor here, open it under All sponsors and use Attach account to add this person.', 'wpcredits-program-manager' ) : __( 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\'s dashboard. Ask the company for another address, or, if the company is already a sponsor here, attach the existing account on purpose from Manage accounts on the Sponsors screen\'s Accounts tab.', 'wpcredits-program-manager' ) ),
 			'category-failed'   => array( 'error', __( 'The record and the account are made, but the Sponsors category could not be. Press Approve again to finish: neither the record nor the account will be made a second time.', 'wpcredits-program-manager' ) ),
 			'sapp-failed'       => array( 'error', __( 'The approval did not land. What did land is stamped on the application, and pressing Approve again completes the rest.', 'wpcredits-program-manager' ) ),
 			'sapp-purge-failed' => array( 'error', __( 'The application could not be deleted.', 'wpcredits-program-manager' ) ),
@@ -4135,6 +4146,8 @@ class WPCPM_Sponsor_Application {
 	 * page's channel; every other press returns to the wp-admin Sponsors screen. The posted
 	 * destination is never followed as a URL: `WPCPM_Return` maps it to one of two places.
 	 *
+	 * On the dashboard the way back names the application that was pressed, unless it is gone.
+	 *
 	 * A question or a Reject reason refused for its own words names its application, and on the
 	 * Sponsors screen it lands on that application opened, where its form is drawn, rather than on
 	 * the queue.
@@ -4157,13 +4170,17 @@ class WPCPM_Sponsor_Application {
 		}
 
 		if ( class_exists( 'WPCPM_Return' ) && WPCPM_Return::DASHBOARD === WPCPM_Request::posted_key( WPCPM_Return::FIELD ) ) {
+			$pressed = WPCPM_Request::posted_id( self::FIELD_APPLICATION );
+			$back    = WPCPM_Return::url( home_url( '/' ) );
+
 			WPCPM_Flash::set( WPCPM_Institutions::FLASH, $status );
-			wp_safe_redirect( WPCPM_Return::url( home_url( '/' ) ) );
+			// The card then brings the application's page of its list, and opens the line of a decided one.
+			wp_safe_redirect( null !== self::application( $pressed ) ? add_query_arg( self::QUERY_QUEUE, $pressed, $back ) : $back );
 			exit;
 		}
 
 		WPCPM_Flash::set( WPCPM_Sponsors::FLASH, $status );
-		wp_safe_redirect( (int) $open > 0 ? self::queue_url( (int) $open ) : admin_url( 'admin.php?page=wpcpm-sponsors' ) );
+		wp_safe_redirect( (int) $open > 0 ? self::queue_url( (int) $open ) : WPCPM_Admin_Redirects::sponsors() );
 		exit;
 	}
 
@@ -4205,7 +4222,7 @@ class WPCPM_Sponsor_Application {
 		if ( in_array( $state, self::open_states(), true ) ) {
 			$confirm = sprintf(
 				/* translators: 1: company name, 2: contact email address. */
-				__( 'Create a sponsor record with Status Approved and a site account for %1$s, and email a password-set link to %2$s? The record can be edited on the Sponsors screen afterward.', 'wpcredits-program-manager' ),
+				__( 'Create a sponsor record with Status Approved and a site account for %1$s, and email a password-set link to %2$s? The record can be edited afterward.', 'wpcredits-program-manager' ),
 				$name,
 				'' !== $email ? $email : __( 'the address on the application', 'wpcredits-program-manager' )
 			);
@@ -4218,7 +4235,9 @@ class WPCPM_Sponsor_Application {
 			// The in-base flag, said again where it matters most: approving a company the site
 			// already holds creates a second record.
 			if ( in_array( self::SIGNAL_IN_BASE, self::signals_of( $post ), true ) ) {
-				$confirm = __( 'The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application and attach the person\'s account from Manage accounts on the Sponsors screen\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.', 'wpcredits-program-manager' ) . ' ' . $confirm;
+				$confirm = ( WPCPM_Admin_Redirects::sponsors_moved()
+					? __( 'The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application, then open the company under All sponsors: Create account makes its first account, and Attach account adds a person who has an account on this site.', 'wpcredits-program-manager' )
+					: __( 'The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application and attach the person\'s account from Manage accounts on the Sponsors screen\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.', 'wpcredits-program-manager' ) ) . ' ' . $confirm;
 			}
 
 			// The test box beside Approve (1.123.18): ticked already for a company named by the
@@ -4239,6 +4258,7 @@ class WPCPM_Sponsor_Application {
 					// Read by the Decide area alone (`decision()`): the forms below print none of these.
 					'kind'          => 'primary',
 					'confirm_label' => __( 'Approve the application', 'wpcredits-program-manager' ),
+					'says'          => __( 'This creates the company\'s record, its account and a first offer in draft. The contact gets an email with a link to set a password.', 'wpcredits-program-manager' ),
 				)
 			);
 
@@ -4278,6 +4298,7 @@ class WPCPM_Sponsor_Application {
 					'kept'          => $kept,
 					'kind'          => 'danger',
 					'confirm_label' => __( 'Reject the application', 'wpcredits-program-manager' ),
+					'says'          => __( 'The applicant gets a short email with no reason in it.', 'wpcredits-program-manager' ),
 					'note_label'    => self::reason_label(),
 					'note_hint'     => __( 'It is never sent to the applicant.', 'wpcredits-program-manager' ),
 					'form'          => WPCPM_Typed_Text::box_form( self::TYPED_REASON, $post->ID ),
@@ -4460,6 +4481,7 @@ class WPCPM_Sponsor_Application {
 						'confirm_label' => '',
 						'note_label'    => '',
 						'note_hint'     => '',
+						'says'          => '',
 						'form'          => '',
 						'refused'       => array(),
 					),
@@ -4615,52 +4637,60 @@ class WPCPM_Sponsor_Application {
 	 * The open applications as facts, for a card that must never hold the posts.
 	 *
 	 * @param int $limit Most rows to return.
-	 * @return array[] `id`, `reference`, `company`, `website`, `person`, `email`, `at`, `state`,
-	 *                 `state_label`, `signals`, `held`, `duplicate`, `in_base`, `account`,
-	 *                 `half_done`, `tier_requested` (the tier question's key, or '') and
-	 *                 `tier_requested_label` (its label, or ''), oldest first.
+	 * @return array[] `facts()` of each, oldest first.
 	 */
 	public static function queue_facts( $limit = self::QUEUE_MAX ) {
-		$rows = array();
+		return array_map( array( self::class, 'facts' ), self::applications( self::open_states(), max( 1, (int) $limit ) ) );
+	}
 
-		foreach ( self::applications( self::open_states(), max( 1, (int) $limit ) ) as $post ) {
-			$fields  = self::fields_of( $post );
-			$email   = self::email_of( $fields );
-			$signals = self::signals_of( $post );
-			$state   = self::state_of( $post );
-			$name    = self::stored_name( $post );
-			$tier    = self::tier_answer( $fields );
+	/**
+	 * One application as facts.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return array `id`, `reference`, `company`, `website`, `person`, `email`, `at`, `state`, `state_label`, `decided` (when it
+	 *               was, or 0 while it waits), `record` (the company an approval made, by its key, or ''), `signals`, the
+	 *               marks `held`, `duplicate`, `in_base`, `account` and `half_done`, which only one that waits can have, and
+	 *               `tier_requested` (the tier question's key, or '') with `tier_requested_label` (its label, or '').
+	 */
+	public static function facts( WP_Post $post ) {
+		$fields  = self::fields_of( $post );
+		$email   = self::email_of( $fields );
+		$signals = self::signals_of( $post );
+		$state   = self::state_of( $post );
+		$name    = self::stored_name( $post );
+		$tier    = self::tier_answer( $fields );
+		$decided = in_array( $state, self::decided_states(), true );
+		$record  = self::STATE_APPROVED === $state ? trim( (string) get_post_meta( (int) $post->ID, self::META_RECORD, true ) ) : '';
 
-			if ( self::email_conflict( (int) $post->ID, $email ) ) {
-				$signals[] = self::SIGNAL_ACCOUNT;
-			}
-
-			if ( self::half_done( (int) $post->ID ) ) {
-				$signals[] = self::SIGNAL_HALF_DONE;
-			}
-
-			$rows[] = array(
-				'id'                   => (int) $post->ID,
-				'reference'            => self::reference_of( $post ),
-				'company'              => '' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' ),
-				'website'              => self::website_of( $fields ),
-				'person'               => isset( $fields[ self::COL_PERSON ] ) ? (string) $fields[ self::COL_PERSON ] : '',
-				'email'                => $email,
-				'at'                   => (int) get_post_time( 'U', true, $post ),
-				'state'                => $state,
-				'state_label'          => self::state_label( $state ),
-				'signals'              => $signals,
-				'held'                 => self::STATE_HELD === $state,
-				'duplicate'            => in_array( self::SIGNAL_DUPLICATE, $signals, true ),
-				'in_base'              => in_array( self::SIGNAL_IN_BASE, $signals, true ),
-				'account'              => in_array( self::SIGNAL_ACCOUNT, $signals, true ),
-				'half_done'            => in_array( self::SIGNAL_HALF_DONE, $signals, true ),
-				'tier_requested'       => $tier['key'],
-				'tier_requested_label' => $tier['label'],
-			);
+		if ( ! $decided && self::email_conflict( (int) $post->ID, $email ) ) {
+			$signals[] = self::SIGNAL_ACCOUNT;
 		}
 
-		return $rows;
+		if ( ! $decided && self::half_done( (int) $post->ID ) ) {
+			$signals[] = self::SIGNAL_HALF_DONE;
+		}
+
+		return array(
+			'id'                   => (int) $post->ID,
+			'reference'            => self::reference_of( $post ),
+			'company'              => '' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' ),
+			'website'              => self::website_of( $fields ),
+			'person'               => isset( $fields[ self::COL_PERSON ] ) ? (string) $fields[ self::COL_PERSON ] : '',
+			'email'                => $email,
+			'at'                   => (int) get_post_time( 'U', true, $post ),
+			'state'                => $state,
+			'state_label'          => self::state_label( $state ),
+			'decided'              => $decided ? self::decided_at( $post ) : 0,
+			'record'               => WPCPM_Sponsors_Index::is_key( $record ) ? $record : '',
+			'signals'              => $signals,
+			'held'                 => self::STATE_HELD === $state,
+			'duplicate'            => ! $decided && in_array( self::SIGNAL_DUPLICATE, $signals, true ),
+			'in_base'              => ! $decided && in_array( self::SIGNAL_IN_BASE, $signals, true ),
+			'account'              => in_array( self::SIGNAL_ACCOUNT, $signals, true ),
+			'half_done'            => in_array( self::SIGNAL_HALF_DONE, $signals, true ),
+			'tier_requested'       => $tier['key'],
+			'tier_requested_label' => $tier['label'],
+		);
 	}
 
 	/**
@@ -5350,7 +5380,7 @@ class WPCPM_Sponsor_Application {
 			return;
 		}
 
-		echo '<p>' . esc_html__( 'These sponsors match on the name or on the website host. Approving creates a second record: if this is the same company, reject the application and attach the person\'s account from Manage accounts on the Sponsors screen\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.', 'wpcredits-program-manager' ) . '</p>';
+		echo '<p>' . esc_html( self::matches_sentence() ) . '</p>';
 		echo '<ul class="wpcpm-app-matches">';
 
 		foreach ( $matches as $record => $row ) {
@@ -5366,6 +5396,17 @@ class WPCPM_Sponsor_Application {
 	}
 
 	/**
+	 * What to do when the site already holds a sponsor like this one, by where its accounts are made.
+	 *
+	 * @return string Translated and not escaped.
+	 */
+	private static function matches_sentence(): string {
+		return WPCPM_Admin_Redirects::sponsors_moved()
+			? __( 'These sponsors match on the name or on the website. Approving creates a second record. If one of them is this company, reject the application, then open the company under All sponsors: Create account makes its first account, and Attach account adds a person who has an account on this site.', 'wpcredits-program-manager' )
+			: __( 'These sponsors match on the name or on the website host. Approving creates a second record: if this is the same company, reject the application and attach the person\'s account from Manage accounts on the Sponsors screen\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * The matches on the shared parts: today's sentences as the parts' intro, each match a list row.
 	 *
 	 * @param array $matches `index_matches()`'s rows, by record key.
@@ -5378,7 +5419,7 @@ class WPCPM_Sponsor_Application {
 			return;
 		}
 
-		$out = WPCPM_UI::intro( __( 'These sponsors match on the name or on the website host. Approving creates a second record: if this is the same company, reject the application and attach the person\'s account from Manage accounts on the Sponsors screen\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.', 'wpcredits-program-manager' ) )
+		$out = WPCPM_UI::intro( self::matches_sentence() )
 			// No row carries a tag, so each row's status sits under its name (Task 18c).
 			. WPCPM_UI::list_open( array( 'facts' => 'under' ) );
 
@@ -5458,6 +5499,47 @@ class WPCPM_Sponsor_Application {
 	}
 
 	/**
+	 * What was noticed about an application, on the Administrator Dashboard's card, as plain sentences: that a held one
+	 * waits for a person, then each reason in the checks' own words, and that Approve is refused where its address already
+	 * has an account. Nothing is printed for one on which nothing was noticed. A decided one leaves out the two marks that
+	 * only matter before a decision.
+	 *
+	 * @param WP_Post $post The application.
+	 */
+	public static function render_checks( WP_Post $post ) {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			return;
+		}
+
+		$state   = self::state_of( $post );
+		$decided = in_array( $state, self::decided_states(), true );
+		$labels  = self::signal_labels();
+		$marks   = array( self::SIGNAL_DUPLICATE, self::SIGNAL_IN_BASE );
+		$noted   = array_diff( self::signals_of( $post ), $decided ? $marks : array() );
+		$lines   = array();
+
+		foreach ( $noted as $signal ) {
+			/* translators: %s: the signal's slug. */
+			$lines[] = $labels[ $signal ] ?? sprintf( __( 'A check this screen has no words for yet recorded "%s".', 'wpcredits-program-manager' ), $signal );
+		}
+
+		if ( self::STATE_HELD === $state ) {
+			// The two marks, and what became of the acknowledgement and of the logo files, hold nothing (`render_queue_row()`).
+			$holds = array_diff( $noted, $marks, array( 'files-skipped', 'mail-failed', 'mail-ceiling' ) );
+
+			array_unshift( $lines, array() === $holds ? __( 'Held for a person to look at, and no check says why. Decide on what the application says.', 'wpcredits-program-manager' ) : __( 'Held for a person to look at. Nothing was refused.', 'wpcredits-program-manager' ) );
+		}
+
+		if ( ! $decided && self::email_conflict( (int) $post->ID, self::email_of_post( $post ) ) ) {
+			$lines[] = __( 'This email address already belongs to an account on this site, so Approve is refused. Ask the company for another address. If the company is a sponsor here already, reject this application.', 'wpcredits-program-manager' );
+		}
+
+		if ( array() !== $lines ) {
+			echo WPCPM_UI::intro( implode( ' ', $lines ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+	}
+
+	/**
 	 * Every signal the form can record, in the manager's words.
 	 *
 	 * @return array<string, string>
@@ -5467,7 +5549,7 @@ class WPCPM_Sponsor_Application {
 			'honeypot'               => __( 'A field no visitor can see was filled in, which is what an automated submission does and a person cannot.', 'wpcredits-program-manager' ),
 			'dwell'                  => sprintf(
 				/* translators: %s: a number of seconds. */
-				__( 'It arrived without the token the form hands a browser, or less than %s seconds after the page was drawn.', 'wpcredits-program-manager' ),
+				__( 'It came without the code the form gives a browser, or less than %s seconds after the page was opened.', 'wpcredits-program-manager' ),
 				number_format_i18n( WPCPM_Form_Guard::MIN_SECONDS )
 			),
 			'dwell-fast'             => sprintf(
@@ -5478,10 +5560,10 @@ class WPCPM_Sponsor_Application {
 			'disallowed'             => __( 'Something written on it matches this site\'s comment disallowed list.', 'wpcredits-program-manager' ),
 			'links'                  => sprintf(
 				/* translators: %s: a number of links. */
-				__( 'The written answers carry %s links or more.', 'wpcredits-program-manager' ),
+				__( 'The answers hold %s links or more.', 'wpcredits-program-manager' ),
 				number_format_i18n( WPCPM_Form_Guard::MAX_LINKS )
 			),
-			'name-is-contact'        => __( 'The company and the person to contact were given the same name, which is what a script with one string to offer does.', 'wpcredits-program-manager' ),
+			'name-is-contact'        => __( 'The company and the contact person have the same name, as in much spam.', 'wpcredits-program-manager' ),
 			'site-ceiling'           => sprintf(
 				/* translators: %s: how many applications a day the site accepts before it starts holding them. */
 				__( 'The site had already taken %s sponsor applications that day, so this one was kept and held instead of being refused. It says nothing about the application itself.', 'wpcredits-program-manager' ),
@@ -5534,7 +5616,7 @@ class WPCPM_Sponsor_Application {
 	 * when the last press left typing for this application's box or refused it; Reject as spam and Put back in the
 	 * queue act from the row with the question they ask today. A box the last press refused outranks one that only kept
 	 * its typing for which panel is printed open. The area's id and the boxes' ids carry the application's ID, so two
-	 * applications on one card repeat none. No heading of today's is printed over it: "Decide" is the area's own.
+	 * applications on one card repeat none. The area has no heading; its buttons name the company to a screen reader.
 	 *
 	 * @param WP_Post $post  The application.
 	 * @param string  $state Its state.
@@ -5570,7 +5652,9 @@ class WPCPM_Sponsor_Application {
 		$area = WPCPM_UI::decide(
 			array(
 				'id'        => 'wpcpm-decide-sapp-' . (int) $post->ID,
-				'level'     => 'h5',
+				// No heading: it would stand alone over one row of buttons, so each button names the company instead.
+				'title'     => '',
+				'context'   => self::stored_name( $post ),
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'decisions' => $decisions,
@@ -5696,7 +5780,8 @@ class WPCPM_Sponsor_Application {
 					WPCPM_Return::field( $return, self::RETURN_ANCHOR );
 				}
 			},
-			'fields'        => $fields,
+			// What the press does and who is emailed, before the button that does it.
+			'fields'        => ( '' !== $args['says'] ? WPCPM_UI::intro( $args['says'] ) : '' ) . $fields,
 			'confirm'       => (string) $args['confirm'],
 			'open'          => $open,
 			// Read by render_decide_area() alone, which lets a refusal outrank kept typing; decide() ignores it.

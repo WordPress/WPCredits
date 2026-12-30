@@ -33,7 +33,7 @@
  *   the fold open.
  * - **Sort:** each of the six columns, both ways; rows the sort holds equal stay in name order both ways, and a row with
  *   nothing to sort by comes last both ways. A sort the list does not have is the list as it opens.
- * - **Paging:** 50 rows at first, 20 or 100 on choice, kept for the reader and this list; a page past the last is the
+ * - **Paging:** 20 rows at first, 50 or 100 on choice, kept for the reader and this list; a page past the last is the
  *   last. Every link (a state of the filter, a heading, a step, a size) and the file's form keep the state shown, the
  *   search, the narrowing and the sort; the file holds every page.
  * - **Clear all:** in the search, after Find, only while a search, a narrowing or a sort is set.
@@ -1845,30 +1845,30 @@ function paging_of( $html ) {
 }
 
 $p1 = draw();
-ck( '120 students: the page holds the first 50, in the list\'s order', array( count( first_words( $p1 ) ), first_words( $p1 )[0] ?? null, first_words( $p1 )[49] ?? null ), array( 50, 'Student 0001', 'Student 0050' ) );
+ck( '120 students: the page holds the first 20, in the list\'s order', array( count( first_words( $p1 ) ), first_words( $p1 )[0] ?? null, first_words( $p1 )[19] ?? null ), array( 20, 'Student 0001', 'Student 0020' ) );
 ck( 'the paging line stands after the table and ends the view', 1 === preg_match( '#</table><nav class="wpcpm-ui-paging" aria-label="Students, pages">(?:(?!</nav>).)*</nav>$#s', without_several( $p1 ) ), true );
-ck( 'over the list, how many rows it holds, whatever page is shown: the choices\' 120, not the page\'s 50; one is one', array( false !== strpos( $p1, '<p class="wpcpm-ui-list-head__count">120 enrollments</p>' ), false !== strpos( draw( array( 'wpcpm_students_find' => 'Student 0001' ) ), '<p class="wpcpm-ui-list-head__count">1 enrollment</p>' ) ), array( true, true ) );
-ck( 'page 1 of 3: its words, First and Previous off, Next and Last with the page and the rows', paging_of( $p1 ), array(
+ck( 'over the list, how many rows it holds, whatever page is shown: the choices\' 120, not the page\'s 20; one is one', array( false !== strpos( $p1, '<p class="wpcpm-ui-list-head__count">120 enrollments</p>' ), false !== strpos( draw( array( 'wpcpm_students_find' => 'Student 0001' ) ), '<p class="wpcpm-ui-list-head__count">1 enrollment</p>' ) ), array( true, true ) );
+ck( 'page 1 of 6: its words, First and Previous off, Next and Last with the page and the rows', paging_of( $p1 ), array(
 	'label'   => 'Students, pages',
-	'line'    => '1 to 50 of 120',
-	'now'     => 'Page 1 of 3',
-	'steps'   => array( 'First' => null, 'Previous' => null, 'Next' => $base . '&amp;wpcpm_students_page=2&amp;wpcpm_students_rows=50', 'Last' => $base . '&amp;wpcpm_students_page=3&amp;wpcpm_students_rows=50' ),
+	'line'    => '1 to 20 of 120',
+	'now'     => 'Page 1 of 6',
+	'steps'   => array( 'First' => null, 'Previous' => null, 'Next' => $base . '&amp;wpcpm_students_page=2&amp;wpcpm_students_rows=20', 'Last' => $base . '&amp;wpcpm_students_page=6&amp;wpcpm_students_rows=20' ),
 	'sizes'   => array( '20' => $base . '&amp;wpcpm_students_rows=20', '50' => $base . '&amp;wpcpm_students_rows=50', '100' => $base . '&amp;wpcpm_students_rows=100' ),
-	'current' => '50',
+	'current' => '20',
 ) );
-$p3   = draw( array( 'wpcpm_students_page' => '3' ) );
+$p3   = draw( array( 'wpcpm_students_page' => '6' ) );
 $p3_p = paging_of( $p3 );
-ck( 'page 3: the 20 left, Next and Last off, First the list\'s own address', array( count( first_words( $p3 ) ), first_words( $p3 )[0] ?? null, $p3_p['line'] ?? null, $p3_p['now'] ?? null, $p3_p['steps'] ?? null ), array( 20, 'Student 0101', '101 to 120 of 120', 'Page 3 of 3', array( 'First' => $base, 'Previous' => $base . '&amp;wpcpm_students_page=2&amp;wpcpm_students_rows=50', 'Next' => null, 'Last' => null ) ) );
+ck( 'page 6: the 20 left, Next and Last off, First the list\'s own address', array( count( first_words( $p3 ) ), first_words( $p3 )[0] ?? null, $p3_p['line'] ?? null, $p3_p['now'] ?? null, $p3_p['steps'] ?? null ), array( 20, 'Student 0101', '101 to 120 of 120', 'Page 6 of 6', array( 'First' => $base, 'Previous' => $base . '&amp;wpcpm_students_page=5&amp;wpcpm_students_rows=20', 'Next' => null, 'Last' => null ) ) );
 ck( 'a page past the last is the last; page 0, a word and an array are the first', array( first_words( draw( array( 'wpcpm_students_page' => '9' ) ) ) === first_words( $p3 ), first_words( draw( array( 'wpcpm_students_page' => '0' ) ) ) === first_words( $p1 ), first_words( draw( array( 'wpcpm_students_page' => 'two' ) ) ) === first_words( $p1 ), first_words( draw( array( 'wpcpm_students_page' => array( '2' ) ) ) ) === first_words( $p1 ) ), array( true, true, true, true ) );
 ck( 'reading the pages wrote nothing', $GLOBALS['writes'], $writes_before );
 ck( 'with more pages than one the file\'s button says it holds them all', array( false !== strpos( $p1, '>Download all 120 as CSV</button>' ), false !== strpos( $p1, '>Download as CSV</button>' ) ), array( true, false ) );
-$r20   = draw( array( 'wpcpm_students_rows' => '20' ) );
-$r20_p = paging_of( $r20 );
-ck( '20 rows a page: 20 rows, six pages, 20 the current size', array( count( first_words( $r20 ) ), $r20_p['line'] ?? null, $r20_p['now'] ?? null, $r20_p['current'] ?? null ), array( 20, '1 to 20 of 120', 'Page 1 of 6', '20' ) );
-ck( 'the choice is kept for the reader and this list, in one user meta, and nothing else is written', array( $GLOBALS['umeta'], array_slice( $GLOBALS['writes'], count( $writes_before ) ) ), array( array( 7 => array( 'wpcpm_list_rows' => array( 'wpcpm_students' => 20 ) ) ), array( 'update_user_meta' ) ) );
-ck( 'so the list opens at 20 rows the next time, and for nobody else', array( count( first_words( draw() ) ), count( first_words( draw( array(), 8 ) ) ) ), array( 20, 50 ) );
-ck( 'a size that is not offered is the kept one', count( first_words( draw( array( 'wpcpm_students_rows' => '30' ) ) ) ), 20 );
-ck( 'with a kept size that is not 50, every link says the rows', array( paging_of( draw() )['steps']['Next'] ?? null, headings_of( draw() )['Track'][0] ?? null ), array( $base . '&amp;wpcpm_students_page=2&amp;wpcpm_students_rows=20', $base . '&amp;wpcpm_students_sort=track&amp;wpcpm_students_rows=20' ) );
+$r50   = draw( array( 'wpcpm_students_rows' => '50' ) );
+$r50_p = paging_of( $r50 );
+ck( '50 rows a page: 50 rows, three pages, 50 the current size', array( count( first_words( $r50 ) ), $r50_p['line'] ?? null, $r50_p['now'] ?? null, $r50_p['current'] ?? null ), array( 50, '1 to 50 of 120', 'Page 1 of 3', '50' ) );
+ck( 'the choice is kept for the reader and this list, in one user meta, and nothing else is written', array( $GLOBALS['umeta'], array_slice( $GLOBALS['writes'], count( $writes_before ) ) ), array( array( 7 => array( 'wpcpm_list_rows' => array( 'wpcpm_students' => 50 ) ) ), array( 'update_user_meta' ) ) );
+ck( 'so the list opens at 50 rows the next time, and for nobody else', array( count( first_words( draw() ) ), count( first_words( draw( array(), 8 ) ) ) ), array( 50, 20 ) );
+ck( 'a size that is not offered is the kept one', count( first_words( draw( array( 'wpcpm_students_rows' => '30' ) ) ) ), 50 );
+ck( 'with a kept size that is not 20, every link says the rows', array( paging_of( draw() )['steps']['Next'] ?? null, headings_of( draw() )['Track'][0] ?? null ), array( $base . '&amp;wpcpm_students_page=2&amp;wpcpm_students_rows=50', $base . '&amp;wpcpm_students_sort=track&amp;wpcpm_students_rows=50' ) );
 $GLOBALS['umeta']  = array();
 $GLOBALS['writes'] = $writes_before;
 
@@ -1877,14 +1877,14 @@ $carry = draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_find' => '
 $carry_p = paging_of( $carry );
 ck( 'narrowed, found, sorted and paged together: 60 students, the second 20, most hours first', array( $carry_p['line'] ?? null, first_words( $carry )[0] ?? null ), array( '21 to 40 of 60', 'Student 0080' ) );
 ck( 'every step keeps the state shown, the search, the narrowing and the sort', $carry_p['steps'] ?? null, array(
-	'First'    => $base . $tail . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc&amp;wpcpm_students_rows=20',
-	'Previous' => $base . $tail . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc&amp;wpcpm_students_rows=20',
+	'First'    => $base . $tail . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc',
+	'Previous' => $base . $tail . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc',
 	'Next'     => $base . $tail . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc&amp;wpcpm_students_page=3&amp;wpcpm_students_rows=20',
 	'Last'     => $base . $tail . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc&amp;wpcpm_students_page=3&amp;wpcpm_students_rows=20',
 ) );
 ck( 'a size goes back to the first page and keeps the rest', $carry_p['sizes']['100'] ?? null, $base . $tail . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc&amp;wpcpm_students_rows=100' );
-ck( 'a heading goes back to the first page and keeps the rest', headings_of( $carry )['Track'][0] ?? null, $base . $tail . '&amp;wpcpm_students_sort=track&amp;wpcpm_students_rows=20' );
-ck( 'a state of the filter goes back to the first page and keeps the rest', 1 === preg_match( '#href="' . preg_quote( $base . str_replace( 'show=all', 'show=left', $tail ) . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc&amp;wpcpm_students_rows=20', '#' ) . '" data-wpcpm-filter="left">#', $carry ), true );
+ck( 'a heading goes back to the first page and keeps the rest', headings_of( $carry )['Track'][0] ?? null, $base . $tail . '&amp;wpcpm_students_sort=track' );
+ck( 'a state of the filter goes back to the first page and keeps the rest', 1 === preg_match( '#href="' . preg_quote( $base . str_replace( 'show=all', 'show=left', $tail ) . '&amp;wpcpm_students_sort=hours&amp;wpcpm_students_dir=desc', '#' ) . '" data-wpcpm-filter="left">#', $carry ), true );
 ck( 'and the filter\'s counts are still the whole list\'s', filter_counts( $carry )['all'] ?? null, array( 'All', '120' ) );
 $carry_foot = preg_match( $foot_pat, $carry, $carry_parts ) ? $carry_parts[1] : '';
 $hidden     = array();
@@ -1911,7 +1911,7 @@ $GLOBALS['writes'] = $writes_before;
 $few = draw( array( 'wpcpm_students_find' => 'Student 000' ) );
 ck( 'nine students: one line, no steps, no sizes', array( paging_of( $few )['line'] ?? null, paging_of( $few )['steps'] ?? null, paging_of( $few )['sizes'] ?? null ), array( '1 to 9 of 9', array(), array() ) );
 ck( 'nobody: no paging line at all', paging_of( draw( array( 'wpcpm_students_find' => 'nobody at all' ) ) ), null );
-ck( 'with the setting off the list is paged and sorted the same, and has no foot', array( paging_of( without_foot( draw( array(), 7, false ) ) )['line'] ?? null, 0 === preg_match( $foot_pat, draw( array(), 7, false ) ) ), array( '1 to 50 of 120', true ) );
+ck( 'with the setting off the list is paged and sorted the same, and has no foot', array( paging_of( without_foot( draw( array(), 7, false ) ) )['line'] ?? null, 0 === preg_match( $foot_pat, draw( array(), 7, false ) ) ), array( '1 to 20 of 120', true ) );
 keep_list( $base_students, $base_mentors );
 
 // ------------------------------------------------------------------ what is chosen
@@ -2048,7 +2048,7 @@ keep_list( $many, $base_mentors );
 $began   = microtime( true );
 $heavy   = draw( array( 'wpcpm_students_show' => 'all' ) );
 $elapsed = microtime( true ) - $began;
-ck( 'of the 1,250 rows the page draws the first 50, and its line says so', array( count( first_words( $heavy ) ), 1 === preg_match( '#<p class="wpcpm-ui-paging__line">1 to 50 of 1,250</p>#', $heavy ), 1 === preg_match( '#<span class="wpcpm-ui-paging__now">Page 1 of 25</span>#', $heavy ) ), array( 50, true, true ) );
+ck( 'of the 1,250 rows the page draws the first 20, and its line says so', array( count( first_words( $heavy ) ), 1 === preg_match( '#<p class="wpcpm-ui-paging__line">1 to 20 of 1,250</p>#', $heavy ), 1 === preg_match( '#<span class="wpcpm-ui-paging__now">Page 1 of 63</span>#', $heavy ) ), array( 20, true, true ) );
 $limit = 0.25;
 echo '     (1,250 rows read, one page drawn, in ' . round( $elapsed, 3 ) . " seconds; the pin is {$limit})\n";
 ck( 'and in under ' . $limit . ' seconds, the filter\'s counts and the sort folded once for the lot', array( count( first_words( $heavy ) ) > 0, $elapsed < $limit ), array( true, true ) );

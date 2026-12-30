@@ -5732,14 +5732,14 @@ $said  = array();
 
 foreach ( array(
 	'honeypot'        => 'A field no visitor can see was filled in',
-	'dwell'           => 'less than 6 seconds after the page was drawn',
+	'dwell'           => 'less than 6 seconds after the page was opened',
 	'dwell-fast'      => 'sent again less than 6 seconds after the form was redrawn',
 	'disallowed'      => 'comment disallowed list',
-	'links'           => 'The written answers carry 3 links or more.',
+	'links'           => 'The answers hold 3 links or more.',
 	'identical'       => 'The same paragraph was given as the answer to more than one question.',
 	'short'           => 'is shorter than 30 characters.',
 	'no-mx'           => 'looks able to receive mail',
-	'name-is-contact' => 'were given the same name',
+	'name-is-contact' => 'have the same name, as in much spam',
 	'site-ceiling'    => 'The site had already taken 40 applications that day',
 	'duplicate'       => 'Another application already named this institution or this address.',
 	'wobble'          => 'recorded as &quot;wobble&quot;',

@@ -1117,10 +1117,18 @@ $GLOBALS['moved_page']     = 77;
 $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ]                 = 77;
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site']         = 1;
 $moved_now = $moved_pages();
+// The sponsors' screen follows its own record, not the students': with the move onto the site complete it goes too.
+if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
+	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
+}
+$GLOBALS['sponsors_here'] = true;
+$moved_sponsors           = $moved_pages();
+$GLOBALS['sponsors_here'] = false;
 $GLOBALS['moved_page'] = 0;
 $moved_no_page = $moved_pages();
 list( $GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['opts'], $GLOBALS['people_on_site'] ) = $moved_kept;
 $moved_three = array( 'wpcpm-institutions', 'wpcpm-students', 'wpcpm-mentors' );
+ck( 'the Sponsors screen\'s line stays while its record is not wholly on the site, and is gone once it is, no other line moving', array( in_array( 'wpcpm-sponsors', $moved_now, true ), $moved_sponsors ), array( true, array_values( array_diff( $moved_now, array( 'wpcpm-sponsors' ) ) ) ) );
 ck( 'once the Institutions, the Students and the Mentors screens have moved their lines are gone and the others stay as they were; while the dashboard has no page all three are there', array( array_values( array_diff( $moved_three, $moved_was ) ), $moved_now, $moved_no_page ), array( array(), array_values( array_diff( $moved_was, $moved_three ) ), $moved_was ) );
 
 $six_tools  = array( 'wpcpm-tool-header-notices', 'wpcpm-tool-emails', 'wpcpm-tool-handbook', 'wpcpm-tool-mentor-status-checker', $finder_slug, 'wpcpm-tool-track-builder' );

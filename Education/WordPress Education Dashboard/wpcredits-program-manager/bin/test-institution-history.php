@@ -17,7 +17,7 @@
  *   kept from the application." for an institution approved before the answers were kept.
  * - **"History"** lists the entries newest first. A row holds the moment in the site's formats, who
  *   did it ("The site" for the system, "A removed account" for a user who is gone) and a plain
- *   sentence, fifty a page, down to the oldest.
+ *   sentence, twenty a page, down to the oldest.
  *   Rows that belong to a sponsor, whatever kind they carry and whatever key they were written
  *   under, never appear in an institution's history.
  * - **Plain sentences.** For every institution kind the plugin writes, `sentence()` is a non-empty
@@ -479,14 +479,14 @@ for ( $n = 1; $n <= 101; $n++ ) {
 
 $pages = array();
 
-foreach ( array( '', '2', '3', '99', 'nonsense' ) as $asked ) {
+foreach ( array( '', '2', '6', '99', 'nonsense' ) as $asked ) {
 	$_GET    = array_filter( array( 'wpcpm_history_page' => $asked ) );
 	$pages[] = preg_match_all( '~Entry (\\d+)\\.~', WPCPM_Institution_History::render( $crowded ), $drawn ) ? $drawn[1][0] . ' to ' . end( $drawn[1] ) : '';
 }
 
 $_GET = array();
 $page = WPCPM_Institution_History::render( $crowded );
-ck( 'the newest first, fifty a page, the oldest on the last; a page past the end is the last, and one that is no page the first', $pages, array( '101 to 052', '051 to 002', '001 to 001', '001 to 001', '101 to 052' ) );
+ck( 'the newest first, twenty a page, the oldest on the last; a page past the end is the last, and one that is no page the first', $pages, array( '101 to 082', '081 to 062', '001 to 001', '001 to 001', '101 to 082' ) );
 ck( 'the steps lead back to the History card of this school, and nothing says only the latest are shown', array(
 	1 === preg_match( '~href="[^"]*wpcpm_view=administrators[^"]*wpcpm_institution_view=' . $crowded . '[^"]*#wpcpm-admin-history"~', $page ),
 	false !== strpos( $page, 'wpcpm_history_page=2' ),
@@ -1516,7 +1516,7 @@ ck(
 	array( 1, 12, true, 11, true, true, false )
 );
 ck(
-	'the newest fifty and the paging line, after the list; nothing kept and nothing recorded each the list\'s one muted line',
+	'the newest twenty and the paging line, after the list; nothing kept and nothing recorded each the list\'s one muted line',
 	array(
 		preg_match_all( '/<li class="wpcpm-ui-list__row">/', $t22_new['crowded'] ),
 		false !== strpos( $t22_new['crowded'], '</ul><nav class="wpcpm-ui-paging"' ),
@@ -1525,7 +1525,7 @@ ck(
 		strpos( $t22_new['empty'], '<table' ),
 		strpos( $t22_new['empty'], '<ul' ),
 	),
-	array( 50, true, true, true, false, false )
+	array( 20, true, true, true, false, false )
 );
 
 // Who sees what does not move: the same policy question before anything is read, on both branches.

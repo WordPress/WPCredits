@@ -80,7 +80,7 @@ final class WPCPM_Sponsor_Tier_Card {
 	public static function messages() {
 		return array(
 			'tier-sent'    => array( 'success', __( 'Sent. Your program contact will be in touch.', 'wpcredits-program-manager' ) ),
-			'tier-unsent'  => array( 'warning', __( 'Your message is on record. No program contact could be mailed just now; the program will see it on the Sponsors screen.', 'wpcredits-program-manager' ) ),
+			'tier-unsent'  => array( 'warning', __( 'Your message is on record. No program contact could be mailed just now; the program will see it on its own dashboard.', 'wpcredits-program-manager' ) ),
 			// The count is the ceiling's own (`handle_talk()` claims `WPCPM_Sponsor_Interests::PER_DAY`), and
 			// the sentence names what was limited (1.123.58, SDB-23).
 			'tier-ceiling' => array(

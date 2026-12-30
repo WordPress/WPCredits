@@ -43,10 +43,11 @@ class WPCPM_Administrators_Dashboard {
 	public static function card_url( $card, $item = '' ) { require_once __DIR__ . '/stubs/card-url.php'; return wpcpm_test_card_url( self::page_url(), $card, $item ); }
 	const VIEW_ARG = 'wpcpm_view';
 	const ARG_INSTITUTION = 'wpcpm_institution';
+	const ARG_SPONSOR = 'wpcpm_sponsor';
 	public static function page_url() { return (string) $GLOBALS['admin_page']; }
 	public static function is_view( $view ) { return in_array( (string) $view, $GLOBALS['views_drawn'], true ); }
 	public static function view_url( $view = 'overview' ) { return self::page_url() . '?wpcpm_view=' . rawurlencode( (string) $view ); }
-	public static function show_arg( $view ) { return 'institution-accounts' === $view ? 'wpcpm_accounts_show' : ''; }
+	public static function show_arg( $view ) { return array( 'institution-accounts' => 'wpcpm_accounts_show', 'sponsors' => 'wpcpm_sponsors_show' )[ $view ] ?? ''; }
 }
 class WPCPM_Mentors_Sync {
 	public static function is_record_id( $v ) { return 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', (string) $v ); }
@@ -57,7 +58,8 @@ function add_query_arg( $a, $b, $c = null ) {
 	foreach ( $args as $k => $v ) { $url .= ( false === strpos( $url, '?' ) ? '?' : '&' ) . $k . '=' . $v; }
 	return $url;
 }
-$GLOBALS['views_drawn'] = array( 'talks', 'institution-accounts' );
+class WPCPM_Sponsors_Index { public static function is_key( $v ) { return is_string( $v ) && 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', $v ); } }
+$GLOBALS['views_drawn'] = array( 'talks', 'institution-accounts', 'sponsors' );
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
@@ -181,6 +183,14 @@ ck( 'no school, or a value that is no record, prints no school',
 	array( view_printed( 'talks' ), view_printed( 'talks', 'x' ) ),
 	array_fill( 0, 2, '<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_view" value="talks" />' ) );
 ck( 'and a view the dashboard does not draw prints nothing', view_printed( 'nope', $school ), '' );
+// The Sponsors view (1.123.143): a company is its key, whose shape a school's record can have too, so the view says which it is.
+$minted = 'spoEXAMPLE0000001';
+ck( 'a press on a company\'s page comes back to it, its capitals kept, whichever kind of key it has',
+	array( $to( array( 'wpcpm_return_view' => 'sponsors', 'wpcpm_return_record' => $minted ) ), $to( array( 'wpcpm_return_view' => 'sponsors', 'wpcpm_return_record' => $school, 'wpcpm_return_show' => 'all' ) ), $to( array( 'wpcpm_return_view' => 'sponsors', 'wpcpm_return_record' => 'spo"><b' ) ) ),
+	array( 'https://example.test/administrator-dashboard/?wpcpm_view=sponsors&wpcpm_sponsor=' . $minted, 'https://example.test/administrator-dashboard/?wpcpm_view=sponsors&wpcpm_sponsor=' . $school . '&wpcpm_sponsors_show=all', 'https://example.test/administrator-dashboard/?wpcpm_view=sponsors' ) );
+ck( 'a company\'s key is no school\'s, and its field is printed on its own view alone',
+	array( $to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_record' => $minted ) ), false !== strpos( view_printed( 'sponsors', $minted ), 'value="' . $minted . '"' ), false !== strpos( view_printed( 'institution-accounts', $minted ), $minted ) ),
+	array( 'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts', true, false ) );
 ck( 'the list a press was made on is one more field', ( static function () { ob_start(); WPCPM_Return::view_field( 'institution-accounts', '', 'locked' ); return (string) ob_get_clean(); } )(),
 	'<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_view" value="institution-accounts" /><input type="hidden" name="wpcpm_return_show" value="locked" />' );
 ck( 'and each choice made in that list, escaped; one not made is not printed', ( static function () { ob_start(); WPCPM_Return::view_field( 'institution-accounts', '', 'locked', array( 'wpcpm_accounts_country' => 'Côte "d', 'wpcpm_accounts_find' => '' ) ); return (string) strstr( (string) ob_get_clean(), '<input type="hidden" name="wpcpm_return_list' ); } )(),

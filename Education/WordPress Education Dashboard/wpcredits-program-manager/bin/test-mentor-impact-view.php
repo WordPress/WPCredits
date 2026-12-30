@@ -266,6 +266,7 @@ ck( 'the filter and its counts, All current', filter_counts( $page ), array( 'al
 ck( 'counts(): the six by key', WPCPM_Mentor_Impact_View::counts( $GLOBALS['report']['rows'] ), array( 'all' => 5, 'with' => 2, 'without' => 2, 'over' => 1, 'graduate' => 2, 'inactive' => 1 ) );
 $tables = explode( '</table>', $page );
 ck( 'three tables: the totals, the mentors, the areas, each with its caption', array( count( $tables ) - 1, has( $tables[0], '<caption class="screen-reader-text">Totals</caption>' ), has( $tables[1], '<caption class="screen-reader-text">Mentors</caption>' ), has( $tables[2], '<caption class="screen-reader-text">Contribution areas</caption>' ) ), array( 3, true, true, true ) );
+ck( 'the totals stand one to a line on a phone too: each count is on its figure\'s line, which names it', array( has( $tables[0], 'wpcpm-ui-table--joins' ), substr_count( $tables[0], 'wpcpm-ui-cell--joins' ) ), array( true, 18 ) );
 ck( 'the totals, each figure and its count, the median with its decimal', table_rows( $tables[0] ), array(
 	array( 'Active mentors', '4' ),
 	array( 'Active and not on the Mentors page', '1' ),
@@ -436,8 +437,8 @@ $many = array();
 foreach ( range( 1, 60 ) as $n ) { $many[] = $row( sprintf( 'm%03d', $n ), sprintf( 'Mentor %03d', $n ), 'active', 100 - $n, 100, 0, 0, 0 ); }
 $GLOBALS['report'] = array( 'rows' => $many ) + $base_report;
 $first = draw();
-$two   = draw( array( 'wpcpm_impact_page' => '2' ) );
-ck( 'fifty a page, with the pages and the count', array( count( $mentors( $first ) ), count( $mentors( $two ) ), has( $first, '60 mentors' ), 1 === preg_match( '#href="[^"]*wpcpm_impact_page=2#', $first ) ), array( 50, 10, true, true ) );
+$two   = draw( array( 'wpcpm_impact_page' => '2', 'wpcpm_impact_rows' => '50' ) );
+ck( 'twenty a page, fifty when asked, with the pages and the count', array( count( $mentors( $first ) ), count( $mentors( $two ) ), has( $first, '60 mentors' ), 1 === preg_match( '#href="[^"]*wpcpm_impact_page=2#', $first ) ), array( 20, 10, true, true ) );
 ck( 'the list is far down its page, so each of its addresses comes back to it: a heading, a choice, a page, a chosen word and the form', array(
 	substr_count( $sorted, '<div id="wpcpm-mentor-impact-list">' ),
 	preg_match_all( '~href="[^"]*wpcpm_impact_[^"]*"~', $sorted, $impact_hrefs ),

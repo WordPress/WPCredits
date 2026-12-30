@@ -104,6 +104,9 @@ final class WPCPM_Sponsor_Report_Screen {
 	/** How many rows a narrative's box is drawn with. */
 	const TEXT_ROWS = 8;
 
+	/** The same on a company's page, where the box grows with what is typed (`administrator.css`). */
+	const PAGE_ROWS = 6;
+
 	/**
 	 * Hooks: the six forms, a program manager's alone, so none has an arm for a visitor who is signed
 	 * out. Started from the Sponsors module's boot list, as the store and the files class are.
@@ -130,36 +133,36 @@ final class WPCPM_Sponsor_Report_Screen {
 	 */
 	public static function messages() {
 		return array(
-			'sreport-drafted'            => array( 'success', __( 'The report is drafted from the program\'s records. Write its narratives below and save them, then mark it final when it is ready for the sponsor.', 'wpcredits-program-manager' ) ),
+			'sreport-drafted'            => array( 'success', __( 'The report is drafted from the program\'s records. Write its text below and save it, then mark it final when it is ready for the sponsor.', 'wpcredits-program-manager' ) ),
 			'sreport-exists'             => array( 'error', __( 'Nothing was drafted. A report for that term exists already: open that one instead.', 'wpcredits-program-manager' ) ),
 			'sreport-bad-day'            => array( 'error', __( 'Nothing was drafted. That is not a day a report can end on: give the last day of the term as a date.', 'wpcredits-program-manager' ) ),
 			'sreport-no-sponsor'         => array( 'error', __( 'Nothing was drafted. That sponsor is not on this site anymore.', 'wpcredits-program-manager' ) ),
 			'sreport-no-tier'            => array( 'error', __( 'Nothing was drafted. The sponsor\'s tier on that day carries no annual report.', 'wpcredits-program-manager' ) ),
 			'sreport-not-created'        => array( 'error', __( 'Nothing was drafted. The site could not create the report just now. Try again in a moment.', 'wpcredits-program-manager' ) ),
 			'sreport-busy'               => array( 'error', __( 'A report for this sponsor is being drafted right now. Try again in a minute.', 'wpcredits-program-manager' ) ),
-			'sreport-saved'              => array( 'success', __( 'The narratives are saved.', 'wpcredits-program-manager' ) ),
+			'sreport-saved'              => array( 'success', __( 'The text is saved.', 'wpcredits-program-manager' ) ),
 			// The Sponsors screen's Edit form says the same of a save that changed nothing.
 			'sreport-unchanged'          => array( 'info', __( 'Nothing changed, so nothing was saved.', 'wpcredits-program-manager' ) ),
-			'sreport-save-final'         => array( 'error', __( 'Nothing was saved. The report is final: reopen it to change its narratives.', 'wpcredits-program-manager' ) ),
+			'sreport-save-final'         => array( 'error', __( 'Nothing was saved. The report is final: reopen it to change its text.', 'wpcredits-program-manager' ) ),
 			'sreport-unreadable'         => array( 'error', __( 'Nothing was saved. This report\'s figures cannot be read, so it has no sections to write under: regenerate it first.', 'wpcredits-program-manager' ) ),
 			// The Sponsors screen names the box, which the press carries (`sentence_for()`).
 			'sreport-too-long'           => array(
 				'error',
 				sprintf(
-					/* translators: %s: the most characters a narrative holds. */
-					_n( 'Nothing was saved: a narrative is longer than %s character. Shorten it and save again.', 'Nothing was saved: a narrative is longer than %s characters. Shorten it and save again.', WPCPM_Sponsor_Report::MAX_TEXT, 'wpcredits-program-manager' ),
+					/* translators: %s: the most characters one box of a report's text holds. */
+					_n( 'Nothing was saved: the text in one box is longer than %s character. Shorten it and save again.', 'Nothing was saved: the text in one box is longer than %s characters. Shorten it and save again.', WPCPM_Sponsor_Report::MAX_TEXT, 'wpcredits-program-manager' ),
 					number_format_i18n( WPCPM_Sponsor_Report::MAX_TEXT )
 				),
 			),
 			// The Sponsors screen names the box, which the press carries, in the sentence every box of
 			// typed text refuses a loss with (`sentence_for()`).
-			'sreport-loss'               => array( 'error', __( 'Nothing was saved, because WordPress would remove part of what you typed in a narrative. To keep every word, put a space after each "<" (or write "less than") and after each "%", then save again.', 'wpcredits-program-manager' ) ),
+			'sreport-loss'               => array( 'error', __( 'Nothing was saved, because WordPress would remove part of what you typed in one box. To keep every word, put a space after each "<" (or write "less than") and after each "%", then save again.', 'wpcredits-program-manager' ) ),
 			'sreport-final'              => array( 'success', __( 'The report is final. The sponsor\'s members can read it on the Sponsor Dashboard while Sponsor tiers is switched on in Settings.', 'wpcredits-program-manager' ) ),
 			'sreport-final-already'      => array( 'info', __( 'Nothing changed. The report was final already.', 'wpcredits-program-manager' ) ),
 			'sreport-final-unreadable'   => array( 'error', __( 'Nothing changed. This report\'s figures cannot be read: regenerate it before marking it final.', 'wpcredits-program-manager' ) ),
 			'sreport-reopened'           => array( 'success', __( 'The report is a draft again, and the sponsor no longer sees it.', 'wpcredits-program-manager' ) ),
 			'sreport-draft-already'      => array( 'info', __( 'Nothing changed. The report was a draft already.', 'wpcredits-program-manager' ) ),
-			'sreport-regenerated'        => array( 'success', __( 'The report\'s figures were read again from the program\'s records, and its narratives were kept.', 'wpcredits-program-manager' ) ),
+			'sreport-regenerated'        => array( 'success', __( 'The report\'s figures were read again from the program\'s records, and its text was kept.', 'wpcredits-program-manager' ) ),
 			'sreport-regenerate-final'   => array( 'error', __( 'Nothing was read again. The report is final: reopen it first.', 'wpcredits-program-manager' ) ),
 			'sreport-regenerate-refused' => array( 'error', __( 'Nothing was read again. The sponsor is not on this site anymore, or its tier on the term\'s last day carries no report.', 'wpcredits-program-manager' ) ),
 			'sreport-gone'               => array( 'error', __( 'Nothing was changed. That report is not on this site anymore.', 'wpcredits-program-manager' ) ),
@@ -187,7 +190,7 @@ final class WPCPM_Sponsor_Report_Screen {
 	public static function render_card( array $rows, $today = '' ) {
 		echo '<div class="wpcpm-card" id="' . esc_attr( self::ANCHOR ) . '">';
 		echo '<h2>' . esc_html__( 'Reports', 'wpcredits-program-manager' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'The yearly report a sponsor\'s tier includes, one for each term: the twelve months ending on the term\'s last day. The daily run drafts it the day after the term ends, and for a sponsor whose tier carries a report one can be drafted here for any last day. Write its narratives, then mark it final: the sponsor\'s members read final reports on the Sponsor Dashboard while Sponsor tiers is switched on in Settings.', 'wpcredits-program-manager' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The yearly report a sponsor\'s tier includes, one for each term: the twelve months ending on the term\'s last day. The daily run drafts it the day after the term ends, and for a sponsor whose tier carries a report one can be drafted here for any last day. Write its text, then mark it final: the sponsor\'s members read final reports on the Sponsor Dashboard while Sponsor tiers is switched on in Settings.', 'wpcredits-program-manager' ) . '</p>';
 
 		$approved = 0;
 
@@ -280,7 +283,7 @@ final class WPCPM_Sponsor_Report_Screen {
 	 * @return string Not escaped.
 	 */
 	public static function editor_url( $post_id ) {
-		return add_query_arg( array( WPCPM_Sponsor_Report_Files::ARG_EDITOR => (int) $post_id ), self::screen_url( 'reports' ) );
+		return WPCPM_Admin_Redirects::sponsors( 'reports', array( WPCPM_Sponsor_Report_Files::ARG_EDITOR => (int) $post_id ) );
 	}
 
 	/**
@@ -301,7 +304,7 @@ final class WPCPM_Sponsor_Report_Screen {
 		// The tier on the form's own day, as the store reads it for a press of the form as drawn: read
 		// today, a sponsor whose term has just ended would be a Friend, and lose the form for
 		// the very report now due. An owed term carries a report by the rule that recorded it.
-		$drafts = '' !== $due || WPCPM_Sponsor_Tiers::includes( WPCPM_Sponsor_Tiers::effective( $row, $day ), 'report_program' );
+		$drafts = self::drafts( $row, $day, $due );
 
 		echo '<h3>' . esc_html( $name ) . '</h3>';
 
@@ -493,13 +496,44 @@ final class WPCPM_Sponsor_Report_Screen {
 	}
 
 	/**
+	 * Whether a report can be drafted for a term that ends on one day: one still due can, and else the tier the sponsor has on
+	 * that day says.
+	 *
+	 * @param array  $row A sponsor's row.
+	 * @param string $day `Y-m-d`.
+	 * @param string $due What `owed_sentence()` answers for the row.
+	 * @return bool
+	 */
+	private static function drafts( array $row, $day, $due ) {
+		return '' !== $due || WPCPM_Sponsor_Tiers::includes( WPCPM_Sponsor_Tiers::effective( $row, $day ), 'report_program' );
+	}
+
+	/**
+	 * What a company's page draws a report's form by: the day its box opens with, whether the tier carries a report on that
+	 * day, and what is still due.
+	 *
+	 * @param array $row A sponsor's row.
+	 * @return array{until: string, drafts: bool, due: string}
+	 */
+	public static function can_draft( array $row ) {
+		$until = self::default_until( $row, '' );
+		$due   = self::owed_sentence( $row );
+
+		return array(
+			'until'  => $until,
+			'drafts' => self::drafts( $row, $until, $due ),
+			'due'    => $due,
+		);
+	}
+
+	/**
 	 * A report's state as the card lists it: a draft, or final since the day it was marked, and
 	 * whether a PDF is attached.
 	 *
 	 * @param WP_Post $post The report.
 	 * @return string
 	 */
-	private static function standing( WP_Post $post ) {
+	public static function standing( WP_Post $post ) {
 		$state = __( 'Draft', 'wpcredits-program-manager' );
 
 		if ( WPCPM_Sponsor_Report::STATE_FINAL === WPCPM_Sponsor_Report::state( $post ) ) {
@@ -532,11 +566,15 @@ final class WPCPM_Sponsor_Report_Screen {
 	 * names a report: the report's title and facts, then the way back to the tab, which lists every
 	 * Approved sponsor's reports, then the sections and the buttons.
 	 *
-	 * @param int $post_id The report the address names.
+	 * On the Administrator Dashboard the same report is drawn on the shared parts, as the one part of its
+	 * company's page (`WPCPM_Sponsor_Record_View`).
+	 *
+	 * @param int    $post_id The report the address names.
+	 * @param string $message On the Administrator Dashboard, what the last press did, as escaped markup.
 	 * @return bool Whether a report was drawn. False, with nothing printed, for an ID that names no
 	 *              report, so the tab draws its card under a notice instead.
 	 */
-	public static function render_editor( $post_id ) {
+	public static function render_editor( $post_id, $message = '' ) {
 		$post = self::report( $post_id );
 
 		if ( null === $post ) {
@@ -549,6 +587,12 @@ final class WPCPM_Sponsor_Report_Screen {
 		// for a later visit: a final report has no boxes to draw it in (`keep_typing()`).
 		$kept = WPCPM_Typed_Text::kept( self::typed_form( (int) $post->ID ) );
 
+		if ( self::on_page() ) {
+			self::render_editor_part( $post, $snapshot, $is_final, $is_final ? array() : $kept, (string) $message );
+
+			return true;
+		}
+
 		echo '<div class="wpcpm-card wpcpm-sreport" id="wpcpm-sreport-editor">';
 		echo '<h2>' . esc_html( (string) $post->post_title ) . '</h2>';
 
@@ -559,14 +603,7 @@ final class WPCPM_Sponsor_Report_Screen {
 		// A snapshot at a version this code does not know would be figures with the wrong things in
 		// them, and has no sections to write under, so the editor says so and draws none.
 		if ( empty( $snapshot ) ) {
-			printf(
-				'<div class="notice notice-warning inline"><p>%s</p></div>',
-				esc_html(
-					$is_final
-						? __( 'This report\'s figures cannot be read, so its sections are not shown. Reopen it, and Regenerate reads them again for the same twelve months; the narratives are kept.', 'wpcredits-program-manager' )
-						: __( 'This report\'s figures cannot be read, so its sections are not shown. Regenerate reads them again for the same twelve months, and the narratives are kept.', 'wpcredits-program-manager' )
-				)
-			);
+			printf( '<div class="notice notice-warning inline"><p>%s</p></div>', esc_html( self::unreadable( $is_final ) ) );
 		} else {
 			self::render_sections( $post, $snapshot, $is_final, $is_final ? array() : $kept );
 		}
@@ -576,6 +613,298 @@ final class WPCPM_Sponsor_Report_Screen {
 		echo '</div>';
 
 		return true;
+	}
+
+	/**
+	 * Whether the report is drawn on the Administrator Dashboard, on the shared parts, and not in wp-admin.
+	 *
+	 * @return bool
+	 */
+	private static function on_page() {
+		return class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on();
+	}
+
+	/**
+	 * What is said in place of the sections of a report whose figures this code cannot read.
+	 *
+	 * @param bool $is_final Whether the report is final.
+	 * @return string
+	 */
+	private static function unreadable( $is_final ) {
+		return $is_final
+			? __( 'This report\'s figures cannot be read, so its sections are not shown. Reopen it, and Regenerate reads them again for the same twelve months; the text is kept.', 'wpcredits-program-manager' )
+			: __( 'This report\'s figures cannot be read, so its sections are not shown. Regenerate reads them again for the same twelve months, and the text is kept.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * The editor as the one part of its company's page: the report and what can be done with it, its figures in one closed line,
+	 * its texts side by side, then the PDF and the report's state.
+	 *
+	 * @param WP_Post $post     The report.
+	 * @param array   $snapshot As `WPCPM_Sponsor_Report::snapshot()` answers it.
+	 * @param bool    $is_final Whether it is final.
+	 * @param array   $kept     What a refused Save kept, narrative key => what was typed.
+	 * @param string  $message  What the last press did, escaped markup, or ''.
+	 */
+	private static function render_editor_part( WP_Post $post, array $snapshot, $is_final, array $kept, $message ) {
+		$back = WPCPM_UI::button(
+			array(
+				'label' => __( 'Back to the reports', 'wpcredits-program-manager' ),
+				'kind'  => 'quiet',
+				'href'  => WPCPM_Sponsor_Record_View::url( WPCPM_Sponsor_Report::sponsor_of( $post ), 'sponsor-reports' ),
+				'side'  => 'front',
+			)
+		);
+		$see  = WPCPM_UI::button(
+			array(
+				'label'  => __( 'Preview', 'wpcredits-program-manager' ),
+				'kind'   => 'secondary',
+				'href'   => WPCPM_Sponsor_Report_Files::print_url( $post ),
+				'rel'    => 'noopener noreferrer',
+				'target' => '_blank',
+				'side'   => 'front',
+			)
+		);
+		$end  = WPCPM_UI::button(
+			array(
+				'label' => $is_final ? __( 'Go to the PDF and Reopen', 'wpcredits-program-manager' ) : __( 'Go to the PDF and Mark final', 'wpcredits-program-manager' ),
+				'kind'  => 'secondary',
+				'href'  => '#wpcpm-sreport-finish',
+				'side'  => 'front',
+			)
+		);
+
+		echo WPCPM_Sponsor_Record_View::part_open( 'sreport-editor', (string) $post->post_title, $message ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in part_open().
+
+		self::render_facts( $post, $snapshot, $is_final );
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::actions().
+		echo WPCPM_UI::actions( array( $see, $end, $back ), __( 'Preview opens the report as the sponsor prints it, in a new tab: print it from there, or save it as a PDF to attach.', 'wpcredits-program-manager' ) );
+
+		$sections = empty( $snapshot ) ? array() : WPCPM_Sponsor_Report::sections_for( $snapshot['sponsorship']['tier'], $snapshot['tracks'] );
+
+		self::render_figures( $post, $snapshot, $sections, $is_final );
+
+		if ( ! empty( $snapshot ) ) {
+			self::render_page_texts( $post, $sections, $is_final, $kept );
+		}
+
+		self::render_finish( $post, $is_final, ! empty( $snapshot ) );
+
+		echo '</article>';
+	}
+
+	/**
+	 * The figures on a company's page: one closed line that says the few that matter and the day they were read, with every
+	 * table in it, and for a draft the press that reads them again beside it. That press is a form, so it stands outside the
+	 * fold's head and outside the form that saves the text.
+	 *
+	 * @param WP_Post $post     The report.
+	 * @param array   $snapshot As `WPCPM_Sponsor_Report::snapshot()` answers it.
+	 * @param array   $sections As `WPCPM_Sponsor_Report::sections_for()` answers them; none for figures that cannot be read.
+	 * @param bool    $is_final Whether it is final.
+	 */
+	private static function render_figures( WP_Post $post, array $snapshot, array $sections, $is_final ) {
+		ob_start();
+
+		foreach ( $sections as $key => $section ) {
+			self::render_section_figures( (string) $key, $section, $snapshot );
+		}
+
+		$tables = (string) ob_get_clean();
+		$title  = __( 'The figures', 'wpcredits-program-manager' );
+		$out    = '' === $tables
+			? WPCPM_UI::heading( $title, 'h3' ) . WPCPM_UI::intro( empty( $snapshot ) ? self::unreadable( $is_final ) : self::read_on( $snapshot ) )
+			: WPCPM_UI::inner_open(
+				array(
+					'title'  => $title,
+					'second' => self::figures_line( $snapshot ),
+					'id'     => 'wpcpm-sreport-figures',
+				)
+			) . $tables . WPCPM_UI::inner_close();
+
+		if ( ! $is_final ) {
+			$out .= self::page_form(
+				$post,
+				array(
+					'action'  => self::ACTION_REGENERATE,
+					'busy'    => __( 'Reading the program records', 'wpcredits-program-manager' ),
+					'confirm' => __( 'Read the figures again from the program\'s records, for the same twelve months? The saved text is kept; words typed below and not saved are not.', 'wpcredits-program-manager' ),
+				),
+				WPCPM_UI::actions( array( self::page_button( __( 'Regenerate', 'wpcredits-program-manager' ) ) ), __( 'Regenerate reads the figures again, for the same twelve months. The saved text is kept.', 'wpcredits-program-manager' ) )
+			);
+		}
+
+		echo '<div class="wpcpm-sreport-figures">' . $out . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+	}
+
+	/**
+	 * The figures' closed line: the program's year in three numbers, and the day they were read.
+	 *
+	 * @param array $snapshot The report's snapshot, readable.
+	 * @return string
+	 */
+	private static function figures_line( array $snapshot ) {
+		$count = static function ( $figure ) use ( $snapshot ) {
+			return number_format_i18n( isset( $snapshot['program'][ $figure ] ) ? (int) $snapshot['program'][ $figure ] : 0 );
+		};
+		$line  = sprintf(
+			/* translators: 1: how many students started in the report's year, 2: how many finished, 3: how many were active. */
+			__( 'Students this year: %1$s started, %2$s finished, %3$s active.', 'wpcredits-program-manager' ),
+			$count( 'started' ),
+			$count( 'finished' ),
+			$count( 'active' )
+		);
+
+		if ( empty( $snapshot['as_of'] ) || ! WPCPM_Sponsor_Tiers::is_date( $snapshot['as_of'] ) ) {
+			return $line;
+		}
+
+		/* translators: %s: the day the report's figures were read, in the site's date format. */
+		return $line . ' ' . sprintf( __( 'Counted on %s.', 'wpcredits-program-manager' ), WPCPM_Sponsor_Tiers::format_day( $snapshot['as_of'] ) );
+	}
+
+	/**
+	 * What marking a report final opens, and to whom.
+	 *
+	 * @param WP_Post $post The report.
+	 * @return string
+	 */
+	private static function opens_to( WP_Post $post ) {
+		$key  = WPCPM_Sponsor_Report::sponsor_of( $post );
+		$row  = WPCPM_Sponsors_Index::row( $key );
+		$name = is_array( $row ) && '' !== trim( (string) $row['name'] ) ? (string) $row['name'] : $key;
+		$says = sprintf(
+			/* translators: %s: the company's name. */
+			__( 'The last step. Once it is final, every account of %s can read this report on the Sponsor Dashboard, and download its PDF if one is attached.', 'wpcredits-program-manager' ),
+			$name
+		);
+
+		if ( ! WPCPM_Sponsor_Tiers::live() ) {
+			$says .= ' ' . __( 'Sponsor tiers is switched off in Settings, so the company sees the report only once that is switched on.', 'wpcredits-program-manager' );
+		}
+
+		if ( array() === WPCPM_Sponsor_Members::members_of( $key ) ) {
+			$says .= ' ' . __( 'The company has no account yet, so nobody can read it until it has one.', 'wpcredits-program-manager' );
+		}
+
+		return $says;
+	}
+
+	/**
+	 * The end of the editor on a company's page: the PDF, then the page's last step, Mark final for a draft or Reopen for a final
+	 * report, the presses `render_actions()` draws in wp-admin.
+	 *
+	 * @param WP_Post $post     The report.
+	 * @param bool    $is_final Whether it is final.
+	 * @param bool    $readable Whether its snapshot can be read.
+	 */
+	private static function render_finish( WP_Post $post, $is_final, $readable ) {
+		$file = WPCPM_Sponsor_Report_Files::file_of( $post );
+		$out  = WPCPM_UI::heading( __( 'The PDF', 'wpcredits-program-manager' ), 'h3', 'wpcpm-sreport-finish' )
+			. ( null === $file
+				? WPCPM_UI::intro( __( 'No PDF is attached yet. A report can be final without one.', 'wpcredits-program-manager' ) )
+				: WPCPM_UI::intro( '', '', '', sprintf( '%1$s <a href="%2$s">%3$s</a>', esc_html( self::attached( $post, $file ) ), esc_url( WPCPM_Sponsor_Report_Files::download_url( $post ) ), esc_html__( 'Download it', 'wpcredits-program-manager' ) ) ) )
+			. self::page_form(
+				$post,
+				array(
+					'action' => WPCPM_Sponsor_Report_Files::ACTION_UPLOAD,
+					'busy'   => __( 'Attaching', 'wpcredits-program-manager' ),
+					'file'   => true,
+				),
+				WPCPM_Sponsor_Record_View::row(
+					array(
+						WPCPM_UI::file(
+							array(
+								'id'     => 'wpcpm-sreport-file',
+								'name'   => WPCPM_Sponsor_Report_Files::FIELD_FILE,
+								'label'  => null === $file ? __( 'The PDF to attach', 'wpcredits-program-manager' ) : __( 'The PDF to put in its place', 'wpcredits-program-manager' ),
+								'accept' => 'application/pdf,.pdf',
+								'need'   => 'required',
+								'hint'   => __( 'The sponsor can download it once the report is final. Nobody is emailed.', 'wpcredits-program-manager' ),
+							)
+						),
+						WPCPM_UI::actions( array( self::page_button( null === $file ? __( 'Attach the PDF', 'wpcredits-program-manager' ) : __( 'Replace the PDF', 'wpcredits-program-manager' ) ) ) ),
+					),
+					'halves'
+				)
+			);
+
+		if ( null !== $file ) {
+			$out .= self::page_form(
+				$post,
+				array(
+					'action'  => WPCPM_Sponsor_Report_Files::ACTION_REMOVE,
+					'busy'    => __( 'Removing', 'wpcredits-program-manager' ),
+					'confirm' => __( 'Remove the PDF from this report? The file is deleted from this site.', 'wpcredits-program-manager' ),
+				),
+				WPCPM_UI::actions( array( self::page_button( __( 'Remove the PDF', 'wpcredits-program-manager' ), 'quiet-danger' ) ) )
+			);
+		}
+
+		if ( $is_final ) {
+			$out .= WPCPM_UI::heading( __( 'Reopen the report', 'wpcredits-program-manager' ), 'h3', 'wpcpm-sreport-final' ) . self::page_form(
+				$post,
+				array(
+					'action' => self::ACTION_REOPEN,
+					'busy'   => __( 'Reopening', 'wpcredits-program-manager' ),
+				),
+				WPCPM_UI::actions( array( self::page_button( __( 'Reopen', 'wpcredits-program-manager' ) ) ), __( 'Reopened, the report is a draft again: the sponsor no longer sees it, and its text and figures can change.', 'wpcredits-program-manager' ) . ' ' . __( 'Nobody is emailed.', 'wpcredits-program-manager' ) )
+			);
+		} elseif ( $readable ) {
+			$out .= WPCPM_UI::heading( __( 'Mark the report final', 'wpcredits-program-manager' ), 'h3', 'wpcpm-sreport-final' )
+				. WPCPM_UI::intro( self::opens_to( $post ) )
+				. self::page_form(
+					$post,
+					array(
+						'action'  => self::ACTION_FINAL,
+						'busy'    => __( 'Marking final', 'wpcredits-program-manager' ),
+						'confirm' => __( 'Mark this report final? Words typed above and not saved are not kept: save the text first.', 'wpcredits-program-manager' ),
+					),
+					WPCPM_UI::actions( array( self::page_button( __( 'Mark final', 'wpcredits-program-manager' ), 'primary' ) ), __( 'Nobody is emailed. The text and the figures cannot be changed until you reopen it.', 'wpcredits-program-manager' ) )
+				);
+		}
+
+		echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+	}
+
+	/**
+	 * A form of the editor on a company's page, about one report, which comes back to the same editor.
+	 *
+	 * @param WP_Post $post  The report.
+	 * @param array   $args  As `WPCPM_Sponsor_Record_View::form()` takes them; its action is also its nonce's.
+	 * @param string  $inner Its boxes and its button, escaped markup.
+	 * @return string Escaped markup.
+	 */
+	private static function page_form( WP_Post $post, array $args, $inner ) {
+		return WPCPM_Sponsor_Record_View::form(
+			$args + array(
+				'nonce'  => $args['action'] . '_' . (int) $post->ID,
+				'key'    => WPCPM_Sponsor_Report::sponsor_of( $post ),
+				'part'   => 'sreport-editor',
+				'report' => (int) $post->ID,
+				'fields' => array( WPCPM_Sponsor_Report_Files::FIELD_POST => (string) (int) $post->ID ),
+			),
+			$inner
+		);
+	}
+
+	/**
+	 * A press of the editor on a company's page.
+	 *
+	 * @param string $label Its words.
+	 * @param string $kind  As `WPCPM_UI::button()` takes it.
+	 * @return string Escaped markup.
+	 */
+	private static function page_button( $label, $kind = 'secondary' ) {
+		return WPCPM_UI::button(
+			array(
+				'label' => $label,
+				'kind'  => $kind,
+				'type'  => 'submit',
+				'side'  => 'front',
+			)
+		);
 	}
 
 	/**
@@ -600,20 +929,37 @@ final class WPCPM_Sponsor_Report_Screen {
 
 		$facts[] = $is_final ? self::final_stamp( $post ) : __( 'A draft: the sponsor sees nothing of it until it is marked final.', 'wpcredits-program-manager' );
 
+		if ( self::on_page() ) {
+			echo WPCPM_UI::intro( implode( ' ', $facts ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+			return;
+		}
+
+		$read = self::read_on( $snapshot );
+
 		printf( '<p class="wpcpm-sreport__facts">%s</p>', esc_html( implode( ' ', $facts ) ) );
 
-		if ( ! empty( $snapshot['as_of'] ) && WPCPM_Sponsor_Tiers::is_date( $snapshot['as_of'] ) ) {
-			printf(
-				'<p class="description">%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: %s: the day the report's figures were read, in the site's date format. */
-						__( 'Figures read from the program\'s records on %s.', 'wpcredits-program-manager' ),
-						WPCPM_Sponsor_Tiers::format_day( $snapshot['as_of'] )
-					)
-				)
-			);
+		if ( '' !== $read ) {
+			printf( '<p class="description">%s</p>', esc_html( $read ) );
 		}
+	}
+
+	/**
+	 * The day a report's figures were read, in words, '' when its snapshot names none.
+	 *
+	 * @param array $snapshot As `WPCPM_Sponsor_Report::snapshot()` answers it.
+	 * @return string
+	 */
+	private static function read_on( array $snapshot ) {
+		if ( empty( $snapshot['as_of'] ) || ! WPCPM_Sponsor_Tiers::is_date( $snapshot['as_of'] ) ) {
+			return '';
+		}
+
+		return sprintf(
+			/* translators: %s: the day the report's figures were read, in the site's date format. */
+			__( 'Figures read from the program\'s records on %s.', 'wpcredits-program-manager' ),
+			WPCPM_Sponsor_Tiers::format_day( $snapshot['as_of'] )
+		);
 	}
 
 	/**
@@ -667,7 +1013,7 @@ final class WPCPM_Sponsor_Report_Screen {
 		$versions   = self::versions_of( $post );
 
 		if ( $is_final ) {
-			printf( '<p class="description">%s</p>', esc_html__( 'The report is final, so its narratives are read-only: reopen it to change them.', 'wpcredits-program-manager' ) );
+			printf( '<p class="description">%s</p>', esc_html__( 'The report is final, so its text is read-only: reopen it to change it.', 'wpcredits-program-manager' ) );
 		} else {
 			printf(
 				'<form method="post" action="%1$s" class="wpcpm-sreport__form" data-wpcpm-once data-wpcpm-busy="%2$s">',
@@ -684,9 +1030,65 @@ final class WPCPM_Sponsor_Report_Screen {
 		}
 
 		if ( ! $is_final ) {
-			printf( '<p class="submit"><button type="submit" class="button button-primary">%s</button></p>', esc_html__( 'Save the narratives', 'wpcredits-program-manager' ) );
+			printf( '<p class="submit"><button type="submit" class="button button-primary">%s</button></p>', esc_html__( 'Save the text', 'wpcredits-program-manager' ) );
 			echo '</form>';
 		}
+	}
+
+	/**
+	 * The texts on a company's page, side by side in one form with one Save, or read only once the report is final. They are
+	 * the boxes of `render_section()`, in its order, without the figures between them.
+	 *
+	 * @param WP_Post $post     The report.
+	 * @param array   $sections As `WPCPM_Sponsor_Report::sections_for()` answers them.
+	 * @param bool    $is_final Whether it is final.
+	 * @param array   $kept     What a refused Save kept, narrative key => what was typed.
+	 */
+	private static function render_page_texts( WP_Post $post, array $sections, $is_final, array $kept ) {
+		$narratives = WPCPM_Sponsor_Report::narratives( $post );
+		$versions   = self::versions_of( $post );
+		$boxes      = array();
+
+		foreach ( $sections as $key => $section ) {
+			if ( empty( $section['narrative'] ) ) {
+				continue;
+			}
+
+			if ( empty( $section['per_track'] ) ) {
+				$boxes[] = self::page_narrative( (string) $key, (string) $section['title'], $narratives, $is_final, $kept );
+
+				continue;
+			}
+
+			foreach ( $section['per_track'] as $track => $label ) {
+				$boxes[] = self::page_narrative( $key . '_' . $track, self::track_heading( $section['title'], $label ), $narratives, $is_final, $kept );
+			}
+		}
+
+		$drawn = WPCPM_Sponsor_Record_View::row( $boxes, isset( $boxes[1] ) ? 'halves' : 'whole' );
+
+		if ( $is_final ) {
+			echo WPCPM_UI::intro( __( 'The report is final, so its text is read-only: reopen it to change it.', 'wpcredits-program-manager' ), 'muted' ) . $drawn; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+
+			return;
+		}
+
+		// The count is the whole report's, so it is said once, beside the press that adds one.
+		$count = null === $versions || $versions < 1 ? '' : ' ' . sprintf(
+			/* translators: %s: how many saved versions of the report are kept. */
+			_n( 'The site keeps %s saved version.', 'The site keeps %s saved versions.', $versions, 'wpcredits-program-manager' ),
+			number_format_i18n( $versions )
+		);
+
+		$markup = self::page_form(
+			$post,
+			array(
+				'action' => self::ACTION_SAVE,
+				'busy'   => __( 'Saving', 'wpcredits-program-manager' ),
+			),
+			$drawn . WPCPM_UI::actions( array( self::page_button( __( 'Save the text', 'wpcredits-program-manager' ), 'primary' ) ), __( 'The report stays a draft. Nobody is emailed.', 'wpcredits-program-manager' ) . $count )
+		);
+		echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 	}
 
 	/**
@@ -705,6 +1107,30 @@ final class WPCPM_Sponsor_Report_Screen {
 	 *                             typed, or an empty array.
 	 */
 	private static function render_section( $key, array $section, array $snapshot, array $narratives, $versions, $is_final, array $kept = array() ) {
+		if ( ! empty( $section['per_track'] ) ) {
+			foreach ( $section['per_track'] as $track => $label ) {
+				self::render_track_figures( $section['title'], (string) $track, $label, $snapshot );
+				self::render_narrative( $key . '_' . $track, self::track_heading( $section['title'], $label ), $narratives, $versions, $is_final, $kept );
+			}
+
+			return;
+		}
+
+		self::render_section_figures( $key, $section, $snapshot );
+
+		if ( ! empty( $section['narrative'] ) ) {
+			self::render_narrative( $key, $section['title'], $narratives, $versions, $is_final, $kept );
+		}
+	}
+
+	/**
+	 * The figures of one section as tables, once for each track it is drawn for; nothing for a section of text alone.
+	 *
+	 * @param string $key      The section's key.
+	 * @param array  $section  As `WPCPM_Sponsor_Report::sections_for()` answers it.
+	 * @param array  $snapshot The report's snapshot.
+	 */
+	private static function render_section_figures( $key, array $section, array $snapshot ) {
 		if ( WPCPM_Sponsor_Report::SECTION_PROGRAM === $key ) {
 			self::render_table( $section['title'], array(), WPCPM_Sponsor_Report_Files::figure_rows( $snapshot['program'], WPCPM_Sponsor_Report_Numbers::COUNTS ) );
 
@@ -717,28 +1143,26 @@ final class WPCPM_Sponsor_Report_Screen {
 			return;
 		}
 
-		if ( ! empty( $section['per_track'] ) ) {
-			$figures = array();
-
-			foreach ( $snapshot['tracks'] as $track ) {
-				$figures[ $track['key'] ] = $track;
-			}
-
-			foreach ( $section['per_track'] as $track => $label ) {
-				$heading = self::track_heading( $section['title'], $label );
-
-				if ( isset( $figures[ $track ] ) ) {
-					self::render_table( $heading, array(), WPCPM_Sponsor_Report_Files::figure_rows( $figures[ $track ], WPCPM_Sponsor_Report_Numbers::TRACK_COUNTS ) );
-				}
-
-				self::render_narrative( $key . '_' . $track, $heading, $narratives, $versions, $is_final, $kept );
-			}
-
-			return;
+		foreach ( isset( $section['per_track'] ) ? (array) $section['per_track'] : array() as $track => $label ) {
+			self::render_track_figures( $section['title'], (string) $track, $label, $snapshot );
 		}
+	}
 
-		if ( ! empty( $section['narrative'] ) ) {
-			self::render_narrative( $key, $section['title'], $narratives, $versions, $is_final, $kept );
+	/**
+	 * One track's figures as a table, or nothing for a track the snapshot holds none of.
+	 *
+	 * @param string $title    The section's heading.
+	 * @param string $key      The track's key.
+	 * @param string $label    Its name.
+	 * @param array  $snapshot The report's snapshot.
+	 */
+	private static function render_track_figures( $title, $key, $label, array $snapshot ) {
+		foreach ( $snapshot['tracks'] as $track ) {
+			if ( (string) $track['key'] === $key ) {
+				self::render_table( self::track_heading( $title, $label ), array(), WPCPM_Sponsor_Report_Files::figure_rows( $track, WPCPM_Sponsor_Report_Numbers::TRACK_COUNTS ) );
+
+				return;
+			}
 		}
 	}
 
@@ -807,18 +1231,74 @@ final class WPCPM_Sponsor_Report_Screen {
 		}
 
 		if ( empty( $rows['mentors']['rows'] ) ) {
-			printf( '<p class="description">%s</p>', esc_html__( 'No mentor was linked to this sponsor when the report was generated.', 'wpcredits-program-manager' ) );
+			self::render_line( __( 'No mentor was linked to this sponsor when the report was generated.', 'wpcredits-program-manager' ) );
 		} else {
 			self::render_table( __( 'The mentors sponsored, and the students who started with each in these twelve months', 'wpcredits-program-manager' ), $rows['mentors']['head'], $rows['mentors']['rows'] );
 		}
 
 		if ( empty( $rows['claims']['rows'] ) ) {
-			printf( '<p class="description">%s</p>', esc_html__( 'None of the sponsor\'s offers was claimed in these months.', 'wpcredits-program-manager' ) );
+			self::render_line( __( 'None of the sponsor\'s offers was claimed in these months.', 'wpcredits-program-manager' ) );
 
 			return;
 		}
 
 		self::render_table( __( 'Offers and claims by calendar month', 'wpcredits-program-manager' ), $rows['claims']['head'], $rows['claims']['rows'] );
+	}
+
+	/**
+	 * A quiet line in place of a table with no rows.
+	 *
+	 * @param string $words The sentence.
+	 */
+	private static function render_line( $words ) {
+		if ( self::on_page() ) {
+			echo WPCPM_UI::intro( (string) $words, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+			return;
+		}
+
+		printf( '<p class="description">%s</p>', esc_html( $words ) );
+	}
+
+	/**
+	 * One table of figures on a company's page: its caption as a heading, and each row's first cell its name.
+	 *
+	 * @param string $caption The caption.
+	 * @param array  $head    The columns' names, or none.
+	 * @param array  $rows    Each a list of cells, as `render_table()` takes them.
+	 */
+	private static function render_page_table( $caption, array $head, array $rows ) {
+		$pairs   = array() === $head;
+		$columns = array();
+		$count   = $pairs ? 2 : count( $head );
+
+		for ( $at = 0; $at < $count; $at++ ) {
+			$columns[] = array(
+				'key'    => 'c' . $at,
+				'label'  => $pairs ? '' : (string) array_values( $head )[ $at ],
+				'header' => 0 === $at ? ( $pairs ? true : 'row' ) : false,
+			);
+		}
+
+		$out = WPCPM_UI::heading( $caption, 'h3' ) . WPCPM_UI::table_open(
+			$columns,
+			array(
+				'keyvalue' => $pairs,
+				'caption'  => $caption,
+			)
+		);
+
+		foreach ( $rows as $cells ) {
+			$out .= WPCPM_UI::row_open();
+
+			foreach ( array_values( (array) $cells ) as $at => $cell ) {
+				$out .= isset( $columns[ $at ] ) ? WPCPM_UI::cell( $columns[ $at ], is_array( $cell ) ? self::cell( $cell ) : WPCPM_UI::breakable( is_scalar( $cell ) ? (string) $cell : '' ) ) : '';
+			}
+
+			$out .= WPCPM_UI::row_close();
+		}
+
+		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 	}
 
 	/**
@@ -830,6 +1310,12 @@ final class WPCPM_Sponsor_Report_Screen {
 	 * @param array  $rows    Each a list of cells: a string, or `array( 'link' => $url )`.
 	 */
 	private static function render_table( $caption, array $head, array $rows ) {
+		if ( self::on_page() ) {
+			self::render_page_table( (string) $caption, $head, $rows );
+
+			return;
+		}
+
 		echo '<table class="widefat striped wpcpm-sreport__table"><caption>' . esc_html( $caption ) . '</caption>';
 
 		if ( ! empty( $head ) ) {
@@ -904,6 +1390,17 @@ final class WPCPM_Sponsor_Report_Screen {
 		$id    = 'wpcpm-sreport-text-' . sanitize_html_class( $key );
 		$text  = isset( $narratives[ $key ] ) ? (string) $narratives[ $key ] : '';
 		$typed = isset( $kept[ $key ] ) && is_string( $kept[ $key ] ) ? $kept[ $key ] : null;
+		$count = '';
+
+		if ( null !== $versions ) {
+			$count = $versions > 0
+				? sprintf(
+					/* translators: %s: how many saved versions of the report are kept. */
+					_n( '%s saved version', '%s saved versions', $versions, 'wpcredits-program-manager' ),
+					number_format_i18n( $versions )
+				)
+				: __( 'No saved versions yet.', 'wpcredits-program-manager' );
+		}
 
 		if ( null === $versions ) {
 			printf( '<div class="wpcpm-sreport__field"><p><label for="%1$s">%2$s</label></p>', esc_attr( $id ), esc_html( $label ) );
@@ -912,15 +1409,7 @@ final class WPCPM_Sponsor_Report_Screen {
 				'<div class="wpcpm-sreport__field"><p><label for="%1$s">%2$s</label> <span class="description">%3$s</span></p>',
 				esc_attr( $id ),
 				esc_html( $label ),
-				esc_html(
-					$versions > 0
-						? sprintf(
-							/* translators: %s: how many saved versions of the report are kept. */
-							_n( '%s saved version', '%s saved versions', $versions, 'wpcredits-program-manager' ),
-							number_format_i18n( $versions )
-						)
-						: __( 'No saved versions yet.', 'wpcredits-program-manager' )
-				)
+				esc_html( $count )
 			);
 		}
 
@@ -940,6 +1429,62 @@ final class WPCPM_Sponsor_Report_Screen {
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * One narrative on a company's page: its box while the report is a draft, its words once it is final.
+	 *
+	 * @param string $key        The narrative's key.
+	 * @param string $label      Its label.
+	 * @param array  $narratives As `WPCPM_Sponsor_Report::narratives()` answers them.
+	 * @param bool   $is_final   Whether the report is final.
+	 * @param array  $kept       What a refused Save kept, narrative key => what was typed.
+	 * @return string Escaped markup, one cell of the row of texts.
+	 */
+	private static function page_narrative( $key, $label, array $narratives, $is_final, array $kept ) {
+		$id    = 'wpcpm-sreport-text-' . sanitize_html_class( $key );
+		$text  = isset( $narratives[ $key ] ) ? (string) $narratives[ $key ] : '';
+		$words = WPCPM_Typed_Text::typed_text( $text );
+
+		if ( $is_final ) {
+			return '<div>' . WPCPM_UI::heading( $label, 'h3', $id )
+				. ( '' === trim( $words ) ? WPCPM_UI::intro( __( 'Nothing was written here.', 'wpcredits-program-manager' ), 'muted' ) : WPCPM_UI::note( $words ) ) . '</div>';
+		}
+
+		$hints = array(
+			WPCPM_Sponsor_Report::SECTION_COST_LINE => __( 'What the sponsorship paid for, with the figures from the program\'s cost audit.', 'wpcredits-program-manager' ),
+			WPCPM_Sponsor_Report::SECTION_AHEAD     => __( 'What comes next. The sponsor reads it in the report.', 'wpcredits-program-manager' ),
+		);
+
+		return WPCPM_UI::field(
+			array(
+				'id'    => $id,
+				'name'  => self::text_field( $key ),
+				'label' => $label,
+				'type'  => 'textarea',
+				'rows'  => self::PAGE_ROWS,
+				'value' => isset( $kept[ $key ] ) && is_string( $kept[ $key ] ) ? $kept[ $key ] : $words,
+				'hint'  => (string) ( $hints[ $key ] ?? '' ),
+				'attrs' => array( 'maxlength' => WPCPM_Typed_Text::drawn_limit( $text, WPCPM_Sponsor_Report::MAX_TEXT ) ),
+			)
+		);
+	}
+
+	/**
+	 * What says that a PDF is attached: its name when it has one, and its size.
+	 *
+	 * @param WP_Post $post The report.
+	 * @param array   $file As `WPCPM_Sponsor_Report_Files::file_of()` answers it.
+	 * @return string
+	 */
+	private static function attached( WP_Post $post, array $file ) {
+		$name = trim( (string) get_post_meta( (int) $post->ID, WPCPM_Sponsor_Report::META_FILE_NAME, true ) );
+
+		return '' === $name
+			/* translators: %s: the attached PDF's size. */
+			? sprintf( __( 'A PDF is attached, %s.', 'wpcredits-program-manager' ), size_format( $file['size'] ) )
+			/* translators: 1: the name the PDF was attached under, 2: its size. */
+			: sprintf( __( 'A PDF is attached: %1$s, %2$s.', 'wpcredits-program-manager' ), $name, size_format( $file['size'] ) );
 	}
 
 	/**
@@ -969,17 +1514,9 @@ final class WPCPM_Sponsor_Report_Screen {
 		if ( null === $file ) {
 			echo '<p>' . esc_html__( 'No PDF is attached yet.', 'wpcredits-program-manager' ) . '</p>';
 		} else {
-			$name = trim( (string) get_post_meta( $post_id, WPCPM_Sponsor_Report::META_FILE_NAME, true ) );
-
 			printf(
 				'<p>%1$s <a href="%2$s">%3$s</a></p>',
-				esc_html(
-					'' === $name
-						/* translators: %s: the attached PDF's size. */
-						? sprintf( __( 'A PDF is attached, %s.', 'wpcredits-program-manager' ), size_format( $file['size'] ) )
-						/* translators: 1: the name the PDF was attached under, 2: its size. */
-						: sprintf( __( 'A PDF is attached: %1$s, %2$s.', 'wpcredits-program-manager' ), $name, size_format( $file['size'] ) )
-				),
+				esc_html( self::attached( $post, $file ) ),
 				esc_url( WPCPM_Sponsor_Report_Files::download_url( $post ) ),
 				esc_html__( 'Download it', 'wpcredits-program-manager' )
 			);
@@ -1016,13 +1553,13 @@ final class WPCPM_Sponsor_Report_Screen {
 
 		if ( $is_final ) {
 			self::render_button( self::ACTION_REOPEN, $post_id, __( 'Reopening', 'wpcredits-program-manager' ), __( 'Reopen', 'wpcredits-program-manager' ), 'button', '' );
-			printf( '<p class="description">%s</p>', esc_html__( 'Reopened, the report is a draft again: the sponsor no longer sees it, and its narratives and figures can change.', 'wpcredits-program-manager' ) );
+			printf( '<p class="description">%s</p>', esc_html__( 'Reopened, the report is a draft again: the sponsor no longer sees it, and its text and figures can change.', 'wpcredits-program-manager' ) );
 
 			return;
 		}
 
 		// Each is a form of its own, which posts no box, so each asks first: words typed and not saved
-		// would be gone. Save the narratives stays the page's one primary button.
+		// would be gone. Save the text stays the page's one primary button.
 		$notes = array();
 
 		if ( $readable ) {
@@ -1032,10 +1569,10 @@ final class WPCPM_Sponsor_Report_Screen {
 				__( 'Marking final', 'wpcredits-program-manager' ),
 				__( 'Mark final', 'wpcredits-program-manager' ),
 				'button',
-				__( 'Mark this report final? Words typed above and not saved are not kept: save the narratives first.', 'wpcredits-program-manager' )
+				__( 'Mark this report final? Words typed above and not saved are not kept: save the text first.', 'wpcredits-program-manager' )
 			);
 
-			$notes[] = __( 'Marked final, the report is the sponsor\'s to read on the Sponsor Dashboard while Sponsor tiers is switched on in Settings, and its narratives and figures wait for a reopen.', 'wpcredits-program-manager' );
+			$notes[] = __( 'Marked final, the report is the sponsor\'s to read on the Sponsor Dashboard while Sponsor tiers is switched on in Settings, and its text and figures wait for a reopen.', 'wpcredits-program-manager' );
 		}
 
 		self::render_button(
@@ -1044,10 +1581,10 @@ final class WPCPM_Sponsor_Report_Screen {
 			__( 'Reading the program records', 'wpcredits-program-manager' ),
 			__( 'Regenerate', 'wpcredits-program-manager' ),
 			'button',
-			__( 'Read the figures again from the program\'s records, for the same twelve months? The saved narratives are kept; words typed above and not saved are not.', 'wpcredits-program-manager' )
+			__( 'Read the figures again from the program\'s records, for the same twelve months? The saved text is kept; words typed above and not saved are not.', 'wpcredits-program-manager' )
 		);
 
-		$notes[] = __( 'Regenerate reads the figures again and keeps the saved narratives.', 'wpcredits-program-manager' );
+		$notes[] = __( 'Regenerate reads the figures again and keeps the saved text.', 'wpcredits-program-manager' );
 
 		printf( '<p class="description">%s</p>', esc_html( implode( ' ', $notes ) ) );
 	}
@@ -1117,6 +1654,13 @@ final class WPCPM_Sponsor_Report_Screen {
 		wp_nonce_field( self::ACTION_NOT_RENEWAL . '_' . $record );
 		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_NOT_RENEWAL ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD_RECORD ), esc_attr( $record ) );
+
+		// Drawn on the company's page of the Administrator Dashboard, it comes back to the record's part there.
+		if ( self::on_page() ) {
+			WPCPM_Return::view_field( WPCPM_Sponsors_View::VIEW, $record );
+			WPCPM_Return::part_field( 'sponsor-record' );
+		}
+
 		echo '</form>';
 	}
 
@@ -1146,15 +1690,36 @@ final class WPCPM_Sponsor_Report_Screen {
 
 		check_admin_referer( self::ACTION_DRAFT . '_' . $record );
 
-		$made = WPCPM_Sponsor_Report::generate( $record, WPCPM_Request::posted_text( self::FIELD_UNTIL ) );
+		$until = WPCPM_Request::posted_text( self::FIELD_UNTIL );
+		$form  = self::draft_form( $record );
+
+		WPCPM_Typed_Text::forget( $form );
+
+		$made = WPCPM_Sponsor_Report::generate( $record, $until );
 
 		if ( is_wp_error( $made ) ) {
+			// On the company's page the day comes back to its box, to be corrected there.
+			if ( class_exists( 'WPCPM_Return' ) && '' !== WPCPM_Return::part() ) {
+				WPCPM_Typed_Text::keep( $form, array( 'until' => $until ), array( 'until' => 10 ) );
+			}
+
 			self::leave( self::draft_refusal( $made ), self::screen_url( 'reports' ) );
 		}
 
 		WPCPM_Flash::set( WPCPM_Sponsors::FLASH, 'sreport-drafted' );
-		wp_safe_redirect( self::editor_url( (int) $made ) );
+		// Drafted on the company's page (1.123.143): the report opens there.
+		wp_safe_redirect( class_exists( 'WPCPM_Return' ) && '' !== WPCPM_Return::part() ? WPCPM_Return::part_url( $record, 'sreport-editor', (int) $made ) : self::editor_url( (int) $made ) );
 		exit;
+	}
+
+	/**
+	 * The name the form that drafts a report keeps its day under when it is refused.
+	 *
+	 * @param string $record The company's key.
+	 * @return string
+	 */
+	public static function draft_form( $record ) {
+		return 'sreport-draft:' . $record;
 	}
 
 	/**
@@ -1451,8 +2016,10 @@ final class WPCPM_Sponsor_Report_Screen {
 	 */
 	private static function leave( $status, $url ) {
 		$target = class_exists( 'WPCPM_Return' ) ? WPCPM_Return::url( $url ) : $url;
+		// A company's page (1.123.143) words every outcome from the Sponsors module's channel, as the wp-admin screen does.
+		$own = $target === $url || '' !== WPCPM_Return::part();
 
-		WPCPM_Flash::set( $target === $url ? WPCPM_Sponsors::FLASH : WPCPM_Institutions::FLASH, $status );
+		WPCPM_Flash::set( $own ? WPCPM_Sponsors::FLASH : WPCPM_Institutions::FLASH, $status );
 		wp_safe_redirect( $target );
 		exit;
 	}
@@ -1545,6 +2112,6 @@ final class WPCPM_Sponsor_Report_Screen {
 	 * @return string
 	 */
 	private static function screen_url( $tab ) {
-		return admin_url( 'admin.php?page=wpcpm-sponsors&tab=' . $tab );
+		return WPCPM_Admin_Redirects::sponsors( (string) $tab );
 	}
 }

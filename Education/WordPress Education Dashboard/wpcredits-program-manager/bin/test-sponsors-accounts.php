@@ -278,6 +278,7 @@ class WPCPM_Ceiling {
 // store the index's suites share, filling only what the stand-ins above lack.
 require_once __DIR__ . '/stubs/posts.php';
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 // The switch of the shared parts, which each screen and dashboard names itself to while it draws, as the plugin
 // loads it before its modules.
@@ -1943,7 +1944,7 @@ with_record_gone(
 
 ck( 'an account made while the sponsor\'s record cannot be found to mark as having an account is counted made, its record left unmarked, and the view names the sponsor after the count, with how such a record is marked',
 	array( count( $GLOBALS['inserted'] ), WPCPM_Sponsor_Members::sponsor_of( 101 ), $provisioned_in(), marked(), notice_now( array( 'wpcpm_view' => 'no-account' ) ) ),
-	array( 1, NOVA, array( NOVA ), array(), '<div class="notice notice-success is-dismissible"><p>1 account was created and its invitation queued. Not marked as having an account, because the record could not be found: Nova Example Tools. Saving a sponsor on its Edit form marks it, if the Sponsors tab lists it.</p></div>' ) );
+	array( 1, NOVA, array( NOVA ), array(), '<div class="notice notice-success is-dismissible"><p>1 account was created and its invitation queued. Not marked as having an account, because the record could not be found: Nova Example Tools. Saving a sponsor&#039;s record marks it, if the sponsor is still listed.</p></div>' ) );
 
 the_site();
 manager( 75 );
@@ -1956,7 +1957,7 @@ with_record_gone(
 
 ck( 'and an account attached while the sponsor\'s record cannot be found is counted attached, not made, its record left unmarked, and the view names the sponsor',
 	array( count( $GLOBALS['inserted'] ), WPCPM_Sponsor_Members::sponsor_of( 32 ), $provisioned_in(), marked(), notice_now( array( 'wpcpm_view' => 'no-account' ) ) ),
-	array( 0, OPAL, array( OPAL ), array(), '<div class="notice notice-success is-dismissible"><p>1 existing account was attached. Not marked as having an account, because the record could not be found: Opal Example Studio. Saving a sponsor on its Edit form marks it, if the Sponsors tab lists it.</p></div>' ) );
+	array( 0, OPAL, array( OPAL ), array(), '<div class="notice notice-success is-dismissible"><p>1 existing account was attached. Not marked as having an account, because the record could not be found: Opal Example Studio. Saving a sponsor&#039;s record marks it, if the sponsor is still listed.</p></div>' ) );
 
 the_site();
 manager( 64 );
@@ -2210,7 +2211,7 @@ $stale = follow( create_link( ASH ), 'handle_provision' );
 
 ck( 'one provisioning refuses, as a stale page could offer, comes back to the view, which says why: Ash has no contact address',
 	array( $GLOBALS['inserted'], link_of( $stale['redirect'] ), notice_now( array( 'wpcpm_view' => 'no-account' ) ) ),
-	array( array(), $on_view, '<div class="notice notice-error is-dismissible"><p>That sponsor has no contact address. Add one on its Edit form, then try again.</p></div>' ) );
+	array( array(), $on_view, '<div class="notice notice-error is-dismissible"><p>That sponsor has no contact address. Add one to its record, then try again.</p></div>' ) );
 
 the_site();
 $with_teal();

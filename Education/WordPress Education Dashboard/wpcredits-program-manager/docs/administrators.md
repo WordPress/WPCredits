@@ -10,7 +10,7 @@ Sign in with your own account and open the Administrator Dashboard at /administr
 
 A red number in the side menu counts decisions that wait for you. An amber number counts things to look at.
 
-The side menu has sections. Press **Students**, **Mentors**, **Institutions** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
+The side menu has sections. Press **Students**, **Mentors**, **Institutions**, **Sponsors** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
 
 | Section | Page | What you do there |
 | --- | --- | --- |
@@ -26,9 +26,11 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | **Institutions** | **Accounts** | Give a school its first account, and send an invitation again. |
 | **Institutions** | **Semester reports** | Review the schools' reports, and draft one early. |
 | **Institutions** | **Agreements** | Record an agreement, take one out of force or put it back. |
+| **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
+| **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
 
-The links under **In wp-admin** open the screens for sponsors, tracks, tools and settings.
+The links under **In wp-admin** open the screens for tracks, tools and settings.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
@@ -42,14 +44,14 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 ### Find, sort and download a long list
 
-**All students**, **Registrations**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports** and **Agreements** work the same way.
+**All students**, **Registrations**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors** and **Offers and codes** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
 4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and has no headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
-6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations** and **Mentor applications** have no file.
+6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors** and **Offers and codes** have no file.
 
 | List | You can narrow it by |
 | --- | --- |
@@ -62,6 +64,8 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **Accounts** | Administrator, country, and the state of the account |
 | **Semester reports** | Administrator, country, semester |
 | **Agreements** | Administrator, country |
+| **All sponsors** | Company, person, status, account, agreement, Administrator |
+| **Offers and codes** | Company, offer, person, state |
 
 To find students of no school, open **All students** and choose **No institution** under **Institution**.
 
@@ -566,14 +570,19 @@ The number of places counts every active mentor, so make mentors who have stoppe
 
 A signed agreement is optional.
 
-To open a sponsor's page, go to `WPCredits Program > Sponsors > Sponsors` and press the sponsor's name.
+The pages for sponsors are under **Sponsors** in the menu of the Administrator Dashboard: **All sponsors** and **Offers and codes**.
+
+To open a company's page, choose **All sponsors** and press its name. The list opens with the approved companies. To see every company, press **All** over the list.
+
+Under the company's name are its pages: **Overview**, **Record**, **Accounts**, **Agreement**, **Reports** and **Offers**. The company's own **Overview** opens first. It says what you can do now, and what the record holds.
 
 ### Review a company's application
 
 You get the email "New sponsor application from {company}".
 
-1. On **Overview**, press **Review** on **Sponsor applications** and open **Read the application**.
-2. Press the button that fits:
+1. On **Overview**, press **Review** on **Sponsor applications**.
+2. Read the lines under the company's name. They say if the company is already on the site, and why the anti-spam checks held an application. No lines means that nothing was noticed.
+3. Open **Read the application**, then press the button that fits:
 
 | Button | What happens |
 |---|---|
@@ -582,22 +591,25 @@ You get the email "New sponsor application from {company}".
 | **Reject** | The company gets a short email without your reason |
 | **Reject as spam** | Nobody is emailed |
 
+To decide again on a rejected or spam application, open **decided applications** at the end of the card, press the company's line, then **Put back in the queue**. **Delete for good** removes every answer. You cannot undo it.
+
 **If it goes wrong:** An approval that stopped halfway? Press **Approve** again.
 
 ### Add a company that never applied
 
-1. Go to `WPCredits Program > Sponsors > Sponsors` and find **Add a sponsor**.
+1. On the Administrator Dashboard, choose **All sponsors** and press **Add a sponsor**.
 2. Fill in the name, website and contact details, and set **Status** to **Approved**.
 3. Press **Add the sponsor**.
-4. Give it an account, as in the next task.
+4. The company's page opens. Give it an account there, as in the next task.
 
 ### Give a sponsor an account
 
-1. Go to `WPCredits Program > Sponsors > Accounts` and choose **No account**.
-2. Press **Create account**. It goes to the sponsor's contact email.
-3. For a person who already has an account on the site, press **Manage accounts**, type their **Email address** and press **Attach account**.
+1. On the Administrator Dashboard, choose **All sponsors**. Choose **No account** under **Account** and press **Show**.
+2. For one company, press its name, then **Create account**.
+3. For several, select them in the list and press **Create account** over it. The next page shows who gets an account, and who is left out and why. Press the button at its end.
+4. For a person who already has an account on the site, open the company's page and choose **Accounts**. Type the person's email address and press **Attach account**.
 
-The contact gets an email with a link to set a password. To end somebody's access, press **Remove** beside their name.
+The company's contact gets an email with a link to set a password. To send it again, choose **Accounts** on the company's page and press **Resend invite** beside their name. To end somebody's access, press **Remove** there.
 
 ### Review a sponsor's signed agreement
 
@@ -611,9 +623,10 @@ The company is emailed either way.
 
 ### Record a sponsor's agreement, or take one out of force
 
-1. Go to `WPCredits Program > Sponsors > Agreements` and find the sponsor.
+1. On the Administrator Dashboard, choose **All sponsors**, press the company's name and choose **Agreement**.
 2. To record one, paste the link to it in the program's Drive folder and press **Record it as on file**. Nobody is emailed.
 3. To end one, write why and press **Take it out of force**. The company is emailed your words. Its offers stay live.
+4. To put it back in force, press **Reinstate**. The company is emailed.
 
 ### Review a sponsor's offer or post
 
@@ -645,7 +658,7 @@ The company is emailed. When you cancel an approved event, everyone who joined i
 ### Make a sponsor's annual report
 
 1. On **Overview**, press **Review** on **Sponsor reports**, then **Open** beside the draft.
-2. Write each section and press **Save the narratives**.
+2. Write each section and press **Save the text**.
 3. Press **Preview** to check it.
 4. Press **Mark final**.
 
@@ -653,10 +666,10 @@ Save before you press **Mark final**, or you lose the text. No email goes out, s
 
 ### Set a sponsor's tier, term and mentors
 
-1. Go to `WPCredits Program > Sponsors > Sponsors` and press **Edit** on the sponsor.
-2. Choose the **Tier**, and set **Term ends** to the last day of the term.
-3. Under **Sponsored mentors**, tick each mentor who agreed to it.
-4. Press **Save**.
+1. On the Administrator Dashboard, choose **All sponsors**, press the company's name and choose **Record**.
+2. Open **The sponsorship**. Choose the **Tier**, and set **Term ends** to the last day of the term.
+3. Open **Sponsored mentors** and tick each mentor who agreed to it.
+4. Press **Save the record**.
 
 The sponsor is not emailed. If you only corrected a wrong date, press **Not a renewal**.
 
@@ -664,15 +677,16 @@ The sponsor is not emailed. If you only corrected a wrong date, press **Not a re
 
 You get the email "A code from {offer} did not work", or a person asks.
 
-1. Go to `WPCredits Program > Sponsors > Offers and codes` and find the offer and the person.
-2. Press **Void** beside the person.
+1. Open the link in the email. Or choose **Offers and codes** on the Administrator Dashboard, press **All**, type the person's name or email address, press **Show** and open the offer.
+2. On **Who claimed**, press **Void** beside the person.
 3. Tell the person to claim the offer again.
 
 ### Pause or stop a sponsorship
 
-1. Go to `WPCredits Program > Sponsors > Sponsors`, press the sponsor's name and choose **Offers**.
-2. Press **Pause** or **End this offer** on each live offer. **End this offer** cannot be undone. Changing the sponsor's status does not stop them.
-3. Go back, press **Edit** on the sponsor, change the **Status** and press **Save**.
+1. On the Administrator Dashboard, choose **All sponsors** and press the company's name.
+2. Press **See the Sponsor Dashboard** and choose **Offers**.
+3. Press **Pause** or **End this offer** on each live offer. **End this offer** cannot be undone. Changing the company's status does not stop them.
+4. Go back to the company's page and choose **Record**. Change the **Status** and press **Save the record**.
 
 Nobody is emailed.
 
@@ -916,7 +930,7 @@ Step by step: [Read Scheduled tasks and health](#read-scheduled-tasks-and-health
 
 ### The audience screens
 
-**Sponsors** and **Administrators** each have a list of accounts.
+**Administrators** has a list of accounts.
 
 - A search looks at the name, the username and the email address.
 - A list shows 20 rows. Change that under **Screen Options**.
@@ -1007,12 +1021,14 @@ Step by step: [Give a school its first account](#give-a-school-its-first-account
 
 ### Sponsors
 
-| Tab | Good to know |
+Everything about sponsors is on the Administrator Dashboard.
+
+| Page | Good to know |
 | --- | --- |
-| **Waiting for review** | Lists the oldest 50 |
-| **Sponsors** | If someone else saved the sponsor first, your save is refused and your text stays |
-| **Accounts** | **Turn posting on** lets an account write posts. It works only for an **Approved** sponsor |
-| **Interests** | A sponsor can send 5 a day |
+| **All sponsors** | An account acts for one company only. A test company is in the list, but in no count |
+| A company's page | If someone else saved the record first, your save is refused and your text stays. **Turn posting on** lets the company's accounts write posts. It works only for an **Approved** sponsor |
+| **Offers and codes** | An offer's page shows who claimed a code, and the last four characters of the code |
+| **Watch** | **New interests** lists what sponsors wrote to the program. A sponsor can send 5 a day |
 
 To try something out, tick **Test sponsor: not listed publicly** on the sponsor.
 

@@ -1067,7 +1067,7 @@ class WPCPM_Sponsors_Table extends WPCPM_Accounts_Table {
 					number_format_i18n( $unmarked )
 				);
 			/* translators: How a sponsor's record is marked as having an account, after the sentence that says which records are not. */
-			$sentences[] = __( 'Saving a sponsor on its Edit form marks it, if the Sponsors tab lists it.', 'wpcredits-program-manager' );
+			$sentences[] = __( 'Saving a sponsor\'s record marks it, if the sponsor is still listed.', 'wpcredits-program-manager' );
 		}
 
 		if ( $left > 0 ) {

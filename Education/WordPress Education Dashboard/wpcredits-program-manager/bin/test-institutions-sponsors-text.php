@@ -438,6 +438,7 @@ require_once __DIR__ . '/stubs/mail-since-1-123-24.php';
 require_once __DIR__ . '/stubs/mail-since-1-123-26.php';
 require_once __DIR__ . '/stubs/mail-since-1-123-27.php';
 require_once __DIR__ . '/stubs/mail-since-institutions-r1.php';
+require_once __DIR__ . '/stubs/mail-since-1-123-143.php';
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
@@ -503,9 +504,17 @@ class WPCPM_Sponsors_Dashboard {
 }
 /** As above. */
 class WPCPM_Administrators_Dashboard {
+	const ARG_SPONSOR  = 'wpcpm_sponsor';
 	public static $url = '';
 	public static function page_url() { return self::$url; }
+	// What an address of the Sponsors screen leads to once it has moved, as the real class writes each.
+	public static function is_view( $view ) { return in_array( $view, array( 'sponsors', 'sponsor-offers' ), true ); }
+	public static function view_url( $view = 'overview' ) { return 'overview' === $view ? self::$url : self::$url . '?wpcpm_view=' . $view; }
+	public static function sponsor_application_url( $id ) { return self::$url . '?wpcpm_sapp_id=' . (int) $id . '#wpcpm-sponsor-application-' . (int) $id; }
+	public static function asked_card_url( $card ) { return self::$url . '?wpcpm_card=' . $card . '#wpcpm-' . $card; }
 }
+/** Whether the sponsors' record is wholly on the site, which takes their screen to the dashboard: not in a recorded case. */
+class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
 /** The one-shot outcomes a press leaves: nothing to keep here. */
 class WPCPM_Flash {
 	public static function set( $channel, $value ) {}
@@ -2186,7 +2195,8 @@ foreach ( array( array( $cases, $recorded ), array( added_cases(), $more ) ) as 
 		foreach ( (array) $want as $n => $mail ) {
 			$now = isset( $got[ $n ] ) ? $got[ $n ] : array_fill_keys( array_keys( $mail ), null );
 
-			$since = wpcpm_mail_since_1_123_139( wpcpm_mail_since_institutions_r1( wpcpm_mail_since_1_123_27( array( 'body' => wpcpm_mail_since_1_123_26( wpcpm_mail_since_1_123_24( $mail['body'] ) ) ) + $mail, $site ) ) );
+			// 852 is the offer every reported problem is about (`emails_of()`).
+			$since = wpcpm_mail_since_1_123_143( wpcpm_mail_since_1_123_139( wpcpm_mail_since_institutions_r1( wpcpm_mail_since_1_123_27( array( 'body' => wpcpm_mail_since_1_123_26( wpcpm_mail_since_1_123_24( $mail['body'] ) ) ) + $mail, $site ) ) ), 852 );
 
 			ck( $name . ' #' . $n . ': logged under its own id' . $as, $now['context'], sent_as( $name, $n, $mail['context'] ) );
 			ck( $name . ' #' . $n . ': the subject, byte for byte' . $as, $now['subject'], $since['subject'] );
@@ -2531,6 +2541,38 @@ ck(
 	array( $reasons, array_keys( WPCPM_Mail_Templates::get( 'institution-declined' )['placeholders'] ), array_keys( WPCPM_Mail_Templates::get( 'sponsor-declined' )['placeholders'] ) ),
 	array( array( false, false, false, false ), array( 'site_name' ), array( 'site_name' ) )
 );
+
+// 1.123.143: the sponsors' emails to Administrators. Each sentence that named the Sponsors screen is changed in the emails
+// it belongs to and in no other, and each address opens what its email is about: on the screen until it has moved, on the
+// Administrator Dashboard after. The email about a term is held by bin/test-sponsor-tiers.php.
+ck( 'the sentences that named the Sponsors screen are changed in the emails that hold them, the agreement\'s, the interest\'s and the problem\'s, and in no other', array_map( static function ( $n ) { return $n > 0; }, $GLOBALS['wpcpm_since_1_123_143'] ), array( 'agreement' => true, 'interest' => true, 'problem' => true, 'term' => false ) );
+$about = array( 'sponsor-application-every-administrator', 'sponsor-agreement-received-assigned', 'claim-problem' );
+$leads = array();
+foreach ( array( false, true ) as $moved ) {
+	$GLOBALS['sponsors_here'] = $moved;
+	foreach ( $about as $name ) {
+		$sent             = emails_of( $cases[ $name ] );
+		$leads[ $name ][] = array(
+			isset( $sent[0] ) && preg_match( '#https://example\.test/(?:wp-admin/admin\.php|administrator-dashboard/)\?\S+#', $sent[0]['body'], $link ) ? $link[0] : '(no address)',
+			isset( $sent[0] ) ? substr_count( $sent[0]['body'], 'Sponsors screen' ) : null,
+		);
+	}
+}
+$GLOBALS['sponsors_here'] = false;
+ck( 'an application\'s email opens the application, a signed agreement\'s the card of the agreements, and a problem\'s the offer, before the screen has moved and after, and none names the screen', $leads, array(
+	'sponsor-application-every-administrator' => array(
+		array( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&wpcpm_sapp_id=801', 0 ),
+		array( 'https://example.test/administrator-dashboard/?wpcpm_sapp_id=801#wpcpm-sponsor-application-801', 0 ),
+	),
+	'sponsor-agreement-received-assigned'     => array(
+		array( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements', 0 ),
+		array( 'https://example.test/administrator-dashboard/?wpcpm_card=sponsor-agreements#wpcpm-sponsor-agreements', 0 ),
+	),
+	'claim-problem'                           => array(
+		array( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=offers&wpcpm_sponsor_offers_one=852', 0 ),
+		array( 'https://example.test/administrator-dashboard/?wpcpm_view=sponsor-offers&wpcpm_sponsor_offers_one=852&wpcpm_sponsor_offers_part=claims', 0 ),
+	),
+) );
 
 $text = is_file( $fixture ) ? (string) file_get_contents( $fixture ) : '';
 preg_match_all( '/[?&]t=([A-Za-z0-9-]+)/', $text, $tokens );

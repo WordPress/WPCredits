@@ -304,7 +304,7 @@ final class WPCPM_Sponsor_Claims {
 		// typed, once, as every value is (`WPCPM_Mail_Templates::fill()`), and the subject is marked
 		// plain text, so the mail layer keeps a "<" and an "&" in it as they are.
 		$title = (string) $offer['title'];
-		$build = static function () use ( $user, $title, $last ) {
+		$build = static function () use ( $user, $offer_id, $title, $last ) {
 			return WPCPM_Mail_Templates::mail(
 				self::MAIL_PROBLEM,
 				array(
@@ -312,7 +312,7 @@ final class WPCPM_Sponsor_Claims {
 					'offer_title'        => $title,
 					'claimant_name'      => $user->display_name,
 					'code_ending'        => $last,
-					'offers_screen_link' => admin_url( 'admin.php?page=wpcpm-sponsors&tab=offers' ),
+					'offers_screen_link' => WPCPM_Admin_Redirects::sponsors( 'offers', array( WPCPM_Admin_Redirects::ARG_ONE_OFFER => (int) $offer_id ) ),
 				),
 				array(
 					'headers'       => WPCPM_Mail::reply_to( $user ),

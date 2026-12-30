@@ -1723,23 +1723,25 @@ final class WPCPM_Students_View {
 		$whole = $site ? count( self::takes( $picked ) ) : 0;
 		// The list opens with the current students, and nobody among them waits to be enrolled.
 		$also = 'current' === self::shown() ? __( 'To enroll students, open Waiting for a decision above.', 'wpcredits-program-manager' ) : '';
-		$bar  = WPCPM_Students_Bulk_View::bar( $cans, count( array_intersect_key( array_filter( $cans ), $on ) ), self::elsewhere( $picked, array_diff_key( $on, $cans ) ), $here, $whole, (int) $page['pages'], $also );
+		// The whole list's, whatever page is open: with 20 rows a page the one paused student is often on another.
+		$away = $site ? self::elsewhere( $picked, $cans ) : array();
+		$bar  = WPCPM_Students_Bulk_View::bar( $cans, count( array_intersect_key( array_filter( $cans ), $on ) ), array_intersect_key( $away, $on ), $here, $whole, (int) $page['pages'], $also, $away );
 
 		echo WPCPM_Students_Bulk_View::around( $bar, $out ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, in WPCPM_UI::paging() and in WPCPM_Students_Bulk_View.
 	}
 
 	/**
-	 * What the students selected on other pages can be selected for.
+	 * What the students on the other pages can be selected for.
 	 *
 	 * @param array[] $picked The rows of every page.
-	 * @param array   $on     The keys of those selected on other pages, as keys.
+	 * @param array   $here   The rows of this page, by their keys.
 	 * @return array[] By the enrollment's key, its actions.
 	 */
-	private static function elsewhere( array $picked, array $on ): array {
+	private static function elsewhere( array $picked, array $here ): array {
 		$rows = array();
 
-		foreach ( array() === $on ? array() : self::takes( $picked ) as $row ) {
-			if ( isset( $on[ $row['key'] ] ) ) {
+		foreach ( self::takes( $picked ) as $row ) {
+			if ( ! isset( $here[ $row['key'] ] ) ) {
 				$rows[] = array(
 					'key'     => $row['key'],
 					'state'   => self::text( $row['state'] ?? '' ),

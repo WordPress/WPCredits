@@ -521,6 +521,10 @@ ck(
 	array( true, 4 )
 );
 $drawn_areas['student-registrations'] = (string) preg_replace( $confirm_row, '', $drawn_areas['student-registrations'] ?? '' );
+// The sponsors' invitation says when it goes out, and no more names the Sponsors screen, which leaves wp-admin in
+// 1.123.143; with the old sentence put back the table is the one drawn before.
+$drawn_areas['invitations'] = str_replace( 'When a sponsor&#039;s member is sent the invitation to their account: when the sponsor&#039;s application is approved, or when an Administrator creates the account, attaches it to the sponsor or sends the invitation.', 'When a sponsor&#039;s member is sent the invitation to its account, from the Sponsors screen.', $drawn_areas['invitations'] ?? '', $told );
+ck( 'the sponsors\' invitation says when it is sent, once in its area\'s table', $told, 1 );
 ck(
 	'every other area\'s heading and table is drawn byte for byte as before',
 	array_map( 'md5', $drawn_areas ),

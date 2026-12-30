@@ -238,8 +238,8 @@ foreach ( range( 1, 60 ) as $i ) {
 	$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ $id ] = row( $id, sprintf( 'Zeta Example %02d', $i ), 'Confirmed' );
 }
 WPCPM_Institutions_Index::forget_cached();
-$many = page( array( 'wpcpm_agreements_page' => '2' ) );
-ck( 'fifty a page, and the line under it', array( count( names_in( $many ) ), has( plain( $many ), '51 to 64 of 64' ) ), array( 14, true ) );
+$many = page( array( 'wpcpm_agreements_page' => '4' ) );
+ck( 'twenty a page, and the line under it', array( count( names_in( $many ) ), has( plain( $many ), '61 to 64 of 64' ) ), array( 4, true ) );
 ck( 'a country not recorded says so', rows_in( $many )[0][1], 'Not recorded' );
 
 echo "\n=== The read ===\n";

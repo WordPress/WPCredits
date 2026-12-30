@@ -2408,6 +2408,15 @@
 	grid-column: 1 / -2;
 }
 
+/* A press that joins the name's line (Void beside who claimed): a 40px button on a line of 20px words, so it takes 10px
+   over the line and 10px under it, and its words stand on the name's. In a table a cell has no margin, so there the
+   rule does nothing. */
+
+.wpcpm-ui-table td.wpcpm-ui-cell--action.wpcpm-ui-cell--joins {
+	margin-bottom: -10px;
+	margin-top: -10px;
+}
+
 @container wpcpm-main ( min-width: 480px ) {
 	.wpcpm-ui-table--joins td {
 		grid-column: auto;
@@ -2686,6 +2695,145 @@
 
 	.wpcpm-ui-table--pairs-9 tr {
 		grid-template-columns: repeat( 5, minmax( 0, 1fr ) );
+	}
+}
+
+/* A phone's row (short pages): under 480px of main area a stacked row is the name and the state on the first line, then
+   each label beside its value, as many to a line as fit, so 20 rows are read in one go. A label is never left out; what a
+   cell says second (`wpcpm-ui-cell__sub`) runs on in brackets, and the row's press stands at the end of its last line,
+   one line high, and takes a finger 12px over and under it, 44px in all. One rule for every table of rows, a wide one too, by selectors that
+   outweigh the single column's; a name and value table keeps its look. The line after the name is the row's own
+   `::after`, as wide as the row and with no height. */
+
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr {
+		align-items: baseline;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var( --wpcpm-f-field );
+		padding: 10px 0;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr:first-child {
+		padding-top: 0;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr::after {
+		content: "";
+		flex: 0 0 100%;
+		order: 1;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) .wpcpm-ui-cell--rowhead {
+		align-self: flex-start;
+		box-sizing: border-box;
+		flex: 1 0 100%;
+		min-width: 0;
+		padding: 0;
+	}
+
+	/* The state's words are 190px at the most: the name wraps in what is left of the line. */
+	.wpcpm-ui-table--joins:not( .wpcpm-ui-table--keyvalue ) .wpcpm-ui-cell--rowhead {
+		flex: 1 1 0;
+		min-width: calc( 100% - 204px );
+	}
+
+	/* A note under the name has the whole width, so the cell's box gives way and the name and the note are the row's own parts. */
+	.wpcpm-ui-table--joins:not( .wpcpm-ui-table--keyvalue ) .wpcpm-ui-cell--rowhead:has( > a:first-child + .wpcpm-ui-cell__sub:last-child ) {
+		display: contents;
+	}
+
+	.wpcpm-ui-table--joins:not( .wpcpm-ui-table--keyvalue ) .wpcpm-ui-cell--rowhead:has( > a:first-child + .wpcpm-ui-cell__sub:last-child ) > a {
+		flex: 1 1 0;
+		min-width: calc( 100% - 204px );
+	}
+
+	.wpcpm-ui-table--joins:not( .wpcpm-ui-table--keyvalue ) .wpcpm-ui-cell--rowhead:has( > a:first-child + .wpcpm-ui-cell__sub:last-child ) > .wpcpm-ui-cell__sub {
+		flex: 0 0 100%;
+		order: 1;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td {
+		font-size: 13px;
+		line-height: 18px;
+		max-width: 100%;
+		min-width: 0;
+		order: 2;
+		padding: 0;
+		white-space: normal;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td.wpcpm-ui-cell--joins {
+		align-self: flex-start;
+		margin-inline-start: auto;
+		order: 0;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td[data-label]::before {
+		display: inline;
+		line-height: 18px;
+		margin-inline-end: 5px;
+		white-space: nowrap;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td > div:not( [class] ),
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td > pre,
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td .wpcpm-ui-cell__sub {
+		display: inline;
+		font-size: 13px;
+		line-height: 18px;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td .wpcpm-ui-cell__sub::before {
+		content: "(";
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td .wpcpm-ui-cell__sub::after {
+		content: ")";
+	}
+
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td .wpcpm-status + .wpcpm-ui-cell__sub::before,
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td .wpcpm-status + .wpcpm-ui-cell__sub::after {
+		content: none;
+	}
+
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td:not( .wpcpm-ui-cell--joins ) .wpcpm-status {
+		margin-inline-end: 4px;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td.wpcpm-ui-cell--action {
+		margin: 0;
+		margin-inline-start: auto;
+	}
+
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td.wpcpm-ui-cell--action .wpcpm-btn {
+		min-height: 44px;
+	}
+
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td.wpcpm-ui-cell--action .wpcpm-btn--quiet:not( [aria-expanded="true"] ) {
+		min-height: 20px;
+		padding-block: 0;
+		position: relative;
+	}
+
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td.wpcpm-ui-cell--action .wpcpm-btn--quiet:not( [aria-expanded="true"] )::after {
+		content: "";
+		inset: -12px 0;
+		position: absolute;
+	}
+
+	/* An address or a link among the facts of a record has the whole line, so it is not cut in two. */
+	.wpcpm-ui-facts > .wpcpm-ui-facts__long {
+		grid-column: 1 / -1;
+	}
+
+	/* A row with a box to select it: every line starts where the name does, and the box stands before them. */
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr:has( .wpcpm-ui-pick-cell ) {
+		padding-inline-start: 32px;
+	}
+
+	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr:has( .wpcpm-ui-pick-cell ) .wpcpm-ui-cell--rowhead {
+		margin-inline-start: -32px;
 	}
 }
 
@@ -4205,6 +4353,12 @@
 	margin-inline-end: auto;
 }
 
+/* In a view the page keeps 12px between this line and the rows; inside an item (who claimed an offer) the rows do. */
+
+.wpcpm-ui-item > .wpcpm-ui-list-head + .wpcpm-ui-table {
+	margin-top: var( --wpcpm-f-gap );
+}
+
 /* The button's words, with no padding beside them, end at the list's edge; where it takes a line of its own, as on a
    phone, they start where the count does. */
 .wpcpm-ui-on .wpcpm-ui-chosen .wpcpm-btn--quiet,
@@ -4344,6 +4498,79 @@
 
 	.wpcpm-ui-sort-by--wide-936 {
 		display: contents;
+	}
+}
+
+/* A phone (short pages): under 480px of main area the fields that narrow stand two to a line, each label inside the top of
+   its box, over the value; Sort by and Show share one line; and the number of rows and the list's file share one, the note
+   under them. Every field stays in view. */
+
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-ui-narrow {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.wpcpm-ui-narrow > .wpcpm-ui-field {
+		flex: 1 1 calc( 50% - 4px );
+	}
+
+	.wpcpm-ui-narrow > .wpcpm-ui-field:has( > [type="search"] ) {
+		flex-basis: 100%;
+	}
+
+	.wpcpm-ui-narrow .wpcpm-ui-sort-by > .wpcpm-ui-field {
+		flex: 1 1 200px;
+	}
+
+	.wpcpm-ui-narrow .wpcpm-ui-field {
+		position: relative;
+	}
+
+	.wpcpm-ui-narrow .wpcpm-ui-field__label {
+		font: 600 12px/16px var( --wpcpm-f-sans );
+		inset: 4px 12px auto 13px;
+		margin: 0;
+		overflow: hidden;
+		pointer-events: none;
+		position: absolute;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		z-index: 1;
+	}
+
+	.wpcpm-ui-narrow .wpcpm-ui-field .wpcpm-ui-field__control {
+		height: 44px;
+		padding-block: 19px 3px;
+	}
+
+	.wpcpm-ui-on .wpcpm-ui-narrow__send .wpcpm-btn {
+		min-height: 44px;
+	}
+
+	.wpcpm-ui-list-head {
+		min-height: 0;
+	}
+
+	/* With no note under it the rows would stand right under the count. */
+	.wpcpm-ui-list-head:not( :has( .wpcpm-ui-list-head__note ) ) {
+		margin-bottom: 4px;
+	}
+
+	/* The button keeps its 40px to press and lends half of its room to the lines around it. */
+	.wpcpm-ui-on .wpcpm-ui-list-head .wpcpm-btn--quiet {
+		margin-block: -6px;
+	}
+
+	.wpcpm-ui-list-head__count {
+		margin-inline-end: auto;
+	}
+
+	.wpcpm-ui-list-head__note {
+		flex-basis: 100%;
+		line-height: 20px;
+		order: 1;
 	}
 }
 
@@ -4621,6 +4848,100 @@
 	opacity: 1;
 }
 
+/* The line that opens the bar (short pages): what it is for and the names of its acts, as many as one line holds. Not drawn from 800px, where the
+   acts are in view; under it the bar is this one line until a row is selected, by the class the script and the server set,
+   or by a ticked box where no script runs. The say line stays there for a screen reader, which hears the number change. */
+
+.wpcpm-ui-pick-bar__fold {
+	display: none;
+	flex: 1 0 100%;
+	min-width: 0;
+}
+
+.wpcpm-ui-pick-bar__opener {
+	align-content: center;
+	align-items: center;
+	cursor: pointer;
+	display: grid;
+	gap: 0 8px;
+	grid-template-columns: minmax( 0, 1fr ) 20px;
+	list-style: none;
+	min-height: 44px;
+}
+
+.wpcpm-ui-pick-bar__opener::-webkit-details-marker {
+	display: none;
+}
+
+.wpcpm-ui-pick-bar__opener:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 4px;
+}
+
+.wpcpm-ui-pick-bar__opener > * {
+	grid-column: 1;
+}
+
+.wpcpm-ui-pick-bar__title {
+	color: var( --wpcpm-f-ink );
+	font: 600 13px/20px var( --wpcpm-f-sans );
+}
+
+.wpcpm-ui-pick-bar__names {
+	color: var( --wpcpm-f-muted );
+	-webkit-box-orient: vertical;
+	display: -webkit-box;
+	font: 400 13px/20px var( --wpcpm-f-sans );
+	-webkit-line-clamp: 1;
+	overflow: hidden;
+}
+
+.wpcpm-ui-pick-bar__chev {
+	color: var( --wpcpm-f-ink-2 );
+	display: inline-flex;
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	height: 20px;
+}
+
+.wpcpm-ui-pick-bar__fold[open] .wpcpm-ui-pick-bar__chev {
+	transform: rotate( 180deg );
+}
+
+@media (max-width: 799.98px) {
+	.wpcpm-ui-picks:not( :has( .wpcpm-ui-pick__box:checked ) ) .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) .wpcpm-ui-pick-bar__fold {
+		display: block;
+	}
+
+	.wpcpm-ui-picks:not( :has( .wpcpm-ui-pick__box:checked ) ) .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) .wpcpm-ui-pick-bar__fold:not( [open] ) ~ .wpcpm-ui-pick-bar__acts,
+	.wpcpm-ui-picks:not( :has( .wpcpm-ui-pick__box:checked ) ) .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) .wpcpm-ui-pick-bar__fold:not( [open] ) ~ .wpcpm-ui-pick-bar__fields,
+	.wpcpm-ui-picks:not( :has( .wpcpm-ui-pick__box:checked ) ) .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) .wpcpm-ui-pick-bar__fold:not( [open] ) ~ .wpcpm-ui-pick-bar__count > :not( .wpcpm-ui-pick-bar__say ) {
+		display: none;
+	}
+
+	.wpcpm-ui-picks:not( :has( .wpcpm-ui-pick__box:checked ) ) .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) .wpcpm-ui-pick-bar__fold:not( [open] ) ~ .wpcpm-ui-pick-bar__count,
+	.wpcpm-ui-picks:not( :has( .wpcpm-ui-pick__box:checked ) ) .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) .wpcpm-ui-pick-bar__fold[open] ~ .wpcpm-ui-pick-bar__count .wpcpm-ui-pick-bar__words {
+		clip-path: inset( 50% );
+		height: 1px;
+		overflow: hidden;
+		position: absolute;
+		white-space: nowrap;
+		width: 1px;
+	}
+}
+
+/* A phone (short pages): what stands over a list takes less room, so its first rows are nearer the top. */
+
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-ui-picks {
+		gap: var( --wpcpm-f-gap );
+	}
+
+	.wpcpm-ui-pick-bar {
+		padding: 8px 12px;
+	}
+}
+
 /* The way back to the bar, on a phone alone: at the foot of the screen while the list runs under it, above the help
    button and its words. */
 
@@ -4792,3 +5113,107 @@
 		width: 100%;
 	}
 }
+
+/* ---------- The pages of one record (short pages): from here ---------- */
+
+/* A row of links under the record's name. It wraps, so on a phone no page is out of view. The page shown is told by its
+   underline and its ink. */
+
+.wpcpm-ui-pages {
+	border-bottom: 1px solid var( --wpcpm-f-line );
+	margin: 0 0 var( --wpcpm-f-apart );
+}
+
+.wpcpm-ui-pages > ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var( --wpcpm-f-apart );
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-ui-pages li {
+	margin: 0;
+}
+
+.wpcpm-ui-pages a {
+	align-items: center;
+	border-bottom: 2px solid transparent;
+	box-sizing: border-box;
+	color: var( --wpcpm-f-brand );
+	display: inline-flex;
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	gap: 6px;
+	margin-bottom: -1px;
+	min-height: 44px;
+	text-decoration: none;
+}
+
+.wpcpm-ui-pages a:hover {
+	border-bottom-color: var( --wpcpm-f-primary-hover );
+	color: var( --wpcpm-f-primary-hover );
+}
+
+.wpcpm-ui-pages a:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+.wpcpm-ui-pages a[aria-current="page"] {
+	border-bottom-color: var( --wpcpm-f-ink );
+	color: var( --wpcpm-f-ink );
+}
+
+.wpcpm-wrap .wpcpm-ui-pages a {
+	font-family: inherit;
+}
+
+/* ---------- The pages of one record (short pages): to here ---------- */
+
+/* ---------- The facts of a record, side by side (short pages): from here ---------- */
+
+/* Up to four beside each other in a wide main area, two on a phone of 375px, with no width of its own to look up. */
+
+.wpcpm-ui-facts {
+	display: grid;
+	gap: var( --wpcpm-f-block ) var( --wpcpm-f-apart );
+	grid-template-columns: repeat( auto-fill, minmax( min( max( 150px, 22% ), 100% ), 1fr ) );
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-ui-facts > div {
+	min-width: 0;
+}
+
+.wpcpm-ui-facts > .wpcpm-ui-facts__wide {
+	grid-column: 1 / -1;
+}
+
+.wpcpm-ui-facts dt {
+	color: var( --wpcpm-f-muted );
+	font: 600 13px/20px var( --wpcpm-f-sans );
+	margin: 0;
+}
+
+.wpcpm-ui-facts dd {
+	color: var( --wpcpm-f-ink );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	margin: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-ui-facts dd.wpcpm-ui-facts__none {
+	color: var( --wpcpm-f-muted );
+}
+
+.wpcpm-wrap .wpcpm-ui-facts dt {
+	font-family: inherit;
+}
+
+.wpcpm-wrap .wpcpm-ui-facts dd {
+	font-family: inherit;
+}
+
+/* ---------- The facts of a record, side by side (short pages): to here ---------- */

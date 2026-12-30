@@ -731,6 +731,8 @@ class WPCPM_Mail {
 
 				update_option( self::QUEUE_OPTION, $queue, false );
 
+				self::resize_run( 1 );
+
 				$added = true;
 			}
 		);
@@ -790,6 +792,8 @@ class WPCPM_Mail {
 				} else {
 					update_option( self::QUEUE_OPTION, $left, false );
 				}
+
+				self::resize_run( -1 );
 
 				$taken = true;
 			}
@@ -1563,7 +1567,7 @@ class WPCPM_Mail {
 		$total   = empty( $run ) ? 0 : (int) $run['total'];
 		$done    = max( 0, $total - $waiting );
 		$sent    = empty( $run ) ? 0 : max( 0, $done - (int) $run['unsent'] );
-		$running = $waiting > 0 && ! empty( $run );
+		$running = $waiting > 0 && ! empty( $run ) && ! $run['finished'];
 
 		if ( ! empty( $run ) && ! $running ) {
 			$sent = max( 0, $total - (int) $run['unsent'] );
@@ -2074,6 +2078,30 @@ class WPCPM_Mail {
 				)
 			)
 		);
+	}
+
+	/**
+	 * Count one account queued, or taken back out, while a bulk invite runs (1.123.143): the run's total is everybody who
+	 * was waiting, so the line does not say "0 of 3 sent" with four to go. A run that has ended is left as it ended, and
+	 * one with nobody left in it is forgotten. Called under the queue's lock.
+	 *
+	 * @param int $by 1 for an account queued, -1 for one taken out.
+	 */
+	private static function resize_run( $by ) {
+		$run = self::run();
+
+		if ( empty( $run ) || $run['finished'] ) {
+			return;
+		}
+
+		$run['total'] += (int) $by;
+
+		if ( $run['total'] < 1 ) {
+			delete_option( self::RUN_OPTION );
+			return;
+		}
+
+		update_option( self::RUN_OPTION, $run, false );
 	}
 
 	/**

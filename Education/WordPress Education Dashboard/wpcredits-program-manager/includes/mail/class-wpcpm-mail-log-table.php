@@ -177,7 +177,7 @@ class WPCPM_Mail_Log_Table extends WP_List_Table {
 			WPCPM_Mail_Catalog::TYPE_STUDENT     => WPCPM_Admin_Redirects::PAGE_STUDENTS,
 			WPCPM_Mail_Catalog::TYPE_MENTOR      => WPCPM_Admin_Redirects::PAGE_MENTORS,
 			WPCPM_Mail_Catalog::TYPE_INSTITUTION => WPCPM_Admin_Redirects::PAGE_INSTITUTIONS,
-			WPCPM_Mail_Catalog::TYPE_SPONSOR     => 'wpcpm-sponsors',
+			WPCPM_Mail_Catalog::TYPE_SPONSOR     => WPCPM_Admin_Redirects::PAGE_SPONSORS,
 			WPCPM_Mail_Catalog::TYPE_ADMIN       => 'wpcpm-administrators',
 		);
 
@@ -208,6 +208,14 @@ class WPCPM_Mail_Log_Table extends WP_List_Table {
 			return null === $record
 				? (string) get_edit_user_link( (int) $user->ID )
 				: (string) add_query_arg( WPCPM_Administrators_Dashboard::ARG_MENTOR, rawurlencode( (string) $record['key'] ), WPCPM_Administrators_Dashboard::view_url( 'mentors' ) );
+		}
+
+		if ( WPCPM_Mail_Catalog::TYPE_SPONSOR === $type && WPCPM_Admin_Redirects::sponsors_moved() ) {
+			// The page of the company the account acts for, at its people. An account that acts for no company is on no
+			// company's page.
+			$record = WPCPM_Sponsor_Members::sponsor_of( $user );
+
+			return '' === $record ? (string) get_edit_user_link( (int) $user->ID ) : WPCPM_Sponsors::accounts_view_url( $record );
 		}
 
 		$args = array(

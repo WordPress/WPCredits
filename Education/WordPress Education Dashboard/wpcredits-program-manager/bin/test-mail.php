@@ -3325,6 +3325,29 @@ unset( $GLOBALS['opts'][ WPCPM_Mail::QUEUE_LOCK ] );
 WPCPM_Mail::clear_queue();
 WPCPM_Mail::dismiss_run();
 
+echo "\n=== One account queued or taken out while a bulk invite runs is counted in it (1.123.143) ===\n";
+
+// The line read "Sending: 0 of 3 sent. 4 still to go": the total was the press's, the rest the queue's.
+$run_counts = static function () {
+	$p = WPCPM_Mail::invite_progress();
+	return array( $p['running'], $p['sent'], $p['total'], $p['waiting'] );
+};
+update_option( WPCPM_Mail::QUEUE_OPTION, array( 911, 912, 913 ) );
+update_option( WPCPM_Mail::RUN_OPTION, array( 'total' => 3, 'started' => time(), 'finished' => 0, 'unsent' => 0 ) );
+ck( 'one more queued while three wait: none of four sent, four to go', array( WPCPM_Mail::queue_invite( 914 ), $run_counts() ), array( 1, array( true, 0, 4, 4 ) ) );
+ck( 'the same one again changes nothing', array( WPCPM_Mail::queue_invite( 914 ), $run_counts() ), array( 0, array( true, 0, 4, 4 ) ) );
+ck( 'one taken out was not sent: none of three sent, three to go', array( WPCPM_Mail::unqueue_invite( 912 ), $run_counts() ), array( true, array( true, 0, 3, 3 ) ) );
+update_option( WPCPM_Mail::QUEUE_OPTION, array( 911 ) );
+update_option( WPCPM_Mail::RUN_OPTION, array( 'total' => 1, 'started' => time(), 'finished' => 0, 'unsent' => 0 ) );
+ck( 'the only one taken out leaves no run to report', array( WPCPM_Mail::unqueue_invite( 911 ), WPCPM_Mail::run() ), array( true, array() ) );
+$ended = array( 'total' => 3, 'started' => time() - 60, 'finished' => time(), 'unsent' => 1 );
+update_option( WPCPM_Mail::RUN_OPTION, $ended );
+ck( 'one queued after a run ended is no part of it: the run still says two of three sent, and none is running', array( WPCPM_Mail::queue_invite( 915 ), WPCPM_Mail::run(), $run_counts() ), array( 1, $ended, array( false, 2, 3, 0 ) ) );
+WPCPM_Mail::clear_queue();
+WPCPM_Mail::dismiss_run();
+ck( 'one queued with no run starts none', array( WPCPM_Mail::queue_invite( 916 ), WPCPM_Mail::run() ), array( 1, array() ) );
+WPCPM_Mail::clear_queue();
+
 echo "\n=== A person erased at their own request ===\n";
 /** Which accounts were erased, and as what; the class itself is held by bin/test-people-privacy.php. */
 class WPCPM_People_Privacy {

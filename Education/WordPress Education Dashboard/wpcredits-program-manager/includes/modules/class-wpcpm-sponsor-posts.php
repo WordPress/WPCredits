@@ -1325,7 +1325,7 @@ class WPCPM_Sponsor_Posts {
 		}
 
 		/* translators: %s: the tier's name. */
-		return sprintf( __( 'Not published: the sponsor\'s tier, %s, includes no more published posts. The tier is on the Sponsors screen.', 'wpcredits-program-manager' ), self::tier_label( $record ) );
+		return sprintf( __( 'Not published: the sponsor\'s tier, %s, includes no more published posts. The tier is set in the sponsor\'s record.', 'wpcredits-program-manager' ), self::tier_label( $record ) );
 	}
 
 	/**
@@ -1552,7 +1552,11 @@ class WPCPM_Sponsor_Posts {
 		} else {
 
 			if ( $can_manage && ! self::posting_enabled( $record ) ) {
-				echo '<p class="wpcpm-student__note">' . esc_html__( 'Posting is off for this sponsor. Switch it on from Manage accounts on the Sponsors screen\'s Accounts tab.', 'wpcredits-program-manager' ) . '</p>';
+				$off = WPCPM_Admin_Redirects::sponsors_moved()
+					? __( 'Posting is off for this sponsor. To turn it on, open the company under All sponsors on the Administrator Dashboard.', 'wpcredits-program-manager' )
+					: __( 'Posting is off for this sponsor. Switch it on from Manage accounts on the Sponsors screen\'s Accounts tab.', 'wpcredits-program-manager' );
+
+				echo '<p class="wpcpm-student__note">' . esc_html( $off ) . '</p>';
 			}
 
 			if ( $can_manage ) {
@@ -2021,7 +2025,7 @@ class WPCPM_Sponsor_Posts {
 			// The Administrator Dashboard's own flash names the status alone, with no detail
 			// (leave(), below), so this sentence names no tier: publish_reason() supplies the
 			// tier-specific one as the detail the Sponsor Dashboard shows beside it.
-			'post-cap'          => array( 'error', __( 'Not published: the sponsor\'s tier includes no more published posts. The tier is on the Sponsors screen.', 'wpcredits-program-manager' ) ),
+			'post-cap'          => array( 'error', __( 'Not published: the sponsor\'s tier includes no more published posts. The tier is set in the sponsor\'s record.', 'wpcredits-program-manager' ) ),
 			'post-failed'       => array( 'error', __( 'The post could not be changed right now. Try again later.', 'wpcredits-program-manager' ) ),
 		);
 	}
@@ -2308,7 +2312,7 @@ class WPCPM_Sponsor_Posts {
 			$status = $on ? 'posting-on' : 'posting-off';
 		}
 
-		$back = WPCPM_Sponsors_Index::has( $record ) ? WPCPM_Sponsors::accounts_view_url( $record ) : admin_url( 'admin.php?page=wpcpm-sponsors&tab=accounts' );
+		$back = WPCPM_Sponsors_Index::has( $record ) ? WPCPM_Sponsors::accounts_view_url( $record ) : WPCPM_Admin_Redirects::sponsors( 'accounts' );
 
 		WPCPM_Flash::set( WPCPM_Sponsors::FLASH, $status );
 		wp_safe_redirect( WPCPM_Return::url( $back ) );

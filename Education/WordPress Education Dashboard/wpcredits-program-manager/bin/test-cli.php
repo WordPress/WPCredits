@@ -433,6 +433,8 @@ require_once __DIR__ . '/../includes/class-wpcpm-cli.php';
 class WPCPM_Institutions_Index {
 	/** As the real one answers, for the mentors sync's question whether the site keeps the record. */
 	public static function on_site() { return ! empty( WPCPM_Settings::get_value( 'institutions_on_site', false ) ); }
+	/** No school of its own: the names are the stored ones (1.123.143). */
+	public static function rows() { return array(); }
 	public static function may_turn_on() {
 		$GLOBALS['move_asked'] = ( $GLOBALS['move_asked'] ?? 0 ) + 1;
 		return $GLOBALS['move_answer'] ?? true;

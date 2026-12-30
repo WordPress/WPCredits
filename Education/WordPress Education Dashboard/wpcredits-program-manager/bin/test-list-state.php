@@ -11,7 +11,8 @@
  *   a page that is no whole number above zero, a size that is not offered, and a list where a word is expected.
  * - **The direction left out** is the list's own for its own sort and ascending for any other.
  * - **The person's rows per page are kept**: a size asked in the address is kept for the person and the list, and an
- *   address without one reads it back; another list and another person have their own; a wrong kept value is 50.
+ *   address without one reads it back; another list and another person have their own; a wrong kept value is 20. A size
+ *   beside a page is no choice: it comes with a press on Next or a link somebody sent, so it is shown and not kept.
  * - **The address arguments** leave out what the list opens with, put the page back to 1 when the sort, the direction
  *   or the size changes, always write a size that was chosen, and write the size beside a page so a link sent on
  *   shows the same rows to a person who keeps another size.
@@ -90,9 +91,9 @@ function state_of( array $request, int $user = 0, string $sort = 'student', stri
 
 // ------------------------------------------------------------------ the list as it opens
 echo "--- the list as it opens\n";
-ck( 'an address that names nothing: the list\'s own sort and direction, page 1, 50 rows', state_of( array() ), array( 'student', 'asc', 1, 50 ) );
+ck( 'an address that names nothing: the list\'s own sort and direction, page 1, 20 rows', state_of( array() ), array( 'student', 'asc', 1, 20 ) );
 ck( 'the sizes offered', WPCPM_List_State::SIZES, array( 20, 50, 100 ) );
-ck( 'a list that opens newest first keeps its own direction', state_of( array(), 0, 'started', 'desc' ), array( 'started', 'desc', 1, 50 ) );
+ck( 'a list that opens newest first keeps its own direction', state_of( array(), 0, 'started', 'desc' ), array( 'started', 'desc', 1, 20 ) );
 
 // ------------------------------------------------------------------ what the address asks
 echo "--- what the address asks\n";
@@ -101,12 +102,12 @@ ck(
 	state_of( array( 'wpcpm_students_sort' => 'hours', 'wpcpm_students_dir' => 'desc', 'wpcpm_students_page' => '3', 'wpcpm_students_rows' => '100' ) ),
 	array( 'hours', 'desc', 3, 100 )
 );
-ck( 'another list\'s arguments are not read', state_of( array( 'wpcpm_mentors_sort' => 'hours', 'wpcpm_mentors_page' => '4' ) ), array( 'student', 'asc', 1, 50 ) );
-ck( 'another sort with no direction is ascending, whatever the list\'s own direction', state_of( array( 'wpcpm_students_sort' => 'track' ), 0, 'started', 'desc' ), array( 'track', 'asc', 1, 50 ) );
-ck( 'the list\'s own sort named with no direction keeps the list\'s own direction', state_of( array( 'wpcpm_students_sort' => 'started' ), 0, 'started', 'desc' ), array( 'started', 'desc', 1, 50 ) );
-ck( 'Sort by asks for a column and its way in one word', array( state_of( array( 'wpcpm_students_sort' => 'started-desc' ) ), state_of( array( 'wpcpm_students_sort' => 'track-asc' ), 0, 'started', 'desc' ), state_of( array( 'wpcpm_students_sort' => 'started-asc' ), 0, 'started', 'desc' ) ), array( array( 'started', 'desc', 1, 50 ), array( 'track', 'asc', 1, 50 ), array( 'started', 'asc', 1, 50 ) ) );
-ck( 'and one that names no column, or no way, is the list as it opens', array( state_of( array( 'wpcpm_students_sort' => 'nothing-desc' ) ), state_of( array( 'wpcpm_students_sort' => 'started-sideways' ) ), state_of( array( 'wpcpm_students_sort' => '-desc' ) ) ), array_fill( 0, 3, array( 'student', 'asc', 1, 50 ) ) );
-ck( 'the list\'s own sort the other way', state_of( array( 'wpcpm_students_dir' => 'asc' ), 0, 'started', 'desc' ), array( 'started', 'asc', 1, 50 ) );
+ck( 'another list\'s arguments are not read', state_of( array( 'wpcpm_mentors_sort' => 'hours', 'wpcpm_mentors_page' => '4' ) ), array( 'student', 'asc', 1, 20 ) );
+ck( 'another sort with no direction is ascending, whatever the list\'s own direction', state_of( array( 'wpcpm_students_sort' => 'track' ), 0, 'started', 'desc' ), array( 'track', 'asc', 1, 20 ) );
+ck( 'the list\'s own sort named with no direction keeps the list\'s own direction', state_of( array( 'wpcpm_students_sort' => 'started' ), 0, 'started', 'desc' ), array( 'started', 'desc', 1, 20 ) );
+ck( 'Sort by asks for a column and its way in one word', array( state_of( array( 'wpcpm_students_sort' => 'started-desc' ) ), state_of( array( 'wpcpm_students_sort' => 'track-asc' ), 0, 'started', 'desc' ), state_of( array( 'wpcpm_students_sort' => 'started-asc' ), 0, 'started', 'desc' ) ), array( array( 'started', 'desc', 1, 20 ), array( 'track', 'asc', 1, 20 ), array( 'started', 'asc', 1, 20 ) ) );
+ck( 'and one that names no column, or no way, is the list as it opens', array( state_of( array( 'wpcpm_students_sort' => 'nothing-desc' ) ), state_of( array( 'wpcpm_students_sort' => 'started-sideways' ) ), state_of( array( 'wpcpm_students_sort' => '-desc' ) ) ), array_fill( 0, 3, array( 'student', 'asc', 1, 20 ) ) );
+ck( 'the list\'s own sort the other way', state_of( array( 'wpcpm_students_dir' => 'asc' ), 0, 'started', 'desc' ), array( 'started', 'asc', 1, 20 ) );
 
 // ------------------------------------------------------------------ a wrong value is the default
 echo "--- a wrong value is the default\n";
@@ -123,10 +124,10 @@ foreach ( array(
 	'a list where a word is expected'     => array( 'wpcpm_students_sort' => array( 'hours' ), 'wpcpm_students_dir' => array( 'desc' ), 'wpcpm_students_page' => array( '2' ), 'wpcpm_students_rows' => array( '100' ) ),
 	'nothing but spaces'                  => array( 'wpcpm_students_sort' => '  ', 'wpcpm_students_page' => ' ', 'wpcpm_students_rows' => ' ' ),
 ) as $label => $request ) {
-	ck( $label, state_of( $request ), array( 'student', 'asc', 1, 50 ) );
+	ck( $label, state_of( $request ), array( 'student', 'asc', 1, 20 ) );
 }
 ck( 'a page far past any list is kept as a number, for the slice to bring back', state_of( array( 'wpcpm_students_page' => '99999999999999999999' ) )[2] >= 1, true );
-ck( 'spaces around a right value do not spoil it', state_of( array( 'wpcpm_students_sort' => ' hours ', 'wpcpm_students_page' => ' 2 ' ) ), array( 'hours', 'asc', 2, 50 ) );
+ck( 'spaces around a right value do not spoil it', state_of( array( 'wpcpm_students_sort' => ' hours ', 'wpcpm_students_page' => ' 2 ' ) ), array( 'hours', 'asc', 2, 20 ) );
 
 // ------------------------------------------------------------------ the person's rows per page are kept
 echo "--- the person's rows per page are kept\n";
@@ -135,9 +136,12 @@ $GLOBALS['writes'] = 0;
 ck( 'a size asked is taken', state_of( array( 'wpcpm_students_rows' => '100' ), 7 )[3], 100 );
 ck( 'and kept for the person, under the list', $GLOBALS['meta'][7][ WPCPM_List_State::META ] ?? null, array( 'wpcpm_students' => 100 ) );
 ck( 'an address without a size reads it back', state_of( array(), 7 )[3], 100 );
-ck( 'another person opens at 50', state_of( array(), 8 )[3], 50 );
+state_of( array( 'wpcpm_students_rows' => '50', 'wpcpm_students_page' => '1' ), 7 );
+ck( 'a size chosen by a link that names the first page, as on the cards of Overview, is kept too', $GLOBALS['meta'][7][ WPCPM_List_State::META ], array( 'wpcpm_students' => 50 ) );
+state_of( array( 'wpcpm_students_rows' => '100' ), 7 );
+ck( 'another person opens at 20', state_of( array(), 8 )[3], 20 );
 $other = WPCPM_List_State::read( 'wpcpm_mentors', array( 'mentor' ), 'mentor', 'asc', array(), 7 );
-ck( 'another list of the same person opens at 50', $other['size'], 50 );
+ck( 'another list of the same person opens at 20', $other['size'], 20 );
 $before = $GLOBALS['writes'];
 state_of( array( 'wpcpm_students_rows' => '100' ), 7 );
 ck( 'the same size asked again writes nothing', $GLOBALS['writes'], $before );
@@ -147,11 +151,17 @@ WPCPM_List_State::read( 'wpcpm_mentors', array( 'mentor' ), 'mentor', 'asc', arr
 ck( 'a second list is kept beside the first', $GLOBALS['meta'][7][ WPCPM_List_State::META ], array( 'wpcpm_students' => 100, 'wpcpm_mentors' => 20 ) );
 state_of( array( 'wpcpm_students_rows' => '20' ) );
 ck( 'nobody signed in: nothing is kept', $GLOBALS['meta'][0] ?? null, null );
+ck( 'a size beside a page is shown and not kept: it came with Next, or with a link somebody sent', array( state_of( array( 'wpcpm_students_page' => '2', 'wpcpm_students_rows' => '50' ), 12 )[3], $GLOBALS['meta'][12] ?? null, state_of( array(), 12 )[3] ), array( 50, null, 20 ) );
+ck( 'nor does it replace the size a person chose', array( state_of( array( 'wpcpm_students_page' => '2', 'wpcpm_students_rows' => '20' ), 7 )[3], state_of( array(), 7 )[3] ), array( 20, 100 ) );
 $GLOBALS['meta'][9][ WPCPM_List_State::META ] = array( 'wpcpm_students' => 75 );
-ck( 'a kept size that is not offered is 50', state_of( array(), 9 )[3], 50 );
+ck( 'a kept size that is not offered is 20', state_of( array(), 9 )[3], 20 );
 $GLOBALS['meta'][9][ WPCPM_List_State::META ] = 'broken';
-ck( 'a kept value that is no list is 50', state_of( array(), 9 )[3], 50 );
+ck( 'a kept value that is no list is 20', state_of( array(), 9 )[3], 20 );
 ck( 'and a size asked then replaces it', array( state_of( array( 'wpcpm_students_rows' => '20' ), 9 )[3], $GLOBALS['meta'][9][ WPCPM_List_State::META ] ), array( 20, array( 'wpcpm_students' => 20 ) ) );
+// Short pages, 1.123.143: the lists open at 20 rows since then, and at 50 before.
+$GLOBALS['meta'][10][ WPCPM_List_State::META ] = array( 'wpcpm_students' => 50 );
+ck( 'whoever chose 50 or 100 keeps the choice, and whoever chose nothing opens at 20', array( state_of( array(), 10 )[3], state_of( array(), 7 )[3], state_of( array(), 11 )[3] ), array( 50, 100, 20 ) );
+ck( 'a link that names 50 rows shows 50, to a person who chose nothing and to nobody signed in', array( state_of( array( 'wpcpm_students_rows' => '50', 'wpcpm_students_page' => '2' ), 11 ), state_of( array( 'wpcpm_students_rows' => '50', 'wpcpm_students_page' => '2' ) ) ), array_fill( 0, 2, array( 'student', 'asc', 2, 50 ) ) );
 
 // ------------------------------------------------------------------ the address arguments
 echo "--- the address arguments\n";
@@ -168,9 +178,9 @@ ck( 'another sort ascending writes no direction', WPCPM_List_State::args( $open,
 ck( 'the list\'s own sort descending writes the direction alone', WPCPM_List_State::args( $open, array( 'dir' => 'desc' ) ), array( 'wpcpm_students_dir' => 'desc' ) );
 ck( 'a change of sort puts the page back to 1', WPCPM_List_State::args( $asked, array( 'sort' => 'track', 'dir' => 'asc' ) ), array( 'wpcpm_students_sort' => 'track', 'wpcpm_students_rows' => 100 ) );
 ck( 'a change of direction puts the page back to 1', WPCPM_List_State::args( $asked, array( 'dir' => 'asc' ) ), array( 'wpcpm_students_sort' => 'hours', 'wpcpm_students_rows' => 100 ) );
-ck( 'a change of size puts the page back to 1 and writes the size', WPCPM_List_State::args( $asked, array( 'size' => 20 ) ), array( 'wpcpm_students_sort' => 'hours', 'wpcpm_students_dir' => 'desc', 'wpcpm_students_rows' => 20 ) );
-ck( 'a size that was chosen is written even when it is 50, so it is kept', WPCPM_List_State::args( $asked, array( 'size' => 50 ) ), array( 'wpcpm_students_sort' => 'hours', 'wpcpm_students_dir' => 'desc', 'wpcpm_students_rows' => 50 ) );
-ck( 'another page keeps the rest, and names the size beside the page', WPCPM_List_State::args( $open, array( 'page' => 2 ) ), array( 'wpcpm_students_page' => 2, 'wpcpm_students_rows' => 50 ) );
+ck( 'a change of size puts the page back to 1 and writes the size', WPCPM_List_State::args( $asked, array( 'size' => 50 ) ), array( 'wpcpm_students_sort' => 'hours', 'wpcpm_students_dir' => 'desc', 'wpcpm_students_rows' => 50 ) );
+ck( 'a size that was chosen is written even when it is the one lists open with, so it is kept', WPCPM_List_State::args( $asked, array( 'size' => WPCPM_List_State::DEFAULT_SIZE ) ), array( 'wpcpm_students_sort' => 'hours', 'wpcpm_students_dir' => 'desc', 'wpcpm_students_rows' => 20 ) );
+ck( 'another page keeps the rest, and names the size beside the page', WPCPM_List_State::args( $open, array( 'page' => 2 ) ), array( 'wpcpm_students_page' => 2, 'wpcpm_students_rows' => 20 ) );
 ck( 'page 1 is not written', WPCPM_List_State::args( $asked, array( 'page' => 1 ) ), array( 'wpcpm_students_sort' => 'hours', 'wpcpm_students_dir' => 'desc', 'wpcpm_students_rows' => 100 ) );
 $newest = WPCPM_List_State::read( 'wpcpm_students', $sorts, 'started', 'desc', array() );
 ck( 'a list that opens newest first: its own sort ascending writes the direction', WPCPM_List_State::args( $newest, array( 'dir' => 'asc' ) ), array( 'wpcpm_students_dir' => 'asc' ) );
@@ -224,11 +234,11 @@ function page_of( int $count, array $request ) {
 }
 ck( 'no rows: one empty page', page_of( 0, array() ), array( 0, 1, 1, 0, 0, 0 ) );
 ck( 'one row', page_of( 1, array() ), array( 1, 1, 1, 1, 1, 1 ) );
-ck( '50 rows fill one page', page_of( 50, array() ), array( 50, 1, 1, 50, 1, 50 ) );
-ck( '51 rows: the first page holds 50', page_of( 51, array() ), array( 50, 1, 2, 51, 1, 50 ) );
-ck( '51 rows: the second page holds the last one', page_of( 51, array( 'wpcpm_students_page' => '2' ) ), array( 1, 2, 2, 51, 51, 51 ) );
-ck( 'a page past the end is the last page', page_of( 51, array( 'wpcpm_students_page' => '9' ) ), array( 1, 2, 2, 51, 51, 51 ) );
-ck( 'a page far past the end is the last page', page_of( 51, array( 'wpcpm_students_page' => '99999999999999999999' ) ), array( 1, 2, 2, 51, 51, 51 ) );
+ck( '20 rows fill one page', page_of( 20, array() ), array( 20, 1, 1, 20, 1, 20 ) );
+ck( '21 rows: the first page holds 20', page_of( 21, array() ), array( 20, 1, 2, 21, 1, 20 ) );
+ck( '21 rows: the second page holds the last one', page_of( 21, array( 'wpcpm_students_page' => '2' ) ), array( 1, 2, 2, 21, 21, 21 ) );
+ck( 'a page past the end is the last page', page_of( 21, array( 'wpcpm_students_page' => '9' ) ), array( 1, 2, 2, 21, 21, 21 ) );
+ck( 'a page far past the end is the last page', page_of( 21, array( 'wpcpm_students_page' => '99999999999999999999' ) ), array( 1, 2, 2, 21, 21, 21 ) );
 ck( '120 rows at 20: page 3 is rows 41 to 60', page_of( 120, array( 'wpcpm_students_page' => '3', 'wpcpm_students_rows' => '20' ) ), array( 20, 3, 6, 120, 41, 60 ) );
 ck( '120 rows at 100: page 2 is rows 101 to 120', page_of( 120, array( 'wpcpm_students_page' => '2', 'wpcpm_students_rows' => '100' ) ), array( 20, 2, 2, 120, 101, 120 ) );
 $state = WPCPM_List_State::read( 'wpcpm_students', $sorts, 'student', 'asc', array( 'wpcpm_students_page' => '2', 'wpcpm_students_rows' => '20' ) );

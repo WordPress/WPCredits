@@ -786,7 +786,8 @@ ck( 'table_open: "wide" prints the modifier after the table\'s other classes; fa
 	// Fix round 3: Syncs and health and Students gone quiet again (true), as their least widths exceed 766px of card.
 	// 1.123.93: Students waiting to graduate (true, 880), five columns, about 560px least width as measured with sixty rows.
 	// The Mentor impact view: its table of mentors, ten columns (true).
-	array( 'class-wpcpm-administrators-cards.php 6', 'class-wpcpm-cohort-timeline-view.php 1', 'class-wpcpm-mentor-impact-view.php 2' ),
+	// Offers and codes: its list of offers, an offer's state and dates with four numbers (true).
+	array( 'class-wpcpm-administrators-cards.php 6', 'class-wpcpm-cohort-timeline-view.php 1', 'class-wpcpm-mentor-impact-view.php 2', 'class-wpcpm-sponsor-offers-view.php 1' ),
 	str_replace( '<table class="wpcpm-ui-table ', '<table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--wide-936 ', $t ),
 	true,
 ) );
@@ -1014,9 +1015,14 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-sponsor-application.php'      => array( 'wpcpm-ui-logo', 'wpcpm-ui-logo--white', 'wpcpm-ui-logo__caption', 'wpcpm-ui-logo__img', 'wpcpm-ui-logos' ),
 	'includes/modules/class-wpcpm-sponsor-event-list.php'       => array( 'wpcpm-ui-block' ), // Institution Dashboard, Task 22: the Events view's content, a block with no head.
 	'includes/modules/class-wpcpm-sponsor-offer-review.php'     => array( 'wpcpm-ui-code' ),
+	// Offers and codes (1.123.143): the one div its states sit in, as the Mentor applications view's.
+	'includes/modules/class-wpcpm-sponsor-offers-view.php'      => array( 'wpcpm-ui-bar' ),
+	// One company's page (1.123.143): the rows of its forms' fields, as the roster's filter bar prints its own.
+	'includes/modules/class-wpcpm-sponsor-record-view.php'      => array( 'wpcpm-ui-fields' ),
 	'includes/modules/class-wpcpm-sponsor-tools.php'            => array( 'wpcpm-ui-block', 'wpcpm-ui-list__media-img', 'wpcpm-ui-list__media-initials' ),
 	// People release 2: the Students view's bar is the one div the filter and the search sit in, as the Mentors view's (the part prints neither).
 	// The checklist is a view block; no helper prints that shell.
+	'includes/modules/class-wpcpm-sponsors-view.php'            => array( 'wpcpm-ui-bar' ),
 	'includes/modules/class-wpcpm-student-checklist.php'        => array( 'wpcpm-ui-block' ),
 	// My program uses block shells around shared headings, lists, fields and tables.
 	'includes/modules/class-wpcpm-student-flags.php' => array( 'wpcpm-ui-block' ),
@@ -1069,9 +1075,9 @@ ck( 'cell_sub: with markup it prints the markup the caller escaped; with none, t
 // school name (Institutions off Airtable, release 2, Task 15: a 40-character word in it), and the Partnerships view's names, places
 // and next steps (Task 16); no other file. A later task that needs it elsewhere changes this pin on purpose and says so.
 // The departments release adds the institution's name in "Part of <institution>", which a person typed.
-ck( 'breakable: called by what is read before an application is decided (the applicant\'s address), the Accounts view, the Agreements view, the Semester reports view, the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Partnership card, the Partnerships view and its review of a change to several schools, the Students view and its review of a change to several students, the Mentors view (its names and addresses) and its review of a change to several mentors, the Mentor applications view (an applicant\'s name) and its page to check, the mentor card (a student\'s name), the Mentor impact view (a mentor\'s name and an area\'s), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, the Calls agenda, and the line that says which institution a department is part of', array_values( array_filter( array_map( static function ( $file ) {
+ck( 'breakable: called by what is read before an application is decided (the applicant\'s address), the Accounts view, the Agreements view, the Semester reports view, the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Partnership card, the Partnerships view and its review of a change to several schools, the Students view and its review of a change to several students, the Mentors view (its names and addresses) and its review of a change to several mentors, the Mentor applications view (an applicant\'s name) and its page to check, the mentor card (a student\'s name), the Mentor impact view (a mentor\'s name and an area\'s), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, the Calls agenda, the line that says which institution a department is part of, Offers and codes (an offer, its company and whoever claimed), the Sponsors view (its companies and people) and its page to check, and one sponsor\'s page (the names and addresses of its accounts) with its report editor (a mentor\'s name)', array_values( array_filter( array_map( static function ( $file ) {
 	return preg_match( '/WPCPM_UI::breakable\(/', (string) file_get_contents( $file ) ) ? basename( $file ) : '';
-}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-accounts-view.php', 'class-wpcpm-institution-agreements-view.php', 'class-wpcpm-institution-groups.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-reports-view.php', 'class-wpcpm-institution-talks-bulk-view.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-institutions.php', 'class-wpcpm-mentor-applications-bulk-view.php', 'class-wpcpm-mentor-applications-view.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentor-impact-view.php', 'class-wpcpm-mentors-bulk-view.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-student-registrations-view.php', 'class-wpcpm-students-bulk-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php' ) );
+}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-accounts-view.php', 'class-wpcpm-institution-agreements-view.php', 'class-wpcpm-institution-groups.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-reports-view.php', 'class-wpcpm-institution-talks-bulk-view.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-institutions.php', 'class-wpcpm-mentor-applications-bulk-view.php', 'class-wpcpm-mentor-applications-view.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentor-impact-view.php', 'class-wpcpm-mentors-bulk-view.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-sponsor-offers-view.php', 'class-wpcpm-sponsor-record-view.php', 'class-wpcpm-sponsor-report-screen.php', 'class-wpcpm-sponsors-bulk-view.php', 'class-wpcpm-sponsors-view.php', 'class-wpcpm-student-registrations-view.php', 'class-wpcpm-students-bulk-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php' ) );
 
 // Institution Dashboard, Task 18 fix round 2: note() may print a quotation (a student's released words) and intro() may
 // carry a class of the caller's (a line the print sheet hides). Without the new argument each prints the bytes it printed
@@ -1095,6 +1101,12 @@ ck( 'note() as a quotation, and intro() with a class of the caller\'s', array(
 	'<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-report-hint">Kept &amp; &lt;i&gt;hint&lt;/i&gt;</p>',
 	'<p class="wpcpm-ui-intro a-b &quot;c&quot;" id="an-id">Kept</p>',
 ) );
+
+// 1.123.143: the Sponsors view's listing is there to be copied, so field() takes `readonly`; without it no box prints one.
+ck( 'field(): a box to copy from is read only, and no other box is', array(
+	substr_count( WPCPM_UI::field( array( 'type' => 'textarea', 'id' => 'c', 'name' => 'c', 'label' => 'HTML', 'value' => '<ul>', 'attrs' => array( 'readonly' => 'readonly' ) ) ), ' readonly="readonly"' ),
+	substr_count( WPCPM_UI::field( array( 'type' => 'textarea', 'id' => 'c', 'name' => 'c', 'label' => 'HTML', 'value' => '<ul>' ) ), 'readonly' ),
+), array( 1, 0 ) );
 
 // Institution Dashboard, Task 19: field() takes the box's `inputmode` (the details card's website and email, as today's form
 // draws them), and choices() takes a group's hint, a group's refusal (`group_problem`) and `columns` (the application's

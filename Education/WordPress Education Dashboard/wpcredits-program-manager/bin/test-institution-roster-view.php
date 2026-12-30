@@ -2704,12 +2704,12 @@ ck( 'a group of sixty draws twenty, says sixty, and ends with the way to all of 
 	html_entity_decode( str_replace( '&#038;', '&', $lists_foot[1] ?? '' ) ),
 ), array( 20, '60 students', 1, '/institution-dashboard/?wpcpm_cohort=2026-H1&wpcpm_roster_search=student&wpcpm_roster_dir=desc&wpcpm_roster_status=current#wpcpm-roster-current' ) );
 $lists_one = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current' ) );
-$lists_two = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current', 'wpcpm_roster_page' => '2' ) );
+$lists_two = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current', 'wpcpm_roster_page' => '2', 'wpcpm_roster_rows' => '50' ) );
 $lists_far = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current', 'wpcpm_roster_page' => '99' ) );
-ck( 'a group chosen is open whatever its length, fifty a page, and a page past the end is the last', array(
+ck( 'a group chosen is open whatever its length, twenty a page, fifty when asked, and a page past the end is the last', array(
 	parts_open( $lists_one, 'current' ), count( group_cards( $lists_one, 'current' ) ), count( group_cards( $lists_two, 'current' ) ), names_drawn( group_rows( $lists_two, 'current' ) )[0] ?? '', count( group_cards( $lists_far, 'current' ) ),
 	has( $lists_one, 'wpcpm_roster_page=2' ), has( $lists_one, 'Show all' ), has( $lists_all, 'wpcpm-ui-paging' ),
-), array( true, 50, 10, 'Student 051', 10, true, false, false ) );
+), array( true, 20, 10, 'Student 051', 20, true, false, false ) );
 $lists_finished = $lists_many;
 foreach ( $lists_finished as $lists_n => $lists_of ) { $lists_finished[ $lists_n ]['status'] = 'Graduate'; }
 $lists_set( array_slice( $lists_finished, 0, 3 ) );

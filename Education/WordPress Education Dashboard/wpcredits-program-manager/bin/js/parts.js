@@ -195,6 +195,11 @@ class Element {
 		} };
 	}
 
+	// Nothing is laid out here: a scenario about a place gives its elements their own.
+	getBoundingClientRect() {
+		return { top: 0 };
+	}
+
 	append( child ) {
 		child.parentElement = this;
 		this.children.push( child );
@@ -429,7 +434,7 @@ function list( make, into ) {
  */
 function build( source, fill, opt ) {
 	const o = opt || {};
-	const page = { listeners: { window: {}, document: {} }, posted: [], requested: [], went: [], submits: 0, noRequestSubmit: !! o.noRequestSubmit, throwOn: o.throwOn || '' };
+	const page = { listeners: { window: {}, document: {} }, posted: [], requested: [], went: [], scrolled: [], submits: 0, noRequestSubmit: !! o.noRequestSubmit, throwOn: o.throwOn || '' };
 	const make = ( tag, attrs, label ) => new Element( page, tag, attrs, label );
 	const document = make( 'html' );
 	const body = document.append( make( 'body' ) );
@@ -455,6 +460,9 @@ function build( source, fill, opt ) {
 	const window = {
 		document,
 		location: { assign: ( to ) => page.went.push( to ) },
+		// A window under 800px, or not; and how far the page was moved.
+		matchMedia: ( query ) => ( { matches: '(max-width: 799.98px)' === query && !! o.narrow } ),
+		scrollBy: ( by ) => page.scrolled.push( by.top ),
 		addEventListener: ( type, listener ) => {
 			( page.listeners.window[ type ] = page.listeners.window[ type ] || [] ).push( listener );
 		},
@@ -1331,6 +1339,47 @@ scenario(
 		world.tick( '202', true );
 
 		return barSays( world );
+	}
+);
+
+/** The bar's boxes ticked one after the other and cleared, where the bar is 570px higher with a row selected: how far the page moved. */
+const barMoves = ( narrow ) => {
+	const world = build( source, ( body, make ) => parseInto( FIXTURE.bar, body, make ), { narrow } );
+	const boxes = world.body.querySelectorAll( '.wpcpm-ui-pick__box' );
+	const open = () => boxes.some( ( box ) => true === box.checked ) || -1 !== world.byId( 'bar-one' ).getAttribute( 'class' ).indexOf( 'wpcpm-ui-pick-bar--on' );
+
+	boxes.forEach( ( box ) => {
+		box.checked = false;
+		box.getBoundingClientRect = () => ( { top: 500 + ( open() ? 570 : 0 ) } );
+	} );
+
+	return [ [ '201', true ], [ '202', true ], [ '201', false ], [ '202', false ] ].map( ( one ) => {
+		world.page.scrolled.length = 0;
+		world.tick( one[ 0 ], one[ 1 ] );
+
+		return world.page.scrolled.slice().concat( boxes.map( ( box ) => box.checked ) );
+	} );
+};
+
+scenario(
+	'under 800px the bar opens over the list with the first row selected and closes with the last: the box pressed keeps its place on the screen, and its tick; from 800px the page is not moved',
+	{
+		narrow: [ [ 570, true, false ], [ true, true ], [ false, true ], [ -570, false, false ] ],
+		wide: [ [ true, false ], [ true, true ], [ false, true ], [ false, false ] ],
+	},
+	() => ( { narrow: barMoves( true ), wide: barMoves( false ) } )
+);
+
+scenario(
+	'Clear selection goes away with the rows it cleared, so the keyboard goes on from the line that opens the bar',
+	'wpcpm-ui-pick-bar__opener',
+	() => {
+		const world = build( source, ( body, make ) => parseInto( FIXTURE.bar, body, make ), { narrow: true } );
+
+		world.tick( '201', true );
+		world.press( 'Clear selection' );
+
+		return world.page.document.activeElement.getAttribute( 'class' );
 	}
 );
 

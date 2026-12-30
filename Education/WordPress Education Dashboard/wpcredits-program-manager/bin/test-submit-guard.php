@@ -792,9 +792,13 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-sponsor-event-queue.php'               => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-logo.php'                      => array( 'sponsor-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-offers.php'                    => array( 'sponsor-dashboard' ),
+	// Void, on an offer's page of the Offers and codes view (1.123.143).
+	'includes/modules/class-wpcpm-sponsor-offers-view.php'               => array( 'administrator-dashboard' ),
 	// The report editor's Remove the PDF, Mark final and Regenerate, and Not a renewal's form, are drawn on
-	// the Sponsors screen. Draft now on the Administrator Dashboard's Sponsor reports card asks nothing.
-	'includes/modules/class-wpcpm-sponsor-report-screen.php'             => array( 'admin' ),
+	// the Sponsors screen and on a company's page of the Administrator Dashboard, whose forms carry their
+	// question themselves. Draft now on that dashboard's Sponsor reports card asks nothing.
+	'includes/modules/class-wpcpm-sponsor-record-view.php'               => array( 'administrator-dashboard' ),
+	'includes/modules/class-wpcpm-sponsor-report-screen.php'             => array( 'admin', 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-sponsors.php'                          => array( 'admin' ),
 	// The Remove question is drawn for an editor, so on the Student Report Card only: the report route's
 	// fragment, which the Mentor Report Card and the Institution's student page insert after they load, is

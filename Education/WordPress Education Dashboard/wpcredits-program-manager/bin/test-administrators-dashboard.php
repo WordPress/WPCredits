@@ -1090,6 +1090,20 @@ class WPCPM_Sponsor_Application {
 	public static function render_decision( $id, $return = '' ) { echo WPCPM_UI::on() ? '<div class="wpcpm-ui-decide" id="wpcpm-decide-sapp-' . (int) $id . '" data-post="' . (int) $id . '" data-return="' . esc_attr( $return ) . '"></div>' : '<div class="wpcpm-app-action wpcpm-sponsor-application__decide" data-post="' . (int) $id . '" data-return="' . esc_attr( $return ) . '"></div>'; }
 	public static function render_details( $post ) { echo WPCPM_UI::on() ? '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" data-post="' . (int) $post->ID . '"><tbody role="rowgroup"></tbody></table>' : '<div class="wpcpm-sapp-details-stub" data-post="' . (int) $post->ID . '"></div>'; }
 	public static function manager_messages() { return array( 'sapp-approved' => array( 'success', 'The sponsor application is approved.' ) ); }
+	public static function queue_url( $id ) { return WPCPM_Admin_Redirects::sponsors( '', array( self::QUERY_QUEUE => (int) $id ) ); }
+	// The card's lists (1.123.143): the ones that wait and `$GLOBALS['sponsor_decided']`, as facts, which the real class
+	// reads off the post (bin/test-sponsor-application.php).
+	public static function open_states() { return array( 'new', 'held', 'info' ); }
+	public static function decided_states() { return array( 'spam', 'rejected', 'approved' ); }
+	private static function rows() {
+		$rows = array_column( array_merge( isset( $GLOBALS['sponsor_apps'] ) ? $GLOBALS['sponsor_apps'] : array(), isset( $GLOBALS['sponsor_decided'] ) ? $GLOBALS['sponsor_decided'] : array() ), null, 'id' );
+		// Each is a post too, which the lists read: a check that only counts them seeds none.
+		foreach ( array_diff_key( $rows, $GLOBALS['posts'] ) as $id => $row ) { seed_post( $id, 'wpcpm_sponsor_app', $row['company'] ?? '' ); }
+		return $rows;
+	}
+	public static function application_ids( $states ) { return array_keys( array_filter( self::rows(), static function ( $row ) use ( $states ) { return in_array( $row['state'], $states, true ); } ) ); }
+	public static function facts( $post ) { return ( self::rows()[ (int) $post->ID ] ?? array() ) + array( 'decided' => 0, 'record' => '' ); }
+	public static function render_checks( $post ) { echo '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" data-checks="' . (int) $post->ID . '" data-marks="' . implode( ' ', array_keys( array_filter( array_intersect_key( self::facts( $post ), array_flip( array( 'held', 'duplicate', 'in_base' ) ) ) ) ) ) . '"><tbody role="rowgroup"></tbody></table>'; }
 }
 /** The mentor applications waiting for a decision (1.122.31): their number, all the cards read of them. */
 class WPCPM_Mentor_Application {
@@ -2440,21 +2454,21 @@ foreach ( array_keys( WPCPM_Institution_Application::fields() ) as $index => $co
 echo "\n=== The application lists cap where the queue caps ===\n";
 
 // 51 new rejected applications, on top of Uni Rejected (503) already in the fixture, are 52 -
-// enough to prove the page cuts its own list exactly where the wp-admin queue's QUEUE_MAX
-// does, rather than drawing every row the base has ever refused. Ids 1001-1051: an unused range.
+// enough to prove the page draws a list's first page (twenty rows, 1.123.143), rather than every
+// row the base has ever refused. Ids 1001-1051: an unused range.
 for ( $i = 0; $i < 51; $i++ ) {
 	seed_post( 1001 + $i, 'wpcpm_inst_app', 'Capped Uni ' . $i, array( '_wpcpm_app_state' => 'rejected', '_wpcpm_app_country' => '', '_wpcpm_app_country_name' => '' ), '2026-08-01 08:00:00' );
 }
 
 $capped = WPCPM_Administrators_Cards::collect();
-ck( 'the closed list is cut at the page\'s own cap', count( $capped['applications']['closed'] ), 50 );
+ck( 'the closed list is cut at a list\'s first page', count( $capped['applications']['closed'] ), WPCPM_List_State::DEFAULT_SIZE );
 ck( 'but the total still counts every one of them', $capped['applications']['closed_total'], 52 );
 $capped_html = capture( static function () use ( $capped ) { WPCPM_Administrators_Cards::render_applications( $capped['applications'] ); } );
 // The rest are on the next page: nothing decided is out of reach.
 ck( 'and the fold says how many are decided, which rows it shows, and has the way to the rest, landing on the list again', array(
 	has( $capped_html, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-applications-decided"><summary' ),
 	has( $capped_html, '52 decided applications</span>' ),
-	has( $capped_html, '1 to 50 of 52' ),
+	has( $capped_html, '1 to 20 of 52' ),
 	has( $capped_html, 'wpcpm_applications_page=2' ) && has( $capped_html, '#wpcpm-applications-decided">Next</a>' ),
 	has( $capped_html, 'more are kept' ) || has( $capped_html, 'waiting; ' ),
 ), array( true, true, true, true, false ) );
@@ -3488,9 +3502,20 @@ unset( $GLOBALS['mentor_impact'] );
 function without_menu( $html ) {
 	return (string) preg_replace( '#<nav class="wpcpm-frame__menu".*?</nav>#s', '', (string) $html );
 }
+/** The page with the notes a sponsor's application had before 1.123.143 in place of what the checks noticed. */
+function without_checks( $html ) {
+	return (string) preg_replace_callback( '#<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" data-checks="\d+" data-marks="([a-z_ ]*)"><tbody role="rowgroup"></tbody></table>#', static function ( $m ) {
+		$notes = array(
+			'held'      => 'Held by the anti-spam checks. Open it on the Sponsors screen to read which.',
+			'duplicate' => 'Another open application names this company or this address. Nothing is ever merged.',
+			'in_base'   => 'The site already holds a sponsor with this name or website. Approving creates a second record.',
+		);
+		return implode( '', array_map( 'WPCPM_UI::note', array_intersect_key( $notes, array_flip( explode( ' ', $m[1] ) ) ) ) );
+	}, (string) $html );
+}
 // The third was repinned 29 Dec 2026: its menu says Partnerships where it said Talks, and with that word put back it is as before.
 ck( 'the Overview, Watch and Partnerships views draw byte for byte as before the menu had sections, the menu left out (hashes taken on the page before them, 30 December 2026, as any day draws them)', array(
-	md5( on_any_day( without_menu( card_before_139( $out ) ), clock_days() ) ),
+	md5( on_any_day( without_checks( without_menu( card_before_139( $out ) ) ), clock_days() ) ),
 	md5( on_any_day( without_menu( $out_watch ), clock_days() ) ),
 	md5( on_any_day( without_menu( $talks_html ), clock_days() ) ),
 ), array( '4a06a3ca8679f611dc52bd65280c14e3', '900f631ab7bad91cc4426adf79b5070e', '8439747ce9b2f04bdf81d374ce7abcb3' ) );
@@ -3709,7 +3734,39 @@ ck( 'Registrations stands right under All students in the menu, and only while i
 ), array( false, array( 'All students', 'Registrations' ) ) );
 
 unset( $GLOBALS['regs_on'] );
-ck( 'show_arg(): the argument of a view with several lists, none for the others', array_map( array( 'WPCPM_Administrators_Dashboard', 'show_arg' ), array( 'institution-agreements', 'institution-reports', 'institution-accounts', 'student-registrations', 'mentor-applications', 'students', 'nope' ) ), array( 'wpcpm_agreements_show', 'wpcpm_reports_show', 'wpcpm_accounts_show', 'wpcpm_registrations_show', 'wpcpm_mentor_applications_show', '', '' ) );
+ck( 'is_view(): nor are the two views about sponsors', array( $drawn( 'sponsors' ), $drawn( 'sponsor-offers' ) ), array( false, false ) );
+/** The two views about sponsors (1.123.143), each while the sponsors' move is complete. */
+if ( ! class_exists( 'WPCPM_Sponsor_Record_View' ) ) {
+	class WPCPM_Sponsor_Record_View {
+		public static function url( string $key, string $anchor = '' ): string { return WPCPM_Administrators_Dashboard::page_url() . '?wpcpm_view=sponsors&wpcpm_sponsor=' . $key; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Sponsors_View' ) ) {
+	class WPCPM_Sponsors_View {
+		const ARG_SHOW = 'wpcpm_sponsors_show';
+		public static $calls = array();
+		public static function shown(): bool { return ! empty( $GLOBALS['sponsors_on'] ); }
+		public static function render( array $frame = array() ): void {
+			self::$calls[] = array( array_keys( $frame ), is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-sponsors-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+	}
+	class WPCPM_Sponsor_Offers_View {
+		const ARG_SHOW = 'wpcpm_sponsor_offers_show';
+		public static $calls = array();
+		public static function shown(): bool { return ! empty( $GLOBALS['sponsors_on'] ); }
+		public static function render( array $frame = array() ): void {
+			self::$calls[] = array( array_keys( $frame ), is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-sponsor-offers-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
+	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_on'] ) ); } }
+}
+ck( 'show_arg(): the argument of a view with several lists, none for the others', array_map( array( 'WPCPM_Administrators_Dashboard', 'show_arg' ), array( 'institution-agreements', 'institution-reports', 'institution-accounts', 'student-registrations', 'mentor-applications', 'sponsors', 'sponsor-offers', 'students', 'nope' ) ), array( 'wpcpm_agreements_show', 'wpcpm_reports_show', 'wpcpm_accounts_show', 'wpcpm_registrations_show', 'wpcpm_mentor_applications_show', 'wpcpm_sponsors_show', 'wpcpm_sponsor_offers_show', '', '' ) );
 unset( $GLOBALS['talks_on'] );
 $GLOBALS['talks_on']  = true;
 $GLOBALS['talks_due'] = 0;
@@ -3757,6 +3814,24 @@ $mapps_menu = menu_items( $mapps_page );
 ck( 'Mentor applications (1.123.141): a view once the site keeps the record, drawn in the page\'s root with the frame the other views get', array( $mapps_off, $drawn( 'mentor-applications' ), has( $mapps_page, 'wpcpm-administrator--mentor-applications' ), has( $mapps_page, 'data-mentor-applications-view="1"' ), WPCPM_Mentor_Applications_View::$calls ), array( false, true, true, true, array( array( array( 'page_name', 'messages' ), true ) ) ) );
 ck( 'its item stands right under All mentors, with the applications that wait in red, the number its wp-admin screen had beside it, and only while the view is drawn', array( in_array( 'Mentor applications', $mapps_menu_off, true ), array_slice( array_keys( $mapps_menu ), (int) array_search( 'All mentors', array_keys( $mapps_menu ), true ), 2 ), array( $mapps_menu['Mentor applications']['badge'] ?? null, $mapps_menu['Mentor applications']['tone'] ?? null ), $mapps_menu['Mentor applications']['current'] ?? null, $mapps_menu['Mentor applications']['url'] ?? null ), array( false, array( 'All mentors', 'Mentor applications' ), array( '4', 'red' ), true, $admin_page_url . '?wpcpm_view=mentor-applications' ) );
 unset( $GLOBALS['mapps_on'] );
+// The two views about sponsors (their own suites: bin/test-sponsors-view.php and bin/test-sponsor-offers-view.php); here the page's part.
+$spons_groups = static function ( $html ) {
+	preg_match_all( '/<summary[^>]*wpcpm-frame__[^>]*>.*?wpcpm-frame__label">([^<]*)/s', $html, $m );
+	return $m[1];
+};
+$spons_off              = WPCPM_Administrators_Dashboard::render( array() );
+$GLOBALS['sponsors_on'] = true;
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'sponsors';
+$spons_page             = WPCPM_Administrators_Dashboard::render( array() );
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'sponsor-offers';
+$soffers_page           = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+$spons_menu = menu_items( $spons_page );
+ck( 'All sponsors and Offers and codes (1.123.143): each is drawn in the page\'s root with the frame the other views get', array( has( $spons_page, 'wpcpm-administrator--sponsors' ), has( $spons_page, 'data-sponsors-view="1"' ), WPCPM_Sponsors_View::$calls, has( $soffers_page, 'wpcpm-administrator--sponsor-offers' ), has( $soffers_page, 'data-sponsor-offers-view="1"' ), WPCPM_Sponsor_Offers_View::$calls ), array( true, true, array( array( array( 'page_name', 'messages' ), true ) ), true, true, array( array( array( 'page_name', 'messages' ), true ) ) ) );
+ck( 'they are a section of the menu, Sponsors, after the other sections about people, and only once the sponsors\' move is complete', array( in_array( 'Sponsors', $spons_groups( $spons_off ), true ), array_values( array_intersect( $spons_groups( $spons_page ), array( 'Students', 'Mentors', 'Sponsors', 'In wp-admin' ) ) ) ), array( false, array( 'Students', 'Mentors', 'Sponsors', 'In wp-admin' ) ) );
+ck( 'each at its own address, the one drawn marked, with no count: what waits for a decision is on Overview', array( $spons_menu['All sponsors']['url'] ?? null, $spons_menu['All sponsors']['current'] ?? null, $spons_menu['All sponsors']['badge'] ?? null, $spons_menu['Offers and codes']['url'] ?? null, $spons_menu['Offers and codes']['current'] ?? null ), array( $admin_page_url . '?wpcpm_view=sponsors', true, '', $admin_page_url . '?wpcpm_view=sponsor-offers', false ) );
+ck( 'and the wp-admin screen leaves its list then, the other screens keep their places', array( isset( menu_items( $spons_off )['Sponsors and offers'] ), isset( $spons_menu['Sponsors and offers'] ), array_values( array_intersect( array_keys( $spons_menu ), array( 'Institutions', 'Tracks', 'Tools', 'Settings' ) ) ) ), array( true, false, array( 'Institutions', 'Tracks', 'Tools', 'Settings' ) ) );
+unset( $GLOBALS['sponsors_on'] );
 // The Mentor impact view (its own suite: bin/test-mentor-impact-view.php); here the page's part. The view's class is not
 // loaded yet, so the address draws the Overview and the menu has no row.
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'mentor-impact';
@@ -5499,6 +5574,54 @@ ck( 'and so do the sponsor terms ending, to the Sponsors tab, and the sponsor re
 ), array( true, true, true, true ) );
 ck( 'and no institution card prints it', substr_count( $apps . $agr_html . $rep . $req . implode( '', $empty_cards ) . $capped_html, 'Open on the Sponsors screen' ), 0 );
 
+// Once the screen has moved to this page (`WPCPM_Admin_Redirects::sponsors_moved()`) no card leads to it. The cards of
+// what waits, the interests and the reports are the only place for their items, so they end with no link; the companies
+// and the offers have a view each, which their cards open by its name. An item's own link opens the item.
+$GLOBALS['sponsors_on'] = true;
+// The two whose rows carry an address of their own are read again, as the page reads them then.
+$moved_ends             = array_map( static function ( $row ) { return array( 'url' => WPCPM_Sponsors::edit_url( 'recSPN00000000001' ) ) + $row; }, $data['tiers_ending'] );
+$moved_reports          = is_array( $sr_data ) ? $sr_data : array();
+foreach ( array( 'queue', 'final' ) as $part ) {
+	foreach ( array_keys( $moved_reports[ $part ] ?? array() ) as $at ) {
+		$moved_reports[ $part ][ $at ]['url'] = WPCPM_Sponsor_Report_Screen::editor_url( 7 );
+	}
+}
+$moved_cards            = array(
+	'sponsor-applications'  => capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_sponsor_applications( $data['sponsor_applications'] ); } ),
+	'sponsor-posts'         => capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_sponsor_posts( $data['sponsor_posts'] ); } ),
+	'sponsor-offers-review' => capture( static function () use ( $so_data ) { WPCPM_Administrators_Cards::render_sponsor_offers( $so_data['sponsor_offers'], $so_data['sponsor_totals']['offers'] ); } ),
+	'sponsor-agreements'    => capture( static function () { WPCPM_Administrators_Cards::render_sponsor_agreements( array( 'review' => array( $GLOBALS['agr_facts'][913] ), 'revoked' => array( $GLOBALS['agr_facts'][880] ) ) ); } ),
+	'sponsor-events'        => capture( static function () { WPCPM_Administrators_Cards::render_sponsor_events( array() ); } ),
+	'sponsor-reports'       => sponsor_reports_card( $moved_reports ),
+	'interests'             => capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_interests( $data['interests'] ); } ),
+	'offers-low'            => capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_offers_low( $data['offers_low'] ); } ),
+	'sponsors'              => capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_sponsors_strip( $data['sponsors'] ); } ),
+	'tiers-ending'          => capture( static function () use ( $moved_ends ) { WPCPM_Administrators_Cards::render_tiers_ending( $moved_ends ); } ),
+);
+$moved_edit             = WPCPM_Sponsors::edit_url( 'recSPN00000000001' );
+$moved_editor           = WPCPM_Sponsor_Report_Screen::editor_url( 7 );
+unset( $GLOBALS['sponsors_on'] );
+$moved_all = implode( '', $moved_cards );
+ck( 'with the Sponsors screen moved, no sponsor card names it or holds an address of it', array(
+	substr_count( $moved_all, 'Sponsors screen' ),
+	array_keys( array_filter( $moved_cards, static function ( $html ) { return has( $html, 'page=wpcpm-sponsors' ); } ) ),
+), array( 0, array() ) );
+ck( 'the cards of what waits, the interests and the reports have no link after their items, and the others open the view that holds theirs, by its name', array_map(
+	static function ( $html ) {
+		preg_match_all( '#<a (?:class="wpcpm-button wpcpm-button--secondary" )?href="([^"]*)">(Open (?:All sponsors|Offers and codes|on [^<]*))#', $html, $m, PREG_SET_ORDER );
+		return array_map( static function ( $one ) { return array( html_entity_decode( $one[1] ), $one[2] ); }, $m );
+	},
+	$moved_cards
+), array_fill_keys( array( 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-agreements', 'sponsor-events', 'sponsor-reports', 'interests' ), array() ) + array(
+	'offers-low'   => array_fill( 0, 2, array( $admin_page_url . '?wpcpm_view=sponsor-offers', 'Open Offers and codes' ) ),
+	'sponsors'     => array_fill( 0, 2, array( $admin_page_url . '?wpcpm_view=sponsors', 'Open All sponsors' ) ),
+	'tiers-ending' => array_fill( 0, 2, array( $admin_page_url . '?wpcpm_view=sponsors', 'Open All sponsors' ) ),
+) );
+ck( 'a sponsor\'s record opens on the sponsor\'s own page and a report in its editor there, built by the same two methods as before', array( $moved_edit, $moved_editor ), array(
+	$admin_page_url . '?wpcpm_view=sponsors&wpcpm_sponsor=recSPN00000000001&wpcpm_sponsor_page=record#wpcpm-sponsor-record',
+	$admin_page_url . '?wpcpm_view=sponsors&wpcpm_sreport=7#wpcpm-sreport-editor',
+) );
+
 /* ---- the closed applications are counted, not loaded (FADMN-2) ----------- */
 
 echo "\n=== A year of rejected applications costs a count, not their answers ===\n";
@@ -5506,7 +5629,7 @@ echo "\n=== A year of rejected applications costs a count, not their answers ===
 // The store behind the closed states is written by an anonymous public form and kept for a
 // year (application_rejected_days 365, application_spam_days 30). Before this fix the card
 // fetched every one of those rows as a WP_Post - priming _wpcpm_app_fields, the applicant's
-// whole submitted form, for each - and threw all but fifty away to print one number.
+// whole submitted form, for each - and threw all but one page away to print one number.
 // The fixture already holds one rejected application, so fifty-nine more make sixty.
 for ( $i = 1; $i <= 59; $i++ ) {
 	seed_post( 5100 + $i, 'wpcpm_inst_app', 'Rejected ' . $i, array( '_wpcpm_app_state' => 0 === $i % 2 ? 'spam' : 'rejected', '_wpcpm_app_country' => '', '_wpcpm_app_country_name' => '' ), '2026-08-01 08:00:00' );
@@ -5515,11 +5638,11 @@ for ( $i = 1; $i <= 59; $i++ ) {
 $GLOBALS['loaded'] = 0;
 $many              = WPCPM_Administrators_Cards::collect();
 
-ck( 'sixty closed applications are reported and fifty of them are held', array( $many['applications']['closed_total'], count( $many['applications']['closed'] ) ), array( 60, 50 ) );
-ck( 'and the whole page built fifty-two application objects: fifty closed and the two open ones', $GLOBALS['loaded'], 52 );
+ck( 'sixty closed applications are reported and twenty of them are held', array( $many['applications']['closed_total'], count( $many['applications']['closed'] ) ), array( 60, 20 ) );
+ck( 'and the whole page built twenty-two application objects: twenty closed and the two open ones', $GLOBALS['loaded'], 22 );
 
 $many_html = capture( static function () use ( $many ) { WPCPM_Administrators_Cards::render_applications( $many['applications'] ); } );
-ck( 'the card draws the fifty it holds, beside the two open ones, and the other ten are on the next page', array( substr_count( $many_html, 'class="wpcpm-application wpcpm-ui-item"' ), has( $many_html, '1 to 50 of 60' ) ), array( 52, true ) );
+ck( 'the card draws the twenty it holds, beside the two open ones, and the other forty are on the next pages', array( substr_count( $many_html, 'class="wpcpm-application wpcpm-ui-item"' ), has( $many_html, '1 to 20 of 60' ) ), array( 22, true ) );
 
 /* ---- the semester begins at the site's own midnight (P2) ----------------- */
 
@@ -6284,23 +6407,23 @@ ck( 'and each card the Overview draws is byte for byte the card drawn from its r
 ), array( array_fill_keys( array( 'posts', 'agreements', 'applications' ), '' ), true, array() ) );
 
 $sponsor_queues( $limit + 7 );
-ck( 'with seven more waiting than a card lists, each card lists the oldest LIMIT, and its tile, the number beside its title and the words after it count every one waiting',
+ck( 'with seven more waiting than a card lists, each card lists the oldest LIMIT, the applications\' the first page of its list, and its tile, the number beside its title and the words after it count every one waiting',
 	$sponsor_counts(),
-	$alike( array( (string) ( $limit + 7 ), (string) ( $limit + 7 ), ( $limit + 7 ) . ' waiting', $limit ) ) );
+	array_replace( $alike( array( (string) ( $limit + 7 ), (string) ( $limit + 7 ), ( $limit + 7 ) . ' waiting', $limit ) ), array( 'applications' => array( (string) ( $limit + 7 ), (string) ( $limit + 7 ), ( $limit + 7 ) . ' waiting', WPCPM_List_State::DEFAULT_SIZE ) ) ) );
 $cut_cards = $sponsor_cards();
-ck( 'and the line under each list says seven more are waiting',
+ck( 'and the line under each list says seven more are waiting; the applications\' are a page away in place of it (1.123.143)',
 	$sponsor_lines(),
-	$alike( array( '7 more are waiting; they are listed here as these are decided.' ) ) );
+	array_replace( $alike( array( '7 more are waiting; they are listed here as these are decided.' ) ), array( 'applications' => array() ) ) );
 ck( 'the line sits right under the list it speaks of: before the way to the Sponsors screen, and in the agreements card above the agreements out of force', array(
 	has( $cut_cards['posts']['card'], '</article><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">7 more are waiting; they are listed here as these are decided.</p><p class="wpcpm-ui-fold__foot"><a href=' ),
 	has( $cut_cards['agreements']['card'], '</article><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">7 more are waiting; they are listed here as these are decided.</p>' . WPCPM_UI::heading( 'Out of force', 'h4' ) ),
-	has( $cut_cards['applications']['card'], '</article><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">7 more are waiting; they are listed here as these are decided.</p><p class="wpcpm-ui-fold__foot"><a href=' ),
+	1 === preg_match( '#</article><nav class="wpcpm-ui-paging" aria-label="Sponsor applications, pages">(?:(?!</nav>).)*1 to 20 of 57(?:(?!</nav>).)*</nav><p class="wpcpm-ui-fold__foot"><a href=#s', $cut_cards['applications']['card'] ),
 ), array( true, true, true ) );
 
 $sponsor_queues( $limit + 1 );
 ck( 'one more waiting than a card lists is said in the singular',
 	$sponsor_lines(),
-	$alike( array( '1 more is waiting; it is listed here as these are decided.' ) ) );
+	array_replace( $alike( array( '1 more is waiting; it is listed here as these are decided.' ) ), array( 'applications' => array() ) ) );
 
 // The three queues of three sizes on one page, so a count wired to another queue's tile or card
 // cannot pass: the posts seven past the cut, the agreements one, the applications all listed.
@@ -6329,22 +6452,22 @@ ck( 'past the Sponsors screen\'s ceiling the posts\' and the agreements\' tiles,
 	array(
 		'posts'        => array( $ceiling . '+', $ceiling . '+', $ceiling . '+ waiting', $limit ),
 		'agreements'   => array( $ceiling . '+', $ceiling . '+', $ceiling . '+ waiting', $limit ),
-		'applications' => array( (string) ( $ceiling + 50 ), (string) ( $ceiling + 50 ), ( $ceiling + 50 ) . ' waiting', $limit ),
+		'applications' => array( (string) ( $ceiling + 50 ), (string) ( $ceiling + 50 ), ( $ceiling + 50 ) . ' waiting', WPCPM_List_State::DEFAULT_SIZE ),
 	) );
 // The posts' and the agreements' lines say the least of it, never the read less the rows; the
-// applications' line says exactly how many more.
+// applications have pages in place of a line.
 $GLOBALS['plural_for'] = array();
-ck( 'and the line under the posts\' and the agreements\' lists gives the ceiling less the rows drawn, with the plus sign, and under the applications\' the exact rest',
+ck( 'and the line under the posts\' and the agreements\' lists gives the ceiling less the rows drawn, with the plus sign, and the applications have none',
 	$sponsor_lines(),
 	array(
 		'posts'        => array( ( $ceiling - $limit ) . '+ more are waiting; they are listed here as these are decided.' ),
 		'agreements'   => array( ( $ceiling - $limit ) . '+ more are waiting; they are listed here as these are decided.' ),
-		'applications' => array( ( $ceiling + 50 - $limit ) . ' more are waiting; they are listed here as these are decided.' ),
+		'applications' => array(),
 	) );
-// In the order the page draws the cards: the applications, the posts, the agreements.
-ck( 'and each line\'s singular or plural is chosen by the number it prints: the exact rest for the applications, and for the posts and the agreements the ceiling less the rows, not the read less them',
+// In the order the page draws the cards: the posts, the agreements.
+ck( 'and each line\'s singular or plural is chosen by the number it prints: the ceiling less the rows, not the read less them',
 	isset( $GLOBALS['plural_for']['%s more is waiting; it is listed here as these are decided.'] ) ? $GLOBALS['plural_for']['%s more is waiting; it is listed here as these are decided.'] : array(),
-	array( $ceiling + 50 - $limit, $ceiling - $limit, $ceiling - $limit ) );
+	array( $ceiling - $limit, $ceiling - $limit ) );
 // The same page's words after each count: every card waiting for a decision asks for them, and the
 // three sponsor cards' are the only ones at these sizes.
 $waiting_for = isset( $GLOBALS['plural_for']['%s waiting'] ) ? $GLOBALS['plural_for']['%s waiting'] : array();
@@ -8177,12 +8300,12 @@ ck( 'each opens with the item header: the company linked as today, the reference
 	0 === strpos( $sx_items[953] ?? '', $sx_header( 953, 'Held &amp; &quot;Co&quot;', 'SAPP-2026-0953', 'held', array( 'Applied 4 hours ago', 'Contact: Pat Person, held@example.test', 'Tier: not sure yet' ) ) ),
 	substr_count( implode( '', $sx_items ), 'wpcpm-status--' ),
 ), array( true, true, 0 ) );
-ck( 'the notes follow the header in today\'s words and markup: held, the other open application, the record the site holds, the half-done approval', array(
-	has( $sx_items[950] ?? '', '</span></p><p class="wpcpm-ui-note">The site already holds a sponsor with this name or website. Approving creates a second record.</p>' ),
+ck( 'the note on a half-done approval follows the header; everything else that was noticed stands in one place, with the checks, over the answers (1.123.143)', array(
+	substr_count( $sx_items[950] ?? '', '<p class="wpcpm-ui-note">' ),
+	has( $sx_items[950] ?? '', 'data-checks="950"' ),
 	substr_count( $sx_items[953] ?? '', '<p class="wpcpm-ui-note">' ),
-	has( $sx_items[953] ?? '', 'Held by the anti-spam checks. Open it on the Sponsors screen to read which.' ),
-	has( $sx_items[953] ?? '', 'The approval of this application is half done' ),
-), array( true, 3, true, true ) );
+	in_order( $sx_items[953] ?? '', array( 'The approval of this application is half done', 'data-checks="953"', '>Read the application<' ) ),
+), array( 0, true, 1, true ) );
 // The tier the applicant is considering (1.113.0), read off the parts' facts (Task 18c: the old card's check left in
 // Task 18b): a tier says "Considering:" and its label as the last fact; not sure yet says so in its own words; no
 // answer, or facts from before the question, says nothing.
@@ -8238,6 +8361,97 @@ $sx_empty = capture( static function () {
 	WPCPM_UI::set_live( array() );
 } );
 ck( 'with nothing waiting, the card\'s empty line is the parts\' muted line in today\'s words', array( has( $sx_empty, 'No sponsor application is waiting.' ), has( $sx_empty, 'wpcpm-administrator__empty' ) ), array( true, false ) );
+// The lists (1.123.143): the open ones in pages, and the decided ones in a fold, as the institutions' card has them.
+$sl_kept = array( $GLOBALS['sponsor_apps'], $GLOBALS['sponsor_decided'] ?? array(), $_GET, $GLOBALS['umeta'], $GLOBALS['uid'], $GLOBALS['manage'] );
+$GLOBALS['uid']    = 3;
+$GLOBALS['manage'] = array( 3 );
+$sl_row  = static function ( $id, $state, array $more = array() ) {
+	seed_post( $id, 'wpcpm_sponsor_app', 'Example Company ' . $id );
+	return $more + array( 'id' => $id, 'reference' => 'SAPP-2026-' . $id, 'company' => 'Example Company ' . $id, 'website' => '', 'person' => 'Example Ada', 'email' => 'ada@example.test', 'at' => time() - 7200, 'state' => $state, 'state_label' => $state, 'signals' => array(), 'held' => 'held' === $state, 'duplicate' => false, 'in_base' => false, 'account' => false, 'half_done' => false, 'decided' => 0, 'record' => '' );
+};
+$sl_ids  = static function ( $html ) { preg_match_all( '#id="wpcpm-sponsor-application-(\d+)"#', (string) $html, $m ); return array_map( 'intval', $m[1] ); };
+$sl_page = static function ( array $get = array() ) {
+	$_GET = $get;
+	$html = WPCPM_Administrators_Dashboard::render( array() );
+	$_GET = array();
+	return preg_match( '#<details[^>]*id="wpcpm-sponsor-applications".*?(?=<details[^>]*class="wpcpm-ui-fold"|\z)#s', $html, $m ) ? $m[0] : ( has( $html, 'id="wpcpm-sponsor-applications"' ) ? (string) strstr( $html, 'id="wpcpm-sponsor-applications"' ) : '' );
+};
+$GLOBALS['sponsor_apps'] = array_map( static function ( $id ) use ( $sl_row ) { return $sl_row( $id, 'new', array( 'at' => time() - ( 99000 - $id ) * 60 ) ); }, range( 96001, 96060 ) );
+$GLOBALS['sponsor_decided'] = array(
+	$sl_row( 96101, 'approved', array( 'decided' => strtotime( '2026-08-20 10:00:00 UTC' ), 'record' => 'recSPN00000000001' ) ),
+	$sl_row( 96102, 'spam', array( 'decided' => strtotime( '2026-08-21 10:00:00 UTC' ) ) ),
+);
+$sl_first = $sl_page();
+ck( 'the oldest twenty that wait, then the decided ones, the last received first', $sl_ids( $sl_first ), array_merge( range( 96001, 96020 ), array( 96102, 96101 ) ) );
+ck( 'the rest are a page away, in place of a line that counts them', array( has( $sl_first, '1 to 20 of 60' ), has( $sl_first, 'wpcpm_sapps_open_page=2' ), has( $sl_first, 'more are waiting' ) ), array( true, true, false ) );
+ck( 'the second page', array_slice( $sl_ids( $sl_page( array( 'wpcpm_sapps_open_page' => '2' ) ) ), 0, 20 ), range( 96021, 96040 ) );
+ck( 'the decided ones are in a fold of their own, closed until it is asked for, and a line at the top leads to it', array(
+	has( $sl_first, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-sponsor-applications-decided">' ),
+	has( $sl_first, '>2 decided applications<' ),
+	has( $sl_first, '<a href="#wpcpm-sponsor-applications-decided">See the 2 decided applications</a>' ),
+), array( true, true, true ) );
+$sl_item = static function ( $html, $id ) { return preg_match( '#<article class="wpcpm-sponsor-application wpcpm-ui-item" id="wpcpm-sponsor-application-' . $id . '">(.*?)</article>#s', $html, $m ) ? $m[1] : ''; };
+// The line a decided one is folded into, right around its article: whether it is open, the company, the second line.
+$sl_line = static function ( $html, $id ) {
+	return preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head">((?:(?!</summary>).)*)</summary><div class="wpcpm-ui-fold__body"><article class="wpcpm-sponsor-application wpcpm-ui-item" id="wpcpm-sponsor-application-' . $id . '">(?:(?!</article>).)*</article></div></details>#s', $html, $m )
+		? array( ' open' === $m[1], preg_match( '#<span class="wpcpm-ui-fold__title">(.*?)</span>#', $m[2], $t ) ? $t[1] : '', preg_match( '#<span class="wpcpm-ui-fold__second">(.*?)</span>#', $m[2], $t ) ? $t[1] : '' )
+		: array();
+};
+ck( 'a decided one is one closed line with the company, the decision and the day; one that waits is no fold', array( $sl_line( $sl_first, 96102 ), $sl_line( $sl_first, 96101 ), $sl_line( $sl_first, 96001 ) ), array(
+	array( false, 'Example Company 96102', 'Spam, 21 August 2026' ),
+	array( false, 'Example Company 96101', 'Approved, 20 August 2026' ),
+	array(),
+) );
+$sl_named = $sl_page( array( 'wpcpm_sapp_id' => '96101' ) );
+ck( 'its own address, which is also a press\'s way back, opens its line and no other', array( $sl_line( $sl_named, 96101 )[0] ?? null, $sl_line( $sl_named, 96102 )[0] ?? null ), array( true, false ) );
+ck( 'under the line stand its reference, which is the link to it, its facts, its decisions and what the checks noticed; the line has said the company, the decision and the day', array(
+	has( $sl_item( $sl_first, 96102 ), '<h4 class="wpcpm-ui-item__title"><a href="' . esc_url( WPCPM_Sponsor_Application::queue_url( 96102 ) ) . '">SAPP-2026-96102</a></h4><p class="wpcpm-ui-item__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Applied 4 hours ago</span>' ),
+	has( $sl_item( $sl_first, 96102 ), 'data-post="96102" data-return="dashboard"' ),
+	has( $sl_item( $sl_first, 96102 ), 'data-checks="96102"' ),
+	has( $sl_item( $sl_first, 96102 ), 'Decided ' ) || has( $sl_item( $sl_first, 96102 ), 'Example Company' ) || has( $sl_item( $sl_first, 96102 ), 'wpcpm-status' ),
+	has( $sl_item( $sl_first, 96001 ), 'Decided ' ) || has( $sl_item( $sl_first, 96001 ), 'Its company on the site' ),
+), array( true, true, true, false, false ) );
+$sl_undated = $GLOBALS['sponsor_decided'];
+$GLOBALS['sponsor_decided'][1]['decided'] = 0;
+ck( 'one decided before the site kept the day says the decision alone, and is a line all the same', $sl_line( $sl_page(), 96102 ), array( false, 'Example Company 96102', 'Spam' ) );
+$GLOBALS['sponsor_decided'] = $sl_undated;
+$GLOBALS['sponsors_on'] = true;
+$sl_moved               = $sl_page();
+unset( $GLOBALS['sponsors_on'] );
+ck( 'an approved one leads to its company\'s page once the Sponsors screen has moved, and to none before: the page is not drawn yet', array(
+	has( $sl_item( $sl_moved, 96101 ), 'Its company on the site: <a href="' . esc_url( WPCPM_Sponsor_Record_View::url( 'recSPN00000000001' ) ) . '">' ),
+	has( $sl_item( $sl_moved, 96102 ), 'Its company on the site' ),
+	has( $sl_first, 'Its company on the site' ),
+), array( true, false, false ) );
+$GLOBALS['sponsor_apps'] = array();
+$sl_mark = static function ( $html ) { return array( has( $html, 'id="wpcpm-sponsor-applications"' ), has( $html, 'wpcpm-ui-fold--inner" open id="wpcpm-sponsor-applications-decided"' ) ); };
+ck( 'with none waiting the card is drawn when its address asks for it, for one decided application, or for a page of them; an ID it does not hold asks for nothing', array(
+	$sl_mark( $sl_page() ),
+	$sl_mark( $sl_page( array( 'wpcpm_card' => 'sponsor-applications' ) ) ),
+	$sl_mark( $sl_page( array( 'wpcpm_sapp_id' => '96102' ) ) ),
+	$sl_mark( $sl_page( array( 'wpcpm_sapps_page' => '1' ) ) ),
+	$sl_mark( $sl_page( array( 'wpcpm_sapp_id' => '96777' ) ) ),
+), array( array( false, false ), array( true, false ), array( true, true ), array( true, true ), array( false, false ) ) );
+$GLOBALS['sponsor_apps'] = array( $sl_row( 96001, 'held' ) );
+ck( 'the address of one that waits is the one its card draws', in_array( 96001, $sl_ids( $sl_page( array( 'wpcpm_sapp_id' => '96001' ) ) ), true ), true );
+foreach ( array_merge( range( 96001, 96060 ), array( 96101, 96102 ) ) as $sl_id ) { unset( $GLOBALS['posts'][ $sl_id ], $GLOBALS['pmeta'][ $sl_id ] ); }
+
+// Every sponsors' card by its own address while nothing waits in it.
+$sa_kept = array();
+foreach ( array( 'sponsor_posts', 'sponsor_apps', 'agr_review', 'sponsor_offers_waiting' ) as $sa_key ) { $sa_kept[ $sa_key ] = $GLOBALS[ $sa_key ] ?? null; $GLOBALS[ $sa_key ] = array(); }
+$sa_reports           = $GLOBALS['sreports'] ?? null;
+$GLOBALS['sreports']  = array( 'queue' => array(), 'due' => array(), 'final' => array() );
+$sa_drawn             = array();
+foreach ( array( 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-agreements', 'sponsor-reports' ) as $sa_card ) {
+	$_GET                  = array( 'wpcpm_card' => $sa_card );
+	$sa_drawn[ $sa_card ] = substr_count( WPCPM_Administrators_Dashboard::render( array() ), 'id="wpcpm-' . $sa_card . '"' );
+}
+$_GET = array();
+ck( 'each sponsors\' card is drawn by its own address while nothing waits in it', $sa_drawn, array( 'sponsor-applications' => 1, 'sponsor-posts' => 1, 'sponsor-offers-review' => 1, 'sponsor-agreements' => 1, 'sponsor-reports' => 1 ) );
+foreach ( $sa_kept as $sa_key => $sa_value ) { if ( null === $sa_value ) { unset( $GLOBALS[ $sa_key ] ); } else { $GLOBALS[ $sa_key ] = $sa_value; } }
+if ( null === $sa_reports ) { unset( $GLOBALS['sreports'] ); } else { $GLOBALS['sreports'] = $sa_reports; }
+list( $GLOBALS['sponsor_apps'], $GLOBALS['sponsor_decided'], $_GET, $GLOBALS['umeta'], $GLOBALS['uid'], $GLOBALS['manage'] ) = $sl_kept;
+
 list( $sx_outside, $sx_parts ) = parts_outside_switch( '<div class="wpcpm-dashboard wpcpm-ui-on">' . $sx_on . '</div>' );
 list( $sx_bare ) = parts_outside_switch( $sx_on );
 ck( 'every part the card draws sits inside the switch\'s root, and none is drawn but inside one', array( $sx_parts > 0, $sx_outside, count( $sx_bare ) > 0 ), array( true, array(), true ) );
@@ -9725,7 +9939,7 @@ function without_decided( $html ) {
 	return (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: id="wpcpm-applications-decided")?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">\d+ (?:rejected or spam|decided) applications?</span>.*?</details>(?=<p class="wpcpm-ui-fold__foot">)#s', '', (string) $html, 1, $GLOBALS['decided_cut'] );
 }
 ck( 'off: the Overview, the counts and the graduation card are byte for byte what they were, as any day draws them, the menu left out', array(
-	md5( on_any_day( without_decided( card_before_139( without_menu( $dq_off_page ) ) ), clock_days() ) ),
+	md5( on_any_day( without_checks( without_decided( card_before_139( without_menu( $dq_off_page ) ) ) ), clock_days() ) ),
 	md5( json_encode( $dq_off_counts ) ),
 	md5( $dq_off_grad ),
 	md5( $dq_off_none ),

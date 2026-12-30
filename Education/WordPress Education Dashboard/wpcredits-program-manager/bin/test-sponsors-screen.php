@@ -885,6 +885,8 @@ class WPCPM_Mentors { public static function format_duration( $s ) { return $s .
 // The real class: it prints the way from this screen into the Administrator Dashboard, and maps
 // every press's way back: a form that says it came from the dashboard goes back there (a sponsor
 // report's draft, 1.115.0), and anything else comes back to this screen.
+// The screen as it works until it has moved: in this suite's world it has, so the real class would lead away from it.
+require_once __DIR__ . '/stubs/sponsors-screen-stays.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
 // The switch of the shared parts, which each screen and dashboard names itself to while it draws, as the plugin
 // loads it before its modules.
@@ -1427,7 +1429,7 @@ ck( 'attach by address finds the account', $r[2], 'attached' );
 $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_op' => 'attach', 'wpcpm_email' => 'nobody@example.test' ), array( $module, 'handle_members' ) );
 ck( 'an address with no account is not created here: provisioning does that', $r[2], 'attach-no-account' );
 drop_kept();
-ck( 'and its sentence says Attach account takes an account that exists, and where a sponsor\'s first account is made', WPCPM_Sponsors::messages()['attach-no-account'], array( 'error', 'No account has that address. Attach account attaches an account that exists; a sponsor\'s first account is made with Create account on the No account view.' ) );
+ck( 'and its sentence says Attach account takes an account that exists, and where a sponsor\'s first account is made', WPCPM_Sponsors::messages()['attach-no-account'], array( 'error', 'No account has that address. Attach account attaches an account that exists; a sponsor\'s first account is made with Create account.' ) );
 $attached = WPCPM_Sponsor_Members::members_of( $A );
 // Scan release 2 (SPA-26): with scripts off Remove asks first, naming the account and the sponsor, and removes nobody.
 $GLOBALS['scripts_off'] = true;
@@ -1782,7 +1784,7 @@ ck( 'a sponsor\'s accounts are the Accounts tab with the sponsor\'s record in th
 WPCPM_Flash::set( WPCPM_Sponsors::FLASH, (string) $r_attach[2] );
 $landed = render_screen( link_of( (string) $r_attach[1] )[1] );
 $again  = render_screen( link_of( (string) $r_attach[1] )[1] );
-$said   = '<div class="notice notice-error is-dismissible"><p>No account has that address. Attach account attaches an account that exists; a sponsor&#039;s first account is made with Create account on the No account view.</p></div>';
+$said   = '<div class="notice notice-error is-dismissible"><p>No account has that address. Attach account attaches an account that exists; a sponsor&#039;s first account is made with Create account.</p></div>';
 ck( 'the outcome a press leaves prints once, on the tab it comes back to, above the bar and every card, and not on the next page: Attach account\'s above the accounts of the sponsor it was pressed for', array(
 	substr_count( $landed, $said ),
 	false !== strpos( $landed, $said ) && strpos( $landed, $said ) < (int) strpos( $landed, '<nav class="nav-tab-wrapper' ),
@@ -2154,7 +2156,7 @@ $r = post( isset( $void_form[0] ) ? $void_form[0] : array(), array( $module, 'ha
 ck( 'a manager presses Void: the claim is voided, the manager is told, and the press comes back to the Offers and codes tab', array( $r[2], WPCPM_Sponsor_Claims::has_claimed( 77, $offer_id ), WPCPM_Sponsor_Codes::counts( $offer_id )['void'], $r[1] ), array( 'claim-voided', false, 1, $home . '&tab=offers' ) );
 WPCPM_Flash::set( WPCPM_Sponsors::FLASH, (string) $r[2] );
 $voided_page = render_screen( link_of( (string) $r[1] )[1] );
-ck( 'and the Offers and codes tab it lands on says so in Void\'s own words, once, above the bar', array( notices_in( $voided_page ), (int) strpos( $voided_page, 'is-dismissible' ) < (int) strpos( $voided_page, '<nav class="nav-tab-wrapper' ), bar_of( $voided_page ) === $bar_for( 'offers' ) ), array( '<div class="notice notice-success is-dismissible"><p>The claim was voided. The person may claim again; the code stays void for the count.</p></div>', true, true ) );
+ck( 'and the Offers and codes tab it lands on says so in Void\'s own words, once, above the bar', array( notices_in( $voided_page ), (int) strpos( $voided_page, 'is-dismissible' ) < (int) strpos( $voided_page, '<nav class="nav-tab-wrapper' ), bar_of( $voided_page ) === $bar_for( 'offers' ) ), array( '<div class="notice notice-success is-dismissible"><p>The claim was voided. The person can claim again. Nobody was emailed.</p></div>', true, true ) );
 $r = post( array( 'wpcpm_offer' => $offer_id, 'wpcpm_user' => 77 ), array( $module, 'handle_claim_void' ) );
 ck( 'voiding again finds nothing', $r[2], 'claim-void-none' );
 $r = post( array( 'wpcpm_sponsor' => $A ), array( $module, 'handle_seed' ) );
@@ -3141,7 +3143,7 @@ $events_cards_src    = (string) file_get_contents( __DIR__ . '/../includes/modul
 $events_overview_src = (string) file_get_contents( __DIR__ . '/../includes/class-wpcpm-overview.php' );
 ck( 'the card carries exactly the id the Administrator Dashboard\'s Events card links to on this tab and the Overview\'s count of the events waiting opens', array(
 	preg_match( "#self::sponsors_screen\\(\\s*'([a-z]+)',\\s*'([a-z-]+)'\\s*,#", method_body( $events_cards_src, 'render_sponsor_events' ), $dashboard_link ) ? array( $dashboard_link[1], $dashboard_link[2] ) : array(),
-	preg_match( "#'sponsor_events'\\s*=>\\s*\\\$sponsor_queue \\. '\\#([a-z-]+)'#", $events_overview_src, $overview_link ) ? $overview_link[1] : '',
+	preg_match( "#'sponsor_events'\\s*=>\\s*WPCPM_Admin_Redirects::sponsors\\( 'queue', array\\(\\), 'sponsor-events', '([a-z-]+)' \\)#", $events_overview_src, $overview_link ) ? $overview_link[1] : '',
 	preg_match( '#<div class="wpcpm-card" id="([^"]*)"><h2>Events <span class="wpcpm-count">#', $events_tab, $drawn_card ) ? $drawn_card[1] : '',
 ), array( array( 'queue', 'wpcpm-sponsor-events' ), 'wpcpm-sponsor-events', 'wpcpm-sponsor-events' ) );
 ck( 'the card says what it lists and where each event is decided', false !== strpos( $events_card, '<p class="description">Events that sponsors planned and that wait for the program&#039;s OK, oldest first. An event is approved or returned on the Administrator Dashboard.</p>' ), true );
@@ -4888,28 +4890,28 @@ $save_form = form_for( $editor, 'wpcpm_sreport_save' );
 ck( 'the narratives are one form that saves them all, keyed to the report', array(
 	0 === strpos( $save_form, '<form method="post" action="https://example.test/wp-admin/admin-post.php" class="wpcpm-sreport__form" data-wpcpm-once data-wpcpm-busy="Saving"><input type="hidden" name="_wpnonce" value="nonce-wpcpm_sreport_save_' . $sr_a26_id . '" />' . $referer_on( array( 'tab' => 'reports', 'wpcpm_sreport' => $sr_a26_id ) ) . '<input type="hidden" name="action" value="wpcpm_sreport_save" /><input type="hidden" name="wpcpm_sreport_post" value="' . $sr_a26_id . '" />' ),
 	substr_count( $save_form, '<textarea' ),
-	false !== strpos( $save_form, '<p class="submit"><button type="submit" class="button button-primary">Save the narratives</button></p></form>' ),
+	false !== strpos( $save_form, '<p class="submit"><button type="submit" class="button button-primary">Save the text</button></p></form>' ),
 ), array( true, 2, true ) );
 $print_url   = of_report( $sr_a26_id, 'print_url' );
 $upload_form = form_for( $editor, 'wpcpm_sreport_upload' );
 $regen_form  = form_for( $editor, 'wpcpm_sreport_regenerate' );
-ck( 'a draft\'s buttons: Preview in a new tab, the PDF to attach, Mark final, and Regenerate, whose question says the saved narratives are kept and words not saved are not; no Reopen, and nothing to remove', array(
+ck( 'a draft\'s buttons: Preview in a new tab, the PDF to attach, Mark final, and Regenerate, whose question says the saved text is kept and words not saved are not; no Reopen, and nothing to remove', array(
 	false !== strpos( $editor, '<a class="button" href="' . $print_url . '" target="_blank" rel="noopener noreferrer">Preview</a>' ),
 	false !== strpos( $upload_form, 'enctype="multipart/form-data"' ) && false !== strpos( $upload_form, 'nonce-wpcpm_sreport_upload_' . $sr_a26_id ) && false !== strpos( $upload_form, '<input type="hidden" name="wpcpm_sreport_post" value="' . $sr_a26_id . '" />' ),
 	false !== strpos( $upload_form, '<input type="file" id="wpcpm-sreport-file" name="wpcpm_sreport_file" accept="application/pdf,.pdf" required />' ) && false !== strpos( $upload_form, '>Attach the PDF</button>' ),
 	strpos( $editor, 'value="wpcpm_sreport_remove"' ),
 	false !== strpos( form_for( $editor, 'wpcpm_sreport_final' ), 'nonce-wpcpm_sreport_final_' . $sr_a26_id ) && false !== strpos( form_for( $editor, 'wpcpm_sreport_final' ), '>Mark final</button>' ),
 	strpos( $editor, 'value="wpcpm_sreport_reopen"' ),
-	false !== strpos( $regen_form, 'nonce-wpcpm_sreport_regenerate_' . $sr_a26_id ) && false !== strpos( $regen_form, '<button type="submit" class="button" data-wpcpm-confirm="Read the figures again from the program&#039;s records, for the same twelve months? The saved narratives are kept; words typed above and not saved are not.">Regenerate</button>' ),
+	false !== strpos( $regen_form, 'nonce-wpcpm_sreport_regenerate_' . $sr_a26_id ) && false !== strpos( $regen_form, '<button type="submit" class="button" data-wpcpm-confirm="Read the figures again from the program&#039;s records, for the same twelve months? The saved text is kept; words typed above and not saved are not.">Regenerate</button>' ),
 	before( $editor, '>Preview</a>', 'value="wpcpm_sreport_upload"' ) && before( $editor, 'value="wpcpm_sreport_upload"', 'value="wpcpm_sreport_final"' ) && before( $editor, 'value="wpcpm_sreport_final"', 'value="wpcpm_sreport_regenerate"' ),
 	before( $editor, '</form>', '>Preview</a>' ),
 ), array( true, true, true, false, true, false, true, true, true ) );
 ck( 'every form in the editor carries the house\'s once-mark', array( substr_count( $editor, '<form' ), substr_count( $editor, 'data-wpcpm-once' ) ), array( 4, 4 ) );
 ck( 'and its two questions, Mark final\'s and Regenerate\'s, are data-wpcpm-confirm sentences that forms.js asks, never an inline handler', array( substr_count( $editor, ' data-wpcpm-confirm="' ), strpos( $editor, 'onclick=' ), strpos( $editor, 'onsubmit=' ) ), array( 2, false, false ) );
 $final_form = form_for( $editor, 'wpcpm_sreport_final' );
-ck( 'Mark final is a secondary button, Save the narratives the page\'s one primary button, and Mark final asks first, saying words typed and not saved are not kept', array(
-	false !== strpos( $final_form, '<button type="submit" class="button" data-wpcpm-confirm="Mark this report final? Words typed above and not saved are not kept: save the narratives first.">Mark final</button>' ),
-	false !== strpos( $final_form, 'Words typed above and not saved are not kept: save the narratives first.' ),
+ck( 'Mark final is a secondary button, Save the text the page\'s one primary button, and Mark final asks first, saying words typed and not saved are not kept', array(
+	false !== strpos( $final_form, '<button type="submit" class="button" data-wpcpm-confirm="Mark this report final? Words typed above and not saved are not kept: save the text first.">Mark final</button>' ),
+	false !== strpos( $final_form, 'Words typed above and not saved are not kept: save the text first.' ),
 	substr_count( $editor, 'button-primary' ),
 ), array( true, true, 1 ) );
 
@@ -5042,7 +5044,7 @@ ck( 'a track\'s narrative too long is named by the track, and without the box ca
 ), array(
 	'sreport-too-long',
 	'<div class="notice notice-error is-dismissible"><p>Nothing was saved: &quot;The tracks: WordPress Credits Program 150h&quot; is longer than 5000 characters. Shorten it and save again.</p></div>',
-	array( 'error', 'Nothing was saved: a narrative is longer than 5000 characters. Shorten it and save again.' ),
+	array( 'error', 'Nothing was saved: the text in one box is longer than 5000 characters. Shorten it and save again.' ),
 ) );
 // The sentence that names the box is the one the Edit form's refusals print, built once: the
 // report screen asks `WPCPM_Sponsors::long_sentence()` with the narrative limit and words nothing
@@ -5126,7 +5128,7 @@ ck( 'a track\'s narrative the cleaner would take words from is named by the trac
 ), array(
 	'sreport-loss',
 	'<div class="notice notice-error is-dismissible"><p>' . esc_html( WPCPM_Typed_Text::loss_message( 'The tracks: WordPress Credits Program 150h' ) ) . '</p></div>',
-	array( 'error', 'Nothing was saved, because WordPress would remove part of what you typed in a narrative. To keep every word, put a space after each "<" (or write "less than") and after each "%", then save again.' ),
+	array( 'error', 'Nothing was saved, because WordPress would remove part of what you typed in one box. To keep every word, put a space after each "<" (or write "less than") and after each "%", then save again.' ),
 ) );
 $GLOBALS['get'] = array();
 
@@ -5183,7 +5185,7 @@ ck( 'with a space after each "<" the narrative is saved with every word and come
 	'sreport-loss',
 	'sreport-saved',
 	str_replace( "\r\n", "\n", trim( sanitize_textarea_field( $sr_spaced ) ) ),
-	'<div class="notice notice-success is-dismissible"><p>The narratives are saved.</p></div>',
+	'<div class="notice notice-success is-dismissible"><p>The text is saved.</p></div>',
 	array(),
 	array(),
 ) );
@@ -5212,7 +5214,7 @@ ck( 'a final report\'s editor: who marked it final and when, the narratives read
 	false !== strpos( $editor, '<textarea id="wpcpm-sreport-text-cost_line" rows="8" class="large-text" readonly="readonly">Two mentors&#039; stipends.' ),
 	strpos( $editor, 'name="wpcpm_sreport_text_' ),
 	strpos( $editor, 'value="wpcpm_sreport_save"' ),
-	false !== strpos( $editor, '<p class="description">The report is final, so its narratives are read-only: reopen it to change them.</p>' ),
+	false !== strpos( $editor, '<p class="description">The report is final, so its text is read-only: reopen it to change it.</p>' ),
 	false !== strpos( form_for( $editor, 'wpcpm_sreport_reopen' ), 'nonce-wpcpm_sreport_reopen_' . $sr_a26_id ) && false !== strpos( form_for( $editor, 'wpcpm_sreport_reopen' ), '>Reopen</button>' ),
 	strpos( $editor, 'value="wpcpm_sreport_final"' ),
 	strpos( $editor, 'value="wpcpm_sreport_regenerate"' ),
@@ -5285,7 +5287,7 @@ $final_unreadable = editor_of( render_tab( 'reports', array( 'wpcpm_sreport' => 
 $GLOBALS['pmeta'][ $sr_a26_id ][ WPCPM_Sponsor_Report::META_STATE ] = 'draft';
 $GLOBALS['pmeta'][ $sr_a26_id ][ WPCPM_Sponsor_Report::META_DATA ]  = $stored_snapshot;
 ck( 'a report whose figures cannot be read says so and draws no table and no box, offers Regenerate and not Mark final, and takes no narrative', array(
-	false !== strpos( $editor, '<div class="notice notice-warning inline"><p>This report&#039;s figures cannot be read, so its sections are not shown. Regenerate reads them again for the same twelve months, and the narratives are kept.</p></div>' ),
+	false !== strpos( $editor, '<div class="notice notice-warning inline"><p>This report&#039;s figures cannot be read, so its sections are not shown. Regenerate reads them again for the same twelve months, and the text is kept.</p></div>' ),
 	strpos( $editor, '<table' ),
 	strpos( $editor, '<textarea' ),
 	strpos( $editor, 'value="wpcpm_sreport_final"' ),
@@ -5294,7 +5296,7 @@ ck( 'a report whose figures cannot be read says so and draws no table and no box
 	of_report( $sr_a26_id, 'narratives' ),
 ), array( true, false, false, false, true, 'sreport-unreadable', $sr_words ) );
 ck( 'and Mark final refuses it, whatever form was pressed, since the sponsor would read a report of nothing; nor is Mark final\'s sentence drawn without its button', array( isset( $r_final[2] ) ? $r_final[2] : $r_final, $final_state, $final_rows, strpos( $editor, 'Marked final, the report is' ) ), array( 'sreport-final-unreadable', 'draft', 0, false ) );
-ck( 'and a final one that cannot be read is reopened first', array( false !== strpos( $final_unreadable, '<div class="notice notice-warning inline"><p>This report&#039;s figures cannot be read, so its sections are not shown. Reopen it, and Regenerate reads them again for the same twelve months; the narratives are kept.</p></div>' ), '' !== form_for( $final_unreadable, 'wpcpm_sreport_reopen' ), strpos( $final_unreadable, 'value="wpcpm_sreport_regenerate"' ) ), array( true, true, false ) );
+ck( 'and a final one that cannot be read is reopened first', array( false !== strpos( $final_unreadable, '<div class="notice notice-warning inline"><p>This report&#039;s figures cannot be read, so its sections are not shown. Reopen it, and Regenerate reads them again for the same twelve months; the text is kept.</p></div>' ), '' !== form_for( $final_unreadable, 'wpcpm_sreport_reopen' ), strpos( $final_unreadable, 'value="wpcpm_sreport_regenerate"' ) ), array( true, true, false ) );
 
 echo "\n--- What the handlers refuse ---\n";
 $plain_post = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Not a report' ) );
@@ -5498,10 +5500,13 @@ ck( 'a sponsor\'s Edit form is the Sponsors tab with the sponsor\'s key in the a
 // Edit, as the accounts list's and the Engagement tab's are, writes no address), as a key an array
 // is given a value under whatever its value but markup, or as add_query_arg()'s first argument.
 // The Emails tool's editor_url() (1.122.19) builds its own screen's address, whose `edit` names a
-// template on the Emails screen and not a sponsor, so its body is left out as these two are.
+// template on the Emails screen and not a sponsor, so its body is left out as these two are. So is
+// report_url() (1.123.143), which opens a report on its company's page of the Administrator Dashboard
+// under the editor's own argument.
 $builders   = array(
 	'modules/class-wpcpm-sponsors.php'              => 'edit_url',
 	'modules/class-wpcpm-sponsor-report-screen.php' => 'editor_url',
+	'modules/class-wpcpm-sponsor-record-view.php'   => 'report_url',
 	'tools/class-wpcpm-emails.php'                  => 'editor_url',
 );
 $by_hand    = '/\bARG_EDIT(?:OR)?\b|wpcpm_sreport(?![\w-])|[?&]edit=|[\'"]edit[\'"]\s*=>(?!\s*(?:sprintf\(\s*)?[\'"]<)|\[\s*[\'"]edit[\'"]\s*\]\s*=(?!=)(?!\s*(?:sprintf\(\s*)?[\'"]<)|add_query_arg\(\s*[\'"]edit[\'"]/';
@@ -5512,6 +5517,10 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( __DIR__
 	}
 	$name = substr( $file->getPathname(), strlen( __DIR__ . '/../includes/' ) );
 	$code = '';
+	// The one class that reads the old addresses, to lead each to its new place (bin/test-admin-redirects.php).
+	if ( 'class-wpcpm-admin-redirects.php' === $name ) {
+		continue;
+	}
 	foreach ( token_get_all( (string) file_get_contents( $file->getPathname() ) ) as $token ) {
 		$code .= ! is_array( $token ) ? $token : ( in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? str_repeat( "\n", substr_count( $token[1], "\n" ) ) : $token[1] );
 	}
@@ -5525,7 +5534,7 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( __DIR__
 		}
 	}
 }
-ck( 'and no other code under includes/ writes either address: outside edit_url() and editor_url() each argument is named only where it is defined and where the request is read', $hand_built, array() );
+ck( 'and no other code under includes/ writes either address: outside edit_url(), editor_url() and report_url() each argument is named only where it is defined and where the request is read', $hand_built, array() );
 ck( 'and the scan sees either address by either constant, as written in an address, or by either argument\'s name as a key of a map, whose value may be a variable, an encoded key or a cast one, as a key an array is given a value under, or as add_query_arg()\'s first argument', array_map(
 	static function ( $line ) use ( $by_hand ) {
 		return preg_match( $by_hand, $line );
@@ -5767,13 +5776,13 @@ ck( 'a row\'s Create account whose sponsor\'s record cannot be marked makes the 
 	false,
 ) );
 ck( 'while the record is still out of the store, the view the press lands on prints the warning, and the Sponsors tab does not list the sponsor, so the save the warning names waits for the record; once the record is back, the tab lists the sponsor again', array( notices_in( $gone_landing ), $gone_listed, $back_listed ), array(
-	'<div class="notice notice-warning is-dismissible"><p>The account acts for the sponsor, and its invitation is queued unless it already had one. The sponsor&#039;s record could not be found, so it is not marked as having an account. If the Sponsors tab lists the sponsor, saving it on its Edit form marks it.</p></div>',
+	'<div class="notice notice-warning is-dismissible"><p>The account acts for the sponsor, and its invitation is queued unless it already had one. The sponsor&#039;s record could not be found, so it is not marked as having an account. If the sponsor is still listed, saving its record marks it.</p></div>',
 	false,
 	true,
 ) );
 WPCPM_Flash::set( WPCPM_Sponsors::FLASH, isset( $r_unmarked[2] ) ? (string) $r_unmarked[2] : '' );
 $unmarked_page = 'redirect' === $r_unmarked[0] ? render_screen( link_of( (string) $r_unmarked[1] )[1] ) : '';
-ck( 'and the view says the account acts for the sponsor with its welcome queued unless it had one, that the sponsor\'s record could not be found to mark as having an account, and that a save of the sponsor\'s Edit form marks it if the Sponsors tab lists the sponsor, a warning', notices_in( $unmarked_page ), '<div class="notice notice-warning is-dismissible"><p>The account acts for the sponsor, and its invitation is queued unless it already had one. The sponsor&#039;s record could not be found, so it is not marked as having an account. If the Sponsors tab lists the sponsor, saving it on its Edit form marks it.</p></div>' );
+ck( 'and the view says the account acts for the sponsor with its welcome queued unless it had one, that the sponsor\'s record could not be found to mark as having an account, and that a save of the sponsor\'s Edit form marks it if the Sponsors tab lists the sponsor, a warning', notices_in( $unmarked_page ), '<div class="notice notice-warning is-dismissible"><p>The account acts for the sponsor, and its invitation is queued unless it already had one. The sponsor&#039;s record could not be found, so it is not marked as having an account. If the sponsor is still listed, saving its record marks it.</p></div>' );
 
 // The record back in the store, the Sponsors tab lists the sponsor, and its Edit form saved as
 // drawn changes no field a manager owns and marks the record all the same, as the warning says; the
@@ -5857,7 +5866,7 @@ ck( 'ticked and pressed, Create account on two sponsors, one of whose records le
 WPCPM_Flash::set( WPCPM_Sponsors::FLASH, isset( $r_ticked[2] ) ? (string) $r_ticked[2] : '' );
 WPCPM_Flash::set( WPCPM_Sponsors::FLASH_DETAIL, $ticked_detail );
 $ticked_page = 'redirect' === $r_ticked[0] ? render_screen( link_of( (string) $r_ticked[1] )[1] ) : '';
-ck( 'and the view says so after the counts: the sponsor whose record could not be found, by name, and not the other, then how such a record is marked', notices_in( $ticked_page ), '<div class="notice notice-success is-dismissible"><p>1 account was created and its invitation queued. 1 existing account was attached. Not marked as having an account, because the record could not be found: Aaron Unmarked. Saving a sponsor on its Edit form marks it, if the Sponsors tab lists it.</p></div>' );
+ck( 'and the view says so after the counts: the sponsor whose record could not be found, by name, and not the other, then how such a record is marked', notices_in( $ticked_page ), '<div class="notice notice-success is-dismissible"><p>1 account was created and its invitation queued. 1 existing account was attached. Not marked as having an account, because the record could not be found: Aaron Unmarked. Saving a sponsor&#039;s record marks it, if the sponsor is still listed.</p></div>' );
 
 // The same press with both records leaving the store mid-press, one account made and one attached:
 // the first mark fails and leaves the request's copy of the index as it was, so the second sponsor is
@@ -5907,7 +5916,7 @@ ck( 'ticked and pressed, Create account on two sponsors whose records both leave
 WPCPM_Flash::set( WPCPM_Sponsors::FLASH, isset( $r_both[2] ) ? (string) $r_both[2] : '' );
 WPCPM_Flash::set( WPCPM_Sponsors::FLASH_DETAIL, $both_detail );
 $both_page = 'redirect' === $r_both[0] ? render_screen( link_of( (string) $r_both[1] )[1] ) : '';
-ck( 'and the view names both after the counts, in the order the press took them, then how such a record is marked', notices_in( $both_page ), '<div class="notice notice-success is-dismissible"><p>1 account was created and its invitation queued. 1 existing account was attached. Not marked as having an account, because the record could not be found: Ash Both Gone, Bay Both Gone. Saving a sponsor on its Edit form marks it, if the Sponsors tab lists it.</p></div>' );
+ck( 'and the view names both after the counts, in the order the press took them, then how such a record is marked', notices_in( $both_page ), '<div class="notice notice-success is-dismissible"><p>1 account was created and its invitation queued. 1 existing account was attached. Not marked as having an account, because the record could not be found: Ash Both Gone, Bay Both Gone. Saving a sponsor&#039;s record marks it, if the sponsor is still listed.</p></div>' );
 
 // More sponsors whose records could not be found than the list names: seven, every record leaving
 // the store mid-press, ticked in the reverse of the view's order. The detail names as many as the list
@@ -5940,14 +5949,14 @@ WPCPM_Flash::set( WPCPM_Sponsors::FLASH_DETAIL, $lost_detail );
 $lost_page = 'redirect' === $r_lost[0] ? render_screen( link_of( (string) $r_lost[1] )[1] ) : '';
 ck( 'with more records not found than the list names, the detail names as many as it names, in the order the press took them, and counts the rest, and the view says how many more after the names', array( $lost_detail, notices_in( $lost_page ) ), array(
 	array( 'status' => 'provisioned', 'created' => 7, 'attached' => 0, 'unmarked' => 7, 'left' => 0, 'limit' => WPCPM_Sponsors::PROVISION_LIMIT, 'unmarked_names' => array( 'Lost Example A', 'Lost Example B', 'Lost Example C', 'Lost Example D', 'Lost Example E' ), 'unmarked_more' => 2 ),
-	'<div class="notice notice-success is-dismissible"><p>7 accounts were created, each with its invitation queued. Not marked as having an account, because the record could not be found: Lost Example A, Lost Example B, Lost Example C, Lost Example D, Lost Example E, and 2 more. Saving a sponsor on its Edit form marks it, if the Sponsors tab lists it.</p></div>',
+	'<div class="notice notice-success is-dismissible"><p>7 accounts were created, each with its invitation queued. Not marked as having an account, because the record could not be found: Lost Example A, Lost Example B, Lost Example C, Lost Example D, Lost Example E, and 2 more. Saving a sponsor&#039;s record marks it, if the sponsor is still listed.</p></div>',
 ) );
 ck( 'a detail that counts such records and names none, as one flashed before the names were kept, says how many could not be found, in the singular and the plural, then how such a record is marked', array(
 	WPCPM_Sponsors_Table::action_sentence( 'provisioned', array( 'created' => 1, 'attached' => 0, 'unmarked' => 1, 'left' => 0, 'limit' => WPCPM_Sponsors::PROVISION_LIMIT ) ),
 	WPCPM_Sponsors_Table::action_sentence( 'provisioned', array( 'created' => 2, 'attached' => 0, 'unmarked' => 2, 'left' => 0, 'limit' => WPCPM_Sponsors::PROVISION_LIMIT ) ),
 ), array(
-	'1 account was created and its invitation queued. 1 sponsor record could not be found, so it is not marked as having an account. Saving a sponsor on its Edit form marks it, if the Sponsors tab lists it.',
-	'2 accounts were created, each with its invitation queued. 2 sponsor records could not be found, so they are not marked as having an account. Saving a sponsor on its Edit form marks it, if the Sponsors tab lists it.',
+	'1 account was created and its invitation queued. 1 sponsor record could not be found, so it is not marked as having an account. Saving a sponsor\'s record marks it, if the sponsor is still listed.',
+	'2 accounts were created, each with its invitation queued. 2 sponsor records could not be found, so they are not marked as having an account. Saving a sponsor\'s record marks it, if the sponsor is still listed.',
 ) );
 
 // Attach account on a sponsor's accounts, the record leaving the store mid-press, made the same
@@ -5976,7 +5985,7 @@ ck( 'Attach account whose sponsor\'s record leaves the store mid-press attaches 
 	$attach_unmarked,
 	array( 84 ),
 	false,
-	'<div class="notice notice-warning is-dismissible"><p>The account acts for the sponsor, and its invitation is queued unless it already had one. The sponsor&#039;s record could not be found, so it is not marked as having an account. If the Sponsors tab lists the sponsor, saving it on its Edit form marks it.</p></div>',
+	'<div class="notice notice-warning is-dismissible"><p>The account acts for the sponsor, and its invitation is queued unless it already had one. The sponsor&#039;s record could not be found, so it is not marked as having an account. If the sponsor is still listed, saving its record marks it.</p></div>',
 ) );
 
 // Remove, the twin's other half: the sponsor's last account, its record marked as having one, removed

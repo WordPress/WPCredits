@@ -233,6 +233,7 @@ define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/' );
 define( 'WPCPM_VERSION', 'test' );
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 // The lists the screen draws its choices from, as the plugin's loader requires them. Neither the
@@ -1406,15 +1407,15 @@ ck( 'and cleaned like its siblings: split, lowered, the non-addresses dropped, d
 
 // 1.111.0: the sponsor record lives on the site and no sync reads a sponsor table any more, so the
 // settings screen neither asks for the program team's table nor promises what a sync will do. The
-// status set on the Sponsors screen is the record, and the leaving rule says what changing it does.
+// status set on a sponsor is the record, and the leaving rule says what changing it does.
 // Read from the class that draws the Settings screen, whose Sponsors tab holds these rows.
 ck( 'the settings screen asks for no Team Members table and names no sponsors sync',
 	array( strpos( $screen_source, 'Team Members' ), strpos( $screen_source, 'sponsors sync' ), strpos( $screen_source, 'on the next sync' ), strpos( $screen_source, 'the sync copies' ), strpos( $screen_source, 'Airtable\\\'s Status' ), strpos( $screen_source, 'created in Airtable until' ) ),
 	array( false, false, false, false, false, false ) );
 ck( 'and the Sponsors tab says what a status change and an approval do, and what the logo ceiling applies to',
 	array(
-		false !== strpos( $screen_source, "__( 'What a change of status on the Sponsors screen does with the accounts of a sponsor that is no longer Approved.', 'wpcredits-program-manager' )" ),
-		false !== strpos( $screen_source, "__( 'The status is the record: choose the other answer to have a status change on the Sponsors screen remove the accounts of a sponsor that is no longer Approved.', 'wpcredits-program-manager' )" ),
+		false !== strpos( $screen_source, "__( 'What happens to a sponsor\\'s accounts when its status is no longer Approved.', 'wpcredits-program-manager' )" ),
+		false !== strpos( $screen_source, "__( 'The status is the record: choose the other answer to have a change of status remove the accounts of a sponsor that is no longer Approved.', 'wpcredits-program-manager' )" ),
 		false !== strpos( $screen_source, 'nothing becomes a sponsor until somebody approves it' ),
 		false !== strpos( $screen_source, "esc_html__( 'Applies to the logos sponsors upload and the ones sent with an application: PNG, JPEG and WebP only, never SVG.', 'wpcredits-program-manager' )" ),
 	),
@@ -5630,6 +5631,25 @@ ck( 'the Need help? section\'s intro, once 275 characters, is one sentence, and 
         array( 'The site keeps an index of its guides, the FAQ and the handbook, finds the passages a question needs, and the AI provider set up in Settings > Connectors writes the answer from them. Each question, and the passages found for it, go to that company.' ),
     ) );
 
+// Where a sponsor's people are invited follows the sponsors' own screen, whoever keeps the students' record: one
+// sentence of the invitations' fold names it, and only that one changes when the screen moves.
+if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
+	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
+}
+if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
+	class WPCPM_Administrators_Dashboard { public static function page_url() { return 'https://example.test/administrator-dashboard/'; } }
+}
+$invited_here             = help_of( $states['people'], 'Invitation emails' )[1];
+$GLOBALS['sponsors_here'] = true;
+$invited_moved            = help_of( draw_settings( 'people' ), 'Invitation emails' )[1];
+$GLOBALS['sponsors_here'] = false;
+ck( 'where a sponsor\'s people are invited is said in a sentence of its own: the Accounts tab of the Sponsors screen until it has moved, All sponsors after, and no other sentence changes',
+    array( array_values( array_diff( $invited_here, $invited_moved ) ), array_values( array_diff( $invited_moved, $invited_here ) ) ),
+    array(
+        array( 'Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.' ),
+        array( 'Sponsors\' people are invited under All sponsors on the Administrator Dashboard, one or several companies at once.' ),
+    ) );
+
 // The texts that ran past 300 characters: each is one sentence now, and the rest is in its fold,
 // every word of it kept.
 ck( 'the texts that ran past 300 characters are one sentence each, the rest in its fold',
@@ -5648,7 +5668,8 @@ ck( 'the texts that ran past 300 characters are one sentence each, the rest in i
         'Invitation emails'                  => array(
             array( 'Off by default: a first sync creates around ninety accounts at once, so leave this off unless you mean to email all of them.' ),
             array(
-                'Invitations are queued and sent a few at a time rather than all inside the sync, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time from the Mentors and Students screens and from the Accounts tabs of the Institutions and Sponsors screens, or tick several in the Students or Mentors screen\'s list and invite them together.',
+                'Invitations are queued and sent a few at a time rather than all inside the sync, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time on the Accounts tab of the Mentors, Institutions and Students screens, or tick several in the Students or Mentors screen\'s list and invite them together.',
+                'Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.',
                 'A mentor whose account already existed gets the same email, once each time they become active. An Administrator is never sent it, and an account matched by username alone is not linked until Confirm is pressed under Needs confirming on the Mentors screen. A run that would send it to more than five such mentors at once sends none, and those accounts wait in the Accounts tab too.',
                 'A mentor made from an application is sent theirs whatever this says, since it carries the welcome, except an Administrator, and a mentor whose account is not yet confirmed as the person\'s.',
             ),
@@ -6684,17 +6705,17 @@ ck( 'the switch is a box labeled as the launch it is, off by default, and the ol
 
 // The box is the launch: ticking it publishes the Partners page, whose theme template prints the
 // tiers and their amounts, and turns on every surface the tiers have. The one sentence says what it does to the page; the fold
-// names each other surface, the Tier box among them, whose tiers no sponsor sees until then. The
+// names each other surface, each sponsor's record among them, whose tiers no sponsor sees until then. The
 // Sponsor Dashboard's cards are named by the titles they carry since 27 September 2026, Sponsorship
 // and Badge without "Your", and the At a glance tiles the switch gates beside them: the tier's and
 // the returned event's (Institutions release 3; the next event's and the reports' left the strip).
-ck( 'and says in one sentence what turning it on and off does to the Partners page, its fold naming every other surface the switch gates, the Tier box among them',
+ck( 'and says in one sentence what turning it on and off does to the Partners page, its fold naming every other surface the switch gates, and where the tiers are set until then',
     help_of( $tiers_tab, 'Sponsor tiers' ),
     array(
         array( 'Turning this on is the launch: it publishes the Partners page, and turning it off returns the page to draft.' ),
         array(
-            'It also turns on the Sponsors block and its strip on the landing page, the badge a sponsor puts on its own site, the application form\'s tier question, the Handbook listing tab on the Sponsors screen, the partnership tiles a track\'s students see and the offers its partners keep for them, the description for the partner page, the caps a tier puts on posts, and the dormant state; on the Sponsor Dashboard, the At a glance tiles for the tier and for a returned event, the Sponsorship card, the Badge card and the badge in the Sponsor Dashboard\'s header, the Reports card and the reports a sponsor\'s members open there, and the Events card with its planner; and the events lists on the Student Report Card, the Mentor Report Card and the Institution Dashboard, with the Administrator Dashboard\'s Events card and the Overview\'s count of the events waiting, the Events card on the Sponsors screen\'s Waiting for review tab and the events in its menu bubble, and the reminders the day before each approved event.',
-            'Off until the program announces the tiers: while it is off, Administrators set tiers, terms and funded lines in the Tier box on the Sponsors screen, and no sponsor sees them.',
+            'It also turns on the Sponsors block and its strip on the landing page, the badge a sponsor puts on its own site, the application form\'s tier question, the handbook listing for Administrators, the partnership tiles a track\'s students see and the offers its partners keep for them, the description for the partner page, the caps a tier puts on posts, and the dormant state; on the Sponsor Dashboard, the At a glance tiles for the tier and for a returned event, the Sponsorship card, the Badge card and the badge in the Sponsor Dashboard\'s header, the Reports card and the reports a sponsor\'s members open there, and the Events card with its planner; and the events lists on the Student Report Card, the Mentor Report Card and the Institution Dashboard, with the Administrator Dashboard\'s Events card and the Overview\'s count of the events waiting, and the reminders the day before each approved event.',
+            'Off until the program announces the tiers: while it is off, Administrators set tiers, terms and funded lines in each sponsor\'s record, and no sponsor sees them.',
         ),
     ) );
 

@@ -43,7 +43,9 @@
 /* The Talks view's outcomes (Institutions off Airtable, release 2, Task 16): the Talks card and Add a lead print theirs
    through `WPCPM_Dashboard_Card::message()`, marked `data-wpcpm-card-message`, as on the Institution Dashboard
    (institution.css): one look, the bar on the logical start, and the three tones, warning on the amber the status tags
-   use. Keyed on the view's root, three classes and the mark (0,4,0), so no other view's message moves. */
+   use. Keyed on the view's root, three classes and the mark (0,4,0), so no other view's message moves. A company's page
+   in the Sponsors view says its outcomes in the part each press was made on, in the same look (1.123.143). */
+.wpcpm-dashboard.wpcpm-administrator--sponsors.wpcpm-ui-on [data-wpcpm-card-message],
 .wpcpm-dashboard.wpcpm-administrator--talks.wpcpm-ui-on [data-wpcpm-card-message] {
 	background: none;
 	border: 0;
@@ -65,14 +67,17 @@
 	margin-block-end: 0;
 }
 
+.wpcpm-dashboard.wpcpm-administrator--sponsors.wpcpm-ui-on [data-wpcpm-card-message].is-success,
 .wpcpm-dashboard.wpcpm-administrator--talks.wpcpm-ui-on [data-wpcpm-card-message].is-success {
 	border-inline-start-color: var( --wpc-green, #1a7f37 );
 }
 
+.wpcpm-dashboard.wpcpm-administrator--sponsors.wpcpm-ui-on [data-wpcpm-card-message].is-error,
 .wpcpm-dashboard.wpcpm-administrator--talks.wpcpm-ui-on [data-wpcpm-card-message].is-error {
 	border-inline-start-color: var( --wpc-red, #b32d2e );
 }
 
+.wpcpm-dashboard.wpcpm-administrator--sponsors.wpcpm-ui-on [data-wpcpm-card-message].is-warning,
 .wpcpm-dashboard.wpcpm-administrator--talks.wpcpm-ui-on [data-wpcpm-card-message].is-warning {
 	border-inline-start-color: var( --wpcpm-f-amber );
 }
@@ -226,6 +231,28 @@
 	margin-top: -12px;
 }
 
+/* A phone (short pages): what stands over a list stands closer together, so its first rows are nearer the top. */
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-frame .wpcpm-administrator > form > .wpcpm-ui-bar {
+		margin-top: -8px;
+	}
+
+	.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-picks {
+		gap: 12px;
+	}
+
+	/* Whose rows are shown and the link that shows the others share one line; the link's 40px to press lend their room. */
+	.wpcpm-frame .wpcpm-administrator .wpcpm-ui-head-row > .wpcpm-ui-viewing {
+		column-gap: 8px;
+		margin-block: -8px;
+	}
+
+	.wpcpm-frame .wpcpm-administrator .wpcpm-ui-viewing__label,
+	.wpcpm-frame .wpcpm-administrator .wpcpm-ui-viewing .wpcpm-btn--quiet {
+		font-size: 13px;
+	}
+}
+
 .wpcpm-frame .wpcpm-administrator > .wpcpm-ui-list-head + * {
 	margin-top: -16px;
 }
@@ -242,4 +269,276 @@
 	font-size: 14px;
 	line-height: 1.55;
 	margin: 12px 0 0;
+}
+
+/* ==========================================================================
+   One company in the Sponsors view (1.123.143): six short pages under one row of links, each part of a page with a heading a
+   step over the headings inside it, a hairline between two parts.
+   ========================================================================== */
+
+.wpcpm-frame .wpcpm-administrator > .wpcpm-sponsor-part {
+	margin-top: 0;
+	min-width: 0;
+	scroll-margin-top: 24px;
+}
+
+.wpcpm-frame .wpcpm-administrator > .wpcpm-sponsor-part + .wpcpm-sponsor-part {
+	border-top: 1px solid var( --wpcpm-f-line-soft );
+	padding-top: 28px;
+}
+
+.wpcpm-frame .wpcpm-sponsor-part > .wpcpm-ui-item__title {
+	font-size: 20px;
+	line-height: 28px;
+	margin-bottom: 8px;
+}
+
+.wpcpm-sponsor-head .wpcpm-head__facts {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+
+/* What can be done now: what stands, and its button at the line's end. */
+.wpcpm-frame .wpcpm-sponsor-now {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-frame .wpcpm-sponsor-now__line {
+	align-items: center;
+	display: grid;
+	gap: 8px 24px;
+	grid-template-columns: minmax( 0, 1fr ) auto;
+	margin: 0;
+	padding: 14px 0;
+}
+
+.wpcpm-frame .wpcpm-sponsor-now__line + .wpcpm-sponsor-now__line {
+	border-top: 1px solid var( --wpcpm-f-line-soft );
+}
+
+.wpcpm-frame .wpcpm-sponsor-now__words > * {
+	margin: 0;
+}
+
+/* The page begins 24px under the row of links: the column's own gap, 28px, less the four too many. */
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-pages {
+	margin-bottom: -4px;
+}
+
+/* Fields that belong together, in columns that fill the page's width: the parts' row of fields, its columns set here since
+   this page's rows are a form's and not a filter's. The fields of a row share their top line, a hint stands under its own
+   field, and a button beside a field stands on the box's line. */
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields {
+	align-items: start;
+	display: grid;
+	gap: 16px 24px;
+	grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
+}
+
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields--halves {
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+}
+
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields--whole {
+	grid-template-columns: minmax( 0, 1fr );
+}
+
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields--wide-first {
+	grid-template-columns: minmax( 0, 2fr ) minmax( 0, 1fr );
+}
+
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields--wide-last {
+	grid-template-columns: minmax( 0, 1fr ) minmax( 0, 2fr );
+}
+
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields > * {
+	margin-top: 0;
+	width: auto;
+}
+
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields .wpcpm-ui-field__control {
+	max-width: none;
+	min-width: 0;
+	width: 100%;
+}
+
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields > .wpcpm-ui-actions {
+	padding-top: 26px;
+}
+
+.wpcpm-frame .wpcpm-sponsor-part form .wpcpm-ui-choices--columns > .wpcpm-ui-choices__grid {
+	grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
+}
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields--thirds,
+	.wpcpm-frame .wpcpm-sponsor-part form .wpcpm-ui-choices--columns > .wpcpm-ui-choices__grid {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	}
+}
+
+@container wpcpm-main ( max-width: 519.98px ) {
+	.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields,
+	.wpcpm-frame .wpcpm-sponsor-part form .wpcpm-ui-choices--columns > .wpcpm-ui-choices__grid {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+
+	.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields > .wpcpm-ui-actions {
+		padding-top: 0;
+	}
+}
+
+/* A box of text is as high as what is typed in it, from four lines, or six in a report. A browser that cannot grow one shows
+   the lines its markup asks for, and its corner is dragged. */
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-ui-field__control--textarea {
+	field-sizing: content;
+	min-height: 100px;
+}
+
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-ui-field__control--textarea[rows="6"] {
+	min-height: 140px;
+}
+
+/* The row of an account ends with its two presses on the first line of the row. */
+.wpcpm-frame .wpcpm-sponsor-part td.wpcpm-ui-cell--action .wpcpm-ui-actions {
+	margin-top: 0;
+}
+
+/* A text button that stands alone starts where the page's words start. */
+.wpcpm-frame .wpcpm-sponsor-head .wpcpm-head__actions > .wpcpm-btn--quiet:only-child,
+.wpcpm-frame .wpcpm-sponsor-part > .wpcpm-ui-actions > .wpcpm-btn--quiet:only-child {
+	margin-inline-start: -8px;
+}
+
+.wpcpm-frame .wpcpm-sponsor-head .wpcpm-head__actions > .wpcpm-btn--quiet:only-child {
+	flex: 0 0 auto;
+}
+
+/* What follows a row of fields, or a choice after its hidden value, stands as far from it as a field does. */
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields + .wpcpm-sponsor-fields,
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields + input[type="hidden"] + .wpcpm-ui-choices,
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields + .wpcpm-sponsor-owed,
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-fields + .wpcpm-ui-fold--inner,
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-sponsor-owed + .wpcpm-sponsor-fields,
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-ui-intro + .wpcpm-ui-field,
+.wpcpm-frame .wpcpm-sponsor-part .wpcpm-ui-table + .wpcpm-ui-field {
+	margin-top: 16px;
+}
+
+/* What a moved term still owes stands apart from the fields it is between. */
+.wpcpm-frame .wpcpm-sponsor-owed {
+	border-inline-start: 4px solid var( --wpcpm-f-amber );
+	padding: 4px 0 4px 16px;
+}
+
+.wpcpm-frame .wpcpm-sponsor-owed > :first-child {
+	margin-top: 0;
+}
+
+/* A report's figures in one closed line, with the press that reads them again at its end and what that does under it. The
+   press is a form of its own, so the form and its row give their places to the grid. */
+.wpcpm-frame .wpcpm-sreport-figures {
+	margin-top: 16px;
+}
+
+.wpcpm-frame .wpcpm-sreport-figures + form,
+.wpcpm-frame .wpcpm-sreport-figures + .wpcpm-ui-intro,
+.wpcpm-frame .wpcpm-sreport-figures ~ .wpcpm-sponsor-fields {
+	margin-top: 24px;
+}
+
+.wpcpm-frame .wpcpm-sreport-figures > .wpcpm-ui-fold--inner {
+	margin-top: 0;
+}
+
+@container wpcpm-main ( min-width: 520px ) {
+	.wpcpm-frame .wpcpm-sreport-figures:has( > .wpcpm-ui-fold--inner + form ) {
+		align-items: start;
+		column-gap: 24px;
+		display: grid;
+		grid-template-columns: minmax( 0, 1fr ) auto;
+	}
+
+	.wpcpm-frame .wpcpm-sreport-figures > .wpcpm-ui-fold--inner + form,
+	.wpcpm-frame .wpcpm-sreport-figures > .wpcpm-ui-fold--inner + form > .wpcpm-ui-actions {
+		display: contents;
+	}
+
+	.wpcpm-frame .wpcpm-sreport-figures > .wpcpm-ui-fold--inner + form .wpcpm-ui-consequence {
+		grid-column: 1 / -1;
+		margin-top: 8px;
+	}
+}
+
+/* A report's texts are paragraphs: under 720px of the page each has the whole width. */
+@container wpcpm-main ( max-width: 719.98px ) {
+	.wpcpm-frame #wpcpm-sreport-editor .wpcpm-sponsor-fields--halves:has( [id^="wpcpm-sreport-text-"] ) {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+}
+
+/* On a phone the way back to the reports has a line of its own. */
+@container wpcpm-main ( max-width: 519.98px ) {
+	.wpcpm-frame #wpcpm-sreport-editor > .wpcpm-ui-actions > .wpcpm-btn--quiet {
+		margin-inline-start: -8px;
+	}
+}
+
+/* What the company wrote to the program ends the Overview: one closed line, or one line that says there is nothing. */
+.wpcpm-frame .wpcpm-administrator > #wpcpm-sponsor-interests {
+	margin: 0;
+	scroll-margin-top: 24px;
+}
+
+.wpcpm-frame .wpcpm-sponsor-unsaid {
+	border-top: 1px solid var( --wpcpm-f-line-soft );
+	color: var( --wpcpm-f-muted );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	padding-top: 14px;
+}
+
+.wpcpm-frame .wpcpm-sponsor-unsaid > strong {
+	color: var( --wpcpm-f-ink );
+	font-weight: 600;
+	margin-inline-end: 8px;
+}
+
+.wpcpm-frame .wpcpm-sponsor-said {
+	list-style: none;
+	margin: 12px 0 0;
+	padding: 0;
+}
+
+.wpcpm-frame .wpcpm-sponsor-said__line {
+	color: var( --wpcpm-f-ink );
+	display: grid;
+	font: 400 14px/22px var( --wpcpm-f-sans );
+	gap: 0 16px;
+	grid-template-columns: 160px minmax( 0, 1fr );
+	margin: 0;
+	overflow-wrap: anywhere;
+	padding: 8px 0;
+}
+
+.wpcpm-frame .wpcpm-sponsor-said__line > :only-child {
+	grid-column: 1 / -1;
+}
+
+.wpcpm-frame .wpcpm-sponsor-said__line + .wpcpm-sponsor-said__line {
+	border-top: 1px solid var( --wpcpm-f-line-soft );
+}
+
+.wpcpm-frame .wpcpm-sponsor-said__day {
+	color: var( --wpcpm-f-muted );
+}
+
+@media ( max-width: 640px ) {
+	.wpcpm-frame .wpcpm-sponsor-now__line,
+	.wpcpm-frame .wpcpm-sponsor-said__line {
+		grid-template-columns: minmax( 0, 1fr );
+	}
 }

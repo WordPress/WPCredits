@@ -30,7 +30,7 @@ Step by step: [[Read Scheduled tasks and health]].
 
 ### The audience screens
 
-**Sponsors** and **Administrators** each have a list of accounts.
+**Administrators** has a list of accounts.
 
 - A search looks at the name, the username and the email address.
 - A list shows 20 rows. Change that under **Screen Options**.
@@ -121,12 +121,14 @@ Step by step: [[Give a school its first account]], [[Add a person to a school, o
 
 ### Sponsors
 
-| Tab | Good to know |
+Everything about sponsors is on the Administrator Dashboard.
+
+| Page | Good to know |
 | --- | --- |
-| **Waiting for review** | Lists the oldest 50 |
-| **Sponsors** | If someone else saved the sponsor first, your save is refused and your text stays |
-| **Accounts** | **Turn posting on** lets an account write posts. It works only for an **Approved** sponsor |
-| **Interests** | A sponsor can send 5 a day |
+| **All sponsors** | An account acts for one company only. A test company is in the list, but in no count |
+| A company's page | If someone else saved the record first, your save is refused and your text stays. **Turn posting on** lets the company's accounts write posts. It works only for an **Approved** sponsor |
+| **Offers and codes** | An offer's page shows who claimed a code, and the last four characters of the code |
+| **Watch** | **New interests** lists what sponsors wrote to the program. A sponsor can send 5 a day |
 
 To try something out, tick **Test sponsor: not listed publicly** on the sponsor.
 

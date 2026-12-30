@@ -585,6 +585,34 @@
 	}
 
 	/**
+	 * Count again after a press on a box. Under 800px the bar is one line until a row is selected, and it opens and closes
+	 * over the list: the page moves with it, so the box pressed stays where it was on the screen. The sheet opens the bar at
+	 * the tick itself, before a script hears of it, so the box's old place is read with the tick taken off for a moment.
+	 *
+	 * @param {Element} bar The bar's form.
+	 * @param {Element} box The box.
+	 */
+	function countPress( bar, box ) {
+		var narrow = window.matchMedia( '(max-width: 799.98px)' ).matches;
+		var top;
+		var moved;
+
+		if ( narrow ) {
+			box.checked = ! box.checked;
+			top = box.getBoundingClientRect().top;
+			box.checked = ! box.checked;
+		}
+
+		countPicks( bar );
+
+		moved = narrow ? box.getBoundingClientRect().top - top : 0;
+
+		if ( moved ) {
+			window.scrollBy( { top: moved, behavior: 'instant' } );
+		}
+	}
+
+	/**
 	 * Put what was typed in a bar's fields in the address of one of its links: the list it opens draws the fields again,
 	 * and would draw them empty.
 	 *
@@ -626,7 +654,7 @@
 
 		document.addEventListener( 'change', function ( event ) {
 			if ( event.target.form === bar && 'checkbox' === event.target.type ) {
-				countPicks( bar );
+				countPress( bar, event.target );
 			}
 		} );
 
@@ -704,6 +732,10 @@
 			} );
 
 			countPicks( bar );
+
+			// The link is gone with what it cleared. Under 800px the line that opens the bar is back; wider, it is not drawn
+			// and takes no focus.
+			bar.querySelector( '.wpcpm-ui-pick-bar__opener' ).focus( { preventScroll: true } );
 		} );
 
 		bar.wpcpmPartsBar = true;

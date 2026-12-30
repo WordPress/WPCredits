@@ -186,10 +186,13 @@ function get_temp_dir() {
 function add_query_arg( ...$args ) {
 	$pairs = is_array( $args[0] ) ? $args[0] : array( $args[0] => $args[1] );
 	$url   = is_array( $args[0] ) ? $args[1] : $args[2];
+	// Before the fragment, as WordPress puts them.
+	$frag = (string) strstr( $url, '#' );
+	$url  = '' !== $frag ? substr( $url, 0, -strlen( $frag ) ) : $url;
 	foreach ( $pairs as $key => $value ) {
 		$url .= ( false === strpos( $url, '?' ) ? '?' : '&' ) . $key . '=' . rawurlencode( (string) $value );
 	}
-	return $url;
+	return $url . $frag;
 }
 function wp_safe_redirect( $to ) { throw new Exception( 'redirect: ' . $to ); }
 function wp_die( $m = '', $c = 0 ) { throw new Exception( 'wp_die: ' . $m ); }
@@ -382,6 +385,7 @@ class WPCPM_Institutions {
 }
 
 require_once __DIR__ . '/stubs/posts.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';
@@ -1925,8 +1929,8 @@ class WP_User {
 function wp_get_current_user() { return isset( $GLOBALS['users'][ $GLOBALS['uid'] ] ) ? $GLOBALS['users'][ $GLOBALS['uid'] ] : new WP_User( 0 ); }
 // No account holds an applicant's address in this file, so `queue_facts()` never raises the
 // account mark here: that mark is the Sponsors screen suite's business, and this one reads the
-// facts for the half-done signal alone.
-function get_user_by( $field, $value ) { return false; }
+// facts for the half-done signal alone. One check names an account that holds it.
+function get_user_by( $field, $value ) { return isset( $GLOBALS['holds_address'] ) && $GLOBALS['holds_address']->user_email === $value ? $GLOBALS['holds_address'] : false; }
 // With `$GLOBALS['faithful_nonces']` set (Task 13d), the referer field after it, as core prints it, so a form's posted
 // fields compare with the shared parts' `WPCPM_UI::nonce()`.
 function wp_nonce_field( $a = '', $n = '', $r = true, $e = true ) { echo '<input type="hidden" name="_wpnonce" value="nonce-' . esc_attr( $a ) . '" />' . ( $r && ! empty( $GLOBALS['faithful_nonces'] ) ? wp_referer_field( false ) : '' ); }
@@ -1973,6 +1977,8 @@ class WPCPM_Sponsors {
 if ( ! class_exists( 'WPCPM_Sponsor_Approval' ) ) {
 	/** The approval, at its contract: journaled, answering what the test says. The real approval class is never loaded here. */
 	class WPCPM_Sponsor_Approval {
+	// The account an approval made for the application: none here.
+	public static function stamped_user( $id ) { return 0; }
 		public static function approve( $application_id, $manager_id, $test = false ) {
 			$GLOBALS['approve_calls'][] = array( (int) $application_id, (int) $manager_id, (bool) $test );
 			return $GLOBALS['approve_answer'];
@@ -2237,11 +2243,13 @@ $k_other  = seed_application( array( 'Company Name' => 'Other Co' ) );
 $k_q      = "Kids <12 free, adults >18 pay?\r\nA second line, \"quoted\" & C:\\drafts";
 $k_dash   = array( WPCPM_Return::FIELD => WPCPM_Return::DASHBOARD, WPCPM_Return::ANCHOR_FIELD => 'sponsor-applications' );
 $k_back   = 'https://example.test/administrator-dashboard/#wpcpm-sponsor-applications';
+// The way back names the application, so the card brings its page of the list and opens a decided one's line.
+$k_to     = static function ( $id ) { return 'https://example.test/administrator-dashboard/?wpcpm_sapp_id=' . $id . '#wpcpm-sponsor-applications'; };
 $k_events = count( get_post_meta( $k_id, WPCPM_Sponsor_Application::META_EVENT ) );
 $GLOBALS['mail'] = array();
 // Posted as core hands a form over, slashed: the question holds a backslash.
 $k_r = decide( 'handle_info', $k_id, $k_dash + array( 'wpcpm_question' => wp_slash( $k_q ) ) );
-ck( 'a question the cleaner would cut to "Kids 18 pay?" is refused, back on the Administrator Dashboard, with the sentence for a form that sends, naming the box by its label', array( $k_r['flash']['institutions'] ?? '', $k_r['url'], WPCPM_Sponsor_Application::manager_messages()['sapp-loss'] ?? null ), array( 'sapp-loss', $k_back, array( 'error', 'Nothing was sent, because WordPress would remove part of what you typed in "Ask the applicant something". To keep every word, put a space after each "<" (or write "less than") and after each "%", then send it again.' ) ) );
+ck( 'a question the cleaner would cut to "Kids 18 pay?" is refused, back on the Administrator Dashboard, with the sentence for a form that sends, naming the box by its label', array( $k_r['flash']['institutions'] ?? '', $k_r['url'], WPCPM_Sponsor_Application::manager_messages()['sapp-loss'] ?? null ), array( 'sapp-loss', $k_to( $k_id ), array( 'error', 'Nothing was sent, because WordPress would remove part of what you typed in "Ask the applicant something". To keep every word, put a space after each "<" (or write "less than") and after each "%", then send it again.' ) ) );
 ck( 'and nothing is done: the application waits as it was, nothing is sent, and its history has no new line', array( get_post_meta( $k_id, WPCPM_Sponsor_Application::META_STATE, true ), $GLOBALS['mail'], count( get_post_meta( $k_id, WPCPM_Sponsor_Application::META_EVENT ) ) - $k_events ), array( 'new', array(), 0 ) );
 ck( 'its question box on the card holds the question as it was typed, a line break as the box counts it', app_question_box( $k_id ), str_replace( "\r\n", "\n", $k_q ) );
 ck( 'and only once: drawn again, the box is empty', app_question_box( $k_id ), '' );
@@ -2312,7 +2320,7 @@ $j_label  = 'Why, for the next Administrator who reads this';
 $j_events = count( get_post_meta( $j_id, WPCPM_Sponsor_Application::META_EVENT ) );
 $GLOBALS['mail'] = array();
 $j_r = decide( 'handle_reject', $j_id, $k_dash + array( 'wpcpm_reason' => wp_slash( $j_why ) ) );
-ck( 'a reason the cleaner would cut to "Kids 18 pay, they say." is refused, back on the Administrator Dashboard, with the sentence for a rejection, naming the box by the first words of its label', array( $j_r['flash']['institutions'] ?? '', $j_r['url'], WPCPM_Sponsor_Application::manager_messages()['sapp-reason-loss'] ?? null ), array( 'sapp-reason-loss', $k_back, array( 'error', 'Nothing was rejected, because WordPress would remove part of what you typed in "' . $j_label . '". To keep every word, put a space after each "<" (or write "less than") and after each "%", then reject the application again.' ) ) );
+ck( 'a reason the cleaner would cut to "Kids 18 pay, they say." is refused, back on the Administrator Dashboard, with the sentence for a rejection, naming the box by the first words of its label', array( $j_r['flash']['institutions'] ?? '', $j_r['url'], WPCPM_Sponsor_Application::manager_messages()['sapp-reason-loss'] ?? null ), array( 'sapp-reason-loss', $k_to( $j_id ), array( 'error', 'Nothing was rejected, because WordPress would remove part of what you typed in "' . $j_label . '". To keep every word, put a space after each "<" (or write "less than") and after each "%", then reject the application again.' ) ) );
 ck( 'and nothing is done: the application waits as it was, the applicant is sent nothing, and its history has no new line', array( get_post_meta( $j_id, WPCPM_Sponsor_Application::META_STATE, true ), $GLOBALS['mail'], count( get_post_meta( $j_id, WPCPM_Sponsor_Application::META_EVENT ) ) - $j_events ), array( 'new', array(), 0 ) );
 ck( 'its reason box on the card holds the reason as it was typed, a line break as the box counts it', app_reason_box( $j_id ), str_replace( "\r\n", "\n", $j_why ) );
 ck( 'and only once: drawn again, the box is empty', app_reason_box( $j_id ), '' );
@@ -2530,6 +2538,17 @@ as_manager();
 $id   = seed_application();
 $back = decide( 'handle_spam', $id, array( WPCPM_Return::FIELD => WPCPM_Return::DASHBOARD ) );
 ck( 'the flash goes on the dashboard\'s channel and the redirect leaves the Sponsors screen', array( isset( $back['flash']['institutions'] ) ? $back['flash']['institutions'] : '', isset( $back['flash']['sponsors_admin'] ), strpos( $back['url'], 'page=wpcpm-sponsors' ) ), array( 'sapp-spam', false, false ) );
+$b_dash = array( WPCPM_Return::FIELD => WPCPM_Return::DASHBOARD, WPCPM_Return::ANCHOR_FIELD => 'sponsor-applications' );
+$b_at   = static function ( array $went ) { return array( $went['flash']['institutions'] ?? '', $went['url'] ); };
+ck( 'pressed on the card, a decision, the way back to the queue and a refused press come back to the card and name their application', array(
+	$b_at( decide( 'handle_reopen', $id, $b_dash ) ),
+	$b_at( decide( 'handle_reject', $id, $b_dash + array( 'wpcpm_reason' => '' ) ) ),
+	$b_at( decide( 'handle_reject', $id, $b_dash + array( 'wpcpm_reason' => '' ) ) ),
+), array( array( 'sapp-reopened', $k_to( $id ) ), array( 'sapp-rejected', $k_to( $id ) ), array( 'sapp-state', $k_to( $id ) ) ) );
+ck( 'one deleted for good is named by nothing: the card opens as it is, with the outcome; nor is an application the site never held', array(
+	$b_at( decide( 'handle_purge', $id, $b_dash + array( WPCPM_Request::CONFIRMED => '1' ) ) ),
+	$b_at( decide( 'handle_purge', 987654, $b_dash ) ),
+), array( array( 'sapp-purged', $k_back ), array( 'sapp-unknown', $k_back ) ) );
 $id   = seed_application( array( 'Company Name' => 'Screen Co' ) );
 $here = decide( 'handle_spam', $id );
 ck( 'and one taken on the screen comes back to the screen\'s own address, which opens on the queue', array( flashed( $here ), $here['url'] ), array( 'sapp-spam', 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors' ) );
@@ -2972,6 +2991,27 @@ $post = end( $rows );
 ob_start();
 WPCPM_Sponsor_Application::render_details( $post );
 $matches = (string) ob_get_clean();
+// Once the Sponsors screen has moved, the three texts for a company that is already a sponsor name All sponsors and the
+// two buttons of the company's page there.
+if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
+	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
+}
+$signals_were             = get_post_meta( $post->ID, WPCPM_Sponsor_Application::META_SIGNALS, true );
+$GLOBALS['sponsors_here'] = true;
+update_post_meta( $post->ID, WPCPM_Sponsor_Application::META_SIGNALS, array( 'in-base' ) );
+ob_start();
+WPCPM_Sponsor_Application::render_actions( $post, 'new' );
+$moved_actions = (string) ob_get_clean();
+ob_start();
+WPCPM_Sponsor_Application::render_details( $post );
+$moved_details            = (string) ob_get_clean();
+$moved_texts              = array( WPCPM_Sponsor_Application::manager_messages()['account-conflict'][1], $moved_details, $moved_actions );
+$GLOBALS['sponsors_here'] = false;
+update_post_meta( $post->ID, WPCPM_Sponsor_Application::META_SIGNALS, $signals_were );
+ck( 'with the Sponsors screen moved, the account that already exists, the matches and Approve\'s question send a manager to All sponsors, to Create account or to Attach account, and none names the screen', array(
+	array_map( static function ( $text ) { return array( substr_count( $text, 'under All sponsors' ), substr_count( $text, 'Attach account' ), substr_count( $text, 'Sponsors screen' ) ); }, $moved_texts ),
+	array_map( static function ( $text ) { return substr_count( $text, 'Create account' ); }, $moved_texts ),
+), array( array_fill( 0, 3, array( 1, 1, 0 ) ), array( 0, 1, 1 ) ) );
 ck( 'what the site already has sends a manager to Manage accounts or Create account on the Sponsors screen\'s Accounts tab when the company is already there', array(
 	false !== strpos( $matches, esc_html( "Approving creates a second record: if this is the same company, reject the application and attach the person's account from Manage accounts on the Sponsors screen's Accounts tab, or use Create account on its No account view for an Approved sponsor with no account." ) ),
 	strpos( $matches, 'Sponsors card' ),
@@ -3486,11 +3526,15 @@ $u_details = static function ( $id, $mode ) {
 	return $html;
 };
 // The details are drawn by the Administrator Dashboard's card alone, on the parts, since their old branch left
-// (Task 18b); the opened application keeps its own drawing of the same three.
+// (Task 18b); the opened application keeps its own drawing of the same three. Approve's question no longer names the
+// Sponsors screen, which leaves wp-admin (1.123.143): with those words put back it is the drawing before.
+$u_said_before = static function ( $html ) {
+	return str_replace( 'The record can be edited afterward.', 'The record can be edited on the Sponsors screen afterward.', $html );
+};
 ck( 'the opened application on the Sponsors screen and its decisions under "Where it is decided" are the ones drawn before Task 13d, and the same while the dashboard is on', array(
-	md5( u_steady( $u_open( $u_new, 'admin' ) ) ),
+	md5( u_steady( $u_said_before( $u_open( $u_new, 'admin' ) ) ) ),
 	$u_open( $u_new, 'admin' ) === $u_open( $u_new, 'off' ),
-	md5( u_steady( $u_here( $u_held, 'admin' ) ) ),
+	md5( u_steady( $u_said_before( $u_here( $u_held, 'admin' ) ) ) ),
 	$u_here( $u_held, 'admin' ) === $u_here( $u_held, 'off' ),
 ), array( '5b0580d02e1207d3f59e3ff613e2696a', true, '1abb10f8b9404659c3e4bfdc66017255', true ) );
 
@@ -3519,7 +3563,7 @@ $u_form   = static function ( $id, $action, array $boxes = array(), array $ticks
 };
 $u_expect = static function ( $id, $name, $email, $test, $reopen, $question = '', $reason = '' ) use ( $u_form ) {
 	$out = array(
-		'wpcpm_sapp_approve' => $u_form( $id, 'wpcpm_sapp_approve', array(), array( 'wpcpm_test=1' . ( $test ? ' checked' : '' ) ), 'Create a sponsor record with Status Approved and a site account for ' . $name . ', and email a password-set link to ' . $email . '? The record can be edited on the Sponsors screen afterward. If Test sponsor is ticked, the sponsor is approved as a test sponsor: it is left out of the Partners page, the logo strip, the handbook listing and the public feed, its offers, posts and events are shown to no student or mentor, and its own accounts still see its Sponsor Dashboard.' ),
+		'wpcpm_sapp_approve' => $u_form( $id, 'wpcpm_sapp_approve', array(), array( 'wpcpm_test=1' . ( $test ? ' checked' : '' ) ), 'Create a sponsor record with Status Approved and a site account for ' . $name . ', and email a password-set link to ' . $email . '? The record can be edited afterward. If Test sponsor is ticked, the sponsor is approved as a test sponsor: it is left out of the Partners page, the logo strip, the handbook listing and the public feed, its offers, posts and events are shown to no student or mentor, and its own accounts still see its Sponsor Dashboard.' ),
 		'wpcpm_sapp_info'    => $u_form( $id, 'wpcpm_sapp_info', array( 'wpcpm_question maxlength=2000 minlength=10 required=yes holds=' . $question ) ),
 		'wpcpm_sapp_reject'  => $u_form( $id, 'wpcpm_sapp_reject', array( 'wpcpm_reason maxlength=2000 minlength= required=no holds=' . $reason ), array(), 'Reject the application from ' . $name . '? They get a short acknowledgement with no reason in it, and your note stays on this site.' ),
 	);
@@ -3559,24 +3603,24 @@ unset( $GLOBALS['faithful_nonces'] );
 // The words (check 5): the Decide area's row and panels.
 $u_x = u_doc( $u_on['held'] );
 $u_area = 'wpcpm-decide-sapp-' . $u_held;
-ck( 'on, one Decide area per application, its id the application\'s, under the heading "Decide" and no other: "What happens next" is not printed', array(
+ck( 'on, one Decide area per application, its id the application\'s, with no heading of its own over one row of buttons, neither "Decide" nor "What happens next"', array(
 	$u_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
 	$u_x->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/@id)' ),
-	trim( $u_x->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/h5[@class="wpcpm-ui-h"])' ) ),
+	$u_x->query( '//div[@class="wpcpm-ui-decide"]//*[self::h2 or self::h3 or self::h4 or self::h5 or self::h6]' )->length,
 	strpos( $u_on['held'], 'What happens next' ),
 	$u_x->query( '//h3' )->length,
-), array( 1, $u_area, 'Decide', false, 0 ) );
-ck( 'its row holds every decision the state allows in today\'s words, in the one order: Approve the one primary, Ask a question and, while the application is held or waiting on the applicant, Put back in the queue secondary, then Reject and Reject as spam red (check 5)', array(
+), array( 1, $u_area, 0, false, 0 ) );
+ck( 'its row holds every decision the state allows in today\'s words, in the one order, each naming its company to a screen reader: Approve the one primary, Ask a question and, while the application is held or waiting on the applicant, Put back in the queue secondary, then Reject and Reject as spam red (check 5)', array(
 	u_buttons( $u_x, '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ),
 	u_buttons( u_doc( $u_on['new'] ), '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ),
 	$u_x->query( '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button[@aria-controls]' )->length,
 	$u_x->query( '//*[contains(concat(" ", @class, " "), " screen-reader-text ")]' )->length,
 ), array(
 	// Task 13d fix round 1: decide() prints the row primary, secondary, danger, so Put back in the queue sits before the red ones.
-	array( 'primary: Approve', 'secondary: Ask a question', 'secondary: Put back in the queue', 'danger: Reject', 'danger: Reject as spam' ),
-	array( 'primary: Approve', 'secondary: Ask a question', 'danger: Reject', 'danger: Reject as spam' ),
+	array( 'primary: Approve Parts Held Co', 'secondary: Ask a question Parts Held Co', 'secondary: Put back in the queue Parts Held Co', 'danger: Reject Parts Held Co', 'danger: Reject as spam Parts Held Co' ),
+	array( 'primary: Approve Parts New Co', 'secondary: Ask a question Parts New Co', 'danger: Reject Parts New Co', 'danger: Reject as spam Parts New Co' ),
 	3,
-	0,
+	5,
 ) );
 ck( 'Approve opens its own panel, as its Test sponsor box is a field today: the box clear for a real company and ticked for one named TEST, then "Approve the application" with today\'s question, and Cancel', array(
 	u_buttons( $u_x, '//div[@id="' . $u_area . '-approve-panel"]//button' ),
@@ -3585,6 +3629,10 @@ ck( 'Approve opens its own panel, as its Test sponsor box is a field today: the 
 	trim( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-approve-panel"]//label)' ) ),
 	0 === strpos( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-approve-panel"]//button[@type="submit"]/@data-wpcpm-confirm)' ), 'Create a sponsor record with Status Approved and a site account for Parts Held Co, and email a password-set link to held@example.org?' ),
 ), array( array( 'primary: Approve the application', 'quiet: Cancel' ), 1, 1, 'Test sponsor: not listed publicly', true ) );
+ck( 'the panels of Approve and Reject say what the press does and who is emailed, before the button', array(
+	strpos( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-approve-panel"])' ), 'This creates the company\'s record, its account and a first offer in draft. The contact gets an email with a link to set a password.' ) !== false,
+	strpos( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-reject-panel"])' ), 'The applicant gets a short email with no reason in it.' ) !== false,
+), array( true, true ) );
 ck( 'Ask a question opens its panel: the label "Ask the applicant something", Required, the hint "It is sent as it is written, with your address to reply to.", the box under its name and an id of its own, and "Send this question" (check 5)', array(
 	trim( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-info-panel"]//label[@for="wpcpm_question-' . $u_held . '"])' ) ),
 	trim( $u_x->evaluate( 'string(//p[@id="wpcpm_question-' . $u_held . '-hint"])' ) ),
@@ -3837,7 +3885,7 @@ ck( 'on, the Test sponsor box is one checkbox through the choice part in Approve
 ), array( true, true, array( 'clear' => array( 'wpcpm_test=1' ), 'ticked' => array( 'wpcpm_test=1 checked' ) ), false ) );
 
 // Ruling 3: the row in one order.
-ck( 'on, a held application\'s row is in the one order: Approve, Ask a question, Put back in the queue, then Reject and Reject as spam', u_buttons( u_doc( $f_box_on['clear'] ), '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ), array( 'primary: Approve', 'secondary: Ask a question', 'secondary: Put back in the queue', 'danger: Reject', 'danger: Reject as spam' ) );
+ck( 'on, a held application\'s row is in the one order: Approve, Ask a question, Put back in the queue, then Reject and Reject as spam', u_buttons( u_doc( $f_box_on['clear'] ), '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ), array( 'primary: Approve Parts Held Two', 'secondary: Ask a question Parts Held Two', 'secondary: Put back in the queue Parts Held Two', 'danger: Reject Parts Held Two', 'danger: Reject as spam Parts Held Two' ) );
 
 // The inventory (UI shared parts, Task 17b; bin/stubs/parts-inventory.php): every old class this suite's drawings on
 // the Administrator Dashboard's parts print inside the switch's root is one the inventory names, and no other.
@@ -3939,6 +3987,58 @@ $GLOBALS['mail_fails'] = true;
 $unsent                = decide( 'handle_reject', $unsent_id, array( 'wpcpm_reason' => 'Their product is not GPL.' ) );
 $GLOBALS['mail_fails'] = false;
 ck( 'a rejection whose email the mail host refused rejects all the same, and says that nobody was told', array( flashed( $unsent ), get_post_meta( $unsent_id, WPCPM_Sponsor_Application::META_STATE, true ), WPCPM_Sponsor_Application::manager_messages()['sapp-reject-quiet'] ?? null ), array( 'sapp-reject-quiet', 'rejected', array( 'warning', 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.' ) ) );
+
+echo "\n-- the card's lists: the decided ones and what the checks noticed (1.123.143) --\n";
+
+reset_world();
+as_manager();
+$li_new  = seed_stored( 'Example New', WPCPM_Sponsor_Application::STATE_NEW, 1788000300 );
+$li_held = seed_stored( 'Example Held', WPCPM_Sponsor_Application::STATE_HELD, 1788000100 );
+$li_bare = seed_stored( 'Example Bare', WPCPM_Sponsor_Application::STATE_HELD, 1788000200 );
+$li_spam = seed_stored( 'Example Spam', WPCPM_Sponsor_Application::STATE_SPAM, 1788000050 );
+$li_done = seed_stored( 'Example Approved', WPCPM_Sponsor_Application::STATE_APPROVED, 1788000060 );
+update_post_meta( $li_held, WPCPM_Sponsor_Application::META_SIGNALS, array( 'links', 'site-ceiling', 'mail-failed', 'in-base', 'duplicate', 'a-new-check' ) );
+update_post_meta( $li_spam, WPCPM_Sponsor_Application::META_SIGNALS, array( 'honeypot', 'duplicate' ) );
+update_post_meta( $li_done, WPCPM_Sponsor_Application::META_RECORD, 'spoEXAMPLEhost001' );
+update_post_meta( $li_done, WPCPM_Sponsor_Application::META_SIGNALS, array( 'in-base' ) );
+decided_days_ago( $li_done, 'approved', 3 );
+// What stands on the card: the sentences, and nothing else beside them.
+$li_checks = static function ( $id ) {
+	ob_start();
+	WPCPM_Sponsor_Application::render_checks( get_post( $id ) );
+	return (string) ob_get_clean();
+};
+$li_says   = static function ( array $lines ) { return '<p class="wpcpm-ui-intro">' . implode( ' ', array_map( 'esc_html', $lines ) ) . '</p>'; };
+$li_labels = WPCPM_Sponsor_Application::signal_labels();
+ck( 'the IDs of some states, oldest first', array( WPCPM_Sponsor_Application::application_ids( WPCPM_Sponsor_Application::open_states() ), WPCPM_Sponsor_Application::application_ids( WPCPM_Sponsor_Application::decided_states() ) ), array( array( $li_held, $li_bare, $li_new ), array( $li_spam, $li_done ) ) );
+ck( 'a held one says that nothing was refused, then everything noticed, as plain sentences with no heading and no table, and one with no words by its name', $li_checks( $li_held ), $li_says( array(
+	'Held for a person to look at. Nothing was refused.',
+	$li_labels['links'],
+	$li_labels['site-ceiling'],
+	$li_labels['mail-failed'],
+	$li_labels['in-base'],
+	$li_labels['duplicate'],
+	'A check this screen has no words for yet recorded "a-new-check".',
+) ) );
+ck( 'one held with no reason on record says that, and what to go by', $li_checks( $li_bare ), $li_says( array( 'Held for a person to look at, and no check says why. Decide on what the application says.' ) ) );
+update_post_meta( $li_bare, WPCPM_Sponsor_Application::META_SIGNALS, array( 'mail-failed', 'files-skipped' ) );
+ck( 'what became of the acknowledgement and of the logo files is no reason to hold one: it is still said that no check says why', $li_checks( $li_bare ), $li_says( array( 'Held for a person to look at, and no check says why. Decide on what the application says.', $li_labels['mail-failed'], $li_labels['files-skipped'] ) ) );
+ck( 'one nothing was noticed on says nothing', $li_checks( $li_new ), '' );
+$GLOBALS['holds_address'] = new WP_User( 77, 'Example Holder', 'administrator@example.test' );
+ck( 'one whose address already has an account says, before a press, that Approve is refused and what to do', $li_checks( $li_new ), $li_says( array( 'This email address already belongs to an account on this site, so Approve is refused. Ask the company for another address. If the company is a sponsor here already, reject this application.' ) ) );
+unset( $GLOBALS['holds_address'] );
+update_post_meta( $li_bare, WPCPM_Sponsor_Application::META_SIGNALS, array( 'in-base' ) );
+ck( 'a company the site may already hold is no reason to hold an application either', $li_checks( $li_bare ), $li_says( array( 'Held for a person to look at, and no check says why. Decide on what the application says.', $li_labels['in-base'] ) ) );
+ck( 'a decided one leaves out what only matters before a decision', $li_checks( $li_done ), '' );
+ck( 'one the form filed as spam by itself keeps the reason', $li_checks( $li_spam ), $li_says( array( $li_labels['honeypot'] ) ) );
+$li_facts = WPCPM_Sponsor_Application::facts( get_post( $li_done ) );
+ck( 'a decided one says when it was decided and which company it made, and raises none of the marks of one that waits', array( $li_facts['state'], $li_facts['decided'] > time() - 3 * DAY_IN_SECONDS - 60 && $li_facts['decided'] < time() - 3 * DAY_IN_SECONDS + 60, $li_facts['record'], $li_facts['in_base'], $li_facts['half_done'], $li_facts['account'] ), array( 'approved', true, 'spoEXAMPLEhost001', false, false, false ) );
+$li_open = WPCPM_Sponsor_Application::facts( get_post( $li_held ) );
+ck( 'one that waits has no such day and no company, and keeps its marks', array( $li_open['decided'], $li_open['record'], $li_open['held'], $li_open['in_base'], $li_open['duplicate'] ), array( 0, '', true, true, true ) );
+ck( 'the facts of the queue are the same ones', WPCPM_Sponsor_Application::queue_facts()[0], $li_open );
+$GLOBALS['caps'] = false;
+ck( 'somebody who does not manage the program is shown no check', $li_checks( $li_held ), '' );
+$GLOBALS['caps'] = true;
 
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

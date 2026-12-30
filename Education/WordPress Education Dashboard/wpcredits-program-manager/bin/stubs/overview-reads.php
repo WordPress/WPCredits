@@ -373,6 +373,8 @@ class WPCPM_Sponsor_Agreement {
 
 /** Sponsor applications waiting for a decision. */
 class WPCPM_Sponsor_Application {
+	const QUERY_QUEUE = 'wpcpm_sapp_id';
+
 	public static function queue_facts( $limit = 50 ) {
 		return array_slice( (array) wpcpm_overview_holds( 'sponsor_applications', array() ), 0, max( 1, (int) $limit ) );
 	}
@@ -382,6 +384,22 @@ class WPCPM_Sponsor_Application {
 		$waiting = (array) wpcpm_overview_holds( 'sponsor_applications', array() );
 
 		return count( (int) $limit > 0 ? array_slice( $waiting, 0, (int) $limit ) : $waiting );
+	}
+
+	/** What the Administrator Dashboard's card asks of it for its lists, which the Overview draws nothing of. */
+	public static function open_states() {
+		return array( 'new', 'held', 'info' );
+	}
+
+	/** The decided ones. */
+	public static function decided_states() {
+		return array( 'spam', 'rejected', 'approved' );
+	}
+
+	/** None: the lists are another suite's (bin/test-application-lists.php). */
+	public static function application_ids( $states ) {
+		unset( $states );
+		return array();
 	}
 }
 

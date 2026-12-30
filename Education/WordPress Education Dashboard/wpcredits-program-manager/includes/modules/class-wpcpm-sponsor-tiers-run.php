@@ -356,8 +356,8 @@ final class WPCPM_Sponsor_Tiers_Run {
 	 * when the mail goes, as a run that was off for a while can find one, is said to have ended
 	 * rather than to end on a day gone by: two templates, `sponsor-term-ending` and
 	 * `sponsor-term-ended`, in the Sponsors area of the registry, whose subject names the site, as
-	 * every Sponsors email's does (`WPCPM_Mail::site_name()`). Its link opens the sponsor's Edit
-	 * form on the Sponsors screen, where a renewal moves the day (`WPCPM_Sponsors::edit_url()`). The
+	 * every Sponsors email's does (`WPCPM_Mail::site_name()`). Its link opens the sponsor's
+	 * record, where a renewal moves the day (`WPCPM_Sponsors::edit_url()`). The
 	 * tier's label and the day are read inside the builder, because `WPCPM_Mail` switches to the
 	 * recipient's language around it.
 	 *

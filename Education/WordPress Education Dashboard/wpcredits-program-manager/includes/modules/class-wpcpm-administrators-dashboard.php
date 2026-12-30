@@ -101,6 +101,17 @@ final class WPCPM_Administrators_Dashboard {
 	 * people who want to mentor wrote, and the decision on each, once the site keeps the record (1.123.141).
 	 */
 	const VIEW_MENTOR_APPLICATIONS = 'mentor-applications';
+	/**
+	 * The Sponsors view, at `?wpcpm_view=sponsors`, drawn by `WPCPM_Sponsors_View`: every company with its account and its
+	 * agreement, and one company's own page at `ARG_SPONSOR`, once the sponsors' move to the site is complete (1.123.143).
+	 * The card on The program has the same key, so a link to that one is `card_url()`'s and never `view_url()`'s.
+	 */
+	const VIEW_SPONSORS = 'sponsors';
+	/**
+	 * The Offers and codes view, at `?wpcpm_view=sponsor-offers`, drawn by `WPCPM_Sponsor_Offers_View`: every offer, and who
+	 * claimed a code (1.123.143).
+	 */
+	const VIEW_SPONSOR_OFFERS = 'sponsor-offers';
 	/** The argument that opens an enrollment's card inside the Students view. */
 	const ARG_ENROLLMENT = 'wpcpm_enrollment';
 	/** A queue's card asked for by its key, so it is drawn while nothing waits in it (`asked_queue()`). */
@@ -109,6 +120,8 @@ final class WPCPM_Administrators_Dashboard {
 	const ARG_MENTOR = 'wpcpm_mentor';
 	/** The argument that opens one school's page inside a view of the Institutions group, by its record. */
 	const ARG_INSTITUTION = 'wpcpm_institution';
+	/** The argument that opens one company's page inside the Sponsors view, by its key; the old screen's name for it. */
+	const ARG_SPONSOR = 'wpcpm_sponsor';
 	/**
 	 * The cards each view but the Overview holds, by their anchor's key: a link to a card goes to the view
 	 * that draws it (`card_url()`), and every other card is the Overview's.
@@ -440,6 +453,10 @@ final class WPCPM_Administrators_Dashboard {
 				WPCPM_Student_Registrations_View::render( self::people_frame() );
 			} elseif ( self::VIEW_MENTOR_APPLICATIONS === $view ) {
 				WPCPM_Mentor_Applications_View::render( self::people_frame() );
+			} elseif ( self::VIEW_SPONSORS === $view ) {
+				WPCPM_Sponsors_View::render( self::people_frame() );
+			} elseif ( self::VIEW_SPONSOR_OFFERS === $view ) {
+				WPCPM_Sponsor_Offers_View::render( self::people_frame() );
 			} else {
 				self::render_overview( $data, $wait );
 			}
@@ -500,6 +517,8 @@ final class WPCPM_Administrators_Dashboard {
 			self::VIEW_ACCOUNTS            => WPCPM_Institution_Accounts_View::ARG_SHOW,
 			self::VIEW_REGISTRATIONS       => WPCPM_Student_Registrations_View::ARG_SHOW,
 			self::VIEW_MENTOR_APPLICATIONS => WPCPM_Mentor_Applications_View::ARG_SHOW,
+			self::VIEW_SPONSORS            => WPCPM_Sponsors_View::ARG_SHOW,
+			self::VIEW_SPONSOR_OFFERS      => WPCPM_Sponsor_Offers_View::ARG_SHOW,
 		);
 
 		return $args[ (string) $view ] ?? '';
@@ -535,6 +554,10 @@ final class WPCPM_Administrators_Dashboard {
 				return class_exists( 'WPCPM_Student_Registrations_View' ) && WPCPM_Student_Registrations_View::shown();
 			case self::VIEW_MENTOR_APPLICATIONS:
 				return class_exists( 'WPCPM_Mentor_Applications_View' ) && WPCPM_Mentor_Applications_View::shown();
+			case self::VIEW_SPONSORS:
+				return class_exists( 'WPCPM_Sponsors_View' ) && WPCPM_Sponsors_View::shown();
+			case self::VIEW_SPONSOR_OFFERS:
+				return class_exists( 'WPCPM_Sponsor_Offers_View' ) && WPCPM_Sponsor_Offers_View::shown();
 		}
 
 		return false;
@@ -627,6 +650,23 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
+	 * One sponsor's application at its own place in its card, whatever its state, as `application_url()` is an
+	 * institution's. The returned address is not escaped.
+	 *
+	 * @param int $application_id The application's post ID.
+	 * @return string '' while the page has no address.
+	 */
+	public static function sponsor_application_url( $application_id ) {
+		$page = self::page_url();
+
+		if ( '' === $page ) {
+			return '';
+		}
+
+		return (string) add_query_arg( WPCPM_Sponsor_Application::QUERY_QUEUE, (int) $application_id, $page ) . '#wpcpm-sponsor-application-' . (int) $application_id;
+	}
+
+	/**
 	 * Where an institutions queue is listed: the Institutions screen's queue tab until that screen has moved. Then the
 	 * agreements have a view of their own, and the applications and the requests are listed by their cards on this page
 	 * alone, which the address asks for so the card is drawn while nothing waits in it.
@@ -646,7 +686,7 @@ final class WPCPM_Administrators_Dashboard {
 
 	/**
 	 * A card of the Overview by its own address, which asks for it, so it is drawn even while nothing waits in it
-	 * (`asked_queue()`). The returned address is not escaped.
+	 * (`asked_queue()`). A card of another view, which is always drawn, is at that view. The returned address is not escaped.
 	 *
 	 * @param string $card The card's key.
 	 * @param array  $args More arguments of the card's own list, encoded.
@@ -654,22 +694,23 @@ final class WPCPM_Administrators_Dashboard {
 	 * @return string '' while the page has no address.
 	 */
 	public static function asked_card_url( string $card, array $args = array(), string $item = '' ): string {
-		$page = (string) self::page_url();
+		$page = '' === (string) self::page_url() ? '' : (string) self::view_url( self::view_of( $card ) );
 
 		return '' === $page ? '' : (string) add_query_arg( array( self::ARG_CARD => $card ) + $args, $page ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card );
 	}
 
 	/**
 	 * Whether the address asks for a queue's card, which is then drawn even while nothing waits in it: by the card's
-	 * key (`institution_queue()`), or, for the applications, by one application or a page of the decided ones, and for
-	 * the interest from students by a page of the ones answered.
+	 * key (`institution_queue()`), or, for the institutions' and the sponsors' applications, by one application or a page
+	 * of the decided ones, and for the interest from students by a page of the ones answered.
 	 *
 	 * @param string $key  The queue's key.
 	 * @param array  $data What `WPCPM_Administrators_Cards::collect()` returned.
+	 * @param string $card The key of the queue's card, which a sponsors' queue writes another way than its own.
 	 * @return bool
 	 */
-	private static function asked_queue( string $key, array $data ): bool {
-		if ( WPCPM_Request::key( self::ARG_CARD ) === $key ) {
+	private static function asked_queue( string $key, array $data, string $card ): bool {
+		if ( in_array( WPCPM_Request::key( self::ARG_CARD ), array( $key, $card ), true ) ) {
 			return true;
 		}
 
@@ -677,14 +718,19 @@ final class WPCPM_Administrators_Dashboard {
 			return ! empty( $data['student_interests']['answered_open'] );
 		}
 
-		if ( 'applications' !== $key ) {
+		if ( 'applications' === $key ) {
+			$lists = (array) ( $data['applications'] ?? array() );
+			$asked = WPCPM_Request::id( WPCPM_Institution_Application::QUERY_QUEUE );
+		} elseif ( 'sponsor_applications' === $key && ! empty( $data['sponsor_app_lists'] ) ) {
+			$lists = (array) $data['sponsor_app_lists'];
+			$asked = WPCPM_Request::id( WPCPM_Sponsor_Application::QUERY_QUEUE );
+		} else {
 			return false;
 		}
 
-		$asked = WPCPM_Request::id( WPCPM_Institution_Application::QUERY_QUEUE );
-		$open  = array_map( 'intval', array_column( (array) ( $data['applications']['open'] ?? array() ), 'ID' ) );
+		$open = array_map( 'intval', array_column( (array) ( $lists['open'] ?? array() ), 'ID' ) );
 
-		return ! empty( $data['applications']['closed_open'] ) || ( $asked > 0 && in_array( $asked, $open, true ) );
+		return ! empty( $lists['closed_open'] ) || ( $asked > 0 && in_array( $asked, $open, true ) );
 	}
 
 	/**
@@ -697,8 +743,7 @@ final class WPCPM_Administrators_Dashboard {
 	 * @return array<string, array> Keyed by the strip's tile key.
 	 */
 	private static function queues( array $data ) {
-		$sponsors = admin_url( 'admin.php?page=wpcpm-sponsors' );
-		$site     = WPCPM_Administrators_Cards::site_keeps_record();
+		$site = WPCPM_Administrators_Cards::site_keeps_record();
 
 		$queues = array(
 			'applications'         => array(
@@ -760,16 +805,16 @@ final class WPCPM_Administrators_Dashboard {
 			'sponsor_applications' => array(
 				'card'   => 'sponsor-applications',
 				'title'  => __( 'Sponsor applications', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'queue', $sponsors ) . '#wpcpm-sponsor-applications',
+				'screen' => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-applications', 'wpcpm-sponsor-applications' ),
 				'rows'   => isset( $data['sponsor_applications'] ) ? (array) $data['sponsor_applications'] : array(),
 				'draw'   => static function () use ( $data ) {
-					WPCPM_Administrators_Cards::render_sponsor_applications( isset( $data['sponsor_applications'] ) ? (array) $data['sponsor_applications'] : array(), $data['sponsor_totals']['applications'] );
+					WPCPM_Administrators_Cards::render_sponsor_applications( isset( $data['sponsor_applications'] ) ? (array) $data['sponsor_applications'] : array(), $data['sponsor_totals']['applications'], isset( $data['sponsor_app_lists'] ) ? (array) $data['sponsor_app_lists'] : array() );
 				},
 			),
 			'sponsor_posts'        => array(
 				'card'   => 'sponsor-posts',
 				'title'  => __( 'Sponsor posts to review', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'queue', $sponsors ) . '#wpcpm-sponsor-posts',
+				'screen' => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-posts', 'wpcpm-sponsor-posts' ),
 				'rows'   => isset( $data['sponsor_posts'] ) ? (array) $data['sponsor_posts'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_sponsor_posts( isset( $data['sponsor_posts'] ) ? (array) $data['sponsor_posts'] : array(), $data['sponsor_totals']['posts'] );
@@ -778,7 +823,7 @@ final class WPCPM_Administrators_Dashboard {
 			'sponsor_offers'       => array(
 				'card'   => 'sponsor-offers-review',
 				'title'  => __( 'Sponsor offers to review', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'queue', $sponsors ) . '#wpcpm-sponsor-offers-review',
+				'screen' => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-offers-review', 'wpcpm-sponsor-offers-review' ),
 				'rows'   => isset( $data['sponsor_offers'] ) ? (array) $data['sponsor_offers'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_sponsor_offers( isset( $data['sponsor_offers'] ) ? (array) $data['sponsor_offers'] : array(), isset( $data['sponsor_totals']['offers'] ) ? $data['sponsor_totals']['offers'] : null );
@@ -787,7 +832,7 @@ final class WPCPM_Administrators_Dashboard {
 			'sponsor_events'       => array(
 				'card'   => 'sponsor-events',
 				'title'  => __( 'Events', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'queue', $sponsors ) . '#wpcpm-sponsor-events',
+				'screen' => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-events', 'wpcpm-sponsor-events' ),
 				'rows'   => isset( $data['sponsor_events']['waiting'] ) ? (array) $data['sponsor_events']['waiting'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_sponsor_events( isset( $data['sponsor_events'] ) ? (array) $data['sponsor_events'] : array() );
@@ -796,7 +841,7 @@ final class WPCPM_Administrators_Dashboard {
 			'sponsor_agreements'   => array(
 				'card'   => 'sponsor-agreements',
 				'title'  => __( 'Sponsor Collaboration Agreements', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'queue', $sponsors ) . '#wpcpm-sponsor-agreements',
+				'screen' => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-agreements', 'wpcpm-sponsor-agreements' ),
 				'rows'   => isset( $data['sponsor_agreements']['review'] ) ? (array) $data['sponsor_agreements']['review'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_sponsor_agreements( isset( $data['sponsor_agreements'] ) ? (array) $data['sponsor_agreements'] : array(), $data['sponsor_totals']['agreements'] );
@@ -805,7 +850,7 @@ final class WPCPM_Administrators_Dashboard {
 			'sponsor_reports'      => array(
 				'card'   => 'sponsor-reports',
 				'title'  => __( 'Sponsor reports', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'reports', $sponsors ),
+				'screen' => WPCPM_Admin_Redirects::sponsors( 'reports', array(), 'sponsor-reports' ),
 				// A draft to finish and a term with no report wait from the day the term ended.
 				'rows'   => array_merge( isset( $data['sponsor_reports']['queue'] ) ? (array) $data['sponsor_reports']['queue'] : array(), isset( $data['sponsor_reports']['due'] ) ? (array) $data['sponsor_reports']['due'] : array() ),
 				'draw'   => static function () use ( $data ) {
@@ -913,7 +958,7 @@ final class WPCPM_Administrators_Dashboard {
 			$n    = isset( $tile['n'] ) ? max( 0, (int) $tile['n'] ) : 0;
 
 			$queues[ $key ]['n']      = $n;
-			$queues[ $key ]['asked']  = self::asked_queue( (string) $key, $data );
+			$queues[ $key ]['asked']  = self::asked_queue( (string) $key, $data, (string) $queue['card'] );
 			$queues[ $key ]['anchor'] = 'wpcpm-' . sanitize_key( isset( $tile['card'] ) && '' !== (string) $tile['card'] ? (string) $tile['card'] : (string) $queue['card'] );
 			$queues[ $key ]['since']  = $n > 0 ? self::since( $queues[ $key ]['rows'], $tests ) : 0;
 
@@ -1014,7 +1059,7 @@ final class WPCPM_Administrators_Dashboard {
 
 	/**
 	 * The menu: the Overview with the decisions that wait and Watch; a section each for the pages about students,
-	 * mentors and institutions (1.123.141); The program and Program updates; a section for the screens in wp-admin; and
+	 * mentors and institutions (1.123.141), and about sponsors (1.123.143); The program and Program updates; a section for the screens in wp-admin; and
 	 * the help for Administrators.
 	 *
 	 * @param string $view   The view drawn, or `VIEW_GUIDE` on the Administrator guide.
@@ -1051,6 +1096,7 @@ final class WPCPM_Administrators_Dashboard {
 		$items[] = WPCPM_Dashboard_Frame::section( 'students', __( 'Students', 'wpcredits-program-manager' ), 'people', self::student_items( (string) $view ) );
 		$items[] = WPCPM_Dashboard_Frame::section( 'mentors', __( 'Mentors', 'wpcredits-program-manager' ), 'award', self::mentor_items( (string) $view, isset( $counts['mentor_applications']['n'] ) ? (int) $counts['mentor_applications']['n'] : 0 ) );
 		$items[] = WPCPM_Dashboard_Frame::section( 'institutions', __( 'Institutions', 'wpcredits-program-manager' ), 'building', self::institution_items( (string) $view ) );
+		$items[] = WPCPM_Dashboard_Frame::section( 'sponsors', __( 'Sponsors', 'wpcredits-program-manager' ), 'tag', self::sponsor_items( (string) $view ) );
 		$items[] = WPCPM_Dashboard_Frame::item( __( 'The program', 'wpcredits-program-manager' ), self::view_url( self::VIEW_REFERENCE ), 'chart', array( 'current' => self::VIEW_REFERENCE === $view ) );
 
 		// The program's updates (1.123.71), after The program: the newest an Administrator may read, which opens in the frame
@@ -1075,14 +1121,18 @@ final class WPCPM_Administrators_Dashboard {
 				)
 			),
 			WPCPM_Dashboard_Frame::item( __( 'Institutions', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::institutions(), 'building', array( 'external' => true ) ),
-			WPCPM_Dashboard_Frame::item( __( 'Sponsors and offers', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-sponsors' ), 'tag', array( 'external' => true ) ),
+			WPCPM_Dashboard_Frame::item( __( 'Sponsors and offers', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::sponsors(), 'tag', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Tracks', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-tool-track-builder' ), 'route', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Tools', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-tools' ), 'file', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Settings', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-settings' ), 'sliders', array( 'external' => true ) ),
 		);
 
 		// A screen leaves the list once it has moved to the menu above it: Institutions (1.123.139), Students (1.123.140),
-		// Mentors (1.123.141). The later one first, so that the earlier one's place still holds.
+		// Mentors (1.123.141), Sponsors (1.123.143). The later one first, so that the earlier one's place still holds.
+		if ( WPCPM_Admin_Redirects::sponsors_moved() ) {
+			array_splice( $admin, 3, 1 );
+		}
+
 		if ( WPCPM_Admin_Redirects::institutions_moved() ) {
 			array_splice( $admin, 2, 1 );
 		}
@@ -1224,6 +1274,28 @@ final class WPCPM_Administrators_Dashboard {
 			self::VIEW_ACCOUNTS   => array( __( 'Accounts', 'wpcredits-program-manager' ), 'users' ),
 			self::VIEW_REPORTS    => array( __( 'Semester reports', 'wpcredits-program-manager' ), 'calendar' ),
 			self::VIEW_AGREEMENTS => array( __( 'Agreements', 'wpcredits-program-manager' ), 'file' ),
+		) as $key => $shown ) {
+			if ( self::is_view( $key ) ) {
+				$items[] = WPCPM_Dashboard_Frame::item( $shown[0], self::view_url( $key ), $shown[1], array( 'current' => $key === $view ) );
+			}
+		}
+
+		return $items;
+	}
+
+	/**
+	 * The menu's Sponsors section (1.123.143): every company, and the offers with their codes, each only while its view is
+	 * drawn. No counts: what waits for a decision is a card on Overview.
+	 *
+	 * @param string $view The view drawn.
+	 * @return array[] Menu items; none until the sponsors' move to the site is complete.
+	 */
+	private static function sponsor_items( string $view ): array {
+		$items = array();
+
+		foreach ( array(
+			self::VIEW_SPONSORS       => array( __( 'All sponsors', 'wpcredits-program-manager' ), 'building' ),
+			self::VIEW_SPONSOR_OFFERS => array( __( 'Offers and codes', 'wpcredits-program-manager' ), 'file' ),
 		) as $key => $shown ) {
 			if ( self::is_view( $key ) ) {
 				$items[] = WPCPM_Dashboard_Frame::item( $shown[0], self::view_url( $key ), $shown[1], array( 'current' => $key === $view ) );

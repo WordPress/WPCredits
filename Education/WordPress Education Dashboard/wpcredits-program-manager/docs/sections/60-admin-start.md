@@ -4,7 +4,7 @@ Sign in with your own account and open the Administrator Dashboard at /administr
 
 A red number in the side menu counts decisions that wait for you. An amber number counts things to look at.
 
-The side menu has sections. Press **Students**, **Mentors**, **Institutions** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
+The side menu has sections. Press **Students**, **Mentors**, **Institutions**, **Sponsors** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
 
 | Section | Page | What you do there |
 | --- | --- | --- |
@@ -20,9 +20,11 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | **Institutions** | **Accounts** | Give a school its first account, and send an invitation again. |
 | **Institutions** | **Semester reports** | Review the schools' reports, and draft one early. |
 | **Institutions** | **Agreements** | Record an agreement, take one out of force or put it back. |
+| **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
+| **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
 
-The links under **In wp-admin** open the screens for sponsors, tracks, tools and settings.
+The links under **In wp-admin** open the screens for tracks, tools and settings.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
@@ -36,14 +38,14 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 ### Find, sort and download a long list
 
-**All students**, **Registrations**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports** and **Agreements** work the same way.
+**All students**, **Registrations**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors** and **Offers and codes** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
 4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and has no headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
-6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations** and **Mentor applications** have no file.
+6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors** and **Offers and codes** have no file.
 
 | List | You can narrow it by |
 | --- | --- |
@@ -56,6 +58,8 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **Accounts** | Administrator, country, and the state of the account |
 | **Semester reports** | Administrator, country, semester |
 | **Agreements** | Administrator, country |
+| **All sponsors** | Company, person, status, account, agreement, Administrator |
+| **Offers and codes** | Company, offer, person, state |
 
 To find students of no school, open **All students** and choose **No institution** under **Institution**.
 

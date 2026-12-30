@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.142
+ * Version:           1.123.143
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.142' );
+define( 'WPCPM_VERSION', '1.123.143' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -280,6 +280,12 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-applicatio
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-approval.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-posts.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-bulk.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-bulk-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-record-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-record-form.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-offers-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-cohort-timeline.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-cohort-timeline-view.php';
@@ -419,6 +425,7 @@ function wpcpm_bootstrap() {
 	// Its changes to several schools at once: the post type they are kept in, and the daily run that forgets old ones.
 	WPCPM_Institution_Talks_Bulk::init();
 	WPCPM_Institution_Talks_Bulk_View::init();
+	WPCPM_Sponsors_Bulk_View::init();
 	// The same of Students gone quiet and of Mentor impact; each sends nothing until the site keeps what it lists.
 	WPCPM_Quiet_Students::init();
 	WPCPM_Mentor_Impact_View::init();

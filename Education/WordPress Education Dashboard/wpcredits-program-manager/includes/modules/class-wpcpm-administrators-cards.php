@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * manager what is in it, and a card whose work has one home in wp-admin ends its body with the way to it,
  * the fold's foot (`render_screen_line()`): to the tab of the Institutions or the Sponsors screen that
  * holds the card's items, and to the card's own place on that tab where it has one, on every draw, an
- * empty card's too. Nothing is printed after the fold (task V1, ruling 2). The foot carries the card's
+ * empty card's too, until that screen has moved here. Nothing is printed after the fold (task V1, ruling 2). The foot carries the card's
  * title after its words for a screen reader alone, so links that read alike on the page still say
  * which card each comes from. The Duplicated students card's home is the Student Duplicate Finder:
  * its foot leads there in the finder's own words.
@@ -243,6 +243,8 @@ final class WPCPM_Administrators_Cards {
 			// the posts. The full card with the answers and the base matches is S6; this phase
 			// draws the decisions, which spec 9.2 puts on this page.
 			'sponsor_applications' => $sponsor_applications,
+			// What its card draws: a page of the ones that wait and a page of the decided ones (1.123.143).
+			'sponsor_app_lists'    => class_exists( 'WPCPM_Sponsor_Application' ) ? WPCPM_Application_Lists::read( null, 'WPCPM_Sponsor_Application' ) : array(),
 			// How many wait in each of the three, which its tile and its card print.
 			'sponsor_totals'       => self::sponsor_totals( $sponsor_posts, $sponsor_agreements['review'], $sponsor_applications, $sponsor_offers ),
 			// How many mentor applications wait for a decision (1.122.31): the number only, read as
@@ -1018,30 +1020,33 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * Sponsor applications: one compact item per open application, with every decision its state allows: Approve,
-	 * Ask a question, Reject and Reject as spam on each, and Put back in the queue on one held or waiting on the
-	 * applicant. Delete for good, the sixth decision, is never on this card: it lists open applications only.
+	 * Sponsor applications: the open ones, oldest first, a page at a time, each with every decision its state allows; then
+	 * the decided ones, approved, rejected and spam, folded, a page at a time, the last received first, with Put back in the
+	 * queue and Delete for good; and last the way to the applications' own card on the Sponsors screen's queue tab.
 	 *
-	 * The company, the reference, when it arrived, the website, the contact, the state, the tier
-	 * the company is considering when it answered that question, and the marks; then the
-	 * application in full, folded under "Read the application" (S6): its answers with the consent
-	 * evidence, its logo files and what the site already has, drawn by
-	 * `WPCPM_Sponsor_Application::render_details()`. The title links to the application on the
-	 * wp-admin Sponsors screen. The decisions are the application class's own, bound for this
-	 * page (spec 9.2). Last, the way to the applications' own card on the Sponsors screen's queue
-	 * tab.
+	 * An item holds the company, the reference, when it arrived, the website, the contact, the state, the tier the company
+	 * is considering when it answered that question, the marks and what the form's checks noticed; then the application in
+	 * full, folded under "Read the application" (S6). The title links to the application on the wp-admin Sponsors screen.
+	 * The answers, the checks and the decisions are the application class's own, bound for this page (spec 9.2).
 	 *
-	 * The applications listed are the oldest `LIMIT`. The card's count is every open application, as
-	 * the Sponsors screen's applications card counts them, printed as it stands at any size, and while
-	 * more wait than the list holds, the line under it says exactly how many more, as the Institution
-	 * applications card's line does (`render_more_line()`).
+	 * The card's count is every open application, as the Sponsors screen's applications card counts them, printed as it
+	 * stands at any size.
 	 *
-	 * @param array    $rows  What `WPCPM_Sponsor_Application::queue_facts()` returned.
+	 * @param array    $rows  What `WPCPM_Sponsor_Application::queue_facts()` returned: the rows drawn when no lists are given.
 	 * @param int|null $total How many applications wait, as `collect()` counted them; null counts the rows.
+	 * @param array    $lists `WPCPM_Application_Lists::read()` for the sponsors' applications.
 	 */
-	public static function render_sponsor_applications( array $rows, $total = null ) {
-		$total  = null === $total ? count( $rows ) : (int) $total;
-		$screen = self::sponsors_screen( 'queue', 'wpcpm-sponsor-applications', __( 'Sponsor applications', 'wpcredits-program-manager' ) );
+	public static function render_sponsor_applications( array $rows, $total = null, array $lists = array() ) {
+		$total        = null === $total ? count( $rows ) : (int) $total;
+		$closed_total = (int) ( $lists['closed_total'] ?? 0 );
+		$closed_open  = ! empty( $lists['closed_open'] );
+		$narrowed     = self::narrowed();
+		$screen       = self::sponsors_screen( 'queue', 'wpcpm-sponsor-applications', __( 'Sponsor applications', 'wpcredits-program-manager' ) );
+
+		if ( isset( $lists['open'] ) ) {
+			$rows = array_map( array( 'WPCPM_Sponsor_Application', 'facts' ), (array) $lists['open'] );
+		}
+
 		WPCPM_Dashboard_Card::open(
 			array_merge(
 				self::SHELL,
@@ -1050,7 +1055,7 @@ final class WPCPM_Administrators_Cards {
 					'title'  => __( 'Sponsor applications', 'wpcredits-program-manager' ),
 					'help'   => WPCPM_Guide_Jobs::link( 'sponsor-application', __( 'Sponsor applications', 'wpcredits-program-manager' ) ),
 					'count'  => $total,
-					'open'   => $total > 0,
+					'open'   => $total > 0 || $closed_open,
 					'state'  => self::waiting( $total ),
 					'action' => $screen,
 				)
@@ -1059,33 +1064,53 @@ final class WPCPM_Administrators_Cards {
 
 		if ( empty( $rows ) ) {
 			self::empty_line( __( 'No sponsor application is waiting.', 'wpcredits-program-manager' ) );
+		} elseif ( $closed_total > 0 ) {
+			self::render_decided_way( $lists, $closed_total );
 		}
 
 		foreach ( $rows as $row ) {
 			self::render_sponsor_application_parts( $row );
 		}
 
-		if ( $total > count( $rows ) ) {
+		if ( isset( $lists['open'] ) ) {
+			echo WPCPM_Application_Lists::open_paging( $lists, $narrowed ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::paging().
+		} elseif ( $total > count( $rows ) ) {
 			self::render_more_line( $total - count( $rows ) );
 		}
+
+		self::render_decided_fold(
+			$lists,
+			$closed_total,
+			$narrowed,
+			static function ( WP_Post $post ): void {
+				self::render_sponsor_application_parts( WPCPM_Sponsor_Application::facts( $post ) );
+			}
+		);
 
 		self::render_screen_line( $screen );
 		WPCPM_Dashboard_Card::close();
 	}
 
 	/**
-	 * One sponsor application on the shared parts (design 2.10, 2.3, 2.6, 4.1): the item header (the company linked to the application on the Sponsors screen, as today; its
-	 * reference; the state as a neutral tag in today's words; then when it was applied, the website, the contact and
-	 * the tier answer as muted facts), the notes as today, "Read the application" as an inner fold around the
-	 * application class's details, and the class's one Decide area. No item is overdue: the card has no rule for it
-	 * today, so no tag turns red. The item keeps its article and its anchor, which the opened application on the
-	 * Sponsors screen and a decision's way back link to.
+	 * One sponsor application on the shared parts (design 2.10, 2.3, 2.6, 4.1): the item header (the company linked to the
+	 * application on the Sponsors screen; its reference; the state as a neutral tag; then when it was applied, the website,
+	 * the contact and the tier answer as muted facts), the note on a half-done approval, what was noticed, "Read the
+	 * application" as an inner fold around the application class's details, and the class's decisions. No item is overdue:
+	 * the card has no rule for it, so no tag turns red.
 	 *
-	 * @param array $row A `WPCPM_Sponsor_Application::queue_facts()` row.
+	 * A decided one is one closed line: the company, the decision and the day. The address that names it opens the line,
+	 * which is how an email's link and a press's way back show it. The line has said those three, so the header under it
+	 * says the reference, and an approved one leads to its company.
+	 *
+	 * The item keeps its article and its anchor, which the opened application on the Sponsors screen and the emails link to.
+	 *
+	 * @param array $row `WPCPM_Sponsor_Application::facts()`.
 	 */
 	private static function render_sponsor_application_parts( array $row ) {
 		/* translators: %s: how long ago. */
-		$facts = array( sprintf( __( 'Applied %s ago', 'wpcredits-program-manager' ), human_time_diff( (int) $row['at'], time() ) ) );
+		$facts   = array( sprintf( __( 'Applied %s ago', 'wpcredits-program-manager' ), human_time_diff( (int) $row['at'], time() ) ) );
+		$id      = (int) $row['id'];
+		$decided = in_array( (string) $row['state'], WPCPM_Sponsor_Application::decided_states(), true );
 
 		if ( '' !== (string) $row['website'] ) {
 			$facts[] = (string) $row['website'];
@@ -1108,10 +1133,10 @@ final class WPCPM_Administrators_Cards {
 
 		$header = WPCPM_UI::item_header(
 			array(
-				'name'  => (string) $row['company'],
-				'href'  => admin_url( 'admin.php?page=wpcpm-sponsors&' . WPCPM_Sponsor_Application::QUERY_QUEUE . '=' . (int) $row['id'] ),
-				'ref'   => (string) $row['reference'],
-				'tag'   => array(
+				'name'  => $decided ? (string) $row['reference'] : (string) $row['company'],
+				'href'  => WPCPM_Sponsor_Application::queue_url( $id ),
+				'ref'   => $decided ? '' : (string) $row['reference'],
+				'tag'   => $decided ? null : array(
 					'words' => (string) $row['state_label'],
 					'tone'  => '',
 				),
@@ -1119,35 +1144,65 @@ final class WPCPM_Administrators_Cards {
 			)
 		);
 
-		echo WPCPM_UI::item_open( 'wpcpm-sponsor-application', 'wpcpm-sponsor-application-' . (int) $row['id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
+		if ( $decided ) {
+			$words = (string) $row['state_label'];
+			$words = function_exists( 'mb_substr' ) ? mb_strtoupper( mb_substr( $words, 0, 1 ) ) . mb_substr( $words, 1 ) : ucfirst( $words );
+			$line  = WPCPM_UI::inner_open(
+				array(
+					'title'  => (string) $row['company'],
+					// One decided before the site kept the day says the decision alone.
+					'second' => implode( ', ', array_filter( array( $words, WPCPM_Dates::day( (int) $row['decided'] ) ) ) ),
+					'open'   => WPCPM_Request::id( WPCPM_Sponsor_Application::QUERY_QUEUE ) === $id,
+				)
+			);
+
+			echo $line; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
+		}
+
+		echo WPCPM_UI::item_open( 'wpcpm-sponsor-application', 'wpcpm-sponsor-application-' . $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
 		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header().
 
-		$notes = array(
-			'held'      => __( 'Held by the anti-spam checks. Open it on the Sponsors screen to read which.', 'wpcredits-program-manager' ),
-			'duplicate' => __( 'Another open application names this company or this address. Nothing is ever merged.', 'wpcredits-program-manager' ),
-			'in_base'   => __( 'The site already holds a sponsor with this name or website. Approving creates a second record.', 'wpcredits-program-manager' ),
-			'half_done' => __( 'The approval of this application is half done: a sponsor record already exists for it. Press Approve again to finish. Reject, Reject as spam and Put back in the queue are refused until it is.', 'wpcredits-program-manager' ),
-		);
+		echo self::company_line( (string) ( $row['record'] ?? '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in company_line().
 
-		foreach ( $notes as $flag => $note ) {
-			if ( ! empty( $row[ $flag ] ) ) {
-				echo WPCPM_UI::note( $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::note().
-			}
+		if ( ! empty( $row['half_done'] ) ) {
+			echo WPCPM_UI::note( __( 'The approval of this application is half done: a sponsor record already exists for it. Press Approve again to finish. Reject, Reject as spam and Put back in the queue are refused until it is.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::note().
 		}
 
 		if ( class_exists( 'WPCPM_Sponsor_Application' ) ) {
-			$post = get_post( (int) $row['id'] );
+			$post = get_post( $id );
 
 			if ( $post instanceof WP_Post ) {
+				WPCPM_Sponsor_Application::render_checks( $post );
 				echo WPCPM_UI::inner_open( array( 'title' => __( 'Read the application', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
 				WPCPM_Sponsor_Application::render_details( $post );
 				echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 			}
 
-			WPCPM_Sponsor_Application::render_decision( (int) $row['id'], WPCPM_Return::DASHBOARD );
+			WPCPM_Sponsor_Application::render_decision( $id, WPCPM_Return::DASHBOARD );
 		}
 
-		echo '</article>';
+		echo '</article>' . ( $decided ? WPCPM_UI::inner_close() : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+	}
+
+	/**
+	 * Under an approved application's name, the company it made, a link to its page.
+	 *
+	 * @param string $key The company's key, or ''.
+	 * @return string Escaped markup; '' for one not approved, for a company the site's list no longer holds, and while
+	 *                the companies have no page on the dashboard.
+	 */
+	private static function company_line( string $key ): string {
+		$row = '' !== $key && WPCPM_Admin_Redirects::sponsors_moved() ? WPCPM_Sponsors_Index::row( $key ) : null;
+
+		if ( ! is_array( $row ) ) {
+			return '';
+		}
+
+		$name = trim( (string) ( $row['name'] ?? '' ) );
+		$link = sprintf( '<a href="%1$s">%2$s</a>', esc_url( WPCPM_Sponsor_Record_View::url( $key ) ), esc_html( '' !== $name ? $name : $key ) );
+
+		/* translators: %s: the company's name, linked. */
+		return WPCPM_UI::intro( '', '', '', sprintf( esc_html__( 'Its company on the site: %s.', 'wpcredits-program-manager' ), $link ) );
 	}
 
 	/**
@@ -2953,14 +3008,7 @@ final class WPCPM_Administrators_Cards {
 		if ( empty( $open ) ) {
 			self::empty_line( __( 'No application is waiting.', 'wpcredits-program-manager' ) );
 		} elseif ( $closed_total > 0 ) {
-			// The decided ones stand under every waiting one, so somebody who came for one of them is told where they are.
-			$way = sprintf(
-				/* translators: %s: a number of applications. */
-				_n( 'See the %s decided application', 'See the %s decided applications', $closed_total, 'wpcredits-program-manager' ),
-				number_format_i18n( $closed_total )
-			);
-
-			echo WPCPM_UI::intro( '', 'muted', '', '<a href="#' . esc_attr( WPCPM_Application_Lists::ANCHOR ) . '">' . esc_html( $way ) . '</a>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
+			self::render_decided_way( $data, $closed_total );
 		}
 
 		$alike = WPCPM_Institutions::look_alikes( $open );
@@ -2982,37 +3030,82 @@ final class WPCPM_Administrators_Cards {
 			self::render_more_line( $open_total - $open_real );
 		}
 
-		if ( ! empty( $closed ) ) {
-			$summary = sprintf(
-				/* translators: %s: a number of applications. */
-				_n( '%s decided application', '%s decided applications', $closed_total, 'wpcredits-program-manager' ),
-				number_format_i18n( $closed_total )
-			);
-
-			$fold = WPCPM_UI::inner_open(
-				array(
-					'title' => $summary,
-					'id'    => WPCPM_Application_Lists::ANCHOR,
-					'open'  => $closed_open,
-				)
-			);
-
-			echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
-
-			foreach ( $closed as $post ) {
-				if ( $post instanceof WP_Post ) {
-					self::render_application( $post, $module );
-				}
+		self::render_decided_fold(
+			$data,
+			$closed_total,
+			self::narrowed(),
+			static function ( WP_Post $post ) use ( $module ): void {
+				self::render_application( $post, $module );
 			}
-
-			$narrowed = class_exists( 'WPCPM_Work_Filter' ) && WPCPM_Work_Filter::shown() ? WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked() ) : array();
-
-			echo WPCPM_Application_Lists::paging( $data, $narrowed ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::paging().
-			echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
-		}
+		);
 
 		self::render_screen_line( $screen );
 		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * The line over a card's waiting applications that leads to its decided ones: they stand under every waiting one, so
+	 * somebody who came for one of them is told where they are.
+	 *
+	 * @param array $lists `WPCPM_Application_Lists::read()`.
+	 * @param int   $total How many are decided.
+	 */
+	private static function render_decided_way( array $lists, int $total ): void {
+		$way = sprintf(
+			/* translators: %s: a number of applications. */
+			_n( 'See the %s decided application', 'See the %s decided applications', $total, 'wpcredits-program-manager' ),
+			number_format_i18n( $total )
+		);
+
+		echo WPCPM_UI::intro( '', 'muted', '', '<a href="#' . esc_attr( WPCPM_Application_Lists::anchor( $lists ) ) . '">' . esc_html( $way ) . '</a>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
+	}
+
+	/**
+	 * A card's decided applications in a fold, a page at a time; nothing while there is none.
+	 *
+	 * @param array    $lists    `WPCPM_Application_Lists::read()`.
+	 * @param int      $total    How many are decided.
+	 * @param array    $narrowed `narrowed()`.
+	 * @param callable $draw     Draws one, given its post.
+	 */
+	private static function render_decided_fold( array $lists, int $total, array $narrowed, callable $draw ): void {
+		if ( empty( $lists['closed'] ) ) {
+			return;
+		}
+
+		$summary = sprintf(
+			/* translators: %s: a number of applications. */
+			_n( '%s decided application', '%s decided applications', $total, 'wpcredits-program-manager' ),
+			number_format_i18n( $total )
+		);
+
+		$fold = WPCPM_UI::inner_open(
+			array(
+				'title' => $summary,
+				'id'    => WPCPM_Application_Lists::anchor( $lists ),
+				'open'  => ! empty( $lists['closed_open'] ),
+			)
+		);
+
+		echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
+
+		foreach ( (array) $lists['closed'] as $post ) {
+			if ( $post instanceof WP_Post ) {
+				$draw( $post );
+			}
+		}
+
+		echo WPCPM_Application_Lists::paging( $lists, $narrowed ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::paging().
+		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+	}
+
+	/**
+	 * What the page is narrowed to, as its address holds it, which a step to another page of a list keeps.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function narrowed(): array {
+		return class_exists( 'WPCPM_Work_Filter' ) && WPCPM_Work_Filter::shown() ? WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked() ) : array();
 	}
 
 	/**
@@ -5836,7 +5929,11 @@ final class WPCPM_Administrators_Cards {
 	 * codes, their interests and their reports. The card's row action, and the line its body ends
 	 * with (`render_screen_line()`).
 	 *
-	 * Every sponsor card's link reads "Open on the Sponsors screen", whichever tab or card it opens,
+	 * Once that screen has moved (`WPCPM_Admin_Redirects::sponsors_moved()`), the companies and the offers have a view
+	 * each, which the link opens by its name; what waits, the interests and the reports are listed by their cards alone,
+	 * so those have no link.
+	 *
+	 * Until then every sponsor card's link reads "Open on the Sponsors screen", whichever tab or card it opens,
 	 * so each carries its card's title after those words, as "for the Sponsor applications card",
 	 * for a screen reader alone (`context`), and a link read out of its row still says which card it
 	 * comes from.
@@ -5844,12 +5941,24 @@ final class WPCPM_Administrators_Cards {
 	 * @param string $tab    The Sponsors screen's tab that holds the card's items.
 	 * @param string $anchor The id of the card on that tab that lists them, or '' for the tab's top.
 	 * @param string $title  The card's title, as its heading prints it.
-	 * @return array The row action, in the shape the shell takes a card's action in.
+	 * @return array The row action, in the shape the shell takes a card's action in; empty for a card with no link.
 	 */
 	private static function sponsors_screen( $tab, $anchor, $title ) {
+		if ( WPCPM_Admin_Redirects::sponsors_moved() ) {
+			$words = array(
+				'sponsors' => __( 'Open All sponsors', 'wpcredits-program-manager' ),
+				'offers'   => __( 'Open Offers and codes', 'wpcredits-program-manager' ),
+			);
+
+			return isset( $words[ $tab ] ) ? array(
+				'label' => $words[ $tab ],
+				'href'  => WPCPM_Admin_Redirects::sponsors( (string) $tab ),
+			) : array();
+		}
+
 		return array(
 			'label'   => __( 'Open on the Sponsors screen', 'wpcredits-program-manager' ),
-			'href'    => admin_url( 'admin.php?page=wpcpm-sponsors&tab=' . $tab ) . ( '' !== (string) $anchor ? '#' . $anchor : '' ),
+			'href'    => WPCPM_Admin_Redirects::sponsors( (string) $tab, array(), '', (string) $anchor ),
 			'context' => sprintf(
 				/* translators: %s: the card's title. */
 				__( 'for the %s card', 'wpcredits-program-manager' ),

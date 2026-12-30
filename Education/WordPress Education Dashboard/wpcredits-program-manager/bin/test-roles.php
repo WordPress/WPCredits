@@ -372,6 +372,31 @@ ck( 'the two links go to the Sync tabs until the site keeps the students\' and m
         'on'  => array( 'students' => $admin . 'wpcpm-students', 'mentors' => $admin . 'wpcpm-mentors&tab=queue', 'institutions' => $admin . 'wpcpm-institutions&tab=accounts', 'sponsors' => $admin . 'wpcpm-sponsors&tab=accounts' ),
     ) );
 
+// The sponsors' link once their screen has moved: All sponsors, where an account is made then.
+if ( ! function_exists( 'sanitize_key' ) ) {
+    function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
+}
+if ( ! function_exists( 'absint' ) ) {
+    function absint( $n ) { return abs( (int) $n ); }
+}
+if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
+    class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
+}
+if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
+    class WPCPM_Administrators_Dashboard {
+        const ARG_SPONSOR = 'wpcpm_sponsor';
+        public static function page_url() { return empty( $GLOBALS['sponsors_here'] ) ? '' : 'https://example.test/administrator-dashboard/'; }
+        public static function is_view( $view ) { return 'sponsors' === $view; }
+        public static function view_url( $view ) { return self::page_url() . '?wpcpm_view=' . $view; }
+    }
+}
+$GLOBALS['sponsors_here'] = true;
+$sponsors_moved_sees      = WPCPM_Dashboards::nothing_to_show( 'sponsors', true );
+$GLOBALS['sponsors_here'] = false;
+ck( 'and once the Sponsors screen has moved, a manager with no sponsor account yet is sent to All sponsors, in the same words',
+    $sponsors_moved_sees,
+    'No sponsor has an account yet. <a href="https://example.test/administrator-dashboard/?wpcpm_view=sponsors">Open that screen</a>' );
+
 // The sentence before each link: once the site keeps the record no sync makes an account, so neither sentence may say to
 // run one. It says where an account comes from then, and names the screen the link opens.
 $empty_words = array();

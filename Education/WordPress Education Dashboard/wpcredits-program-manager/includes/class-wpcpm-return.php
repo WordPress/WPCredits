@@ -25,13 +25,22 @@ final class WPCPM_Return {
 	const ANCHOR_FIELD = 'wpcpm_return_to';
 	/** The posted field naming the dashboard's view a press was made on, when that view is its own page (1.123.139). */
 	const VIEW_FIELD = 'wpcpm_return_view';
-	/** The posted field naming the one school that view showed, by its record. */
+	/** The posted field naming the one school that view showed, by its record, or the one company, by its key. */
 	const RECORD_FIELD = 'wpcpm_return_record';
 	/** The posted field naming which of the view's lists the press was made on, as the view's filter names it. */
 	const SHOW_FIELD = 'wpcpm_return_show';
 
 	/** The field that holds what that list was narrowed to, sorted by and its page: the list's own arguments, by name. */
 	const LIST_FIELD = 'wpcpm_return_list';
+	/** The posted field naming the part of a company's page a press was made on, one of PARTS (1.123.143). */
+	const PART_FIELD = 'wpcpm_return_part';
+	/** The posted field naming the report whose editor it was made in, by its ID. */
+	const REPORT_FIELD = 'wpcpm_return_report';
+	/**
+	 * The parts of a company's page, and the form that adds a company, by their ids without `wpcpm-`. A press names one of
+	 * these and never an address, as ANCHORS does for the cards.
+	 */
+	const PARTS = array( 'sponsor-now', 'sponsor-people', 'sponsor-record', 'sponsor-agreement', 'sponsor-reports', 'sreport-editor', 'sponsor-offers', 'sponsor-add' );
 	/** The handler's own wp-admin screen, which is also what a missing value means. */
 	const ADMIN = 'admin';
 	/** The Administrator Dashboard. */
@@ -83,7 +92,7 @@ final class WPCPM_Return {
 	 * screen, as a form with no fields does.
 	 *
 	 * @param string $view   One of the dashboard's views, as in `?wpcpm_view=`.
-	 * @param string $record The school's record ID, or '' for the view's own list.
+	 * @param string $record The school's record ID, on the Sponsors view the company's key, or '' for the view's own list.
 	 * @param string $show   Which of its lists, as its filter names it, or '' for the one it opens with.
 	 * @param array  $chosen What that list is narrowed to, sorted by and its page, as its address holds them.
 	 */
@@ -95,7 +104,7 @@ final class WPCPM_Return {
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD ), esc_attr( self::DASHBOARD ) );
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::VIEW_FIELD ), esc_attr( $view ) );
 
-		if ( WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+		if ( '' !== self::one_arg( $view, $record ) ) {
 			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::RECORD_FIELD ), esc_attr( $record ) );
 		}
 
@@ -108,6 +117,79 @@ final class WPCPM_Return {
 				printf( '<input type="hidden" name="%1$s[%2$s]" value="%3$s" />', esc_attr( self::LIST_FIELD ), esc_attr( (string) $name ), esc_attr( (string) $value ) );
 			}
 		}
+	}
+
+	/**
+	 * Print, after `view_field()`, the part of a company's page a form stands in: the press comes back to it, and its
+	 * outcome is said there.
+	 *
+	 * @param string $part   One of PARTS; nothing is printed for anything else.
+	 * @param int    $report The report whose editor the form stands in, or 0.
+	 */
+	public static function part_field( string $part, int $report = 0 ): void {
+		if ( ! in_array( $part, self::PARTS, true ) ) {
+			return;
+		}
+
+		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::PART_FIELD ), esc_attr( $part ) );
+
+		if ( $report > 0 ) {
+			printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::REPORT_FIELD ), (int) $report );
+		}
+	}
+
+	/**
+	 * The part of a company's page this press was made on.
+	 *
+	 * @return string One of PARTS, or '' for a press made anywhere else.
+	 */
+	public static function part(): string {
+		if ( self::DASHBOARD !== WPCPM_Request::posted_key( self::FIELD ) || 'sponsors' !== WPCPM_Request::posted_key( self::VIEW_FIELD ) ) {
+			return '';
+		}
+
+		$part = WPCPM_Request::posted_key( self::PART_FIELD );
+
+		return in_array( $part, self::PARTS, true ) && class_exists( 'WPCPM_Administrators_Dashboard' ) && '' !== (string) WPCPM_Administrators_Dashboard::page_url() && WPCPM_Administrators_Dashboard::is_view( 'sponsors' ) ? $part : '';
+	}
+
+	/**
+	 * One part of a company's page, for a press that comes back to it or opens it; the part is named for the outcome.
+	 *
+	 * @param string $key    The company's key, or '' for the form that adds one.
+	 * @param string $part   One of PARTS.
+	 * @param int    $report The report to open in the editor, or 0.
+	 * @return string
+	 */
+	public static function part_url( string $key, string $part, int $report = 0 ): string {
+		if ( $report > 0 ) {
+			$url = WPCPM_Sponsor_Record_View::report_url( $report, $key );
+		} elseif ( 'sponsor-add' === $part ) {
+			$url = WPCPM_Sponsor_Record_View::add_url();
+		} else {
+			$url = WPCPM_Sponsor_Record_View::url( $key, $part );
+		}
+
+		WPCPM_Dashboard_Card::target( 'wpcpm-' . $part );
+
+		// A key that is no company's comes back to the list.
+		return strtok( '' !== $url ? $url : (string) WPCPM_Administrators_Dashboard::view_url( 'sponsors' ), '#' ) . '#wpcpm-' . $part;
+	}
+
+	/**
+	 * The argument that opens one school or one company in a view. A company that came with the move has a key of a
+	 * school's shape, so the view decides which of the two it is, never the key.
+	 *
+	 * @param string $view   One of the dashboard's views.
+	 * @param string $record The key posted or printed.
+	 * @return string '' for a value that is no key of that view.
+	 */
+	private static function one_arg( string $view, string $record ): string {
+		if ( 'sponsors' === $view ) {
+			return class_exists( 'WPCPM_Sponsors_Index' ) && WPCPM_Sponsors_Index::is_key( $record ) ? WPCPM_Administrators_Dashboard::ARG_SPONSOR : '';
+		}
+
+		return WPCPM_Mentors_Sync::is_record_id( $record ) ? WPCPM_Administrators_Dashboard::ARG_INSTITUTION : '';
 	}
 
 	/**
@@ -168,9 +250,16 @@ final class WPCPM_Return {
 			$record = trim( WPCPM_Request::posted_text( self::RECORD_FIELD ) );
 			$show   = WPCPM_Request::posted_key( self::SHOW_FIELD );
 			$arg    = (string) WPCPM_Administrators_Dashboard::show_arg( $view );
+			$one    = self::one_arg( $view, $record );
+			$part   = self::part();
 
-			if ( WPCPM_Mentors_Sync::is_record_id( $record ) ) {
-				$url = (string) add_query_arg( WPCPM_Administrators_Dashboard::ARG_INSTITUTION, rawurlencode( $record ), $url );
+			// A part of a company's page (1.123.143), which says the outcome where the press was made.
+			if ( '' !== $part ) {
+				return self::part_url( $record, $part, WPCPM_Request::posted_id( self::REPORT_FIELD ) );
+			}
+
+			if ( '' !== $one ) {
+				$url = (string) add_query_arg( $one, rawurlencode( $record ), $url );
 			}
 
 			if ( '' === $arg ) {

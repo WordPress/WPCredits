@@ -169,6 +169,40 @@ final class WPCPM_Sponsor_Members {
 	}
 
 	/**
+	 * Why an account cannot act for a sponsor, whoever asks: `attach()` refuses it for this, and the Administrator Dashboard's
+	 * list of sponsors says it before anybody presses (1.123.143).
+	 *
+	 * @param WP_User $user      The account.
+	 * @param string  $record_id The sponsor's key.
+	 * @return WP_Error|null Null when it can.
+	 */
+	public static function refusal( WP_User $user, string $record_id ): ?WP_Error {
+		if ( WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_ADMIN ) ) {
+			return new WP_Error( 'wpcpm_sponsor_is_admin', __( 'An administrator already manages every sponsor and is not attached to one.', 'wpcredits-program-manager' ) );
+		}
+
+		if ( '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Students_Sync::META_RECORD_ID, true ) ) ) {
+			return new WP_Error( 'wpcpm_sponsor_is_student', __( 'That account belongs to a student. A student cannot represent a sponsor while in the program.', 'wpcredits-program-manager' ) );
+		}
+
+		if ( '' !== WPCPM_Institution_Members::institution_of( $user ) ) {
+			return new WP_Error( 'wpcpm_sponsor_is_institution', __( 'That account acts for an institution. One person cannot act for a school and for a company that sells to its students.', 'wpcredits-program-manager' ) );
+		}
+
+		$live = self::sponsor_of( $user );
+
+		if ( '' === $live ) {
+			return null;
+		}
+
+		if ( self::same_record( $live, $record_id ) ) {
+			return new WP_Error( 'wpcpm_sponsor_member_already', __( 'That account is already attached to this sponsor.', 'wpcredits-program-manager' ) );
+		}
+
+		return new WP_Error( 'wpcpm_sponsor_member_elsewhere', __( 'That account already acts for another sponsor. Remove it there first.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
 	 * Let an account act for a sponsor.
 	 *
 	 * The refusals, in the spec's order (section 5.1): a malformed sponsor key; a sponsor not in
@@ -193,7 +227,7 @@ final class WPCPM_Sponsor_Members {
 		}
 
 		if ( ! WPCPM_Sponsors_Index::has( $record_id ) ) {
-			return new WP_Error( 'wpcpm_sponsor_not_indexed', __( 'That sponsor is not on the site yet. Add it on the Sponsors screen, then try again.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_sponsor_not_indexed', __( 'That company is not on the site yet. Add it as a sponsor, then try again.', 'wpcredits-program-manager' ) );
 		}
 
 		$user = self::account( $user_id );
@@ -202,26 +236,10 @@ final class WPCPM_Sponsor_Members {
 			return new WP_Error( 'wpcpm_sponsor_no_account', __( 'There is no account with that ID.', 'wpcredits-program-manager' ) );
 		}
 
-		if ( WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_ADMIN ) ) {
-			return new WP_Error( 'wpcpm_sponsor_is_admin', __( 'An administrator already manages every sponsor and is not attached to one.', 'wpcredits-program-manager' ) );
-		}
+		$refused = self::refusal( $user, $record_id );
 
-		if ( '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Students_Sync::META_RECORD_ID, true ) ) ) {
-			return new WP_Error( 'wpcpm_sponsor_is_student', __( 'That account belongs to a student. A student cannot represent a sponsor while in the program.', 'wpcredits-program-manager' ) );
-		}
-
-		if ( '' !== WPCPM_Institution_Members::institution_of( $user ) ) {
-			return new WP_Error( 'wpcpm_sponsor_is_institution', __( 'That account acts for an institution. One person cannot act for a school and for a company that sells to its students.', 'wpcredits-program-manager' ) );
-		}
-
-		$live = self::sponsor_of( $user );
-
-		if ( '' !== $live ) {
-			if ( self::same_record( $live, $record_id ) ) {
-				return new WP_Error( 'wpcpm_sponsor_member_already', __( 'That account is already attached to this sponsor.', 'wpcredits-program-manager' ) );
-			}
-
-			return new WP_Error( 'wpcpm_sponsor_member_elsewhere', __( 'That account already acts for another sponsor. Remove it there first.', 'wpcredits-program-manager' ) );
+		if ( $refused instanceof WP_Error ) {
+			return $refused;
 		}
 
 		$how = sanitize_key( (string) $how );

@@ -9,6 +9,8 @@
  * - An address that names an application opens it whatever its state: an open one past the fifty is drawn too, and a
  *   decided one is on the page shown, in a list drawn open.
  * - Only what is drawn is read as a post.
+ * - The Sponsor applications card reads its lists the same way, from its own class, under its own names in the address, and
+ *   its open ones come in pages (1.123.143).
  *
  * Run: php bin/test-application-lists.php
  *
@@ -20,6 +22,7 @@ define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
 $GLOBALS['states'] = array();
 $GLOBALS['tests']  = array();
+$GLOBALS['sapps']  = array();
 $GLOBALS['read']   = array();
 $GLOBALS['umeta']  = array();
 
@@ -46,7 +49,7 @@ class WP_Post {
 	public $ID;
 	public function __construct( $id ) { $this->ID = $id; }
 }
-function get_post( $id ) { $GLOBALS['read'][] = (int) $id; return isset( $GLOBALS['states'][ (int) $id ] ) ? new WP_Post( (int) $id ) : null; }
+function get_post( $id ) { $GLOBALS['read'][] = (int) $id; return isset( $GLOBALS['states'][ (int) $id ] ) || isset( $GLOBALS['sapps'][ (int) $id ] ) ? new WP_Post( (int) $id ) : null; }
 
 final class WPCPM_Institution_Application {
 	const STATE_REJECTED = 'rejected';
@@ -54,6 +57,12 @@ final class WPCPM_Institution_Application {
 	const STATE_APPROVED = 'approved';
 	const QUERY_QUEUE    = 'wpcpm_app_id';
 	public static function application_ids( $states ) { return array_keys( array_filter( $GLOBALS['states'], static function ( $state ) use ( $states ) { return in_array( $state, $states, true ); } ) ); }
+}
+final class WPCPM_Sponsor_Application {
+	const QUERY_QUEUE = 'wpcpm_sapp_id';
+	public static function open_states() { return array( 'new', 'held', 'info' ); }
+	public static function decided_states() { return array( 'spam', 'rejected', 'approved' ); }
+	public static function application_ids( $states ) { return array_keys( array_filter( $GLOBALS['sapps'], static function ( $state ) use ( $states ) { return in_array( $state, $states, true ); } ) ); }
 }
 final class WPCPM_Institutions {
 	public static function open_states() { return array( 'new', 'held', 'info' ); }
@@ -94,10 +103,10 @@ $_GET = array();
 $list = WPCPM_Application_Lists::read();
 ck( 'the open ones are the oldest fifty', $ids( $list['open'] ), range( 101, 150 ) );
 ck( 'and the total counts them all but a test school\'s', $list['open_total'], 59 );
-ck( 'the decided ones hold every state, approved too, the last received first', $ids( $list['closed'] ), range( 245, 201 ) );
+ck( 'the decided ones hold every state, approved too, the last received first, twenty of them', $ids( $list['closed'] ), range( 245, 226 ) );
 ck( 'and their total leaves a test school\'s out as well', $list['closed_total'], 44 );
 ck( 'their list is closed until it is asked for', $list['closed_open'], false );
-ck( 'one page of them, so no steps to others', array( $list['page']['page'], $list['page']['pages'], $list['page']['total'] ), array( 1, 1, 45 ) );
+ck( 'the first page of three', array( $list['page']['page'], $list['page']['pages'], $list['page']['total'] ), array( 1, 3, 45 ) );
 
 $GLOBALS['read']     = array();
 $_GET                = array( 'wpcpm_applications_rows' => '20', 'wpcpm_applications_page' => '2' );
@@ -138,6 +147,50 @@ ck( 'and a list no longer than the smallest page prints no paging', WPCPM_Applic
 $GLOBALS['states'] = array();
 $list              = WPCPM_Application_Lists::read();
 ck( 'with no application both lists are empty', array( $list['open'], $list['open_total'], $list['closed'], $list['closed_total'], $list['closed_open'] ), array( array(), 0, array(), 0, false ) );
+
+// The sponsors' applications (1.123.143): 130 open ones, 1001 to 1130, and 45 decided ones, 1201 to 1245, beside sixty schools'.
+foreach ( range( 101, 160 ) as $id ) { $GLOBALS['states'][ $id ] = 'new'; }
+foreach ( range( 1001, 1130 ) as $id ) { $GLOBALS['sapps'][ $id ] = array( 'new', 'held', 'info' )[ $id % 3 ]; }
+foreach ( range( 1201, 1245 ) as $id ) { $GLOBALS['sapps'][ $id ] = array( 'approved', 'rejected', 'spam' )[ $id % 3 ]; }
+$GLOBALS['tests'] = array( 1001, 1245 );
+$sponsors         = static function ( array $get = array() ) {
+	$_GET             = $get;
+	$GLOBALS['umeta'] = array();
+	return WPCPM_Application_Lists::read( null, WPCPM_Sponsor_Application::class );
+};
+
+$list = $sponsors();
+ck( 'the sponsors\' open ones: the oldest twenty of all, a test sponsor\'s counted as the card counts it', array( $ids( $list['open'] ), $list['open_total'], $list['closed_total'], $list['closed_open'] ), array( range( 1001, 1020 ), 130, 45, false ) );
+ck( 'the decided ones hold every state, the last received first', $ids( $list['closed'] ), range( 1245, 1226 ) );
+$html = WPCPM_Application_Lists::open_paging( $list, array( 'wpcpm_work_country' => 'Côte & co' ) );
+ck( 'the open ones have pages of their own, which land on the card and keep what the page is narrowed by', array(
+	1 === preg_match( '#<nav class="wpcpm-ui-paging" aria-label="Sponsor applications, pages">#', $html ),
+	false !== strpos( $html, '1 to 20 of 130' ),
+	false !== strpos( $html, 'wpcpm_sapps_open_page=7' ),
+	false !== strpos( $html, 'wpcpm_work_country=C%C3%B4te%20%26%20co' ),
+	substr_count( $html, '#wpcpm-sponsor-applications"' ) === substr_count( $html, ' href="' ),
+), array( true, true, true, true, true ) );
+$list = $sponsors( array( 'wpcpm_sapps_open_page' => '3' ) );
+ck( 'the third page of the open ones, with the decided list as it was', array( $ids( $list['open'] ), $list['open_total'], $list['closed_open'] ), array( range( 1041, 1060 ), 130, false ) );
+$list = $sponsors( array( 'wpcpm_sapp_id' => '1077' ) );
+ck( 'an address that names an open one shows its page', array( in_array( 1077, $ids( $list['open'] ), true ), $list['open_page']['page'], $list['closed_open'] ), array( true, 4, false ) );
+$list = $sponsors( array( 'wpcpm_sapp_id' => '1209', 'wpcpm_sapps_rows' => '20' ) );
+ck( 'and one that names a decided one shows its page, drawn open', array( in_array( 1209, $ids( $list['closed'] ), true ), $list['page']['page'], $list['closed_open'], $list['open_page']['page'] ), array( true, 2, true, 1 ) );
+$html = WPCPM_Application_Lists::paging( $list, array() );
+ck( 'the decided ones\' pages are named as the sponsors\' and land on their own list', array(
+	1 === preg_match( '#<nav class="wpcpm-ui-paging" aria-label="Decided sponsor applications, pages">#', $html ),
+	false !== strpos( $html, 'wpcpm_sapps_page=3' ),
+	substr_count( $html, '#wpcpm-sponsor-applications-decided"' ) === substr_count( $html, ' href="' ),
+	false !== strpos( $html, 'wpcpm_applications' ),
+), array( true, true, true, false ) );
+$list = $sponsors( array( 'wpcpm_app_id' => '1209', 'wpcpm_applications_page' => '2' ) );
+ck( 'an address about a school\'s application changes neither of the sponsors\' lists', array( $list['open_page']['page'], $list['page']['page'], $list['closed_open'] ), array( 1, 1, false ) );
+$_GET   = array( 'wpcpm_sapp_id' => '157', 'wpcpm_sapps_page' => '2', 'wpcpm_sapps_open_page' => '2' );
+$school = WPCPM_Application_Lists::read();
+ck( 'nor one about a sponsor\'s the schools\', whose open ones still come without pages', array( $ids( $school['open'] ), $school['closed_open'], WPCPM_Application_Lists::open_paging( $school, array() ) ), array( range( 101, 150 ), false, '' ) );
+$GLOBALS['sapps'] = array();
+$list             = $sponsors();
+ck( 'with no application both lists are empty, and there are no pages', array( $list['open'], $list['open_total'], $list['closed'], $list['closed_open'], WPCPM_Application_Lists::paging( $list, array() ) . WPCPM_Application_Lists::open_paging( $list, array() ) ), array( array(), 0, array(), false, '' ) );
 
 echo $failures > 0 ? "\n$failures FAILURE(S)\n" : "\nALL PASS\n";
 exit( $failures > 0 ? 1 : 0 );

@@ -572,6 +572,7 @@ function _n( $single, $plural, $number, $domain = null ) {
 
 /** The store: the Approved rows, and patch() over them, every call recorded. */
 class WPCPM_Sponsors_Index {
+	public static function is_key( $v ) { return is_string( $v ) && 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', $v ); }
 	public static function approved() {
 		$out = array();
 
@@ -606,7 +607,7 @@ class WPCPM_Sponsors {
 	const ARG_EDIT = 'edit';
 
 	public static function edit_url( $key ) {
-		return admin_url( 'admin.php?page=wpcpm-sponsors&tab=sponsors&' . self::ARG_EDIT . '=' . rawurlencode( (string) $key ) );
+		return WPCPM_Admin_Redirects::sponsors( 'sponsors', array( self::ARG_EDIT => (string) $key ) );
 	}
 }
 
@@ -801,6 +802,8 @@ function load_sponsor_event_stub() {
 	}
 }
 
+// The address of a sponsor's record, which the term's email carries: the real class that knows where it is.
+require_once __DIR__ . '/../includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/stubs/mail-recording.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tiers-run.php';
 // Core's reader of the five entities (bin/stubs/specialchars.php), which the registry reads a value back by.
@@ -1128,13 +1131,13 @@ $key    = 'spoMMMM0000000012';
 $row    = seed_sponsor( $key, array( 'name' => ' Quill Example ', 'tier' => 'champion', 'tier_until' => '2026-10-01' ) );
 $counts = $R::apply( $key, $row, $R::plan_for( $key, $row, '2026-10-06' ), '2026-10-06' );
 $mail   = isset( $GLOBALS['sent'][0] ) ? $GLOBALS['sent'][0] : array( 'record' => '', 'context' => '', 'subject' => '', 'body' => '' );
-ck( 'apply(): the mail names the sponsor, the recorded tier and the day, links the Sponsors screen\'s Edit form, is logged as sponsor-term-ended, its term being over, and stamps the term once it went out',
+ck( 'apply(): the mail names the sponsor, the recorded tier and the day, links the sponsor\'s record, is logged as sponsor-term-ended, its term being over, and stamps the term once it went out',
 	array( $mail['context'], $mail['record'], $mail['subject'], $mail['body'], $GLOBALS['patched'], $counts['mailed'], $R::plan_for( $key, $GLOBALS['rows'][ $key ], '2026-10-07' )['mail'] ),
 	array(
 		'sponsor-term-ended',
 		$key,
 		'[WordPress Education] Quill Example: the Champion term ended on October 1, 2026',
-		"Quill Example's Champion term ended on October 1, 2026. Renewal is moving the day on the Sponsors screen: https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=sponsors&edit=" . $key . "\n\nFrom the day after, the sponsor reads as a Friend, and once the grace date has passed, the daily run puts what a Friend's tier does not cover to dormant, while Sponsor tiers is on in Settings.",
+		"Quill Example's Champion term ended on October 1, 2026. To renew it, move the day in the company's record: https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=sponsors&edit=" . $key . "\n\nFrom the day after, the sponsor reads as a Friend, and once the grace date has passed, the daily run puts what a Friend's tier does not cover to dormant, while Sponsor tiers is on in Settings.",
 		array( array( $key, array( 'tier_mailed_for' => '2026-10-01' ) ) ),
 		1,
 		false,
@@ -1437,7 +1440,11 @@ $named_site = array();
 foreach ( range( 0, 12 ) as $n ) {
 	$named_site[ $n ] = array(
 		'subject' => array( '[WordPress Credits] ' => '[WordPress Education] ' ),
-		'body'    => array( 'a Mentor sponsor' => 'a Friend' ),
+		'body'    => array(
+			'a Mentor sponsor' => 'a Friend',
+			// The Sponsors screen leaves wp-admin (1.123.143), and the sentence is true before and after.
+			'Renewal is moving the day on the Sponsors screen:' => 'To renew it, move the day in the company\'s record:',
+		),
 	);
 }
 foreach ( wpcpm_recording_checks( 'sponsor-term-mails-run.json', '52f2c8dfa1ece10749607227760fa6a4bc841f760fa7920a2735715f6dfcc1d1', array( 'sponsor-term-ending', 'sponsor-term-ended' ), $named_site, '' ) as $recorded_check ) {
@@ -1455,7 +1462,49 @@ $R::apply( $key, $row, $R::plan_for( $key, $row, '2026-10-06' ), '2026-10-06' );
 $read = isset( $GLOBALS['sent'][0] ) ? $GLOBALS['sent'][0] : array( 'subject' => '', 'body' => '' );
 ck( 'a sponsor\'s name stored with the cleaner\'s "&lt;" reaches the term\'s mail as typed, in its subject and its body',
 	array( $read['subject'], strtok( $read['body'], "\n" ) ),
-	array( '[WordPress Education] Ada & Bo <3 Hosting: the Backer term ends on November 5, 2026', 'Ada & Bo <3 Hosting\'s Backer term ends on November 5, 2026. Renewal is moving the day on the Sponsors screen: ' . WPCPM_Sponsors::edit_url( $key ) )
+	array( '[WordPress Education] Ada & Bo <3 Hosting: the Backer term ends on November 5, 2026', 'Ada & Bo <3 Hosting\'s Backer term ends on November 5, 2026. To renew it, move the day in the company\'s record: ' . WPCPM_Sponsors::edit_url( $key ) )
+);
+
+// 1.123.143: once the Sponsors screen has moved, the email about a term opens the record on the company's own page.
+// Before, it opened the record on that screen, as every mail above does.
+if ( ! function_exists( 'add_query_arg' ) ) {
+	require_once __DIR__ . '/stubs/add-query-arg.php';
+}
+if ( ! function_exists( 'absint' ) ) {
+	function absint( $n ) { return abs( (int) $n ); }
+}
+if ( ! function_exists( 'sanitize_key' ) ) {
+	function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
+}
+if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
+	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => true ); } }
+}
+if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
+	class WPCPM_Administrators_Dashboard {
+		const ARG_SPONSOR = 'wpcpm_sponsor';
+		public static $url = '';
+		public static function page_url() { return self::$url; }
+		public static function is_view( $view ) { return 'sponsors' === $view; }
+		public static function view_url( $view ) { return self::$url . '?wpcpm_view=' . $view; }
+	}
+}
+$term_link = static function () use ( $R ) {
+	fresh_run();
+	$key = 'spoMOVED000000099';
+	$row = seed_sponsor( $key, array( 'name' => 'Moved Example', 'tier' => 'backer', 'tier_until' => '2026-11-05' ) );
+	$R::apply( $key, $row, $R::plan_for( $key, $row, '2026-10-06' ), '2026-10-06' );
+	return strtok( (string) ( $GLOBALS['sent'][0]['body'] ?? '' ), "\n" );
+};
+$term_before = $term_link();
+WPCPM_Administrators_Dashboard::$url = 'https://example.test/administrator-dashboard/';
+$term_after  = $term_link();
+WPCPM_Administrators_Dashboard::$url = '';
+ck( 'the email about a term opens the record of its company, on the Sponsors screen until that screen has moved and on the company\'s own page after, in the same words',
+	array( $term_before, $term_after ),
+	array(
+		"Moved Example's Backer term ends on November 5, 2026. To renew it, move the day in the company's record: https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=sponsors&edit=spoMOVED000000099",
+		"Moved Example's Backer term ends on November 5, 2026. To renew it, move the day in the company's record: https://example.test/administrator-dashboard/?wpcpm_view=sponsors&wpcpm_sponsor=spoMOVED000000099&wpcpm_sponsor_page=record#wpcpm-sponsor-record",
+	)
 );
 
 // The site's name as WordPress stores it, its "&" an entity, is handed over as stored and read back once

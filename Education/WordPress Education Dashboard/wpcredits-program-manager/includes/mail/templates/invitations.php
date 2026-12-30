@@ -343,7 +343,7 @@ return array(
 		'placeholders' => $wpcpm_placeholders( WPCPM_Mail_Catalog::TYPE_INSTITUTION ),
 	),
 	'invite-sponsor'             => array(
-		'trigger'      => __( 'When a sponsor\'s member is sent the invitation to its account, from the Sponsors screen.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor\'s member is sent the invitation to their account: when the sponsor\'s application is approved, or when an Administrator creates the account, attaches it to the sponsor or sends the invitation.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: %s: site name. */
 			__( '[%s] Your sponsor account is ready', 'wpcredits-program-manager' ),

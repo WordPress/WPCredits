@@ -145,6 +145,9 @@ final class WPCPM_Sponsor_Agreement {
 	const FIELD_SIGNED = 'wpcpm_sponsor_agr_signed';
 	const FIELD_DRIVE  = 'wpcpm_sponsor_agr_drive';
 
+	/** The day a copy recorded by hand was signed. */
+	const FIELD_SIGNED_ON = 'wpcpm_sponsor_agr_signed_on';
+
 	/** Daily: forget the files of documents nobody is waiting on any more. */
 	const CRON_DISCARD = 'wpcpm_sponsor_agreement_discard';
 
@@ -324,8 +327,44 @@ final class WPCPM_Sponsor_Agreement {
 			'agreement-on-file'            => array( 'success', __( 'The agreement is recorded as on file, with the link to the copy in the program\'s Drive.', 'wpcredits-program-manager' ) ),
 			'agreement-link'               => array( 'error', __( 'Nothing was recorded. Paste the Drive link to the folder or the file: it has to be an https address on drive.google.com or docs.google.com.', 'wpcredits-program-manager' ) ),
 			'agreement-standing'           => array( 'error', __( 'Nothing was recorded. An accepted agreement already stands for this company.', 'wpcredits-program-manager' ) ),
-			'agreement-unknown'            => array( 'error', __( 'Nothing was recorded. That company is not on the site; add it on the Sponsors screen and try again.', 'wpcredits-program-manager' ) ),
+			'agreement-unknown'            => array( 'error', __( 'Nothing was recorded. That company is not on the site. Add it as a sponsor, then try again.', 'wpcredits-program-manager' ) ),
 		);
+	}
+
+	/**
+	 * Every sponsor's agreement in one read, for a list of them all (1.123.143): `summary()` reads one sponsor at a time.
+	 *
+	 * @return array<string, array> By sponsor key, `summary()`'s answer without `recorded_status`. A sponsor with no document
+	 *                              has none.
+	 */
+	public static function summaries(): array {
+		$held = array();
+		$out  = array();
+
+		$posts = get_posts(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => self::POST_STATUS,
+				'numberposts'      => -1,
+				'orderby'          => array(
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				),
+				'suppress_filters' => false,
+			)
+		);
+
+		foreach ( $posts as $post ) {
+			$held[ trim( (string) get_post_meta( $post->ID, self::META_SPONSOR, true ) ) ][] = $post;
+		}
+
+		foreach ( $held as $record => $documents ) {
+			$site           = self::site_summary( $documents );
+			$site['state']  = $site['site_state'];
+			$out[ $record ] = $site;
+		}
+
+		return $out;
 	}
 
 	/**
@@ -768,8 +807,8 @@ final class WPCPM_Sponsor_Agreement {
 		return sprintf(
 			/* translators: 1: company name, 2: number of people emailed. */
 			_n(
-				'Accept the signed agreement from %1$s? It is recorded as accepted with today\'s date and the %2$s person at the company is emailed. Nothing is opened or closed by this: a company\'s Sponsor Dashboard never depended on an agreement. It can be taken out of force on the Sponsors screen\'s Agreements tab.',
-				'Accept the signed agreement from %1$s? It is recorded as accepted with today\'s date and the %2$s people at the company are emailed. Nothing is opened or closed by this: a company\'s Sponsor Dashboard never depended on an agreement. It can be taken out of force on the Sponsors screen\'s Agreements tab.',
+				'Accept the signed agreement from %1$s? It is recorded as accepted with today\'s date and the %2$s person at the company is emailed. Nothing is opened or closed by this: a company\'s Sponsor Dashboard never depended on an agreement. An Administrator can take it out of force later, with a note to the company.',
+				'Accept the signed agreement from %1$s? It is recorded as accepted with today\'s date and the %2$s people at the company are emailed. Nothing is opened or closed by this: a company\'s Sponsor Dashboard never depended on an agreement. An Administrator can take it out of force later, with a note to the company.',
 				$members,
 				'wpcredits-program-manager'
 			),
@@ -1606,16 +1645,36 @@ final class WPCPM_Sponsor_Agreement {
 			self::bounce( 'agreement-unknown' );
 		}
 
+		// A press on the company's page that records nothing brings both boxes back as they were typed (1.123.143).
+		$page = class_exists( 'WPCPM_Return' ) && '' !== WPCPM_Return::part();
+		$keep = static function () use ( $page, $record ) {
+			if ( $page ) {
+				WPCPM_Flash::keep(
+					self::on_file_form( $record ),
+					array(
+						'drive'  => WPCPM_Request::posted_raw( self::FIELD_DRIVE ),
+						'signed' => WPCPM_Request::posted_raw( self::FIELD_SIGNED_ON ),
+					)
+				);
+			}
+		};
+
+		if ( $page ) {
+			WPCPM_Flash::forget( self::on_file_form( $record ) );
+		}
+
 		// A link is a code, not prose: the one-line cleaner removes every `%XX`, which would rewrite a
 		// Drive link with one in its query. Read as typed, and through esc_url_raw(), which keeps them,
 		// so the post holds the link that was given.
 		$drive = esc_url_raw( WPCPM_Request::posted_verbatim( self::FIELD_DRIVE ) );
 
 		if ( ! self::is_drive_link( $drive ) ) {
+			$keep();
 			self::bounce( 'agreement-link' );
 		}
 
 		if ( ! self::lock( $record ) ) {
+			$keep();
 			self::bounce( 'agreement-busy' );
 		}
 
@@ -1645,6 +1704,7 @@ final class WPCPM_Sponsor_Agreement {
 		// own message rather than borrowing agreement-busy's.
 		if ( is_wp_error( $post_id ) || ! $post_id ) {
 			self::unlock( $record );
+			$keep();
 			self::bounce( 'agreement-not-saved' );
 		}
 
@@ -1657,7 +1717,7 @@ final class WPCPM_Sponsor_Agreement {
 		update_post_meta( $post_id, self::META_DECIDED_BY, get_current_user_id() );
 		update_post_meta( $post_id, self::META_DECIDED_AT, $today );
 
-		$signed = self::date_or_empty( WPCPM_Request::posted_text( 'wpcpm_sponsor_agr_signed_on' ) );
+		$signed = self::date_or_empty( WPCPM_Request::posted_text( self::FIELD_SIGNED_ON ) );
 
 		if ( '' !== $signed ) {
 			update_post_meta( $post_id, self::META_SIGNED_ON, $signed );
@@ -2243,6 +2303,16 @@ final class WPCPM_Sponsor_Agreement {
 	}
 
 	/**
+	 * The form that records a signed copy of a company as on file, as a refused press keeps it: `WPCPM_Flash::kept()`.
+	 *
+	 * @param string $record The company's key.
+	 * @return string
+	 */
+	public static function on_file_form( $record ) {
+		return 'sponsor-agreement-file:' . trim( (string) $record );
+	}
+
+	/**
 	 * What a refused Take it out of force typed into its note, handed back once for the one time
 	 * its form is drawn again, on the Sponsors screen's Agreements tab, or null when nothing is.
 	 *
@@ -2522,7 +2592,7 @@ final class WPCPM_Sponsor_Agreement {
 
 		$site  = WPCPM_Mail::site_name();
 		$days  = max( 1, (int) WPCPM_Settings::get_value( 'agreement_review_days', 3 ) );
-		$queue = admin_url( 'admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements' );
+		$queue = WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-agreements', 'wpcpm-sponsor-agreements' );
 
 		$build = static function () use ( $site, $facts, $days, $queue ) {
 			return WPCPM_Mail_Templates::mail(
@@ -2673,6 +2743,13 @@ final class WPCPM_Sponsor_Agreement {
 	 * @param string $status A key of `manager_messages()`.
 	 */
 	private static function bounce( $status ) {
+		// Pressed on a company's page (1.123.143): the page words every outcome from the Sponsors module's own channel.
+		if ( class_exists( 'WPCPM_Return' ) && '' !== WPCPM_Return::part() ) {
+			WPCPM_Flash::set( WPCPM_Sponsors::FLASH, $status );
+			wp_safe_redirect( WPCPM_Return::url( home_url( '/' ) ) );
+			exit;
+		}
+
 		// A decision taken on the Administrator Dashboard goes back there, its sentence on that
 		// page's channel (1.96.1), under the class's prefix; every other press returns to the
 		// wp-admin Sponsors screen.
@@ -2686,7 +2763,7 @@ final class WPCPM_Sponsor_Agreement {
 
 		$back = wp_get_referer();
 
-		wp_safe_redirect( $back ? $back : admin_url( 'admin.php?page=wpcpm-sponsors' ) );
+		wp_safe_redirect( $back ? $back : WPCPM_Admin_Redirects::sponsors() );
 		exit;
 	}
 

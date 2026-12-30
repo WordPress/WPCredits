@@ -187,8 +187,11 @@ function build( source, fill, from ) {
 	fill( body, make );
 
 	document.getElementById = ( id ) => body.all().filter( ( node ) => node.id === id )[ 0 ] || null;
-	document.addEventListener = ( type, listener ) => {
-		( page.listeners.document[ type ] = page.listeners.document[ type ] || [] ).push( listener );
+	document.addEventListener = ( type, listener, capture ) => {
+		// An `invalid` event does not bubble: the document hears of it on its way down, or not at all.
+		if ( 'invalid' !== type || true === capture ) {
+			( page.listeners.document[ type ] = page.listeners.document[ type ] || [] ).push( listener );
+		}
 	};
 
 	const sandbox = {
@@ -245,6 +248,8 @@ function build( source, fill, from ) {
 				fire( 'window', 'hashchange', {} );
 			}
 		},
+		// The browser refuses a field when its form is sent, before it shows why beside it.
+		refuse: ( field ) => fire( 'document', 'invalid', { target: field } ),
 		// Which disclosures are open, by the title each is drawn with.
 		opened: () => body.all().filter( ( node ) => 'DETAILS' === node.nodeName && node.open ).map( ( node ) => node.label ),
 		// Where the focus is: the title of the disclosure it is in, the link it is on, or the page.
@@ -547,6 +552,19 @@ function without( script, rule ) {
 				tile: [ tile.opened()[ 0 ], tile.focus() ],
 				none: none.opened(),
 			};
+		}
+	);
+
+	await scenario(
+		'a field the browser refuses opens the closed disclosure round it, and no other: what is wrong can be shown beside it',
+		[ [ 'Current', 'People' ], [ 'Current', 'Enroll students', 'People' ], '' ],
+		() => {
+			const world = build( source, institution );
+			const before = world.opened();
+
+			world.refuse( world.byId( 'wpcpm-import-file' ) );
+
+			return [ before, world.opened(), world.page.hash ];
 		}
 	);
 

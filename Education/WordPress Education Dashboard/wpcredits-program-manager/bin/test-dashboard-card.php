@@ -808,6 +808,7 @@ function opener_function( $js, $signature ) {
 	return substr( $body, 0, (int) strpos( $body, "\n\t}\n" ) );
 }
 $opens  = opener_function( $opener, 'function openFragment( hash )' );
+$around = opener_function( $opener, 'function openAround( node )' );
 $target = opener_function( $opener, 'function openTarget()' );
 // A Sponsor Dashboard card's anchor is its disclosure's id, and an Administrator Dashboard card's is
 // its section's, the disclosure being the section's first child: a fragment naming either opens the
@@ -817,10 +818,11 @@ ck( 'it reads the fragment, finds the element it names, and opens that disclosur
 		false !== strpos( $target, 'openFragment( window.location.hash );' ),
 		false !== strpos( $opens, 'target = document.getElementById( id );' ),
 		1 === preg_match( "/if \( target && ! isDetails\( target \) && isDetails\( target\.firstElementChild \) \) \{\s*disclosure = target\.firstElementChild;\s*disclosure\.open = true;/", $opens ),
-		1 === preg_match( "/for \( node = target; node; node = node\.parentElement \) \{\s*if \( isDetails\( node \) \) \{\s*node\.open = true;\s*disclosure = disclosure \|\| node;/", $opens ),
+		1 === preg_match( "/around = openAround\( target \);\s*return disclosure \|\| around;/", $opens ),
+		1 === preg_match( "/for \( ; node; node = node\.parentElement \) \{\s*if \( isDetails\( node \) \) \{\s*node\.open = true;\s*innermost = innermost \|\| node;/", $around ),
 		1 === preg_match( "/function isDetails\( node \) \{\s*return !! node && 'details' === node\.nodeName\.toLowerCase\(\);/", $opener ),
 	),
-	array( true, true, true, true, true )
+	array( true, true, true, true, true, true )
 );
 // A link to the fragment already in the address fires no hashchange: a tile or a row's action pressed
 // after its card was folded again would open nothing. So a click on a link to one of the page's

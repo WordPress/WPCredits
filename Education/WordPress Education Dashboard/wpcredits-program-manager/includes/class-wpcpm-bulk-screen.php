@@ -150,6 +150,24 @@ abstract class WPCPM_Bulk_Screen {
 	 */
 	abstract protected static function fields( string $action, array $typed, array $problems ): string;
 
+	/**
+	 * Whether the site keeps the record this list changes: here, that of the students and the mentors.
+	 *
+	 * @return bool
+	 */
+	protected static function keeps_record(): bool {
+		return WPCPM_People::on_site();
+	}
+
+	/**
+	 * Whether that record takes no change at this moment.
+	 *
+	 * @return bool
+	 */
+	protected static function frozen(): bool {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+	}
+
 	/*
 	 * The names
 	 * --------------------------------------------------------------------
@@ -198,7 +216,7 @@ abstract class WPCPM_Bulk_Screen {
 
 		$draft = call_user_func( array( static::ENGINE, 'drafted' ), self::asked( static::name( 'back' ) ) );
 
-		return null === $draft ? array() : array_values( array_intersect( $all, array_map( 'strval', array_keys( $draft['rows'] ) ) ) );
+		return null === $draft ? array() : array_values( array_intersect( $all, call_user_func( array( static::ENGINE, 'selected' ), $draft ) ) );
 	}
 
 	/**
@@ -235,12 +253,14 @@ abstract class WPCPM_Bulk_Screen {
 	 * @param int     $whole How many rows of the whole list can be selected.
 	 * @param int     $pages How many pages the list has.
 	 * @param string  $also  What else to say while nobody is selected.
+	 * @param array[] $away  The same as `$cans` for the rows of the other pages, so a bar that shows only what the list
+	 *                       can take shows the same on every page; none for a bar that shows every action.
 	 * @return string Escaped markup; '' when no row can be selected.
 	 */
-	public static function bar( array $cans, int $on, array $rest, string $here, int $whole, int $pages, string $also = '' ): string {
+	public static function bar( array $cans, int $on, array $rest, string $here, int $whole, int $pages, string $also = '', array $away = array() ): string {
 		$total  = count( array_filter( $cans ) );
 		$more   = array_keys( array_fill_keys( array_merge( array(), ...array_values( $rest ) ), true ) );
-		$can    = array_fill_keys( array_merge( $more, ...array_values( $cans ) ), true );
+		$can    = array_fill_keys( array_merge( $more, ...array_values( $cans ), ...array_values( $away ) ), true );
 		$words  = static::words();
 		$engine = static::ENGINE;
 		$acts   = array();
@@ -546,7 +566,7 @@ abstract class WPCPM_Bulk_Screen {
 				return null;
 			}
 
-			$all    = array_map( 'strval', array_keys( $draft['rows'] ) );
+			$all    = call_user_func( array( static::ENGINE, 'selected' ), $draft );
 			$spared = $draft['spared'];
 		}
 
@@ -586,7 +606,7 @@ abstract class WPCPM_Bulk_Screen {
 		$draft = $engine::drafted( $id );
 
 		// What was typed waits with the draft while the record takes no change.
-		if ( null !== $draft && class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+		if ( null !== $draft && static::frozen() ) {
 			$engine::hold( $draft, $typed );
 		}
 
@@ -724,7 +744,7 @@ abstract class WPCPM_Bulk_Screen {
 			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
 		}
 
-		if ( ! WPCPM_People::on_site() ) {
+		if ( ! static::keeps_record() ) {
 			wp_die( esc_html( static::words()['off'] ), 403 );
 		}
 	}
@@ -735,7 +755,7 @@ abstract class WPCPM_Bulk_Screen {
 	 * @param string $to Where to.
 	 */
 	private static function refuse_while_frozen( string $to ): void {
-		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+		if ( static::frozen() ) {
 			self::say( array( array( 'warning', WPCPM_People_Freeze::card_line() ) ) );
 			self::leave( $to );
 		}

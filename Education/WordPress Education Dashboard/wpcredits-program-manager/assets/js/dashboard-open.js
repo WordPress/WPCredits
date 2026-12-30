@@ -30,6 +30,10 @@
  * A press that opens the link somewhere else, a new tab or window (Ctrl, Cmd or Shift held, or a
  * button other than the first) or a download (Alt held), is the browser's alone: it does not follow
  * the link on this page, so no card opens here and no focus moves.
+ *
+ * A field the browser refuses when its form is sent, a number over its limit say, is said beside the
+ * field. In a closed disclosure there is nowhere to say it, so the browser stops the form and shows
+ * nothing at all: the disclosures around the field open first.
  */
 ( function () {
 	'use strict';
@@ -47,6 +51,20 @@
 		return !! node && 'details' === node.nodeName.toLowerCase();
 	}
 
+	// Opens every disclosure around an element, itself included; answers the innermost, or null for none.
+	function openAround( node ) {
+		var innermost = null;
+
+		for ( ; node; node = node.parentElement ) {
+			if ( isDetails( node ) ) {
+				node.open = true;
+				innermost = innermost || node;
+			}
+		}
+
+		return innermost;
+	}
+
 	// Opens the disclosure a fragment names, the one a section it names opens with, and every
 	// disclosure around the element it names. Answers the disclosure whose title the focus belongs
 	// to: the one a section it names opens with, a card's; else the innermost one at or around the
@@ -55,8 +73,8 @@
 	function openFragment( hash ) {
 		var id = String( hash ).slice( 1 );
 		var disclosure = null;
+		var around;
 		var target;
-		var node;
 
 		if ( ! id ) {
 			return null;
@@ -78,14 +96,9 @@
 			disclosure.open = true;
 		}
 
-		for ( node = target; node; node = node.parentElement ) {
-			if ( isDetails( node ) ) {
-				node.open = true;
-				disclosure = disclosure || node;
-			}
-		}
+		around = openAround( target );
 
-		return disclosure;
+		return disclosure || around;
 	}
 
 	// An argument of the address that names a view: `wpcpm_view`, with a value or none.
@@ -224,7 +237,13 @@
 		}
 	}
 
+	// The event of a refused field does not bubble, so it is heard on its way down to the field.
+	function openRefused( event ) {
+		openAround( event.target );
+	}
+
 	ready( openLoaded );
 	window.addEventListener( 'hashchange', openTarget );
 	document.addEventListener( 'click', openClicked );
+	document.addEventListener( 'invalid', openRefused, true );
 }() );

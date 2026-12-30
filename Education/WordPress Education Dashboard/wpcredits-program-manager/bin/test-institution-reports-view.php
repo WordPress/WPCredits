@@ -276,9 +276,9 @@ ck( 'newest first: when, what, which school and semester, and who', array_map( s
 ck( 'its fold says how much there is', has( plain( (string) strstr( $html, 'id="wpcpm-reports-log"' ) ), '4 entries' ), true );
 for ( $i = 0; $i < 60; $i++ ) { Report::log( Report::LOG_DRAFTED, S, '2026-H1', 0 ); }
 $html = page();
-ck( 'it has pages, and stays folded until one is asked', array( count( rows_in( $html, 'Report log' ) ), has( (string) strstr( (string) strstr( $html, 'id="wpcpm-reports-log"' ), '<summary', true ), ' open' ) ), array( 50, false ) );
-$html = page( array( 'wpcpm_report_log_page' => '2' ) );
-ck( 'the second page, open', array( count( rows_in( $html, 'Report log' ) ), has( (string) strstr( (string) strstr( $html, 'id="wpcpm-reports-log"' ), '<summary', true ), ' open' ) ), array( 14, true ) );
+ck( 'it has pages, and stays folded until one is asked', array( count( rows_in( $html, 'Report log' ) ), has( (string) strstr( (string) strstr( $html, 'id="wpcpm-reports-log"' ), '<summary', true ), ' open' ) ), array( 20, false ) );
+$html = page( array( 'wpcpm_report_log_page' => '4' ) );
+ck( 'the last page, open', array( count( rows_in( $html, 'Report log' ) ), has( (string) strstr( (string) strstr( $html, 'id="wpcpm-reports-log"' ), '<summary', true ), ' open' ) ), array( 4, true ) );
 
 echo "\n=== Who may, and the file ===\n";
 

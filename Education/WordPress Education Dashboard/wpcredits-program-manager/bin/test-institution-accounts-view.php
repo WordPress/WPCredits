@@ -431,9 +431,9 @@ foreach ( $sets as $set => $what ) {
 	$seen[ $set ] = array( array_keys( $links ), count( selected_in( $whole ) ), has( plain( $whole ), "{$what[1]} selected, " . ( $what[1] - $what[0] ) . ' of them on other pages To leave one out, clear the box; the others stay selected. Now press' ), array_keys( links_in( $whole ) ), array_diff_key( $links[ "Select all {$what[1]} on all {$what[2]} pages" ] ?? array(), array( 'wpcpm_view' => 1, View::ARG_ALL => 1 ) ) );
 }
 ck( 'each list with more pages than one has a second link, which works with no script: the list as it stood, everybody selected, the bar counting them and saying where the others are; the page\'s own link then says it leaves them out', $seen, array(
-	'missing' => array( array( 'Select all 20 on this page', 'Select all 47 on all 3 pages' ), 20, true, array( 'Select only the 20 on this page', 'Clear selection' ), array( 'wpcpm_accounts_rows' => '20' ) ),
-	'never'   => array( array( 'Select all 20 on this page', 'Select all 27 on all 2 pages' ), 20, true, array( 'Select only the 20 on this page', 'Clear selection' ), array( 'wpcpm_accounts_show' => 'never', 'wpcpm_accounts_rows' => '20' ) ),
-	'all'     => array( array( 'Select all 19 on this page', 'Select all 22 on all 3 pages' ), 19, true, array( 'Select only the 19 on this page', 'Clear selection' ), array( 'wpcpm_accounts_show' => 'all', 'wpcpm_accounts_sort' => 'invited', 'wpcpm_accounts_rows' => '20' ) ),
+	'missing' => array( array( 'Select all 20 on this page', 'Select all 47 on all 3 pages' ), 20, true, array( 'Select only the 20 on this page', 'Clear selection' ), array() ),
+	'never'   => array( array( 'Select all 20 on this page', 'Select all 27 on all 2 pages' ), 20, true, array( 'Select only the 20 on this page', 'Clear selection' ), array( 'wpcpm_accounts_show' => 'never' ) ),
+	'all'     => array( array( 'Select all 19 on this page', 'Select all 22 on all 3 pages' ), 19, true, array( 'Select only the 19 on this page', 'Clear selection' ), array( 'wpcpm_accounts_show' => 'all', 'wpcpm_accounts_sort' => 'invited' ) ),
 ) );
 ck( 'a list of one page has none', array_keys( links_in( page( array( 'wpcpm_accounts_rows' => '100' ) ) ) ), array( 'Select all 47 on this page' ) );
 ck( 'nor do the contacts, who are added one by one', links_in( page( SMALL + array( 'wpcpm_accounts_show' => 'contact' ) ) ), array() );

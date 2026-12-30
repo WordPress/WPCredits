@@ -4414,7 +4414,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'honeypot'             => __( 'A field no visitor can see was filled in, which is what an automated submission does and a person cannot.', 'wpcredits-program-manager' ),
 			'dwell'                => sprintf(
 				/* translators: %s: a number of seconds. */
-				__( 'It arrived without the token the form hands a browser, or less than %s seconds after the page was drawn.', 'wpcredits-program-manager' ),
+				__( 'It came without the code the form gives a browser, or less than %s seconds after the page was opened.', 'wpcredits-program-manager' ),
 				number_format_i18n( WPCPM_Institution_Application::MIN_SECONDS )
 			),
 			'dwell-fast'           => sprintf(
@@ -4425,7 +4425,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'disallowed'           => __( 'Something written on it matches this site\'s comment disallowed list.', 'wpcredits-program-manager' ),
 			'links'                => sprintf(
 				/* translators: %s: a number of links. */
-				__( 'The written answers carry %s links or more.', 'wpcredits-program-manager' ),
+				__( 'The answers hold %s links or more.', 'wpcredits-program-manager' ),
 				number_format_i18n( WPCPM_Institution_Application::MAX_LINKS )
 			),
 			'identical'            => __( 'The same paragraph was given as the answer to more than one question.', 'wpcredits-program-manager' ),
@@ -4435,7 +4435,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				number_format_i18n( WPCPM_Institution_Application::MIN_REASON )
 			),
 			'no-mx'                => __( 'Nothing at the domain of the address they gave looks able to receive mail, so a reply may reach nobody.', 'wpcredits-program-manager' ),
-			'name-is-contact'      => __( 'The institution and the person to contact were given the same name, which is what a script with one string to offer does.', 'wpcredits-program-manager' ),
+			'name-is-contact'      => __( 'The institution and the contact person have the same name, as in much spam.', 'wpcredits-program-manager' ),
 			'mail-ceiling'         => __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached. Send the confirmation link again.', 'wpcredits-program-manager' ),
 			'mail-failed'          => __( 'No acknowledgement was sent when it arrived: the email could not be handed off. Send the confirmation link again.', 'wpcredits-program-manager' ),
 			'site-ceiling'         => sprintf(

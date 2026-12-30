@@ -479,7 +479,8 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 	class WPCPM_People { public static function on_site() { return true; } }
 	class WPCPM_Program { const STATUS_PENDING = 'Pending graduation'; public static function track( $status ) { return ''; } }
 	class WPCPM_Administrators_Dashboard {
-		const ARG_MENTOR = 'wpcpm_mentor';
+		const ARG_MENTOR  = 'wpcpm_mentor';
+		const ARG_SPONSOR = 'wpcpm_sponsor';
 		public static function page_url() { return 'https://example.test/administrator-dashboard/'; }
 		public static function is_view( $view ) { return true; }
 		public static function view_url( $view ) { return self::page_url() . '?wpcpm_view=' . $view; }
@@ -488,6 +489,13 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 		public static function by_person( $user_id ) { return 7 === (int) $user_id ? array( 501 ) : array(); }
 		public static function by_email( $email ) { return 'kim@example.test' === $email ? array( 502 ) : array(); }
 	}
+	if ( ! function_exists( 'absint' ) ) {
+		function absint( $n ) { return abs( (int) $n ); }
+	}
+	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => true ); } }
+	class WPCPM_Sponsors_Index { public static function is_key( $v ) { return is_string( $v ) && 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', $v ); } }
+	class WPCPM_Sponsor_Members { public static function sponsor_of( $user = null ) { return 17 === (int) $user->ID ? 'spoSITE0000000001' : ''; } }
+	class WPCPM_Sponsors { public static function accounts_view_url( $record ) { return WPCPM_Admin_Redirects::sponsors( 'accounts', array( 'wpcpm_sponsor' => $record ) ); } }
 	class WPCPM_Mentor_Records {
 		public static function for_user( $user_id ) { return 8 === (int) $user_id ? 601 : 0; }
 		public static function get( $post_id ) { return 601 === (int) $post_id ? array( 'key' => 'mntSITE0000000001' ) : null; }
@@ -495,7 +503,9 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 }
 $GLOBALS['users'][15] = new WP_User( 15, 'Jo None', 'jnone', array( WPCPM_Roles::ROLE_STUDENT ), array(), 'jo@example.test' );
 $GLOBALS['users'][16] = new WP_User( 16, 'Kim Address', 'kaddress', array( WPCPM_Roles::ROLE_STUDENT ), array(), 'kim@example.test' );
-foreach ( array( array( 7, 'Ada Lin' ), array( 15, 'Jo None' ), array( 16, 'Kim Address' ), array( 8, 'Ben Ode' ), array( 10, 'Eli Park' ) ) as $one ) {
+$GLOBALS['users'][17] = new WP_User( 17, 'Sol Example', 'sexample', array( WPCPM_Roles::ROLE_SPONSOR ), array(), 'sol@example.test' );
+$GLOBALS['users'][18] = new WP_User( 18, 'Una Example', 'uexample', array( WPCPM_Roles::ROLE_SPONSOR ), array(), 'una@example.test' );
+foreach ( array( array( 7, 'Ada Lin' ), array( 15, 'Jo None' ), array( 16, 'Kim Address' ), array( 8, 'Ben Ode' ), array( 10, 'Eli Park' ), array( 17, 'Sol Example' ), array( 18, 'Una Example' ) ) as $one ) {
 	WPCPM_Mail_Log::add( array( 'sent_at' => '2026-10-06 12:00:00', 'to_email' => 'x@example.test', 'user_id' => $one[0], 'to_name' => $one[1], 'recipient_type' => 'student', 'module' => 'students', 'template' => 'other', 'subject' => 'Moved', 'status' => 'sent' ) );
 }
 $moved_html = screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'log', 's' => 'Moved' ) );
@@ -506,6 +516,7 @@ ck( 'with the screen moved, a student\'s account leads to the list of students, 
 	'https://example.test/wp-admin/user-edit.php?user_id=15',
 ) );
 ck( 'and a mentor\'s account to the mentor\'s own page, or with no record to its user editor', array( $moved_link( 'Ben Ode' ), $moved_link( 'Eli Park' ) ), array( 'https://example.test/administrator-dashboard/?wpcpm_view=mentors&wpcpm_mentor=mntSITE0000000001', 'https://example.test/wp-admin/user-edit.php?user_id=10' ) );
+ck( 'and a sponsor\'s account to the people on its company\'s own page, or, acting for no company, to its user editor', array( $moved_link( 'Sol Example' ), $moved_link( 'Una Example' ) ), array( 'https://example.test/administrator-dashboard/?wpcpm_view=sponsors&wpcpm_sponsor=spoSITE0000000001&wpcpm_sponsor_page=accounts#wpcpm-sponsor-people', 'https://example.test/wp-admin/user-edit.php?user_id=18' ) );
 
 // No table: the screen says the log is not ready, and draws no table.
 $GLOBALS['wpdb']->drop_mail_log();

@@ -454,6 +454,17 @@ $others_139 = array(
 	// And two that named the Mentors screen or its queue, which left in 1.123.141.
 	"The application\\'s own page on the Administrator Dashboard, where an Administrator reads it and decides." => 'The Waiting for review tab of the Mentors screen, where the application waits for an Administrator.',
 	'Read it and decide here:'                             => 'It is on the queue here:',
+	// And nine that named the Sponsors screen, which leaves in 1.123.143.
+	"When a sponsor\\'s member is sent the invitation to their account: when the sponsor\\'s application is approved, or when an Administrator creates the account, attaches it to the sponsor or sends the invitation." => "When a sponsor\\'s member is sent the invitation to its account, from the Sponsors screen.",
+	'The application itself, where an Administrator reads it and decides.' => 'The Sponsors screen, where it waits for an Administrator.',
+	'The signed agreements that wait for an Administrator, this one among them.' => 'The Sponsors screen, where it waits for an Administrator.',
+	"as the dated line the sponsor\\'s record keeps:"       => 'as the dated line its history on the Sponsors screen keeps:',
+	'Where an Administrator sees the offer and who claimed a code.' => 'The Offers tab of the Sponsors screen.',
+	"The sponsor\\'s record, where an Administrator moves the day to renew the term." => "The sponsor\\'s Edit form on the Sponsors screen, where a renewal moves the day.",
+	'Read it here, then accept or return it on the Administrator Dashboard:' => 'Accept or return it on the Administrator Dashboard. Read it first on the Sponsors screen:',
+	"The full history is in the company\\'s record."       => 'The full history is on the Sponsors screen.',
+	'See the offer and who claimed a code: '               => "The sponsor\\'s offers and the people who claimed from them are on the Sponsors screen: ",
+	"To renew it, move the day in the company\\'s record: " => 'Renewal is moving the day on the Sponsors screen: ',
 );
 ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 
@@ -1468,9 +1479,9 @@ ck(
 	array( true, true, false )
 );
 ck(
-	'a sponsor\'s uploaded agreement links the agreements waiting on the Sponsors screen, as its email does, and a sponsor application the screen\'s queue',
+	'a sponsor\'s uploaded agreement links the agreements that wait, as its email does, and a sponsor application the application itself: on the Sponsors screen until that screen has moved',
 	array( WPCPM_Mail_Templates::example_values( 'sponsor-agreement-received' )['queue_link'], WPCPM_Mail_Templates::example_values( 'sponsor-application' )['queue_link'] ),
-	array( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements', 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue' )
+	array( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements', 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&wpcpm_sapp_id=42' )
 );
 
 echo "\n=== Built once a request for each language ===\n";
@@ -2159,7 +2170,7 @@ ck( 'the interest email\'s trigger and its line\'s description name Talk to your
 	WPCPM_Mail_Templates::examples_of( array( 'interest' => $interest_line ) )['interest'] ?? null,
 ), array(
 	'When a sponsor presses Talk to your program contact on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.',
-	'What the sponsor asked, as the dated line its history on the Sponsors screen keeps: the day, who pressed, and the request, for example "wants to move to Backer" or "wants to renew as Champion". The email needs it, in its body.',
+	'What the sponsor asked, as the dated line the sponsor\'s record keeps: the day, who pressed, and the request, for example "wants to move to Backer" or "wants to renew as Champion". The email needs it, in its body.',
 	wp_date( 'Y-m-d' ) . ' by Ada Okonjo: note: wants to move to Backer',
 ) );
 ck( 'the sponsor\'s invitation asks the company to set its password and check its profile, and no more', array( substr_count( $invite_body, 'Set your password using the link below, then check your company profile.' ), strpos( $invite_body, 'how you would like to support' ) ), array( 1, false ) );

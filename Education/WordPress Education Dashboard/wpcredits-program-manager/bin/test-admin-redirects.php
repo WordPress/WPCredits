@@ -1,9 +1,9 @@
 <?php
 /**
  * Where an address of a retired wp-admin screen leads now (1.123.139; the Students screen since 1.123.140, the Mentors
- * screen since 1.123.141).
+ * screen since 1.123.141, the Sponsors screen since 1.123.143).
  *
- * What this pins: every form of the Institutions, the Students and the Mentors screen's address, from its tabs, its
+ * What this pins: every form of the Institutions, the Students, the Mentors and the Sponsors screen's address, from its tabs, its
  * emails and its links, has one new place on the Administrator Dashboard; a value in the address that is no record and
  * no number is dropped, never carried; an address the table does not know answers '', so the caller
  * changes nothing; and nothing is answered while the dashboard's page is missing, or while the site does
@@ -44,12 +44,14 @@ class WPCPM_Mentors_Sync {
 }
 class WPCPM_Administrators_Dashboard {
 	const ARG_INSTITUTION = 'wpcpm_institution';
+	const ARG_SPONSOR     = 'wpcpm_sponsor';
 	public static function page_url() { return (string) $GLOBALS['admin_page']; }
 	public static function is_view( $view ) { return ! in_array( (string) $view, $GLOBALS['views_off'], true ); }
+	public static function sponsor_application_url( $id ) { return self::page_url() . '?wpcpm_sapp_id=' . (int) $id . '#wpcpm-sponsor-application-' . (int) $id; }
 	public static function application_url( $id ) { return self::page_url() . '?wpcpm_app_id=' . (int) $id . '#wpcpm-application-' . (int) $id; }
 	public static function view_url( $view = 'overview' ) { return 'overview' === $view ? self::page_url() : self::page_url() . '?wpcpm_view=' . $view; }
 	public static function card_url( $card, $item = '' ) { require_once __DIR__ . '/stubs/card-url.php'; return wpcpm_test_card_url( self::page_url(), $card, $item ); }
-	public static function asked_card_url( $card, array $args = array(), $item = '' ) { return add_query_arg( array( 'wpcpm_card' => $card ) + $args, self::page_url() ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card ); }
+	public static function asked_card_url( $card, array $args = array(), $item = '' ) { return add_query_arg( array( 'wpcpm_card' => $card ) + $args, strtok( self::card_url( $card ), '#' ) ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card ); }
 }
 
 class WP_Post { public $ID = 0; public $state = ''; public function __construct( $id = 0, $state = '' ) { $this->ID = $id; $this->state = $state; } }
@@ -59,6 +61,10 @@ class WPCPM_Mentor_Application {
 	public static function by_reference( $reference ) { return array( 'MAPP-2026-0007' => new WP_Post( 907, 'selected' ), 'MAPP-2026-0008' => new WP_Post( 908, 'spam' ) )[ $reference ] ?? null; }
 	public static function state_of( $post ) { return $post->state; }
 }
+
+/** The sponsors' record: a key the site made and one that came with the move, and whether the move is complete. */
+class WPCPM_Sponsors_Index { public static function is_key( $v ) { return is_string( $v ) && 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', $v ); } }
+class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => $GLOBALS['sponsors_here'] ); } }
 
 class WPCPM_Institutions_Dashboard {
 	public static function page_url() { return (string) $GLOBALS['school_page']; }
@@ -88,6 +94,7 @@ $GLOBALS['manages']     = true;
 $GLOBALS['admin_page']  = $page;
 $GLOBALS['school_page'] = 'https://example.test/institution-dashboard/';
 $GLOBALS['views_off']   = array();
+$GLOBALS['sponsors_here'] = true;
 
 ck( 'the bare screen and its first tab are the applications on the Overview', array( to( array() ), to( array( 'tab' => 'queue' ) ) ), array( $page . '#wpcpm-applications', $page . '#wpcpm-applications' ) );
 ck( 'an application\'s own address opens that application', to( array( 'wpcpm_app_id' => '905' ) ), $page . '?wpcpm_app_id=905#wpcpm-application-905' );
@@ -173,7 +180,7 @@ ck( 'an Administrator is taken to the new place', $open( 'wpcpm-institutions', $
 $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 $GLOBALS['manages'] = true;
-ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-sponsors', array( 'page' => 'wpcpm-sponsors' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
+ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-tools', array( 'page' => 'wpcpm-tools' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
 $GLOBALS['on_site'] = false;
 ck( 'and the screen itself while it has not moved', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 
@@ -286,30 +293,93 @@ $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors' ) ), 'left to WordPress' );
 $GLOBALS['manages'] = true;
 
-// No other file of the plugin writes one of the three screens' addresses, so none can be left behind; and no text sends
+// The Sponsors screen (1.123.143): its lists of companies are one view, a company its own page in it, the offers a view of
+// their own, and what waits is on the Overview.
+$to_s     = static function ( array $query ) { return WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-sponsors' ) + $query ); };
+$sponsors = $page . '?wpcpm_view=sponsors';
+$offers   = $page . '?wpcpm_view=sponsor-offers';
+$company  = 'spoEXAMPLE0000001';
+$moved_in = 'recEXAMPLE0000009';
+ck( 'the bare Sponsors screen, its first tab and a tab nobody knows are the Overview, with no anchor: the old one is the card\'s, and the browser carries it over', array_map( $to_s, array( array(), array( 'tab' => 'queue' ), array( 'tab' => 'nope' ) ) ), array( $page, $page, $page ) );
+ck( 'an application\'s own address, which its email carries, opens that application', array( $to_s( array( 'wpcpm_sapp_id' => '905' ) ), $to_s( array( 'tab' => 'queue', 'wpcpm_sapp_id' => '905' ) ) ), array( $page . '?wpcpm_sapp_id=905#wpcpm-sponsor-application-905', $page . '?wpcpm_sapp_id=905#wpcpm-sponsor-application-905' ) );
+ck( 'the sponsors, their accounts and their agreements are one list, and the listing is at its end', array_map( $to_s, array( array( 'tab' => 'sponsors' ), array( 'tab' => 'accounts' ), array( 'tab' => 'agreements' ), array( 'tab' => 'listing' ) ) ), array( $sponsors, $sponsors, $sponsors, $sponsors . '#wpcpm-sponsors-listing' ) );
+ck( 'a company opens at its record or its accounts, each a page of its own, its capitals kept', array( $to_s( array( 'tab' => 'sponsors', 'edit' => $company ) ), $to_s( array( 'edit' => $moved_in ) ), $to_s( array( 'tab' => 'accounts', 'wpcpm_sponsor' => $company ) ) ), array( $sponsors . '&wpcpm_sponsor=' . $company . '&wpcpm_sponsor_page=record#wpcpm-sponsor-record', $sponsors . '&wpcpm_sponsor=' . $moved_in . '&wpcpm_sponsor_page=record#wpcpm-sponsor-record', $sponsors . '&wpcpm_sponsor=' . $company . '&wpcpm_sponsor_page=accounts#wpcpm-sponsor-people' ) );
+ck( 'and the argument of the page is the company\'s page\'s own', array( WPCPM_Admin_Redirects::ARG_SPONSOR_PAGE, substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-record-view.php' ), "const ARG_PAGE = 'wpcpm_sponsor_page';" ) ), array( 'wpcpm_sponsor_page', 1 ) );
+ck( 'and a value that is no key is dropped', array( $to_s( array( 'edit' => 'https://evil.example/' ) ), $to_s( array( 'tab' => 'accounts', 'wpcpm_sponsor' => array( $company ) ) ) ), array( $page, $sponsors ) );
+ck( 'the companies with no account, the never invited and the invited are a choice in the list', array_map( $to_s, array( array( 'tab' => 'accounts', 'wpcpm_view' => 'no-account' ), array( 'tab' => 'accounts', 'wpcpm_view' => 'never-invited' ), array( 'tab' => 'accounts', 'wpcpm_view' => 'invited' ), array( 'tab' => 'accounts', 'wpcpm_view' => 'other' ) ) ), array( $sponsors . '&wpcpm_sponsors_account=none', $sponsors . '&wpcpm_sponsors_show=all&wpcpm_sponsors_account=never', $sponsors . '&wpcpm_sponsors_show=all&wpcpm_sponsors_account=sent', $sponsors ) );
+ck( 'a search was over every account, so it opens every company, its plus kept', array( $to_s( array( 'tab' => 'accounts', 's' => ' sponsor+one@example.org ' ) ), $to_s( array( 'tab' => 'accounts', 'wpcpm_view' => 'invited', 's' => 'ada' ) ) ), array( $sponsors . '&wpcpm_sponsors_show=all&wpcpm_sponsors_find=sponsor%2Bone%40example.org', $sponsors . '&wpcpm_sponsors_show=all&wpcpm_sponsors_account=sent&wpcpm_sponsors_find=ada' ) );
+ck( 'the offers are their own view, the interests a card on Watch, the reports a card drawn even when it is empty', array_map( $to_s, array( array( 'tab' => 'offers' ), array( 'tab' => 'interests' ), array( 'tab' => 'reports' ) ) ), array( $offers, $page . '?wpcpm_view=watch#wpcpm-interests', $page . '?wpcpm_card=sponsor-reports#wpcpm-sponsor-reports' ) );
+ck( 'one offer, which the email about a code that did not work names, opens on who claimed, where the code is dealt with; a value that is no number is the list', array( $to_s( array( 'tab' => 'offers', 'wpcpm_sponsor_offers_one' => '77' ) ), $to_s( array( 'tab' => 'offers', 'wpcpm_sponsor_offers_one' => 'x' ) ) ), array( $offers . '&wpcpm_sponsor_offers_one=77&wpcpm_sponsor_offers_part=claims', $offers ) );
+$view = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-offers-view.php' );
+ck( 'and its arguments are the offers view\'s own', array( WPCPM_Admin_Redirects::ARG_ONE_OFFER, substr_count( $view, "const ARG_ONE = 'wpcpm_sponsor_offers_one';" ), WPCPM_Admin_Redirects::OFFER_CLAIMS, substr_count( $view, "const ARG_PART = 'wpcpm_sponsor_offers_part';" ), substr_count( $view, "const PART_CLAIMS = 'claims';" ) ), array( 'wpcpm_sponsor_offers_one', 1, array( 'wpcpm_sponsor_offers_part' => 'claims' ), 1, 1 ) );
+ck( 'one report opens in the editor, whatever the tab', array( $to_s( array( 'tab' => 'reports', 'wpcpm_sreport' => '41' ) ), $to_s( array( 'wpcpm_sreport' => 'x' ) ) ), array( $sponsors . '&wpcpm_sreport=41#wpcpm-sreport-editor', $page ) );
+$GLOBALS['views_off'] = array( 'sponsors', 'sponsor-offers' );
+ck( 'a view the site does not draw is no new place', array_map( $to_s, array( array( 'tab' => 'sponsors' ), array( 'edit' => $company ), array( 'tab' => 'offers' ) ) ), array( '', '', '' ) );
+$GLOBALS['views_off'] = array();
+
+$is   = 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors';
+$asks = static function () use ( $company ) {
+	return array(
+		WPCPM_Admin_Redirects::sponsors(),
+		WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-posts', 'wpcpm-sponsor-posts' ),
+		WPCPM_Admin_Redirects::sponsors( 'queue', array( 'wpcpm_sapp_id' => 905 ) ),
+		WPCPM_Admin_Redirects::sponsors( 'sponsors', array( 'edit' => $company ) ),
+		WPCPM_Admin_Redirects::sponsors( 'offers' ),
+		WPCPM_Admin_Redirects::sponsors( 'offers', array( WPCPM_Admin_Redirects::ARG_ONE_OFFER => 77 ) ),
+		WPCPM_Admin_Redirects::sponsors( 'offers', array(), 'offers-low' ),
+	);
+};
+$were = array( $is, $is . '&tab=queue#wpcpm-sponsor-posts', $is . '&tab=queue&wpcpm_sapp_id=905', $is . '&tab=sponsors&edit=' . $company, $is . '&tab=offers', $is . '&tab=offers&wpcpm_sponsor_offers_one=77', $is . '&tab=offers' );
+$GLOBALS['sponsors_here'] = false;
+ck( 'while the move of the sponsors to the site is not complete the screen has not moved, and the plugin\'s links lead to it', array( WPCPM_Admin_Redirects::sponsors_moved(), $asks(), $open( 'wpcpm-sponsors', array( 'page' => 'wpcpm-sponsors' ) ) ), array( false, $were, 'left to WordPress' ) );
+$GLOBALS['sponsors_here'] = true;
+$GLOBALS['admin_page']    = '';
+ck( 'nor while the dashboard\'s page is missing', array( WPCPM_Admin_Redirects::sponsors_moved(), $asks() ), array( false, $were ) );
+$GLOBALS['admin_page'] = $page;
+$GLOBALS['people']     = false;
+ck( 'it moves whether or not the site keeps the students\' record: every link leads to the new place, a card where one is named', array( WPCPM_Admin_Redirects::sponsors_moved(), $asks() ), array( true, array( $page, $page . '?wpcpm_card=sponsor-posts#wpcpm-sponsor-posts', $page . '?wpcpm_sapp_id=905#wpcpm-sponsor-application-905', $sponsors . '&wpcpm_sponsor=' . $company . '&wpcpm_sponsor_page=record#wpcpm-sponsor-record', $offers, $offers . '&wpcpm_sponsor_offers_one=77&wpcpm_sponsor_offers_part=claims', $page . '?wpcpm_view=watch&wpcpm_card=offers-low#wpcpm-offers-low' ) ) );
+$GLOBALS['people'] = true;
+ck( 'and an old address opened leads to the new place, for an Administrator', $open( 'wpcpm-sponsors', array( 'page' => 'wpcpm-sponsors', 'tab' => 'sponsors', 'edit' => $company ) ), '302 ' . $sponsors . '&wpcpm_sponsor=' . $company . '&wpcpm_sponsor_page=record#wpcpm-sponsor-record' );
+$GLOBALS['manages'] = false;
+ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-sponsors', array( 'page' => 'wpcpm-sponsors' ) ), 'left to WordPress' );
+$GLOBALS['manages'] = true;
+
+// No other file of the plugin writes one of the four screens' addresses, so none can be left behind; and no text sends
 // anybody to one of them but those the site says only while the screen is still there: an Airtable sync's, by its words,
-// and the two named below.
+// and the ones named below.
 $written = array();
 $named   = array();
 $sent    = array();
 $mentored = array();
+$sponsored = array();
 $read    = 0;
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 	if ( 'php' !== $file->getExtension() ) { continue; }
 	++$read;
 	foreach ( token_get_all( (string) file_get_contents( $file->getPathname() ) ) as $token ) {
 		if ( ! is_array( $token ) || ! in_array( $token[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) ) { continue; }
-		if ( 1 === preg_match( '/wpcpm-(?:institutions|students|mentors)(?![\w-])/', $token[1] ) ) { $written[] = $file->getBasename(); }
+		if ( 1 === preg_match( '/wpcpm-(?:institutions|students|mentors)(?![\w-])|^[\'"]wpcpm-sponsors[\'"]$|page=wpcpm-sponsors(?![\w-])/', $token[1] ) ) { $written[] = $file->getBasename(); }
 		if ( 1 === preg_match( '/Students (?:and \w+ )?screen|and Students screens|Students > |(?:Interests|Registrations) tab/', $token[1] ) && 1 !== preg_match( '/Airtable|\bsync|mentors run/', $token[1] ) ) { $sent[] = $token[1]; }
 		if ( 1 === preg_match( '/Mentors (?:and \w+ )?screen|and Mentors screens|Mentors > |Engagement tab/', $token[1] ) && 1 !== preg_match( '/Airtable|\bsync|\bA run\b/', $token[1] ) ) { $mentored[] = $token[1]; }
+		if ( 1 === preg_match( '/Sponsors (?:and \w+ )?screen|Sponsors > |Tier box|Handbook listing tab/', $token[1] ) ) { $sponsored[] = $file->getBasename() . ': ' . $token[1]; }
 		if ( false !== strpos( $token[1], 'Institutions screen' ) && false === strpos( $token[1], 'Sync and storage tab' ) ) { $named[] = $token[1]; }
 	}
 }
 ck( 'the whole plugin is read', $read > 200, true );
-ck( 'no other file writes one of the three screens\' addresses', array_values( array_unique( $written ) ), array( 'class-wpcpm-admin-redirects.php' ) );
+ck( 'no other file writes one of the four screens\' addresses', array_values( array_unique( $written ) ), array( 'class-wpcpm-admin-redirects.php' ) );
 ck( 'and the one text that names the screen is its own link, drawn only until it has moved', $named, array( "'Open on the Institutions screen'" ) );
 ck( 'and so is the Students screen, but in the texts that speak of the sync or the base, said only while they are in use', $sent, array( "'Open on the Students screen'" ) );
 ck( 'and the Mentors screen: the row that opens it and the way to its engagement, both drawn only until it has moved', $mentored, array( "'on the Mentors screen'", "'Open the Mentors screen\\'s Engagement tab'" ) );
+// Each of these has another text beside it, chosen by `sponsors_moved()`, and the suite of its class draws both.
+sort( $sponsored );
+ck( 'and the Sponsors screen: the texts that send an Administrator to it, each drawn only until it has moved', $sponsored, array(
+	"class-wpcpm-administrators-cards.php: 'Open on the Sponsors screen'",
+	"class-wpcpm-settings-screen.php: 'Sponsors\\' people are invited one at a time, from the Accounts tab of the Sponsors screen.'",
+	"class-wpcpm-sponsor-application.php: 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\\'s dashboard. Ask the company for another address, or, if the company is already a sponsor here, attach the existing account on purpose from Manage accounts on the Sponsors screen\\'s Accounts tab.'",
+	"class-wpcpm-sponsor-application.php: 'The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application and attach the person\\'s account from Manage accounts on the Sponsors screen\\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.'",
+	"class-wpcpm-sponsor-application.php: 'These sponsors match on the name or on the website host. Approving creates a second record: if this is the same company, reject the application and attach the person\\'s account from Manage accounts on the Sponsors screen\\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.'",
+	"class-wpcpm-sponsor-posts.php: 'Posting is off for this sponsor. Switch it on from Manage accounts on the Sponsors screen\\'s Accounts tab.'",
+) );
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

@@ -1823,30 +1823,30 @@ function paging_of( $html ) {
 }
 
 $p1 = draw();
-ck( '120 mentors: the page holds the first 50, in the list\'s order', array( count( names_of( $p1 ) ), names_of( $p1 )[0] ?? null, names_of( $p1 )[49] ?? null ), array( 50, 'Mentor 0001', 'Mentor 0050' ) );
-ck( 'the paging line stands after the table and ends the view; over the table, how many mentors the choices leave, not the page\'s 50', array( 1 === preg_match( '#</table><nav class="wpcpm-ui-paging" aria-label="Mentors, pages">(?:(?!</nav>).)*</nav>$#s', without_bar( draw() ) ), false !== strpos( draw(), '<p class="wpcpm-ui-list-head__count">120 mentors</p>' ) ), array( true, true ) );
-ck( 'page 1 of 3: its words, First and Previous off, Next and Last with the page and the rows', paging_of( $p1 ), array(
+ck( '120 mentors: the page holds the first 20, in the list\'s order', array( count( names_of( $p1 ) ), names_of( $p1 )[0] ?? null, names_of( $p1 )[19] ?? null ), array( 20, 'Mentor 0001', 'Mentor 0020' ) );
+ck( 'the paging line stands after the table and ends the view; over the table, how many mentors the choices leave, not the page\'s 20', array( 1 === preg_match( '#</table><nav class="wpcpm-ui-paging" aria-label="Mentors, pages">(?:(?!</nav>).)*</nav>$#s', without_bar( draw() ) ), false !== strpos( draw(), '<p class="wpcpm-ui-list-head__count">120 mentors</p>' ) ), array( true, true ) );
+ck( 'page 1 of 6: its words, First and Previous off, Next and Last with the page and the rows', paging_of( $p1 ), array(
 	'label'   => 'Mentors, pages',
-	'line'    => '1 to 50 of 120',
-	'now'     => 'Page 1 of 3',
-	'steps'   => array( 'First' => null, 'Previous' => null, 'Next' => $base . '&amp;wpcpm_mentors_page=2&amp;wpcpm_mentors_rows=50', 'Last' => $base . '&amp;wpcpm_mentors_page=3&amp;wpcpm_mentors_rows=50' ),
+	'line'    => '1 to 20 of 120',
+	'now'     => 'Page 1 of 6',
+	'steps'   => array( 'First' => null, 'Previous' => null, 'Next' => $base . '&amp;wpcpm_mentors_page=2&amp;wpcpm_mentors_rows=20', 'Last' => $base . '&amp;wpcpm_mentors_page=6&amp;wpcpm_mentors_rows=20' ),
 	'sizes'   => array( '20' => $base . '&amp;wpcpm_mentors_rows=20', '50' => $base . '&amp;wpcpm_mentors_rows=50', '100' => $base . '&amp;wpcpm_mentors_rows=100' ),
-	'current' => '50',
+	'current' => '20',
 ) );
-$p3   = draw( array( 'wpcpm_mentors_page' => '3' ) );
+$p3   = draw( array( 'wpcpm_mentors_page' => '6' ) );
 $p3_p = paging_of( $p3 );
-ck( 'page 3: the 20 left, Next and Last off, First the list\'s own address', array( count( names_of( $p3 ) ), names_of( $p3 )[0] ?? null, $p3_p['line'] ?? null, $p3_p['now'] ?? null, $p3_p['steps']['First'] ?? null, $p3_p['steps']['Next'] ?? 'off', $p3_p['steps']['Last'] ?? 'off' ), array( 20, 'Mentor 0101', '101 to 120 of 120', 'Page 3 of 3', $base, 'off', 'off' ) );
+ck( 'page 6: the 20 left, Next and Last off, First the list\'s own address', array( count( names_of( $p3 ) ), names_of( $p3 )[0] ?? null, $p3_p['line'] ?? null, $p3_p['now'] ?? null, $p3_p['steps']['First'] ?? null, $p3_p['steps']['Next'] ?? 'off', $p3_p['steps']['Last'] ?? 'off' ), array( 20, 'Mentor 0101', '101 to 120 of 120', 'Page 6 of 6', $base, 'off', 'off' ) );
 ck( 'a page past the last is the last; page 0, a word and an array are the first', array( names_of( draw( array( 'wpcpm_mentors_page' => '9' ) ) ) === names_of( $p3 ), names_of( draw( array( 'wpcpm_mentors_page' => '0' ) ) ) === names_of( $p1 ), names_of( draw( array( 'wpcpm_mentors_page' => 'two' ) ) ) === names_of( $p1 ), names_of( draw( array( 'wpcpm_mentors_page' => array( '2' ) ) ) ) === names_of( $p1 ) ), array( true, true, true, true ) );
 ck( 'reading the pages wrote nothing', array( $GLOBALS['writes'], $GLOBALS['umeta_writes'] ), array( $writes_before, array() ) );
-$r20   = draw( array( 'wpcpm_mentors_rows' => '20' ) );
-$r20_p = paging_of( $r20 );
-ck( '20 rows a page: 20 rows, six pages, 20 the current size', array( count( names_of( $r20 ) ), $r20_p['line'] ?? null, $r20_p['now'] ?? null, $r20_p['current'] ?? null ), array( 20, '1 to 20 of 120', 'Page 1 of 6', '20' ) );
-ck( 'the choice is kept for the reader and this list, in one user meta, and nothing else is written', array( $GLOBALS['umeta'], $GLOBALS['umeta_writes'] ), array( array( 7 => array( 'wpcpm_list_rows' => array( 'wpcpm_mentors' => 20 ) ) ), array( array( 7, 'wpcpm_list_rows' ) ) ) );
+$r50   = draw( array( 'wpcpm_mentors_rows' => '50' ) );
+$r50_p = paging_of( $r50 );
+ck( '50 rows a page: 50 rows, three pages, 50 the current size', array( count( names_of( $r50 ) ), $r50_p['line'] ?? null, $r50_p['now'] ?? null, $r50_p['current'] ?? null ), array( 50, '1 to 50 of 120', 'Page 1 of 3', '50' ) );
+ck( 'the choice is kept for the reader and this list, in one user meta, and nothing else is written', array( $GLOBALS['umeta'], $GLOBALS['umeta_writes'] ), array( array( 7 => array( 'wpcpm_list_rows' => array( 'wpcpm_mentors' => 50 ) ) ), array( array( 7, 'wpcpm_list_rows' ) ) ) );
 $GLOBALS['manage'] = array( 7, 8 );
-ck( 'so the list opens at 20 rows the next time, and for nobody else', array( count( names_of( draw() ) ), count( names_of( draw( array(), 8 ) ) ) ), array( 20, 50 ) );
+ck( 'so the list opens at 50 rows the next time, and for nobody else', array( count( names_of( draw() ) ), count( names_of( draw( array(), 8 ) ) ) ), array( 50, 20 ) );
 $GLOBALS['manage'] = array( 7 );
-ck( 'a size that is not offered is the kept one', count( names_of( draw( array( 'wpcpm_mentors_rows' => '30' ) ) ) ), 20 );
-ck( 'with a kept size that is not 50, every link says the rows', array( paging_of( draw() )['steps']['Next'] ?? null, headings_of( draw() )['Country'][0] ?? null ), array( $base . '&amp;wpcpm_mentors_page=2&amp;wpcpm_mentors_rows=20', $base . '&amp;wpcpm_mentors_sort=country&amp;wpcpm_mentors_rows=20' ) );
+ck( 'a size that is not offered is the kept one', count( names_of( draw( array( 'wpcpm_mentors_rows' => '30' ) ) ) ), 50 );
+ck( 'with a kept size that is not 20, every link says the rows', array( paging_of( draw() )['steps']['Next'] ?? null, headings_of( draw() )['Country'][0] ?? null ), array( $base . '&amp;wpcpm_mentors_page=2&amp;wpcpm_mentors_rows=50', $base . '&amp;wpcpm_mentors_sort=country&amp;wpcpm_mentors_rows=50' ) );
 $GLOBALS['umeta']        = array();
 $GLOBALS['umeta_writes'] = array();
 
@@ -1866,21 +1866,21 @@ $carry   = draw( array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_find' => '
 $carry_p = paging_of( $carry );
 ck( 'narrowed, found, sorted and paged together: 60 mentors, the second 20, most current students first', array( $carry_p['line'] ?? null, names_of( $carry ) ), array( '21 to 40 of 60', array_column( array_slice( $expected, 20, 20 ), 1 ) ) );
 ck( 'every step keeps the state shown, the search, the narrowing and the sort', $carry_p['steps'] ?? null, array(
-	'First'    => $base . $tail . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc&amp;wpcpm_mentors_rows=20',
-	'Previous' => $base . $tail . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc&amp;wpcpm_mentors_rows=20',
+	'First'    => $base . $tail . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc',
+	'Previous' => $base . $tail . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc',
 	'Next'     => $base . $tail . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc&amp;wpcpm_mentors_page=3&amp;wpcpm_mentors_rows=20',
 	'Last'     => $base . $tail . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc&amp;wpcpm_mentors_page=3&amp;wpcpm_mentors_rows=20',
 ) );
 ck( 'a size goes back to the first page and keeps the rest', $carry_p['sizes']['100'] ?? null, $base . $tail . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc&amp;wpcpm_mentors_rows=100' );
-ck( 'a heading goes back to the first page and keeps the rest', headings_of( $carry )['Country'][0] ?? null, $base . $tail . '&amp;wpcpm_mentors_sort=country&amp;wpcpm_mentors_rows=20' );
-ck( 'a state of the filter goes back to the first page and keeps the rest', 1 === preg_match( '#href="' . preg_quote( $base . str_replace( 'show=all', 'show=inactive', $tail ) . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc&amp;wpcpm_mentors_rows=20', '#' ) . '" data-wpcpm-filter="inactive">#', $carry ), true );
+ck( 'a heading goes back to the first page and keeps the rest', headings_of( $carry )['Country'][0] ?? null, $base . $tail . '&amp;wpcpm_mentors_sort=country' );
+ck( 'a state of the filter goes back to the first page and keeps the rest', 1 === preg_match( '#href="' . preg_quote( $base . str_replace( 'show=all', 'show=inactive', $tail ) . '&amp;wpcpm_mentors_sort=current&amp;wpcpm_mentors_dir=desc', '#' ) . '" data-wpcpm-filter="inactive">#', $carry ), true );
 ck( 'and the filter\'s counts are still the whole list\'s', filter_counts( $carry )['all'] ?? null, array( 'All', '120' ) );
 $GLOBALS['umeta']        = array();
 $GLOBALS['umeta_writes'] = array();
 $few = draw( array( 'wpcpm_mentors_find' => 'Mentor 000' ) );
 ck( 'nine mentors: one line, no steps, no sizes', array( paging_of( $few )['line'] ?? null, paging_of( $few )['steps'] ?? null, paging_of( $few )['sizes'] ?? null ), array( '1 to 9 of 9', array(), array() ) );
 ck( 'nobody: no paging line at all', paging_of( draw( array( 'wpcpm_mentors_find' => 'nobody at all' ) ) ), null );
-ck( 'with the setting off the list is paged the same, and has no file', array( paging_of( draw( array(), 7, false ) )['line'] ?? null, substr_count( draw( array(), 7, false ), 'admin-post' ) ), array( '1 to 50 of 120', 0 ) );
+ck( 'with the setting off the list is paged the same, and has no file', array( paging_of( draw( array(), 7, false ) )['line'] ?? null, substr_count( draw( array(), 7, false ), 'admin-post' ) ), array( '1 to 20 of 120', 0 ) );
 
 // ------------------------------------------------------------------ what is chosen
 echo "--- what is chosen\n";

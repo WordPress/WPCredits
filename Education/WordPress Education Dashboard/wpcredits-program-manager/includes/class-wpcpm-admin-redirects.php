@@ -15,12 +15,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Emails sent before a screen moved, bookmarks and the program's own notes hold its old address, so each
  * form of it has one new place on the Administrator Dashboard. `target()` only answers where that is, and
- * `handle_denied_page()` takes an Administrator there. `institutions()`, `students()` and `mentors()` are the addresses the
+ * `handle_denied_page()` takes an Administrator there. `institutions()`, `students()`, `mentors()` and `sponsors()` are the addresses the
  * plugin itself writes, in its emails, links and ways back: no other file builds one, so a part of a screen has one address.
  *
  * The Institutions screen has moved once the site keeps both records and the dashboard's page is published
  * (`institutions_moved()`), the Students and Mentors screens once the site keeps the students' and mentors' record
- * (`students_moved()`, `mentors_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
+ * (`students_moved()`, `mentors_moved()`), the Sponsors screen once the sponsors' move is complete (`sponsors_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
  *
  * Nothing in the address is carried as it came: a school's record is checked as a record, an application's ID
  * is read as a number, a search is cleaned as text, and every address is made by the dashboard itself.
@@ -32,6 +32,8 @@ final class WPCPM_Admin_Redirects {
 	const PAGE_STUDENTS = 'wpcpm-students';
 	/** The Mentors screen. */
 	const PAGE_MENTORS = 'wpcpm-mentors';
+	/** The Sponsors screen's page, in the menu only until it has moved. */
+	const PAGE_SPONSORS = 'wpcpm-sponsors';
 	/** The argument that opened one application, `WPCPM_Institution_Application::QUERY_QUEUE`. */
 	const ARG_APPLICATION = 'wpcpm_app_id';
 	/** The argument that searched the Accounts tab. */
@@ -97,6 +99,31 @@ final class WPCPM_Admin_Redirects {
 		'idle'     => array( 'wpcpm_mentors_follow' => 'idle' ),
 		'no-hours' => array( 'wpcpm_mentors_follow' => 'no-hours' ),
 	);
+	/** The arguments of the Sponsors screen: the company in its form, an application, and a report. */
+	const ARG_EDIT          = 'edit';
+	const ARG_SPONSOR_FORM  = 'wpcpm_sapp_id';
+	const ARG_SPONSOR_PAPER = 'wpcpm_sreport';
+	/** The page of one company its record or its accounts are on, `WPCPM_Sponsor_Record_View::ARG_PAGE`. */
+	const ARG_SPONSOR_PAGE = 'wpcpm_sponsor_page';
+	/**
+	 * One offer, `WPCPM_Sponsor_Offers_View::ARG_ONE`. The old screen's Offers and codes tab never read it: an email about a
+	 * code carries it, so one sent before the screen moved opens the offer after it has.
+	 */
+	const ARG_ONE_OFFER = 'wpcpm_sponsor_offers_one';
+	/** The page of that offer where a code is dealt with, who claimed (`WPCPM_Sponsor_Offers_View::PART_CLAIMS`). */
+	const OFFER_CLAIMS = array( 'wpcpm_sponsor_offers_part' => 'claims' );
+	/** The Accounts tab's views, each with the choice of the Sponsors view it became. Never invited and invited held accounts of every company. */
+	const SPONSOR_LISTS = array(
+		'no-account'    => array( 'wpcpm_sponsors_account' => 'none' ),
+		'never-invited' => array(
+			'wpcpm_sponsors_show'    => 'all',
+			'wpcpm_sponsors_account' => 'never',
+		),
+		'invited'       => array(
+			'wpcpm_sponsors_show'    => 'all',
+			'wpcpm_sponsors_account' => 'sent',
+		),
+	);
 	/** The Interests tab's lists that are the fold of the answered ones on the card. */
 	const ANSWERED_INTERESTS = array( 'contacted', 'closed', 'spam' );
 
@@ -140,6 +167,18 @@ final class WPCPM_Admin_Redirects {
 	 */
 	public static function mentors_moved(): bool {
 		return self::students_moved();
+	}
+
+	/**
+	 * Whether the Sponsors screen has moved to the Administrator Dashboard: the move of the sponsors' own record to the
+	 * site is complete, so the dashboard's list holds every company, and its page is published. The students' and the
+	 * institutions' records have no part in it.
+	 *
+	 * @return bool
+	 */
+	public static function sponsors_moved(): bool {
+		return class_exists( 'WPCPM_Sponsors_Migration' ) && ! empty( WPCPM_Sponsors_Migration::report()['complete'] )
+			&& class_exists( 'WPCPM_Administrators_Dashboard' ) && '' !== (string) WPCPM_Administrators_Dashboard::page_url();
 	}
 
 	/**
@@ -196,6 +235,30 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
+	 * The address of a part of the Sponsors screen: its new place once the screen has moved, else its own.
+	 *
+	 * @param string $tab    The screen's tab, or '' for the screen as it opened.
+	 * @param array  $args   More arguments of the screen's address, unencoded.
+	 * @param string $card   The dashboard's card that holds the part, where the tab alone does not say; it is then drawn
+	 *                       even while nothing waits in it.
+	 * @param string $anchor The anchor on the old screen, which the new place has none of.
+	 * @return string Not escaped.
+	 */
+	public static function sponsors( string $tab = '', array $args = array(), string $card = '', string $anchor = '' ): string {
+		$query = array( 'page' => self::PAGE_SPONSORS ) + ( '' !== $tab ? array( 'tab' => $tab ) : array() ) + $args;
+
+		if ( self::sponsors_moved() ) {
+			$place = '' !== $card ? (string) WPCPM_Administrators_Dashboard::asked_card_url( $card ) : self::target( $query );
+
+			if ( '' !== $place ) {
+				return $place;
+			}
+		}
+
+		return self::old( $query, $anchor );
+	}
+
+	/**
 	 * A screen's own address in wp-admin.
 	 *
 	 * @param array  $query  Its arguments, unencoded, the page first.
@@ -224,7 +287,8 @@ final class WPCPM_Admin_Redirects {
 
 		$moved = ( self::PAGE_INSTITUTIONS === $asked && self::institutions_moved() )
 			|| ( self::PAGE_STUDENTS === $asked && self::students_moved() )
-			|| ( self::PAGE_MENTORS === $asked && self::mentors_moved() );
+			|| ( self::PAGE_MENTORS === $asked && self::mentors_moved() )
+			|| ( self::PAGE_SPONSORS === $asked && self::sponsors_moved() );
 
 		if ( ! $moved || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
@@ -259,9 +323,96 @@ final class WPCPM_Admin_Redirects {
 				return self::students_target( $query );
 			case self::PAGE_MENTORS:
 				return 'queue' === self::word( $query, 'tab' ) ? self::mentor_forms_target( $query ) : self::mentors_target( $query );
+			case self::PAGE_SPONSORS:
+				return self::sponsors_target( $query );
 		}
 
 		return '';
+	}
+
+	/**
+	 * The new address of one of the Sponsors screen's: its companies, their accounts and their agreements are one view, in
+	 * which a company has a page of its own; the offers are another; what waits, the interests and the reports are cards.
+	 *
+	 * The queue's address gets no anchor: the old screen's anchors are the ids of the Overview's cards, the server never
+	 * sees one, and a browser carries it over only to an address that has none.
+	 *
+	 * @param array $query The old address's arguments, unslashed.
+	 * @return string '' for a view the site does not draw.
+	 */
+	private static function sponsors_target( array $query ): string {
+		$tab         = self::word( $query, 'tab' );
+		$application = absint( self::word( $query, self::ARG_SPONSOR_FORM ) );
+		$report      = absint( self::word( $query, self::ARG_SPONSOR_PAPER ) );
+		$edited      = self::sponsor_key( $query, self::ARG_EDIT );
+		$company     = '' !== $edited ? $edited : self::sponsor_key( $query, WPCPM_Administrators_Dashboard::ARG_SPONSOR );
+		$lists       = in_array( $tab, array( 'sponsors', 'accounts', 'agreements', 'listing' ), true );
+
+		if ( $application > 0 ) {
+			return (string) WPCPM_Administrators_Dashboard::sponsor_application_url( $application );
+		}
+
+		if ( 'offers' === $tab ) {
+			$offer = absint( self::word( $query, self::ARG_ONE_OFFER ) );
+			$url   = WPCPM_Administrators_Dashboard::is_view( 'sponsor-offers' ) ? (string) WPCPM_Administrators_Dashboard::view_url( 'sponsor-offers' ) : '';
+
+			return $offer > 0 && '' !== $url ? (string) add_query_arg( array( self::ARG_ONE_OFFER => $offer ) + self::OFFER_CLAIMS, $url ) : $url;
+		}
+
+		if ( 'interests' === $tab ) {
+			return (string) WPCPM_Administrators_Dashboard::card_url( 'interests' );
+		}
+
+		if ( ! $lists && '' === $company && 0 === $report ) {
+			return 'reports' === $tab ? (string) WPCPM_Administrators_Dashboard::asked_card_url( 'sponsor-reports' ) : (string) WPCPM_Administrators_Dashboard::page_url();
+		}
+
+		if ( ! WPCPM_Administrators_Dashboard::is_view( 'sponsors' ) ) {
+			return '';
+		}
+
+		$url = (string) WPCPM_Administrators_Dashboard::view_url( 'sponsors' );
+
+		if ( $report > 0 ) {
+			return (string) add_query_arg( array( self::ARG_SPONSOR_PAPER => $report ), $url ) . '#wpcpm-sreport-editor';
+		}
+
+		if ( '' !== $company ) {
+			return (string) add_query_arg(
+				array(
+					WPCPM_Administrators_Dashboard::ARG_SPONSOR => rawurlencode( $company ),
+					self::ARG_SPONSOR_PAGE => '' !== $edited ? 'record' : 'accounts',
+				),
+				$url
+			) . ( '' !== $edited ? '#wpcpm-sponsor-record' : '#wpcpm-sponsor-people' );
+		}
+
+		if ( 'accounts' !== $tab ) {
+			return $url . ( 'listing' === $tab ? '#wpcpm-sponsors-listing' : '' );
+		}
+
+		$find   = self::text( $query, self::ARG_SEARCH );
+		$narrow = self::SPONSOR_LISTS[ self::word( $query, self::ARG_LIST ) ] ?? array();
+
+		// The tab's search was over every account, whatever its company's state.
+		if ( '' !== $find ) {
+			$narrow = array( 'wpcpm_sponsors_show' => 'all' ) + $narrow + array( 'wpcpm_sponsors_find' => rawurlencode( $find ) );
+		}
+
+		return array() === $narrow ? $url : (string) add_query_arg( $narrow, $url );
+	}
+
+	/**
+	 * A company's key from an address, as it came: its letters keep their case, so it is never read as a word.
+	 *
+	 * @param array  $query The arguments.
+	 * @param string $name  The argument's name.
+	 * @return string '' for a value that is no key.
+	 */
+	private static function sponsor_key( array $query, string $name ): string {
+		$key = isset( $query[ $name ] ) && is_string( $query[ $name ] ) ? trim( $query[ $name ] ) : '';
+
+		return class_exists( 'WPCPM_Sponsors_Index' ) && WPCPM_Sponsors_Index::is_key( $key ) ? $key : '';
 	}
 
 	/**

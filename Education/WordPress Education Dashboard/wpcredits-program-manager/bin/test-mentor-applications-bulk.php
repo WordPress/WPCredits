@@ -157,8 +157,8 @@ ck( 'only who manages the program', array( has( (string) press( $list, BAR, arra
 $ids = waiting();
 for ( $i = 0; $i < 60; $i++ ) { applied( 'Pat' . sprintf( '%02d', $i ), 'selected', '2026-12-01', '2026-12-02' ); }
 $every = page( array( SHOW => 'course', 'wpcpm_mentor_applications_select' => 'every' ) );
-ck( 'everybody on both pages selected: how many are out of sight, once how to leave one out, and the way to this page alone', array( has( plain( $every ), '64 selected, 14 of them on other pages To leave one out, clear the box; the others stay selected. Press the button.' ), substr_count( plain( $every ), 'the others stay selected' ), has( plain( $every ), 'Select only the 50 on this page' ) ), array( true, 1, true ) );
+ck( 'everybody on every page selected: how many are out of sight, once how to leave one out, and the way to this page alone', array( has( plain( $every ), '64 selected, 44 of them on other pages To leave one out, clear the box; the others stay selected. Press the button.' ), substr_count( plain( $every ), 'the others stay selected' ), has( plain( $every ), 'Select only the 20 on this page' ) ), array( true, 1, true ) );
 $went  = press( $every, LAST, array( DOING => 'complete', PICK => array_slice( selected_in( $every ), 1 ) ) );
-ck( 'everybody on both pages but the one whose box was cleared', array( title_in( $page = page( way( $went ) ) ), has( plain( $page ), 'Not selected, because you cleared their box: Example Ana.' ) ), array( 'Make 63 applicants mentors', true ) );
+ck( 'everybody on every page but the one whose box was cleared', array( title_in( $page = page( way( $went ) ) ), has( plain( $page ), 'Not selected, because you cleared their box: Example Ana.' ) ), array( 'Make 63 applicants mentors', true ) );
 
 finish();

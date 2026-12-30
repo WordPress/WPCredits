@@ -1722,7 +1722,7 @@ ck( 'Talk to your program contact mails a display name stored as "Bob &amp; Co" 
 	end( $history ),
 ), array(
 	array( 'tier-sent', 'sponsorship', $A ),
-	"Mango Example said on the Sponsor Dashboard:\n\n2026-10-06 by Bob & Co: note: wants to move to Backer\n\nThe full history is on the Sponsors screen.",
+	"Mango Example said on the Sponsor Dashboard:\n\n2026-10-06 by Bob & Co: note: wants to move to Backer\n\nThe full history is in the company's record.",
 	'2026-10-06 by Bob &amp; Co: note: wants to move to Backer',
 ) );
 
@@ -2316,7 +2316,7 @@ ck( 'the stand-ins are core\'s: the cleaner hands back these forms, and only esc
 
 echo "\n=== An interest's note: mailed as typed, kept in the history as stored ===\n";
 // On this line the history is the sponsor's own row's (`interests`), the line is dated by wp_date(),
-// and the mail ends with this line's sentence: the full history is on the Sponsors screen. file() is
+// and the mail ends with this line's sentence: the full history is in the company's record. file() is
 // handed the note as the text area cleaner leaves it, as every caller hands it.
 $GLOBALS['buckets'] = array(); $GLOBALS['sent'] = array(); $GLOBALS['audit'] = array();
 unset( $GLOBALS['managers_reachable'] );
@@ -2328,7 +2328,7 @@ $t_sent    = "We <3 our team, all\r\nAges 8 < 12 welcome, adults > 18 pay.\r\nAg
 $t_sent_cl = "We &lt;3 our team, all\r\nAges 8 < 12 welcome, adults > 18 pay.\r\nAges 8 &lt; 12. Q&amp;A: &quot;blocks&quot; &amp; themes, it&#039;s free.";
 $filed     = WPCPM_Sponsor_Interests::file( $A, WPCPM_Sponsors_Index::row( $A ), array(), array(), sanitize_textarea_field( $t_sent ), 'Rep One', 'member' );
 ck( 'a note with line breaks, a "<3", a "<" and the ampersands after one is filed, as the cleaner leaves it', array( $filed['ok'], sanitize_textarea_field( $t_sent ) ), array( true, $t_sent_cl ) );
-ck( 'and its mail says what was typed, line by line, with no entity in it', isset( $GLOBALS['sent'][0][3]['body'] ) ? $GLOBALS['sent'][0][3]['body'] : null, "Mango Example said on the Sponsor Dashboard:\n\n" . $i_day . " by Rep One: note: " . $t_sent . "\n\nThe full history is on the Sponsors screen." );
+ck( 'and its mail says what was typed, line by line, with no entity in it', isset( $GLOBALS['sent'][0][3]['body'] ) ? $GLOBALS['sent'][0][3]['body'] : null, "Mango Example said on the Sponsor Dashboard:\n\n" . $i_day . " by Rep One: note: " . $t_sent . "\n\nThe full history is in the company's record." );
 $i_line  = $i_day . ' by Rep One: note: ' . str_replace( "\r\n", ' ', $t_sent_cl );
 $i_story = (string) WPCPM_Sponsors_Index::row( $A )['interests'];
 ck( 'the sponsor\'s row keeps one dated line for it, in the form the cleaner stored it, its line breaks one space each: the history is read line by line', array( $i_story, substr_count( $i_story, "\n" ) ), array( '2026-09-01 by Rep One: Sponsor tools or services' . "\n" . $i_line, 1 ) );

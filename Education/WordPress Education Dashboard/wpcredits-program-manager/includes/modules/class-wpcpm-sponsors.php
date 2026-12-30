@@ -232,6 +232,15 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * In wp-admin's menu until the screen has moved to the Administrator Dashboard.
+	 *
+	 * @return bool
+	 */
+	public function in_menu(): bool {
+		return ! WPCPM_Admin_Redirects::sponsors_moved();
+	}
+
+	/**
 	 * Managed role.
 	 *
 	 * @return string
@@ -803,12 +812,12 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			'provision-attached' => array( 'success', __( 'An account with that address already existed and now acts for the sponsor.', 'wpcredits-program-manager' ) ),
 			'provision-admin'    => array( 'error', __( 'That address belongs to an administrator, who already reaches every sponsor.', 'wpcredits-program-manager' ) ),
 			'provision-inactive' => array( 'error', __( 'Only an Approved sponsor can be given an account.', 'wpcredits-program-manager' ) ),
-			'provision-no-email' => array( 'error', __( 'That sponsor has no contact address. Add one on its Edit form, then try again.', 'wpcredits-program-manager' ) ),
+			'provision-no-email' => array( 'error', __( 'That sponsor has no contact address. Add one to its record, then try again.', 'wpcredits-program-manager' ) ),
 			'provision-refused'  => array( 'error', __( 'That account cannot act for this sponsor.', 'wpcredits-program-manager' ) ),
 			'provision-failed'   => array( 'error', __( 'The account could not be created.', 'wpcredits-program-manager' ) ),
-			'record-unmarked'    => array( 'warning', __( 'The account acts for the sponsor, and its invitation is queued unless it already had one. The sponsor\'s record could not be found, so it is not marked as having an account. If the Sponsors tab lists the sponsor, saving it on its Edit form marks it.', 'wpcredits-program-manager' ) ),
+			'record-unmarked'    => array( 'warning', __( 'The account acts for the sponsor, and its invitation is queued unless it already had one. The sponsor\'s record could not be found, so it is not marked as having an account. If the sponsor is still listed, saving its record marks it.', 'wpcredits-program-manager' ) ),
 			'attached'           => array( 'success', __( 'The account now acts for the sponsor.', 'wpcredits-program-manager' ) ),
-			'attach-no-account'  => array( 'error', __( 'No account has that address. Attach account attaches an account that exists; a sponsor\'s first account is made with Create account on the No account view.', 'wpcredits-program-manager' ) ),
+			'attach-no-account'  => array( 'error', __( 'No account has that address. Attach account attaches an account that exists; a sponsor\'s first account is made with Create account.', 'wpcredits-program-manager' ) ),
 			'attach-refused'     => array( 'error', __( 'That account cannot act for this sponsor.', 'wpcredits-program-manager' ) ),
 			'detached'           => array( 'success', __( 'The account no longer acts for the sponsor.', 'wpcredits-program-manager' ) ),
 			'detach-refused'     => array( 'error', __( 'That account could not be detached.', 'wpcredits-program-manager' ) ),
@@ -818,7 +827,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			'offer-seeded'       => array( 'success', __( 'The first offer was created in draft; the sponsor completes it and sends it for review from the Sponsor Dashboard.', 'wpcredits-program-manager' ) ),
 			'offer-seed-none'    => array( 'info', __( 'That sponsor already has an offer; nothing was seeded.', 'wpcredits-program-manager' ) ),
 			'offer-seed-failed'  => array( 'error', __( 'The offer could not be seeded: the index does not hold that sponsor.', 'wpcredits-program-manager' ) ),
-			'claim-voided'       => array( 'success', __( 'The claim was voided. The person may claim again; the code stays void for the count.', 'wpcredits-program-manager' ) ),
+			'claim-voided'       => array( 'success', __( 'The claim was voided. The person can claim again. Nobody was emailed.', 'wpcredits-program-manager' ) ),
 			'claim-void-none'    => array( 'info', __( 'That person holds no claim on that offer.', 'wpcredits-program-manager' ) ),
 			'claim-void-busy'    => array( 'info', __( 'Another change to that offer was going through. Try again in a moment.', 'wpcredits-program-manager' ) ),
 			'sponsor-added'      => array( 'success', __( 'The sponsor was added. Nothing else happens until its status is Approved and its account is created.', 'wpcredits-program-manager' ) ),
@@ -1239,7 +1248,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param array $row The sponsor's index row.
 	 * @return string The address, or '' when nothing an address can be made of is left.
 	 */
-	private static function contact_address( array $row ) {
+	public static function contact_address( array $row ) {
 		$stored = isset( $row['contact_email'] ) && is_scalar( $row['contact_email'] ) ? trim( (string) $row['contact_email'] ) : '';
 
 		$decoded = html_entity_decode( $stored, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
@@ -1603,7 +1612,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 				'evidence' => WPCPM_Institution_Audit::EVIDENCE_INDEX,
 				'message'  => sprintf(
 					/* translators: %s: the fields set, comma-separated. */
-					__( 'A sponsor was added on the Sponsors screen, with: %s.', 'wpcredits-program-manager' ),
+					__( 'An Administrator added the sponsor, with: %s.', 'wpcredits-program-manager' ),
 					implode( ', ', $filled )
 				),
 				// The field names, never the values: a contact's address is the sponsor's data, and
@@ -1759,7 +1768,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 					'evidence' => WPCPM_Institution_Audit::EVIDENCE_INDEX,
 					'message'  => sprintf(
 						/* translators: %s: the fields changed, comma-separated. */
-						__( 'Sponsor fields changed on the Sponsors screen: %s.', 'wpcredits-program-manager' ),
+						__( 'An Administrator changed the sponsor\'s fields: %s.', 'wpcredits-program-manager' ),
 						implode( ', ', $clean['changed'] )
 					),
 					// The field names, never the values, as the profile card logs its own saves.
@@ -2146,7 +2155,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param array $row A sponsor's row, read for `tier_until` and `event_allowance`.
 	 * @return int
 	 */
-	private static function granted( array $row ) {
+	public static function granted( array $row ) {
 		$until     = isset( $row['tier_until'] ) ? (string) $row['tier_until'] : '';
 		$allowance = isset( $row['event_allowance'] ) && is_array( $row['event_allowance'] ) ? $row['event_allowance'] : array();
 
@@ -2257,7 +2266,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string $key Sponsor key, or '' for the Add form.
 	 * @return string
 	 */
-	private static function typed_form( $key ) {
+	public static function typed_form( $key ) {
 		return '' === (string) $key ? 'sponsor-add:new' : 'sponsor-edit:' . $key;
 	}
 
@@ -2491,16 +2500,16 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * way back after Add and every save, Not a renewal's landing (`WPCPM_Sponsor_Report_Screen`), the
 	 * daily run's mail about a term that ends (`WPCPM_Sponsor_Tiers_Run`) and the Administrator
 	 * Dashboard's Terms ending rows (`WPCPM_Administrators_Cards`). Public and static for those three,
-	 * which have no module to ask, so the address is written out, as `accounts_view_url()` writes its
-	 * own: the module's own address is an instance method (`admin_url()`), and the screen's page slug
-	 * is fixed. The key is encoded as a query value; whether it names a sponsor is the form's to ask
+	 * which have no module to ask, so the address is `WPCPM_Admin_Redirects`'s, as `accounts_view_url()`'s
+	 * is: the module's own address is an instance method (`admin_url()`). Once the screen has moved, it is
+	 * the record on the company's own page. Whether the key names a sponsor is the form's to ask
 	 * (`render_edit()`).
 	 *
 	 * @param string $key Sponsor key.
 	 * @return string
 	 */
 	public static function edit_url( $key ) {
-		return admin_url( 'admin.php?page=wpcpm-sponsors&tab=sponsors&' . self::ARG_EDIT . '=' . rawurlencode( (string) $key ) );
+		return WPCPM_Admin_Redirects::sponsors( 'sponsors', array( self::ARG_EDIT => (string) $key ) );
 	}
 
 	/**
@@ -2512,7 +2521,12 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 */
 	private function redirect_to_edit( $status, $key ) {
 		WPCPM_Flash::set( $this->flash_key(), $status );
-		wp_safe_redirect( self::edit_url( $key ) );
+
+		// Pressed on the company's page on the Administrator Dashboard (1.123.143): back to its record there; a company just
+		// added opens on what can be done next.
+		$back = '' !== WPCPM_Return::part() ? WPCPM_Return::part_url( (string) $key, 'sponsor-added' === $status ? 'sponsor-now' : 'sponsor-record' ) : self::edit_url( $key );
+
+		wp_safe_redirect( $back );
 		exit;
 	}
 
@@ -2610,7 +2624,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param int   $user_id The person whose claim it is.
 	 * @return string
 	 */
-	private static function void_question( array $offer, $user_id ) {
+	public static function void_question( array $offer, $user_id ) {
 		$user = get_userdata( (int) $user_id );
 		$name = $user instanceof WP_User && '' !== trim( (string) $user->display_name ) ? (string) $user->display_name : (string) (int) $user_id;
 
@@ -2629,7 +2643,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string $record  Sponsor key.
 	 * @return string
 	 */
-	private static function remove_question( $user_id, $record ) {
+	public static function remove_question( $user_id, $record ) {
 		$user = get_userdata( (int) $user_id );
 		$row  = WPCPM_Sponsors_Index::row( $record );
 
@@ -2837,16 +2851,16 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * comes back to.
 	 *
 	 * Public, because the Sponsor Dashboard's People card and the posting switch's handler send a
-	 * manager there too, beside the Sponsors card's Manage accounts. The address is written out rather
-	 * than asked of the module: the module's own address is an instance method (`admin_url()`), and
-	 * the screen's page slug is fixed. The record is encoded as a query value; whether it names a
-	 * sponsor is the view's to ask.
+	 * manager there too, beside the Sponsors card's Manage accounts. The address is
+	 * `WPCPM_Admin_Redirects`'s: the module's own is an instance method (`admin_url()`). Once the screen
+	 * has moved, it is the people on the company's own page. Whether the record names a sponsor is the
+	 * view's to ask.
 	 *
 	 * @param string $record The sponsor's key, with its case.
 	 * @return string
 	 */
 	public static function accounts_view_url( $record ) {
-		return admin_url( 'admin.php?page=wpcpm-sponsors&tab=' . self::TAB_ACCOUNTS . '&' . self::ARG_SPONSOR . '=' . rawurlencode( trim( (string) $record ) ) );
+		return WPCPM_Admin_Redirects::sponsors( self::TAB_ACCOUNTS, array( self::ARG_SPONSOR => trim( (string) $record ) ) );
 	}
 
 	/**
@@ -2869,6 +2883,11 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	protected function redirect_back( $status, array $detail = array() ) {
 		$record = WPCPM_Request::posted_text( self::ARG_SPONSOR );
 
+		// Pressed on the company's page (1.123.143): the way back is that part of it, the reason carried along.
+		if ( '' !== WPCPM_Return::part() ) {
+			$this->leave( $this->list_url(), $status, $detail );
+		}
+
 		if ( self::TAB_ACCOUNTS === WPCPM_Request::posted_key( self::TAB_FIELD ) && '' !== $record ) {
 			$this->leave( self::accounts_view_url( $record ), $status, $detail );
 		}
@@ -2883,7 +2902,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string $record The sponsor's key.
 	 * @return string
 	 */
-	private static function attach_form( $record ) {
+	public static function attach_form( $record ) {
 		return 'sponsor-attach:' . trim( (string) $record );
 	}
 
@@ -3047,6 +3066,29 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		}
 
 		return array_merge( $messages, $invitations );
+	}
+
+	/**
+	 * What the last press on a company's page of the Administrator Dashboard did: the same outcomes in the same words as this
+	 * screen prints them, taken once, for the page to print in the part the press was made on.
+	 *
+	 * @return array{tone: string, text: string}|null Null when nothing was pressed.
+	 */
+	public static function page_outcome() {
+		$status = WPCPM_Flash::take( self::FLASH );
+
+		if ( ! is_scalar( $status ) || '' === (string) $status ) {
+			return null;
+		}
+
+		$screen   = new self();
+		$messages = $screen->outcome_messages( self::TAB_ACCOUNTS );
+		$message  = isset( $messages[ (string) $status ] ) ? $messages[ (string) $status ] : $messages['error'];
+
+		return array(
+			'tone' => (string) $message[0],
+			'text' => trim( $screen->notice_sentence( (string) $status, (string) $message[1] ) ),
+		);
 	}
 
 	/**
@@ -4087,6 +4129,177 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * A text input's value on a record form, ready for `esc_attr()`: what a refused save kept, or what the record holds.
+	 * The wp-admin form and the company's page on the Administrator Dashboard both draw their boxes with it, so a box left
+	 * as either drew it changes nothing.
+	 *
+	 * A typed text of `TYPED` is read back to what the manager typed. The website has each "&" written `&amp;`
+	 * (`kept_attr()`), since `esc_attr()` keeps an entity it finds and the browser would post back the character in place of
+	 * the stored entity. A line break inside a stored name, contact person, funded line or website is drawn as a space
+	 * (`WPCPM_Typed_Text::one_line()`), which the box would otherwise drop. The contact address is drawn as stored: its box
+	 * is an address box, whose browser refuses the whole form when the value is no address, and an entity shown as its
+	 * characters, `&amp;` say, is none; so the box shows the address with each entity read, and a post-back that reads as
+	 * the stored address is the box untouched (`clean_field()`). An address's box drops white space itself. The Term ends
+	 * day is drawn as stored too: a date box takes a date and nothing else.
+	 *
+	 * @param string $field The field, a key of `EDITABLE`.
+	 * @param array  $row   The record.
+	 * @param array  $kept  What a refused save kept, field => what was typed.
+	 * @return string
+	 */
+	public static function box_value( $field, array $row, array $kept ) {
+		if ( isset( $kept[ $field ] ) && is_string( $kept[ $field ] ) ) {
+			return WPCPM_Typed_Text::kept_attr( $kept[ $field ] );
+		}
+
+		$stored = (string) $row[ $field ];
+
+		if ( isset( self::TYPED[ $field ] ) ) {
+			return WPCPM_Typed_Text::one_line( WPCPM_Typed_Text::attr_text( $stored ) );
+		}
+
+		return 'website' === $field ? WPCPM_Typed_Text::one_line( WPCPM_Typed_Text::kept_attr( $stored ) ) : $stored;
+	}
+
+	/**
+	 * A select's options with what the record holds among them: a value no option offers is an option of its own, first,
+	 * so a save nobody touched sends it back.
+	 *
+	 * @param array  $options Value => label, in order.
+	 * @param string $stored  What the record holds.
+	 * @return array
+	 */
+	public static function with_stored( array $options, $stored ) {
+		$stored = (string) $stored;
+
+		return array_key_exists( $stored, $options ) ? $options : array( $stored => '' === $stored ? __( 'Not set yet', 'wpcredits-program-manager' ) : $stored ) + $options;
+	}
+
+	/**
+	 * Who a sponsor can be assigned to: nobody yet, then the Administrators. One assigned before they lost the program
+	 * capability stays assigned, and says so, until somebody chooses another: in the words the index and the terms card
+	 * name them in.
+	 *
+	 * @param array $row The record.
+	 * @return array<int|string, string> Account ID => name.
+	 */
+	public static function manager_choices( array $row ) {
+		$managers = array( '' => __( 'Nobody yet', 'wpcredits-program-manager' ) );
+
+		foreach ( WPCPM_Institutions::managers() as $user ) {
+			$managers[ (string) $user->ID ] = $user->display_name;
+		}
+
+		$current = (string) $row['manager'];
+
+		if ( '' !== $current && ! array_key_exists( $current, $managers ) ) {
+			$managers[ $current ] = WPCPM_Sponsors_Index::manager_label( $row );
+		}
+
+		return $managers;
+	}
+
+	/**
+	 * What stands under the Tier select: the tier asked for on the application, when it asked for one, and when the
+	 * sponsor sees its tier.
+	 *
+	 * The answer is in the words the application's question offered it: "Not sure yet" is one of its answers and no tier, so
+	 * the ladder's label() would read it as the floor, and a value the question never offered is no request at all.
+	 *
+	 * @param array $row The record.
+	 * @return string
+	 */
+	public static function tier_note( array $row ) {
+		$note      = __( 'The sponsor sees its tier and what the tier includes only while Sponsor tiers is switched on in Settings.', 'wpcredits-program-manager' );
+		$offered   = WPCPM_Sponsor_Application::tier_choices();
+		$requested = isset( $offered[ $row['tier_requested'] ] ) ? $offered[ $row['tier_requested'] ] : '';
+
+		if ( '' === $requested ) {
+			return $note;
+		}
+
+		return sprintf(
+			/* translators: %s: the tier requested on the sponsor's application, or its "Not sure yet". */
+			__( 'Requested on the application: %s.', 'wpcredits-program-manager' ),
+			$requested
+		) . ' ' . $note;
+	}
+
+	/**
+	 * The sentence about extra events granted for another term than the one the Extra events box counts for, '' for none.
+	 *
+	 * @param array $row The record.
+	 * @return string
+	 */
+	public static function other_term( array $row ) {
+		$allowance = is_array( $row['event_allowance'] ) ? $row['event_allowance'] : array();
+
+		if ( 0 !== self::granted( $row ) || ! isset( $allowance['until'], $allowance['extra'] ) || ! WPCPM_Sponsor_Tiers::is_date( (string) $allowance['until'] ) ) {
+			return '';
+		}
+
+		$count = (int) $allowance['extra'];
+		$day   = WPCPM_Sponsor_Tiers::format_day( (string) $allowance['until'] );
+
+		return strcmp( (string) $allowance['until'], WPCPM_Sponsor_Tiers::today() ) < 0
+			/* translators: 1: how many more co-hosted events were granted, 2: the last day of the term they were granted for. */
+			? sprintf( _n( '%1$s more event was granted for the term that ended on %2$s.', '%1$s more events were granted for the term that ended on %2$s.', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ), $day )
+			/* translators: 1: how many more co-hosted events were granted, 2: the last day of the term they were granted for. */
+			: sprintf( _n( '%1$s more event was granted for the term to %2$s.', '%1$s more events were granted for the term to %2$s.', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ), $day );
+	}
+
+	/**
+	 * The live tracks that name a sponsor as a partner, each a link to the track's own page on the Track Builder.
+	 *
+	 * @param string $record The sponsor's key.
+	 * @return string[] Escaped markup.
+	 */
+	public static function track_links( $record ) {
+		$links = array();
+
+		if ( class_exists( 'WPCPM_Tracks' ) ) {
+			foreach ( WPCPM_Tracks::partner_tracks( $record ) as $track ) {
+				// Required unconditionally on the site, as the Track Builder's own screens are;
+				// this guard is only for a suite that loads this one file.
+				$links[] = class_exists( 'WPCPM_Track_Builder' )
+					? sprintf( '<a href="%1$s">%2$s</a>', esc_url( WPCPM_Track_Builder::track_url( (int) $track['post'] ) ), esc_html( $track['label'] ) )
+					: esc_html( $track['label'] );
+			}
+		}
+
+		return $links;
+	}
+
+	/**
+	 * What a company told the program from its Sponsor Dashboard, one dated line a message, the newest first.
+	 *
+	 * @param array $row The record.
+	 * @return string[] Not escaped.
+	 */
+	public static function interest_lines( array $row ) {
+		$lines = preg_split( '/\r\n|\r|\n/', isset( $row['interests'] ) ? (string) $row['interests'] : '' );
+
+		$lines = array_filter(
+			array_map( 'trim', $lines ),
+			static function ( string $line ): bool {
+				return '' !== $line;
+			}
+		);
+		$lines = array_reverse( array_values( $lines ) );
+		$days  = array_map(
+			static function ( $line ) {
+				return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}\b/', $line, $day ) ? $day[0] : '';
+			},
+			$lines
+		);
+
+		// By the day each line opens with; two of one day keep the later one first.
+		array_multisort( $days, SORT_DESC, SORT_STRING, array_keys( $lines ), SORT_ASC, SORT_NUMERIC, $lines );
+
+		return $lines;
+	}
+
+	/**
 	 * The Add and Edit forms' fields, one wp-admin form table in the order of `EDITABLE`, each
 	 * holding what the record holds, a value no choice offers included, so a save nobody touched
 	 * sends back what is there (see `clean_fields()`).
@@ -4128,29 +4341,8 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		$ticked  = static function ( $field, array $stored ) use ( $kept ) {
 			return isset( $kept[ $field ] ) && is_array( $kept[ $field ] ) ? $kept[ $field ] : $stored;
 		};
-		// A text input's value, ready for `esc_attr()`: what was typed, or what the record holds. A
-		// typed text of `TYPED` is read back to what the manager typed. The website has each "&"
-		// written `&amp;` (`kept_attr()`), since `esc_attr()` keeps an entity it finds and the browser
-		// would post back the character in place of the stored entity. A line break inside a stored
-		// name, contact person, funded line or website is drawn as a space
-		// (`WPCPM_Typed_Text::one_line()`), which the box would otherwise drop. The contact address is
-		// drawn as stored: its box is an address box, whose browser refuses the whole form when the
-		// value is no address, and an entity shown as its characters, `&amp;` say, is none; so the box
-		// shows the address with each entity read, and a post-back that reads as the stored address is
-		// the box untouched (`clean_field()`). An address's box drops white space itself. The Term ends
-		// day is drawn as stored too: a date box takes a date and nothing else.
-		$value = static function ( $field ) use ( $row, $typed ) {
-			if ( null !== $typed( $field ) ) {
-				return WPCPM_Typed_Text::kept_attr( $typed( $field ) );
-			}
-
-			$stored = (string) $row[ $field ];
-
-			if ( isset( self::TYPED[ $field ] ) ) {
-				return WPCPM_Typed_Text::one_line( WPCPM_Typed_Text::attr_text( $stored ) );
-			}
-
-			return 'website' === $field ? WPCPM_Typed_Text::one_line( WPCPM_Typed_Text::kept_attr( $stored ) ) : $stored;
+		$value   = static function ( $field ) use ( $row, $kept ) {
+			return self::box_value( $field, $row, $kept );
 		};
 
 		// The summary of a refused save, above the fields it links to, in the forms' order.
@@ -4253,52 +4445,17 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		}
 		self::select_row( $id . 'product-type', 'product_type', __( 'Type of product', 'wpcredits-program-manager' ), $none + array_combine( WPCPM_Sponsor_Profile::CHOICES['Type of product'], WPCPM_Sponsor_Profile::CHOICES['Type of product'] ), $row['product_type'], $typed( 'product_type' ) );
 
-		$managers = array( '' => __( 'Nobody yet', 'wpcredits-program-manager' ) );
-
-		foreach ( WPCPM_Institutions::managers() as $user ) {
-			$managers[ (string) $user->ID ] = $user->display_name;
-		}
-
-		// A manager assigned before they lost the program capability stays assigned, and says so,
-		// until somebody chooses another: in the words the index and the terms card name them in.
-		$current = (string) $row['manager'];
-
-		if ( '' !== $current && ! array_key_exists( $current, $managers ) ) {
-			$managers[ $current ] = WPCPM_Sponsors_Index::manager_label( $row );
-		}
-
-		self::select_row( $id . 'manager', 'manager', __( 'Assigned Administrator', 'wpcredits-program-manager' ), $managers, $current, $typed( 'manager' ) );
+		self::select_row( $id . 'manager', 'manager', __( 'Assigned Administrator', 'wpcredits-program-manager' ), self::manager_choices( $row ), (string) $row['manager'], $typed( 'manager' ) );
 
 		if ( 'edit' === $form ) {
 			// The Tier box: Edit's alone (design section 4), drawn after the program manager and
 			// before the sponsored mentors.
 			self::select_row( $id . 'tier', 'tier', __( 'Tier', 'wpcredits-program-manager' ), WPCPM_Sponsor_Tiers::labels(), '' === $row['tier'] ? WPCPM_Sponsor_Tiers::MENTOR : $row['tier'], $typed( 'tier' ) );
 
-			$tier_notes = array( __( 'The sponsor sees its tier and what the tier includes only while Sponsor tiers is switched on in Settings.', 'wpcredits-program-manager' ) );
-
-			// The answer in the words the application's question offered it: "Not sure yet" is one
-			// of its answers and no tier, so the ladder's label() would read it as the floor, and a
-			// value the question never offered is no request at all. Read without a guard, as the
-			// Sponsorship option row above reads the choices the form's support question offered
-			// until 1.123.12.
-			$offered   = WPCPM_Sponsor_Application::tier_choices();
-			$requested = isset( $offered[ $row['tier_requested'] ] ) ? $offered[ $row['tier_requested'] ] : '';
-
-			if ( '' !== $requested ) {
-				array_unshift(
-					$tier_notes,
-					sprintf(
-						/* translators: %s: the tier requested on the sponsor's application, or its "Not sure yet". */
-						__( 'Requested on the application: %s.', 'wpcredits-program-manager' ),
-						$requested
-					)
-				);
-			}
-
 			printf(
 				'<tr><th scope="row">%1$s</th><td><p class="description">%2$s</p></td></tr>',
 				'',
-				esc_html( implode( ' ', $tier_notes ) )
+				esc_html( self::tier_note( $row ) )
 			);
 
 			printf(
@@ -4409,19 +4566,8 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string      $problem The sentence the save refused the number with, or ''.
 	 */
 	private static function render_extra_row( $id, array $row, $kept = null, $problem = '' ) {
-		$granted   = self::granted( $row );
-		$allowance = is_array( $row['event_allowance'] ) ? $row['event_allowance'] : array();
-		$other     = '';
-
-		if ( 0 === $granted && isset( $allowance['until'], $allowance['extra'] ) && WPCPM_Sponsor_Tiers::is_date( (string) $allowance['until'] ) ) {
-			$count = (int) $allowance['extra'];
-			$day   = WPCPM_Sponsor_Tiers::format_day( (string) $allowance['until'] );
-			$other = strcmp( (string) $allowance['until'], WPCPM_Sponsor_Tiers::today() ) < 0
-				/* translators: 1: how many more co-hosted events were granted, 2: the last day of the term they were granted for. */
-				? sprintf( _n( '%1$s more event was granted for the term that ended on %2$s.', '%1$s more events were granted for the term that ended on %2$s.', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ), $day )
-				/* translators: 1: how many more co-hosted events were granted, 2: the last day of the term they were granted for. */
-				: sprintf( _n( '%1$s more event was granted for the term to %2$s.', '%1$s more events were granted for the term to %2$s.', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ), $day );
-		}
+		$granted = self::granted( $row );
+		$other   = self::other_term( $row );
 
 		printf(
 			'<tr><th scope="row"><label for="%1$sevent-allowance">%2$s</label></th><td><input type="number" id="%1$sevent-allowance" name="wpcpm_event_allowance" value="%3$s" min="0" max="%4$d" step="1" class="small-text"%5$s />%6$s',
@@ -4452,17 +4598,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string $record The sponsor's key.
 	 */
 	private static function render_tracks_row( $record ) {
-		$links = array();
-
-		if ( class_exists( 'WPCPM_Tracks' ) ) {
-			foreach ( WPCPM_Tracks::partner_tracks( $record ) as $track ) {
-				// Required unconditionally on the site, as the Track Builder's own screens are;
-				// this guard is only for a suite that loads this one file.
-				$links[] = class_exists( 'WPCPM_Track_Builder' )
-					? sprintf( '<a href="%1$s">%2$s</a>', esc_url( WPCPM_Track_Builder::track_url( (int) $track['post'] ) ), esc_html( $track['label'] ) )
-					: esc_html( $track['label'] );
-			}
-		}
+		$links = self::track_links( $record );
 
 		printf(
 			'<tr><th scope="row">%1$s</th><td>%2$s<p class="description">%3$s</p></td></tr>',
@@ -4487,13 +4623,8 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string|null $chosen  What a refused save of the form chose, or null.
 	 */
 	private static function select_row( $id, $field, $label, array $options, $current, $chosen = null ) {
-		$current = (string) $current;
-
-		if ( ! array_key_exists( $current, $options ) ) {
-			$options = array( $current => '' === $current ? __( 'Not set yet', 'wpcredits-program-manager' ) : $current ) + $options;
-		}
-
-		$current = null === $chosen ? $current : (string) $chosen;
+		$options = self::with_stored( $options, $current );
+		$current = null === $chosen ? (string) $current : (string) $chosen;
 
 		printf(
 			'<tr><th scope="row"><label for="%1$s">%2$s</label></th><td><select id="%1$s" name="wpcpm_%3$s">',
@@ -4553,13 +4684,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param array $row The record.
 	 */
 	private static function render_interests_row( array $row ) {
-		$lines = array();
-
-		foreach ( preg_split( '/\r\n|\r|\n/', isset( $row['interests'] ) ? (string) $row['interests'] : '' ) as $line ) {
-			if ( '' !== trim( $line ) ) {
-				$lines[] = trim( $line );
-			}
-		}
+		$lines = self::interest_lines( $row );
 
 		if ( array() === $lines ) {
 			return;
@@ -4567,7 +4692,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 
 		printf( '<tr><th scope="row">%s</th><td><ul>', esc_html__( 'Interests', 'wpcredits-program-manager' ) );
 
-		foreach ( array_reverse( $lines ) as $line ) {
+		foreach ( $lines as $line ) {
 			printf( '<li>%s</li>', esc_html( $line ) );
 		}
 
@@ -4585,7 +4710,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string[] $linked The mentor record IDs the sponsor's record links.
 	 * @return array<string, string> Record ID => label.
 	 */
-	private static function mentor_choices( array $linked ) {
+	public static function mentor_choices( array $linked ) {
 		$index = array();
 
 		foreach ( WPCPM_Mentors_Sync::sponsorship() as $record => $facts ) {
@@ -4642,7 +4767,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 *
 	 * @return array<string, WP_User[]> Sponsor key to its accounts.
 	 */
-	private static function accounts_by_sponsor() {
+	public static function accounts_by_sponsor() {
 		$grouped = array();
 
 		foreach ( WPCPM_Sponsor_Members::live_accounts() as $account ) {
@@ -5249,7 +5374,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string $accepted The date it was accepted, or ''.
 	 * @return string
 	 */
-	private static function agreement_word( $state, $accepted ) {
+	public static function agreement_word( $state, $accepted ) {
 		switch ( $state ) {
 			case WPCPM_Sponsor_Agreement::SUMMARY_SUBMITTED:
 				return __( 'a document is waiting to be read', 'wpcredits-program-manager' );
@@ -5278,7 +5403,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string $record Sponsor key.
 	 * @return string
 	 */
-	private static function dashboard_link( $record ) {
+	public static function dashboard_link( $record ) {
 		if ( ! class_exists( 'WPCPM_Sponsors_Dashboard' ) || ! method_exists( 'WPCPM_Sponsors_Dashboard', 'page_url' ) ) {
 			return '';
 		}

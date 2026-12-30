@@ -1589,7 +1589,9 @@ class WPCPM_Mentors_Sync {
 	}
 
 	/**
-	 * The record ID → name maps as last read from Airtable.
+	 * The record ID → name maps: the stored ones, as last read from Airtable, and over them the names of the schools as
+	 * the site has them now (1.123.143). No sync has written the stored ones since the site keeps the record, so a school
+	 * added on the site was in none of them, and one renamed there had its old name.
 	 *
 	 * @return array{institutions: array, teams: array}
 	 */
@@ -1602,8 +1604,18 @@ class WPCPM_Mentors_Sync {
 			$stored = array();
 		}
 
+		$schools = ( is_array( $stored ) && ! empty( $stored['institutions'] ) ) ? (array) $stored['institutions'] : array();
+
+		foreach ( class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::rows() : array() as $record_id => $row ) {
+			$name = is_array( $row ) && isset( $row['name'] ) && is_scalar( $row['name'] ) ? trim( (string) $row['name'] ) : '';
+
+			if ( '' !== $name ) {
+				$schools[ $record_id ] = $name;
+			}
+		}
+
 		return array(
-			'institutions' => ( is_array( $stored ) && ! empty( $stored['institutions'] ) ) ? (array) $stored['institutions'] : array(),
+			'institutions' => $schools,
 			'teams'        => ( is_array( $stored ) && ! empty( $stored['teams'] ) ) ? (array) $stored['teams'] : array(),
 		);
 	}

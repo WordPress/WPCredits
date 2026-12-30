@@ -25,8 +25,8 @@ final class WPCPM_List_State {
 	/** The rows per page offered. */
 	const SIZES = array( 20, 50, 100 );
 
-	/** The rows per page of a list nobody chose a size for. */
-	const DEFAULT_SIZE = 50;
+	/** The rows per page of a list nobody chose a size for: 20 since the short pages (1.123.143), so a list is read in one go. */
+	const DEFAULT_SIZE = 20;
 
 	/** The user meta that keeps a person's rows per page, a list's prefix => a size. */
 	const META = 'wpcpm_list_rows';
@@ -72,7 +72,9 @@ final class WPCPM_List_State {
 		if ( in_array( $asked_size, self::SIZES, true ) ) {
 			$size = $asked_size;
 
-			if ( $user_id > 0 && $size !== $kept ) {
+			// Beside a later page the size came with Next, or with a link somebody sent: it is shown, and the person's own
+			// stays. A press on a size always opens the first page, which the lists on Overview's cards name.
+			if ( $user_id > 0 && $size !== $kept && self::whole( self::word( $request, $prefix . '_page' ) ) < 2 ) {
 				self::keep( $user_id, $prefix, $size );
 			}
 		} else {

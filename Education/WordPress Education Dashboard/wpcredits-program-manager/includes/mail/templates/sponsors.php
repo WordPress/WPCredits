@@ -25,7 +25,7 @@
  * subject as plain text, as their code always did (`plain_subject`, in the sender).
  *
  * The sponsors live on this site, each one a private post, and not in an Airtable table: the
- * interest's last sentence says where its history is kept here, on the Sponsors screen, and the
+ * interest's last sentence says where its history is kept here, in the company's record, and the
  * company's name falls back to its key on the site. The thirty-day mail of a sponsor's term, which
  * the daily run sends, is two templates, one for a term that ends and one for a term found already
  * over, word for word as the run wrote them, but the head of the subject, which names the site, as
@@ -88,9 +88,9 @@ $wpcpm_placeholders = static function () use ( $wpcpm_day ) {
 			'body_only' => true,
 		),
 		'queue_link'         => array(
-			'means'   => __( 'The Sponsors screen, where it waits for an Administrator.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The application itself, where an Administrator reads it and decides.', 'wpcredits-program-manager' ),
 			'example' => static function () {
-				return admin_url( 'admin.php?page=wpcpm-sponsors&tab=queue' );
+				return WPCPM_Admin_Redirects::sponsors( '', array( 'wpcpm_sapp_id' => 42 ) );
 			},
 		),
 		'question'           => array(
@@ -148,7 +148,7 @@ $wpcpm_placeholders = static function () use ( $wpcpm_day ) {
 			},
 		),
 		'interest'           => array(
-			'means'     => __( 'What the sponsor asked, as the dated line its history on the Sponsors screen keeps: the day, who pressed, and the request, for example "wants to move to Backer" or "wants to renew as Champion". The email needs it, in its body.', 'wpcredits-program-manager' ),
+			'means'     => __( 'What the sponsor asked, as the dated line the sponsor\'s record keeps: the day, who pressed, and the request, for example "wants to move to Backer" or "wants to renew as Champion". The email needs it, in its body.', 'wpcredits-program-manager' ),
 			// A line Talk to your program contact files, the one press that files one since the Offer
 			// more card, whose lines also named the ways ticked and the events, left the Sponsor
 			// Dashboard in 1.123.22.
@@ -205,9 +205,9 @@ $wpcpm_placeholders = static function () use ( $wpcpm_day ) {
 			'body_only' => true,
 		),
 		'offers_screen_link' => array(
-			'means'   => __( 'The Offers tab of the Sponsors screen.', 'wpcredits-program-manager' ),
+			'means'   => __( 'Where an Administrator sees the offer and who claimed a code.', 'wpcredits-program-manager' ),
 			'example' => static function () {
-				return admin_url( 'admin.php?page=wpcpm-sponsors&tab=offers' );
+				return WPCPM_Admin_Redirects::sponsors( 'offers', array( WPCPM_Admin_Redirects::ARG_ONE_OFFER => 42 ) );
 			},
 		),
 		'author_name'        => array(
@@ -243,9 +243,9 @@ $wpcpm_placeholders = static function () use ( $wpcpm_day ) {
 			},
 		),
 		'sponsor_edit_link'  => array(
-			'means'   => __( 'The sponsor\'s Edit form on the Sponsors screen, where a renewal moves the day.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The sponsor\'s record, where an Administrator moves the day to renew the term.', 'wpcredits-program-manager' ),
 			'example' => static function () {
-				return class_exists( 'WPCPM_Sponsors' ) ? WPCPM_Sponsors::edit_url( 'spoEXAMPLE0000001' ) : admin_url( 'admin.php?page=wpcpm-sponsors&tab=sponsors' );
+				return class_exists( 'WPCPM_Sponsors' ) ? WPCPM_Sponsors::edit_url( 'spoEXAMPLE0000001' ) : WPCPM_Admin_Redirects::sponsors( 'sponsors' );
 			},
 		),
 	);
@@ -434,7 +434,7 @@ return array(
 					__( 'The program aims to answer within %s.', 'wpcredits-program-manager' ),
 					'{review_window}'
 				),
-				__( 'Accept or return it on the Administrator Dashboard. Read it first on the Sponsors screen:', 'wpcredits-program-manager' ),
+				__( 'Read it here, then accept or return it on the Administrator Dashboard:', 'wpcredits-program-manager' ),
 				'{queue_link}',
 			)
 		),
@@ -443,10 +443,11 @@ return array(
 			array( 'site_name', 'company_name', 'uploaded_on', 'uploaded_by', 'review_window', 'queue_link' ),
 			array(),
 			array(
-				// The agreements waiting on the Sponsors screen, where the link lands.
+				// The card of the agreements that wait, where the link lands.
 				'queue_link' => array(
+					'means'   => __( 'The signed agreements that wait for an Administrator, this one among them.', 'wpcredits-program-manager' ),
 					'example' => static function () {
-						return admin_url( 'admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements' );
+						return WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-agreements', 'wpcpm-sponsor-agreements' );
 					},
 				),
 			)
@@ -537,7 +538,7 @@ return array(
 		),
 		'body'         => sprintf(
 			/* translators: 1: company name, 2: the dated line. */
-			__( "%1\$s said on the Sponsor Dashboard:\n\n%2\$s\n\nThe full history is on the Sponsors screen.", 'wpcredits-program-manager' ),
+			__( "%1\$s said on the Sponsor Dashboard:\n\n%2\$s\n\nThe full history is in the company's record.", 'wpcredits-program-manager' ),
 			'{company_name}',
 			'{interest}'
 		),
@@ -589,8 +590,8 @@ return array(
 			'{offer_title}'
 		),
 		'body'         => sprintf(
-			/* translators: 1: the claimant's name, 2: offer title, 3: the code's last four characters, 4: the Sponsors screen's address. */
-			__( "%1\$s reports that their code for \"%2\$s\" (ending %3\$s) did not work.\n\nThe sponsor's offers and the people who claimed from them are on the Sponsors screen: %4\$s\n\nReply to this person from your own mailbox. The site never sends a code by mail.", 'wpcredits-program-manager' ),
+			/* translators: 1: the claimant's name, 2: offer title, 3: the code's last four characters, 4: the address of the offer and its claims. */
+			__( "%1\$s reports that their code for \"%2\$s\" (ending %3\$s) did not work.\n\nSee the offer and who claimed a code: %4\$s\n\nReply to this person from your own mailbox. The site never sends a code by mail.", 'wpcredits-program-manager' ),
 			'{claimant_name}',
 			'{offer_title}',
 			'{code_ending}',
@@ -643,8 +644,8 @@ return array(
 			'{term_end}'
 		),
 		'body'         => sprintf(
-			/* translators: 1: company name, 2: the tier whose term ends, 3: the term's last day, 4: the sponsor's Edit form on the Sponsors screen. */
-			__( "%1\$s's %2\$s term ends on %3\$s. Renewal is moving the day on the Sponsors screen: %4\$s\n\nFrom the day after, the sponsor reads as a Friend, and once the grace date has passed, the daily run puts what a Friend's tier does not cover to dormant, while Sponsor tiers is on in Settings.", 'wpcredits-program-manager' ),
+			/* translators: 1: company name, 2: the tier whose term ends, 3: the term's last day, 4: the address of the sponsor's record. */
+			__( "%1\$s's %2\$s term ends on %3\$s. To renew it, move the day in the company's record: %4\$s\n\nFrom the day after, the sponsor reads as a Friend, and once the grace date has passed, the daily run puts what a Friend's tier does not cover to dormant, while Sponsor tiers is on in Settings.", 'wpcredits-program-manager' ),
 			'{company_name}',
 			'{tier}',
 			'{term_end}',
@@ -663,8 +664,8 @@ return array(
 			'{term_end}'
 		),
 		'body'         => sprintf(
-			/* translators: 1: company name, 2: the tier whose term ended, 3: the term's last day, 4: the sponsor's Edit form on the Sponsors screen. */
-			__( "%1\$s's %2\$s term ended on %3\$s. Renewal is moving the day on the Sponsors screen: %4\$s\n\nFrom the day after, the sponsor reads as a Friend, and once the grace date has passed, the daily run puts what a Friend's tier does not cover to dormant, while Sponsor tiers is on in Settings.", 'wpcredits-program-manager' ),
+			/* translators: 1: company name, 2: the tier whose term ended, 3: the term's last day, 4: the address of the sponsor's record. */
+			__( "%1\$s's %2\$s term ended on %3\$s. To renew it, move the day in the company's record: %4\$s\n\nFrom the day after, the sponsor reads as a Friend, and once the grace date has passed, the daily run puts what a Friend's tier does not cover to dormant, while Sponsor tiers is on in Settings.", 'wpcredits-program-manager' ),
 			'{company_name}',
 			'{tier}',
 			'{term_end}',

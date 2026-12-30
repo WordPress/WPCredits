@@ -607,6 +607,7 @@ final class WPCPM_Mentor_Impact_View {
 			'key'   => 'count',
 			'label' => __( 'Count', 'wpcredits-program-manager' ),
 			'kind'  => 'num',
+			'joins' => true,
 		);
 		$out    = WPCPM_UI::table_open( array( $figure, $count ), array( 'caption' => __( 'Totals', 'wpcredits-program-manager' ) ) );
 

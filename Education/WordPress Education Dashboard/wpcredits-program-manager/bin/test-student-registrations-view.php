@@ -217,7 +217,7 @@ ck( 'the order: by the student, by the institution, by the day', array( $sorted(
 
 foreach ( range( 1, 55 ) as $n ) { sent( 'More' . $n, 'written', '2026-11-01', array( 'record' => 'recSTUDENTROW0002' ) ); }
 $first = page();
-ck( 'more than one page: fifty rows and the way to the next', array( count( rows_in( $first ) ), false !== strpos( $first, 'wpcpm_registrations_page=2' ), count( rows_in( page( array( 'wpcpm_registrations_page' => '2' ) ) ) ) ), array( 50, true, 13 ) );
+ck( 'more than one page: twenty rows and the way to the next', array( count( rows_in( $first ) ), false !== strpos( $first, 'wpcpm_registrations_page=2' ), count( rows_in( page( array( 'wpcpm_registrations_page' => '4' ) ) ) ) ), array( 20, true, 3 ) );
 
 echo "\n=== Nothing there ===\n";
 

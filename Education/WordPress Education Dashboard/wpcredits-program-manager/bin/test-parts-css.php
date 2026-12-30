@@ -620,10 +620,11 @@ ck( 'design 2.7: the body\'s last table drops its last row\'s hairline whether t
 
 // Task 17, fix round 1: a wide table's row header reads as its row's name, a body cell's look, keyed on its own class.
 // Every rule naming the class, in the sheet's order, outside the phone queries and inside each.
+// The rules of a phone's row (short pages, 30 Dec 2026) say so by the table they name; they are checked at the end.
 $t17_rh = static function ( $rules ) {
 	$out = array();
 	foreach ( $rules as $r ) {
-		if ( false !== strpos( $r[0], 'wpcpm-ui-cell--rowhead' ) ) {
+		if ( false !== strpos( $r[0], 'wpcpm-ui-cell--rowhead' ) && false === strpos( $r[0], ':not( .wpcpm-ui-table--keyvalue )' ) ) {
 			$out[] = $r[0] . ' { ' . implode( '; ', $r[1] ) . ' }';
 		}
 	}
@@ -678,9 +679,9 @@ $t17_map = static function ( $rules, $wide ) {
 $t17_phone_t = $t17_map( $media( '(max-width: 600px)' ), false );
 $t17_wide_t  = $t17_map( $t17_cq, true );
 // 25 Dec 2026: the one query from 480px with no upper bound is the table with a joining cell's, counted apart (its
-// rules are checked with the cascade's, further down).
+// rules are checked with the cascade's, further down). 30 Dec 2026: so is the one under 480px, a phone's row (at the end).
 ck( 'design 2.7: one container query, on the frame\'s main area by its name, below 880px (spelled as every other container query in the plugin), holding only rules of the wide table; and one below 936px for a wide table that needs that much (Task 18d)', array(
-	substr_count( $raw, '@container' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 935.98px )' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 799.98px )' ) - preg_match_all( '/@container wpcpm-main \( min-width: \d+px \) and/', $raw ) - substr_count( $raw, '@container wpcpm-main ( min-width: 800px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ),
+	substr_count( $raw, '@container' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 935.98px )' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 799.98px )' ) - preg_match_all( '/@container wpcpm-main \( min-width: \d+px \) and/', $raw ) - substr_count( $raw, '@container wpcpm-main ( min-width: 800px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 479.98px ) {' ),
 	1 === preg_match( '/\.wpcpm-frame__main\s*\{[^}]*container:\s*wpcpm-main\s*\/\s*inline-size/', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) ),
 	array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $t17_cq ), static function ( $sel ) { return 0 !== strpos( $sel, '.wpcpm-ui-table--wide' ); } ) ),
 ), array( 1, true, array() ) );
@@ -985,7 +986,7 @@ foreach ( array(
 }
 ck( 'Task 16: the second line and the media rules name only wpcpm-ui- classes: no element, no :has(), no !important; no phone rule moves the media box', array(
 	array_values( array_filter( $parts, static function ( $r ) {
-		return ( false !== strpos( $r[0], 'wpcpm-ui-cell__sub' ) || false !== strpos( $r[0], 'wpcpm-ui-list__media' ) || false !== strpos( $r[0], 'wpcpm-ui-list__row--media' ) )
+		return false === strpos( $r[0], ':not( .wpcpm-ui-table--keyvalue )' ) && ( false !== strpos( $r[0], 'wpcpm-ui-cell__sub' ) || false !== strpos( $r[0], 'wpcpm-ui-list__media' ) || false !== strpos( $r[0], 'wpcpm-ui-list__row--media' ) )
 			&& ( false !== strpos( $r[0], ':has(' ) || 1 === preg_match( '/(^|[\s>+~])(img|span|td|th|li|div)\b/', $r[0] ) || false !== strpos( implode( ';', $r[1] ), '!important' ) );
 	} ) ),
 	array_values( array_filter( array_merge( $media( '(max-width: 600px)' ), $media( '(max-width: 782px)' ) ), static function ( $r ) { return false !== strpos( $r[0], 'media' ) || false !== strpos( $r[0], 'cell__sub' ); } ) ),
@@ -1018,14 +1019,14 @@ ck( 'ruling 1: the note takes only the body\'s 16px above it; a row\'s note keep
 ) );
 // Task 17b, ruling 7: one item of a card from the next, on the parts: the sheet's soft hairline with 24px above and
 // below it, the first item none; nothing else of the item's.
-ck( 'ruling 7: an item after an item: the soft hairline, 24px above and 24px below it; the first item draws none; no other rule names the item but an inner fold\'s after it (Task 18f)', array(
+ck( 'ruling 7: an item after an item: the soft hairline, 24px above and 24px below it; the first item draws none; no other rule names the item but an inner fold\'s after it and a table\'s under its lines (Task 18f)', array(
 	$sel_decls( '.wpcpm-ui-item + .wpcpm-ui-item' ),
 	array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $parts ), static function ( $sel ) { return 1 === preg_match( '/\.wpcpm-ui-item(?![\w-])/', $sel ); } ) ),
 ), array(
 	array( 'border-top: 1px solid var( --wpcpm-f-line-soft )', 'margin-top: var( --wpcpm-f-apart )', 'padding-top: var( --wpcpm-f-apart )' ),
 	// Gate B, B2: an item's first block starts at the item's own top, after a hidden field it carries first. And a
 	// table right under an intro line inside an item sits a block under it (the queue's request about a school's list).
-	array( '.wpcpm-ui-item + .wpcpm-ui-fold--inner', '.wpcpm-ui-item + .wpcpm-ui-item', '.wpcpm-ui-item > :first-child', '.wpcpm-ui-item > input[type="hidden"] + :not( input )', '.wpcpm-ui-item > .wpcpm-ui-intro + .wpcpm-ui-table' ),
+	array( '.wpcpm-ui-item + .wpcpm-ui-fold--inner', '.wpcpm-ui-item + .wpcpm-ui-item', '.wpcpm-ui-item > :first-child', '.wpcpm-ui-item > input[type="hidden"] + :not( input )', '.wpcpm-ui-item > .wpcpm-ui-intro + .wpcpm-ui-table', '.wpcpm-ui-item > .wpcpm-ui-list-head + .wpcpm-ui-table' ),
 ) );
 
 // Task 17b fix round, ruling 5, as Task 18a (point 1) made it: the agreement review's checklist is a plain list, not a
@@ -1240,7 +1241,7 @@ ck( 'Task 18d: a row with a tag in a list with its facts under the name: name, t
 	// rule names the action or the facts after the tag.
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__facts', 'grid-column: 1 / -1' ),
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'grid-row: 1' ),
-	count( array_filter( $parts, static function ( $r ) { return false !== strpos( $r[0], '.wpcpm-status +' ) || false !== strpos( $r[0], '.wpcpm-status ~' ); } ) ),
+	count( array_filter( $parts, static function ( $r ) { return false === strpos( $r[0], '.wpcpm-ui-table' ) && ( false !== strpos( $r[0], '.wpcpm-status +' ) || false !== strpos( $r[0], '.wpcpm-status ~' ) ); } ) ),
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__name', 'grid-column: 1' ),
 ), array( true, true, true, 0, true ) );
 // On a phone a row of such a list reads name and tag, facts, the note, then the action last: the row is the grid, its
@@ -1738,7 +1739,10 @@ foreach ( array( 'phone 390' => array( 390, 358 ), 'narrow 470' => array( 1280, 
 	}
 	$t18f_join[ $t18f_case ] = $t18f_out;
 }
-ck( 'Task 18f fix round 4: a joining cell sits at the end of the header\'s line in every stacked form', $t18f_join, array_fill_keys( array( 'phone 390', 'narrow 470', 'lines 682', 'wide lines 846' ), array( 'grid-row' => '1', 'grid-column' => '-2 / -1', 'justify-self' => 'end', 'align-self' => 'center' ) ) );
+// 30 Dec 2026: under 480px of main area the row is a phone's (the checks at the end), where the cell keeps to the name's first line.
+$t18f_join_at = array( 'grid-row' => '1', 'grid-column' => '-2 / -1', 'justify-self' => 'end', 'align-self' => 'center' );
+$t18f_join_up = array( 'align-self' => 'flex-start' ) + $t18f_join_at;
+ck( 'Task 18f fix round 4: a joining cell sits at the end of the header\'s line in every stacked form', array_map( static function ( $one ) { ksort( $one ); return $one; }, $t18f_join ), array_map( static function ( $one ) { ksort( $one ); return $one; }, array( 'phone 390' => $t18f_join_up, 'narrow 470' => $t18f_join_up, 'lines 682' => $t18f_join_at, 'wide lines 846' => $t18f_join_at ) ) );
 ck( 'Task 18f fix round 4: a joining cell draws no label, in the phone block and its narrow copy and both wide blocks', array(
 	$in( $media( '(max-width: 600px)' ), '.wpcpm-ui-table td.wpcpm-ui-cell--joins::before', 'content: none' ),
 	$in( $narrow, '.wpcpm-ui-table td.wpcpm-ui-cell--joins::before', 'content: none' ),
@@ -1812,7 +1816,7 @@ ck( 'a table with no joining cell reads as it did: one track and the name across
 // The name and the joining cell are 16px apart in the single column (in lines the row's own 16px between tracks), and
 // the rules name the modifier alone: no :has(), no !important, and none of them inside the four stacked blocks, which
 // stay the phone's, selector for selector.
-$joins_rules = array_values( array_filter( $t18f_ctx_rules, static function ( $r ) { return false !== strpos( $r['sel'], 'wpcpm-ui-table--joins' ); } ) );
+$joins_rules = array_values( array_filter( $t18f_ctx_rules, static function ( $r ) { return false !== strpos( $r['sel'], 'wpcpm-ui-table--joins' ) && false === strpos( $r['sel'], ':not( .wpcpm-ui-table--keyvalue )' ); } ) );
 ck( 'the rules for a table with a joining cell: 16px between the name and the cell, six rules keyed on the modifier the printer adds, no :has(), no !important, outside the stacked blocks, the lines\' three in one query from 480px of the main area', array(
 	$t18f_winner( array( array( 'el' => 'table', 'cls' => $joins_three ), array( 'el' => 'tbody', 'cls' => array() ), array( 'el' => 'tr', 'cls' => array() ) ), 'column-gap', 390, 358 ),
 	count( $joins_rules ),
@@ -1820,6 +1824,12 @@ ck( 'the rules for a table with a joining cell: 16px between the name and the ce
 	array_values( array_unique( array_map( static function ( $r ) { return implode( ' | ', $r['cond'] ); }, $joins_rules ) ) ),
 	substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ),
 ), array( '16px', 6, 0, array( '', '@container wpcpm-main ( min-width: 480px )' ), 1 ) );
+// A press on the name's line (Void beside who claimed): its 40px button takes no more than the line's 20px.
+ck( 'a press that joins the name\'s line gives back what its button is taller than the line, 10px over it and 10px under it; a joining cell with words does not', array(
+	$t18f_winner( array( array( 'el' => 'table', 'cls' => $joins_three ), array( 'el' => 'tbody', 'cls' => array() ), array( 'el' => 'tr', 'cls' => array() ), array( 'el' => 'td', 'cls' => array( 'wpcpm-ui-cell--action', 'wpcpm-ui-cell--joins' ) ) ), 'margin-top', 390, 358 ),
+	$t18f_winner( array( array( 'el' => 'table', 'cls' => $joins_three ), array( 'el' => 'tbody', 'cls' => array() ), array( 'el' => 'tr', 'cls' => array() ), array( 'el' => 'td', 'cls' => array( 'wpcpm-ui-cell--action', 'wpcpm-ui-cell--joins' ) ) ), 'margin-bottom', 390, 358 ),
+	$t18f_winner( array( array( 'el' => 'table', 'cls' => $joins_three ), array( 'el' => 'tbody', 'cls' => array() ), array( 'el' => 'tr', 'cls' => array() ), array( 'el' => 'td', 'cls' => array( 'wpcpm-ui-cell--short', 'wpcpm-ui-cell--joins' ) ) ), 'margin-top', 390, 358 ),
+), array( '-10px', '-10px', null ) );
 // Fix round 4 (Minor 1): the lines at every block's edge and a pixel either side, by main area.
 $t18f_edges = array();
 foreach ( array( 479, 480, 481, 515, 515.98, 516, 517, 681, 681.98, 682, 683, 847, 847.98, 848, 849, 935, 935.98 ) as $t18f_main ) {
@@ -1829,6 +1839,76 @@ foreach ( array( 479, 480, 481, 515, 515.98, 516, 517, 681, 681.98, 682, 683, 84
 	}
 }
 ck( 'Task 18f fix round 4: at each block\'s edge and a pixel either side the lines are the ruling\'s', array_keys( array_filter( $t18f_edges, static function ( $ok ) { return ! $ok; } ) ), array() );
+
+// Short pages, 1.123.143: on a phone (a main area under 480px) a stacked row is the name and the state on the first line,
+// then every label beside its value, as many to a line as fit; one rule for every table of rows, a wide one too. A name
+// and value table keeps its look, and from 480px of main area nothing changes. The cascade is worked as above.
+$short_of = static function ( array $table_cls, $window, $main ) use ( $t18f_winner ) {
+	$row = static function ( $el = '', array $cls = array(), $in = null ) use ( $table_cls ) {
+		$out = array( array( 'el' => 'table', 'cls' => $table_cls ), array( 'el' => 'tbody', 'cls' => array() ), array( 'el' => 'tr', 'cls' => array() ) );
+		if ( '' !== $el ) { $out[] = array( 'el' => $el, 'cls' => $cls ); }
+		if ( null !== $in ) { $out[] = $in; }
+		return $out;
+	};
+	$name = $row( 'th', array( 'wpcpm-ui-cell--text', 'wpcpm-ui-cell--rowhead' ) );
+	$pair = $row( 'td', array( 'wpcpm-ui-cell--num' ) );
+	$tag  = $row( 'td', array( 'wpcpm-ui-cell--short', 'wpcpm-ui-cell--joins' ) );
+	return array(
+		'row'   => array( $t18f_winner( $row(), 'display', $window, $main ), $t18f_winner( $row(), 'flex-wrap', $window, $main ) ),
+		'name'  => $t18f_winner( $name, 'flex', $window, $main ),
+		'pair'  => array( $t18f_winner( $pair, 'order', $window, $main ), $t18f_winner( $pair, 'white-space', $window, $main ) ),
+		'state' => $t18f_winner( $tag, 'order', $window, $main ),
+		'sub'   => $t18f_winner( $row( 'td', array( 'wpcpm-ui-cell--text' ), array( 'el' => 'span', 'cls' => array( 'wpcpm-ui-cell__sub' ) ) ), 'display', $window, $main ),
+	);
+};
+$short_table = array( 'wpcpm-ui-table', 'wpcpm-ui-table--pairs-4' );
+$short_wide  = array( 'wpcpm-ui-table', 'wpcpm-ui-table--wide', 'wpcpm-ui-table--pairs-6', 'wpcpm-ui-table--joins' );
+$short_row   = static function ( $name ) { return array( 'row' => array( 'flex', 'wrap' ), 'name' => $name, 'pair' => array( '2', 'normal' ), 'state' => '0', 'sub' => 'inline' ); };
+ck( 'short pages: a phone\'s row runs its cells on, the name over them; in a table with a state the name leaves it room on its line; a wide table the same, whatever the window', array(
+	$short_of( $short_table, 390, 390 ),
+	$short_of( $short_wide, 390, 390 ),
+	$short_of( $short_wide, 1280, 470 ),
+), array( $short_row( '1 0 100%' ), $short_row( '1 1 0' ), $short_row( '1 1 0' ) ) );
+ck( 'short pages: a name and value table, a main area of 480px or more, and a phone outside the frame keep the rows they had', array_map( static function ( $got ) { return array( $got['row'], $got['name'], $got['pair'][0], $got['sub'] ); }, array(
+	$short_of( array( 'wpcpm-ui-table', 'wpcpm-ui-table--keyvalue' ), 390, 390 ),
+	$short_of( $short_table, 520, 520 ),
+	$short_of( array( 'wpcpm-ui-table', 'wpcpm-ui-table--pairs-4', 'wpcpm-ui-table--joins' ), 390, 900 ),
+) ), array_fill( 0, 3, array( array( 'grid', null ), null, null, 'block' ) ) );
+$short_css = 1 === preg_match( '~@container wpcpm-main \( max-width: 479\.98px \) \{(.*?)\n\}~s', $raw, $short_m ) ? rules_of( $short_m[1] ) : array();
+$short_any = '.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue )';
+ck( 'short pages: the label stands before its value on the value\'s line, and no rule there takes a label or a cell away; a press is a line of the row that takes a finger 12px over and under it, 44px in all; what a cell says second is in brackets, which may start a line where a dot may not, and after a tag needs none', array(
+	$in( $short_css, $short_any . ' td[data-label]::before', 'display: inline' ) && $in( $short_css, $short_any . ' td[data-label]::before', 'white-space: nowrap' ) && $in( $short_css, $short_any . ' td > pre', 'display: inline' ) && $in( $short_css, $short_any . ' td > div:not( [class] )', 'display: inline' ),
+	array_values( array_filter( $short_css, static function ( $r ) { return false !== strpos( implode( ';', $r[1] ), 'display: none' ); } ) ),
+	array(
+		$in( $short_css, '.wpcpm-ui-on ' . $short_any . ' td.wpcpm-ui-cell--action .wpcpm-btn', 'min-height: 44px' ),
+		$in( $short_css, '.wpcpm-ui-on ' . $short_any . ' td.wpcpm-ui-cell--action .wpcpm-btn--quiet:not( [aria-expanded="true"] )', 'min-height: 20px' ),
+		$in( $short_css, '.wpcpm-ui-on ' . $short_any . ' td.wpcpm-ui-cell--action .wpcpm-btn--quiet:not( [aria-expanded="true"] )::after', 'inset: -12px 0' ),
+	),
+	$in( $short_css, '.wpcpm-ui-on ' . $short_any . ' td .wpcpm-status + .wpcpm-ui-cell__sub::before', 'content: none' ),
+	array( $in( $short_css, $short_any . ' td .wpcpm-ui-cell__sub::before', 'content: "("' ), $in( $short_css, $short_any . ' td .wpcpm-ui-cell__sub::after', 'content: ")"' ) ),
+), array( true, array(), array( true, true, true ), true, array( true, true ) ) );
+
+// A note under a name that shares its line with a state: the note has the whole width, from the row's start, not what the state leaves.
+ck( 'short pages: an address among the facts of a record has the whole line on a phone', $in( $short_css, '.wpcpm-ui-facts > .wpcpm-ui-facts__long', 'grid-column: 1 / -1' ), true );
+$noted = '.wpcpm-ui-table--joins:not( .wpcpm-ui-table--keyvalue ) .wpcpm-ui-cell--rowhead:has( > a:first-child + .wpcpm-ui-cell__sub:last-child )';
+ck( 'short pages: a note under a name takes the whole line under the name and the state', array(
+	$in( $short_css, $noted, 'display: contents' ),
+	$in( $short_css, $noted . ' > a', 'flex: 1 1 0' ),
+	$in( $short_css, $noted . ' > a', 'min-width: calc( 100% - 204px )' ),
+	$in( $short_css, $noted . ' > .wpcpm-ui-cell__sub', 'flex: 0 0 100%' ),
+	$in( $short_css, $noted . ' > .wpcpm-ui-cell__sub', 'order: 1' ),
+), array( true, true, true, true, true ) );
+
+// Short pages: under a window of 800px the bar over a list is one closed line until a row is selected; from 800px the line
+// is not drawn and the bar is as it was.
+$fold_css = 1 === preg_match( '~@media \(max-width: 799\.98px\) \{(.*?)\n\}~s', $raw, $fold_m ) ? rules_of( $fold_m[1] ) : array();
+$fold_off = '.wpcpm-ui-picks:not( :has( .wpcpm-ui-pick__box:checked ) ) .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) .wpcpm-ui-pick-bar__fold';
+ck( 'short pages: the closed line of the bar over a list is drawn under 800px alone, and closes the bar only while no row is selected, by the class the script and the server set or by a ticked box where no script runs', array(
+	$has( '.wpcpm-ui-pick-bar__fold', 'display: none' ),
+	$in( $fold_css, $fold_off, 'display: block' ),
+	array( $in( $fold_css, $fold_off . ':not( [open] ) ~ .wpcpm-ui-pick-bar__acts', 'display: none' ), $in( $fold_css, $fold_off . ':not( [open] ) ~ .wpcpm-ui-pick-bar__fields', 'display: none' ), $in( $fold_css, $fold_off . ':not( [open] ) ~ .wpcpm-ui-pick-bar__count > :not( .wpcpm-ui-pick-bar__say )', 'display: none' ) ),
+	array_values( array_filter( $fold_css, static function ( $r ) use ( $fold_off ) { return 0 !== strpos( $r[0], $fold_off ) && false !== strpos( implode( ';', $r[1] ), 'none' ); } ) ),
+), array( true, true, array( true, true, true ), array() ) );
 
 // Lists, 1.123.137: a wide table stacks its rows sooner, so its headings that sort give way to Sort by at that same width.
 foreach ( array( '879.98px' => '--wide', '935.98px' => '--wide-936' ) as $sorts_max => $sorts_wide ) {

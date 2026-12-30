@@ -185,7 +185,7 @@ abstract class WPCPM_Bulk {
 	 * @param array[] $records The records, by key.
 	 * @return array<string, string> By key: the state, a space, the digest.
 	 */
-	private static function drawn( array $records ): array {
+	protected static function drawn( array $records ): array {
 		$out = array();
 
 		// One query for them all: a draft can hold thousands.
@@ -271,6 +271,17 @@ abstract class WPCPM_Bulk {
 		}
 
 		return $draft;
+	}
+
+	/**
+	 * Which rows of the list a draft's page was opened for, for the list to draw them selected again: the draft's own, but
+	 * for a list whose draft holds more than one of a row.
+	 *
+	 * @param array $draft `drafted()`'s.
+	 * @return string[] Keys of the list's rows.
+	 */
+	public static function selected( array $draft ): array {
+		return array_map( 'strval', array_keys( $draft['rows'] ) );
 	}
 
 	/**

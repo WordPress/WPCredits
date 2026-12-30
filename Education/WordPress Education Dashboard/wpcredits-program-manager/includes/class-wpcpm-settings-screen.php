@@ -1819,8 +1819,12 @@ class WPCPM_Settings_Screen {
 			$invitations,
 			array(
 				$site
-					? __( 'Invitations are queued and sent a few at a time, so a mail limit cannot swallow half of them unnoticed. You can also invite people yourself, one or several at once: students under Students, mentors under Mentors and institutions\' people under Accounts, all on the Administrator Dashboard. Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.', 'wpcredits-program-manager' )
-					: __( 'Invitations are queued and sent a few at a time rather than all inside the sync, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time from the Mentors and Students screens and from the Accounts tabs of the Institutions and Sponsors screens, or tick several in the Students or Mentors screen\'s list and invite them together.', 'wpcredits-program-manager' ),
+					? __( 'Invitations are queued and sent a few at a time, so a mail limit cannot swallow half of them unnoticed. You can also invite people yourself, one or several at once: students under Students, mentors under Mentors and institutions\' people under Accounts, all on the Administrator Dashboard.', 'wpcredits-program-manager' )
+					: __( 'Invitations are queued and sent a few at a time rather than all inside the sync, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time on the Accounts tab of the Mentors, Institutions and Students screens, or tick several in the Students or Mentors screen\'s list and invite them together.', 'wpcredits-program-manager' ),
+				// Sponsors move by themselves, whoever keeps the students' record, so their sentence has a switch of its own.
+				WPCPM_Admin_Redirects::sponsors_moved()
+					? __( 'Sponsors\' people are invited under All sponsors on the Administrator Dashboard, one or several companies at once.', 'wpcredits-program-manager' )
+					: __( 'Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.', 'wpcredits-program-manager' ),
 				$site
 					? ''
 					: __( 'A mentor whose account already existed gets the same email, once each time they become active. An Administrator is never sent it, and an account matched by username alone is not linked until Confirm is pressed under Needs confirming on the Mentors screen. A run that would send it to more than five such mentors at once sends none, and those accounts wait in the Accounts tab too.', 'wpcredits-program-manager' ),
@@ -2452,7 +2456,7 @@ class WPCPM_Settings_Screen {
 			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
 		);
 		WPCPM_Settings_Rows::page_line( $apply_url );
-		WPCPM_Settings_Rows::close_row( $applications, array( __( 'Every submission is stored for an Administrator to read on the Sponsors screen and on the Administrator Dashboard, and nothing becomes a sponsor until somebody approves it. While this is off the page shows one sentence saying applications are closed.', 'wpcredits-program-manager' ), self::policy_note() ) );
+		WPCPM_Settings_Rows::close_row( $applications, array( __( 'Every submission is stored for an Administrator to decide in Sponsor applications, a card on the Overview of the Administrator Dashboard, and nothing becomes a sponsor until somebody approves it. While this is off the page shows one sentence saying applications are closed.', 'wpcredits-program-manager' ), self::policy_note() ) );
 
 		$this->close_section();
 
@@ -2477,7 +2481,7 @@ class WPCPM_Settings_Screen {
 
 		$this->open_section(
 			__( 'When a sponsor is no longer Approved', 'wpcredits-program-manager' ),
-			__( 'What a change of status on the Sponsors screen does with the accounts of a sponsor that is no longer Approved.', 'wpcredits-program-manager' ),
+			__( 'What happens to a sponsor\'s accounts when its status is no longer Approved.', 'wpcredits-program-manager' ),
 			'the-sponsors-tab'
 		);
 
@@ -2500,7 +2504,7 @@ class WPCPM_Settings_Screen {
 			esc_html__( 'Leave their access in place', 'wpcredits-program-manager' ),
 			esc_html__( 'Nothing is ever deleted, and Paused and Not Moving Forward sponsors keep their accounts by default, because a pause is often short.', 'wpcredits-program-manager' )
 		);
-		WPCPM_Settings_Rows::close_row( $its_accounts, __( 'The status is the record: choose the other answer to have a status change on the Sponsors screen remove the accounts of a sponsor that is no longer Approved.', 'wpcredits-program-manager' ) );
+		WPCPM_Settings_Rows::close_row( $its_accounts, __( 'The status is the record: choose the other answer to have a change of status remove the accounts of a sponsor that is no longer Approved.', 'wpcredits-program-manager' ) );
 
 		$this->close_section();
 
@@ -2602,8 +2606,8 @@ class WPCPM_Settings_Screen {
 		WPCPM_Settings_Rows::close_row(
 			$tiers,
 			array(
-				__( 'It also turns on the Sponsors block and its strip on the landing page, the badge a sponsor puts on its own site, the application form\'s tier question, the Handbook listing tab on the Sponsors screen, the partnership tiles a track\'s students see and the offers its partners keep for them, the description for the partner page, the caps a tier puts on posts, and the dormant state; on the Sponsor Dashboard, the At a glance tiles for the tier and for a returned event, the Sponsorship card, the Badge card and the badge in the Sponsor Dashboard\'s header, the Reports card and the reports a sponsor\'s members open there, and the Events card with its planner; and the events lists on the Student Report Card, the Mentor Report Card and the Institution Dashboard, with the Administrator Dashboard\'s Events card and the Overview\'s count of the events waiting, the Events card on the Sponsors screen\'s Waiting for review tab and the events in its menu bubble, and the reminders the day before each approved event.', 'wpcredits-program-manager' ),
-				__( 'Off until the program announces the tiers: while it is off, Administrators set tiers, terms and funded lines in the Tier box on the Sponsors screen, and no sponsor sees them.', 'wpcredits-program-manager' ),
+				__( 'It also turns on the Sponsors block and its strip on the landing page, the badge a sponsor puts on its own site, the application form\'s tier question, the handbook listing for Administrators, the partnership tiles a track\'s students see and the offers its partners keep for them, the description for the partner page, the caps a tier puts on posts, and the dormant state; on the Sponsor Dashboard, the At a glance tiles for the tier and for a returned event, the Sponsorship card, the Badge card and the badge in the Sponsor Dashboard\'s header, the Reports card and the reports a sponsor\'s members open there, and the Events card with its planner; and the events lists on the Student Report Card, the Mentor Report Card and the Institution Dashboard, with the Administrator Dashboard\'s Events card and the Overview\'s count of the events waiting, and the reminders the day before each approved event.', 'wpcredits-program-manager' ),
+				__( 'Off until the program announces the tiers: while it is off, Administrators set tiers, terms and funded lines in each sponsor\'s record, and no sponsor sees them.', 'wpcredits-program-manager' ),
 			)
 		);
 

@@ -77,7 +77,8 @@ final class WPCPM_Overview {
 	 * open the Sponsors screen the same way: the applications, the sponsor posts, the events and the
 	 * signed agreements at Waiting for review, each at the card there that lists it, the events' at
 	 * the id the Administrator Dashboard's Events card links to as well; the reports to finish at
-	 * Reports; and the offers running low at Offers and codes. The mentor applications open the
+	 * Reports; and the offers running low at Offers and codes. Once that screen has moved, each opens its card on the
+	 * Administrator Dashboard, the offers running low on Watch. The mentor applications open the
 	 * Mentors screen at Waiting for review (1.122.31). The duplicated students open the Student
 	 * Duplicate Finder. No one screen holds the four syncs, so the syncs that need a look
 	 * open this page's own Syncs card, which lists each sync with the way to its screen. The institutions' counts
@@ -91,10 +92,6 @@ final class WPCPM_Overview {
 	 * @return array<string, string> Tile key => full address, not escaped.
 	 */
 	public static function targets() {
-		$sponsor_queue   = admin_url( 'admin.php?page=wpcpm-sponsors&tab=queue' );
-		$sponsor_reports = admin_url( 'admin.php?page=wpcpm-sponsors&tab=reports' );
-		$sponsor_offers  = admin_url( 'admin.php?page=wpcpm-sponsors&tab=offers' );
-
 		$map = array(
 			// The Institutions screen's tabs, or once that screen has moved, each count's own card on the dashboard.
 			'applications'         => WPCPM_Admin_Redirects::institutions( 'queue', array(), 'applications' ),
@@ -103,15 +100,15 @@ final class WPCPM_Overview {
 			'requests'             => WPCPM_Admin_Redirects::institutions( 'queue', array(), 'requests' ),
 			'graduation'           => WPCPM_Admin_Redirects::students( '', array( 'wpcpm_student_status' => WPCPM_Program::STATUS_PENDING ) ),
 			'mentor_applications'  => WPCPM_Admin_Redirects::mentors( 'queue' ),
-			// Each at its own card on the queue tab, the id the card carries there; the events' card
-			// carries the id the Administrator Dashboard's Events card links to as well.
-			'sponsor_applications' => $sponsor_queue . '#wpcpm-sponsor-applications',
-			'sponsor_posts'        => $sponsor_queue . '#wpcpm-sponsor-posts',
-			'sponsor_offers'       => $sponsor_queue . '#wpcpm-sponsor-offers-review',
-			'sponsor_events'       => $sponsor_queue . '#wpcpm-sponsor-events',
-			'sponsor_agreements'   => $sponsor_queue . '#wpcpm-sponsor-agreements',
-			'sponsor_reports'      => $sponsor_reports,
-			'offers_low'           => $sponsor_offers,
+			// Each at its own card, on the Sponsors screen's queue tab or, once that screen has moved, on the dashboard:
+			// the card has the same id in both places.
+			'sponsor_applications' => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-applications', 'wpcpm-sponsor-applications' ),
+			'sponsor_posts'        => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-posts', 'wpcpm-sponsor-posts' ),
+			'sponsor_offers'       => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-offers-review', 'wpcpm-sponsor-offers-review' ),
+			'sponsor_events'       => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-events', 'wpcpm-sponsor-events' ),
+			'sponsor_agreements'   => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-agreements', 'wpcpm-sponsor-agreements' ),
+			'sponsor_reports'      => WPCPM_Admin_Redirects::sponsors( 'reports', array(), 'sponsor-reports' ),
+			'offers_low'           => WPCPM_Admin_Redirects::sponsors( 'offers', array(), 'offers-low' ),
 			'duplicates'           => admin_url( 'admin.php?page=wpcpm-tool-duplicate-finder' ),
 			// The Overview is the menu's top entry, so this is the page the count is printed on.
 			'syncs'                => admin_url( 'admin.php?page=' . WPCPM_Admin::MENU_SLUG ) . '#' . self::SYNCS_ANCHOR,

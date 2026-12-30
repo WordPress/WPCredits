@@ -1125,7 +1125,7 @@ ck( 'B has no manager: no Write to the program, and with no guide the two lines 
 // The record's status is the Administrators' to read (1.123.78): it follows the thanks in the head, and a
 // member's head never prints it.
 ck( 'a manager reads the sponsor\'s status in the Overview head, after the thanks, and a member never does', array( 1 === preg_match( '#<p class="wpcpm-head__lede">[^<]*</p><p class="wpcpm-head__facts">Status: Approved</p>#', heads_of( $out ) ), strpos( $all_off, 'Status:' ), strpos( $all_off, 'wpcpm-head__facts' ) ), array( true, false, false ) );
-ck( 'the people card points a manager at the accounts of the sponsor being viewed, on the Sponsors screen\'s Accounts tab, where they are attached and removed', false !== strpos( substr( $b_company, strpos( $b_company, 'id="wpcpm-sponsor-people"' ) ), '<p class="wpcpm-student__note"><a href="https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=accounts&wpcpm_sponsor=' . $B . '">Attach or remove accounts on the Sponsors screen.</a></p>' ), true );
+ck( 'the people card points a manager at the accounts of the sponsor being viewed, where they are attached and removed', false !== strpos( substr( $b_company, strpos( $b_company, 'id="wpcpm-sponsor-people"' ) ), '<p class="wpcpm-student__note"><a href="https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=accounts&wpcpm_sponsor=' . $B . '">Attach or remove this sponsor&#039;s accounts.</a></p>' ), true );
 ck( 'and a sponsor no account acts for reads none on the People row', false !== strpos( $b_company, '<h3 class="wpcpm-group__title">People <span class="wpcpm-group__count">0</span></h3><span class="wpcpm-sponsor__state">0 accounts</span>' ), true );
 $GLOBALS['get'] = array();
 

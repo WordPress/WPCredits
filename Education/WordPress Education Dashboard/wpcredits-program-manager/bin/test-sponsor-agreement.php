@@ -401,6 +401,7 @@ require_once __DIR__ . '/stubs/temp-dir.php';
 require_once __DIR__ . '/stubs/posts.php';
 require_once __DIR__ . '/stubs/cleaners.php';
 require_once __DIR__ . '/stubs/specialchars.php';
+require_once __DIR__ . '/../includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
 require_once __DIR__ . '/../includes/class-wpcpm-request.php';
 require_once __DIR__ . '/../includes/class-wpcpm-pdf-check.php';
@@ -709,15 +710,14 @@ ck( 'the nonce was keyed to the record', end( $GLOBALS['nonce'] ), 'wpcpm_sponso
 ck( 'an upload records Awaiting review in the row at once', WPCPM_Sponsors_Index::row( $S )['agreement']['status'], 'Awaiting review' );
 ck( 'the summary is submitted and names the document', array( WPCPM_Sponsor_Agreement::summary( $S )['state'], WPCPM_Sponsor_Agreement::summary( $S )['pending_id'] ), array( 'submitted', $first ) );
 ck( 'the assigned manager is told once and the sponsor\'s accounts are not mailed', mail_log(), array( 'sponsor-agreement-received to administrator@example.test' ) );
-// The document is decided on the Administrator Dashboard, the one place that accepts or returns it,
-// and read first on the Sponsors screen, whose address the mail ends on: the queue tab, at the card
-// that lists the signed agreements.
+// The mail ends on the address where the document is read, the card that lists the signed agreements, and
+// says first that it is decided on the Administrator Dashboard, the one place that accepts or returns it.
 $received = end( $GLOBALS['mail'] );
 $received = isset( $received['mail']['body'] ) ? (string) $received['mail']['body'] : '';
-ck( 'the mail says where the document is decided, then where it is read first, and ends on that address, the Sponsors screen\'s queue tab at the signed agreements\' card', array(
-	false !== strpos( $received, "Accept or return it on the Administrator Dashboard. Read it first on the Sponsors screen:\r\n\r\nhttps://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements" ),
+ck( 'the mail says to read the document at its link, then where it is decided, and ends on that address, the signed agreements\' card: on the Sponsors screen\'s queue tab until that screen has moved', array(
+	false !== strpos( $received, "Read it here, then accept or return it on the Administrator Dashboard:\r\n\r\nhttps://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements" ),
 	'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements' === substr( $received, -strlen( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements' ) ),
-	strpos( $received, 'Read it on the Sponsors screen, then' ),
+	strpos( $received, 'Sponsors screen' ),
 ), array( true, true, false ) );
 ck( 'an audit row names the upload with the size and the hash', array( end( $GLOBALS['audit'] )['kind'], isset( end( $GLOBALS['audit'] )['data']['sha256'] ) ), array( 'sponsor_agreement_upload', true ) );
 
@@ -1205,6 +1205,7 @@ if ( ! class_exists( 'WPCPM_Return' ) ) {
 		const DASHBOARD = 'dashboard';
 		public static function field( $return, $anchor ) { echo '<input type="hidden" name="wpcpm_return" value="' . esc_attr( $return ) . '" data-anchor="' . esc_attr( $anchor ) . '" />'; }
 		public static function url( $fallback ) { return 'https://example.test/administrator-dashboard/#wpcpm-sponsor-agreements'; }
+		public static function part() { return ''; } // Pressed on the card; a company's page has a suite of its own.
 	}
 }
 if ( ! class_exists( 'WPCPM_Institutions' ) ) {
@@ -1529,7 +1530,7 @@ $sa_on    = sa_drawn( $sa_one, 'administrator' );
 $sa_x     = sa_doc( $sa_on );
 $sa_area  = '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-sagr-' . $sa_one . '"]';
 $sa_panel = '//div[@id="wpcpm-decide-sagr-' . $sa_one . '-return-panel"]';
-$sa_asks  = 'Accept the signed agreement from Other Sponsor? It is recorded as accepted with today\'s date and the 1 person at the company is emailed. Nothing is opened or closed by this: a company\'s Sponsor Dashboard never depended on an agreement. It can be taken out of force on the Sponsors screen\'s Agreements tab.';
+$sa_asks  = 'Accept the signed agreement from Other Sponsor? It is recorded as accepted with today\'s date and the 1 person at the company is emailed. Nothing is opened or closed by this: a company\'s Sponsor Dashboard never depended on an agreement. An Administrator can take it out of force later, with a note to the company.';
 
 // Check 1: posted fields. The old forms left with their branch (Task 18b), so what the forms post is pinned to what
 // the old forms posted, read at 76b5ecff, where this check compared the two: the address, the guard, the hidden fields

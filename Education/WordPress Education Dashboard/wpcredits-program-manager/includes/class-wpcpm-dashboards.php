@@ -220,11 +220,10 @@ class WPCPM_Dashboards {
 		// rather than the Accounts tab each opens on, or once the site keeps the record the Students view and the
 		// Mentor applications view, which the sentence then names; the Institutions screen at its Accounts tab,
 		// where the accounts the sentence asks for are made, rather than the queue it opens on; the
-		// Sponsors screen at its Accounts tab, where the accounts the sentence asks for are made; every
-		// other screen at its own address.
+		// Sponsors screen at its Accounts tab, where the accounts the sentence asks for are made, or once it has moved
+		// All sponsors, where they are made then; every other screen at its own address.
 		$screens = array(
 			'administrators' => 'admin.php?page=wpcpm-administrators',
-			'sponsors'       => 'admin.php?page=wpcpm-sponsors&tab=accounts',
 		);
 
 		$site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
@@ -235,6 +234,8 @@ class WPCPM_Dashboards {
 			$screen = WPCPM_Admin_Redirects::mentors( $site ? 'queue' : 'sync' );
 		} elseif ( 'institutions' === $module ) {
 			$screen = WPCPM_Admin_Redirects::institutions( 'accounts' );
+		} elseif ( 'sponsors' === $module ) {
+			$screen = WPCPM_Admin_Redirects::sponsors( 'accounts' );
 		} else {
 			$screen = admin_url( $screens[ $module ] );
 		}

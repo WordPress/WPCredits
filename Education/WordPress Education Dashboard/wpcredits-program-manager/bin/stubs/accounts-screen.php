@@ -121,6 +121,19 @@ class WP_User {
 	public function set_role( $role ) {
 		$this->roles = '' !== (string) $role ? array( (string) $role ) : array();
 	}
+	/**
+	 * A capability of the account's own, as core's `WP_User::add_cap()` and `remove_cap()` keep one beside its roles:
+	 * a sponsor's posting, which follows its accounts.
+	 *
+	 * @var array<string, bool>
+	 */
+	public $caps = array();
+	public function add_cap( $cap, $grant = true ) {
+		$this->caps[ (string) $cap ] = (bool) $grant;
+	}
+	public function remove_cap( $cap ) {
+		unset( $this->caps[ (string) $cap ] );
+	}
 }
 
 /** What wp_safe_redirect() does here: it stops the handler and carries the address it was sending the browser to. */

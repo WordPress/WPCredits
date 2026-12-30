@@ -412,6 +412,7 @@ ck( 'an area with no panel prints no opener and no Cancel', false === strpos( $h
 
 // ---- The heading and the side ----
 ck( 'the title replaces "Decide"', false !== strpos( WPCPM_UI::decide( array( 'id' => 'a', 'title' => 'Your decision', 'decisions' => array() ) ), '<h4 class="wpcpm-ui-h">Your decision</h4>' ), true );
+ck( 'an empty title prints no heading, for an area under the heading of the item it decides', WPCPM_UI::decide( array( 'id' => 'a', 'title' => '', 'decisions' => array() ) ), '<div class="wpcpm-ui-decide" id="a"><div class="wpcpm-ui-actions"></div></div>' );
 ck( 'the heading level can be given', false !== strpos( WPCPM_UI::decide( array( 'id' => 'a', 'level' => 'h5', 'decisions' => array() ) ), '<h5 class="wpcpm-ui-h">Decide</h5>' ), true );
 // Fix round 1, item 3: an area with no usable id prints nothing and says why; a key is normalised before it is an id.
 $GLOBALS['wrong'] = array();

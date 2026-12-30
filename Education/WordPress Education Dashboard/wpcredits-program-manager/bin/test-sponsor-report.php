@@ -859,6 +859,7 @@ class WPCPM_Sponsors {
 	const FLASH = 'sponsors_admin';
 }
 
+require_once __DIR__ . '/../includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/../includes/class-wpcpm-program.php';
 require_once __DIR__ . '/../includes/class-wpcpm-cohort.php';
 require_once __DIR__ . '/../includes/class-wpcpm-roster-index.php';

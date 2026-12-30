@@ -1422,6 +1422,28 @@ ck( 'site mode: each institutions count opens its own card on the Administrator 
 	'locked'       => 'https://site.example/administrator-dashboard/?wpcpm_view=watch#wpcpm-health',
 ) );
 
+// The sponsors' screen moves by itself, whoever keeps the students' record: once it has, each of its counts opens its
+// card on the Administrator Dashboard, drawn even when nothing waits in it by then; the offers running low are on Watch.
+if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
+	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
+}
+$sponsor_keys             = array( 'sponsor_applications', 'sponsor_posts', 'sponsor_offers', 'sponsor_events', 'sponsor_agreements', 'sponsor_reports', 'offers_low' );
+$GLOBALS['sponsors_here'] = true;
+$sponsor_targets          = array_intersect_key( WPCPM_Overview::targets(), array_flip( $sponsor_keys ) );
+$GLOBALS['sponsors_here'] = false;
+ck( 'with the sponsors\' screen moved each of its counts opens its own card, and not before', array( $sponsor_targets, preg_grep( '#^https://site\.example/wp-admin/admin\.php\?page=wpcpm-sponsors&#', array_intersect_key( WPCPM_Overview::targets(), array_flip( $sponsor_keys ) ), PREG_GREP_INVERT ) ), array(
+	array(
+		'sponsor_applications' => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-applications#wpcpm-sponsor-applications',
+		'sponsor_posts'        => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-posts#wpcpm-sponsor-posts',
+		'sponsor_offers'       => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-offers-review#wpcpm-sponsor-offers-review',
+		'sponsor_events'       => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-events#wpcpm-sponsor-events',
+		'sponsor_agreements'   => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-agreements#wpcpm-sponsor-agreements',
+		'sponsor_reports'      => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-reports#wpcpm-sponsor-reports',
+		'offers_low'           => 'https://site.example/administrator-dashboard/?wpcpm_view=watch&wpcpm_card=offers-low#wpcpm-offers-low',
+	),
+	array(),
+) );
+
 ck( 'site mode: the map sends the students waiting for a decision to the Students view filtered by Waiting for a decision, and the students waiting to graduate to it filtered by Pending graduation, and nothing else changes',
 	array(
 		$site_targets['enrollments'] ?? null,

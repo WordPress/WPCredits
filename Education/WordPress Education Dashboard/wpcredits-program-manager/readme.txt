@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.142
+Stable tag: 1.123.143
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,27 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.143 =
+
+Everything about sponsors is on the Administrator Dashboard, in short pages, and the **Sponsors and offers** screen leaves wp-admin.
+
+* The Administrator Dashboard's menu has a new section, **Sponsors**, with two pages: **All sponsors** and **Offers and codes**.
+* **All sponsors** is one list in place of three: the companies, their accounts and their agreements. Find a company, a person or an email address, and narrow the list by account, agreement and Administrator. **Add a sponsor** is above the list, and so is the way to the applications that wait for you.
+* Select several companies and press **Create account**, **Send invites** or **Resend invites**. The next page shows who it is for, who is left out and why, and nothing happens before you press the button there.
+* A company has a page of its own, in six short parts: **Overview**, **Record**, **Accounts**, **Agreement**, **Reports** and **Offers**. After a press you are back at the same part, and what you typed is kept when something is refused. When a contact email cannot be used, the page says why.
+* **Record** shows its main fields first. The rest is folded, each with a line on what is recorded. When a field in a closed part needs a change, that part opens.
+* The report editor is about half as long. It says that a report can be final without a PDF.
+* **Offers and codes** finds an offer by company, offer or person. An offer has two parts: **Offer**, and **Who claimed**, where you void a claim. When a search finds nothing, the page says in which other states there are offers. Companies with no offer yet are listed under it.
+* **Sponsor applications** on **Overview** says in plain sentences what the checks noticed, and warns when the address already has an account. **Approve** and **Reject** say what happens and who is emailed before the last button. The decided applications are one press away, with **Put back in the queue** and **Delete for good**.
+* The list for the handbook is at the end of **All sponsors**. An agreement you uploaded can be downloaded.
+* Every list shows 20 rows a page. Choose 50 or 100, and it stays that way for you.
+* On a phone, a row of a list takes about three lines, the filters stand two to a line, and what you can do with several rows is one line that opens.
+* The buttons over the list of students show every action that anybody in the list can take, on every page of it.
+* A school that was added or renamed on the site shows its name on the Student Report Card and the Mentor Report Card.
+* The line that counts the invitations being sent includes one that was added while the others were going out.
+* The checks on a school's application use plain words too.
+* Four emails to Administrators about sponsors name the new pages. The email about a code that did not work opens **Who claimed** of that offer. Old links, and links in emails already sent, open the new place.
 
 = 1.123.142 =
 

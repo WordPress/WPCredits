@@ -533,6 +533,23 @@ ck( 'in site mode an empty countries map makes that lookup false with the failed
 	array( $empty_state['lookups']['directory_country'], $empty_state['notices'], $GLOBALS['lookup_reads'] ),
 	array( false, array( 'The public list of mentors was not updated: the names in the linked table Countries could not be read (the site holds no countries map).' ), array( 'Teams', 'Languages' ) ) );
 
+echo "\n=== The names of the schools are the site's own (1.123.143) ===\n";
+
+// Since the site keeps the record no sync writes the stored names, so a school added on the site had none: its students
+// and mentors read "Not set" on the Report Cards. And a school renamed on the site kept its old name there.
+$names_before = array( get_option( WPCPM_Mentors_Sync::OPT_LOOKUPS ), get_option( WPCPM_Institutions_Index::OPT_NAME ) );
+update_option( WPCPM_Mentors_Sync::OPT_LOOKUPS, array( 'v' => WPCPM_Mentors_Sync::LOOKUPS_VERSION, 'institutions' => array( 'recSCHOOLN0000001' => 'Old Name Example', 'recSCHOOLN0000002' => 'Kept Example' ), 'teams' => array( 'recTEAMN000000001' => 'Core' ) ) );
+WPCPM_Institutions_Index::write( array( array( 'record_id' => 'recSCHOOLN0000001', 'name' => 'New Name Example' ), array( 'record_id' => 'recSCHOOLN0000003', 'name' => 'Added Example' ), array( 'record_id' => 'recSCHOOLN0000004', 'name' => '' ) ), 1 );
+ck( 'a school added on the site has its name', WPCPM_Mentors_Sync::resolve_stored( 'recSCHOOLN0000003', 'institutions' ), 'Added Example' );
+ck( 'a school renamed on the site has its new name', WPCPM_Mentors_Sync::resolve_stored( 'recSCHOOLN0000001', 'institutions' ), 'New Name Example' );
+ck( 'a school the site no longer lists keeps the name last read', WPCPM_Mentors_Sync::resolve_stored( 'recSCHOOLN0000002', 'institutions' ), 'Kept Example' );
+ck( 'a school with no name is left out, never a raw ID', array( WPCPM_Mentors_Sync::resolve_stored( 'recSCHOOLN0000004', 'institutions' ), array_key_exists( 'recSCHOOLN0000004', WPCPM_Mentors_Sync::lookups()['institutions'] ) ), array( '', false ) );
+ck( 'the teams are as they were', WPCPM_Mentors_Sync::lookups()['teams'], array( 'recTEAMN000000001' => 'Core' ) );
+update_option( WPCPM_Mentors_Sync::OPT_LOOKUPS, array( 'v' => 0, 'institutions' => array( 'recSCHOOLN0000002' => 'Wrong column' ) ) );
+ck( 'names stored by an older version are still discarded, and the site\'s own stand', WPCPM_Mentors_Sync::lookups()['institutions'], array( 'recSCHOOLN0000001' => 'New Name Example', 'recSCHOOLN0000003' => 'Added Example' ) );
+update_option( WPCPM_Mentors_Sync::OPT_LOOKUPS, $names_before[0] );
+update_option( WPCPM_Institutions_Index::OPT_NAME, $names_before[1] );
+
 ck( 'and nothing was asked of the stand-ins that they do not model', $GLOBALS['unmodeled'], array() );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );

@@ -1088,7 +1088,13 @@ final class WPCPM_Sponsor_Report_Files {
 	private static function bounce( $status, $post_id ) {
 		WPCPM_Flash::set( WPCPM_Sponsors::FLASH, $status );
 
-		wp_safe_redirect( (int) $post_id > 0 ? WPCPM_Sponsor_Report_Screen::editor_url( (int) $post_id ) : admin_url( 'admin.php?page=wpcpm-sponsors&tab=reports' ) );
+		// Pressed in the editor on the company's page (1.123.143): back to it there.
+		if ( class_exists( 'WPCPM_Return' ) && '' !== WPCPM_Return::part() ) {
+			wp_safe_redirect( WPCPM_Return::url( home_url( '/' ) ) );
+			exit;
+		}
+
+		wp_safe_redirect( (int) $post_id > 0 ? WPCPM_Sponsor_Report_Screen::editor_url( (int) $post_id ) : WPCPM_Admin_Redirects::sponsors( 'reports' ) );
 		exit;
 	}
 

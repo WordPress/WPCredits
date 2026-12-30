@@ -357,6 +357,7 @@ require_once __DIR__ . '/stubs/caps.php';
 require_once __DIR__ . '/stubs/parts-inventory.php';
 require_once __DIR__ . '/stubs/cleaners.php';
 require_once __DIR__ . '/stubs/specialchars.php';
+require_once __DIR__ . '/../includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
 // The shared parts and the refusal markup their fields print (Task 13a): the decision is drawn on them behind the switch.
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
@@ -617,6 +618,16 @@ WPCPM_Sponsor_Posts::set_posting( $S, false, 1 );
 $html = card( $S, 20 );
 ck( 'with posting off the member reads one sentence instead of Write a post, and no wp-admin link', array( false !== strpos( $html, 'The program has not enabled posting for this sponsor.' ), strpos( $html, 'post-new.php' ), strpos( $html, 'edit.php' ) ), array( true, false, false ) );
 $html = card( $S, 1 );
+if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
+	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
+}
+if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
+	class WPCPM_Administrators_Dashboard { public static function page_url() { return 'https://example.test/administrator-dashboard/'; } }
+}
+$GLOBALS['sponsors_here'] = true;
+$off_moved                = card( $S, 1 );
+$GLOBALS['sponsors_here'] = false;
+ck( 'and once the Sponsors screen has moved, a manager reads where posting is turned on then: on the company\'s page under All sponsors', array( substr_count( $off_moved, '<p class="wpcpm-student__note">Posting is off for this sponsor. To turn it on, open the company under All sponsors on the Administrator Dashboard.</p>' ), strpos( $off_moved, 'Sponsors screen' ) ), array( 1, false ) );
 ck( 'and a manager reads that posting is off and where it is switched on: Manage accounts on the Sponsors screen\'s Accounts tab', false !== strpos( $html, '<p class="wpcpm-student__note">Posting is off for this sponsor. Switch it on from Manage accounts on the Sponsors screen&#039;s Accounts tab.</p>' ), true );
 WPCPM_Sponsor_Posts::set_posting( $S, true, 1 );
 ck( 'an empty card says so in the page\'s own words', false !== strpos( card( $S2, 1 ), '<p class="wpcpm-student__note">No posts yet.</p>' ), true );
