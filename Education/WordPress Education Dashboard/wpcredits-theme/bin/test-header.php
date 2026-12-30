@@ -435,8 +435,8 @@ foreach ( sheet_rules() as $rule ) {
 	}
 }
 
-ck( 'the header, not its row, is the box a phone\'s open menu hangs from, so the row\'s width does not reach it: `.wpc-header` is positioned in the phone\'s query (the panel as wide as the header, at its foot); no rule positions the row',
-	array( rules_of( '.wpc-header', '@media ( max-width: 640px )' ), $positioned ),
+ck( 'the header, not its row, is the box a phone\'s open menu hangs from, so the row\'s width does not reach it: `.wpc-header` is positioned in the query that has the menu (the panel as wide as the header, at its foot); no rule positions the row',
+	array( rules_of( '.wpc-header', '@media ( max-width: 960px )' ), $positioned ),
 	array( array( array( 'position: relative;' ) ), array() ) );
 
 echo "\n=== The markup the menu needs ===\n";
@@ -754,7 +754,7 @@ ck( 'the open phone overlay\'s links read from the left, as the Get involved row
 		rules_of( $overlay_links, $open_at ),
 		rules_of( '.wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wpc-involve-list__title, .wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wpc-involve-list .wpc-involve__link', $open_at ),
 		min( array_map( $specificity, $selectors_of( $overlay_column ) ) ) > max( array_map( $specificity, $core_column ) ),
-		count( array_filter( sheet_rules(), static function ( $rule ) { return false !== strpos( str_replace( ':not( .is-menu-open )', '', $rule['selector'] ), 'is-menu-open' ) && '@media ( max-width: 960px )' !== $rule['at'] && '@media ( max-width: 640px )' !== $rule['at']; } ) ),
+		count( array_filter( sheet_rules(), static function ( $rule ) { return false !== strpos( str_replace( ':not( .is-menu-open )', '', $rule['selector'] ), 'is-menu-open' ) && '@media ( max-width: 960px )' !== $rule['at'] && '@media ( max-width: 640px )' !== $rule['at'] && '@media ( max-width: 960px ) and ( max-height: 340px )' !== $rule['at']; } ) ),
 	),
 	array(
 		array( array( 'align-items: stretch;', 'text-align: left;' ) ),
@@ -763,6 +763,40 @@ ck( 'the open phone overlay\'s links read from the left, as the Get involved row
 		true,
 		0,
 	) );
+
+// The open menu ends inside the window (theme 1.32.43): it had no height of its own while core keeps the page behind
+// it from scrolling, so on a phone its last rows lay under the browser's bar, out of reach.
+$open_panel = '.wpc-header .wpc-nav.wp-block-navigation .wp-block-navigation__responsive-container.is-menu-open';
+$open_parts = array( '.wp-block-navigation__responsive-close', '.wp-block-navigation__responsive-dialog' );
+
+ck( 'the open menu is no taller than the window under it, its list scrolls inside it, starting below the Close button (a margin: padding would scroll with the rows, which then slid under the button), and a shadow at its lower edge says there is more until the list ends; every wrapper between the two may shrink',
+	array(
+		array_values( preg_grep( '/^(box-sizing|max-height|overflow)/', rules_of( $open_panel, $open_at )[0] ) ),
+		rules_of( $open_panel . ' ' . $open_parts[0] . ', ' . $open_panel . ' ' . $open_parts[1], $open_at ),
+		rules_of( $open_panel . ' .wp-block-navigation__responsive-container-content', $open_at ),
+	),
+	array(
+		array( 'box-sizing: border-box;', 'max-height: calc( 100vh - var( --wpc-menu-top, 216px ) );', 'max-height: calc( 100dvh - var( --wpc-menu-top, 216px ) );', 'overflow: hidden;' ),
+		array( array( 'display: flex;', 'flex: 0 1 auto;', 'flex-direction: column;', 'margin-top: 0;', 'min-height: 0;' ) ),
+		array( array( 'background: linear-gradient( to top, var( --wpc-surface ) 14px, rgba( 255, 255, 255, 0 ) ) bottom / 100% 36px no-repeat local, linear-gradient( to top, rgba( 0, 0, 0, .14 ), rgba( 0, 0, 0, 0 ) ) bottom / 100% 14px no-repeat scroll;', 'flex: 0 1 auto;', 'flex-wrap: nowrap;', 'margin-top: 44px;', 'min-height: 0;', 'overflow-y: auto;', 'overscroll-behavior: contain;', 'padding-bottom: calc( 20px + env( safe-area-inset-bottom, 0px ) );', 'padding-top: 0;' ) ),
+	) );
+
+ck( 'the open menu hangs off the header at every width that has it, one rule for all of them: pinned to the window, it covered the header from 641px to 960px wherever the page stood at its top',
+	array(
+		array_values( preg_grep( '/^(position|top):/', rules_of( $open_panel, $open_at )[0] ) ),
+		rules_of( '.wpc-header', $open_at ),
+		rules_of( '.wpc-header .wpc-nav.wp-block-navigation', $open_at ),
+		count( array_filter( sheet_rules(), static function ( $rule ) use ( $open_panel ) { return '@media ( max-width: 960px ) and ( max-height: 340px )' !== $rule['at'] && 1 === preg_match( '/\.is-menu-open\s*(,|$)/', $rule['selector'] ) && preg_grep( '/^(position|top):/', $rule['declarations'] ); } ) ),
+	),
+	array( array( 'position: absolute;', 'top: 100%;' ), array( array( 'position: relative;' ) ), array( array( 'position: static;' ) ), 1 ) );
+
+ck( 'in a window too low for the bars and a menu under them (a phone on its side, or a page zoomed to 400%), the open menu takes the whole window under the admin bar: under the header there was room for the Close button and hardly a row',
+	rules_of( $open_panel, '@media ( max-width: 960px ) and ( max-height: 340px )' ),
+	array( array( 'max-height: calc( 100vh - var( --wp-admin--admin-bar--height, 0px ) );', 'max-height: calc( 100dvh - var( --wp-admin--admin-bar--height, 0px ) );', 'position: fixed;', 'top: var( --wp-admin--admin-bar--height, 0px );' ) ) );
+
+ck( 'while the menu is open, the header stands above the WordPress.org bar (250) and the plugin\'s Help button (99990), which lay over the Close button of a low window and over the last rows of a phone; the admin bar (99999) stays above it',
+	rules_of( '.wpc-header-part:has( .is-menu-open )', $open_at ),
+	array( array( 'z-index: 99995;' ) ) );
 
 $header_php = theme_file( 'inc/header.php' );
 $lone_head  = substr( $header_php, 0, (int) strpos( $header_php, 'function wpcredits_lone_nav_item(' ) );

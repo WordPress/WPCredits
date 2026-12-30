@@ -25,6 +25,12 @@
  * what the browser reports as a resize loop. A group placed absolutely, as the menu's panel is below
  * 1200px (under a one-row bar), never marks the bar, wherever it lies.
  *
+ * The open menu hangs off the header and is no taller than the window under it, so its list scrolls
+ * there. Where it starts depends on what stands above the header and how far the page is scrolled,
+ * which nothing in CSS can read: `--wpc-menu-top` is the header's lower edge in the window, rounded
+ * up, written as the menu opens and again while it is open, when the header or the window changes or
+ * the page moves: the WordPress.org header's own script takes the page to its top as a menu opens.
+ *
  * Without a header part on the page, or in a browser without `ResizeObserver`, it does nothing
  * and the stylesheet's fallbacks apply.
  */
@@ -41,10 +47,17 @@
 	var header = part.querySelector( '.wpc-header' );
 	var brand = part.querySelector( '.wpc-brand' );
 	var group = part.querySelector( '.wpc-nav__center' );
+	var menu = part.querySelector( '.wp-block-navigation__responsive-container' );
 	var frame = 0;
 
 	function measure() {
 		root.style.setProperty( '--wpc-header-live', Math.ceil( part.getBoundingClientRect().height ) + 'px' );
+	}
+
+	function fit() {
+		if ( header && menu && menu.classList.contains( 'is-menu-open' ) ) {
+			root.style.setProperty( '--wpc-menu-top', Math.max( 0, Math.ceil( header.getBoundingClientRect().bottom ) ) + 'px' );
+		}
 	}
 
 	function arrange() {
@@ -62,11 +75,18 @@
 
 	new window.ResizeObserver( function () {
 		measure();
+		fit();
 
 		if ( ! frame ) {
 			frame = window.requestAnimationFrame( arrange );
 		}
 	} ).observe( part );
+
+	if ( menu && 'function' === typeof window.MutationObserver ) {
+		new window.MutationObserver( fit ).observe( menu, { attributes: true, attributeFilter: [ 'class' ] } );
+		window.addEventListener( 'resize', fit );
+		window.addEventListener( 'scroll', fit, { passive: true } );
+	}
 
 	arrange();
 	measure();

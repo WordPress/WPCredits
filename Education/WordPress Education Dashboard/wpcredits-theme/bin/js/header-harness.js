@@ -465,6 +465,44 @@ scenario( 'the header\'s height is written on the root as before, rounded up', '
 	return where.document.documentElement.style.getPropertyValue( '--wpc-header-live' );
 } );
 
+scenario( 'opening the phone menu writes where it starts, the header\'s lower edge rounded up, so its list ends inside the window; a closed menu writes nothing, and the header or the window changing, or the page moving, while it is open writes it again', [ '', '167px', '191px', '58px', '125px', '125px' ], () => {
+	const where = open( 'admin', ( page ) => {
+		page.document.querySelector( '.wpc-header' ).box = { top: 90, bottom: 166.4 };
+	} );
+	const menu = where.document.querySelector( '.wp-block-navigation__responsive-container' );
+	const top = () => where.document.documentElement.style.getPropertyValue( '--wpc-menu-top' ) || '';
+	const move = ( bottom ) => {
+		where.document.querySelector( '.wpc-header' ).box = { top: 0, bottom };
+	};
+	const seen = [];
+
+	where.resize();
+	seen.push( top() );
+	menu.classList.add( 'is-menu-open' );
+
+	return settled().then( () => {
+		seen.push( top() );
+		move( 190.2 );
+		where.resize();
+		seen.push( top() );
+		move( 58 );
+		where.window.resizeTo( 393 );
+		seen.push( top() );
+		move( 124.5 );
+		( where.window.listeners.scroll || [] ).forEach( ( listener ) => listener( makeEvent( 'scroll' ) ) );
+		seen.push( top() );
+		menu.classList.remove( 'is-menu-open' );
+
+		return settled();
+	} ).then( () => {
+		move( 300 );
+		where.resize();
+		seen.push( top() );
+
+		return seen;
+	} );
+} );
+
 ( async () => {
 	let failed = 0;
 

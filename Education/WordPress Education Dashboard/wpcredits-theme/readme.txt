@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.42
+Stable tag: 1.32.43
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -218,6 +218,15 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.43 =
+
+* On a phone, every item of the open menu can be reached. The menu ends at the edge of the window and its list scrolls, with the Close button always above it. Before, the last rows lay under the browser's bar (WordPress/WPCredits#352).
+* A shadow at the menu's lower edge says there is more to scroll to.
+* The Help button no longer lies on the last rows of the open menu.
+* In a very low window, such as a page zoomed to 400%, the open menu takes the whole window, so there is room for its rows.
+* On a tablet, and on a phone held sideways, the open menu starts below the site's header. Before, it covered the site's name and buttons.
+* For developers: `assets/js/header-height.js` writes `--wpc-menu-top`, where the open menu starts in the window.
 
 = 1.32.42 =
 
