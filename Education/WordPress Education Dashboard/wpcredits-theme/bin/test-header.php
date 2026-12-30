@@ -778,7 +778,7 @@ ck( 'the open menu is no taller than the window under it, its list scrolls insid
 	array(
 		array( 'box-sizing: border-box;', 'max-height: calc( 100vh - var( --wpc-menu-top, 216px ) );', 'max-height: calc( 100dvh - var( --wpc-menu-top, 216px ) );', 'overflow: hidden;' ),
 		array( array( 'display: flex;', 'flex: 0 1 auto;', 'flex-direction: column;', 'margin-top: 0;', 'min-height: 0;' ) ),
-		array( array( 'background: linear-gradient( to top, var( --wpc-surface ) 14px, rgba( 255, 255, 255, 0 ) ) bottom / 100% 36px no-repeat local, linear-gradient( to top, rgba( 0, 0, 0, .14 ), rgba( 0, 0, 0, 0 ) ) bottom / 100% 14px no-repeat scroll;', 'flex: 0 1 auto;', 'flex-wrap: nowrap;', 'margin-top: 44px;', 'min-height: 0;', 'overflow-y: auto;', 'overscroll-behavior: contain;', 'padding-bottom: calc( 20px + env( safe-area-inset-bottom, 0px ) );', 'padding-top: 0;' ) ),
+		array( array( 'background: linear-gradient( to top, var( --wpc-surface ) 14px, rgba( 255, 255, 255, 0 ) ) bottom / 100% 36px no-repeat local, linear-gradient( to top, rgba( 0, 0, 0, .24 ), rgba( 0, 0, 0, 0 ) ) bottom / 100% 14px no-repeat scroll;', 'flex: 0 1 auto;', 'flex-wrap: nowrap;', 'margin-top: 44px;', 'min-height: 0;', 'overflow-y: auto;', 'overscroll-behavior: contain;', 'padding-bottom: calc( 20px + env( safe-area-inset-bottom, 0px ) );', 'padding-top: 0;' ) ),
 	) );
 
 ck( 'the open menu hangs off the header at every width that has it, one rule for all of them: pinned to the window, it covered the header from 641px to 960px wherever the page stood at its top',
@@ -797,6 +797,10 @@ ck( 'in a window too low for the bars and a menu under them (a phone on its side
 ck( 'while the menu is open, the header stands above the WordPress.org bar (250) and the plugin\'s Help button (99990), which lay over the Close button of a low window and over the last rows of a phone; the admin bar (99999) stays above it',
 	rules_of( '.wpc-header-part:has( .is-menu-open )', $open_at ),
 	array( array( 'z-index: 99995;' ) ) );
+
+ck( 'in the open menu no row is gray by itself: the row over a submenu, which is always open there, and the first row, which gets the focus as the menu opens, looked like the page the reader is on; under a pointer or the keyboard it is gray like every row',
+	rules_of( '.wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation-item__content:focus:not( :hover ):not( :focus-visible ), .wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation-submenu__toggle[aria-expanded="true"]:not( :hover ):not( :focus-visible )', $open_at ),
+	array( array( 'background: none;' ) ) );
 
 $header_php = theme_file( 'inc/header.php' );
 $lone_head  = substr( $header_php, 0, (int) strpos( $header_php, 'function wpcredits_lone_nav_item(' ) );

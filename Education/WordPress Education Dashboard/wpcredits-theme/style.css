@@ -4,7 +4,7 @@ Theme URI: https://example.com/wpcredits-theme
 Author: Maciej Pilarski
 Author URI: https://example.com
 Description: A block theme and the front end for the WPCredits Program Manager plugin. Gives the program a landing page built from patterns, a branded login, and a full-width "Mentor Report Card" template that dresses the plugin's own page as a compact, triaged, printable list. Chrome follows the WordPress Education Initiatives site; inside the dashboard the patterns are wp-admin native.
-Version: 1.32.43
+Version: 1.32.44
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
@@ -2066,7 +2066,7 @@ p.is-style-pill {
 	   under the button. The shadow at the lower edge says there is more: it is fixed to the list's window, and the white
 	   over it moves with the rows, so it covers the shadow once the list has reached its end. */
 	.wpc-header .wpc-nav.wp-block-navigation .wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation__responsive-container-content {
-		background: linear-gradient( to top, var( --wpc-surface ) 14px, rgba( 255, 255, 255, 0 ) ) bottom / 100% 36px no-repeat local, linear-gradient( to top, rgba( 0, 0, 0, .14 ), rgba( 0, 0, 0, 0 ) ) bottom / 100% 14px no-repeat scroll;
+		background: linear-gradient( to top, var( --wpc-surface ) 14px, rgba( 255, 255, 255, 0 ) ) bottom / 100% 36px no-repeat local, linear-gradient( to top, rgba( 0, 0, 0, .24 ), rgba( 0, 0, 0, 0 ) ) bottom / 100% 14px no-repeat scroll;
 		flex: 0 1 auto;
 		flex-wrap: nowrap;
 		margin-top: 44px;
@@ -2075,6 +2075,13 @@ p.is-style-pill {
 		overscroll-behavior: contain;
 		padding-bottom: calc( 20px + env( safe-area-inset-bottom, 0px ) );
 		padding-top: 0;
+	}
+
+	/* No row is gray by itself here. The row over a submenu, such as Impact, is always open in this menu, and the first
+	   row gets the focus as the menu opens: both looked like the page the reader is on. A keyboard's focus stays gray. */
+	.wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation-item__content:focus:not( :hover ):not( :focus-visible ),
+	.wpc-header .wpc-nav .wp-block-navigation__responsive-container.is-menu-open .wp-block-navigation-submenu__toggle[aria-expanded="true"]:not( :hover ):not( :focus-visible ) {
+		background: none;
 	}
 
 	/* The open overlay's rows stand 8px apart, every row. At 2px the two outline buttons that ended a
