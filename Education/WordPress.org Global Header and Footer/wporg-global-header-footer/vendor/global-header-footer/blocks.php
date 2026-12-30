@@ -20,8 +20,7 @@ add_filter( 'render_block_data', __NAMESPACE__ . '\update_block_style_colors' );
 /**
  * Register block types
  *
- * These are intentionally missing arguments like `title`, `category`, `icon`, etc, because we don't want them
- * showing up in the Block Inserter, regardless of which theme is running.
+ * Their `block.json` files keep them out of the Block Inserter, regardless of which theme is running.
  */
 function register_block_types() {
 	register_block_type(
@@ -45,7 +44,7 @@ function register_block_types() {
 function register_block_assets() {
 	// Our custom login screen is technically a front-end page, so the script/style are enqueued by default.
 	// That's unnecessary because the header/footer isn't rendered in there.
-	if ( 'login.wordpress.org' === $_SERVER['SERVER_NAME'] ) {
+	if ( isset( $_SERVER['SERVER_NAME'] ) && 'login.wordpress.org' === $_SERVER['SERVER_NAME'] ) {
 		return;
 	}
 
@@ -75,8 +74,8 @@ function register_block_assets() {
 		'wporg-global-header-script',
 		'wporgGlobalHeaderI18n',
 		array(
-			'openSearchLabel' => __( 'Open Search', 'wporg' ),
-			'closeSearchLabel' => __( 'Close Search', 'wporg' ),
+			'openSearchLabel'   => __( 'Open Search', 'wporg' ),
+			'closeSearchLabel'  => __( 'Close Search', 'wporg' ),
 			'overflowMenuLabel' => __( 'More menu', 'wporg' ),
 		)
 	);
@@ -91,8 +90,8 @@ function register_routes() {
 		'header',
 		array(
 			array(
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => __NAMESPACE__ . '\rest_render_global_header',
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => __NAMESPACE__ . '\rest_render_global_header',
 				'permission_callback' => '__return_true',
 			),
 		)
@@ -103,8 +102,8 @@ function register_routes() {
 		'header/codex',
 		array(
 			array(
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => __NAMESPACE__ . '\rest_render_codex_global_header',
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => __NAMESPACE__ . '\rest_render_codex_global_header',
 				'permission_callback' => '__return_true',
 			),
 		)
@@ -115,8 +114,8 @@ function register_routes() {
 		'header/planet',
 		array(
 			array(
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => __NAMESPACE__ . '\rest_render_planet_global_header',
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => __NAMESPACE__ . '\rest_render_planet_global_header',
 				'permission_callback' => '__return_true',
 			),
 		)
@@ -127,8 +126,8 @@ function register_routes() {
 		'footer',
 		array(
 			array(
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => __NAMESPACE__ . '\rest_render_global_footer',
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => __NAMESPACE__ . '\rest_render_global_footer',
 				'permission_callback' => '__return_true',
 			),
 		)
@@ -150,11 +149,21 @@ function update_google_fonts_url( $src, $handle ) {
 }
 
 /**
- * Add preconnect resource hints for the Google Fonts API.
+ * Add preconnect resource hints for the Google Fonts API, on pages that load a Google Fonts stylesheet.
  */
 function preload_google_fonts() {
-	echo '<link rel="preconnect" href="https://fonts.googleapis.com">';
-	echo '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin> ';
+	$styles = wp_styles();
+
+	// Head styles are already printed here, `wp_print_styles` runs at priority 8.
+	foreach ( $styles->done as $handle ) {
+		$src = $styles->registered[ $handle ]->src ?? '';
+
+		if ( is_string( $src ) && str_contains( $src, 'fonts.googleapis.com' ) ) {
+			echo '<link rel="preconnect" href="https://fonts.googleapis.com">';
+			echo '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin> ';
+			return;
+		}
+	}
 }
 
 /**
@@ -221,12 +230,12 @@ function restore_inner_group_container() {
  *
  * @return string
  */
-function rest_render_global_header( $request ) {
+function rest_render_global_header() {
 
 	// Remove the theme stylesheet from rest requests.
 	add_filter(
 		'wp_enqueue_scripts',
-		function() {
+		function () {
 			remove_theme_support( 'wp4-styles' );
 
 			wp_dequeue_style( 'wporg-parent-2021-style' );
@@ -241,28 +250,16 @@ function rest_render_global_header( $request ) {
 	);
 
 	// Serve the request as HTML.
-	add_filter(
-		'rest_pre_serve_request',
-		function( $served, $result ) {
-			header( 'Content-Type: text/html' );
-			header( 'X-Robots-Tag: noindex, follow' );
-
-			echo $result->get_data();
-
-			return true;
-		},
-		10,
-		2
-	);
+	add_filter( 'rest_pre_serve_request', __NAMESPACE__ . '\serve_rest_html', 10, 2 );
 
 	// Filter out element-level styles (h1, etc) to prevent clashes in sites
 	// using this header.
 	add_filter(
 		'wp_theme_json_get_style_nodes',
-		function( $nodes ) {
+		function ( $nodes ) {
 			return array_filter(
 				$nodes,
-				function( $node ) {
+				function ( $node ) {
 					return ! in_array( 'elements', $node['path'], true );
 				},
 				ARRAY_FILTER_USE_BOTH
@@ -271,6 +268,32 @@ function rest_render_global_header( $request ) {
 	);
 
 	return rewrite_assets_to_cdn( do_blocks( '<!-- wp:wporg/global-header /-->' ) );
+}
+
+/**
+ * Serve a header/footer REST response as HTML instead of JSON.
+ *
+ * Requests with `_envelope` are wrapped into an array before this filter runs, so those
+ * are left to the REST server, which returns the markup inside the JSON envelope.
+ *
+ * @param bool              $served Whether the request has already been served.
+ * @param \WP_REST_Response $result The response to serve.
+ * @return bool
+ */
+function serve_rest_html( $served, $result ) {
+	$markup = $result->get_data();
+
+	if ( ! is_string( $markup ) ) {
+		return $served;
+	}
+
+	header( 'Content-Type: text/html' );
+	header( 'X-Robots-Tag: noindex, follow' );
+
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered block templates and wp_head/wp_footer output must retain their HTML and scripts.
+	echo $markup;
+
+	return true;
 }
 
 /**
@@ -304,28 +327,39 @@ function rewrite_assets_to_cdn( $markup ) {
  *
  * @return string
  */
-function rest_render_codex_global_header( $request ) {
-	add_action( 'wp_head', function() {
-		echo '<!-- [codex head meta] -->', "\n";
-	}, 1 );
+function rest_render_codex_global_header() {
+	add_action(
+		'wp_head',
+		function () {
+			echo '<!-- [codex head meta] -->', "\n";
+		},
+		1
+	);
 
-	add_action( 'wp_head', function() {
-		echo '<!-- [codex head scripts] -->', "\n";
-	}, 100 );
+	add_action(
+		'wp_head',
+		function () {
+			echo '<!-- [codex head scripts] -->', "\n";
+		},
+		100
+	);
 
-	add_filter( 'body_class', function( $class ) {
-		return [
-			'wporg-responsive',
-			'wporg-codex'
-		];
-	} );
+	add_filter(
+		'body_class',
+		function () {
+			return [
+				'wporg-responsive',
+				'wporg-codex',
+			];
+		}
+	);
 
 	wp_enqueue_style( 'codex-wp4', 'https://s.w.org/style/codex-wp4.css', array( 'wp4-styles' ), 4 );
 
 	// Remove <title> tags.
 	remove_theme_support( 'title-tag' );
 
-	$markup = rest_render_global_header( $request );
+	$markup = rest_render_global_header();
 	$markup = preg_replace( '!<html[^>]+>!i', '<!-- [codex head html] -->', $markup );
 
 	return $markup;
@@ -336,33 +370,61 @@ function rest_render_codex_global_header( $request ) {
  *
  * @return string
  */
-function rest_render_planet_global_header( $request ) {
-	add_filter( 'pre_get_document_title', function() {
-		return 'Planet &mdash; WordPress.org';
-	} );
+function rest_render_planet_global_header() {
+	add_filter(
+		'pre_get_document_title',
+		function () {
+			return 'Planet &mdash; WordPress.org';
+		}
+	);
 
-	add_filter( 'wporg_canonical_url', function() {
-		return 'https://planet.wordpress.org/';
-	} );
+	add_filter(
+		'wporg_canonical_url',
+		function () {
+			return 'https://planet.wordpress.org/';
+		}
+	);
 
-	add_filter( 'body_class', function( $class ) {
-		return [
-			'wporg-responsive',
-			'wporg-planet'
-		];
-	} );
+	add_filter(
+		'body_class',
+		function () {
+			return [
+				'wporg-responsive',
+				'wporg-planet',
+			];
+		}
+	);
 
-	return rest_render_global_header( $request );
+	return rest_render_global_header();
+}
+
+/**
+ * Whether to wrap the blocks in the classic document markup of `classic-header.php` and `classic-footer.php`.
+ *
+ * Classic themes need it on the front end, and the REST API routes serve it to external consumers. Block themes
+ * preview the blocks in the Site Editor's iframe, which gets its styles from that document. Classic themes preview
+ * them in the block-based Widgets screen, outside an iframe, where the document's styles would break the editor.
+ *
+ * @see https://meta.trac.wordpress.org/ticket/6754
+ *
+ * @return bool
+ */
+function should_render_classic_document(): bool {
+	if ( wp_is_block_theme() ) {
+		return defined( 'REST_REQUEST' ) && REST_REQUEST;
+	}
+
+	$rest_route = $GLOBALS['wp']->query_vars['rest_route'] ?? '';
+
+	return ! str_starts_with( strtolower( $rest_route ), '/wp/v2/block-renderer/' );
 }
 
 /**
  * Render the global header in a block context.
  *
- * @param array $attributes The block attributes.
- *
  * @return string Returns the block content.
  */
-function render_global_header( $attributes = array() ) {
+function render_global_header() {
 	remove_inner_group_container();
 
 	if ( is_rosetta_site() ) {
@@ -383,7 +445,7 @@ function render_global_header( $attributes = array() ) {
 		 * Do not translate into your own language. If you don't use Inter
 		 * for body text, you can ignore this.
 		 */
-		$subsets = _x( 'latin', 'Inter subsets, comma separated', 'wporg' );
+		$subsets                = _x( 'latin', 'Inter subsets, comma separated', 'wporg' );
 		list( $font, $subsets ) = apply_filters( 'wporg_preload_body_font', [ 'Inter', $subsets ] );
 		global_fonts_preload( $font, $subsets );
 	}
@@ -417,7 +479,7 @@ function render_global_header( $attributes = array() ) {
 	 * API requests also need `<head>` etc so they can get the styles.
 	 */
 	$head_markup = '';
-	if ( ! wp_is_block_theme() || $is_rest_request ) {
+	if ( should_render_classic_document() ) {
 		ob_start();
 		require_once __DIR__ . '/classic-header.php';
 		$head_markup = ob_get_clean();
@@ -603,8 +665,8 @@ function get_global_menu_items() {
 			),
 		),
 		array(
-			'title' => esc_html_x( 'Swag ↗︎', 'Menu item title', 'wporg' ),
-			'url'   => 'https://mercantile.wordpress.org/',
+			'title' => esc_html_x( 'Merch ↗︎', 'Menu item title', 'wporg' ),
+			'url'   => 'https://mercantile.wordpress.org/?utm_source=wordpress.org&utm_medium=header&utm_campaign=global-nav',
 			'type'  => 'custom',
 		),
 	);
@@ -620,7 +682,7 @@ function get_global_menu_items() {
  *
  * @return array[]
  */
-function get_rosetta_menu_items() : array {
+function get_rosetta_menu_items(): array {
 	/** @var Rosetta_Sites $rosetta */
 	global $rosetta;
 
@@ -644,7 +706,7 @@ function get_rosetta_menu_items() : array {
  *
  * @return string
  */
-function get_rosetta_name() : string {
+function get_rosetta_name(): string {
 	/** @var Rosetta_Sites $rosetta */
 	global $rosetta;
 
@@ -657,7 +719,7 @@ function get_rosetta_name() : string {
  * Some items saved in Rosetta nav menus are redundant, because the global header already includes Download and
  * Home links (via the logo).
  *
- * @param WP_Post $menu_item
+ * @param WP_Post $item The menu item.
  *
  * @return bool
  */
@@ -666,10 +728,11 @@ function is_valid_rosetta_menu_item( $item ) {
 	 * Cover full URLs like `https://ar.wordpress.org/` and `https://ar.wordpress.org/download/`; and relative
 	 * ones like  `/` and `/download/`.
 	 */
-	$redundant_slugs = array( '/download/', '/txt-download/', '/', "/{$_SERVER['HTTP_HOST']}/" );
+	$host            = isset( $_SERVER['HTTP_HOST'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) : '';
+	$redundant_slugs = array( '/download/', '/txt-download/', '/', "/{$host}/" );
 
 	// Not using `basename()` because that would match `/foo/download`
-	$irrelevant_url_parts = array( 'http://', 'https://', $_SERVER['HTTP_HOST'] );
+	$irrelevant_url_parts = array( 'http://', 'https://', $host );
 
 	$item_slug = str_replace( $irrelevant_url_parts, '', $item->url );
 	$item_slug = trailingslashit( $item_slug );
@@ -690,7 +753,7 @@ function normalize_rosetta_items( $rosetta_items ) {
 
 	// Standardise the menu classes.
 	foreach ( $rosetta_items as $index => $item ) {
-		$rosetta_items[ $index ]->classes  = implode( ' ', (array) $item->classes );
+		$rosetta_items[ $index ]->classes = implode( ' ', (array) $item->classes );
 	}
 
 	// Assign the top-level menu items.
@@ -818,23 +881,15 @@ function render_header_alert_banner() {
  *
  * @return string
  */
-function rest_render_global_footer( $request ) {
-
+function rest_render_global_footer() {
 	/*
 	 * Render the header but discard the markup, so that any header styles/scripts
 	 * required are then available for output in the footer.
 	 */
 	do_blocks( '<!-- wp:wporg/global-header /-->' );
 
-	// Serve the request as HTML
-	add_filter( 'rest_pre_serve_request', function( $served, $result ) {
-		header( 'Content-Type: text/html' );
-		header( 'X-Robots-Tag: noindex, follow' );
-
-		echo $result->get_data();
-
-		return true;
-	}, 10, 2 );
+	// Serve the request as HTML.
+	add_filter( 'rest_pre_serve_request', __NAMESPACE__ . '\serve_rest_html', 10, 2 );
 
 	$markup = do_blocks( '<!-- wp:wporg/global-footer /-->' );
 	$markup = rewrite_assets_to_cdn( $markup );
@@ -845,13 +900,11 @@ function rest_render_global_footer( $request ) {
 /**
  * Render the global footer in a block context.
  *
- * @param array    $attributes Block attributes.
- * @param string   $content    Block default content.
- * @param WP_Block $block      Block instance.
+ * @param array $attributes Block attributes.
  *
  * @return string Returns the block markup.
  */
-function render_global_footer( $attributes, $content, $block ) {
+function render_global_footer( $attributes ) {
 	remove_inner_group_container();
 
 	if ( is_rosetta_site() ) {
@@ -868,11 +921,9 @@ function render_global_footer( $attributes, $content, $block ) {
 
 	restore_inner_group_container();
 
-	$is_rest_request = defined( 'REST_REQUEST' ) && REST_REQUEST;
-
 	// Render the classic markup second, so the `wp_footer()` call will execute callbacks that blocks added.
 	$footer_markup = '';
-	if ( ! wp_is_block_theme() || $is_rest_request ) {
+	if ( should_render_classic_document() ) {
 		ob_start();
 		require_once __DIR__ . '/classic-footer.php';
 		$footer_markup = ob_get_clean();
@@ -882,7 +933,7 @@ function render_global_footer( $attributes, $content, $block ) {
 		array( 'class' => 'global-footer wp-block-group' )
 	);
 
-	$tag_name = $attributes['tagName'];
+	$tag_name          = $attributes['tagName'];
 	$allowed_tag_names = array( 'footer', 'div', 'section' );
 	if ( ! $tag_name || ! in_array( $tag_name, $allowed_tag_names, true ) ) {
 		$tag_name = 'footer';
@@ -965,7 +1016,9 @@ function is_wporg_network() {
 		return false;
 	}
 
-	return defined( 'WPORGPATH' ) && 0 === strpos( $_SERVER['SCRIPT_FILENAME'], WPORGPATH );
+	$script_filename = isset( $_SERVER['SCRIPT_FILENAME'] ) && is_string( $_SERVER['SCRIPT_FILENAME'] ) ? wp_unslash( $_SERVER['SCRIPT_FILENAME'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Text sanitization alters filesystem paths used for prefix matching.
+
+	return defined( 'WPORGPATH' ) && 0 === strpos( $script_filename, WPORGPATH );
 }
 
 /**
@@ -1036,7 +1089,7 @@ function get_cip_text() {
 	$translated = __( 'Code is Poetry.', 'wporg' );
 
 	if ( $translated === $english && is_rosetta_site() ) {
-		$translated = __( 'Code is Poetry.', 'rosetta' );
+		$translated = __( 'Code is Poetry.', 'rosetta' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Reuse the existing Rosetta translation as a fallback.
 	}
 
 	return $translated;

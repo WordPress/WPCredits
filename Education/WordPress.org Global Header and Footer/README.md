@@ -7,7 +7,7 @@ page — on a site that is not part of the wordpress.org network.
 | | |
 | --- | --- |
 | Plugin | `wporg-global-header-footer` |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Requires | WordPress 6.6, PHP 7.4 |
 | Used by | [Education Dashboard](../WordPress%20Education%20Dashboard), [Education Initiatives](../WordPress%20Education%20Initiatives), and the Community CRM, which has its own repository |
 
@@ -30,6 +30,11 @@ Two things are worth knowing before relying on it:
 
 Nothing in `vendor/` is edited, so an update is a copy rather than a merge.
 
+`bin/check-vendor.sh` says whether WordPress.org has changed its header or footer since this copy. It
+only reads: it lists the changes on GitHub and compares the published stylesheet and scripts with the
+ones here. It ends with 0 when nothing changed, 1 when there is something to take over, and 2 when it
+could not find out.
+
 ## What the plugin file adds
 
 Only what the copy needs in order to run off-network — which is less than it looks, because the
@@ -43,6 +48,10 @@ a list of absolute URLs written into the source, and the logos are local files.
   stylesheet enqueued during render still makes it into `<head>`. A Classic theme calls
   `get_header()` *after* `wp_head()` has run, so the same enqueue would be printed in the footer and
   the page would load unstyled and then snap into place. Classic themes get the style up front.
+- **`arrows_as_text()`** - an iPhone draws the arrow after an outside link as a blue emoji wherever the
+  page's typeface has no such character. The filter adds U+FE0E, which asks for the text form.
+- **`off_network_styles()`** - the arrows' font, from WordPress.org's own Inter (one 2 KB file), and the
+  20px between the footer's columns, which WordPress.org's themes set and other themes do not.
 - **A double-registration guard** — a site actually on the wordpress.org network already has these
   blocks from the real mu-plugin, and registering them twice is a `_doing_it_wrong` on every request.
 

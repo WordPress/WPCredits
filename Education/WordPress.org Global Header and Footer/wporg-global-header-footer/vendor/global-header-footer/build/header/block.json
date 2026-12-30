@@ -12,6 +12,7 @@
 			"text": true
 		},
 		"html": false,
+		"inserter": false,
 		"multiple": false,
 		"reusable": false,
 		"spacing": {
@@ -34,5 +35,5 @@
 	"editorStyle": "wporg-global-header-footer",
 	"script": "wporg-global-header-script",
 	"editorScript": "file:./index.js",
-	"version": "9471d9771f07f6c6c242213283799efe0ee0c410"
+	"version": "345d15f5ec6b15cf8f3d9c8b21053a9fa84040f1"
 }

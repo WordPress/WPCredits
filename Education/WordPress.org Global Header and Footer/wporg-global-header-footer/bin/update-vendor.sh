@@ -39,6 +39,11 @@ for f in style.css style-rtl.css header/block.json header/index.js footer/block.
   curl -fsS -o "$root/vendor/global-header-footer/build/$f" "$pub/$f"
 done
 
+# The arrows after the outside links: the network's Inter holds them, a site's own copy of Inter usually does not.
+echo "Fetching the arrows' font…"
+mkdir -p "$root/vendor/global-fonts/Inter"
+curl -fsS -o "$root/vendor/global-fonts/Inter/Inter-arrows.woff2" "https://s.w.org/wp-content/mu-plugins/pub-sync/global-fonts/Inter/Inter-arrows.woff2"
+
 gh api repos/WordPress/wporg-mu-plugins/commits/trunk --jq '.sha' > "$root/vendor/UPSTREAM_SHA"
 
 echo "Vendored at $(cat "$root/vendor/UPSTREAM_SHA")"

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       WordPress.org Global Header and Footer
  * Description:       The official wordpress.org header and footer, vendored from WordPress/wporg-mu-plugins, for sites outside the wordpress.org network. Adds the wporg/global-header and wporg/global-footer blocks.
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            WordPress Education
@@ -132,5 +132,46 @@ function classic_theme_assets() {
 	wp_enqueue_script( 'wporg-global-header-script' );
 }
 add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\classic_theme_assets', 20 );
+
+/**
+ * Keep the arrows after outside links as text.
+ *
+ * An iPhone draws the bare character as a blue emoji wherever no typeface of the page holds it. The network's own Inter
+ * does (see off_network_styles()), and until that file has loaded, or where it cannot, the variation selector U+FE0E asks
+ * for the text form. Only the element the vendored code wraps each arrow in is touched, so an arrow in an address or a
+ * label stays as it is, and markup the search cannot read (it is not valid UTF-8) comes back unchanged.
+ *
+ * @param string $markup The block's markup.
+ * @return string
+ */
+function arrows_as_text( $markup ) {
+	$text = preg_replace( '/(class="wp-exclude-emoji">[\x{2190}-\x{2199}])(?=<)/u', "$1\u{FE0E}", (string) $markup );
+
+	return null === $text ? (string) $markup : $text;
+}
+add_filter( 'render_block_wporg/global-header', __NAMESPACE__ . '\arrows_as_text' );
+add_filter( 'render_block_wporg/global-footer', __NAMESPACE__ . '\arrows_as_text' );
+
+/**
+ * The two things the footer takes from the network's own theme and fonts, so it looks here as it does there.
+ *
+ * - The arrows after outside links, from the network's Inter: one file of 2 KB that holds U+2190 to U+2199, which the
+ *   Inter of a site off the network usually leaves out. Under a name of its own: a browser never joins it to a site's
+ *   Inter, whose weights are declared another way.
+ * - The space between the footer's columns. The footer asks for the theme's spacing preset 20, which is 20px in the
+ *   network's themes and something else in others.
+ *
+ * On the block's own stylesheet, which is registered at 200.
+ */
+function off_network_styles() {
+	$css = '@font-face{font-family:"WordPress.org arrows";font-weight:100 900;font-style:normal;font-display:swap;src:url("'
+		. esc_url_raw( plugins_url( 'vendor/global-fonts/Inter/Inter-arrows.woff2', __FILE__ ) )
+		. '") format("woff2");unicode-range:U+2190-2199}'
+		. '.global-header .wp-exclude-emoji,.global-footer .wp-exclude-emoji{font-family:"WordPress.org arrows",Inter,sans-serif}'
+		. '.global-footer .global-footer__navigation-container{column-gap:20px}';
+
+	wp_add_inline_style( 'wporg-global-header-footer', $css );
+}
+add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\off_network_styles', 210 );
 
 require_once __DIR__ . '/template-tags.php';
