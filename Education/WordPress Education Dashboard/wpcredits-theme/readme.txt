@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.44
+Stable tag: 1.32.45
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -51,10 +51,10 @@ Five details are the theme's rather than the reference's, and are deliberate:
   reader's photo. Get involved is an
   outlined button that opens a small panel of ways to take part, mentors first:
   Mentor students, Partner as an institution, Become a sponsor (while the Partners
-  page is public) and Register as a student (while the plugin's form is open). On
-  a phone the same rows open the menu panel under a "Get involved" heading.
-  Without JavaScript the panel opens under the pointer and while the focus is in
-  it.
+  page is public), Register as a student (while the plugin's form is open) and Join
+  us on Slack. On a phone the same rows open the menu panel under a "Get involved"
+  heading. Without JavaScript the panel opens under the pointer and while the focus
+  is in it.
 
 = What the theme does and does not do =
 
@@ -218,6 +218,10 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.45 =
+
+* **Get involved** has one more row, the last one: **Join us on Slack**. It opens the steps for joining the WordPress community's Slack on the FAQ page. While a site has no FAQ page, it opens the community's own page about Slack.
 
 = 1.32.44 =
 

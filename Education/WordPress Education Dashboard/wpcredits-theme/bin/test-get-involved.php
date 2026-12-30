@@ -26,6 +26,7 @@ if ( 'cli' !== PHP_SAPI ) {
 
 require_once __DIR__ . '/stubs/hub-wp.php';
 require_once __DIR__ . '/stubs/header-markup.php';
+require_once __DIR__ . '/stubs/faq-page.php';
 
 if ( ! function_exists( 'get_permalink' ) ) {
 	function get_permalink( $post = 0 ) { return isset( $GLOBALS['permalinks'][ (int) $post ] ) ? $GLOBALS['permalinks'][ (int) $post ] : false; }
@@ -281,6 +282,7 @@ $mentor_row      = 'mentor Mentor students | Guide a student\'s first contributi
 $institution_row = 'institution Partner as an institution | A free program for your students | https://site.example/institution-application/';
 $sponsor_row     = 'sponsor Become a sponsor | Fund mentors and student work | https://site.example/sponsor-application/';
 $student_row     = 'student Register as a student | Join the WordPress Credits Program | https://site.example/student-registration/';
+$slack_row       = 'slack Join us on Slack | How to join and ask questions | https://make.wordpress.org/chat/';
 
 /** The types hooked at the end of a visitor's navigation with the levels live, as core asks for them. */
 function hooked_types_for_pending() {
@@ -320,10 +322,10 @@ ck( 'a visitor is offered, mentors first, "Mentor students" to /become-a-mentor/
 		rows_for( array( 'live' => true, 'open' => true ) ),
 	),
 	array(
-		array( $mentor_row, $institution_row ),
-		array( $mentor_row, $institution_row, $sponsor_row ),
-		array( $mentor_row, $institution_row, $student_row ),
-		array( $mentor_row, $institution_row, $sponsor_row, $student_row ),
+		array( $mentor_row, $institution_row, $slack_row ),
+		array( $mentor_row, $institution_row, $sponsor_row, $slack_row ),
+		array( $mentor_row, $institution_row, $student_row, $slack_row ),
+		array( $mentor_row, $institution_row, $sponsor_row, $student_row, $slack_row ),
 	) );
 
 WPCPM_Sponsors_Page::$url = '';
@@ -335,11 +337,11 @@ WPCPM_Sponsors_Page::$url = 'https://site.example/partners/';
 ck( 'with the levels live and the Partners page not published (pending, as live\'s is on 5 November 2026), no "Become a sponsor" row, for a visitor or a signed-in reader, and no Partners link before the menu; with the page published both are there, and with the levels off neither',
 	array( $pending_rows, $pending_types, $pending_menu, involve_titles( array( 'live' => true ) ), involve_titles() ),
 	array(
-		array( array( $mentor_row, $institution_row ), array( $mentor_row, $institution_row ) ),
+		array( array( $mentor_row, $institution_row, $slack_row ), array( $mentor_row, $institution_row, $slack_row ) ),
 		array( 'wpcredits/get-involved' ),
-		array( 'Mentor students', 'Partner as an institution' ),
-		array( 'Mentor students', 'Partner as an institution', 'Become a sponsor' ),
-		array( 'Mentor students', 'Partner as an institution' ),
+		array( 'Mentor students', 'Partner as an institution', 'Join us on Slack' ),
+		array( 'Mentor students', 'Partner as an institution', 'Become a sponsor', 'Join us on Slack' ),
+		array( 'Mentor students', 'Partner as an institution', 'Join us on Slack' ),
 	) );
 
 ck( 'the rows are the same for everyone, whatever they already are (the product owner, 29 December 2026): a signed-in reader, a mentor, an institution\'s member, a sponsor\'s, and one who is all three',
@@ -358,9 +360,35 @@ ck( 'the student row needs the form open and its page published: open with no pu
 		rows_for( array( 'open' => false ) ),
 	),
 	array(
-		array( $mentor_row, $institution_row ),
-		array( $mentor_row, $institution_row ),
+		array( $mentor_row, $institution_row, $slack_row ),
+		array( $mentor_row, $institution_row, $slack_row ),
 	) );
+
+$GLOBALS['faq_page']   = (object) array( 'ID' => 2746 );
+$GLOBALS['permalinks'] = array( 2746 => 'https://site.example/faq/' );
+$with_faq              = array( rows_for(), rows_for( array( 'live' => true, 'open' => true ) ), rows_for( array( 'logged_in' => true ) ) );
+$GLOBALS['request']    = array( 'singular' => 'page', 'id' => 2746, 'templates' => array() );
+$on_faq                = found( dom_of( (string) theme_call( 'wpcredits_involve_menu_html' ) ), '//a[@aria-current]', 'href' );
+$GLOBALS['request']    = array( 'singular' => '', 'id' => 0, 'templates' => array() );
+$GLOBALS['faq_page']   = null;
+$GLOBALS['permalinks'] = array();
+$slack_steps           = 'slack Join us on Slack | How to join and ask questions | https://site.example/faq/#join-slack';
+
+ck( '"Join us on Slack" is the last row for everybody, after the ways into the program: to the steps on the FAQ page while there is one, and to the WordPress community\'s own page about its Slack while there is none; on the FAQ page itself the row is no page being viewed, as it leads to one answer there',
+	array( $with_faq, $on_faq, rows_for() ),
+	array(
+		array(
+			array( $mentor_row, $institution_row, $slack_steps ),
+			array( $mentor_row, $institution_row, $sponsor_row, $student_row, $slack_steps ),
+			array( $mentor_row, $institution_row, $slack_steps ),
+		),
+		array(),
+		array( $mentor_row, $institution_row, $slack_row ),
+	) );
+
+ck( 'the Slack row draws the theme\'s speech bubble, an icon of its set and no logo',
+	array( array_column( (array) theme_call( 'wpcredits_involve_rows' ), 'icon', 'key' )['slack'] ?? null, isset( wpcredits_icon_paths()['comment'] ) ),
+	array( 'comment', true ) );
 
 /**
  * A visitor's rows in a world of its own: a fresh PHP run with the stub and the theme's files, the plugin's
@@ -376,7 +404,7 @@ function form_world( $form ) {
 		$code .= ' class WPCPM_Student_Registration_Form { ' . $form . ' }';
 	}
 
-	foreach ( array( 'inc/icons.php', 'inc/template-tags.php', 'inc/hub-content.php', 'inc/partners.php', 'inc/get-involved.php' ) as $file ) {
+	foreach ( array( 'inc/icons.php', 'inc/template-tags.php', 'inc/hub-content.php', 'inc/partners.php', 'inc/get-involved.php', 'bin/stubs/faq-page.php' ) as $file ) {
 		$code .= ' require ' . var_export( WPCREDITS_THEME_DIR . $file, true ) . ';';
 	}
 
@@ -394,11 +422,11 @@ ck( 'every call into the plugin\'s form is guarded, so the theme works without t
 		form_world( 'public static function is_open() { return true; } public static function page_url() { return "https://site.example/r/"; }' ),
 	),
 	array(
-		array( 'mentor', 'institution' ),
-		array( 'mentor', 'institution' ),
-		array( 'mentor', 'institution' ),
-		array( 'mentor', 'institution' ),
-		array( 'mentor', 'institution', 'student' ),
+		array( 'mentor', 'institution', 'slack' ),
+		array( 'mentor', 'institution', 'slack' ),
+		array( 'mentor', 'institution', 'slack' ),
+		array( 'mentor', 'institution', 'slack' ),
+		array( 'mentor', 'institution', 'student', 'slack' ),
 	) );
 
 $was_url                            = WPCPM_Mentor_Application_Form::$url;
@@ -464,10 +492,10 @@ ck( 'the bar\'s menu is one navigation item: a plain `<button type="button">` re
 		true,
 		true,
 		array( 'wpc-involve__panel' ),
-		4,
+		5,
 	) );
 
-ck( 'each row is a link holding the role\'s icon, hidden from screen readers, then its title and its line; the four rows\' titles, lines and addresses in order',
+ck( 'each row is a link holding the role\'s icon, hidden from screen readers, then its title and its line; the five rows\' titles, lines and addresses in order',
 	array(
 		found( $mx, '//ul[' . has( 'wpc-involve__rows' ) . ']/li/a', 'class' ),
 		found( $mx, '//a[' . has( 'wpc-involve__link' ) . ']/*[local-name()="svg"]', 'aria-hidden' ),
@@ -477,12 +505,12 @@ ck( 'each row is a link holding the role\'s icon, hidden from screen readers, th
 		found( $mx, '//a[' . has( 'wpc-involve__link' ) . ']', 'href' ),
 	),
 	array(
-		array_fill( 0, 4, 'wpc-involve__link' ),
-		array_fill( 0, 4, 'true' ),
-		array( 'wpc-icon wpc-involve__icon', 'wpc-icon wpc-involve__icon', 'wpc-icon wpc-involve__icon', 'wpc-icon wpc-involve__icon' ),
-		array( 'Mentor students', 'Partner as an institution', 'Become a sponsor', 'Register as a student' ),
-		array( 'Guide a student\'s first contribution', 'A free program for your students', 'Fund mentors and student work', 'Join the WordPress Credits Program' ),
-		array( 'https://site.example/become-a-mentor/', 'https://site.example/institution-application/', 'https://site.example/sponsor-application/', 'https://site.example/student-registration/' ),
+		array_fill( 0, 5, 'wpc-involve__link' ),
+		array_fill( 0, 5, 'true' ),
+		array_fill( 0, 5, 'wpc-icon wpc-involve__icon' ),
+		array( 'Mentor students', 'Partner as an institution', 'Become a sponsor', 'Register as a student', 'Join us on Slack' ),
+		array( 'Guide a student\'s first contribution', 'A free program for your students', 'Fund mentors and student work', 'Join the WordPress Credits Program', 'How to join and ask questions' ),
+		array( 'https://site.example/become-a-mentor/', 'https://site.example/institution-application/', 'https://site.example/sponsor-application/', 'https://site.example/student-registration/', 'https://make.wordpress.org/chat/' ),
 	) );
 
 
@@ -515,7 +543,7 @@ ck( 'the list is a "Get involved" heading, an `h2` a screen reader finds among t
 		array( 'wpc-involve-list' ),
 		array( 'h2 Get involved' ),
 		true,
-		array( 'Mentor students', 'Partner as an institution', 'Become a sponsor' ),
+		array( 'Mentor students', 'Partner as an institution', 'Become a sponsor', 'Join us on Slack' ),
 		0,
 		array( array( 'color: var( --wpc-ink-60 );', 'font-size: 13px;', 'font-weight: 600;', 'letter-spacing: normal;', 'line-height: 18px;', 'margin: 0;', 'padding: 12px 0 4px;' ) ),
 	) );

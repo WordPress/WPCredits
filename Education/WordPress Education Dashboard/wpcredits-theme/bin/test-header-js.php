@@ -34,6 +34,7 @@ if ( is_file( WPCREDITS_THEME_DIR . 'inc/get-involved.php' ) ) {
 }
 
 require_once __DIR__ . '/stubs/header-markup.php';
+require_once __DIR__ . '/stubs/faq-page.php';
 require_once __DIR__ . '/stubs/node-suite.php';
 
 if ( '' === wpcredits_node() ) {

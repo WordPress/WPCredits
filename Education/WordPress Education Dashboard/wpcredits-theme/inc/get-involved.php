@@ -5,8 +5,8 @@
  * One outlined button, "Get involved", closes the site's menu, the same for everyone since theme 1.32.41 (the
  * product owner, 29 December 2026), so the bar reads: the site's name, the site's links, Partners (while the
  * Partners page is public), Get involved, the language, and Log in or the reader's picture. The button opens a
- * small panel of role rows, mentors first, each an icon, a verb-first title and one line
- * (`wpcredits_involve_rows()`).
+ * small panel of rows, one for each role, mentors first, and Slack last, each an icon, a verb-first title and one
+ * line (`wpcredits_involve_rows()`).
  *
  * It is drawn in two places, from the same rows:
  *
@@ -51,6 +51,20 @@ function wpcredits_student_registration_url() {
 }
 
 /**
+ * Where the steps for joining Slack are: the FAQ page's answer to it while the page is published, found as the
+ * header's own link to the page is (`wpcredits_site_menu_page()`), and the WordPress community's own page about its
+ * Slack until then. Never a channel: a channel's address opens a sign-in page, which says nothing to somebody without
+ * an account.
+ *
+ * @return string
+ */
+function wpcredits_join_slack_url() {
+	$faq = wpcredits_site_menu_page( WPCREDITS_FAQ_SLUG );
+
+	return null !== $faq ? get_permalink( $faq->ID ) . '#join-slack' : 'https://make.wordpress.org/chat/';
+}
+
+/**
  * The menu's rows, mentors first, the same for everyone, whatever they already are (the product owner, 29
  * December 2026):
  *
@@ -59,12 +73,14 @@ function wpcredits_student_registration_url() {
  *   application; the sponsor row only while the Partners page is published, the test the Partners link is
  *   hooked by (`wpcredits_partners_live()`; the product owner, 5 November 2026);
  * - "Register as a student", to the student registration form, only while the plugin's form is open
- *   (`wpcredits_student_registration_url()`).
+ *   (`wpcredits_student_registration_url()`);
+ * - "Join us on Slack", always and always last, to the steps for joining (`wpcredits_join_slack_url()`): the other
+ *   rows are ways into the program, and this one is for whoever has a question first.
  *
  * An address the plugin cannot give falls back as every link to one of the site's own pages does
  * (`wpcredits_hub_url()`).
  *
- * @return array[] Each row: `key` (`mentor`, `institution`, `sponsor`, `student`), `icon` (inc/icons.php),
+ * @return array[] Each row: `key` (`mentor`, `institution`, `sponsor`, `student`, `slack`), `icon` (inc/icons.php),
  *                 `title`, `line` and `url`.
  */
 function wpcredits_involve_rows() {
@@ -106,6 +122,14 @@ function wpcredits_involve_rows() {
 			'url'   => $register,
 		);
 	}
+
+	$rows[] = array(
+		'key'   => 'slack',
+		'icon'  => 'comment',
+		'title' => __( 'Join us on Slack', 'wpcredits-theme' ),
+		'line'  => __( 'How to join and ask questions', 'wpcredits-theme' ),
+		'url'   => wpcredits_join_slack_url(),
+	);
 
 	return $rows;
 }

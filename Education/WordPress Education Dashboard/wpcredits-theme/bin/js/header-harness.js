@@ -433,7 +433,7 @@ scenario( 'Get involved: a row followed closes the panel, its default prevented 
 
 // The phone's list, at the top of the open menu, is links under a heading: the script gives it no button and
 // no behavior, and a row there is a plain link.
-scenario( 'Get involved: the phone\'s list holds the same rows as links under its heading, with nothing for the script to open', [ 'Get involved', 2, 0 ], () => {
+scenario( 'Get involved: the phone\'s list holds the same rows as links under its heading, with nothing for the script to open', [ 'Get involved', 3, 0 ], () => {
 	const list = openVisitor().document.querySelector( '.wpc-involve-list' );
 
 	holds( !! list, 'the visitor\'s page has no list' );

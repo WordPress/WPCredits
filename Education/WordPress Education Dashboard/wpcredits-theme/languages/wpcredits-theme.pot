@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-29T20:18:12+00:00\n"
-"Project-Id-Version: WPCredits 1.32.42\n"
+"POT-Creation-Date: 2026-12-30T14:32:50+00:00\n"
+"Project-Id-Version: WPCredits 1.32.45\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -372,7 +372,7 @@ msgstr ""
 
 #. translators: A link's name for screen readers. Start it with the words the link shows ("Register").
 #: blocks/sign-in/render.php:153
-#: inc/get-involved.php:104
+#: inc/get-involved.php:120
 msgid "Register as a student"
 msgstr ""
 
@@ -411,8 +411,8 @@ msgstr ""
 #. translators: The header's button that opens the list of ways to take part in the program.
 #. translators: The heading over the ways to take part in the program, at the top of the menu on a phone.
 #: blocks/sign-in/render.php:173
-#: inc/get-involved.php:166
-#: inc/get-involved.php:192
+#: inc/get-involved.php:190
+#: inc/get-involved.php:216
 #: inc/hub-content.php:401
 msgid "Get involved"
 msgstr ""
@@ -444,7 +444,7 @@ msgid "Back the next contributors"
 msgstr ""
 
 #: blocks/sponsor-card/render.php:35
-#: inc/get-involved.php:92
+#: inc/get-involved.php:108
 msgid "Become a sponsor"
 msgstr ""
 
@@ -492,30 +492,38 @@ msgstr ""
 msgid "Pill"
 msgstr ""
 
-#: inc/get-involved.php:75
+#: inc/get-involved.php:91
 msgid "Mentor students"
 msgstr ""
 
-#: inc/get-involved.php:76
+#: inc/get-involved.php:92
 msgid "Guide a student's first contribution"
 msgstr ""
 
-#: inc/get-involved.php:82
+#: inc/get-involved.php:98
 #: inc/hub-content.php:703
 #: patterns/hub-cta.php:62
 msgid "Partner as an institution"
 msgstr ""
 
-#: inc/get-involved.php:83
+#: inc/get-involved.php:99
 msgid "A free program for your students"
 msgstr ""
 
-#: inc/get-involved.php:93
+#: inc/get-involved.php:109
 msgid "Fund mentors and student work"
 msgstr ""
 
-#: inc/get-involved.php:105
+#: inc/get-involved.php:121
 msgid "Join the WordPress Credits Program"
+msgstr ""
+
+#: inc/get-involved.php:129
+msgid "Join us on Slack"
+msgstr ""
+
+#: inc/get-involved.php:130
+msgid "How to join and ask questions"
 msgstr ""
 
 #: inc/hub-content.php:275
