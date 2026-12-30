@@ -32,6 +32,7 @@ class WPCPM_Student_Registrations_Tab {
 	const ACTION_WRITE   = 'wpcpm_sreg_write';
 	const ACTION_RESTORE = 'wpcpm_sreg_restore';
 	const ACTION_DELETE  = 'wpcpm_sreg_delete';
+	const ACTION_SPAM    = 'wpcpm_sreg_spam';
 
 	/** The field a press names its registration in. */
 	const FIELD_REGISTRATION = 'wpcpm_sreg_id';
@@ -44,6 +45,9 @@ class WPCPM_Student_Registrations_Tab {
 
 	/** The flash channel the Students screen reads its outcomes from. */
 	const FLASH = 'students_admin';
+
+	/** Whose form or interest the outcome is about, for the sentence that names them. */
+	const FLASH_WHO = 'students_admin_who';
 
 	/**
 	 * The test institutions' record IDs, read once as the tab draws.
@@ -59,6 +63,7 @@ class WPCPM_Student_Registrations_Tab {
 		add_action( 'admin_post_' . self::ACTION_WRITE, array( __CLASS__, 'handle_write' ) );
 		add_action( 'admin_post_' . self::ACTION_RESTORE, array( __CLASS__, 'handle_restore' ) );
 		add_action( 'admin_post_' . self::ACTION_DELETE, array( __CLASS__, 'handle_delete' ) );
+		add_action( 'admin_post_' . self::ACTION_SPAM, array( __CLASS__, 'handle_spam' ) );
 	}
 
 	/**
@@ -117,29 +122,28 @@ class WPCPM_Student_Registrations_Tab {
 	}
 
 	/**
-	 * The tab's address at one view.
+	 * The tab's address at one view, or once the Students screen has moved, the Registrations view's at the set it became.
 	 *
 	 * @param string $view A key of `views()`.
 	 * @return string
 	 */
 	public static function view_url( $view = 'all' ) {
-		$url = admin_url( 'admin.php?page=wpcpm-students&tab=registrations' );
-
-		return 'all' === $view ? $url : add_query_arg( self::VIEW_ARG, $view, $url );
+		return WPCPM_Admin_Redirects::students( 'registrations', 'all' === $view ? array() : array( self::VIEW_ARG => (string) $view ) );
 	}
 
 	/**
 	 * What each press can leave, in the Administrator's words.
 	 *
+	 * @param string $who The name on the registration, for the results that say whose it was; '' for the words without.
 	 * @return array<string, array{0: string, 1: string}> Status => notice class and sentence.
 	 */
-	public static function messages() {
+	public static function messages( string $who = '' ) {
 		$site     = self::on_site();
 		$messages = array(
-			'sreg-written' => array( 'success', $site ? __( 'The registration made an enrollment waiting for a decision, and the student is sent the received email.', 'wpcredits-program-manager' ) : __( 'The registration is written to Airtable, and the student is sent the received email.', 'wpcredits-program-manager' ) ),
-			'sreg-settled' => array( 'success', $site ? __( 'The registration was settled without a new enrollment: the address is registered already.', 'wpcredits-program-manager' ) : __( 'The registration is settled without a new row: the address has an account or is registered already, and the student is sent that email.', 'wpcredits-program-manager' ) ),
-			'sreg-waiting' => array( 'warning', $site ? __( 'The registration waits, and is tried again every hour.', 'wpcredits-program-manager' ) : __( 'Airtable could not take the registration; it waits, and is tried again every hour.', 'wpcredits-program-manager' ) ),
-			'sreg-failed'  => array( 'error', $site ? __( 'The registration could not be made into an enrollment. The reason is on it.', 'wpcredits-program-manager' ) : __( 'Airtable refused the registration again. The reason is on it.', 'wpcredits-program-manager' ) ),
+			'sreg-written' => array( 'success', $site ? __( 'The student is added and waits for a decision under Students. An email tells them the registration was received.', 'wpcredits-program-manager' ) : __( 'The registration is written to Airtable, and the student is sent the received email.', 'wpcredits-program-manager' ) ),
+			'sreg-settled' => array( $site ? 'info' : 'success', $site ? __( 'Nobody was added: this email address is registered already.', 'wpcredits-program-manager' ) : __( 'The registration is settled without a new row: the address has an account or is registered already, and the student is sent that email.', 'wpcredits-program-manager' ) ),
+			'sreg-waiting' => array( 'warning', $site ? __( 'The student could not be added yet. The site tries again every hour.', 'wpcredits-program-manager' ) : __( 'Airtable could not take the registration; it waits, and is tried again every hour.', 'wpcredits-program-manager' ) ),
+			'sreg-failed'  => array( 'error', $site ? __( 'The student could not be added. The registration says why.', 'wpcredits-program-manager' ) : __( 'Airtable refused the registration again. The reason is on it.', 'wpcredits-program-manager' ) ),
 			'sreg-busy'    => array( 'warning', __( 'Another request is writing a registration for that address at this moment. Reload the page in a minute.', 'wpcredits-program-manager' ) ),
 			'sreg-deleted' => array( 'success', __( 'The registration is deleted for good.', 'wpcredits-program-manager' ) ),
 			'sreg-unknown' => array( 'error', __( 'There is no registration with that ID.', 'wpcredits-program-manager' ) ),
@@ -147,7 +151,8 @@ class WPCPM_Student_Registrations_Tab {
 		);
 
 		if ( $site ) {
-			$messages['sreg-written-unsent'] = array( 'warning', __( 'The registration made an enrollment waiting for a decision. The email to the student was not sent: its row says why.', 'wpcredits-program-manager' ) );
+			$messages['sreg-spam']           = array( 'success', __( 'The registration is marked as spam. The student is sent nothing.', 'wpcredits-program-manager' ) );
+			$messages['sreg-written-unsent'] = array( 'warning', __( 'The student is added and waits for a decision under Students. The email to them was not sent: the registration says why.', 'wpcredits-program-manager' ) );
 		}
 
 		// While an address is confirmed, a spam registration put back asks for its link (`handle_restore()`): what became
@@ -158,6 +163,34 @@ class WPCPM_Student_Registrations_Tab {
 			$messages['sreg-link-superseded'] = array( 'warning', __( 'The registration is put back, not confirmed: a registration from the same address sent after this one replaces it, so this one is sent no link and cannot be confirmed.', 'wpcredits-program-manager' ) );
 			$messages['sreg-link-later']      = array( 'warning', __( 'The registration is put back, not confirmed: its link could not be sent at this moment, and the hourly run tries again for three days.', 'wpcredits-program-manager' ) );
 			$messages['sreg-link-failed']     = array( 'error', __( 'The registration is put back, not confirmed, but the email with its link could not be sent.', 'wpcredits-program-manager' ) );
+		}
+
+		// Two cases settled one after the other are told apart by the name.
+		if ( $site && '' !== $who ) {
+			$named = array(
+				/* translators: %s: a student's name. */
+				'sreg-written'        => __( '%s is added and waits for a decision under Students. An email tells them the registration was received.', 'wpcredits-program-manager' ),
+				/* translators: %s: a student's name. */
+				'sreg-written-unsent' => __( '%s is added and waits for a decision under Students. The email to them was not sent: the registration says why.', 'wpcredits-program-manager' ),
+				/* translators: %s: a student's name. */
+				'sreg-settled'        => __( '%s was not added: this email address is registered already.', 'wpcredits-program-manager' ),
+				/* translators: %s: a student's name. */
+				'sreg-waiting'        => __( '%s could not be added yet. The site tries again every hour.', 'wpcredits-program-manager' ),
+				/* translators: %s: a student's name. */
+				'sreg-failed'         => __( '%s could not be added. The registration says why.', 'wpcredits-program-manager' ),
+				/* translators: %s: a student's name. */
+				'sreg-link-sent'      => __( 'The registration of %s is put back. A link is sent to their address, and the registration counts once they open it.', 'wpcredits-program-manager' ),
+				/* translators: %s: a student's name. */
+				'sreg-spam'           => __( 'The registration of %s is marked as spam. The student is sent nothing.', 'wpcredits-program-manager' ),
+				/* translators: %s: a student's name. */
+				'sreg-deleted'        => __( 'The registration of %s is deleted for good.', 'wpcredits-program-manager' ),
+			);
+
+			foreach ( $named as $status => $sentence ) {
+				if ( isset( $messages[ $status ] ) ) {
+					$messages[ $status ][1] = sprintf( $sentence, $who );
+				}
+			}
 		}
 
 		// A press that left a registration waiting under the freeze is told why in the freeze's own line,
@@ -241,17 +274,61 @@ class WPCPM_Student_Registrations_Tab {
 	 */
 	public static function handle_write() {
 		$post = self::begin( self::ACTION_WRITE, array( WPCPM_Student_Registration::STATE_FAILED, WPCPM_Student_Registration::STATE_WAITING ) );
+		$who  = WPCPM_Student_Registration::name_of( $post );
 		$held = self::is_held( $post );
 
 		if ( WPCPM_Student_Registration::STATE_WAITING === WPCPM_Student_Registration::state_of( $post ) && ! $held ) {
-			self::leave( 'sreg-state' );
+			self::leave( 'sreg-state', $who );
 		}
 
-		if ( $held ) {
-			WPCPM_Student_Registration::remove_signal( (int) $post->ID, WPCPM_Student_Registration_Process::SIGNAL_HELD );
+		if ( $held && ! self::release( $post ) ) {
+			self::leave( 'sreg-busy', $who );
 		}
 
-		self::leave( self::outcome_status( WPCPM_Student_Registration_Process::process( (int) $post->ID ), (int) $post->ID ) );
+		self::leave( self::outcome_status( WPCPM_Student_Registration_Process::process( (int) $post->ID ), (int) $post->ID ), $who );
+	}
+
+	/**
+	 * Take the hold off a registration, under the address's own lock, which a try and **Mark as spam** hold too: one that
+	 * another press has settled by then keeps what that press left.
+	 *
+	 * @param WP_Post $post The registration.
+	 * @return bool False while another request holds the address: nothing was changed.
+	 */
+	private static function release( WP_Post $post ): bool {
+		$post_id = (int) $post->ID;
+		$lock    = self::address_lock( $post );
+		$held    = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+
+		if ( '' === $held ) {
+			return false;
+		}
+
+		try {
+			WPCPM_Student_Registration::forget_cached( $post_id );
+			$fresh = WPCPM_Student_Registration::registration( $post_id );
+
+			if ( null !== $fresh && WPCPM_Student_Registration::STATE_WAITING === WPCPM_Student_Registration::state_of( $fresh ) ) {
+				WPCPM_Student_Registration::remove_signal( $post_id, WPCPM_Student_Registration_Process::SIGNAL_HELD );
+			}
+		} finally {
+			WPCPM_Lock::release( $lock, $held );
+		}
+
+		return true;
+	}
+
+	/**
+	 * The lock of a registration's address, as a try takes it; the registration's own for one that holds no address.
+	 *
+	 * @param WP_Post $post The registration.
+	 * @return string
+	 */
+	private static function address_lock( WP_Post $post ): string {
+		$fields  = WPCPM_Student_Registration::fields_of( $post );
+		$address = isset( $fields['email'] ) && is_scalar( $fields['email'] ) ? trim( (string) $fields['email'] ) : '';
+
+		return '' !== $address ? WPCPM_Student_Registration::lock_name( $address ) : WPCPM_Student_Registration::restore_lock_name( (int) $post->ID );
 	}
 
 	/**
@@ -260,7 +337,7 @@ class WPCPM_Student_Registrations_Tab {
 	 * @param WP_Post $post The registration.
 	 * @return bool
 	 */
-	private static function is_held( WP_Post $post ) {
+	public static function is_held( WP_Post $post ) {
 		return in_array( WPCPM_Student_Registration_Process::SIGNAL_HELD, WPCPM_Student_Registration::signals_of( $post ), true );
 	}
 
@@ -274,23 +351,24 @@ class WPCPM_Student_Registrations_Tab {
 	 */
 	public static function handle_restore() {
 		$post = self::begin( self::ACTION_RESTORE, array( WPCPM_Student_Registration::STATE_SPAM ) );
+		$who  = WPCPM_Student_Registration::name_of( $post );
 		$busy = false;
 
 		if ( ! WPCPM_Student_Registration::requeue( (int) $post->ID, $busy ) ) {
-			self::leave( $busy ? 'sreg-busy' : 'sreg-state' );
+			self::leave( $busy ? 'sreg-busy' : 'sreg-state', $who );
 		}
 
 		$back = WPCPM_Student_Registration::registration( (int) $post->ID );
 
 		if ( null !== $back && WPCPM_Student_Registration::STATE_PUBLISHING === WPCPM_Student_Registration::state_of( $back ) ) {
-			self::leave( 'sreg-link-later' );
+			self::leave( 'sreg-link-later', $who );
 		}
 
 		if ( null !== $back && WPCPM_Student_Registration::STATE_UNCONFIRMED === WPCPM_Student_Registration::state_of( $back ) ) {
-			self::leave( self::link_status( WPCPM_Student_Registration_Process::send_confirmation( (int) $post->ID ), $back ) );
+			self::leave( self::link_status( WPCPM_Student_Registration_Process::send_confirmation( (int) $post->ID ), $back ), $who );
 		}
 
-		self::leave( self::outcome_status( WPCPM_Student_Registration_Process::process( (int) $post->ID ), (int) $post->ID ) );
+		self::leave( self::outcome_status( WPCPM_Student_Registration_Process::process( (int) $post->ID ), (int) $post->ID ), $who );
 	}
 
 	/**
@@ -341,16 +419,61 @@ class WPCPM_Student_Registrations_Tab {
 	}
 
 	/**
-	 * Delete for good: a spam registration is removed under its Restore lock after a fresh state check.
+	 * Mark as spam: a registration that waits for an Administrator, one that could not be added or one held, and is no
+	 * student's. One the site tries by itself is left to it. Under the address's own lock, which a try holds too, after a
+	 * fresh state check, so a registration being added at that moment is never also spam. Put back undoes it.
+	 */
+	public static function handle_spam() {
+		$takes   = array( WPCPM_Student_Registration::STATE_FAILED, WPCPM_Student_Registration::STATE_WAITING );
+		$post    = self::begin( self::ACTION_SPAM, $takes );
+		$post_id = (int) $post->ID;
+		$who     = WPCPM_Student_Registration::name_of( $post );
+		$lock    = self::address_lock( $post );
+		$held    = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+
+		if ( '' === $held ) {
+			self::leave( 'sreg-busy', $who );
+		}
+
+		$marked = false;
+
+		try {
+			WPCPM_Student_Registration::forget_cached( $post_id );
+			$fresh = WPCPM_Student_Registration::registration( $post_id );
+			$state = null !== $fresh ? WPCPM_Student_Registration::state_of( $fresh ) : '';
+
+			if ( WPCPM_Student_Registration::STATE_FAILED === $state || ( WPCPM_Student_Registration::STATE_WAITING === $state && self::is_held( $fresh ) ) ) {
+				$marked = WPCPM_Student_Registration::set_state( $post_id, WPCPM_Student_Registration::STATE_SPAM );
+			}
+		} finally {
+			WPCPM_Lock::release( $lock, $held );
+		}
+
+		self::leave( $marked ? 'sreg-spam' : 'sreg-state', $who );
+	}
+
+	/**
+	 * Delete for good: a spam registration is removed under its Restore lock after a fresh state check. A browser with
+	 * scripts off is asked first on a page of its own.
 	 */
 	public static function handle_delete() {
 		$post    = self::begin( self::ACTION_DELETE, array( WPCPM_Student_Registration::STATE_SPAM ) );
 		$post_id = (int) $post->ID;
-		$lock    = WPCPM_Student_Registration::restore_lock_name( $post_id );
-		$held    = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+		$who     = WPCPM_Student_Registration::name_of( $post );
+
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => self::delete_question( $post ),
+				'button'       => __( 'Delete for good', 'wpcredits-program-manager' ),
+				'nonce_action' => self::ACTION_DELETE . '_' . $post_id,
+			)
+		);
+
+		$lock = WPCPM_Student_Registration::restore_lock_name( $post_id );
+		$held = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
 
 		if ( '' === $held ) {
-			self::leave( 'sreg-busy' );
+			self::leave( 'sreg-busy', $who );
 		}
 
 		$deleted = false;
@@ -367,7 +490,23 @@ class WPCPM_Student_Registrations_Tab {
 			WPCPM_Lock::release( $lock, $held );
 		}
 
-		self::leave( $deleted ? 'sreg-deleted' : 'sreg-state' );
+		self::leave( $deleted ? 'sreg-deleted' : 'sreg-state', $who );
+	}
+
+	/**
+	 * What is asked before a registration is deleted.
+	 *
+	 * @param WP_Post $post The registration.
+	 * @return string
+	 */
+	public static function delete_question( WP_Post $post ): string {
+		$name = WPCPM_Student_Registration::name_of( $post );
+
+		return sprintf(
+			/* translators: %s: the name on the registration. */
+			__( 'Delete the registration of %s for good? It cannot be brought back.', 'wpcredits-program-manager' ),
+			'' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' )
+		);
 	}
 
 	/**
@@ -415,15 +554,18 @@ class WPCPM_Student_Registrations_Tab {
 	}
 
 	/**
-	 * Back to the tab with a one-shot outcome, at the view the press was made on.
+	 * Back with a one-shot outcome: to the Registrations view of the Administrator Dashboard or its Overview card when
+	 * the press was made there (`WPCPM_Return`), else to the tab, at the view the press was made on.
 	 *
 	 * @param string $status A key of `messages()`.
+	 * @param string $who    The name on the registration, read before a press that deletes it.
 	 */
-	private static function leave( $status ) {
+	private static function leave( $status, string $who = '' ) {
 		$view = WPCPM_Request::posted_key( self::VIEW_ARG, 'all' );
 
 		WPCPM_Flash::set( self::FLASH, $status );
-		wp_safe_redirect( self::view_url( isset( self::views()[ $view ] ) ? $view : 'all' ) );
+		WPCPM_Flash::set( self::FLASH_WHO, $who );
+		wp_safe_redirect( WPCPM_Return::url( self::view_url( isset( self::views()[ $view ] ) ? $view : 'all' ) ) );
 		exit;
 	}
 
@@ -565,7 +707,7 @@ class WPCPM_Student_Registrations_Tab {
 	 * @param WP_Post $post The registration.
 	 * @return WP_Post|null
 	 */
-	private static function first_of( WP_Post $post ) {
+	public static function first_of( WP_Post $post ) {
 		if ( WPCPM_Student_Registration::STATE_ALREADY !== WPCPM_Student_Registration::state_of( $post ) ) {
 			return null;
 		}
@@ -576,10 +718,12 @@ class WPCPM_Student_Registrations_Tab {
 	/**
 	 * The institution's name, or the stored value where the index no longer holds it.
 	 *
-	 * @param array $fields The answers.
+	 * @param array      $fields The answers.
+	 * @param array|null $tests  The record IDs of the test institutions; null for the ones the tab read.
 	 * @return string
 	 */
-	private static function institution_of( array $fields ) {
+	private static function institution_of( array $fields, ?array $tests = null ) {
+		$tests = null === $tests ? self::$tests : $tests;
 		$value = isset( $fields['institution'] ) ? trim( (string) $fields['institution'] ) : '';
 
 		if ( '' === $value ) {
@@ -591,7 +735,7 @@ class WPCPM_Student_Registrations_Tab {
 		$name = isset( $names[ $value ] ) ? (string) $names[ $value ] : $value;
 
 		// A test institution's registration is listed, and its institution reads "(Test)".
-		if ( ! empty( self::$tests ) && ( in_array( $value, self::$tests, true ) || WPCPM_Sponsors_Index::is_test_name( $value ) ) ) {
+		if ( ! empty( $tests ) && ( in_array( $value, $tests, true ) || WPCPM_Sponsors_Index::is_test_name( $value ) ) ) {
 			return WPCPM_Test_Institutions::labeled( $name );
 		}
 
@@ -716,17 +860,17 @@ class WPCPM_Student_Registrations_Tab {
 	 * @param WP_Post $post An unconfirmed registration.
 	 * @return string
 	 */
-	private static function unconfirmed_line( WP_Post $post ) {
+	public static function unconfirmed_line( WP_Post $post ) {
 		$fate   = WPCPM_Student_Registration::link_fate( $post );
 		$format = (string) get_option( 'date_format', 'F j, Y' );
 
 		switch ( $fate['fate'] ) {
 			case 'works':
 				/* translators: %s: the day the link stops working. */
-				return sprintf( __( 'The link works until %s.', 'wpcredits-program-manager' ), wp_date( $format, $fate['at'] ) );
+				return sprintf( __( 'The link in the email works until %s.', 'wpcredits-program-manager' ), wp_date( $format, $fate['at'] ) );
 			case 'later':
 				/* translators: %s: the last day the link can still be sent. */
-				return sprintf( __( 'Its link is not sent yet; the hourly run tries again until %s.', 'wpcredits-program-manager' ), wp_date( $format, $fate['at'] ) );
+				return sprintf( __( 'The email with the link is not sent yet. The site tries again every hour until %s.', 'wpcredits-program-manager' ), wp_date( $format, $fate['at'] ) );
 			case 'newer':
 				/* translators: %s: the day the registration is deleted. */
 				return sprintf( __( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on %s.', 'wpcredits-program-manager' ), wp_date( $format, $fate['deleted'] ) );
@@ -741,7 +885,7 @@ class WPCPM_Student_Registrations_Tab {
 		}
 
 		/* translators: %s: the day the registration is deleted. */
-		return sprintf( __( 'Its link could not be sent, so this registration cannot be confirmed. It is deleted on %s. The student can send the form again.', 'wpcredits-program-manager' ), wp_date( $format, $fate['deleted'] ) );
+		return sprintf( __( 'The email with the link could not be sent, so this registration cannot be confirmed. It is deleted on %s. The student can send the form again.', 'wpcredits-program-manager' ), wp_date( $format, $fate['deleted'] ) );
 	}
 
 	/**
@@ -761,7 +905,7 @@ class WPCPM_Student_Registrations_Tab {
 		}
 
 		if ( self::on_site() ) {
-			return __( 'It could not be made into an enrollment yet; it is tried again every hour.', 'wpcredits-program-manager' );
+			return __( 'The student could not be added yet. The site tries again every hour.', 'wpcredits-program-manager' );
 		}
 
 		return __( 'Airtable could not take it yet; it is tried again every hour.', 'wpcredits-program-manager' );
@@ -778,7 +922,7 @@ class WPCPM_Student_Registrations_Tab {
 	 * @param bool   $waiting Whether the registration waits.
 	 * @return string
 	 */
-	private static function error_text( $error, $site, $waiting = false ) {
+	public static function error_text( $error, $site, $waiting = false ) {
 		$noted = 1 === preg_match( '/^wpcpm_[a-z_]+\z/', $error );
 
 		// A try made before the site kept the record may have noted Airtable's own answer, which says nothing about why
@@ -880,14 +1024,77 @@ class WPCPM_Student_Registrations_Tab {
 	}
 
 	/**
+	 * The questions of the form with what was answered, in the form's order: the consent apart (`consent_line()`), and the
+	 * track only where it was asked, by the name the student saw.
+	 *
+	 * @param array      $fields The answers.
+	 * @param array|null $tests  The record IDs of the test institutions; null for the ones the tab read.
+	 * @return array[] Each the question, the answer as plain text, '' for none, and the kind of question it is.
+	 */
+	public static function answers( array $fields, ?array $tests = null ): array {
+		$out = array();
+
+		foreach ( WPCPM_Student_Registration_Form::fields() as $key => $spec ) {
+			if ( 'consent' === $spec['type'] ) {
+				continue;
+			}
+
+			$answer = isset( $fields[ $key ] ) ? $fields[ $key ] : '';
+
+			if ( 'statement' === $spec['type'] ) {
+				$text = true === $answer ? __( 'Agreed', 'wpcredits-program-manager' ) : __( 'Not agreed', 'wpcredits-program-manager' );
+			} elseif ( 'institution' === $spec['type'] ) {
+				$text = self::institution_of( $fields, $tests );
+			} elseif ( 'track' === $spec['type'] ) {
+				// The track's name as the student saw it, never the posted key (a status). A registration
+				// that was never asked has none, and the question is not listed for it.
+				$text = isset( $fields['track_name'] ) ? (string) $fields['track_name'] : '';
+
+				if ( '' === trim( $text ) ) {
+					continue;
+				}
+			} else {
+				$text = is_array( $answer ) ? implode( ', ', array_map( 'strval', $answer ) ) : (string) $answer;
+			}
+
+			$text  = '' === trim( $text ) ? '' : $text;
+			$out[] = array( (string) $spec['label'], $text, (string) $spec['type'] );
+		}
+
+		return $out;
+	}
+
+	/**
+	 * What the student agreed to when they sent the form, when, and from where.
+	 *
+	 * @param WP_Post $post The registration.
+	 * @return string Plain text.
+	 */
+	public static function consent_line( WP_Post $post ): string {
+		$consent = WPCPM_Student_Registration::consent_of( $post );
+
+		if ( array() === $consent ) {
+			return __( 'No consent is kept.', 'wpcredits-program-manager' );
+		}
+
+		return sprintf(
+			/* translators: 1: the sentence the student agreed to, 2: when, 3: the address it was agreed from, shortened, 4: the browser. */
+			__( 'Agreed to: %1$s Time: %2$s. Address: %3$s. Browser: %4$s.', 'wpcredits-program-manager' ),
+			isset( $consent['sentence'] ) ? (string) $consent['sentence'] : '',
+			self::time_text( isset( $consent['at'] ) ? (int) $consent['at'] : 0 ),
+			isset( $consent['ip'] ) ? (string) $consent['ip'] : '',
+			isset( $consent['agent'] ) ? (string) $consent['agent'] : ''
+		);
+	}
+
+	/**
 	 * The answers and the consent, folded under the registration.
 	 *
 	 * @param WP_Post $post  The registration.
 	 * @param string  $state Its state.
 	 */
 	private static function render_folded( WP_Post $post, $state ) {
-		$fields  = WPCPM_Student_Registration::fields_of( $post );
-		$consent = WPCPM_Student_Registration::consent_of( $post );
+		$fields = WPCPM_Student_Registration::fields_of( $post );
 
 		echo '<details class="wpcpm-sreg-details"><summary>' . esc_html__( 'Answers and consent', 'wpcredits-program-manager' ) . '</summary>';
 
@@ -897,32 +1104,10 @@ class WPCPM_Student_Registrations_Tab {
 		} else {
 			echo '<table class="widefat striped wpcpm-list wpcpm-app-answers"><tbody>';
 
-			foreach ( WPCPM_Student_Registration_Form::fields() as $key => $spec ) {
-				if ( 'consent' === $spec['type'] ) {
-					continue;
-				}
+			foreach ( self::answers( $fields ) as $answer ) {
+				$cell = '' !== $answer[1] ? nl2br( esc_html( $answer[1] ) ) : '<span class="wpcpm-inst-muted">' . esc_html__( 'no answer', 'wpcredits-program-manager' ) . '</span>';
 
-				$answer = isset( $fields[ $key ] ) ? $fields[ $key ] : '';
-
-				if ( 'statement' === $spec['type'] ) {
-					$text = true === $answer ? __( 'Agreed', 'wpcredits-program-manager' ) : __( 'Not agreed', 'wpcredits-program-manager' );
-				} elseif ( 'institution' === $spec['type'] ) {
-					$text = self::institution_of( $fields );
-				} elseif ( 'track' === $spec['type'] ) {
-					// The track's name as the student saw it, never the posted key (a status). A registration
-					// that was never asked has none, and the question is not listed for it.
-					$text = isset( $fields['track_name'] ) ? (string) $fields['track_name'] : '';
-
-					if ( '' === trim( $text ) ) {
-						continue;
-					}
-				} else {
-					$text = is_array( $answer ) ? implode( ', ', array_map( 'strval', $answer ) ) : (string) $answer;
-				}
-
-				$cell = '' !== trim( $text ) ? nl2br( esc_html( $text ) ) : '<span class="wpcpm-inst-muted">' . esc_html__( 'no answer', 'wpcredits-program-manager' ) . '</span>';
-
-				printf( '<tr><th scope="row">%1$s</th><td>%2$s</td></tr>', esc_html( $spec['label'] ), $cell ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each cell is built escaped above.
+				printf( '<tr><th scope="row">%1$s</th><td>%2$s</td></tr>', esc_html( $answer[0] ), $cell ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each cell is built escaped above.
 			}
 
 			echo '</tbody></table>';
@@ -930,20 +1115,7 @@ class WPCPM_Student_Registrations_Tab {
 
 		echo '<p class="wpcpm-sreg-consent">';
 
-		if ( array() === $consent ) {
-			echo esc_html__( 'No consent is kept.', 'wpcredits-program-manager' );
-		} else {
-			echo esc_html(
-				sprintf(
-					/* translators: 1: the sentence the student agreed to, 2: when, 3: the address it was agreed from, shortened, 4: the browser. */
-					__( 'Agreed to: %1$s Time: %2$s. Address: %3$s. Browser: %4$s.', 'wpcredits-program-manager' ),
-					isset( $consent['sentence'] ) ? (string) $consent['sentence'] : '',
-					self::time_text( isset( $consent['at'] ) ? (int) $consent['at'] : 0 ),
-					isset( $consent['ip'] ) ? (string) $consent['ip'] : '',
-					isset( $consent['agent'] ) ? (string) $consent['agent'] : ''
-				)
-			);
-		}
+		echo esc_html( self::consent_line( $post ) );
 
 		echo '</p></details>';
 	}
@@ -959,8 +1131,6 @@ class WPCPM_Student_Registrations_Tab {
 		if ( WPCPM_Student_Registration::STATE_FAILED === $state || ( WPCPM_Student_Registration::STATE_WAITING === $state && self::is_held( $post ) ) ) {
 			self::render_form( $post, $view, self::ACTION_WRITE, __( 'Write it now', 'wpcredits-program-manager' ), 'button-primary', '' );
 		} elseif ( WPCPM_Student_Registration::STATE_SPAM === $state ) {
-			$name = WPCPM_Student_Registration::name_of( $post );
-
 			self::render_form( $post, $view, self::ACTION_RESTORE, __( 'Put back', 'wpcredits-program-manager' ), 'button', '' );
 			self::render_form(
 				$post,
@@ -968,11 +1138,7 @@ class WPCPM_Student_Registrations_Tab {
 				self::ACTION_DELETE,
 				__( 'Delete for good', 'wpcredits-program-manager' ),
 				'button',
-				sprintf(
-					/* translators: %s: the name on the registration. */
-					__( 'Delete the registration of %s for good? It cannot be brought back.', 'wpcredits-program-manager' ),
-					'' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' )
-				)
+				self::delete_question( $post )
 			);
 		}
 	}

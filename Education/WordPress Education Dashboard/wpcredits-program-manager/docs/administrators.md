@@ -14,7 +14,8 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 | --- | --- |
 | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
 | **Watch** | Look at what may need care. Nothing here waits for a decision. |
-| **Students** | Find a student, enroll, change, graduate. |
+| **Students** | Find a student, enroll, change, graduate, invite. |
+| **Registrations** | Look up who registered through the form, and what happened to each registration. |
 | **Mentors** | Find a mentor and see how many students each one has. |
 | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
 | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
@@ -24,7 +25,7 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 | **Semester reports** | Review the schools' reports, and draft one early. |
 | **Agreements** | Record an agreement, take one out of force or put it back. |
 
-The last four are under **Institutions** in the menu. The links under **In wp-admin** open the screens for students, mentors, sponsors, tracks, tools and settings.
+The last four are under **Institutions** in the menu. The links under **In wp-admin** open the screens for mentors, sponsors, tracks, tools and settings.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
@@ -38,18 +39,19 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 ### Find, sort and download a long list
 
-**Students**, **Mentors**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports** and **Agreements** work the same way.
+**Students**, **Registrations**, **Mentors**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports** and **Agreements** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
 4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and has no headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
-6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is.
+6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations** has no file.
 
 | List | You can narrow it by |
 | --- | --- |
-| **Students** | Track, institution, mentor, country, Administrator, start date |
+| **Students** | Track, institution, mentor, country, Administrator, invitation, start date |
+| **Registrations** | Name or email address |
 | **Partnerships** | Administrator, country, stage |
 | **Mentors** | Country, language, with or without current students |
 | **Mentor impact** | Name |
@@ -109,6 +111,8 @@ You need this only for a school that did not apply on the site.
 1. Choose **Accounts**. **No account** lists the *Confirmed* schools without one.
 2. Press **Create account** beside the school. Its contact gets an email with a link to set a password.
 
+For several schools, select them in the list and press **Create accounts**. If the site says some are still to do, press it again.
+
 **If it goes wrong:** The **Account** column says what is missing. Most often it is the agreement: accept or record it first.
 
 ### Add a person to a school, or bring one back
@@ -125,7 +129,7 @@ The person can act for the school at once. A new account gets an email with a li
 2. For somebody who never got one, choose **Never invited** and press **Send invite**.
 3. For anybody else, choose **All accounts**, find the person and press **Resend invite**. The link in the earlier email stops working.
 
-For several people, select them in the list and press the button above it.
+For several people, select them in the list and press the button above it. When the list has more than one page, the bar above it can select everybody on all of them. To leave somebody out, clear their box.
 
 ### Review a signed Collaboration Agreement
 
@@ -189,7 +193,7 @@ You cannot choose **Confirmed**. The site sets it when you accept or record the 
 
 To hand over all of one person's schools, first choose that person in **Administrator** and press **Show**.
 
-One change takes up to 100 schools. Nobody is emailed about it.
+One change takes up to 500 schools. Nobody is emailed about it. If the site says some are still to do, press **Save the change** again.
 
 To take a change back, press **Undo**. Every change keeps its **Undo** for 30 days, under **Changes to several schools** at the end of the list. Anything somebody has changed since then stays as it is.
 
@@ -275,7 +279,7 @@ To have a report before the site drafts it, choose **Semester reports**, then **
 4. The student works with the mentor and records hours.
 5. You press **Graduate**, and the site sends the certificate email.
 
-Each student has an enrollment card. To open it, choose **Students** on the Administrator Dashboard, type a name in **Find a student**, press **Find** and press the name. Press **All** to include students who finished or left.
+Each student has an enrollment card. To open it, choose **Students** on the Administrator Dashboard, type a name in **Find a student**, press **Show** and press the name. Press **All** to include students who finished or left.
 
 ### See who acts next on a student
 
@@ -301,7 +305,28 @@ You get the email "New student registered".
 
 **Not continuing** emails the student, the institution's contacts and the tutor. **Mark as spam** emails nobody.
 
-**If it goes wrong:** You cannot find the student? Look in `WPCredits Program > Students > Registrations`. **Not confirmed yet** means the student has not opened the link in their email. The link works for three days. After that, they fill in the form again.
+**If it goes wrong:** You cannot find the student? Choose **Registrations** on the Administrator Dashboard, type the name or the email address and press **Show**. **What happened** says where the registration is:
+
+- **Not confirmed**: the student has not opened the link in their email. The link works for three days. After that, they fill in the form again.
+- **Email not sent yet**: the email with that link is still to go out. The site tries again every hour.
+- **Waiting**: the site tries again by itself every hour.
+- **Could not be added**: read the reason and press **Try again**.
+- **Held for you**: press **Read the form**, check that the student is real, and press **Add now**.
+
+The last two are also on **Overview**, in **Registrations to check**. Not a real student? Press their name, then **Mark as spam**.
+
+### Change several students at once
+
+You can enroll, graduate, pause, invite or close several students together.
+
+1. In **Students**, narrow the list, for example by **Institution**, and select the students. **Select all** takes everyone on the page. When the list has several pages, a second link takes everyone on all of them.
+2. Press the button for what you want to do, such as **Graduate**. A gray button fits none of the students you selected.
+3. The next page shows who it is for, who is left out and why, and who gets an email. Fill in what it asks.
+4. Press the button on that page.
+
+Nothing changes before step 4. **Go back** keeps the students selected. There is no **Undo**: to correct a student, open their card.
+
+To leave out one student, clear their box in the list. With many students the page may say that some are still to do: press the button again until none are left.
 
 ### Enroll a student and give them a mentor
 
@@ -368,9 +393,13 @@ On that date the student gets the certificate email, with the mentor in copy.
 
 A student needs the invitation to set a password.
 
-1. Go to `WPCredits Program > Students > Accounts`.
-2. For one student, press **Send invite** or **Resend invite** on their row.
-3. For a whole institution, choose it in the list, press **Filter**, then use the button in the **Invitations** card. It leaves out anybody already invited.
+1. Choose **Students** on the Administrator Dashboard.
+2. For one student, press their name, then **Send invite** or **Resend invite**.
+3. For several, choose **Never invited** under **Invitation** and press **Show**. For one school, choose it under **Institution** first.
+4. Select the students in the list and press **Send invites**.
+5. The next page shows who gets an email. Press the button there.
+
+To invite people again, choose **Invited** in step 3 and press **Resend invites** in step 4. The link in the earlier email stops working.
 
 ### Check why a student cannot sign in
 
@@ -400,11 +429,11 @@ Each group shows its first 20 students. **Show all** opens the rest, and **Downl
 
 You get the email "New interest from a student".
 
-1. Go to `WPCredits Program > Students > Interests`.
-2. Write to the representative the student named. The site does not.
-3. Press **Mark contacted**, and later **Close**.
+1. Open the link in the email. It opens **Interest from students** on **Overview**.
+2. Write to the person the student named, beside **Write to**. The site does not.
+3. Press **Mark as contacted**. If there is nobody to write to, press **Close**.
 
-Tell the student how it went, because the site sends them nothing more.
+Tell the student how it went, because the site sends them nothing more. The ones marked as contacted, closed or spam are at the end of the card. **Put back to New** returns one to the students waiting.
 
 ### Take a student off a group session
 
@@ -833,7 +862,7 @@ Deactivating the plugin deletes nothing. Deleting it deletes the record of stude
 
 ## The plugin in wp-admin
 
-You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for searching accounts, sending invitations and changing settings. Only Administrators see them.
+You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for the accounts of mentors, sponsors and Administrators, and for the settings. Only Administrators see them.
 
 ### The words the screens use
 
@@ -863,22 +892,29 @@ Step by step: [Read Scheduled tasks and health](#read-scheduled-tasks-and-health
 
 ### The audience screens
 
-**Students**, **Mentors**, **Institutions**, **Sponsors** and **Administrators** each have a list of accounts.
+**Mentors**, **Sponsors** and **Administrators** each have a list of accounts.
 
-- A search looks at the name, the username and the email address. On **Students** it also finds an institution.
+- A search looks at the name, the username and the email address.
 - A list shows 20 rows. Change that under **Screen Options**.
 - The site sends 10 invitations every two minutes, and never two to one person within 15 minutes.
 
-The **Registrations** tab of **Students** lists the newest 50:
+On the Administrator Dashboard, **Registrations** says what happened to each registration:
 
 | If you see | It means |
 | --- | --- |
-| **Not confirmed yet** | The student has not opened the link. The site deletes the registration 7 days after the link ends |
-| **Already registered** | The address has a current enrollment. A paused one counts |
-| **Write it now** | More than 200 registrations came that day. Check that it is real, then press it |
-| **Could not be written** | The site tried for 72 hours. Read the reason on the row |
+| **Added** | The student is on the site's record. The line under it says their state now |
+| **Registered already** | The address has a current enrollment. A paused one counts |
+| **Has an account already** | The address belongs to an account on the site |
+| **Not confirmed** | The student has not opened the link. The site deletes the registration 7 days after the link ends |
+| **Email not sent yet** | The email with that link is still to go out. The site tries again every hour |
+| **Waiting** | The site tries again every hour |
+| **Held for you** | More than 200 registrations came that day. Press **Read the form**, check that it is real, then press **Add now** |
+| **Could not be added** | The site tried for 72 hours. Read the reason on the row, then press **Try again** |
+| **Spam** | The site deletes it after 30 days. **Put back** sends the student a link, and the registration counts once they open it |
 
-The **Interests** tab of **Students** deletes spam after 30 days and closed interests after a year. The same student asking about the same school within 30 days counts as a repeat.
+**Needs you** lists **Held for you** and **Could not be added**.
+
+The site deletes interest from students marked as spam after 30 days, and closed interest after a year. The same student asking about the same school within 30 days counts as a repeat.
 
 The **Engagement** tab of **Mentors** counts active mentors. Administrators who mentor are listed apart.
 
@@ -918,7 +954,7 @@ Everything about schools is on the Administrator Dashboard.
 | Page | Good to know |
 | --- | --- |
 | **Overview** | Each card lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14 |
-| **Accounts** | Creates 25 accounts at a time. Press again for the rest. Creating several at once needs every *Confirmed* school to have its agreement recorded |
+| **Accounts** | One press creates accounts for about 20 seconds. Press again for the rest. A school with no agreement recorded gets no account, and the message names it |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
 | **Watch** | Under **Scheduled tasks and health**, the **Storage test** checks that nobody can open an agreement file by its address |

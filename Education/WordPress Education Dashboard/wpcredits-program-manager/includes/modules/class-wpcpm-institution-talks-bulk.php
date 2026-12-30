@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * - **A draft first.** The schools chosen are read and kept with what each has now, so the review page shows it and
  *   nothing is saved before the press. An account has one draft, and a press takes it, so a second press finds none.
+ * - **A press works for `SECONDS`.** The schools it did not reach are kept as a new draft, to press again, and the page it
+ *   was made on, still open in another tab, does nothing more. An Undo stops the same way and is pressed again.
  * - **Every save is the card's own** (`WPCPM_Institution_Talks::save()`): its locks, its checks, each school's History,
  *   and its refusal of a school somebody changed since the draft. Nobody is emailed (the owner, 29 December 2026).
  * - **Each change is kept as one private post** with the old and the new values, listed for 30 days, however many there
@@ -40,8 +42,14 @@ final class WPCPM_Institution_Talks_Bulk {
 	/** The account's draft, in its meta. */
 	const META_DRAFT = '_wpcpm_talks_bulk_draft';
 
-	/** The most schools one change holds. */
-	const MAX = 100;
+	/**
+	 * The most schools one change holds: more than the site has in all, and half of the 1,000 fields PHP reads from one form,
+	 * a ticked box being one. Its Undo is then some 125 KB in one post's meta.
+	 */
+	const MAX = 500;
+
+	/** How many seconds one press works before it leaves the rest for another. */
+	const SECONDS = 20;
 
 	/** How many days a change is listed and can be undone. */
 	const DAYS = 30;
@@ -101,13 +109,14 @@ final class WPCPM_Institution_Talks_Bulk {
 	/**
 	 * Keep what an Administrator is about to change, to be read before it is saved.
 	 *
-	 * @param string[] $keys  The schools chosen, record IDs and lead keys, in the list's order. The first `MAX` the site
-	 *                        keeps are taken, each once; a closed lead, which the lists leave out, is none of them.
+	 * @param string[] $keys  The schools chosen, record IDs and lead keys, in the list's order. Those the site keeps are
+	 *                        taken, each once; a closed lead, which the lists leave out, is none of them. More than `MAX`
+	 *                        are refused: a change that left some out by itself would look done.
 	 * @param array    $to    `assigned` (an account ID, '0' for nobody, '' to keep) and `follow_up` (`Y-m-d`, '' to keep).
 	 * @param int      $actor Who asks.
-	 * @return array|WP_Error `id`, `to` (only what was chosen), `asked` (how many schools were chosen) and `rows` (key =>
-	 *                        `name`, `from`, `same` (it has the values already) and `drawn`); or the refusal, an earlier
-	 *                        draft left as it was.
+	 * @return array|WP_Error `id`, `to` (only what was chosen) and `rows` (key => `name`, `from`, `same` (it has the values
+	 *                        already) and `drawn`); or the refusal, an earlier draft left as it was. The draft a press
+	 *                        leaves of what it had no time for has `rest` too.
 	 */
 	public static function draft( array $keys, array $to, $actor ) {
 		$chosen = self::chosen( $to );
@@ -131,13 +140,19 @@ final class WPCPM_Institution_Talks_Bulk {
 			return new WP_Error( 'wpcpm_bulk_none', __( 'Select at least one school.', 'wpcredits-program-manager' ) );
 		}
 
+		// How many were selected is not said: of a form with more fields than PHP reads, the last ones never arrive.
+		if ( count( $held ) > self::MAX ) {
+			/* translators: %s: the most schools one change takes. */
+			return new WP_Error( 'wpcpm_bulk_many', sprintf( __( 'You selected more than %s schools, the most one change takes. Select fewer, for example one country at a time.', 'wpcredits-program-manager' ), number_format_i18n( self::MAX ) ) );
+		}
+
 		if ( array() === $chosen ) {
 			return new WP_Error( 'wpcpm_bulk_nothing', __( 'Choose a new Administrator, a new follow-up date, or both.', 'wpcredits-program-manager' ) );
 		}
 
 		$rows = array();
 
-		foreach ( array_slice( $held, 0, self::MAX, true ) as $key => $facts ) {
+		foreach ( $held as $key => $facts ) {
 			$from         = self::values( $facts, array_keys( $chosen ) );
 			$rows[ $key ] = array(
 				'name'  => '' !== (string) $facts['name'] ? (string) $facts['name'] : (string) $key,
@@ -148,10 +163,9 @@ final class WPCPM_Institution_Talks_Bulk {
 		}
 
 		$draft = array(
-			'id'    => wp_generate_password( 20, false ),
-			'to'    => $chosen,
-			'asked' => count( $held ),
-			'rows'  => $rows,
+			'id'   => wp_generate_password( 20, false ),
+			'to'   => $chosen,
+			'rows' => $rows,
 		);
 
 		$lock  = WPCPM_Institution_Request::LOCK_PREFIX . self::LOCK_DRAFT . (int) $actor;
@@ -299,13 +313,15 @@ final class WPCPM_Institution_Talks_Bulk {
 	 * that is cut off leaves an Undo behind for the schools it changed and for no other. Its lock is held to the end: an
 	 * undo pressed meanwhile waits.
 	 *
-	 * @param string $id    The draft's id.
-	 * @param int    $actor Who presses.
+	 * @param string $id      The draft's id.
+	 * @param int    $actor   Who presses.
+	 * @param float  $seconds How long to work; one school is saved whatever the time.
 	 * @return array|WP_Error `post` (the change's post ID, 0 when nothing changed), `changed` and `same` (keys), `skipped`
-	 *                        (key => `changed`, `gone` or `busy`), `refused` (key => why) and `names` (key => name); or
-	 *                        the refusal, nothing saved.
+	 *                        (key => `changed`, `gone` or `busy`), `refused` (key => why), `names` (key => name), `to_do`
+	 *                        (how many the time was too short for), `next` (the id of their draft, or '') and `later`
+	 *                        (whether this was such a draft); or the refusal, nothing saved.
 	 */
-	public static function apply( $id, $actor ) {
+	public static function apply( $id, $actor, $seconds = self::SECONDS ) {
 		$actor = (int) $actor;
 		$draft = self::take( $id, $actor );
 
@@ -324,7 +340,11 @@ final class WPCPM_Institution_Talks_Bulk {
 			'skipped' => array(),
 			'refused' => array(),
 			'names'   => wp_list_pluck( $draft['rows'], 'name' ),
+			'to_do'   => 0,
+			'next'    => '',
+			'later'   => ! empty( $draft['rest'] ),
 		);
+		$rest = array();
 		$rows = array();
 
 		foreach ( $draft['rows'] as $key => $row ) {
@@ -368,7 +388,7 @@ final class WPCPM_Institution_Talks_Bulk {
 		}
 
 		try {
-			self::save_each( $rows, $draft['rows'], $change, $actor, $out );
+			$rest = self::save_each( $rows, $draft['rows'], $change, $actor, microtime( true ) + $seconds, $out );
 		} finally {
 			WPCPM_Lock::release( $lock, $token );
 		}
@@ -378,7 +398,41 @@ final class WPCPM_Institution_Talks_Bulk {
 			$out['post'] = 0;
 		}
 
+		if ( array() !== $rest ) {
+			$out['to_do'] = count( $rest );
+			$out['next']  = self::leave( array_intersect_key( $draft['rows'], $rest ), $draft['to'], $actor );
+		}
+
 		return $out;
+	}
+
+	/**
+	 * Keep the schools a press had no time for as a draft of their own. Its id is a new one, so the page the press was made
+	 * on, open in another tab, finds nothing to save.
+	 *
+	 * @param array[] $rows  The draft's rows for them.
+	 * @param array   $to    The values chosen.
+	 * @param int     $actor Whose draft it is.
+	 * @return string The new draft's id.
+	 */
+	private static function leave( array $rows, array $to, $actor ) {
+		$draft = array(
+			'id'   => wp_generate_password( 20, false ),
+			'to'   => $to,
+			'rows' => $rows,
+			'rest' => true,
+		);
+		$lock  = WPCPM_Institution_Request::LOCK_PREFIX . self::LOCK_DRAFT . (int) $actor;
+		$token = WPCPM_Lock::take( $lock, MINUTE_IN_SECONDS );
+
+		// Written with the lock held elsewhere too: a school left out without a word would be worse than a draft replaced.
+		update_user_meta( (int) $actor, self::META_DRAFT, wp_slash( $draft ) );
+
+		if ( '' !== $token ) {
+			WPCPM_Lock::release( $lock, $token );
+		}
+
+		return $draft['id'];
 	}
 
 	/**
@@ -388,12 +442,21 @@ final class WPCPM_Institution_Talks_Bulk {
 	 * @param array[] $drawn  The draft's rows, for what each school had when the change was reviewed.
 	 * @param array   $change The change as kept: `to`, `by` and `rows`.
 	 * @param int     $actor  Who presses.
+	 * @param float   $until  When to stop, a Unix time with its fraction.
 	 * @param array   $out    `apply()`'s answer, added to.
+	 * @return array[] The schools the time was too short for, of `$rows`.
 	 */
-	private static function save_each( array $rows, array $drawn, array $change, $actor, array &$out ) {
+	private static function save_each( array $rows, array $drawn, array $change, $actor, $until, array &$out ) {
 		$lost = array();
+		$left = $rows;
 
 		foreach ( $rows as $key => $row ) {
+			if ( count( $left ) < count( $rows ) && microtime( true ) >= $until ) {
+				break;
+			}
+
+			unset( $left[ $key ] );
+
 			$saved = WPCPM_Institution_Talks::save( $key, array_map( 'strval', $row['to'] ) + array( 'drawn' => $drawn[ $key ]['drawn'] ), $actor, false );
 
 			if ( is_wp_error( $saved ) ) {
@@ -434,6 +497,8 @@ final class WPCPM_Institution_Talks_Bulk {
 		if ( array() !== $lost && ! self::write( $out['post'], $change ) ) {
 			$out['refused'] = array_fill_keys( $lost, __( 'It was changed, but the site could not keep it for Undo. To take the change back, open the school.', 'wpcredits-program-manager' ) ) + $out['refused'];
 		}
+
+		return $left;
 	}
 
 	/**
@@ -610,14 +675,16 @@ final class WPCPM_Institution_Talks_Bulk {
 	/**
 	 * Put back what a change replaced: each field of each school that still has the value the change gave it. What
 	 * somebody changed since stays, and the school is named when nothing of it could go back. A school somebody is saving
-	 * at that moment waits, and so does the whole: the change can be undone again, and what is done is not done twice.
+	 * at that moment waits, and so do the ones the time was too short for: the change can be undone again, and what is done
+	 * is not done twice.
 	 *
-	 * @param int $post_id The change's post.
-	 * @param int $actor   Who undoes it.
-	 * @return array|WP_Error `undone`, `left` and `busy` (keys), `refused` (key => why) and `names` (key => name); or the
-	 *                        refusal.
+	 * @param int   $post_id The change's post.
+	 * @param int   $actor   Who undoes it.
+	 * @param float $seconds How long to work; one school is put back whatever the time.
+	 * @return array|WP_Error `undone`, `left` and `busy` (keys), `refused` (key => why), `names` (key => name) and `to_do`
+	 *                        (how many the time was too short for); or the refusal.
 	 */
-	public static function undo( $post_id, $actor ) {
+	public static function undo( $post_id, $actor, $seconds = self::SECONDS ) {
 		$change = self::one( $post_id );
 
 		if ( null === $change || $change['at'] < time() - self::DAYS * DAY_IN_SECONDS ) {
@@ -641,13 +708,16 @@ final class WPCPM_Institution_Talks_Bulk {
 			return new WP_Error( 'wpcpm_bulk_undone', __( 'This change was undone already.', 'wpcredits-program-manager' ) );
 		}
 
-		$out = array(
+		$out   = array(
 			'undone'  => array(),
 			'left'    => array(),
 			'busy'    => array(),
 			'refused' => array(),
 			'names'   => wp_list_pluck( $change['rows'], 'name' ),
+			'to_do'   => 0,
 		);
+		$until = microtime( true ) + $seconds;
+		$tried = 0;
 
 		try {
 			foreach ( $change['rows'] as $key => $row ) {
@@ -655,6 +725,12 @@ final class WPCPM_Institution_Talks_Bulk {
 					continue;
 				}
 
+				if ( $tried > 0 && microtime( true ) >= $until ) {
+					++$out['to_do'];
+					continue;
+				}
+
+				++$tried;
 				self::put_back( (string) $key, $row, (int) $actor, $out );
 
 				if ( in_array( $key, $out['busy'], true ) ) {
@@ -673,7 +749,7 @@ final class WPCPM_Institution_Talks_Bulk {
 				);
 			}
 
-			if ( array() === $out['busy'] ) {
+			if ( array() === $out['busy'] && 0 === $out['to_do'] ) {
 				update_post_meta(
 					$change['id'],
 					self::META_UNDONE,

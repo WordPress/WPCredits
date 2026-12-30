@@ -1,6 +1,6 @@
 ## The plugin in wp-admin
 
-You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for searching accounts, sending invitations and changing settings. Only Administrators see them.
+You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for the accounts of mentors, sponsors and Administrators, and for the settings. Only Administrators see them.
 
 ### The words the screens use
 
@@ -30,22 +30,29 @@ Step by step: [[Read Scheduled tasks and health]].
 
 ### The audience screens
 
-**Students**, **Mentors**, **Institutions**, **Sponsors** and **Administrators** each have a list of accounts.
+**Mentors**, **Sponsors** and **Administrators** each have a list of accounts.
 
-- A search looks at the name, the username and the email address. On **Students** it also finds an institution.
+- A search looks at the name, the username and the email address.
 - A list shows 20 rows. Change that under **Screen Options**.
 - The site sends 10 invitations every two minutes, and never two to one person within 15 minutes.
 
-The **Registrations** tab of **Students** lists the newest 50:
+On the Administrator Dashboard, **Registrations** says what happened to each registration:
 
 | If you see | It means |
 | --- | --- |
-| **Not confirmed yet** | The student has not opened the link. The site deletes the registration 7 days after the link ends |
-| **Already registered** | The address has a current enrollment. A paused one counts |
-| **Write it now** | More than 200 registrations came that day. Check that it is real, then press it |
-| **Could not be written** | The site tried for 72 hours. Read the reason on the row |
+| **Added** | The student is on the site's record. The line under it says their state now |
+| **Registered already** | The address has a current enrollment. A paused one counts |
+| **Has an account already** | The address belongs to an account on the site |
+| **Not confirmed** | The student has not opened the link. The site deletes the registration 7 days after the link ends |
+| **Email not sent yet** | The email with that link is still to go out. The site tries again every hour |
+| **Waiting** | The site tries again every hour |
+| **Held for you** | More than 200 registrations came that day. Press **Read the form**, check that it is real, then press **Add now** |
+| **Could not be added** | The site tried for 72 hours. Read the reason on the row, then press **Try again** |
+| **Spam** | The site deletes it after 30 days. **Put back** sends the student a link, and the registration counts once they open it |
 
-The **Interests** tab of **Students** deletes spam after 30 days and closed interests after a year. The same student asking about the same school within 30 days counts as a repeat.
+**Needs you** lists **Held for you** and **Could not be added**.
+
+The site deletes interest from students marked as spam after 30 days, and closed interest after a year. The same student asking about the same school within 30 days counts as a repeat.
 
 The **Engagement** tab of **Mentors** counts active mentors. Administrators who mentor are listed apart.
 
@@ -85,7 +92,7 @@ Everything about schools is on the Administrator Dashboard.
 | Page | Good to know |
 | --- | --- |
 | **Overview** | Each card lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14 |
-| **Accounts** | Creates 25 accounts at a time. Press again for the rest. Creating several at once needs every *Confirmed* school to have its agreement recorded |
+| **Accounts** | One press creates accounts for about 20 seconds. Press again for the rest. A school with no agreement recorded gets no account, and the message names it |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
 | **Watch** | Under **Scheduled tasks and health**, the **Storage test** checks that nobody can open an agreement file by its address |

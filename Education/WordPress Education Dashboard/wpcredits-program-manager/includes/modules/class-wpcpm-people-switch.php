@@ -1322,7 +1322,7 @@ final class WPCPM_People_Switch {
 		if ( $counts['not_sent'] > 0 ) {
 			$lines[] = sprintf(
 				/* translators: %d: the number of students whose registration email was not sent. */
-				_n( '%d student\'s registration email was not sent; Students > Registrations marks it.', '%d students\' registration emails were not sent; Students > Registrations marks each.', $counts['not_sent'], 'wpcredits-program-manager' ),
+				_n( '%d student\'s registration email was not sent; Registrations marks it.', '%d students\' registration emails were not sent; Registrations marks each.', $counts['not_sent'], 'wpcredits-program-manager' ),
 				$counts['not_sent']
 			);
 		}

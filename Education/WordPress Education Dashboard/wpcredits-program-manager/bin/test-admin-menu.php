@@ -1102,8 +1102,8 @@ $GLOBALS['menu']           = array();
 $GLOBALS['submenu']        = array();
 ( new WPCPM_Admin() )->register_menu();
 
-// Once the Institutions screen has moved to the Administrator Dashboard (1.123.139) the menu has no line for it, and no
-// other line moves. WordPress then has no page at its address, which `WPCPM_Admin_Redirects` answers.
+// Once the Institutions screen (1.123.139) and the Students screen (1.123.140) have moved to the Administrator Dashboard
+// the menu has no line for them, and no other line moves. WordPress then has no page at its address, which `WPCPM_Admin_Redirects` answers.
 if ( ! function_exists( 'get_post_status' ) ) { eval( 'function get_post_status( $id ) { return (int) $id === (int) ( $GLOBALS["moved_page"] ?? 0 ) ? "publish" : false; }' ); }
 $moved_kept  = array( $GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['opts'], $GLOBALS['people_on_site'] );
 $moved_pages = static function () {
@@ -1120,7 +1120,7 @@ $moved_now = $moved_pages();
 $GLOBALS['moved_page'] = 0;
 $moved_no_page = $moved_pages();
 list( $GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['opts'], $GLOBALS['people_on_site'] ) = $moved_kept;
-ck( 'once the Institutions screen has moved its line is gone and the others stay as they were; while the dashboard has no page it is there', array( in_array( 'wpcpm-institutions', $moved_was, true ), $moved_now, $moved_no_page ), array( true, array_values( array_diff( $moved_was, array( 'wpcpm-institutions' ) ) ), $moved_was ) );
+ck( 'once the Institutions and the Students screens have moved their lines are gone and the others stay as they were; while the dashboard has no page both are there', array( in_array( 'wpcpm-institutions', $moved_was, true ), in_array( 'wpcpm-students', $moved_was, true ), $moved_now, $moved_no_page ), array( true, true, array_values( array_diff( $moved_was, array( 'wpcpm-institutions', 'wpcpm-students' ) ) ), $moved_was ) );
 
 $six_tools  = array( 'wpcpm-tool-header-notices', 'wpcpm-tool-emails', 'wpcpm-tool-handbook', 'wpcpm-tool-mentor-status-checker', $finder_slug, 'wpcpm-tool-track-builder' );
 $six_names  = array( 'Header notices', 'Emails', 'Need help?', 'Mentor Status Checker', 'Student Duplicate Finder', 'Track Builder' );

@@ -70,6 +70,23 @@ function scenario( name, want, build ) {
  * @return {boolean}
  */
 function matchesOne( node, selector ) {
+	const path = selector.trim().split( / (?![^\[]*\]|[^(]*\))/ );
+
+	// The selection bar's: `#id [attr]`, an element inside another, and a box that is not disabled.
+	if ( path.length > 1 ) {
+		const inner = path.pop();
+
+		return matchesOne( node, inner ) && null !== node.parentElement && null !== node.parentElement.closest( path.join( ' ' ) );
+	}
+
+	if ( /:not\( \[disabled\] \)$/.test( selector ) ) {
+		return ! node.disabled && matchesOne( node, selector.replace( /:not\( \[disabled\] \)$/, '' ) );
+	}
+
+	if ( '#' === selector.trim().charAt( 0 ) ) {
+		return node.id === selector.trim().slice( 1 );
+	}
+
 	const re = /^([a-z0-9]*)((?:\.[a-z0-9_-]+)*)((?:\[[a-z0-9_-]+(?:="[^"]*")?\])*)$/i;
 	const parts = re.exec( selector.trim() );
 
@@ -125,6 +142,19 @@ class Element {
 		return this.getAttribute( 'id' ) || '';
 	}
 
+	get href() {
+		return this.getAttribute( 'href' ) || '';
+	}
+
+	set href( to ) {
+		this.setAttribute( 'href', to );
+	}
+
+	addEventListener( type, listener ) {
+		this.listeners = this.listeners || [];
+		this.listeners.push( [ type, listener ] );
+	}
+
 	get hidden() {
 		return this.hasAttribute( 'hidden' );
 	}
@@ -143,6 +173,26 @@ class Element {
 
 	get type() {
 		return ( this.getAttribute( 'type' ) || ( 'INPUT' === this.nodeName ? 'text' : '' ) ).toLowerCase();
+	}
+
+	get textContent() {
+		return this.label;
+	}
+
+	set textContent( words ) {
+		this.label = words;
+	}
+
+	get form() {
+		return this.page.document.getElementById( this.getAttribute( 'form' ) || '' ) || this.closest( 'form' );
+	}
+
+	get classList() {
+		return { toggle: ( name, on ) => {
+			const names = ( this.getAttribute( 'class' ) || '' ).split( ' ' ).filter( ( one ) => one !== name );
+
+			this.setAttribute( 'class', ( on ? names.concat( name ) : names ).join( ' ' ) );
+		} };
 	}
 
 	append( child ) {
@@ -379,7 +429,7 @@ function list( make, into ) {
  */
 function build( source, fill, opt ) {
 	const o = opt || {};
-	const page = { listeners: { window: {}, document: {} }, posted: [], requested: [], submits: 0, noRequestSubmit: !! o.noRequestSubmit, throwOn: o.throwOn || '' };
+	const page = { listeners: { window: {}, document: {} }, posted: [], requested: [], went: [], submits: 0, noRequestSubmit: !! o.noRequestSubmit, throwOn: o.throwOn || '' };
 	const make = ( tag, attrs, label ) => new Element( page, tag, attrs, label );
 	const document = make( 'html' );
 	const body = document.append( make( 'body' ) );
@@ -404,11 +454,12 @@ function build( source, fill, opt ) {
 
 	const window = {
 		document,
+		location: { assign: ( to ) => page.went.push( to ) },
 		addEventListener: ( type, listener ) => {
 			( page.listeners.window[ type ] = page.listeners.window[ type ] || [] ).push( listener );
 		},
 	};
-	const sandbox = { document, window };
+	const sandbox = { document, window, URL };
 
 	vm.runInNewContext( source, sandbox );
 
@@ -469,8 +520,18 @@ function build( source, fill, opt ) {
 				}
 			}
 
+			const event = { type: 'click', target: node, button: 0, defaultPrevented: false, preventDefault() {
+				this.defaultPrevented = true;
+			} };
+
 			document.activeElement = node;
-			fire( 'click', { type: 'click', target: node, button: 0 } );
+			( node.listeners || [] ).filter( ( one ) => 'click' === one[ 0 ] ).forEach( ( one ) => one[ 1 ]( event ) );
+			fire( 'click', event );
+
+			// A link nobody stopped is followed.
+			if ( ! event.defaultPrevented && node.href ) {
+				page.went.push( node.href );
+			}
 		},
 		key: ( key, extra ) => {
 			fire( 'keydown', Object.assign( { type: 'keydown', key, target: document.activeElement, defaultPrevented: false, isComposing: false }, extra || {} ) );
@@ -482,6 +543,13 @@ function build( source, fill, opt ) {
 			return page.posted;
 		},
 		window,
+		// A box ticked or not, which a browser tells the page with a change event.
+		tick: ( value, on ) => {
+			const box = body.all().filter( ( node ) => 'checkbox' === node.type && value === node.getAttribute( 'value' ) )[ 0 ];
+
+			box.checked = on;
+			fire( 'change', { type: 'change', target: box } );
+		},
 		type: ( label, text ) => {
 			const node = byLabel( label );
 
@@ -1187,6 +1255,82 @@ scenario(
 		world.key( 'Escape' );
 
 		return V1_PANELS.filter( ( id ) => world.panelShown( id ) );
+	}
+);
+
+/* The bar over selected rows */
+
+const barAsks = ( world ) => world.body.querySelector( '.wpcpm-btn' ).getAttribute( 'data-wpcpm-confirm' );
+const barSays = ( world ) => world.body.querySelector( '.wpcpm-ui-pick-bar__words' ).textContent;
+
+scenario(
+	'the bar counts the ticked boxes, and its question starts with how many; with none ticked it asks nothing, since the server says to select one',
+	{
+		loaded: [ 'Change several at once', null ],
+		one: [ '1 selected', '1 selected. Send them?' ],
+		two: [ '2 selected', '2 selected. Send them?' ],
+		none: [ 'Change several at once', null ],
+	},
+	() => {
+		const world = build( source, ( body, make ) => parseInto( FIXTURE.bar, body, make ) );
+		const now = () => [ barSays( world ), barAsks( world ) ];
+		const got = {};
+
+		world.page.listeners.window.pageshow.forEach( ( listener ) => listener( {} ) );
+		got.loaded = now();
+
+		world.tick( '201', true );
+		got.one = now();
+		world.tick( '202', true );
+		got.two = now();
+		world.tick( '201', false );
+		world.tick( '202', false );
+		got.none = now();
+
+		return got;
+	}
+);
+
+/** A bar with a day typed in its fields, one of its links pressed: where it went, and which boxes are ticked. */
+const barFollows = ( name, link, script ) => {
+	const world = build( script || source, ( body, make ) => parseInto( FIXTURE[ name ], body, make ) );
+
+	world.tick( '201', true );
+	world.byId( 'f-day' ).value = '2026-12-15';
+	world.press( link );
+
+	return [ world.page.went, world.body.querySelectorAll( '.wpcpm-ui-pick__box' ).map( ( box ) => true === box.checked ) ];
+};
+
+scenario(
+	'the bar over one page of more: its own rows are ticked in place, and the link for every page takes what was typed with it, an empty field left out',
+	{
+		page: [ [], [ true, true ] ],
+		every: [ [ 'https://example.org/?all=every&x_day=2026-12-15#bar-one' ], [ true, false ] ],
+		none: [ [], [ false, false ] ],
+	},
+	() => ( { page: barFollows( 'bar-pages', 'Select page' ), every: barFollows( 'bar-pages', 'Select every page' ), none: barFollows( 'bar-pages', 'Clear selection' ) } )
+);
+
+scenario(
+	'with rows of other pages selected each link opens the list again, and none loses what was typed',
+	{
+		page: [ 'https://example.org/?all=1&x_day=2026-12-15#bar-one' ],
+		every: [ 'https://example.org/?all=every&x_day=2026-12-15#bar-one' ],
+		none: [ 'https://example.org/?who=all&x_day=2026-12-15#bar-one' ],
+	},
+	() => ( { page: barFollows( 'bar-rest', 'Select page' )[ 0 ], every: barFollows( 'bar-rest', 'Select every page' )[ 0 ], none: barFollows( 'bar-rest', 'Clear selection' )[ 0 ] } )
+);
+
+scenario(
+	'and the bar counts the rows of the other pages with the ticked ones',
+	'26 selected, 25 of them on other pages',
+	() => {
+		const world = build( source, ( body, make ) => parseInto( FIXTURE[ 'bar-rest' ], body, make ) );
+
+		world.tick( '202', true );
+
+		return barSays( world );
 	}
 );
 

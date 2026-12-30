@@ -296,11 +296,11 @@ $view_with_class  = draw( static function () use ( $report ) { WPCPM_Cohort_Time
 WPCPM_People::$on = true;
 $view_on          = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report ); } );
 WPCPM_People::$on = false;
-ck( 'the note on registrations in review names Airtable before the switch; once the site keeps the record it names the Students view\'s queue and the Registrations tab, and the view says Airtable nowhere',
+ck( 'the note on registrations in review names Airtable before the switch; once the site keeps the record it names the students waiting for a decision and Registrations, and the view says Airtable nowhere',
 	array(
 		$view_with_class === $view,
 		substr_count( $view, '<li>Registrations in review are the students the program has not placed yet: Students rows with no status, and registrations the site has not written to Airtable. Interested leads are not counted.</li>' ),
-		substr_count( $view_on, '<li>Registrations in review are the students the program has not placed yet: the students waiting for a decision, and the registrations that still wait on the Registrations tab of the Students screen. Interested leads are not counted.</li>' ),
+		substr_count( $view_on, '<li>Registrations in review are the students the program has not placed yet: the students waiting for a decision, and the registrations that still wait under Registrations. Interested leads are not counted.</li>' ),
 		substr_count( $view_on, 'Airtable' ),
 	),
 	array( true, 1, 1, 0 ) );

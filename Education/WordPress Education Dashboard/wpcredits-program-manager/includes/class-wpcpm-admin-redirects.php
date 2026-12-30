@@ -10,22 +10,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The old addresses, in one table (1.123.139).
+ * The old addresses, in one table (1.123.139), the Students screen's among them (1.123.140).
  *
  * Emails sent before a screen moved, bookmarks and the program's own notes hold its old address, so each
  * form of it has one new place on the Administrator Dashboard. `target()` only answers where that is, and
- * `handle_denied_page()` takes an Administrator there. `institutions()` is the address the plugin itself writes,
- * in its emails, links and ways back: no other file builds it, so a part of the screen has one address.
+ * `handle_denied_page()` takes an Administrator there. `institutions()` and `students()` are the addresses the plugin
+ * itself writes, in its emails, links and ways back: no other file builds one, so a part of a screen has one address.
  *
  * The Institutions screen has moved once the site keeps both records and the dashboard's page is published
- * (`institutions_moved()`). Until then it is in wp-admin's menu, whole, and every link leads to it.
+ * (`institutions_moved()`), the Students screen once the site keeps the students' and mentors' record
+ * (`students_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
  *
  * Nothing in the address is carried as it came: a school's record is checked as a record, an application's ID
- * is read as a number, and every address is made by the dashboard itself.
+ * is read as a number, a search is cleaned as text, and every address is made by the dashboard itself.
  */
 final class WPCPM_Admin_Redirects {
 	/** The Institutions screen, the first to move. */
 	const PAGE_INSTITUTIONS = 'wpcpm-institutions';
+	/** The Students screen. */
+	const PAGE_STUDENTS = 'wpcpm-students';
 	/** The argument that opened one application, `WPCPM_Institution_Application::QUERY_QUEUE`. */
 	const ARG_APPLICATION = 'wpcpm_app_id';
 	/** The argument that searched the Accounts tab. */
@@ -46,6 +49,30 @@ final class WPCPM_Admin_Redirects {
 		'reports'    => 'institution-reports',
 		'agreements' => 'institution-agreements',
 	);
+	/** The arguments that narrowed the Students screen's Accounts tab: an institution by its name, a status, a view. */
+	const ARG_SCHOOL_NAME = 'wpcpm_institution';
+	const ARG_STATUS      = 'wpcpm_student_status';
+	const ARG_LIST        = 'wpcpm_view';
+	/** That tab's two views, each with the choice of the Students view's Invitation field it became. */
+	const INVITED_LISTS = array(
+		'never-invited' => 'never',
+		'invited'       => 'sent',
+	);
+	/** The Registrations tab's lists, each with the set of the Registrations view it became; any other was all of them. */
+	const REGISTRATION_LISTS = array(
+		'waiting'     => 'waiting',
+		'failed'      => 'needs',
+		'unconfirmed' => 'unconfirmed',
+		'spam'        => 'spam',
+	);
+	/** The old list's statuses that are a list of the Students view; a track's is the current students on that track. */
+	const STATUS_LISTS = array(
+		'Paused'      => 'paused',
+		'Graduate'    => 'graduated',
+		'Dropped out' => 'left',
+	);
+	/** The Interests tab's lists that are the fold of the answered ones on the card. */
+	const ANSWERED_INTERESTS = array( 'contacted', 'closed', 'spam' );
 
 	/**
 	 * Hook the way from an old address to its new place.
@@ -70,6 +97,16 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
+	 * Whether the Students screen has moved to the Administrator Dashboard: the site keeps the students' and mentors'
+	 * record, so the dashboard's students, registrations and interests are all there, and its page is published.
+	 *
+	 * @return bool
+	 */
+	public static function students_moved(): bool {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Administrators_Dashboard' ) && '' !== (string) WPCPM_Administrators_Dashboard::page_url();
+	}
+
+	/**
 	 * The address of a part of the Institutions screen: its new place once the screen has moved, else its own.
 	 *
 	 * @param string $tab    The screen's tab, or '' for the screen as it opened.
@@ -89,6 +126,32 @@ final class WPCPM_Admin_Redirects {
 			}
 		}
 
+		return self::old( $query, $anchor );
+	}
+
+	/**
+	 * The address of a part of the Students screen: its new place once the screen has moved, else its own.
+	 *
+	 * @param string $tab    The screen's tab, or '' for the screen as it opened.
+	 * @param array  $args   More arguments of the screen's address, unencoded.
+	 * @param string $anchor The anchor on the old screen, which the new place has none of.
+	 * @return string Not escaped.
+	 */
+	public static function students( string $tab = '', array $args = array(), string $anchor = '' ): string {
+		$query = array( 'page' => self::PAGE_STUDENTS ) + ( '' !== $tab ? array( 'tab' => $tab ) : array() ) + $args;
+		$place = self::students_moved() ? self::target( $query ) : '';
+
+		return '' !== $place ? $place : self::old( $query, $anchor );
+	}
+
+	/**
+	 * A screen's own address in wp-admin.
+	 *
+	 * @param array  $query  Its arguments, unencoded, the page first.
+	 * @param string $anchor The anchor on it, or ''.
+	 * @return string Not escaped.
+	 */
+	private static function old( array $query, string $anchor ): string {
 		$old = 'admin.php';
 
 		foreach ( $query as $name => $value ) {
@@ -108,12 +171,15 @@ final class WPCPM_Admin_Redirects {
 	public static function handle_denied_page(): void {
 		$asked = isset( $GLOBALS['plugin_page'] ) && is_string( $GLOBALS['plugin_page'] ) ? $GLOBALS['plugin_page'] : '';
 
-		if ( self::PAGE_INSTITUTIONS !== $asked || ! self::institutions_moved() || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+		$moved = ( self::PAGE_INSTITUTIONS === $asked && self::institutions_moved() ) || ( self::PAGE_STUDENTS === $asked && self::students_moved() );
+
+		if ( ! $moved || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- An address is read, and nothing is changed.
-		$place = self::target( wp_unslash( $_GET ) );
+		$query = wp_unslash( $_GET );
+		$place = self::word( $query, 'page' ) === $asked ? self::target( $query ) : '';
 
 		if ( '' !== $place ) {
 			wp_safe_redirect( $place );
@@ -129,10 +195,102 @@ final class WPCPM_Admin_Redirects {
 	 *                the site does not draw: the caller then leaves the reader where they are.
 	 */
 	public static function target( array $query ): string {
-		if ( self::PAGE_INSTITUTIONS !== self::word( $query, 'page' ) || '' === (string) WPCPM_Administrators_Dashboard::page_url() ) {
+		if ( '' === (string) WPCPM_Administrators_Dashboard::page_url() ) {
 			return '';
 		}
 
+		switch ( self::word( $query, 'page' ) ) {
+			case self::PAGE_INSTITUTIONS:
+				return self::institutions_target( $query );
+			case self::PAGE_STUDENTS:
+				return self::students_target( $query );
+		}
+
+		return '';
+	}
+
+	/**
+	 * The new address of one of the Students screen's: its accounts are the Students view, its registrations a view of
+	 * their own, and its interests a card of the Overview. The Sync tab ran nothing any more, so it is the students too.
+	 *
+	 * @param array $query The old address's arguments, unslashed.
+	 * @return string '' for a view the site does not draw.
+	 */
+	private static function students_target( array $query ): string {
+		$tab = self::word( $query, 'tab' );
+
+		if ( 'interests' === $tab ) {
+			return in_array( self::word( $query, 'sint_view' ), self::ANSWERED_INTERESTS, true )
+				? WPCPM_Administrators_Dashboard::asked_card_url( 'student-interests', array( 'wpcpm_student_interests_page' => '1' ), 'wpcpm-student-interests-answered' )
+				: WPCPM_Administrators_Dashboard::asked_card_url( 'student-interests' );
+		}
+
+		$view = 'registrations' === $tab ? 'student-registrations' : 'students';
+
+		if ( ! WPCPM_Administrators_Dashboard::is_view( $view ) ) {
+			return '';
+		}
+
+		$url = (string) WPCPM_Administrators_Dashboard::view_url( $view );
+
+		if ( 'registrations' === $tab ) {
+			$set = self::REGISTRATION_LISTS[ self::word( $query, 'sreg_view' ) ] ?? '';
+
+			return '' === $set ? $url : (string) add_query_arg( array( 'wpcpm_registrations_show' => $set ), $url );
+		}
+
+		$status = self::text( $query, self::ARG_STATUS );
+		$school = self::text( $query, self::ARG_SCHOOL_NAME );
+		$track  = '' !== $status ? (string) WPCPM_Program::track( $status ) : '';
+		$show   = self::STATUS_LISTS[ $status ] ?? ( WPCPM_Program::STATUS_PENDING === $status ? 'pending' : ( '' !== $track ? 'current' : 'all' ) );
+
+		$narrow = array_filter(
+			array(
+				'wpcpm_students_invite'      => self::INVITED_LISTS[ self::word( $query, self::ARG_LIST ) ] ?? '',
+				'wpcpm_students_track'       => $track,
+				'wpcpm_students_institution' => '' !== $school ? self::school_of( $school ) : '',
+				'wpcpm_students_find'        => self::text( $query, self::ARG_SEARCH ),
+			),
+			static function ( $value ) {
+				return '' !== (string) $value;
+			}
+		);
+
+		if ( array() === $narrow && '' === $status . $school ) {
+			return $url;
+		}
+
+		// The tab listed every account, whatever their state, so one narrowed by anything else opens the list of them all.
+		return (string) add_query_arg(
+			array( 'wpcpm_students_show' => $show ) + array_map( 'rawurlencode', $narrow ),
+			$url
+		);
+	}
+
+	/**
+	 * The record of an institution by its name: the old list was narrowed by the name, the new one by the record.
+	 *
+	 * @param string $name The name in the address, cleaned.
+	 * @return string The name itself for one no institution has now: a filter that finds nobody and says for whom, never
+	 *                every student in place of one school's.
+	 */
+	private static function school_of( string $name ): string {
+		foreach ( WPCPM_Institutions_Index::rows() as $record => $row ) {
+			if ( is_array( $row ) && sanitize_text_field( (string) ( $row['name'] ?? '' ) ) === $name ) {
+				return (string) $record;
+			}
+		}
+
+		return $name;
+	}
+
+	/**
+	 * The new address of one of the Institutions screen's.
+	 *
+	 * @param array $query The old address's arguments, unslashed.
+	 * @return string '' for a view the site does not draw.
+	 */
+	private static function institutions_target( array $query ): string {
 		$tab = self::word( $query, 'tab' );
 
 		if ( self::TAB_CHECKS === $tab ) {
@@ -171,7 +329,7 @@ final class WPCPM_Admin_Redirects {
 		}
 
 		$url  = (string) WPCPM_Administrators_Dashboard::view_url( $view );
-		$find = 'accounts' === $tab && isset( $query[ self::ARG_SEARCH ] ) && is_string( $query[ self::ARG_SEARCH ] ) ? sanitize_text_field( $query[ self::ARG_SEARCH ] ) : '';
+		$find = 'accounts' === $tab ? self::text( $query, self::ARG_SEARCH ) : '';
 
 		// A search was over every account, so it opens the list that holds them all.
 		return '' === $find ? $url : (string) add_query_arg(
@@ -181,6 +339,17 @@ final class WPCPM_Admin_Redirects {
 			),
 			$url
 		);
+	}
+
+	/**
+	 * One argument as text a person typed or a name, cleaned; '' for one that is missing or is a list.
+	 *
+	 * @param array  $query The arguments.
+	 * @param string $name  The argument's name.
+	 * @return string
+	 */
+	private static function text( array $query, string $name ): string {
+		return isset( $query[ $name ] ) && is_string( $query[ $name ] ) ? sanitize_text_field( $query[ $name ] ) : '';
 	}
 
 	/**

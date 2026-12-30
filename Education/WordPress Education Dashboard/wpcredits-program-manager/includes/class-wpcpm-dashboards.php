@@ -222,20 +222,26 @@ class WPCPM_Dashboards {
 		// Sponsors screen at its Accounts tab, where the accounts the sentence asks for are made; every
 		// other screen at its own address.
 		$screens = array(
-			'students'       => 'admin.php?page=wpcpm-students&tab=sync',
 			'mentors'        => 'admin.php?page=wpcpm-mentors&tab=sync',
 			'administrators' => 'admin.php?page=wpcpm-administrators',
 			'sponsors'       => 'admin.php?page=wpcpm-sponsors&tab=accounts',
 		);
 
+		$site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+
 		// Once the site keeps the students' and mentors' record neither of their screens has a Sync tab
 		// (`WPCPM_Students::tabs()`, `WPCPM_Mentors::tabs()`), so each is opened at its own address.
-		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
-			$screens['students'] = 'admin.php?page=wpcpm-students';
-			$screens['mentors']  = 'admin.php?page=wpcpm-mentors';
+		if ( $site ) {
+			$screens['mentors'] = 'admin.php?page=wpcpm-mentors';
 		}
 
-		$screen = 'institutions' === $module ? WPCPM_Admin_Redirects::institutions( 'accounts' ) : admin_url( $screens[ $module ] );
+		if ( 'students' === $module ) {
+			$screen = WPCPM_Admin_Redirects::students( $site ? '' : 'sync' );
+		} elseif ( 'institutions' === $module ) {
+			$screen = WPCPM_Admin_Redirects::institutions( 'accounts' );
+		} else {
+			$screen = admin_url( $screens[ $module ] );
+		}
 
 		return esc_html( self::empty_sentence( $module ) ) . ' <a href="' . esc_url( $screen ) . '">'
 			. esc_html__( 'Open that screen', 'wpcredits-program-manager' ) . '</a>';
@@ -258,7 +264,7 @@ class WPCPM_Dashboards {
 
 		$messages = array(
 			'students'       => $site
-				? __( 'No student accounts yet, so there is nothing to show. A student gets an account when they are enrolled, and is then listed on the Students screen.', 'wpcredits-program-manager' )
+				? __( 'No student accounts yet, so there is nothing to show. A student gets an account when they are enrolled, and is then listed under Students on the Administrator Dashboard.', 'wpcredits-program-manager' )
 				: __( 'No student accounts have been synced yet, so there is nothing to show. Run a sync on the Students screen and they will appear here.', 'wpcredits-program-manager' ),
 			'mentors'        => $site
 				? __( 'No mentor accounts yet, so there is nothing to show. A mentor gets an account from their application, on the Mentors screen.', 'wpcredits-program-manager' )

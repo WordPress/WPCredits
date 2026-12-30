@@ -6,8 +6,10 @@
  *
  * What is pinned here and why:
  *
- * - **The public face:** `render()`, `rows()`, `counts()`, `forget()`, `init()` and `handle_csv()`, a final class, one hook
- *   (the CSV's); its private names; no write, no request, no post form and no Airtable anywhere in its file.
+ * - **The public face:** `render()`, `rows()`, `counts()`, `queue_url()`, `address_from()`, `forget()`, `init()` and
+ *   `handle_csv()`, a final class, one hook (the CSV's); its private names; no write, no request, no post form and no
+ *   Airtable anywhere in its file. The invitations it shows on request are `WPCPM_Student_Invites`', whose suite is
+ *   bin/test-student-invites.php.
  * - **The twin of the Mentors view:** the head, the frame's messages, the muted line, the bar in one GET form that is
  *   the search landmark, the table and its empty line are drawn in the Mentors view's order and markup; the view has no
  *   class of its own, only the shared parts' (until the Mentors view is loaded the markup is pinned here).
@@ -174,6 +176,19 @@ function delete_option( $name ) {
 }
 
 // Every read of post meta is recorded: the list is read from the list view alone, so nothing here may be asked for.
+/** The posts whose meta holds a value, letter case aside as the database compares it: what a find by a record's ID asks. */
+function get_posts( $args ) {
+	$ids = array();
+
+	foreach ( $GLOBALS['pmeta'] as $id => $meta ) {
+		if ( in_array( strtolower( (string) $args['meta_value'] ), array_map( 'strtolower', array_filter( $meta[ $args['meta_key'] ] ?? array(), 'is_string' ) ), true ) ) {
+			$ids[] = (int) $id;
+		}
+	}
+
+	return $ids;
+}
+
 function get_post_meta( $id, $key = '', $single = false ) {
 	$GLOBALS['meta_reads'][] = array( (int) $id, $key );
 	$rows                    = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
@@ -325,6 +340,36 @@ function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $dis
 	return $field;
 }
 
+function wp_style_is( $handle, $list = 'enqueued' ) {
+	return true;
+}
+
+function wp_script_is( $handle, $list = 'enqueued' ) {
+	return true;
+}
+
+function wp_enqueue_script( $handle ) {
+}
+
+function esc_attr__( $text, $domain = 'default' ) {
+	return esc_attr( __( $text, $domain ) );
+}
+
+function cache_users( $ids ) {
+}
+
+function get_userdata( $id ) {
+	return false;
+}
+
+function wp_parse_url( $url, $component = -1 ) {
+	return parse_url( (string) $url, $component );
+}
+
+function wp_parse_str( $text, &$out ) {
+	parse_str( (string) $text, $out );
+}
+
 function wp_create_nonce( $action = -1 ) {
 	return 'nonce-' . $action;
 }
@@ -459,10 +504,31 @@ class WPCPM_People {
 	}
 }
 
+/** The invitations, as far as the list asks: nobody waits for one and none is on hold. */
+class WPCPM_Mail {
+	const STAMPS = array();
+
+	public static function queue() {
+		return array();
+	}
+
+	public static function is_held( $id ) {
+		return false;
+	}
+
+	public static function invite_progress() {
+		return array( 'running' => false );
+	}
+}
+
 /** The flash the card takes its outcome from: none. */
 class WPCPM_Flash {
 	public static function take( $channel ) {
 		return null;
+	}
+
+	public static function peek_kept( $form ) {
+		return array( 'values' => array(), 'problems' => array(), 'lasting' => false );
 	}
 }
 
@@ -574,7 +640,15 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-export.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+// The field Invitation and what it adds, whose own suite is bin/test-student-invites.php.
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-invites.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-invites.php';
+// The boxes and the bar for several, whose own suite is bin/test-students-bulk.php.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-emails.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk-view.php';
 
 $view_file = WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-view.php';
 $view_here = file_exists( $view_file );
@@ -814,7 +888,7 @@ function view_rows( $show = 'current', $find = '', array $narrow = array() ) {
 	return WPCPM_Students_View::rows( $show, $find, $narrow );
 }
 
-/** The cells of a table's body rows, as the words a reader reads. */
+/** The cells of a table's body rows, as the words a reader reads, a row's box left out. */
 function table_rows( $html ) {
 	$rows = array();
 
@@ -828,7 +902,7 @@ function table_rows( $html ) {
 		preg_match_all( '#<t[dh] [^>]*>(.*?)</t[dh]>#s', $tr, $tds );
 		$rows[] = array_map(
 			static function ( $cell ) {
-				return trim( (string) preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( str_replace( '<wbr>', '', $cell ) ) ) ) );
+				return trim( (string) preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( str_replace( '<wbr>', '', preg_replace( '#<label class="wpcpm-ui-pick">.*?</label>#s', '', $cell ) ) ) ) ) );
 			},
 			$tds[1]
 		);
@@ -839,7 +913,7 @@ function table_rows( $html ) {
 
 /** The first line of each row's first cell: the name alone, whatever lines follow it. */
 function first_words( $html ) {
-	preg_match_all( '#<th scope="row"[^>]*><a href="[^"]*">(.*?)</a>#s', $html, $m );
+	preg_match_all( '#<th scope="row"[^>]*>(?:<div class="wpcpm-ui-pick-cell"><label.*?</label><div class="wpcpm-ui-pick-cell__name">)?<a href="[^"]*">(.*?)</a>#s', $html, $m );
 
 	return array_map(
 		static function ( $cell ) {
@@ -852,6 +926,15 @@ function first_words( $html ) {
 /** A drawing without its foot, the form that downloads the list: what the view drew before the CSV, and draws with the setting off. */
 function without_foot( $html ) {
 	return (string) preg_replace( '#<form method="get" action="[^"]*admin-post\.php">.*?</form>#s', '', (string) $html );
+}
+
+/** A drawing without what does something with several students: the bar, a row's box and the way back to the bar, whose own suite is bin/test-students-bulk.php. */
+function without_several( $html ) {
+	$html = (string) preg_replace( '#<form method="post"[^>]*class="wpcpm-ui-pick-bar[^>]*>.*?</form>#s', '', (string) $html );
+	$html = (string) preg_replace( '#<div class="wpcpm-ui-pick-jump".*?</a></div></div>#s', '', $html );
+	$html = str_replace( WPCPM_UI::picks_open(), '', $html );
+
+	return (string) preg_replace( '#<div class="wpcpm-ui-pick-cell"><label class="wpcpm-ui-pick">.*?</label><div class="wpcpm-ui-pick-cell__name">(.*?)</div></div></th>#s', '$1</th>', $html );
 }
 
 function filter_counts( $html ) {
@@ -883,7 +966,7 @@ if ( class_exists( 'WPCPM_Students_View' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are render, rows, counts, queue_url and forget, init and handle_csv', $methods, array( 'counts', 'forget', 'handle_csv', 'init', 'queue_url', 'render', 'rows' ) );
+	ck( 'the public methods are render, rows, keys, counts, queue_url, invited_last, address_from and forget, init and handle_csv', $methods, array( 'address_from', 'counts', 'forget', 'handle_csv', 'init', 'invited_last', 'keys', 'queue_url', 'render', 'rows' ) );
 	$signature = array();
 	foreach ( array( 'render', 'rows', 'counts' ) as $name ) {
 		$params = array();
@@ -1005,8 +1088,8 @@ ck(
 		array( 'Student E School B', 'Track B', 'Pending graduation', 'Źdźbło Łąkowe', 'September 1, 2026', '8 h' ),
 	)
 );
-ck( 'the first column is the row header, drawn as a body cell, and holds the one link of the row', array( 3, 3, 3 ), array( substr_count( $site, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead"><a ' ), preg_match_all( '#<tr role="row"><th scope="row"#', $site ), preg_match_all( '#<a href="[^"]*wpcpm_enrollment=#', $site ) ) );
-ck( 'the institution is the name\'s second line, trimmed, and no column of its own', array( 3, false !== strpos( $site, '</a> <span class="wpcpm-ui-cell__sub">School A</span></th>' ), false === strpos( $site, 'data-label="Institution"' ) ), array( 3, true, true ) );
+ck( 'the first column is the row header, drawn as a body cell, and holds the row\'s box and its one link', array( 3, 3, 3 ), array( preg_match_all( '#<th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead"><div class="wpcpm-ui-pick-cell"><label class="wpcpm-ui-pick"><input type="checkbox"[^>]*><span class="screen-reader-text">Select [^<]*</span></label><div class="wpcpm-ui-pick-cell__name"><a #', $site ), preg_match_all( '#<tr role="row"><th scope="row"#', $site ), preg_match_all( '#<a href="[^"]*wpcpm_enrollment=#', $site ) ) );
+ck( 'the institution is the name\'s second line, trimmed, and no column of its own', array( 3, false !== strpos( $site, '</a> <span class="wpcpm-ui-cell__sub">School A</span></div></div></th>' ), false === strpos( $site, 'data-label="Institution"' ) ), array( 3, true, true ) );
 ck( 'the state column joins the header line when stacked; the start is a date column and the hours a number column', array( 3, 3, 3 ), array( substr_count( $site, 'wpcpm-ui-cell--joins' ), substr_count( $site, '<td class="wpcpm-ui-cell--date' ), substr_count( $site, '<td class="wpcpm-ui-cell--num' ) ) );
 $links = array();
 if ( preg_match_all( '#<a href="([^"]*)">([^<]*)</a>#', $site, $lm, PREG_SET_ORDER ) ) {
@@ -1027,7 +1110,7 @@ ck(
 	array( array( 'Student B', 'Student C' ), true, true, true )
 );
 $left = draw( array( 'wpcpm_students_show' => 'left' ) );
-ck( 'Left: the dropped out, the not continuing, the did not complete and the spam, and a track kept as none is "Not recorded", muted, with no institution line under Student H', array( first_words( $left ), 1 === preg_match( '#data-label="Track">Not recorded</td>#', $left ), 1 === preg_match( '#>Student H</a></th>#', $left ) ), array( array( 'Student G', 'Student H', 'Student I', 'Student K' ), true, true ) );
+ck( 'Left: the dropped out, the not continuing, the did not complete and the spam, and a track kept as none is "Not recorded", muted, with no institution line under Student H', array( first_words( $left ), 1 === preg_match( '#data-label="Track">Not recorded</td>#', $left ), 1 === preg_match( '#>Student H</a></th>#', without_several( $left ) ) ), array( array( 'Student G', 'Student H', 'Student I', 'Student K' ), true, true ) );
 $all = draw( array( 'wpcpm_students_show' => 'all' ) );
 ck( 'All: the ten, by name', array( count( first_words( $all ) ), first_words( $all )[0] ?? '', first_words( $all )[9] ?? '' ), array( 10, 'Pădure Înaltă', 'Student K' ) );
 ck( 'each filter shows its own enrollments', array( first_words( draw( array( 'wpcpm_students_show' => 'paused' ) ) ), first_words( draw( array( 'wpcpm_students_show' => 'pending' ) ) ), first_words( draw( array( 'wpcpm_students_show' => 'graduated' ) ) ) ), array( array( 'Student D' ), array( 'Student E' ), array( 'Student F' ) ) );
@@ -1075,7 +1158,7 @@ keep_list(
 	array(
 		student( '301', 'Pădure Înaltă', 'enrolled' ),
 		student( '302', 'Padure Inalta', 'enrolled' ),
-		student( '303', 'Student Z', 'enrolled' ),
+		student( '303', 'Student Z', 'enrolled', array( 'user_id' => 4303 ) ),
 		student( '304', 'Ana  Maria', 'enrolled' ),
 		student( '305', "Ana\xC2\xA0Maria", 'enrolled' ),
 		student( '306', 'Ana Maria', 'enrolled' ),
@@ -1083,6 +1166,12 @@ keep_list(
 	array()
 );
 WPCPM_Students_View::forget();
+if ( ! class_exists( 'WPCPM_Students_Sync' ) ) {
+	class WPCPM_Students_Sync { const META_PENDING = 'wpcpm_student_pending_since'; }
+}
+/** One account: the student signs in with another address than the one on their record. */
+function get_user_by( $field, $value ) { return 'email' === $field && 'signs.in@example.org' === strtolower( (string) $value ) ? (object) array( 'ID' => 4303 ) : false; }
+ck( 'the address a student signs in with finds them too, where the record holds another; one nobody has finds nobody', array( first_words( draw( array( 'wpcpm_students_find' => 'Signs.In@example.org' ) ) ), first_words( draw( array( 'wpcpm_students_find' => 'nobody@example.org' ) ) ) ), array( array( 'Student Z' ), array() ) );
 ck( 'a find typed with accents finds a name stored with them and one stored without them', array( first_words( draw( array( 'wpcpm_students_find' => 'Pădure' ) ) ), first_words( draw( array( 'wpcpm_students_find' => 'înaltă' ) ) ) ), array( array( 'Pădure Înaltă', 'Padure Inalta' ), array( 'Pădure Înaltă', 'Padure Inalta' ) ) );
 ck( 'a find sees through a doubled space and a non-breaking space in a stored name', array_column( view_rows( 'current', 'ana maria' ), 'key' ), array( 'enrSITE0000000304', 'enrSITE0000000305', 'enrSITE0000000306' ) );
 keep_list( $base_students, $base_mentors );
@@ -1097,6 +1186,20 @@ ck( 'find "nobody" draws "No student matches." and no table', array( false !== s
 $ended = draw( array( 'wpcpm_students_show' => 'current', 'wpcpm_students_find' => 'Student F' ) );
 ck( 'a find only narrows the filter shown: Student F is graduated, so Current says no student matches', array( false !== strpos( $ended, $none ), first_words( draw( array( 'wpcpm_students_show' => 'graduated', 'wpcpm_students_find' => 'Student F' ) ) ) ), array( true, array( 'Student F' ) ) );
 ck( 'a part of a username is not the username, and an account\'s login is nothing', array( first_words( draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_find' => 'padure-exam' ) ) ), '' !== $site ), array( array(), true ) );
+// A record's ID, as an answer to an Administrator's question names a student by, is a find too (1.123.140): the wp-admin
+// list took one, and no list of names shows it.
+$GLOBALS['pmeta'][306] = array( '_wpcpm_enr_key' => array( 'enrSITE0000000306' ), '_wpcpm_enr_airtable' => array( 'students:recEXAMPLE0000006', 'reports:recEXAMPLE0000016' ) );
+keep_list( array( student( '304', 'Student Example', 'enrolled' ), student( '306', 'Second Example', 'enrolled' ) ), array() );
+ck( 'a find by a student\'s record ID finds that student: by the key the site made, by the ID of either old row, and by no other', array(
+	array_column( view_rows( 'all', 'enrSITE0000000306' ), 'key' ),
+	array_column( view_rows( 'all', ' recEXAMPLE0000006 ' ), 'key' ),
+	array_column( view_rows( 'all', 'recEXAMPLE0000016' ), 'key' ),
+	array_column( view_rows( 'all', 'recEXAMPLE0000007' ), 'key' ),
+	array_column( view_rows( 'all', strtolower( 'recEXAMPLE0000006' ) ), 'key' ),
+), array( array( 'enrSITE0000000306' ), array( 'enrSITE0000000306' ), array( 'enrSITE0000000306' ), array(), array() ) );
+unset( $GLOBALS['pmeta'][306] );
+keep_list( $base_students, $base_mentors );
+WPCPM_Students_View::forget();
 ck( 'the counts are the same with a find and without', array( filter_counts( $find_all ), false !== strpos( $find_all, $lede ) ), array( filter_counts( $site ), true ) );
 ck( 'the filter\'s links keep the search and say their own show', array(
 	1 === preg_match( '#<a class="wpcpm-ui-filter__item" href="' . preg_quote( $base, '#' ) . '&amp;wpcpm_students_show=left&amp;wpcpm_students_find=padure" data-wpcpm-filter="left">#', $find_all ),
@@ -1174,7 +1277,7 @@ echo "--- address not confirmed\n";
 $GLOBALS['audit_reads'] = array();
 $waiting                = draw( array( 'wpcpm_students_show' => 'registered' ) );
 $cells                  = table_rows( $waiting );
-ck( 'a waiting enrollment the switch made says "Address not confirmed", on a line of its own under the name; one made by an Administrator does not', array( $cells[0][0] ?? null, $cells[1][0] ?? null, false !== strpos( $waiting, '</a> <span class="wpcpm-ui-cell__sub">School A</span> <span class="wpcpm-ui-cell__sub">Address not confirmed</span></th>' ) ), array( 'Student B School A Address not confirmed', 'Student C School B', true ) );
+ck( 'a waiting enrollment the switch made says "Address not confirmed", on a line of its own under the name; one made by an Administrator does not', array( $cells[0][0] ?? null, $cells[1][0] ?? null, false !== strpos( without_several( $waiting ), '</a> <span class="wpcpm-ui-cell__sub">School A</span> <span class="wpcpm-ui-cell__sub">Address not confirmed</span></th>' ) ), array( 'Student B School A Address not confirmed', 'Student C School B', true ) );
 ck( 'the history is read for the waiting rows alone, every entry of each', array( array_map( 'array_values', $GLOBALS['audit_reads'] ) ), array( array( array( 'enrSITE0000000102', 0 ), array( 'enrSITE0000000103', 0 ) ) ) );
 $GLOBALS['audit_reads'] = array();
 draw( array( 'wpcpm_students_show' => 'all' ) );
@@ -1206,13 +1309,15 @@ keep_list( $base_students, $base_mentors );
 // ------------------------------------------------------------------ the search
 echo "--- the search\n";
 ck( 'one form: a GET form, the search landmark, holding the hidden view and show, the bar with the filter, then the fields that narrow', 1 === preg_match( '#<form method="get" role="search"><input type="hidden" name="wpcpm_view" value="students" /><input type="hidden" name="wpcpm_students_show" value="current" /><div class="wpcpm-ui-bar"><div class="wpcpm-ui-filter" role="group" aria-label="Show">(?:(?!wpcpm-ui-narrow).)*</div></div><div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">.*</button></div></div></form>#s', $site ), true );
-ck( 'it is the only form but the file\'s; under it the count, then the table', array( substr_count( without_foot( $site ), '<form' ), 1 === preg_match( '#</form><div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">3 enrollments</p></div><table class="wpcpm-ui-table#', without_foot( $site ) ) ), array( 1, true ) );
+// What can be done with a student, while the site keeps the record.
+$can = '<p class="wpcpm-ui-list-head__note">Press a name to open one student and change their track, mentor or dates.</p>';
+ck( 'it is the only form but the file\'s and the bar for several; under it the count and what can be done, then the table', array( substr_count( without_several( without_foot( $site ) ), '<form' ), 1 === preg_match( '#</form><div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">3 enrollments</p>' . $can . '</div><table class="wpcpm-ui-table#', without_several( without_foot( $site ) ) ) ), array( 1, true ) );
 ck( 'the box is labelled "Find a student" and is a search box named wpcpm_students_find', array(
 	1 === preg_match( '#<label class="wpcpm-ui-field__label" for="wpcpm-students-find">Find a student</label>#', $site ),
 	1 === preg_match( '#<input type="search" class="wpcpm-ui-field__control" id="wpcpm-students-find" name="wpcpm_students_find"#', $site ),
 ), array( true, true ) );
 ck( 'the box holds what was typed, and the form keeps the state shown', array( 1 === preg_match( '# value="padure">#', $find_all ), 1 === preg_match( '#name="wpcpm_students_show" value="all"#', $find_all ) ), array( true, true ) );
-ck( 'the one button is Show, a submit, for the search and the fields alike', array( substr_count( without_foot( $site ), '<button' ), substr_count( $site, '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Show</button>' ) ), array( 1, 1 ) );
+ck( 'the one button is Show, a submit, for the search and the fields alike', array( substr_count( without_several( without_foot( $site ) ), '<button' ), substr_count( $site, '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Show</button>' ) ), array( 1, 1 ) );
 ck( 'the bar is the parts\' markup and no class of the view\'s own', array( preg_match_all( '/class="([^"]*)"/', $site, $classes ) ? array_values( array_filter( array_unique( explode( ' ', implode( ' ', $classes[1] ) ) ), static function ( $c ) { return 0 === strpos( $c, 'wpcpm-students' ) || 0 === strpos( $c, 'wpcpm-enrollment' ); } ) ) : array( 'none read' ), 1 === preg_match( '#<div class="wpcpm-ui-bar"><div class="wpcpm-ui-filter"#', $site ) ), array( array(), true ) );
 
 ck( 'the box says what it takes while it is empty, and carries no hint under it, so it stands level with the fields beside it', array( 1 === preg_match( '#id="wpcpm-students-find" name="wpcpm_students_find" placeholder="Name, email or username"#', $site ), false === strpos( $site, 'wpcpm-ui-field__hint' ) ), array( true, true ) );
@@ -1267,10 +1372,12 @@ $off    = draw( array(), 7, false );
 $line_p = '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">' . $line . '</p>';
 ck( 'the muted line is drawn once, right after the head and the messages, before the bar', array( substr_count( $off, $line ), 1 === preg_match( '#</header><div class="frame-messages">MESSAGES</div>' . preg_quote( $line_p, '#' ) . '<form #', $off ) ), array( 1, true ) );
 ck( 'with the setting on, no such line and no word of Airtable', array( '' !== $site, false === strpos( $site, 'Read only until' ), false === strpos( $site, 'Airtable' ) ), array( true, true, true ) );
-ck( 'with the setting off, the same drawing otherwise', array( '' !== $off, str_replace( $line_p, '', $off ) ), array( true, without_foot( $site ) ) );
+// The field Invitation is there only while the site keeps the record, since what it narrows for is a press.
+$invite_field = 1 === preg_match( '#<div class="wpcpm-ui-field[^>]*>(?:(?!<div class="wpcpm-ui-field).)*name="wpcpm_students_invite".*?</select></div>#s', $site, $m ) ? $m[0] : '';
+ck( 'with the setting off, the same drawing otherwise, but for the field Invitation and what can be done with a student', array( '' !== $off, '' !== $invite_field, str_replace( $line_p, '', $off ) ), array( true, true, str_replace( array( $invite_field, $can ), '', without_several( without_foot( $site ) ) ) ) );
 ck( 'off, the order is the head, the messages, the line, the form with its bar and its fields, the count, the table', 1 === preg_match( '#^<header.*</header><div class="frame-messages">MESSAGES</div><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">.*</p><form method="get" role="search">.*<div class="wpcpm-ui-bar">.*</div><div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">.*</div></form><div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">3 enrollments</p></div><table #s', $off ), true );
 ck( 'off, no form but the one that gets, no export, no button but Show', array( false === strpos( $off, 'method="post"' ), substr_count( $off, '<form' ), substr_count( $off, '<button' ), false === strpos( $off, 'admin-post' ), false === stripos( $off, 'export' ), false === stripos( $off, 'csv' ) ), array( true, 1, 1, true, true, true ) );
-ck( 'on, no post form and no button but Show either; the file\'s form holds the download', array( false === strpos( $site, 'method="post"' ), substr_count( without_foot( $site ), '<button' ), substr_count( $site, '<button' ) ), array( true, 1, 2 ) );
+ck( 'on, the bar for several is the one post form; beside its buttons no button but Show, and the file\'s form holds the download', array( substr_count( $site, 'method="post"' ), substr_count( without_several( without_foot( $site ) ), '<button' ), substr_count( without_several( $site ), '<button' ) ), array( 1, 1, 2 ) );
 $off_find = draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_find' => 'nobody' ), 7, false );
 ck( 'off, with no match: the line and "No student matches."', array( substr_count( $off_find, $line ), false !== strpos( $off_find, $none ) ), array( 1, true ) );
 ck( 'the view reads from the record in both modes: the same rows off and on', array( count( table_rows( $off ) ), table_rows( $off ), filter_counts( $off ) ), array( 3, table_rows( $site ), filter_counts( $site ) ) );
@@ -1427,7 +1534,7 @@ $foot_pat  = '#<form method="get" action="https://example\.test/wp-admin/admin-p
 ck( 'with the setting off there is no file: no admin-post form, no button of its own, no word of CSV or download', array( 0, false === stripos( $foot_off, 'csv' ), false === stripos( $foot_off, 'download' ), 1 ), array( preg_match( $foot_pat, $foot_off ), true, true, substr_count( $foot_off, '<button' ) ) );
 $foot = preg_match( $foot_pat, $foot_site, $foot_parts ) ? $foot_parts[1] : '';
 $csv_printed = preg_match( '#<input[^>]* name="_wpnonce" value="([^"]*)"#', $foot, $foot_nonce ) ? $foot_nonce[1] : '';
-ck( 'in site mode the file is one GET form to admin-post.php, at the end of the line over the list, outside the list\'s own form', array( 1 === preg_match( $foot_pat, $foot_site ), 1 === preg_match( '#</form>(?:(?!<form).)*<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">[^<]*</p><form method="get" action="https://example\.test/wp-admin/admin-post\.php">.*?</form></div><table #s', $foot_site ), 2 === substr_count( $foot_site, '<form' ) ), array( true, true, true ) );
+ck( 'in site mode the file is one GET form to admin-post.php, at the end of the line over the list, outside the list\'s own form', array( 1 === preg_match( $foot_pat, $foot_site ), 1 === preg_match( '#</form>(?:(?!<form).)*<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">[^<]*</p>' . $can . '<form method="get" action="https://example\.test/wp-admin/admin-post\.php">.*?</form></div><table #s', without_several( $foot_site ) ), 2 === substr_count( without_several( $foot_site ), '<form' ) ), array( true, true, true ) );
 ck(
 	'the foot carries the action, the view\'s current arguments as hidden fields and the nonce of the action',
 	array(
@@ -1734,7 +1841,7 @@ function paging_of( $html ) {
 
 $p1 = draw();
 ck( '120 students: the page holds the first 50, in the list\'s order', array( count( first_words( $p1 ) ), first_words( $p1 )[0] ?? null, first_words( $p1 )[49] ?? null ), array( 50, 'Student 0001', 'Student 0050' ) );
-ck( 'the paging line stands after the table and ends the view', 1 === preg_match( '#</table><nav class="wpcpm-ui-paging" aria-label="Students, pages">(?:(?!</nav>).)*</nav>$#s', $p1 ), true );
+ck( 'the paging line stands after the table and ends the view', 1 === preg_match( '#</table><nav class="wpcpm-ui-paging" aria-label="Students, pages">(?:(?!</nav>).)*</nav>$#s', without_several( $p1 ) ), true );
 ck( 'over the list, how many rows it holds, whatever page is shown: the choices\' 120, not the page\'s 50; one is one', array( false !== strpos( $p1, '<p class="wpcpm-ui-list-head__count">120 enrollments</p>' ), false !== strpos( draw( array( 'wpcpm_students_find' => 'Student 0001' ) ), '<p class="wpcpm-ui-list-head__count">1 enrollment</p>' ) ), array( true, true ) );
 ck( 'page 1 of 3: its words, First and Previous off, Next and Last with the page and the rows', paging_of( $p1 ), array(
 	'label'   => 'Students, pages',
@@ -1788,6 +1895,7 @@ ck( 'the file\'s form carries the state shown, the search, the narrowing and the
 	'wpcpm_students_mentor'      => '',
 	'wpcpm_students_country'     => $pl,
 	'wpcpm_students_admin'       => '7',
+	'wpcpm_students_invite'      => '',
 	'wpcpm_students_from'        => '2026-01-01',
 	'wpcpm_students_to'          => '2026-12-31',
 	'wpcpm_students_sort'        => 'hours',

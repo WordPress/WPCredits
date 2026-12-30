@@ -201,6 +201,9 @@ function wp_json_encode( $data, $flags = 0 ) {
 
 /* ---- the clock ------------------------------------------------------------------------------ */
 
+if ( ! function_exists( 'date_i18n' ) ) {
+	function date_i18n( $format, $timestamp = false ) { return gmdate( $format, false === $timestamp ? time() : (int) $timestamp ); }
+}
 function wp_date( $format, $timestamp = null, $timezone = null ) {
 	return gmdate( $format, ( null === $timestamp ? (int) $GLOBALS['now'] : (int) $timestamp ) + (int) $GLOBALS['site_offset'] );
 }

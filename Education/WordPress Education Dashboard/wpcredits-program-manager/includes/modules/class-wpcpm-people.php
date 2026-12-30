@@ -229,6 +229,38 @@ final class WPCPM_People {
 	}
 
 	/**
+	 * Many students' enrollments, from the record: `enrollment()` of each key, their posts and meta read together and
+	 * not one by one. The list view says which post holds a key; what is answered is the post's own.
+	 *
+	 * @param string[] $keys Enrollment keys.
+	 * @return array[] By key, in the order asked; a key no live enrollment holds is left out.
+	 */
+	public static function enrollments( array $keys ): array {
+		$keys  = array_values( array_unique( array_map( 'strval', $keys ) ) );
+		$posts = array_map( 'intval', array_column( array_intersect_key( WPCPM_People_Views::list_view()['enrollments'], array_flip( $keys ) ), 'post_id', 'key' ) );
+		$out   = array();
+
+		if ( array() !== $posts ) {
+			_prime_post_caches( array_values( $posts ), false, true );
+		}
+
+		foreach ( $keys as $key ) {
+			$record = isset( $posts[ $key ] ) ? WPCPM_Enrollments::get( $posts[ $key ] ) : null;
+
+			// A key the list does not have, or has at a post that is not it any more, is looked for as `enrollment()` does.
+			if ( null === $record || $record['removed'] || $key !== $record['key'] ) {
+				$record = self::record_enrollment( $key );
+			}
+
+			if ( null !== $record ) {
+				$out[ $key ] = self::held_back( $record );
+			}
+		}
+
+		return $out;
+	}
+
+	/**
 	 * The account behind a student's key.
 	 *
 	 * From the record: the author of the live enrollment the key finds (`find_by_key()`, by its key or an old

@@ -282,7 +282,7 @@ const STUDENTS_NEXT  = NOW + 6 * HOUR_IN_SECONDS;
 const MENTORS_NEXT   = NOW + 9 * HOUR_IN_SECONDS;
 const STUDENTS_LINE  = 'The students sync is next due at 2026-12-23 06:00 UTC.';
 const MENTORS_LINE   = 'The mentors sync is next due at 2026-12-23 09:00 UTC.';
-const REGISTRATIONS3 = '3 registrations are waiting or failed. Write them: Students > Registrations, Write it now, or wp wpcredits people_owed --write.';
+const REGISTRATIONS3 = '3 registrations are waiting or failed. Press the button on each under Registrations, or run wp wpcredits people_owed --write.';
 const SITE_MODE      = 'The site keeps the students\' and mentors\' record now, so nothing is owed to Airtable. Nothing was written.';
 
 /** A new request: what the freeze's class keeps for the rest of one request (a freeze it saw afresh) is gone. */
@@ -389,7 +389,7 @@ ck(
 	'one registration and two of each other: the singular and the plurals',
 	array_slice( (array) owed( 'lines' ), 0, 4 ),
 	array(
-		'1 registration is waiting or failed. Write it: Students > Registrations, Write it now, or wp wpcredits people_owed --write.',
+		'1 registration is waiting or failed. Press the button on it under Registrations, or run wp wpcredits people_owed --write.',
 		'2 mentor rows are owed. On each application\'s page, press Write the Airtable row again.',
 		'2 graduations are owed. The Students waiting to graduate card says what Airtable lacks for each.',
 		'2 school imports are being created. Each carries on by itself, and Continue on each school\'s import page picks it up now.',
@@ -517,7 +517,7 @@ ck(
 	run_command( array( 'write' => true ) ),
 	array(
 		array( 'log', '2 registrations written.' ),
-		array( 'log', '1 registration failed. Students > Registrations says why.' ),
+		array( 'log', '1 registration failed. Registrations says why.' ),
 		array( 'log', '1 registration not tried: another request holds its address. Run the command again.' ),
 	)
 );
@@ -541,7 +541,7 @@ ck(
 		array( 'log', '1 registration filed: its address has an account already.' ),
 		array( 'log', '1 registration filed: registered already.' ),
 		array( 'log', '1 registration still waiting. The hourly run tries it again.' ),
-		array( 'log', '1 registration failed. Students > Registrations says why.' ),
+		array( 'log', '1 registration failed. Registrations says why.' ),
 		array( 'log', '1 registration not tried: another request holds its address. Run the command again.' ),
 		array( 'log', '1 registration settled meanwhile.' ),
 	)
@@ -558,7 +558,7 @@ ck(
 		array( 'log', '2 registrations filed: their addresses have accounts already.' ),
 		array( 'log', '2 registrations filed: registered already.' ),
 		array( 'log', '2 registrations still waiting. The hourly run tries them again.' ),
-		array( 'log', '2 registrations failed. Students > Registrations says why.' ),
+		array( 'log', '2 registrations failed. Registrations says why.' ),
 		array( 'log', '2 registrations not tried: other requests hold their addresses. Run the command again.' ),
 		array( 'log', '2 registrations settled meanwhile.' ),
 	)

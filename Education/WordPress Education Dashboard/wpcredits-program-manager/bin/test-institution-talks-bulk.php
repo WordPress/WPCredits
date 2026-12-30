@@ -55,16 +55,45 @@ ck( 'a refusal leaves the draft before it alone', Bulk::drafted( $draft['id'], 7
 WPCPM_Institution_Leads::close( $lead, 7 );
 ck( 'a closed lead is left out, as the lists leave it out', array_keys( Bulk::draft( array( S, $lead ), array( 'assigned' => '12' ), 7 )['rows'] ), array( S ) );
 
-echo "\n=== At most 100 at a time ===\n";
+echo "\n=== The whole list at once, up to 500 ===\n";
 
 fresh();
 $many = array();
-for ( $i = 1; $i <= 134; $i++ ) { $many[] = lead( sprintf( 'Example College %03d', $i ) ); }
+for ( $i = 1; $i <= 501; $i++ ) { $many[] = lead( sprintf( 'Example College %03d', $i ) ); }
 $GLOBALS['mails'] = array();
-$draft = Bulk::draft( $many, array( 'assigned' => '12' ), 7 );
-ck( 'of 134 the first 100 are taken, in the order given, and the draft says how many were asked for', array( array_keys( $draft['rows'] ) === array_slice( $many, 0, 100 ), $draft['asked'] ), array( true, 134 ) );
+$first = Bulk::draft( array( S ), array( 'assigned' => '12' ), 7 );
+$over  = Bulk::draft( $many, array( 'assigned' => '12' ), 7 );
+ck( 'past 500 none is taken: it says what to do, and the draft before it stands', array( code_of( $over ), is_wp_error( $over ) ? $over->get_error_message() : '', Bulk::drafted( $first['id'], 7 ) === $first ), array( 'wpcpm_bulk_many', 'You selected more than 500 schools, the most one change takes. Select fewer, for example one country at a time.', true ) );
+$draft = Bulk::draft( array_slice( $many, 0, 134 ), array( 'assigned' => '12' ), 7 );
+ck( 'a list as long as the site\'s is taken whole, in the order given', array_keys( $draft['rows'] ) === array_slice( $many, 0, 134 ), true );
 $done = Bulk::apply( $draft['id'], 7 );
-ck( 'all 100 are changed, the other 34 are not, and nobody is emailed', array( count( $done['changed'] ), assigned( $many[99] ), assigned( $many[100] ), count( $GLOBALS['mails'] ) ), array( 100, 12, 7, 0 ) );
+ck( 'and changed whole, nobody emailed', array( count( $done['changed'] ), assigned( $many[133] ), assigned( $many[134] ), count( $GLOBALS['mails'] ), $done['to_do'] ?? null ), array( 134, 12, 7, 0, 0 ) );
+
+echo "\n=== A press that runs out of time ===\n";
+
+fresh();
+$lead = lead();
+$all  = array( S, LONG, DONE, $lead );
+WPCPM_Institution_Talks::save( LONG, asked( LONG, array( 'assigned' => '12' ) ), 7, false );
+$draft = Bulk::draft( $all, array( 'assigned' => '12' ), 7 );
+$done  = Bulk::apply( $draft['id'], 7, 0.000001 );
+$rest  = Bulk::drafted( $done['next'] ?? '', 7 );
+ck( 'it changes one at the least, says how many are still to do, and keeps those, and no other, as a draft of their own', array( $done['changed'], $done['to_do'] ?? null, $rest ? array_keys( $rest['rows'] ) : null, $rest['to'] ?? null, assigned( DONE ) ), array( array( S ), 2, array( DONE, $lead ), array( 'assigned' => 12 ), 0 ) );
+ck( 'the page it was pressed on, open in another tab, does nothing any more', array( code_of( Bulk::apply( $draft['id'], 7 ) ), assigned( DONE ), assigned( $lead ) ), array( 'wpcpm_bulk_gone', 0, 7 ) );
+$last = Bulk::apply( $done['next'] ?? '', 7 );
+ck( 'the next press does the rest; each press is a line with its own Undo', array( $last['changed'] ?? $last, $last['to_do'] ?? null, $last['next'] ?? null, array_column( Bulk::changes( 1 ), 'count' ) ), array( array( DONE, $lead ), 0, '', array( 2, 1 ) ) );
+$undone = Bulk::undo( newest()['id'], 7, 0.000001 );
+ck( 'an Undo that runs out of time says how many still have the new values, and can be pressed again', array( $undone['undone'], $undone['to_do'] ?? null, newest()['undone'], assigned( $lead ) ), array( array( DONE ), 1, null, 12 ) );
+$undone = Bulk::undo( newest()['id'], 7 );
+ck( 'and then it is done, and counts them all', array( $undone['undone'], $undone['to_do'] ?? null, newest()['undone']['count'] ?? null, assigned( $lead ) ), array( array( $lead ), 0, 2, 7 ) );
+
+fresh();
+$draft = Bulk::draft( array( S, DONE ), array( 'follow_up' => '2026-12-15' ), 7 );
+$tab   = array();
+$GLOBALS['on_meta'] = static function ( $id, $key ) use ( &$tab, $draft ) { if ( Bulk::META_CHANGE === $key ) { $tab[] = code_of( Bulk::apply( $draft['id'], 7 ) ); } };
+$done  = Bulk::apply( $draft['id'], 7 );
+unset( $GLOBALS['on_meta'] );
+ck( 'the same press from a second tab while the first runs finds nothing to do', array( array_unique( $tab ), $done['changed'], Bulk::count(), count( rows_of( S, 'talks_saved' ) ) ), array( array( 'wpcpm_bulk_gone' ), array( S, DONE ), 1, 1 ) );
 
 echo "\n=== The press ===\n";
 

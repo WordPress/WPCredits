@@ -23,6 +23,8 @@
  *   by ascending.
  * - **The address**: every value is encoded, so words with "&", "+", "#", a space or letters of any script come back from
  *   the address as they went in, whatever is added after them; an empty value is left out.
+ * - **The links that select rows**: the page's, and those of every page while the list has more than one and not
+ *   everything is selected; with rows of other pages selected the page's link says that it leaves the others out.
  *
  * Run: php bin/test-list-state.php
  *
@@ -45,6 +47,9 @@ function update_user_meta( $user_id, $key, $value ) {
 	$GLOBALS['meta'][ (int) $user_id ][ $key ] = $value;
 	return true;
 }
+
+function __( $s, $d = null ) { return $s; }
+function number_format_i18n( $n ) { return number_format( $n ); }
 
 require_once __DIR__ . '/stubs/add-query-arg.php';
 
@@ -253,6 +258,22 @@ $more = method_exists( 'WPCPM_List_State', 'address' ) ? add_query_arg( 'wpcpm_m
 parse_str( (string) parse_url( $more, PHP_URL_QUERY ), $later );
 ck( 'and still does when one more argument is added after them', array( $later['wpcpm_mentors_country'] ?? null, $later['wpcpm_mentors_find'] ?? null, $later['wpcpm_mentors_rows'] ?? null ), array( 'Trinidad & Tobago', 'R&D + C#', '20' ) );
 ck( 'nothing to add: the address as it was', method_exists( 'WPCPM_List_State', 'address' ) ? array( WPCPM_List_State::address( $base, array() ), WPCPM_List_State::address( $base, array( 'wpcpm_mentors_find' => '' ) ) ) : null, array( $base, $base ) );
+
+// ------------------------------------------------------------------ the links that select rows
+echo "--- the links that select rows\n";
+$links = static function ( array $counts ) use ( $base ) { return method_exists( 'WPCPM_List_State', 'pick_links' ) ? WPCPM_List_State::pick_links( $base, 'x_all', 'x-bar', $counts ) : array(); };
+$one   = $links( array( 'page' => 12, 'on' => 0, 'rest' => 0, 'whole' => 12, 'pages' => 1 ) );
+ck( 'one page: its rows, and no second link', array( $one['all_label'] ?? null, $one['all'] ?? null, $one['every'] ?? null, $one['none'] ?? null, $one['total'] ?? null ), array( 'Select all 12 on this page', $base . '&x_all=1#x-bar', '', $base . '#x-bar', 12 ) );
+$two = $links( array( 'page' => 50, 'on' => 0, 'rest' => 0, 'whole' => 1234, 'pages' => 25 ) );
+ck( 'more pages: the rows of every one of them too', array( $two['all_label'] ?? null, $two['every_label'] ?? null, $two['every'] ?? null ), array( 'Select all 50 on this page', 'Select all 1,234 on all 25 pages', $base . '&x_all=every#x-bar' ) );
+$whole = $links( array( 'page' => 50, 'on' => 50, 'rest' => 1184, 'whole' => 1234, 'pages' => 25 ) );
+ck( 'everything selected: nothing more to select, and the page\'s link says that the other pages\' rows are left out', array( $whole['all_label'] ?? null, $whole['every'] ?? null, $whole['on'] ?? null, $whole['rest'] ?? null ), array( 'Select only the 50 on this page', '', 50, 1184 ) );
+$part = $links( array( 'page' => 50, 'on' => 49, 'rest' => 1184, 'whole' => 1234, 'pages' => 25 ) );
+ck( 'all but one: the rest of them can be selected again', $part['every'] ?? null, $base . '&x_all=every#x-bar' );
+$here = $links( array( 'page' => 1, 'on' => 0, 'rest' => 0, 'whole' => 1, 'pages' => 2 ) );
+ck( 'every row that can be selected is on this page: one link is enough', array( $here['all_label'] ?? null, $here['every'] ?? null ), array( 'Select all 1 on this page', '' ) );
+$bare = $links( array( 'page' => 0, 'on' => 0, 'rest' => 0, 'whole' => 7, 'pages' => 2 ) );
+ck( 'a page with no row to select has no link for its own, and the one for every page', array( $bare['all_label'] ?? null, $bare['every_label'] ?? null ), array( '', 'Select all 7 on all 2 pages' ) );
 
 // ------------------------------------------------------------------ uninstall
 echo "--- uninstall\n";

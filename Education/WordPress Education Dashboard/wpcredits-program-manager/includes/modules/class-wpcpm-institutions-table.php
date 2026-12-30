@@ -39,9 +39,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (`WPCPM_Institutions::provision_ticked()`), and a row that is not ready cannot be ticked for it
  * (`row_tickable()`); a ready row's own Create account is a nonce link to the module's handler for
  * one institution, and a row's View page opens the Institution Dashboard as that institution, as
- * an account row's does (`record_row_actions()`). Above that view's list (`list_intro()`) come
- * the gate, while it holds back every Create account on the ticked institutions, and, while the
- * view lists an institution ready for one, what a Create account sends, which a list's Apply has no
+ * an account row's does (`record_row_actions()`). Above that view's list (`list_intro()`), while
+ * it lists an institution ready for one, comes what a Create account sends, which a list's Apply has no
  * dialog to say; under it (`list_outro()`), whether the sync creates these accounts too, and when
  * the index it is read from was read.
  *
@@ -101,7 +100,7 @@ class WPCPM_Institutions_Table extends WPCPM_Accounts_Table {
 
 	/**
 	 * The No account view's rows, read once a draw: the worklist costs a membership query or two for
-	 * each Confirmed institution, and the view's count, its rows and its gate all read it.
+	 * each Confirmed institution, and the view's count and its rows both read it.
 	 *
 	 * @var array[]|null
 	 */
@@ -1055,10 +1054,10 @@ class WPCPM_Institutions_Table extends WPCPM_Accounts_Table {
 	}
 
 	/**
-	 * Above the views, on the No account view: the gate while it applies and, while the view lists an
-	 * institution ready for an account, what a Create account sends.
+	 * Above the views, on the No account view, while it lists an institution ready for an account: what a Create
+	 * account sends.
 	 *
-	 * Above the views, the first part of the list the screen draws, so both are read before the list
+	 * Above the views, the first part of the list the screen draws, so it is read before the list
 	 * and its search. What a Create account sends is said in words because the list's Apply has no
 	 * dialog to ask with, and an invitation cannot be recalled; over a view where nothing can be
 	 * created, it would warn of nothing.
@@ -1067,8 +1066,6 @@ class WPCPM_Institutions_Table extends WPCPM_Accounts_Table {
 		if ( self::VIEW_NO_ACCOUNT !== $this->record_view() ) {
 			return;
 		}
-
-		$this->render_gate();
 
 		if ( in_array( true, array_column( $this->worklist(), 'ready' ), true ) ) {
 			echo '<p>' . esc_html(
@@ -1109,78 +1106,6 @@ class WPCPM_Institutions_Table extends WPCPM_Accounts_Table {
 		$index = WPCPM_Institutions_Index::read();
 
 		printf( '<p class="wpcpm-inst-read">%s</p>', esc_html( WPCPM_Institutions::membership_read_line( isset( $index['read'] ) ? (int) $index['read'] : 0 ) ) );
-	}
-
-	/**
-	 * The gate, while any Confirmed institution with no member has no agreement recorded: no account
-	 * is created in bulk then, whatever else is ready, naming the first few in the view's order and
-	 * counting the rest, and the way to the Agreements tab, which lists every one of them above the
-	 * form that records them.
-	 */
-	private function render_gate() {
-		// Every blocked institution is named, a test one labeled; the numbers count the real ones only.
-		$tests   = array_fill_keys( WPCPM_Test_Institutions::test_ids(), true );
-		$named   = array();
-		$labeled = array();
-		$real    = 0;
-
-		foreach ( $this->worklist() as $row ) {
-			if ( WPCPM_Institutions_Sync::BLOCK_NO_AGREEMENT !== $row['reason'] ) {
-				continue;
-			}
-
-			if ( isset( $tests[ (string) $row['id'] ] ) ) {
-				// Listed, and so named at any place in the worklist; never counted.
-				$labeled[] = WPCPM_Test_Institutions::labeled( (string) $row['name'] );
-
-				continue;
-			}
-
-			++$real;
-			$named[] = (string) $row['name'];
-		}
-
-		if ( empty( $named ) && empty( $labeled ) ) {
-			return;
-		}
-
-		$rest  = max( 0, $real - WPCPM_Institutions::PROVISION_NAMES );
-		$names = array_merge( array_slice( $named, 0, WPCPM_Institutions::PROVISION_NAMES ), $labeled );
-
-		if ( $rest > 0 ) {
-			$names[] = sprintf(
-				/* translators: %s: how many more institutions there are. */
-				_n( 'and %s more', 'and %s more', $rest, 'wpcredits-program-manager' ),
-				number_format_i18n( $rest )
-			);
-		}
-
-		printf(
-			'<p class="wpcpm-warning">%1$s <a href="%2$s">%3$s</a></p>',
-			esc_html(
-				sprintf(
-					/* translators: 1: number of institutions, 2: their names, comma-separated. */
-					_n(
-						'No account is created in bulk while %1$s Confirmed institution on this view has no agreement recorded: %2$s.',
-						'No account is created in bulk while %1$s Confirmed institutions on this view have no agreement recorded: %2$s.',
-						$real,
-						'wpcredits-program-manager'
-					),
-					number_format_i18n( $real ),
-					implode( ', ', $names )
-				)
-			),
-			esc_url(
-				add_query_arg(
-					array(
-						'page' => 'wpcpm-' . static::audience(),
-						'tab'  => 'agreements',
-					),
-					admin_url( 'admin.php' )
-				)
-			),
-			esc_html( _n( 'Record it on the Agreements tab.', 'Record them on the Agreements tab.', $real, 'wpcredits-program-manager' ) )
-		);
 	}
 
 	/**

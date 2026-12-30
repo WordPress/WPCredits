@@ -125,7 +125,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 */
 	const PROVISION_LIMIT = 25;
 
-	/** How many institutions the gate and a Create account that left some out name before "and N more". */
+	/** How many institutions a Create account that left some out names before "and N more". */
 	const PROVISION_NAMES = 5;
 
 	/** Flash channel for this screen's outcomes. */
@@ -3168,7 +3168,6 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'probed'            => array( 'success', __( 'The probe ran. The storage card says what the host did.', 'wpcredits-program-manager' ) ),
 			'probe-failed'      => array( 'error', __( 'The probe could not be completed. The storage card says why.', 'wpcredits-program-manager' ) ),
 			'provisioned'       => array( 'success', __( 'The accounts were created, each with an invitation queued. The No account view says what is left.', 'wpcredits-program-manager' ) ),
-			'provision-blocked' => array( 'error', __( 'Nothing was created: a Confirmed institution has no agreement recorded. The No account view names each.', 'wpcredits-program-manager' ) ),
 			'provision-refused' => array( 'error', __( 'That institution cannot be given an account yet. The No account view says why.', 'wpcredits-program-manager' ) ),
 			'provision-already' => array( 'info', __( 'That institution already has an account.', 'wpcredits-program-manager' ) ),
 			'provision-failed'  => array( 'error', __( 'Not every account could be created. The No account view names what is left.', 'wpcredits-program-manager' ) ),
@@ -6417,13 +6416,14 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * Create the accounts of the institutions ticked on the No account view, and say what came of
 	 * it: the outcome and its detail, which the list carries back to the view.
 	 *
-	 * The gate first, whatever was ticked: while any Confirmed institution with no member has no
-	 * agreement recorded, nothing is created (`provision-blocked`), because the program records what
-	 * it has already agreed before it starts opening accounts. Then each ticked institution the view
+	 * Each ticked institution on its own: one with no agreement recorded is refused and named, and holds no other one
+	 * up (1.123.140; until then nothing was created while any Confirmed institution had none). Each the view
 	 * lists as ready, at most `PROVISION_LIMIT` a press, through `WPCPM_Institutions_Sync::provision()`,
 	 * as the manager who pressed; provisioning asks `provision_block()` again for each, so a row a
 	 * stale page offered is refused rather than obeyed. Whatever is left past the limit stays listed
-	 * on the view.
+	 * on the view. A caller that gives the press a time to stop at has no limit by number: the
+	 * Administrator Dashboard's Accounts view, where schools of every page are selected together, keeps
+	 * the ones the time was too short for selected for the next press. One is tried whatever the time.
 	 *
 	 * Three things can keep a ticked institution from an account made by this press, and they are
 	 * told apart, because each asks something different of the manager. One that has a live member
@@ -6438,7 +6438,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 *
 	 * The detail says what the press did, for the list's words (`WPCPM_Institutions_Table::action_sentence()`):
 	 * how many accounts it created as `created`; how many ticked institutions ready for one it left
-	 * for the next press as `held`; and each of the three lists, the first `PROVISION_NAMES` names
+	 * for the next press as `held`, and which as `left`; and each of the three lists, the first `PROVISION_NAMES` names
 	 * with how many more beside them (`already_more`, `more`, `failed_more`). `provision-failed` when
 	 * any was refused or failed; one ticked institution refused alone is `provision-refused`, which
 	 * the view's row explains. `provisioned` when every institution tried has its account,
@@ -6450,18 +6450,15 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * are matched against the worklist the site holds.
 	 *
 	 * @param string[] $records The ticked institutions' record IDs.
+	 * @param float    $seconds How long the press may take, in place of `PROVISION_LIMIT`; 0 for the limit.
 	 * @return array{0: string, 1: array} The outcome and its detail.
 	 */
-	public static function provision_ticked( array $records ) {
+	public static function provision_ticked( array $records, $seconds = 0 ) {
 		list( $worklist, $has_member ) = self::provision_lists();
 
 		$listed = array();
 
 		foreach ( $worklist as $row ) {
-			if ( WPCPM_Institutions_Sync::BLOCK_NO_AGREEMENT === $row['reason'] ) {
-				return array( 'provision-blocked', array() );
-			}
-
 			$listed[ $row['id'] ] = $row;
 		}
 
@@ -6471,9 +6468,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			return array( 'provision-none', array() );
 		}
 
+		$started = microtime( true );
 		$created = 0;
 		$tried   = 0;
-		$held    = 0;
+		$left    = array();
 		$already = array();
 		$refused = array();
 		$failed  = array();
@@ -6489,8 +6487,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				continue;
 			}
 
-			if ( $tried >= self::PROVISION_LIMIT ) {
-				++$held;
+			if ( $seconds > 0 ? $tried > 0 && microtime( true ) - $started >= $seconds : $tried >= self::PROVISION_LIMIT ) {
+				$left[] = $record_id;
 				continue;
 			}
 
@@ -6521,7 +6519,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 		$detail = array(
 			'created' => $created,
-			'held'    => $held,
+			'held'    => count( $left ),
+			'left'    => $left,
 		) + self::named( $already, 'already', 'already_more' ) + self::named( $refused, 'names', 'more' ) + self::named( $failed, 'failed', 'failed_more' );
 
 		if ( ! empty( $refused ) || ! empty( $failed ) ) {

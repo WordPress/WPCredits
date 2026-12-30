@@ -74,6 +74,9 @@ final class WPCPM_Students_View {
 	/** The address's argument for the Administrator the list is narrowed to: an account's ID. */
 	private const ARG_ADMIN = 'wpcpm_students_admin';
 
+	/** The address's argument for the invitation the list is narrowed to. */
+	private const ARG_INVITE = WPCPM_Student_Invites::ARG;
+
 	/** The address's arguments for the start days the list is narrowed to, each `Y-m-d`, both included. */
 	private const ARG_FROM = 'wpcpm_students_from';
 	private const ARG_TO   = 'wpcpm_students_to';
@@ -83,6 +86,9 @@ final class WPCPM_Students_View {
 
 	/** The sort, and the column, that the list has at Pending graduation alone: how long each has waited. */
 	private const WAITING = 'waiting';
+
+	/** The sort, and the column, that the list has while the field Invitation holds a choice: the day each was invited. */
+	private const INVITED = 'invited';
 
 	/** The CSV's action on admin-post.php, and the key its nonce is made with. */
 	private const ACTION_CSV = 'wpcpm_students_csv';
@@ -198,22 +204,41 @@ final class WPCPM_Students_View {
 		// One choice changed: the state and the sort stay, and the list starts at its first page.
 		$first = WPCPM_List_State::args( $state, array( 'page' => 1 ) );
 
+		$here = $to( $find, $narrow, WPCPM_List_State::args( $state ) );
+
+		// A press for several students opens its own page in the list's place, to check before it is done.
+		$shape = static function ( array $record ): array {
+			return self::shaped( $record, false );
+		};
+
+		if ( WPCPM_People::on_site() && WPCPM_Students_Bulk_View::render_check( $here, (string) $frame['page_name'], $shape ) ) {
+			return;
+		}
+
 		self::render_head( $counts, (string) $frame['page_name'] . self::whose( $to, $find, $narrow, $first ) );
 
 		if ( is_callable( $frame['messages'] ) ) {
 			call_user_func( $frame['messages'] );
 		}
 
+		WPCPM_Students_Bulk_View::render_outcome( WPCPM_Students_Bulk_View::is_asked() );
+		WPCPM_Student_Invites::messages( $narrow['invite'], $here );
+
 		if ( ! WPCPM_People::on_site() ) {
 			echo WPCPM_UI::intro( self::read_only_line(), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
 
 		// The rows the choices leave, in the order asked, and of them the page asked: only its rows are shaped.
-		$page = WPCPM_List_State::slice( self::ordered( self::picked( $show, $find, $narrow ), $state ), $state );
-		$rows = array();
+		$picked = self::ordered( self::picked( $show, $find, $narrow ), $state );
+		$page   = WPCPM_List_State::slice( $picked, $state );
+		$rows   = array();
 
 		foreach ( $page['rows'] as $row ) {
-			$rows[] = self::shaped( $row ) + array( 'waits' => self::waits( $row ) );
+			$rows[] = self::shaped( $row ) + array(
+				'waits'   => self::waits( $row ),
+				'account' => (int) ( $row['user_id'] ?? 0 ),
+				'post_id' => (int) ( $row['post_id'] ?? 0 ),
+			);
 		}
 
 		$link    = static function ( array $list_args ) use ( $to, $find, $narrow ): string {
@@ -232,10 +257,12 @@ final class WPCPM_Students_View {
 			/* translators: %s: how many enrollments the list holds. */
 			$count = sprintf( _n( '%s enrollment', '%s enrollments', $total, 'wpcredits-program-manager' ), number_format_i18n( $total ) );
 
-			echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $narrow, $state, $page ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in file_form().
+			$note = WPCPM_People::on_site() ? __( 'Press a name to open one student and change their track, mentor or dates.', 'wpcredits-program-manager' ) : '';
+
+			echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $narrow, $state, $page ), $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in file_form().
 		}
 
-		self::render_list( $rows, $state, $page, $link );
+		self::render_list( $rows, $state, $page, $link, $narrow['invite'], $picked );
 	}
 
 	/**
@@ -252,12 +279,12 @@ final class WPCPM_Students_View {
 	 * for, by name.
 	 *
 	 * @param string $show   A filter's key; anything else is `current`.
-	 * @param string $find   Words, an address or a WordPress.org username; '' for none.
+	 * @param string $find   Words, an address, a WordPress.org username or a record's ID; '' for none.
 	 * @param array  $narrow `track` (a track's key), `institution` (a record ID), `mentor` (a mentor's key) and
 	 *                       `country` (the Countries record ID of the student's institution), each compared trimmed and
 	 *                       exactly, `none` for the enrollments with none; `admin` (an Administrator's account ID: the
 	 *                       students of the schools that Administrator's talks count as theirs; anything else finds
-	 *                       nobody); `from` and `to` (start days, `Y-m-d`, both included: while either is asked an
+	 *                       nobody); `invite` (`WPCPM_Student_Invites`: never invited, or invited); `from` and `to` (start days, `Y-m-d`, both included: while either is asked an
 	 *                       enrollment with no start day is left out; a day that is none narrows nothing). '' or missing
 	 *                       for no narrowing.
 	 * @return array[] Each: key, name, track (its name), state, institution (its name), mentor (their name), start (the
@@ -294,10 +321,17 @@ final class WPCPM_Students_View {
 		$theirs = '' !== $admin ? self::schools_of( $admin ) : array();
 		$from   = self::day_of( self::narrow_value( $narrow, 'from' ) );
 		$to     = self::day_of( self::narrow_value( $narrow, 'to' ) );
+		$invite = WPCPM_Student_Invites::choice( self::narrow_value( $narrow, 'invite' ) );
+		$people = '' !== $invite ? WPCPM_Student_Invites::holds( $invite ) : array();
 		$words  = '' !== $find ? self::fold( $find ) : '';
 		$mail   = '' !== $find ? self::fold_case( $find ) : '';
 		$login  = '' !== $find ? WPCPM_Mentors_Sync::typed_username( $find ) : '';
-		$kept   = array();
+		// A record's ID finds its student too: an answer to an Administrator's question gives the ID and never the name.
+		$one = '' !== $find ? WPCPM_Enrollments::find_by_key( $find ) : 0;
+		// So does the address a student signs in with, where the record holds another.
+		$owner = false !== strpos( $find, '@' ) ? get_user_by( 'email', $find ) : false;
+		$owner = $owner ? (int) $owner->ID : 0;
+		$kept  = array();
 
 		foreach ( self::read()['enrollments'] as $row ) {
 			if ( null !== $states && ! in_array( self::text( $row['state'] ?? '' ), $states, true ) ) {
@@ -319,6 +353,10 @@ final class WPCPM_Students_View {
 				continue;
 			}
 
+			if ( '' !== $invite && ! isset( $people[ (int) ( $row['user_id'] ?? 0 ) ] ) ) {
+				continue;
+			}
+
 			if ( '' !== $from || '' !== $to ) {
 				$day = self::day_of( self::text( $row['start'] ?? '' ) );
 
@@ -333,7 +371,9 @@ final class WPCPM_Students_View {
 			if ( '' !== $find ) {
 				$hold = false !== strpos( $fold, $words )
 					|| false !== strpos( self::fold_case( self::text( $row['email'] ?? '' ) ), $mail )
-					|| ( '' !== $login && self::fold_case( self::text( $row['username'] ?? '' ) ) === $login );
+					|| ( '' !== $login && self::fold_case( self::text( $row['username'] ?? '' ) ) === $login )
+					|| ( $one > 0 && (int) ( $row['post_id'] ?? 0 ) === $one )
+					|| ( $owner > 0 && (int) ( $row['user_id'] ?? 0 ) === $owner );
 
 				if ( ! $hold ) {
 					continue;
@@ -484,13 +524,24 @@ final class WPCPM_Students_View {
 	}
 
 	/**
-	 * The end dates of some enrollments, as stored, by the posts' IDs: one query of the end date's own meta key for each
-	 * lot of posts, so no other meta of a post (an answer, an accessibility need) is ever loaded.
+	 * The end dates of some enrollments, as stored, by the posts' IDs.
 	 *
 	 * @param array $ids The posts' IDs.
 	 * @return string[] The end date of each post that holds one, by post ID.
 	 */
 	private static function end_dates( array $ids ): array {
+		return array_map( array( __CLASS__, 'text' ), self::metas( $ids, WPCPM_Enrollments::META_END ) );
+	}
+
+	/**
+	 * One meta of some enrollments, as stored, by the posts' IDs: one query of that meta key for each lot of posts, so no
+	 * other meta of a post (an answer, an accessibility need) is ever loaded.
+	 *
+	 * @param array  $ids  The posts' IDs.
+	 * @param string $name The meta key.
+	 * @return array The value of each post that holds one, by post ID.
+	 */
+	private static function metas( array $ids, string $name ): array {
 		global $wpdb;
 
 		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
@@ -499,10 +550,10 @@ final class WPCPM_Students_View {
 		foreach ( array_chunk( $ids, self::END_LOT ) as $chunk ) {
 			$marks = implode( ', ', array_fill( 0, count( $chunk ), '%d' ) );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One read of one meta key for a lot of posts; the marks are one %d for each ID.
-			$found = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id IN ( {$marks} )", array_merge( array( WPCPM_Enrollments::META_END ), $chunk ) ), ARRAY_N );
+			$found = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id IN ( {$marks} )", array_merge( array( $name ), $chunk ) ), ARRAY_N );
 
 			foreach ( is_array( $found ) ? $found : array() as $one ) {
-				$out[ (int) $one[0] ] = self::text( $one[1] );
+				$out[ (int) $one[0] ] = $one[1];
 			}
 		}
 
@@ -667,11 +718,12 @@ final class WPCPM_Students_View {
 	/**
 	 * What the list is sorted by, its page and its rows a page, from the address.
 	 *
-	 * @param int $user_id The reader whose rows a page are read and kept; 0 for nobody (the file).
+	 * @param int        $user_id The reader whose rows a page are read and kept; 0 for nobody (the file, a press).
+	 * @param array|null $from    Where it is asked: the address, or the fields a press carried it in.
 	 * @return array `WPCPM_List_State::read()`.
 	 */
-	private static function list_state( int $user_id ): array {
-		return WPCPM_List_State::read( self::PREFIX, array_keys( self::sort_names() ), 'student', 'asc', null, $user_id );
+	private static function list_state( int $user_id, ?array $from = null ): array {
+		return WPCPM_List_State::read( self::PREFIX, array_keys( self::sort_names( $from ) ), 'student', 'asc', $from, $user_id );
 	}
 
 	/**
@@ -724,17 +776,24 @@ final class WPCPM_Students_View {
 
 					return $at > 0 ? $at : null;
 				},
+				self::INVITED => static function ( array $row ) {
+					$at = WPCPM_Invites::last( (int) ( $row['user_id'] ?? 0 ) );
+
+					return $at > 0 ? $at : null;
+				},
 			)
 		);
 	}
 
 	/**
 	 * The columns the list sorts by, each with its heading and what it holds; at Pending graduation how long each student
-	 * has waited is one more.
+	 * has waited is one more. With a choice of the field Invitation the day each was invited stands in the place of the
+	 * mentor, the hours and the wait.
 	 *
+	 * @param array|null $from Where the choices are: the address, or the fields a press carried them in.
 	 * @return array[] A sort's key => the column's name, then 'text', 'date' or 'number'.
 	 */
-	private static function sort_names(): array {
+	private static function sort_names( ?array $from = null ): array {
 		$names = array(
 			'student' => array( __( 'Student', 'wpcredits-program-manager' ), 'text' ),
 			'track'   => array( __( 'Track', 'wpcredits-program-manager' ), 'text' ),
@@ -744,7 +803,13 @@ final class WPCPM_Students_View {
 			'hours'   => array( __( 'Hours', 'wpcredits-program-manager' ), 'number' ),
 		);
 
-		return 'pending' === self::shown() ? $names + array( self::WAITING => array( __( 'Waiting since', 'wpcredits-program-manager' ), 'date' ) ) : $names;
+		if ( '' !== self::narrowed( $from )['invite'] ) {
+			unset( $names['mentor'], $names['hours'] );
+
+			return $names + array( self::INVITED => array( __( 'Invitation sent', 'wpcredits-program-manager' ), 'date' ) );
+		}
+
+		return 'pending' === self::shown( $from ) ? $names + array( self::WAITING => array( __( 'Waiting since', 'wpcredits-program-manager' ), 'date' ) ) : $names;
 	}
 
 	/**
@@ -991,10 +1056,11 @@ final class WPCPM_Students_View {
 	/**
 	 * The filter asked for, `current` when none or an unknown one is.
 	 *
+	 * @param array|null $from Where it is asked: the address, or the fields a press carried it in.
 	 * @return string
 	 */
-	private static function shown(): string {
-		$asked = self::asked( self::ARG_SHOW );
+	private static function shown( ?array $from = null ): string {
+		$asked = self::asked( self::ARG_SHOW, $from );
 
 		return in_array( $asked, self::SHOW, true ) ? $asked : 'current';
 	}
@@ -1002,35 +1068,51 @@ final class WPCPM_Students_View {
 	/**
 	 * The narrowing asked for.
 	 *
-	 * @return string[] `track`, `institution`, `mentor`, `country`, `admin`, `from` and `to`, each '' for none asked; a
-	 *                  day that is none is none asked.
+	 * @param array|null $from Where it is asked: the address, or the fields a press carried it in.
+	 * @return string[] `track`, `institution`, `mentor`, `country`, `admin`, `invite`, `from` and `to`, each '' for none
+	 *                  asked; a day that is none is none asked.
 	 */
-	private static function narrowed(): array {
+	private static function narrowed( ?array $from = null ): array {
 		return array(
-			'track'       => self::asked( self::ARG_TRACK ),
-			'institution' => self::asked( self::ARG_INSTITUTION ),
-			'mentor'      => self::asked( self::ARG_MENTOR_OF ),
-			'country'     => self::asked( self::ARG_COUNTRY ),
-			'admin'       => self::asked( self::ARG_ADMIN ),
-			'from'        => self::day_of( self::asked( self::ARG_FROM ) ),
-			'to'          => self::day_of( self::asked( self::ARG_TO ) ),
+			'track'       => self::asked( self::ARG_TRACK, $from ),
+			'institution' => self::asked( self::ARG_INSTITUTION, $from ),
+			'mentor'      => self::asked( self::ARG_MENTOR_OF, $from ),
+			'country'     => self::asked( self::ARG_COUNTRY, $from ),
+			'admin'       => self::asked( self::ARG_ADMIN, $from ),
+			'invite'      => WPCPM_Student_Invites::choice( self::asked( self::ARG_INVITE, $from ) ),
+			'from'        => self::day_of( self::asked( self::ARG_FROM, $from ) ),
+			'to'          => self::day_of( self::asked( self::ARG_TO, $from ) ),
 		);
 	}
 
 	/**
-	 * A GET argument, a view to read, which changes nothing.
+	 * An argument of the list, a view to read, which changes nothing.
 	 *
-	 * @param string $name The argument.
+	 * @param string     $name The argument.
+	 * @param array|null $from Where it is: the address, or the fields a press carried it in.
 	 * @return string The value as typed, cleaned and trimmed; '' when it is not asked.
 	 */
-	private static function asked( string $name ): string {
+	private static function asked( string $name, ?array $from = null ): string {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view to read, which changes nothing.
-		if ( ! isset( $_GET[ $name ] ) || ! is_scalar( $_GET[ $name ] ) ) {
-			return '';
-		}
+		$from = null === $from ? $_GET : $from;
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- As above; cleaned below.
-		return trim( sanitize_text_field( wp_unslash( (string) $_GET[ $name ] ) ) );
+		return isset( $from[ $name ] ) && is_scalar( $from[ $name ] ) ? trim( sanitize_text_field( wp_unslash( (string) $from[ $name ] ) ) ) : '';
+	}
+
+	/**
+	 * The address of everybody invited, the ones an invitation went to last first.
+	 *
+	 * @return string Not escaped.
+	 */
+	public static function invited_last(): string {
+		return self::url(
+			array(
+				self::ARG_SHOW         => 'all',
+				self::ARG_INVITE       => WPCPM_Student_Invites::SENT,
+				self::PREFIX . '_sort' => self::INVITED,
+				self::PREFIX . '_dir'  => 'desc',
+			)
+		);
 	}
 
 	/**
@@ -1063,10 +1145,39 @@ final class WPCPM_Students_View {
 				self::ARG_MENTOR_OF   => $narrow['mentor'],
 				self::ARG_COUNTRY     => $narrow['country'],
 				self::ARG_ADMIN       => $narrow['admin'],
+				self::ARG_INVITE      => $narrow['invite'],
 				self::ARG_FROM        => $narrow['from'],
 				self::ARG_TO          => $narrow['to'],
 			) + $list_args
 		);
+	}
+
+	/**
+	 * The list a press was made on, as it stood, or the student's card it was made on: built from the choices its form
+	 * carried, never from an address.
+	 *
+	 * @param array $from The fields posted, whose nonce the handler has checked.
+	 * @return string Not escaped.
+	 */
+	public static function address_from( array $from ): string {
+		$key  = self::asked( self::ARG_ENROLLMENT, $from );
+		$show = self::shown( $from );
+
+		if ( '' !== $key ) {
+			return self::url( array( self::ARG_ENROLLMENT => $key ) );
+		}
+
+		return self::address( 'current' === $show ? '' : $show, self::asked( self::ARG_FIND, $from ), self::narrowed( $from ), WPCPM_List_State::args( self::list_state( 0, $from ) ) );
+	}
+
+	/**
+	 * Everybody the filters of a press leave, on every page of its list, who can be selected.
+	 *
+	 * @param array $from The fields posted, whose nonce the handler has checked.
+	 * @return string[] Enrollment keys, in the list's order.
+	 */
+	public static function keys( array $from ): array {
+		return array_column( self::takes( self::ordered( self::picked( self::shown( $from ), self::asked( self::ARG_FIND, $from ), self::narrowed( $from ) ), self::list_state( 0, $from ) ) ), 'key' );
 	}
 
 	/**
@@ -1337,6 +1448,7 @@ final class WPCPM_Students_View {
 				'options' => $admins,
 				'value'   => $narrow['admin'],
 			),
+			...WPCPM_Student_Invites::field( $narrow['invite'] ),
 			array(
 				'key'   => 'from',
 				'id'    => 'wpcpm-students-from',
@@ -1418,6 +1530,7 @@ final class WPCPM_Students_View {
 			self::ARG_MENTOR_OF    => $narrow['mentor'],
 			self::ARG_COUNTRY      => $narrow['country'],
 			self::ARG_ADMIN        => $narrow['admin'],
+			self::ARG_INVITE       => $narrow['invite'],
 			self::ARG_FROM         => $narrow['from'],
 			self::ARG_TO           => $narrow['to'],
 			self::PREFIX . '_sort' => $state['sort'],
@@ -1441,8 +1554,11 @@ final class WPCPM_Students_View {
 	 * @param array    $chosen  `list_state()`.
 	 * @param array    $page    `WPCPM_List_State::slice()`: the page drawn, the pages and the rows the choices leave.
 	 * @param callable $address The list's address for some `WPCPM_List_State::args()`, not escaped.
+	 * @param string   $invite  The choice of the field Invitation: with one, the day each was invited, a button and a box
+	 *                          stand in the place of the mentor and the hours.
+	 * @param array[]  $picked  The rows of every page, as the list view holds them, in the order asked.
 	 */
-	private static function render_list( array $rows, array $chosen, array $page, callable $address ): void {
+	private static function render_list( array $rows, array $chosen, array $page, callable $address, string $invite, array $picked ): void {
 		if ( array() === $rows ) {
 			echo WPCPM_UI::list_empty( __( 'No student matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
 
@@ -1487,7 +1603,18 @@ final class WPCPM_Students_View {
 			'label' => __( 'Waiting since', 'wpcredits-program-manager' ),
 			'kind'  => 'date',
 		);
-		$columns = array( $student, $track, $state, $mentor, $started, $hours );
+		$invited = array(
+			'key'   => self::INVITED,
+			'label' => __( 'Invitation sent', 'wpcredits-program-manager' ),
+			'kind'  => 'date',
+		);
+		$action  = array(
+			'key'   => 'action',
+			'label' => '',
+			'kind'  => 'action',
+		);
+		$invites = '' !== $invite;
+		$columns = $invites ? array( $student, $track, $state, $started, $invited ) : array( $student, $track, $state, $mentor, $started, $hours );
 		$waits   = isset( self::sort_names()[ self::WAITING ] );
 
 		if ( $waits ) {
@@ -1510,21 +1637,44 @@ final class WPCPM_Students_View {
 			);
 		}
 
+		$here  = $address( WPCPM_List_State::args( $chosen ) );
+		$site  = WPCPM_People::on_site();
+		$facts = $site ? WPCPM_Student_Invites::of_rows( $rows ) : array();
+		$cans  = $site ? self::cans( $rows, $facts ) : array();
+		$keys  = array_column( $rows, 'key' );
+		$on    = $site ? array_flip( WPCPM_Students_Bulk_View::chosen( $keys, array_column( $picked, 'key' ) ) ) : array();
+
+		if ( $invites ) {
+			$columns[] = $action;
+		}
+
 		$out = WPCPM_UI::table_open( $columns, array( 'caption' => __( 'Students', 'wpcredits-program-manager' ) ) );
 
-		foreach ( $rows as $row ) {
+		foreach ( $rows as $i => $row ) {
+			$fact  = $facts[ $i ] ?? array();
 			$name  = '' !== $row['name'] ? $row['name'] : $row['key'];
 			$link  = '<a href="' . esc_url( add_query_arg( self::ARG_ENROLLMENT, $row['key'], WPCPM_Administrators_Dashboard::view_url( self::VIEW ) ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>';
 			$link .= '' !== $row['institution'] ? WPCPM_UI::cell_sub( $row['institution'] ) : '';
 			$link .= $row['unconfirmed'] ? WPCPM_UI::cell_sub( __( 'Address not confirmed', 'wpcredits-program-manager' ) ) : '';
 			$day   = WPCPM_Dates::day( $row['start'] );
 			$words = self::state_of( $row['state'] );
+			$link  = $site ? WPCPM_UI::pick_cell( WPCPM_Students_Bulk_View::box( $row['key'], $name, $cans[ $i ], isset( $on[ $row['key'] ] ) && array() !== $cans[ $i ] ), $link ) : $link;
 			$out  .= WPCPM_UI::row_open() . WPCPM_UI::cell( $student, $link );
 			$out  .= '' === $row['track'] ? WPCPM_UI::cell( $track, $none, 'empty' ) : WPCPM_UI::cell( $track, esc_html( $row['track'] ) );
 			$out  .= WPCPM_UI::cell( $state, WPCPM_UI::tag( $words['words'], $words['tone'] ) );
-			$out  .= '' === $row['mentor'] ? WPCPM_UI::cell( $mentor, esc_html__( 'No mentor', 'wpcredits-program-manager' ), 'empty' ) : WPCPM_UI::cell( $mentor, WPCPM_UI::breakable( $row['mentor'] ) );
-			$out  .= '' === $day ? WPCPM_UI::cell( $started, $none, 'empty' ) : WPCPM_UI::cell( $started, WPCPM_UI::whole( $day ) );
-			$out  .= '' === $row['hours'] ? WPCPM_UI::cell( $hours, $none, 'empty' ) : WPCPM_UI::cell( $hours, esc_html( $row['hours'] ) );
+
+			if ( ! $invites ) {
+				$out .= '' === $row['mentor'] ? WPCPM_UI::cell( $mentor, esc_html__( 'No mentor', 'wpcredits-program-manager' ), 'empty' ) : WPCPM_UI::cell( $mentor, WPCPM_UI::breakable( $row['mentor'] ) );
+			}
+
+			$out .= '' === $day ? WPCPM_UI::cell( $started, $none, 'empty' ) : WPCPM_UI::cell( $started, WPCPM_UI::whole( $day ) );
+
+			if ( $invites ) {
+				$out .= array() === $fact ? WPCPM_UI::cell( $invited, $none, 'empty' ) : WPCPM_UI::cell( $invited, WPCPM_Invites::words( $fact ) );
+				$out .= WPCPM_UI::cell( $action, array() === $fact ? '' : WPCPM_Student_Invites::action( $fact, $here ) );
+			} else {
+				$out .= '' === $row['hours'] ? WPCPM_UI::cell( $hours, $none, 'empty' ) : WPCPM_UI::cell( $hours, esc_html( $row['hours'] ) );
+			}
 
 			if ( $waits ) {
 				$since = $row['waits']['at'] > 0 ? WPCPM_UI::whole( WPCPM_Dates::day( wp_date( 'Y-m-d', $row['waits']['at'] ) ) ) : '';
@@ -1536,7 +1686,7 @@ final class WPCPM_Students_View {
 			$out .= WPCPM_UI::row_close();
 		}
 
-		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		$out .= WPCPM_UI::table_close();
 
 		$sizes = array();
 
@@ -1570,6 +1720,92 @@ final class WPCPM_Students_View {
 			)
 		);
 
-		echo $paging; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::paging().
+		$out .= $paging;
+
+		$cans  = array() === $cans ? array() : array_combine( $keys, $cans );
+		$whole = $site ? count( self::takes( $picked ) ) : 0;
+		// The list opens with the current students, and nobody among them waits to be enrolled.
+		$also = 'current' === self::shown() ? __( 'To enroll students, open Waiting for a decision above.', 'wpcredits-program-manager' ) : '';
+		$bar  = WPCPM_Students_Bulk_View::bar( $cans, count( array_intersect_key( array_filter( $cans ), $on ) ), self::elsewhere( $picked, array_diff_key( $on, $cans ) ), $here, $whole, (int) $page['pages'], $also );
+
+		if ( '' !== $bar ) {
+			$out = WPCPM_UI::picks_open() . $bar . $out . WPCPM_Students_Bulk_View::jump() . WPCPM_UI::picks_close();
+		}
+
+		echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, in WPCPM_UI::paging() and in WPCPM_Students_Bulk_View.
+	}
+
+	/**
+	 * What the students selected on other pages can be selected for.
+	 *
+	 * @param array[] $picked The rows of every page.
+	 * @param array   $on     The keys of those selected on other pages, as keys.
+	 * @return array[] By the enrollment's key, its actions.
+	 */
+	private static function elsewhere( array $picked, array $on ): array {
+		$rows = array();
+
+		foreach ( array() === $on ? array() : self::takes( $picked ) as $row ) {
+			if ( isset( $on[ $row['key'] ] ) ) {
+				$rows[] = array(
+					'key'     => $row['key'],
+					'state'   => self::text( $row['state'] ?? '' ),
+					'account' => (int) ( $row['user_id'] ?? 0 ),
+					'post_id' => (int) ( $row['post_id'] ?? 0 ),
+				);
+			}
+		}
+
+		return array() === $rows ? array() : array_combine( array_column( $rows, 'key' ), self::cans( $rows, WPCPM_Student_Invites::of_rows( $rows ) ) );
+	}
+
+	/**
+	 * Of some rows, those that can be selected, by their state alone.
+	 *
+	 * @param array[] $picked Rows of the list view.
+	 * @return array[]
+	 */
+	private static function takes( array $picked ): array {
+		$takes = array();
+
+		foreach ( array_unique( array_column( $picked, 'state' ) ) as $state ) {
+			$takes[ (string) $state ] = WPCPM_Students_Bulk::takes( (string) $state );
+		}
+
+		return array_filter(
+			$picked,
+			static function ( array $row ) use ( $takes ): bool {
+				return $takes[ (string) ( $row['state'] ?? '' ) ] ?? false;
+			}
+		);
+	}
+
+	/**
+	 * What each row of a page can be selected for: by its state, by whether its welcome email went, and by the invitation
+	 * of its account.
+	 *
+	 * @param array[] $rows  The page's rows.
+	 * @param array[] $facts For each row, `WPCPM_Student_Invites::of_rows()`.
+	 * @return array[] For each row, in order, its actions.
+	 */
+	private static function cans( array $rows, array $facts ): array {
+		$enrolled = array();
+		$out      = array();
+
+		foreach ( $rows as $row ) {
+			if ( WPCPM_Enrollment_States::ENROLLED === $row['state'] ) {
+				$enrolled[] = $row['post_id'];
+			}
+		}
+
+		$mailed = array() !== $enrolled ? self::metas( $enrolled, WPCPM_Enrollments::FIELDS['mailed'] ) : array();
+
+		foreach ( $rows as $i => $row ) {
+			$stamps = isset( $mailed[ $row['post_id'] ] ) ? maybe_unserialize( $mailed[ $row['post_id'] ] ) : array();
+			$went   = 'not_sent' !== WPCPM_Enrollment_Emails::welcome_state( array( 'mailed' => $stamps ) );
+			$out[]  = WPCPM_Students_Bulk::can( $row['state'], $went, $facts[ $i ] ?? array() );
+		}
+
+		return $out;
 	}
 }

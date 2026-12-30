@@ -174,7 +174,7 @@ class WPCPM_Mail_Log_Table extends WP_List_Table {
 		}
 
 		$screens = array(
-			WPCPM_Mail_Catalog::TYPE_STUDENT     => 'wpcpm-students',
+			WPCPM_Mail_Catalog::TYPE_STUDENT     => WPCPM_Admin_Redirects::PAGE_STUDENTS,
 			WPCPM_Mail_Catalog::TYPE_MENTOR      => 'wpcpm-mentors',
 			WPCPM_Mail_Catalog::TYPE_INSTITUTION => WPCPM_Admin_Redirects::PAGE_INSTITUTIONS,
 			WPCPM_Mail_Catalog::TYPE_SPONSOR     => 'wpcpm-sponsors',
@@ -189,6 +189,15 @@ class WPCPM_Mail_Log_Table extends WP_List_Table {
 
 		if ( WPCPM_Mail_Catalog::TYPE_INSTITUTION === $type ) {
 			return WPCPM_Admin_Redirects::institutions( 'accounts', array( 's' => (string) $user->user_email ), '', 'wpcpm-accounts-list' );
+		}
+
+		if ( WPCPM_Mail_Catalog::TYPE_STUDENT === $type ) {
+			// The list holds enrollments: an account with none, by itself or by its address, is on no list.
+			if ( WPCPM_Admin_Redirects::students_moved() && class_exists( 'WPCPM_Enrollments' ) && array() === WPCPM_Enrollments::by_person( (int) $user->ID ) && array() === WPCPM_Enrollments::by_email( (string) $user->user_email ) ) {
+				return (string) get_edit_user_link( (int) $user->ID );
+			}
+
+			return WPCPM_Admin_Redirects::students( 'accounts', array( 's' => (string) $user->user_email ), 'wpcpm-accounts-list' );
 		}
 
 		$args = array(

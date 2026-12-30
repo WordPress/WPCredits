@@ -392,7 +392,7 @@ ck( 'a Report Card with nobody to show says to run a sync only while a sync make
             'mentors'  => 'No mentor accounts have been synced yet, so there is nothing to show. Run a sync on the Mentors screen and they will appear here.',
         ),
         'on'  => array(
-            'students' => 'No student accounts yet, so there is nothing to show. A student gets an account when they are enrolled, and is then listed on the Students screen.',
+            'students' => 'No student accounts yet, so there is nothing to show. A student gets an account when they are enrolled, and is then listed under Students on the Administrator Dashboard.',
             'mentors'  => 'No mentor accounts yet, so there is nothing to show. A mentor gets an account from their application, on the Mentors screen.',
         ),
     ) );

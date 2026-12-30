@@ -8,6 +8,9 @@
  *   held back says why and leads to where that is put right.
  * - **A press comes back to the list as it stood**, with its outcome, and a press for several asks first.
  * - **No address is printed**, on the page or in the file.
+ * - **Everybody the filters leave, on every page**: a second link selects them, the question says how many and how many of
+ *   them are on other pages, a press is for the rows the list held when it was drawn and no other, and going back keeps
+ *   who was selected.
  *
  * Run: php bin/test-institution-accounts-view.php
  *
@@ -20,6 +23,7 @@ if ( 'cli' !== PHP_SAPI ) {
 
 require __DIR__ . '/stubs/talks-world.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-invites.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-export.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
 
@@ -39,7 +43,12 @@ class WPCPM_Institutions {
 	const PROVISION_NAMES = 5;
 	public static function provision_worklist() { return $GLOBALS['worklist']; }
 	public static function provision_one( $record ) { $GLOBALS['made'][] = $record; return $GLOBALS['made_answer']; }
-	public static function provision_ticked( array $records ) { $GLOBALS['made'][] = $records; return $GLOBALS['made_answer']; }
+	public static function provision_ticked( array $records, $seconds = 0 ) {
+		$GLOBALS['made'][]    = $records;
+		$GLOBALS['seconds']   = $seconds;
+		if ( isset( $GLOBALS['during_make'] ) ) { $meanwhile = $GLOBALS['during_make']; unset( $GLOBALS['during_make'] ); $meanwhile(); }
+		return $GLOBALS['made_answer'];
+	}
 }
 class WPCPM_Institution_People {
 	const ADD_ID  = 'wpcpm-people-add';
@@ -211,11 +220,10 @@ WPCPM_Settings::$values['institution_provision'] = false;
 ck( 'a row held back leads to where it is put right', array( links_of( $html, 'Example Brook' ), links_of( $html, 'Example Cove' ), links_of( $html, 'Example Dale' ), links_of( $html, 'Example Elm' ) ), array_map( static function ( $of ) {
 	return array( $of[1] => WPCPM_Institutions_Dashboard::card_url( 'people', $of[0] ), $of[2] . ' ' . $of[1] => WPCPM_Institutions_Dashboard::card_url( $of[3], $of[0] ) );
 }, array( array( NOPAP, 'Example Brook College', 'Open the agreement', 'agreement' ), array( NOBOX, 'Example Cove School', 'Add the email', 'details' ), array( WASIN, 'Example Dale School', 'Open its people', 'people' ), array( TAKEN, 'Example Elm School', 'Open its people', 'people' ) ) ) );
-ck( 'while a school lacks its agreement, no several at once: it says what to do first, with the way to the list of agreements', array(
+ck( 'a school that lacks its agreement holds no other one up: a box a row, only the ready ones can be selected, and no line asks for an agreement first (1.123.140)', array(
 	boxes( $html ),
-	has( plain( $html ), 'To create several accounts at once, first record the agreement of the 1 school that has none. Until then, create them one by one. Open Agreements' ),
-	has( $html, 'href="' . esc_url( WPCPM_Administrators_Dashboard::view_url( 'institution-agreements' ) ) . '"' ),
-), array( array(), true, true ) );
+	has( plain( $html ), 'first record the agreement' ),
+), array( array( READY => '', TRY_ => '', NOPAP => 'disabled', NOBOX => 'disabled', WASIN => 'disabled', TAKEN => 'disabled' ), false ) );
 ck( 'no address is printed in the list; the question before an account is made names the one the email goes to, and the press carries it', array( has( plain( $html ), '@example.test' ), substr_count( $html, 'ready@example.test' ), 1 === preg_match( '#data-wpcpm-confirm="[^"]*ready@example\.test#', $html ) ), array( false, 2, true ) );
 
 here( false );
@@ -328,15 +336,19 @@ ck( 'one that has an account by now, one refused, one that failed', array( $tell
 ) );
 $GLOBALS['made'] = array();
 ck( 'several: nothing selected says so, and no question is asked', array( press( 'handle_create', $bar, false ), said(), $GLOBALS['made'] ), array( 'redirect:' . HERE, 'Select at least one school first.', array() ) );
-$GLOBALS['made_answer'] = array( 'provision-failed', array( 'created' => 2, 'held' => 1, 'names' => array( 'Example Elm School' ), 'more' => 0, 'already' => array( 'Example Oak School' ), 'already_more' => 0 ) );
+$GLOBALS['made_answer'] = array( 'provision-failed', array( 'created' => 2, 'held' => 1, 'left' => array( TRY_ ), 'names' => array( 'Example Elm School' ), 'more' => 0, 'already' => array( 'Example Oak School' ), 'already_more' => 0 ) );
 ck( 'several: what was made, what is left and why', array( press( 'handle_create', array( View::FIELD_SCHOOLS => array( READY, TRY_, 'nope', array( 'x' ) ) ) + $bar ), $GLOBALS['made'], said() ), array(
-	'redirect:' . HERE,
+	'redirect:' . HERE . '&wpcpm_accounts_all=kept',
 	array( array( READY, TRY_ ) ),
-	'2 accounts were created, each with an invitation queued. One press creates at most 25; 1 selected school is still listed here. Example Oak School already had an account. These could not be given an account: Example Elm School. The Account column says what is missing.',
+	'2 accounts were created, each with an invitation queued. 1 selected school is still to do. It is still selected: press Create accounts again. Example Oak School already had an account. These could not be given an account: Example Elm School. The Account column says what is missing.',
 ) );
-$GLOBALS['made_answer'] = array( 'provision-blocked', array() );
-press( 'handle_create', array( View::FIELD_SCHOOLS => array( READY ) ) + $bar );
-ck( 'several: refused while a school lacks its agreement', said(), 'Nothing was created: a Confirmed school has no agreement recorded. Record it, or create one account at a time.' );
+$GLOBALS['made'] = array();
+$tint = static function ( array $detail ) use ( $bar ) {
+	$GLOBALS['made_answer'] = array( 'provision-failed', $detail );
+	press( 'handle_create', array( View::FIELD_SCHOOLS => array( READY, TRY_ ) ) + $bar );
+	return preg_match( '#<p class="wpcpm-dashboard__message ([^" ]*)#', page(), $m ) ? $m[1] : '';
+};
+ck( 'some made and some not is a warning; none made is an error', array( $tint( array( 'created' => 2, 'names' => array( 'Example Elm School' ), 'more' => 0 ) ), $tint( array( 'created' => 0, 'names' => array( 'Example Elm School' ), 'more' => 0 ) ) ), array( 'wpcpm-dashboard__message--warning', 'wpcpm-dashboard__message--error' ) );
 $GLOBALS['made'] = array();
 ck( 'refused without the nonce, then to a member, then while the site does not keep the record', array(
 	has( press( 'handle_create', array( '_wpnonce' => 'bad' ) + (array) $one ), 'nonce:' ),
@@ -361,7 +373,7 @@ ck( 'an account that is no institution\'s is sent nothing', array( count( $GLOBA
 list( $bar, $drawn ) = form_with( page( array( 'wpcpm_accounts_show' => 'never' ) ), 'Send several invitations at once' );
 ck( 'several: asked, then queued, and the queue\'s own words said', array( has( $drawn, 'data-wpcpm-confirm="Send an invitation to every selected person? An email cannot be recalled."' ), press( 'handle_invite', array( View::FIELD_PEOPLE => array( '102', '104', 'x' ) ) + $bar ), $GLOBALS['queued'], said() ), array( true, 'redirect:' . HERE . '&wpcpm_accounts_show=never', array( array( array( 102, 104 ), false ) ), 'Queued 2, resend 0.' ) );
 list( $bar, $drawn ) = form_with( page( array( 'wpcpm_accounts_show' => 'all' ) ), 'Resend several invitations at once' );
-ck( 'from All accounts it is a second invitation, and the question says what that does', array( has( $drawn, 'data-wpcpm-confirm="Send every selected person a new invitation? The link in their earlier one stops working, and an email cannot be recalled."' ), press( 'handle_invite', array( View::FIELD_PEOPLE => array( '101' ) ) + $bar ), end( $GLOBALS['queued'] ) ), array( true, 'redirect:' . HERE . '&wpcpm_accounts_show=all', array( array( 101 ), true ) ) );
+ck( 'from All accounts it is a second invitation, and the question says what that does', array( abs( time() - (int) $bar[ View::FIELD_DRAWN ] ) < 60, has( $drawn, 'data-wpcpm-confirm="Send every selected person a new invitation? The link in their earlier one stops working, and an email cannot be recalled."' ), press( 'handle_invite', array( View::FIELD_PEOPLE => array( '101' ) ) + $bar ), end( $GLOBALS['queued'] ) ), array( true, true, 'redirect:' . HERE . '&wpcpm_accounts_show=all', array( array( 101 ), true ) ) );
 said();
 press( 'handle_invite', $bar, false );
 ck( 'nobody selected says so', said(), 'Select at least one account first.' );
@@ -369,13 +381,136 @@ $GLOBALS['queue_answer'] = array( 'invites-busy', array( 'resend' => true ) );
 press( 'handle_invite', array( View::FIELD_PEOPLE => array( '101' ) ) + $bar );
 ck( 'a busy queue says to press again', said(), 'The queue was busy for a moment and nothing was queued. Press the button again.' );
 
+echo "\n=== Everybody the filters leave, on every page ===\n";
+
+/** The links of the bar over the list: words => the arguments they add to the list's address. */
+function links_in( $html ) {
+	$bar = preg_match( '#<form [^>]*id="' . View::BAR . '".*?</form>#s', $html, $m ) ? $m[0] : '';
+	preg_match_all( '#<a class="wpcpm-ui-pick-bar__link" href="([^"]*)"([^>]*)>(.*?)</a>#', $bar, $m, PREG_SET_ORDER );
+	$out = array();
+	foreach ( $m as $one ) {
+		if ( has( $one[2], 'hidden' ) ) { continue; }
+		parse_str( (string) parse_url( html_entity_decode( $one[1], ENT_QUOTES ), PHP_URL_QUERY ), $out[ $one[3] ] );
+	}
+	return $out;
+}
+function selected_in( $html ) { return array_map( 'strval', array_keys( boxes( $html ), 'checked', true ) ); }
+/** What pressing the bar's button posts: its fields, and the page's ticked boxes but the ones cleared. */
+function bar_press( $html, array $cleared = array() ) {
+	$field = has( $html, 'name="' . View::FIELD_PEOPLE . '[]"' ) ? View::FIELD_PEOPLE : View::FIELD_SCHOOLS;
+	$bar   = preg_match( '#<form [^>]*id="' . View::BAR . '".*?</form>#s', $html, $m ) ? $m[0] : '';
+	return array_filter( array( $field => array_values( array_diff( selected_in( $html ), $cleared ) ) ) ) + as_drawn( $bar );
+}
+/** The page a question's way back leads to, and the question's words. */
+function asked_back( $page ) {
+	preg_match( '#<a href="([^"]*)">Go back without changing anything</a>#', $page, $m );
+	$to = html_entity_decode( $m[1] ?? '', ENT_QUOTES );
+	parse_str( (string) parse_url( $to, PHP_URL_QUERY ), $get );
+	return array( page( $get ), (string) parse_url( $to, PHP_URL_FRAGMENT ) );
+}
+/** The world with 45 more schools ready for an account and 45 more accounts, the last 20 of them invited before; 20 rows a page. */
+function crowd() {
+	here( false );
+	for ( $i = 1; $i <= 45; $i++ ) {
+		$id                    = sprintf( 'recMANY%010d', $i );
+		$name                  = sprintf( 'Example Many %02d', $i );
+		$GLOBALS['worklist'][] = waits( $id, $name );
+		$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ $id ] = row( $id, $name, 'Confirmed', array( 'contact_email' => "many{$i}@example.test" ) );
+		account( 200 + $i, sprintf( 'Rep Many %02d', $i ), S, '2026-10-' . sprintf( '%02d', 1 + $i % 28 ), $i > 25 ? '2026-10-30' : '' );
+	}
+	WPCPM_Institutions_Index::forget_cached();
+}
+const SMALL = array( 'wpcpm_accounts_rows' => '20' );
+$sets = array( 'missing' => array( 20, 47, 3 ), 'never' => array( 20, 27, 2 ), 'all' => array( 19, 22, 3 ) );
+$seen = array();
+crowd();
+foreach ( $sets as $set => $what ) {
+	$list         = page( SMALL + array( 'wpcpm_accounts_show' => $set, 'wpcpm_accounts_sort' => 'all' === $set ? 'invited' : '' ) );
+	$links        = links_in( $list );
+	$whole        = page( $links[ "Select all {$what[1]} on all {$what[2]} pages" ] ?? array() );
+	$seen[ $set ] = array( array_keys( $links ), count( selected_in( $whole ) ), has( plain( $whole ), "{$what[1]} selected, " . ( $what[1] - $what[0] ) . ' of them on other pages To leave one out, clear the box; the others stay selected. Now press' ), array_keys( links_in( $whole ) ), array_diff_key( $links[ "Select all {$what[1]} on all {$what[2]} pages" ] ?? array(), array( 'wpcpm_view' => 1, View::ARG_ALL => 1 ) ) );
+}
+ck( 'each list with more pages than one has a second link, which works with no script: the list as it stood, everybody selected, the bar counting them and saying where the others are; the page\'s own link then says it leaves them out', $seen, array(
+	'missing' => array( array( 'Select all 20 on this page', 'Select all 47 on all 3 pages' ), 20, true, array( 'Select only the 20 on this page', 'Clear selection' ), array( 'wpcpm_accounts_rows' => '20' ) ),
+	'never'   => array( array( 'Select all 20 on this page', 'Select all 27 on all 2 pages' ), 20, true, array( 'Select only the 20 on this page', 'Clear selection' ), array( 'wpcpm_accounts_show' => 'never', 'wpcpm_accounts_rows' => '20' ) ),
+	'all'     => array( array( 'Select all 19 on this page', 'Select all 22 on all 3 pages' ), 19, true, array( 'Select only the 19 on this page', 'Clear selection' ), array( 'wpcpm_accounts_show' => 'all', 'wpcpm_accounts_sort' => 'invited', 'wpcpm_accounts_rows' => '20' ) ),
+) );
+ck( 'a list of one page has none', array_keys( links_in( page( array( 'wpcpm_accounts_rows' => '100' ) ) ) ), array( 'Select all 47 on this page' ) );
+ck( 'nor do the contacts, who are added one by one', links_in( page( SMALL + array( 'wpcpm_accounts_show' => 'contact' ) ) ), array() );
+$third = page( SMALL + array( 'wpcpm_accounts_page' => '3', 'wpcpm_accounts_sort' => 'account', 'wpcpm_accounts_dir' => 'desc', 'wpcpm_accounts_find' => 'example' ) );
+ck( 'the link keeps the filters and the order', array_diff_key( links_in( $third )['Select all 47 on all 3 pages'] ?? array(), array( 'wpcpm_view' => 1 ) ), array( 'wpcpm_accounts_find' => 'example', 'wpcpm_accounts_dir' => 'desc', 'wpcpm_accounts_page' => '3', 'wpcpm_accounts_rows' => '20', View::ARG_ALL => 'every' ) );
+
+crowd();
+$whole = page( SMALL + array( View::ARG_ALL => 'every' ) );
+$first = selected_in( $whole )[0];
+$post  = bar_press( $whole, array( $first ) );
+$GLOBALS['worklist'][] = waits( 'recNEWCOMER000001', 'Example Newcomer' );
+$asks  = press( 'handle_create', $post, false );
+ck( 'with scripts off the site\'s question says how many, and how many of them are on other pages', array( has( $asks, '46 selected, 27 of them on other pages. Create an account for every selected school? Each contact gets an email' ), $GLOBALS['made'] ), array( true, array() ) );
+page( SMALL );
+list( $kept, $where ) = asked_back( $asks );
+ck( 'going back keeps who was selected, the one cleared still cleared, whatever other page was opened meanwhile', array( count( selected_in( $kept ) ), in_array( $first, selected_in( $kept ), true ), has( plain( $kept ), '46 selected, 27 of them on other pages' ), $where ), array( 19, false, true, View::BAR ) );
+$again = bar_press( $kept );
+press( 'handle_create', $again );
+$made = $GLOBALS['made'][0] ?? array();
+ck( 'a yes is for the rows selected on every page: the one cleared is not among them, nor a school that came to the list since', array( count( $made ), count( array_unique( $made ) ), in_array( $first, $made, true ), in_array( 'recNEWCOMER000001', $made, true ), $GLOBALS['seconds'] > 0 ), array( 46, 46, false, false, true ) );
+$GLOBALS['made'] = array();
+said();
+press( 'handle_create', array( View::FIELD_OTHERS => 'recMANY0000000009 nope <b> recMANY0000000010x recMANY0000000009' ) + bar_press( page( SMALL ) ) );
+ck( 'a posted word that is no school is none, and one named twice is one', $GLOBALS['made'], array( array( 'recMANY0000000009' ) ) );
+
+crowd();
+$whole = page( SMALL + array( 'wpcpm_accounts_show' => 'never', View::ARG_ALL => 'every' ) );
+$post  = bar_press( $whole, array( '102' ) );
+$asks  = press( 'handle_invite', $post, false );
+press( 'handle_invite', $post );
+ck( 'invitations: the question says how many on every page, and everybody selected is queued', array( has( $asks, '26 selected, 7 of them on other pages. Send an invitation to every selected person? An email cannot be recalled.' ), count( $GLOBALS['queued'][0][0] ?? array() ), in_array( 102, $GLOBALS['queued'][0][0] ?? array(), true ), said() ), array( true, 26, false, 'Queued 26, resend 0.' ) );
+ck( 'once they are, the list opens with nobody selected', array( selected_in( page( SMALL + array( 'wpcpm_accounts_show' => 'never', View::ARG_ALL => 'kept' ) ) ) ), array( array() ) );
+$GLOBALS['queue_answer'] = array( 'invites-busy', array( 'resend' => false ) );
+$end = press( 'handle_invite', $post );
+parse_str( (string) parse_url( $end, PHP_URL_QUERY ), $get );
+ck( 'a busy queue says to press again, so everybody is still selected', has( plain( page( $get ) ), '26 selected, 7 of them on other pages' ), true );
+
+crowd();
+$GLOBALS['made_answer'] = array( 'provisioned', array( 'created' => 40, 'held' => 7, 'left' => array_map( static function ( $i ) { return sprintf( 'recMANY%010d', $i ); }, range( 39, 45 ) ) ) );
+$end = press( 'handle_create', bar_press( page( SMALL + array( View::ARG_ALL => 'every' ) ) ) );
+parse_str( (string) parse_url( $end, PHP_URL_QUERY ), $get );
+foreach ( range( 1, 38 ) as $i ) { unset( $GLOBALS['worklist'][ 4 + $i ] ); }
+$html = page( $get );
+ck( 'a list too long for one press: what was made is said, and the rest is still selected for the next one', array( has( plain( $html ), '40 accounts were created, each with an invitation queued. 7 selected schools are still to do. They are still selected: press Create accounts again.' ), count( selected_in( $html ) ) ), array( true, 7 ) );
+ck( 'and still is when the page is loaded again', count( selected_in( page( $get ) ) ), 7 );
+
+crowd();
+$post = bar_press( page( SMALL + array( View::ARG_ALL => 'every' ) ) );
+$GLOBALS['during_make'] = static function () use ( $post, &$second ) { $second = array( press( 'handle_create', $post ), count( $GLOBALS['made'] ) ); };
+press( 'handle_create', $post );
+parse_str( (string) parse_url( $second[0], PHP_URL_QUERY ), $get );
+ck( 'the same press from a second tab while the first runs makes nothing, says so, and keeps who was selected', array( $second[1], has( plain( page( $get ) ), '47 selected, 27 of them on other pages' ), isset( $GLOBALS['holding'] ) ? $GLOBALS['holding'] : null ), array( 1, true, array() ) );
+
+crowd();
+$post = bar_press( page( SMALL + array( 'wpcpm_accounts_show' => 'all', View::ARG_ALL => 'every' ) ) );
+$GLOBALS['umeta'][101]['wpcpm_inst_invited'] = time() + 5;
+$asks = press( 'handle_invite', $post, false );
+press( 'handle_invite', $post );
+ck( 'a second tab sends nobody the invitation the first one sent: whoever got one since the page was opened is left out, and counted', array( has( $asks, '21 selected' ), count( $GLOBALS['queued'][0][0] ?? array() ), in_array( 101, $GLOBALS['queued'][0][0] ?? array( 101 ), true ), said() ), array( true, 21, false, 'Queued 21, resend 1. 1 person was left out: they were sent an invitation after this page was opened.' ) );
+foreach ( array_keys( $GLOBALS['users'] ) as $id ) { if ( $id > 100 ) { $GLOBALS['umeta'][ $id ]['wpcpm_inst_invited'] = time() + 5; } }
+$GLOBALS['queued'] = array();
+press( 'handle_invite', $post );
+ck( 'and with everybody sent one since, nothing is', array( $GLOBALS['queued'], said() ), array( array(), 'Nothing was sent: everybody you selected was sent an invitation after this page was opened.' ) );
+
+crowd();
+$GLOBALS['worklist'] = array_merge( array_slice( $GLOBALS['worklist'], 0, 5 ), array_map( static function ( $i ) { return waits( sprintf( 'recPAPER%09d', $i ), sprintf( 'Example Paper %02d', $i ), 'no_agreement' ); }, range( 1, 30 ) ) );
+$bare = page( SMALL + array( 'wpcpm_accounts_page' => '2' ) );
+ck( 'a page with no row to select has the link for every page alone', array_keys( links_in( $bare ) ), array( 'Select all 2 on all 2 pages' ) );
+ck( 'and what is selected on another page can be pressed from it', array( has( plain( page( links_in( $bare )['Select all 2 on all 2 pages'] ?? array() ) ), '2 selected, 2 of them on other pages' ) ), array( true ) );
+
 echo "\n=== A run of invitations ===\n";
 
 $GLOBALS['invite_run']      = array( 'total' => 12, 'started' => 1, 'finished' => 0, 'unsent' => 0 );
 $GLOBALS['invite_progress'] = array( 'running' => true, 'sent' => 3, 'total' => 12, 'waiting' => 9, 'count' => 'Sending: 3 of 12 sent.', 'detail' => '9 still to go.' );
 $html = page();
 list( $stop, $drawn ) = form_with( $html, 'Stop and cancel the remaining 9' );
-ck( 'while it runs: how far it is, and a Stop that comes back here with its words', array( has( plain( $html ), 'Sending: 3 of 12 sent. 9 still to go.' ), $stop, has( $drawn, 'data-wpcpm-confirm="Stop sending? Invitations already sent cannot be recalled."' ) ), array( true, array(
+ck( 'while it runs: how far it is, and a Stop that comes back here with its words', array( has( plain( $html ), 'Sending: 3 of 12 sent. 9 still to go. Check again' ), $stop, has( $drawn, 'data-wpcpm-confirm="Stop sending? This cancels every invitation still waiting, not only the ones to people on this list. The ones already sent cannot be recalled."' ) ), array( true, array(
 	'_wpnonce'         => 'nonce-' . WPCPM_Mail::ACTION_STOP,
 	'_wp_http_referer' => '/institution-dashboard/',
 	'action'           => WPCPM_Mail::ACTION_STOP,
@@ -388,7 +523,12 @@ $GLOBALS['invite_run']      = array( 'total' => 12, 'started' => 1, 'finished' =
 $GLOBALS['invite_progress'] = array( 'sent' => 10, 'total' => 12 );
 ck( 'over with some not sent: how many, and what to do', array( has( plain( page() ), 'The last run of invitations is over: 10 of 12 were sent. Anyone it left out is still under Never invited, or can be sent another from All accounts.' ), null !== form_with( page(), 'Hide this' )[0] ), array( true, true ) );
 $GLOBALS['invite_run']['unsent'] = 0;
-ck( 'over with every one sent: nothing to say', has( plain( page() ), 'The last run' ), false );
+$GLOBALS['invite_run']['finished'] = time() - HOUR_IN_SECONDS;
+$GLOBALS['invite_progress'] = array( 'sent' => 12, 'total' => 12 );
+ck( 'with the way to who was invited last', 1 === preg_match( '#<a href="([^"]*)">See who was invited last</a>#', page(), $m ) ? html_entity_decode( $m[1] ) : '', 'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts&wpcpm_accounts_show=all&wpcpm_accounts_sort=invited&wpcpm_accounts_dir=desc' );
+ck( 'over with every one sent: when, for a day, and it can be hidden', array( has( plain( page() ), 'All 12 invitations were sent, the last one on ' . WPCPM_Dates::moment( WPCPM_Mail::run()['finished'] ) . '.' ), null !== form_with( page(), 'Hide this' )[0] ), array( true, true ) );
+$GLOBALS['invite_run']['finished'] = time() - DAY_IN_SECONDS - 1;
+ck( 'a day later there is nothing to say', array( has( plain( page() ), 'invitations were sent' ), form_with( page(), 'Hide this' )[0] ), array( false, null ) );
 
 echo "\n=== Who may, nothing waiting, and the file ===\n";
 

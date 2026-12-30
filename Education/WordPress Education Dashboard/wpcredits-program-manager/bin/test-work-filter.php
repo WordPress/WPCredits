@@ -82,6 +82,11 @@ final class WPCPM_Institution_Request {
 	const QUEUE_MAX        = 200;
 	public static function open_ids( $limit = 0 ) { return $limit > 0 ? array_slice( range( 1001, 1310 ), 0, $limit ) : range( 1001, 1310 ); }
 }
+/** Three interests: from a country of the person's, from another's, and with none on record. */
+final class WPCPM_Student_Interests_Card {
+	public static function read( $holds = null ) { return array( 'open' => array_values( array_filter( array( 31, 32, 33 ), $holds ?? '__return_true' ) ) ); }
+	public static function held_by( array $asked, int $id ) { return WPCPM_Work_Filter::holds_one( $asked, 0, array( 31 => 'PL', 32 => 'IT', 33 => '' )[ $id ], array( 31 => 'Poland', 32 => 'Italy', 33 => '' )[ $id ] ); }
+}
 final class WPCPM_Administrators_Cards {
 	const LIMIT = 50;
 	const QUEUE = 200;
@@ -190,6 +195,8 @@ $data = array(
 	'requests'         => array( 'open' => array( $row( 'recSCHOOLONE00001', array( 'overdue' => true ) ), $row( 'recSCHOOLONE00001' ), $row( 'recSCHOOLTWO00002', array( 'overdue' => true ) ) ), 'closed' => array( $row( 'recSCHOOLTWO00002' ) ), 'overdue' => 2 ),
 	'graduation'       => array( $row( 'recSCHOOLTWO00002', array( 'name' => 'b' ) ), $row( 'recSCHOOLONE00001', array( 'name' => 'a' ) ), $row( '', array( 'name' => 'c' ) ) ),
 	'enrollment_queue' => array( $row( 'recSCHOOLONE00001' ), $row( 'recSCHOOLTWO00002' ) ),
+	'registrations'    => array( $row( 'recSCHOOLTWO00002' ), $row( 'recSCHOOLONE00001', array( 'name' => 'r' ) ), $row( 'A school by name' ) ),
+	'student_interests' => array( 'open' => array( 'every one' ) ),
 	'quiet_students'   => array( 'at' => 5, 'rows' => array( array( 'user_id' => 101 ), array( 'user_id' => 102 ), array( 'user_id' => 103 ) ) ),
 	'sponsor_posts'    => array( 'kept' ),
 );
@@ -207,6 +214,8 @@ ck( 'agreements: each list, and how many are late, a test school left out of tha
 ck( 'semester reports: those to review, those due and those approved', array( $of( $seven['reports']['queue'] ), $of( $seven['reports']['due'] ), $of( $seven['reports']['approved'] ) ), array( array(), array( 'one' ), array() ) );
 ck( 'requests: open, closed, and how many are late', array( $of( $seven['requests']['open'] ), $of( $seven['requests']['closed'] ), $seven['requests']['overdue'] ), array( array( 'one', 'one' ), array(), 1 ) );
 ck( 'students waiting to graduate, in their order, as a plain list', $seven['graduation'], array( $row( 'recSCHOOLONE00001', array( 'name' => 'a' ) ) ) );
+ck( 'registrations to check: those of the choice\'s schools; one that names no school on record is nobody\'s', array( $seven['registrations'], in_array( 'registrations', WPCPM_Work_Filter::QUEUES, true ) ), array( array( $row( 'recSCHOOLONE00001', array( 'name' => 'r' ) ) ), true ) );
+ck( 'interest from students: read again, each by its own country, since its institution is none of the program\'s', array( $seven['student_interests'], in_array( 'student-interests', WPCPM_Work_Filter::QUEUES, true ) ), array( array( 'open' => array( 31 ) ), true ) );
 ck( 'registrations: marked again, for the rows now drawn', $seven['enrollment_queue'], array( $row( 'recSCHOOLONE00001', array( 'marked' => true ) ) ) );
 ck( 'quiet students, by the school on their account; when the list was made stays', $seven['quiet_students'], array( 'at' => 5, 'rows' => array( array( 'user_id' => 101 ) ) ) );
 $late = $data;

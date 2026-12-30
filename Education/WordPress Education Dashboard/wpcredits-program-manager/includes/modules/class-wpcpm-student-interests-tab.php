@@ -50,6 +50,9 @@ class WPCPM_Student_Interests_Tab {
 	/** The flash channel the Students screen reads its outcomes from. */
 	const FLASH = 'students_admin';
 
+	/** Whose form or interest the outcome is about, for the sentence that names them. */
+	const FLASH_WHO = 'students_admin_who';
+
 	/**
 	 * Hooks: the five presses, for a signed-in Administrator alone (`admin_post_`, never `nopriv`).
 	 */
@@ -88,24 +91,25 @@ class WPCPM_Student_Interests_Tab {
 	}
 
 	/**
-	 * The tab's address at one view.
+	 * The tab's address at one view, or once the Students screen has moved, the card's of the Overview.
 	 *
 	 * @param string $view A key of `views()`.
 	 * @return string
 	 */
 	public static function view_url( $view = WPCPM_Student_Interest::STATE_NEW ) {
-		$url = admin_url( 'admin.php?page=wpcpm-students&tab=interests' );
+		$bare = WPCPM_Student_Interest::STATE_NEW === $view || ! isset( self::views()[ $view ] );
 
-		return WPCPM_Student_Interest::STATE_NEW === $view || ! isset( self::views()[ $view ] ) ? $url : add_query_arg( self::VIEW_ARG, $view, $url );
+		return WPCPM_Admin_Redirects::students( 'interests', $bare ? array() : array( self::VIEW_ARG => (string) $view ) );
 	}
 
 	/**
 	 * What each press can leave, in the Administrator's words.
 	 *
+	 * @param string $who The name on the interest, for the results that say whose it was; '' for the words without.
 	 * @return array<string, array{0: string, 1: string}> Status => notice class and sentence.
 	 */
-	public static function messages() {
-		return array(
+	public static function messages( string $who = '' ) {
+		$messages = array(
 			'sint-contacted' => array( 'success', __( 'The interest is marked as contacted.', 'wpcredits-program-manager' ) ),
 			'sint-closed'    => array( 'success', __( 'The interest is closed. It is deleted 365 days from now.', 'wpcredits-program-manager' ) ),
 			'sint-spam'      => array( 'success', __( 'The interest is marked as spam. It is deleted 30 days from now.', 'wpcredits-program-manager' ) ),
@@ -114,6 +118,29 @@ class WPCPM_Student_Interests_Tab {
 			'sint-unknown'   => array( 'error', __( 'There is no interest with that ID.', 'wpcredits-program-manager' ) ),
 			'sint-state'     => array( 'error', __( 'That interest is not in a state this press applies to. Reload the page to see where it got to.', 'wpcredits-program-manager' ) ),
 		);
+
+		if ( '' === $who ) {
+			return $messages;
+		}
+
+		$named = array(
+			/* translators: %s: a student's name. */
+			'sint-contacted' => __( 'The interest of %s is marked as contacted.', 'wpcredits-program-manager' ),
+			/* translators: %s: a student's name. */
+			'sint-closed'    => __( 'The interest of %s is closed. It is deleted 365 days from now.', 'wpcredits-program-manager' ),
+			/* translators: %s: a student's name. */
+			'sint-spam'      => __( 'The interest of %s is marked as spam. It is deleted 30 days from now.', 'wpcredits-program-manager' ),
+			/* translators: %s: a student's name. */
+			'sint-restored'  => __( 'The interest of %s is put back to New.', 'wpcredits-program-manager' ),
+			/* translators: %s: a student's name. */
+			'sint-deleted'   => __( 'The interest of %s is deleted for good.', 'wpcredits-program-manager' ),
+		);
+
+		foreach ( $named as $status => $sentence ) {
+			$messages[ $status ][1] = sprintf( $sentence, $who );
+		}
+
+		return $messages;
 	}
 
 	/*
@@ -156,12 +183,13 @@ class WPCPM_Student_Interests_Tab {
 	 */
 	private static function move( $action, $state, $status ) {
 		$post = self::begin( $action );
+		$who  = WPCPM_Student_Interest::answer( WPCPM_Student_Interest::fields_of( $post ), 'name' );
 
 		if ( ! WPCPM_Student_Interest::set_state( (int) $post->ID, $state, get_current_user_id() ) ) {
-			self::leave( 'sint-state' );
+			self::leave( 'sint-state', $who );
 		}
 
-		self::leave( $status );
+		self::leave( $status, $who );
 	}
 
 	/**
@@ -193,28 +221,57 @@ class WPCPM_Student_Interests_Tab {
 	}
 
 	/**
-	 * Delete: a spam or a closed interest is removed for good.
+	 * What is asked before an interest is deleted.
+	 *
+	 * @param WP_Post $post The interest.
+	 * @return string
 	 */
-	public static function handle_delete() {
-		$post = self::begin( self::ACTION_DELETE );
+	public static function delete_question( WP_Post $post ): string {
+		$name = WPCPM_Student_Interest::answer( WPCPM_Student_Interest::fields_of( $post ), 'name' );
 
-		if ( ! WPCPM_Student_Interest::delete( (int) $post->ID ) ) {
-			self::leave( 'sint-state' );
-		}
-
-		self::leave( 'sint-deleted' );
+		/* translators: %s: the name on the interest. */
+		return sprintf( __( 'Delete the interest of %s for good? It cannot be brought back.', 'wpcredits-program-manager' ), '' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' ) );
 	}
 
 	/**
-	 * Back to the tab with a one-shot outcome, at the view the press was made on.
+	 * Delete: a spam or a closed interest is removed for good. A browser with scripts off is asked first on a page of
+	 * its own.
+	 */
+	public static function handle_delete() {
+		$post = self::begin( self::ACTION_DELETE );
+		$who  = WPCPM_Student_Interest::answer( WPCPM_Student_Interest::fields_of( $post ), 'name' );
+
+		if ( ! WPCPM_Student_Interest::can_delete( WPCPM_Student_Interest::state_of( $post ) ) ) {
+			self::leave( 'sint-state', $who );
+		}
+
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => self::delete_question( $post ),
+				'button'       => __( 'Delete for good', 'wpcredits-program-manager' ),
+				'nonce_action' => self::ACTION_DELETE . '_' . (int) $post->ID,
+			)
+		);
+
+		if ( ! WPCPM_Student_Interest::delete( (int) $post->ID ) ) {
+			self::leave( 'sint-state', $who );
+		}
+
+		self::leave( 'sint-deleted', $who );
+	}
+
+	/**
+	 * Back to where the press was made, the dashboard's card or the tab at its view, with a one-shot outcome.
 	 *
 	 * @param string $status A key of `messages()`.
+	 * @param string $who    The name on the interest, read before a press that deletes it.
 	 */
-	private static function leave( $status ) {
+	private static function leave( $status, string $who = '' ) {
 		$view = WPCPM_Request::posted_key( self::VIEW_ARG, WPCPM_Student_Interest::STATE_NEW );
 
 		WPCPM_Flash::set( self::FLASH, $status );
-		wp_safe_redirect( self::view_url( $view ) );
+		WPCPM_Flash::set( self::FLASH_WHO, $who );
+		wp_safe_redirect( WPCPM_Return::url( self::view_url( $view ) ) );
 		exit;
 	}
 
@@ -376,7 +433,7 @@ class WPCPM_Student_Interests_Tab {
 	 * @param string $email The address.
 	 * @return string Escaped markup.
 	 */
-	private static function mailto( $email ) {
+	public static function mailto( $email ) {
 		$email = trim( (string) $email );
 
 		if ( '' === $email ) {
@@ -428,6 +485,35 @@ class WPCPM_Student_Interests_Tab {
 	}
 
 	/**
+	 * Who last changed an interest's state, and when.
+	 *
+	 * @param WP_Post $post The interest.
+	 * @return string '' while nobody has.
+	 */
+	public static function changed_line( WP_Post $post ): string {
+		$changed = WPCPM_Student_Interest::changed_of( $post );
+
+		if ( $changed['at'] <= 0 ) {
+			return '';
+		}
+
+		$user = $changed['by'] > 0 ? get_userdata( $changed['by'] ) : false;
+
+		return $user
+			? sprintf(
+				/* translators: 1: the date and time the state was changed, 2: the name of the Administrator who changed it. */
+				__( 'Changed on %1$s by %2$s.', 'wpcredits-program-manager' ),
+				self::time_text( $changed['at'] ),
+				(string) $user->display_name
+			)
+			: sprintf(
+				/* translators: %s: the date and time the state was changed. */
+				__( 'Changed on %s.', 'wpcredits-program-manager' ),
+				self::time_text( $changed['at'] )
+			);
+	}
+
+	/**
 	 * Where the interest stands: its state, who last changed it and when, and what the form's
 	 * checks raised, each in a sentence.
 	 *
@@ -435,29 +521,9 @@ class WPCPM_Student_Interests_Tab {
 	 * @param string  $state Its state.
 	 */
 	private static function render_state( WP_Post $post, $state ) {
-		$changed = WPCPM_Student_Interest::changed_of( $post );
+		$changed = self::changed_line( $post );
 
-		echo '<p class="wpcpm-sreg-outcome"><strong>' . esc_html( self::state_label( $state ) ) . '</strong>';
-
-		if ( $changed['at'] > 0 ) {
-			$user = $changed['by'] > 0 ? get_userdata( $changed['by'] ) : false;
-
-			echo ' ' . esc_html(
-				$user
-					? sprintf(
-						/* translators: 1: the date and time the state was changed, 2: the name of the Administrator who changed it. */
-						__( 'Changed on %1$s by %2$s.', 'wpcredits-program-manager' ),
-						self::time_text( $changed['at'] ),
-						(string) $user->display_name
-					)
-					: sprintf(
-						/* translators: %s: the date and time the state was changed. */
-						__( 'Changed on %s.', 'wpcredits-program-manager' ),
-						self::time_text( $changed['at'] )
-					)
-			);
-		}
-
+		echo '<p class="wpcpm-sreg-outcome"><strong>' . esc_html( self::state_label( $state ) ) . '</strong>' . ( '' !== $changed ? ' ' . esc_html( $changed ) : '' );
 		echo '</p>';
 
 		$texts = self::signal_texts();
@@ -468,11 +534,12 @@ class WPCPM_Student_Interests_Tab {
 	}
 
 	/**
-	 * The institution, the representative and the student's answers, in a table.
+	 * The institution, the representative and the student's answers, each question with its answer.
 	 *
 	 * @param array $fields The answers.
+	 * @return array[] The question in words, then the answer, escaped markup; '' for one not answered.
 	 */
-	private static function render_answers( array $fields ) {
+	public static function answers( array $fields ): array {
 		// What is left of a list once its empty entries are gone.
 		$filled = static function ( $value ) {
 			return '' !== (string) $value;
@@ -503,17 +570,24 @@ class WPCPM_Student_Interests_Tab {
 			$filled
 		);
 
-		$cells = array(
+		return array(
 			array( __( 'Institution', 'wpcredits-program-manager' ), implode( '<br />', $institution ) ),
 			array( __( 'Department', 'wpcredits-program-manager' ), esc_html( WPCPM_Student_Interest::answer( $fields, 'department' ) ) ),
 			array( __( 'Representative', 'wpcredits-program-manager' ), implode( '<br />', $representative ) ),
 			array( __( 'Internships or practices', 'wpcredits-program-manager' ), esc_html( implode( ', ', $choices ) ) ),
 			array( __( 'Anything else', 'wpcredits-program-manager' ), nl2br( esc_html( WPCPM_Student_Interest::answer( $fields, 'anything' ) ) ) ),
 		);
+	}
 
+	/**
+	 * The answers in a table.
+	 *
+	 * @param array $fields The answers.
+	 */
+	private static function render_answers( array $fields ) {
 		echo '<table class="widefat striped wpcpm-list wpcpm-app-answers"><tbody>';
 
-		foreach ( $cells as $pair ) {
+		foreach ( self::answers( $fields ) as $pair ) {
 			$cell = '' !== trim( $pair[1] ) ? $pair[1] : '<span class="wpcpm-inst-muted">' . esc_html__( 'no answer', 'wpcredits-program-manager' ) . '</span>';
 
 			printf( '<tr><th scope="row">%1$s</th><td>%2$s</td></tr>', esc_html( $pair[0] ), $cell ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each cell is built escaped above.
@@ -523,34 +597,37 @@ class WPCPM_Student_Interests_Tab {
 	}
 
 	/**
-	 * What the student agreed to, folded under the interest: the two sentences, when, the address
-	 * shortened and the browser.
+	 * What the student agreed to: the two sentences, when, the address shortened and the browser.
+	 *
+	 * @param WP_Post $post The interest.
+	 * @return string
+	 */
+	public static function consent_line( WP_Post $post ): string {
+		$consent = WPCPM_Student_Interest::consent_of( $post );
+
+		if ( array() === $consent ) {
+			return __( 'No consent is kept.', 'wpcredits-program-manager' );
+		}
+
+		return sprintf(
+			/* translators: 1: the sentence about the representative the student agreed to, 2: the privacy sentence, 3: when, 4: the address it was agreed from, shortened, 5: the browser. */
+			__( 'Agreed to: %1$s %2$s Time: %3$s. Address: %4$s. Browser: %5$s.', 'wpcredits-program-manager' ),
+			isset( $consent['told'] ) ? (string) $consent['told'] : '',
+			isset( $consent['sentence'] ) ? (string) $consent['sentence'] : '',
+			self::time_text( isset( $consent['at'] ) ? (int) $consent['at'] : 0 ),
+			isset( $consent['ip'] ) ? (string) $consent['ip'] : '',
+			isset( $consent['agent'] ) ? (string) $consent['agent'] : ''
+		);
+	}
+
+	/**
+	 * What the student agreed to, folded under the interest.
 	 *
 	 * @param WP_Post $post The interest.
 	 */
 	private static function render_consent( WP_Post $post ) {
-		$consent = WPCPM_Student_Interest::consent_of( $post );
-
 		echo '<details class="wpcpm-sreg-details"><summary>' . esc_html__( 'Consent', 'wpcredits-program-manager' ) . '</summary>';
-		echo '<p class="wpcpm-sreg-consent">';
-
-		if ( array() === $consent ) {
-			echo esc_html__( 'No consent is kept.', 'wpcredits-program-manager' );
-		} else {
-			echo esc_html(
-				sprintf(
-					/* translators: 1: the sentence about the representative the student agreed to, 2: the privacy sentence, 3: when, 4: the address it was agreed from, shortened, 5: the browser. */
-					__( 'Agreed to: %1$s %2$s Time: %3$s. Address: %4$s. Browser: %5$s.', 'wpcredits-program-manager' ),
-					isset( $consent['told'] ) ? (string) $consent['told'] : '',
-					isset( $consent['sentence'] ) ? (string) $consent['sentence'] : '',
-					self::time_text( isset( $consent['at'] ) ? (int) $consent['at'] : 0 ),
-					isset( $consent['ip'] ) ? (string) $consent['ip'] : '',
-					isset( $consent['agent'] ) ? (string) $consent['agent'] : ''
-				)
-			);
-		}
-
-		echo '</p></details>';
+		echo '<p class="wpcpm-sreg-consent">' . esc_html( self::consent_line( $post ) ) . '</p></details>';
 	}
 
 	/**
@@ -592,20 +669,7 @@ class WPCPM_Student_Interests_Tab {
 		}
 
 		if ( WPCPM_Student_Interest::can_delete( $state ) ) {
-			$name = WPCPM_Student_Interest::answer( WPCPM_Student_Interest::fields_of( $post ), 'name' );
-
-			self::render_form(
-				$post,
-				$view,
-				self::ACTION_DELETE,
-				__( 'Delete', 'wpcredits-program-manager' ),
-				'button',
-				sprintf(
-					/* translators: %s: the name on the interest. */
-					__( 'Delete the interest of %s for good? It cannot be brought back.', 'wpcredits-program-manager' ),
-					'' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' )
-				)
-			);
+			self::render_form( $post, $view, self::ACTION_DELETE, __( 'Delete', 'wpcredits-program-manager' ), 'button', self::delete_question( $post ) );
 		}
 	}
 

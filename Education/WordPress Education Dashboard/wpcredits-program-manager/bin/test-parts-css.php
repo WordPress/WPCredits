@@ -332,9 +332,13 @@ ck( 'the quiet hover is Deep Blueberry, underlined 3px off', array( $has( '.wpcp
 ck( 'the quiet danger hover stays red', $has( '.wpcpm-ui-on .wpcpm-btn--quiet.wpcpm-btn--danger:hover' . $guard, 'color: var( --wpcpm-f-red )' ), true );
 ck( 'pressed: secondary takes the tint, danger the red tint, primary Deep Blueberry', array( $has( '.wpcpm-ui-on .wpcpm-btn--secondary[aria-expanded="true"]', 'background: var( --wpcpm-f-brand-tint )' ), $has( '.wpcpm-ui-on .wpcpm-btn--danger[aria-expanded="true"]', 'background: var( --wpcpm-f-red-tint )' ), $has( '.wpcpm-ui-on .wpcpm-btn[aria-expanded="true"]', 'background: var( --wpcpm-f-primary-hover )' ) ), array( true, true, true ) );
 ck( 'pressed quiet: the tint of its color', array( $has( '.wpcpm-ui-on .wpcpm-btn--quiet[aria-expanded="true"]', 'background: var( --wpcpm-f-brand-tint )' ), $has( '.wpcpm-ui-on .wpcpm-btn--quiet.wpcpm-btn--danger[aria-expanded="true"]', 'background: var( --wpcpm-f-red-tint )' ) ), array( true, true ) );
-foreach ( array( '.wpcpm-ui-on .wpcpm-ui-list__act .wpcpm-btn--quiet', '.wpcpm-ui-on td.wpcpm-ui-cell--action .wpcpm-btn--quiet' ) as $s ) {
+foreach ( array( '.wpcpm-ui-on .wpcpm-ui-list__act .wpcpm-btn--quiet', '.wpcpm-ui-on td.wpcpm-ui-cell--action .wpcpm-btn--quiet', '.wpcpm-ui-on .wpcpm-ui-table--keyvalue td .wpcpm-btn--quiet' ) as $s ) {
 	ck( "row action $s: no side padding at rest", $has( $s, 'padding-left: 0' ) && $has( $s, 'padding-right: 0' ), true );
 }
+foreach ( array( '.wpcpm-ui-on .wpcpm-ui-chosen .wpcpm-btn--quiet', '.wpcpm-ui-on .wpcpm-ui-viewing .wpcpm-btn--quiet' ) as $s ) {
+	ck( "$s: its words start and end at the edge of its row, also on a line of its own", $has( $s, 'padding-inline: 0' ), true );
+}
+ck( 'Clear all stands 16px from the last choice beside it', $has( '.wpcpm-ui-chosen', 'gap: 8px 16px' ), true );
 foreach ( array( '.wpcpm-ui-on .wpcpm-ui-list__act .wpcpm-btn--quiet[aria-expanded="true"]', '.wpcpm-ui-on td.wpcpm-ui-cell--action .wpcpm-btn--quiet[aria-expanded="true"]' ) as $s ) {
 	ck( "row action pressed $s: 8px side padding and -8px side margin", array( $has( $s, 'padding-left: 8px' ), $has( $s, 'padding-right: 8px' ), $has( $s, 'margin-left: -8px' ), $has( $s, 'margin-right: -8px' ) ), array( true, true, true, true ) );
 }

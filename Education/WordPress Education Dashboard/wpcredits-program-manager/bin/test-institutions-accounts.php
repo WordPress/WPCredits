@@ -1725,7 +1725,7 @@ ck( 'a search no institution matches says so, rather than that every institution
 $warning = '<p>Creating an account emails a password-set link to the address Airtable holds for the institution. An invitation cannot be recalled once sent.</p>';
 $switch  = '<p class="description">The sync does not create accounts: this tab is the only way one is made.</p>';
 
-ck( 'above the view\'s list, what a Create account sends, which cannot be recalled; under it, whether the sync creates these accounts too; no gate while every Confirmed institution with no member has its agreement recorded',
+ck( 'above the view\'s list, what a Create account sends, which cannot be recalled; under it, whether the sync creates these accounts too',
 	array(
 		false !== strpos( $html, $warning ) && strpos( $html, $warning ) < strpos( $html, "<ul class='subsubsub'>" ),
 		false !== strpos( $html, $switch ) && strpos( $html, $switch ) > strpos( $html, '</table>' ),
@@ -1768,27 +1768,22 @@ ck( 'in site mode the line under the list names the Institutions check, whether 
 	array( array( true, true, false ), true ) );
 ck( 'no address is printed on the view, only whether there is one', array( has( $html, '@' ), has( $all_view, '@' ) ), array( false, false ) );
 
-// The gate: École's agreement not recorded, and nobody acting for it.
+// École's agreement not recorded, and nobody acting for it: its own row says so, and no other row waits for it.
 $GLOBALS['settled'][ ECOLE ] = false;
 $gated                       = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) );
-$gate                        = '<p class="wpcpm-warning">No account is created in bulk while 1 Confirmed institution on this view has no agreement recorded: École Example Charlie. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-institutions&#038;tab=agreements">Record it on the Agreements tab.</a></p>';
 
-ck( 'while a Confirmed institution with no member has no agreement recorded, the view says first that no account is created in bulk, naming it, and sends the reader to the Agreements tab, where it is recorded; with nothing ready to create, it says nothing of what a Create account sends',
-	array( has( $gated, $gate ), false !== strpos( $gated, $gate ) && strpos( $gated, $gate ) < strpos( $gated, "<ul class='subsubsub'>" ), has( $gated, $warning ) ),
-	array( true, true, false ) );
+ck( 'a Confirmed institution with no agreement recorded holds no other one up: no line over the list says so (1.123.140), and with nothing ready to create it says nothing of what a Create account sends',
+	array( has( $gated, 'wpcpm-warning' ), has( $gated, 'in bulk' ), has( $gated, $warning ) ),
+	array( false, false, false ) );
 
-// The gate and the Agreements tab's card count two sets of the same site: the gate the Confirmed
-// institutions on the No account view, which have no member, whose agreement is not recorded; the
-// card every Confirmed institution whose agreement is not recorded, members or none, each linked to
-// its own page, where its one agreement is recorded. Alpha, Confirmed with two members and nothing
-// recorded, is in the card's set and not the gate's, so each sentence says which set it counts.
+// The Agreements tab's card counts every Confirmed institution whose agreement is not recorded, members or none, each
+// linked to its own page, where its one agreement is recorded: Alpha with two members, and École with none.
 ob_start();
 reach( 'render_agreements_on_file' )->invoke( new WPCPM_Institutions(), WPCPM_Institutions_Index::read() );
 $on_file_card = (string) ob_get_clean();
 
-ck( 'on the same site the gate counts 1, École, on the No account view, and the Agreements on file card counts 2, Alpha with its members beside École, each opening its own page',
+ck( 'the Agreements on file card counts 2, Alpha with its members beside École, each opening its own page',
 	array(
-		has( $gated, 'while 1 Confirmed institution on this view has no agreement recorded: École Example Charlie. <a' ),
 		has( $on_file_card, '<p>2 Confirmed institutions have no agreement recorded:</p>' ),
 		has( $on_file_card, '<li><a href="https://example.test/institution-dashboard/?wpcpm_view=agreement&#038;wpcpm_institution_view=' . ALPHA . '#wpcpm-agreement">Alpha Example College</a> <code class="wpcpm-inst-record">' . ALPHA . '</code></li>' ),
 		has( $on_file_card, '<li><a href="https://example.test/institution-dashboard/?wpcpm_view=agreement&#038;wpcpm_institution_view=' . ECOLE . '#wpcpm-agreement">École Example Charlie</a> <code class="wpcpm-inst-record">' . ECOLE . '</code></li>' ),
@@ -1796,8 +1791,8 @@ ck( 'on the same site the gate counts 1, École, on the No account view, and the
 		has( $on_file_card, '</ul><p class="description">Record each one from its own page, with the signed copy the program holds.</p>' ),
 		has( $on_file_card, '<button' ),
 	),
-	array( true, true, true, true, 2, true, false ) );
-ck( 'and lists the two by name, none of them ready, École saying why in the sync\'s words, with no Create account on either and no checkbox to tick',
+	array( true, true, true, 2, true, false ) );
+ck( 'the No account view lists two by name, none of them ready, École saying why in the sync\'s words, with no Create account on either and no checkbox to tick',
 	array( record_ids( $gated ), cell( record_row( $gated, ECOLE ), 'account' ), has( $gated, '>Create account</a>' ), substr_count( $gated, 'name="records[]"' ) ),
 	array( array( DELTA, ECOLE ), 'No agreement is recorded for it. Record the one on file with its Drive link, or accept a signed one, before the account is created.', false, 0 ) );
 
@@ -1809,24 +1804,12 @@ $both_said                                                                      
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]                                  = $kept_index;
 unset( $GLOBALS['settled'][ FOX ] );
 
-ck( 'with a ready institution beside the one holding the gate, both are said above the list, the gate first, then what a Create account sends',
-	array( false !== strpos( $both_said, $gate ), false !== strpos( $both_said, $warning ) && strpos( $both_said, $gate ) < strpos( $both_said, $warning ) && strpos( $both_said, $warning ) < strpos( $both_said, "<ul class='subsubsub'>" ) ),
-	array( true, true ) );
+ck( 'with a ready institution beside the one with no agreement recorded, what a Create account sends is said above the list, and nothing about the other',
+	array( false !== strpos( $both_said, $warning ) && strpos( $both_said, $warning ) < strpos( $both_said, "<ul class='subsubsub'>" ), has( $both_said, 'wpcpm-warning' ) ),
+	array( true, false ) );
 
-$kept_index = $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ];
-foreach ( array( 'A', 'B', 'C', 'D', 'E', 'F' ) as $n => $letter ) {
-	$record = 'recINSTKILO' . $letter . sprintf( '%05d', 11 + $n );
-
-	$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ $record ] = index_row( $record, 'Kilo Example ' . ( $n + 1 ), 'Confirmed', 'office@kilo' . strtolower( $letter ) . '.example' );
-}
-$many                                                  = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) );
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] = $kept_index;
 $GLOBALS['settled'][ ECOLE ]                           = true;
-
-ck( 'past five, the gate names the first five in the view\'s order and counts the rest, and sends the reader to record them',
-	has( $many, 'No account is created in bulk while 7 Confirmed institutions on this view have no agreement recorded: École Example Charlie, Kilo Example 1, Kilo Example 2, Kilo Example 3, Kilo Example 4, and 2 more. <a' )
-		&& has( $many, '>Record them on the Agreements tab.</a></p>' ),
-	true );
 
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ ECOLE ]['stage'] = 'Student';
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ DELTA ]['stage'] = 'Student';
@@ -2000,9 +1983,29 @@ ck( 'twenty-six ready and Delta ticked together: twenty-five created, one held f
 	array( count( $GLOBALS['inserted'] ), notice_now( array( 'wpcpm_view' => 'no-account' ) ) ),
 	array( 25, '<div class="notice notice-error is-dismissible"><p>25 accounts were created, each with an invitation queued. One press creates at most 25; 1 ticked institution stays listed here. These could not be given an account: Delta Example School. The No account view says why for each.</p></div>' ) );
 
+// The Administrator Dashboard's Accounts view gives a press its time instead: no number of schools is too many, and
+// the ones the time was too short for come back by their records, for the next press.
+$lima = static function ( $uid ) {
+	the_site();
+	manager( $uid );
+	for ( $n = 1; $n <= 25; $n++ ) {
+		$record = sprintf( 'recINSTLIMIT%05d', $n );
+
+		$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ $record ] = index_row( $record, sprintf( 'Lima Example %02d', $n ), 'Confirmed', sprintf( 'office@lima%02d.example', $n ) );
+		$GLOBALS['settled'][ $record ]                                            = true;
+	}
+};
+$lima( 122 );
+$whole = WPCPM_Institutions::provision_ticked( $ready, 60 );
+ck( 'with time for it, one press creates all twenty-six and leaves nobody', array( count( $GLOBALS['inserted'] ), $whole[0], $whole[1]['created'], $whole[1]['held'], $whole[1]['left'] ?? null ), array( 26, 'provisioned', 26, 0, array() ) );
+$lima( 123 );
+$short = WPCPM_Institutions::provision_ticked( array_merge( $ready, array( DELTA ) ), 0.000001 );
+ck( 'with next to no time it still creates one, says who is left in the order ticked, and refuses Delta all the same',
+	array( count( $GLOBALS['inserted'] ), $short[1]['created'], $short[1]['held'], $short[1]['left'] ?? null, $short[1]['names'] ),
+	array( 1, 1, 25, array_slice( $ready, 1 ), array( 'Delta Example School' ) ) );
+
 // Past five refused, the outcome names the first five ticked and counts the rest: six Confirmed
-// institutions with no Contact Email, which no account can be made for, ticked together. None holds
-// the gate, which waits on an agreement and not on an address.
+// institutions with no Contact Email, which no account can be made for, ticked together.
 the_site();
 manager( 121 );
 $kilo = array();
@@ -2039,11 +2042,11 @@ $GLOBALS['settled'][ ECOLE ] = false;
 $GLOBALS['settled'][ FOX ]   = true;
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ FOX ]['stage']         = 'Confirmed';
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ FOX ]['contact_email'] = 'office@fox.example';
-$blocked = $tick( array( FOX, DELTA ) );
+$tick( array( FOX, ECOLE ) );
 
-ck( 'while École has no agreement recorded, nothing is created in bulk, not even Foxtrot, ready and ticked: back to the view, which says why',
-	array( $GLOBALS['inserted'], link_of( $blocked['redirect'] ), notice_now( array( 'wpcpm_view' => 'no-account' ) ) ),
-	array( array(), $on_view, '<div class="notice notice-error is-dismissible"><p>Nothing was created: a Confirmed institution has no agreement recorded. The No account view names each.</p></div>' ) );
+ck( 'while École has no agreement recorded, Foxtrot, ready and ticked with it, gets its account all the same (1.123.140), and École is named as the one that could not be given one',
+	array( count( $GLOBALS['inserted'] ), notice_now( array( 'wpcpm_view' => 'no-account' ) ) ),
+	array( 1, '<div class="notice notice-error is-dismissible"><p>1 account was created, with an invitation queued. These could not be given an account: École Example Charlie. The No account view says why for each.</p></div>' ) );
 
 the_site();
 manager( 65 );
@@ -2911,36 +2914,6 @@ ck( 'a search that finds only a test institution\'s account lists it, and the vi
 ck( 'on the Invited view the list holds her and the views are as they were',
 	array( in_array( 42, row_ids( html_of( draw( screen( array( 'wpcpm_view' => 'invited' ) ) ) ) ), true ), view_counts( html_of( draw( screen( array( 'wpcpm_view' => 'invited' ) ) ) ) ) ),
 	array( true, view_counts( $plain_all ) ) );
-
-// The gate above the No account view: "N Confirmed institutions ... have no agreement recorded" counts the
-// real ones only and names every one, the test institution's with its label.
-$gate_of = function ( $html ) {
-	return 1 === preg_match( '#<p class="wpcpm-warning">([^<]*) <a#', $html, $found ) ? html_entity_decode( $found[1], ENT_QUOTES ) : null;
-};
-
-$world_with( false );
-$GLOBALS['settled'][ ECOLE ] = false;
-$gate_plain = $gate_of( html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) ) );
-$world_with( true );
-$GLOBALS['settled'][ ECOLE ]                       = false;
-$GLOBALS['settled']['recTESTBACKUP0001']          = false;
-$gate_with = $gate_of( html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) ) );
-
-ck( 'the gate counts the real institutions with no agreement recorded, one here, and names it',
-	$gate_plain, 'No account is created in bulk while 1 Confirmed institution on this view has no agreement recorded: École Example Charlie.' );
-ck( 'with a test institution blocked too, the gate still says 1, and names both, the test one labeled',
-	$gate_with, 'No account is created in bulk while 1 Confirmed institution on this view has no agreement recorded: École Example Charlie, TEST - Backup Institution (Test).' );
-
-// Past the fifth name: the test institution sorts after seven real ones and is still named, and not counted.
-foreach ( array( 'A', 'B', 'C', 'D', 'E', 'F' ) as $n => $letter ) {
-	$record = 'recINSTKILO' . $letter . sprintf( '%05d', 11 + $n );
-
-	$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ $record ] = index_row( $record, 'Kilo Example ' . ( $n + 1 ), 'Confirmed', 'office@kilo' . strtolower( $letter ) . '.example' );
-}
-$gate_many = $gate_of( html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) ) );
-
-ck( 'with seven real institutions blocked and the test one past them, the gate names five real ones and the test one labeled, and counts "2 more" over the real ones alone',
-	$gate_many, 'No account is created in bulk while 7 Confirmed institutions on this view have no agreement recorded: École Example Charlie, Kilo Example 1, Kilo Example 2, Kilo Example 3, Kilo Example 4, TEST - Backup Institution (Test), and 2 more.' );
 
 echo "\n";
 ck( 'and nothing asked a stand-in for anything it does not model', $GLOBALS['unmodeled'], array() );

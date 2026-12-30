@@ -90,6 +90,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-catalog.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-templates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-process.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/stubs/guide-jobs.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-field-value.php';
@@ -110,6 +111,10 @@ function shortcode_atts( $pairs, $atts, $shortcode = '' ) {
 	}
 	return $out;
 }
+function is_admin() { return true; }
+function wp_get_referer() { return 'https://example.test/wp-admin/admin.php?page=wpcpm-students&tab=registrations'; }
+function wp_referer_field( $display = true ) { return ''; }
+function _x( $text, $context, $domain = null ) { return $text; }
 function wp_style_is( $handle, $list = 'enqueued' ) {
 	return isset( $GLOBALS['registered'][ $handle ] );
 }
@@ -3275,6 +3280,7 @@ echo "\n=== The tab ===\n";
 
 require_once __DIR__ . '/stubs/caps.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registrations-tab.php';
 
 /** An account's profile screen, as core addresses it. */
@@ -3331,6 +3337,8 @@ function tab_html( array $query = array() ) {
 /** One press: the handler, the posted fields (a nonce by default), and how the request ended. */
 function tab_press( $method, $action, $id, array $more = array(), $nonce = true ) {
 	$_POST = array_merge(
+		// Deleting is asked about first (1.123.140): the press here is the one the person has answered.
+		'handle_delete' === $method ? array( WPCPM_Request::CONFIRMED => WPCPM_Request::CONFIRMED_VALUE ) : array(),
 		array(
 			'action'                                     => $action,
 			WPCPM_Student_Registrations_Tab::FIELD_REGISTRATION => (string) $id,
@@ -3360,9 +3368,9 @@ ck( 'the actions, the field, the view argument, the list\'s bound and the screen
 $GLOBALS['hooks'] = array();
 WPCPM_Student_Registrations_Tab::init();
 
-ck( 'the three presses are hooked for a signed-in request alone, never for a visitor',
+ck( 'the four presses are hooked for a signed-in request alone, never for a visitor',
 	array_keys( $GLOBALS['hooks'] ),
-	array( 'admin_post_wpcpm_sreg_write', 'admin_post_wpcpm_sreg_restore', 'admin_post_wpcpm_sreg_delete' ) );
+	array( 'admin_post_wpcpm_sreg_write', 'admin_post_wpcpm_sreg_restore', 'admin_post_wpcpm_sreg_delete', 'admin_post_wpcpm_sreg_spam' ) );
 
 tab_world();
 
@@ -3797,6 +3805,9 @@ ck( 'Put back with Airtable down leaves it waiting, to be tried every hour', arr
 
 tab_world();
 $sp  = tab_reg( 'spam' );
+$out = tab_press( 'handle_delete', WPCPM_Student_Registrations_Tab::ACTION_DELETE, $sp, array( 'sreg_view' => 'spam', WPCPM_Request::CONFIRMED => '' ) );
+ck( 'Delete, where the browser did not ask: the question on a page of its own, and nothing is deleted yet',
+	array( 0 === strpos( (string) $out, 'wp_die: ' ), false !== strpos( (string) $out, 'for good? It cannot be brought back.' ), null !== get_post( $sp ) ), array( true, true, true ) );
 $out = tab_press( 'handle_delete', WPCPM_Student_Registrations_Tab::ACTION_DELETE, $sp, array( 'sreg_view' => 'spam' ) );
 
 ck( 'Delete for good on spam removes it', array( $out, get_post( $sp ), tab_flashed() ), array( $back . '&sreg_view=spam', null, 'sreg-deleted' ) );
@@ -6029,10 +6040,14 @@ $tab_rows['reports']      = tab_reg( 'already', array( 'email' => 'reports@examp
 
 $page     = tab_html();
 
+// The one sentence reworded since that drawing: what a registration that waits for the hourly run says.
+$waits_now  = 'The student could not be added yet. The site tries again every hour.';
+$waits_then = 'It could not be made into an enrollment yet; it is tried again every hour.';
+
 $unconfirmed_view = '<li class="unconfirmed"><a href="' . esc_url( WPCPM_Student_Registrations_Tab::view_url( 'unconfirmed' ) ) . '">Not confirmed yet <span class="count">(0)</span></a> |</li>';
 
 ck( 'site mode: the tab, drawn whole with an entry of each kind of today, is byte for byte the drawing of the code before an entry filed under another could keep its own answers, but for the view of the unconfirmed, right after Waiting to be written',
-	array( md5( str_replace( $unconfirmed_view, '', $page ) ), substr_count( $page, '</a> |</li>' . $unconfirmed_view . '<li class="failed">' ), false !== strpos( $page, '<li class="waiting">' ) && strpos( $page, '<li class="waiting">' ) < strpos( $page, $unconfirmed_view ) ),
+	array( md5( str_replace( array( $unconfirmed_view, $waits_now ), array( '', $waits_then ), $page ) ), substr_count( $page, '</a> |</li>' . $unconfirmed_view . '<li class="failed">' ), false !== strpos( $page, '<li class="waiting">' ) && strpos( $page, '<li class="waiting">' ) < strpos( $page, $unconfirmed_view ) ),
 	array( '5ef314520e9cfc9ddf92a75037a7ec78', 1, true ) );
 
 $rowof    = static function ( $id ) use ( $page ) {
@@ -6055,11 +6070,11 @@ ck( 'site mode: nothing on the tab says Airtable or links to it, a registration 
 	array( stripos( $page, 'airtable' ), false !== strpos( $page, 'not in the base' ) ),
 	array( false, false ) );
 ck( 'site mode: the waiting row says why in the site\'s words, and a refusal\'s code is given in a sentence of the tab\'s own',
-	false !== strpos( $rowof( $tab_rows['waiting'] ), '<strong>Waiting to be written</strong>: It could not be made into an enrollment yet; it is tried again every hour. Tried 2 times, last on November 15, 2023 12:13 am. Somebody else was changing this student&#039;s record at that moment. It is tried again every hour.</p>' ),
+	false !== strpos( $rowof( $tab_rows['waiting'] ), '<strong>Waiting to be written</strong>: The student could not be added yet. The site tries again every hour. Tried 2 times, last on November 15, 2023 12:13 am. Somebody else was changing this student&#039;s record at that moment. It is tried again every hour.</p>' ),
 	true );
 ck( 'site mode: each refusal that can occur in a sentence of its own, any other with its code in brackets; a waiting row adds that it is tried again',
 	array(
-		false !== strpos( $rowof( $tab_rows['current_code'] ), 'it is tried again every hour. The address already holds a current enrollment. It is tried again every hour.</p>' ),
+		false !== strpos( $rowof( $tab_rows['current_code'] ), 'The site tries again every hour. The address already holds a current enrollment. It is tried again every hour.</p>' ),
 		false !== strpos( $rowof( $tab_rows['write_code'] ), '<strong>Could not be written</strong>: The site could not save the enrollment.</p>' ),
 		false !== strpos( $rowof( $tab_rows['other_code'] ), '<strong>Could not be written</strong>: The site could not make the enrollment (wpcpm_enr_key).</p>' ),
 	),
@@ -6078,15 +6093,16 @@ ck( 'site mode: the failed row gives its sentence as noted, and an entry the one
 ck( 'site mode: the four notices of the site, word for word, the rest as they were, and the five of a registration put back to ask for its link',
 	WPCPM_Student_Registrations_Tab::messages(),
 	array(
-		'sreg-written'         => array( 'success', 'The registration made an enrollment waiting for a decision, and the student is sent the received email.' ),
-		'sreg-settled'         => array( 'success', 'The registration was settled without a new enrollment: the address is registered already.' ),
-		'sreg-waiting'         => array( 'warning', 'The registration waits, and is tried again every hour.' ),
-		'sreg-failed'          => array( 'error', 'The registration could not be made into an enrollment. The reason is on it.' ),
+		'sreg-written'         => array( 'success', 'The student is added and waits for a decision under Students. An email tells them the registration was received.' ),
+		'sreg-settled'         => array( 'info', 'Nobody was added: this email address is registered already.' ),
+		'sreg-waiting'         => array( 'warning', 'The student could not be added yet. The site tries again every hour.' ),
+		'sreg-failed'          => array( 'error', 'The student could not be added. The registration says why.' ),
 		'sreg-busy'            => array( 'warning', 'Another request is writing a registration for that address at this moment. Reload the page in a minute.' ),
 		'sreg-deleted'         => array( 'success', 'The registration is deleted for good.' ),
 		'sreg-unknown'         => array( 'error', 'There is no registration with that ID.' ),
 		'sreg-state'           => array( 'error', 'That registration is not in a state this press applies to. Reload the page to see where it got to.' ),
-		'sreg-written-unsent'  => array( 'warning', 'The registration made an enrollment waiting for a decision. The email to the student was not sent: its row says why.' ),
+		'sreg-spam'            => array( 'success', 'The registration is marked as spam. The student is sent nothing.' ),
+		'sreg-written-unsent'  => array( 'warning', 'The student is added and waits for a decision under Students. The email to them was not sent: the registration says why.' ),
 		'sreg-link-sent'       => array( 'success', 'The registration is put back, not confirmed: its address is sent a link, and the registration counts once the link is followed.' ),
 		'sreg-link-covered'    => array( 'success', 'The registration is put back, not confirmed: the address holds a link that still works, and that link now confirms this registration, so no new link was sent.' ),
 		'sreg-link-superseded' => array( 'warning', 'The registration is put back, not confirmed: a registration from the same address sent after this one replaces it, so this one is sent no link and cannot be confirmed.' ),
@@ -6130,7 +6146,7 @@ foreach ( array( 'off' => false, 'site mode' => true ) as $how => $site ) {
 	$bare = WPCPM_Student_Registration::store( array( 'email' => 'Holder@Example.org', 'name' => 'Gone Name' ), 'already', array(), $tab_consent, $holder );
 
 	// The view of the unconfirmed, which site mode adds after Waiting to be written, taken out.
-	$today[ $how ] = md5( str_replace( '<li class="unconfirmed"><a href="' . esc_url( WPCPM_Student_Registrations_Tab::view_url( 'unconfirmed' ) ) . '">Not confirmed yet <span class="count">(0)</span></a> |</li>', '', tab_html() ) );
+	$today[ $how ] = md5( str_replace( array( '<li class="unconfirmed"><a href="' . esc_url( WPCPM_Student_Registrations_Tab::view_url( 'unconfirmed' ) ) . '">Not confirmed yet <span class="count">(0)</span></a> |</li>', $waits_now ), array( '', $waits_then ), tab_html() ) );
 
 	// Three kinds that keep their own answers: one that went back, a repeat cut short after its state, and one
 	// cut short after its pointer and then filed another way.
@@ -8670,7 +8686,7 @@ ck( 'the rows of one address: the one sent last, covered, says the link works un
 	array(
 		'sreg-link-superseded',
 		'covered',
-		unconfirmed_said( 'The link works until ' . tab_day( link_end( $linked ) ) . '.' ),
+		unconfirmed_said( 'The link in the email works until ' . tab_day( link_end( $linked ) ) . '.' ),
 		unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( link_end( $linked ) + $keep_for ) . '.' ),
 		unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( $back + $link_for + $keep_for ) . '.' ),
 	) );
@@ -8717,7 +8733,7 @@ confirm_admin();
 ck( '   past its own 72 hours but sent last while a link of the address works: the link works until it ends, since it confirms this one',
 	array( unconfirmed_row( $past_own )[1], unconfirmed_row( $late_link )[1] ),
 	array(
-		unconfirmed_said( 'The link works until ' . tab_day( link_end( $late_link ) ) . '.' ),
+		unconfirmed_said( 'The link in the email works until ' . tab_day( link_end( $late_link ) ) . '.' ),
 		unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( link_end( $late_link ) + $keep_for ) . '.' ),
 	) );
 
@@ -8763,9 +8779,9 @@ $lines['the send died'] .= ': ' . unconfirmed_row( $id )[1];
 ck( '   the ceiling\'s says the hourly run tries again until its 72 hours end; one whose link could not go, or whose send died with nothing kept, says it cannot be confirmed, when it is deleted, and that the student can send the form again',
 	$lines,
 	array(
-		'stopped by the mail ceiling' => unconfirmed_said( 'Its link is not sent yet; the hourly run tries again until ' . tab_day( $ceiling_at + $link_for ) . '.' ),
-		'its link could not go'       => unconfirmed_said( 'Its link could not be sent, so this registration cannot be confirmed. It is deleted on ' . tab_day( $failed_at + $link_for + $keep_for ) . '. The student can send the form again.' ),
-		'the send died'               => 'died: ' . unconfirmed_said( 'Its link could not be sent, so this registration cannot be confirmed. It is deleted on ' . tab_day( $died_end + $keep_for ) . '. The student can send the form again.' ),
+		'stopped by the mail ceiling' => unconfirmed_said( 'The email with the link is not sent yet. The site tries again every hour until ' . tab_day( $ceiling_at + $link_for ) . '.' ),
+		'its link could not go'       => unconfirmed_said( 'The email with the link could not be sent, so this registration cannot be confirmed. It is deleted on ' . tab_day( $failed_at + $link_for + $keep_for ) . '. The student can send the form again.' ),
+		'the send died'               => 'died: ' . unconfirmed_said( 'The email with the link could not be sent, so this registration cannot be confirmed. It is deleted on ' . tab_day( $died_end + $keep_for ) . '. The student can send the form again.' ),
 	) );
 
 confirm_world( 'off' );
@@ -8857,7 +8873,7 @@ confirm_admin();
 tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $older );
 ck( 'a later written form leaves the restored form owed a link, with the later notice and unsent row',
 	array( tab_flashed(), unconfirmed_row( $older )[1] ),
-	array( 'sreg-link-later', unconfirmed_said( 'Its link is not sent yet; the hourly run tries again until ' . tab_day( arrived( $older ) + 72 * HOUR_IN_SECONDS ) . '.' ) ) );
+	array( 'sreg-link-later', unconfirmed_said( 'The email with the link is not sent yet. The site tries again every hour until ' . tab_day( arrived( $older ) + 72 * HOUR_IN_SECONDS ) . '.' ) ) );
 WPCPM_Ceiling::for_tests( static function () { return time() + DAY_IN_SECONDS; } );
 $GLOBALS['mail'] = array();
 WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
@@ -8912,7 +8928,7 @@ sent_form( time() - HOUR_IN_SECONDS, 'pad@example.org', 'Pad Spam', array( 'hone
 confirm_admin();
 ck( 'a later spam form does not replace the row whose link still works',
 	unconfirmed_row( $id )[1],
-	unconfirmed_said( 'The link works until ' . tab_day( link_end( $id ) ) . '.' ) );
+	unconfirmed_said( 'The link in the email works until ' . tab_day( link_end( $id ) ) . '.' ) );
 
 confirm_world( 'site' );
 $holder = sent_form( time() - 3 * HOUR_IN_SECONDS );
@@ -8942,7 +8958,7 @@ ck( 'storing an unconfirmed form sets the autoloaded marker after its state',
 $GLOBALS['settings']['people_on_site'] = false;
 confirm_admin();
 ck( 'with confirmation off a leftover stays listed under Not confirmed yet',
-	array( array_keys( WPCPM_Student_Registrations_Tab::views() ), false !== strpos( unconfirmed_row( $id )[1], 'Its link could not be sent' ) ),
+	array( array_keys( WPCPM_Student_Registrations_Tab::views() ), false !== strpos( unconfirmed_row( $id )[1], 'The email with the link could not be sent' ) ),
 	array( array( 'all', 'waiting', 'unconfirmed', 'failed', 'spam' ), true ) );
 $GLOBALS['mail'] = array();
 WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );

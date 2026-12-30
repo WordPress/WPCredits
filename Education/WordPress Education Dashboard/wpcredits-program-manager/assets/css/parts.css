@@ -255,6 +255,7 @@
    rest so its words line up with the row's text; pressed, it takes 8px each side and gives them back as margin. */
 
 .wpcpm-ui-on .wpcpm-ui-list__act .wpcpm-btn--quiet,
+.wpcpm-ui-on .wpcpm-ui-table--keyvalue td .wpcpm-btn--quiet,
 .wpcpm-ui-on td.wpcpm-ui-cell--action .wpcpm-btn--quiet {
 	padding-left: 0;
 	padding-right: 0;
@@ -3361,6 +3362,11 @@
 	margin-inline-start: auto;
 }
 
+/* The link's words end at the row's edge; on a line of its own, as on a phone, they start where the label does. */
+.wpcpm-ui-on .wpcpm-ui-viewing .wpcpm-btn--quiet {
+	padding-inline: 0;
+}
+
 .wpcpm-ui-viewing__label {
 	color: var( --wpcpm-f-muted );
 	flex: 0 0 auto;
@@ -4119,7 +4125,7 @@
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
+	gap: 8px 16px;
 	margin: var( --wpcpm-f-gap ) 0 0;
 }
 
@@ -4201,6 +4207,7 @@
 
 /* The button's words, with no padding beside them, end at the list's edge; where it takes a line of its own, as on a
    phone, they start where the count does. */
+.wpcpm-ui-on .wpcpm-ui-chosen .wpcpm-btn--quiet,
 .wpcpm-ui-on .wpcpm-ui-list-head .wpcpm-btn--quiet {
 	padding-inline: 0;
 }
@@ -4522,7 +4529,7 @@
 
 /* The press is drawn as the second choice until a row is selected: selecting comes first. */
 
-.wpcpm-ui-on :where( .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) ) .wpcpm-btn {
+.wpcpm-ui-on :where( .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) .wpcpm-ui-pick-bar__send ) .wpcpm-btn {
 	background: var( --wpcpm-f-surface );
 	color: var( --wpcpm-f-brand );
 }
@@ -4572,6 +4579,48 @@
 	width: 160px;
 }
 
+/* A bar with several acts: a line for each group, its name in one column and its buttons in the other, so the acts read as
+   a short table and the red ones stand on a line of their own. */
+
+.wpcpm-ui-pick-bar__acts {
+	display: grid;
+	flex: 1 0 100%;
+	gap: 8px;
+	grid-template-columns: minmax( 0, 1fr );
+	min-width: 0;
+}
+
+.wpcpm-ui-pick-bar__group {
+	align-items: baseline;
+	display: grid;
+	gap: 4px var( --wpcpm-f-block );
+	grid-template-columns: 80px minmax( 0, 1fr );
+}
+
+.wpcpm-ui-pick-bar__of {
+	color: var( --wpcpm-f-muted );
+	font: 500 14px/20px var( --wpcpm-f-sans );
+}
+
+.wpcpm-ui-pick-bar--on .wpcpm-ui-pick-bar__of {
+	color: var( --wpcpm-f-ink );
+}
+
+.wpcpm-ui-pick-bar__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 0;
+}
+
+/* What can be done is read before anybody is selected, so a button that waits for that is gray, not faded. */
+.wpcpm-ui-on .wpcpm-ui-pick-bar__buttons .wpcpm-btn:disabled {
+	background: transparent;
+	border-color: var( --wpcpm-f-line );
+	color: var( --wpcpm-f-muted );
+	opacity: 1;
+}
+
 /* The way back to the bar, on a phone alone: at the foot of the screen while the list runs under it, above the help
    button and its words. */
 
@@ -4579,10 +4628,59 @@
 	display: none;
 }
 
+/* In a low window, as on a page zoomed to twice its size, the bar would take the room the list needs: it scrolls away, and
+   the way back to it stands at the foot of the screen, as on a phone. */
+@media (max-height: 700px) {
+	.wpcpm-ui-pick-bar {
+		position: static;
+	}
+
+	.wpcpm-ui-pick-jump:not( [hidden] ) {
+		align-items: center;
+		background: var( --wpcpm-f-surface );
+		border: 1px solid var( --wpcpm-f-brand );
+		border-radius: 2px;
+		bottom: 16px;
+		display: flex;
+		gap: var( --wpcpm-f-gap );
+		justify-self: start;
+		padding: 8px 8px 8px var( --wpcpm-f-block );
+		position: sticky;
+		width: fit-content;
+		z-index: 2;
+	}
+}
+
 @media (max-width: 600px) {
 	.wpcpm-ui-pick {
 		align-items: flex-start;
 		padding-top: 10px;
+	}
+
+	/* A thumb gets 44 by 44 px: the box answers in the empty space around it, and nothing moves. */
+	.wpcpm-ui-pick-cell > .wpcpm-ui-pick {
+		position: relative;
+	}
+
+	.wpcpm-ui-pick-cell > .wpcpm-ui-pick::after {
+		content: "";
+		inset: -10px 0 -10px -12px;
+		position: absolute;
+	}
+
+	.wpcpm-ui-pick-cell .wpcpm-ui-pick__box {
+		position: relative;
+		z-index: 1;
+	}
+
+	/* A selected row's tint keeps 8px of room around the words, which a stacked row has none of its own for. */
+	tr:has( .wpcpm-ui-pick-cell .wpcpm-ui-pick__box:checked ) {
+		box-shadow: -8px 0 0 var( --wpcpm-f-brand-tint ), 8px 0 0 var( --wpcpm-f-brand-tint );
+	}
+
+	/* The first row has no room above its name either. */
+	tr:first-child:has( .wpcpm-ui-pick-cell .wpcpm-ui-pick__box:checked ) {
+		box-shadow: -8px 0 0 var( --wpcpm-f-brand-tint ), 8px 0 0 var( --wpcpm-f-brand-tint ), -8px -8px 0 var( --wpcpm-f-brand-tint ), 8px -8px 0 var( --wpcpm-f-brand-tint );
 	}
 
 	.wpcpm-ui-pick-bar {
@@ -4608,6 +4706,10 @@
 		position: sticky;
 		width: fit-content;
 		z-index: 2;
+	}
+
+	.wpcpm-ui-pick-bar__group {
+		grid-template-columns: minmax( 0, 1fr );
 	}
 
 	.wpcpm-ui-pick-bar__fields,
@@ -4627,6 +4729,32 @@
 		padding-top: 10px;
 	}
 
+	/* A thumb gets 44 by 44 px: the box answers in the empty space around it, and nothing moves. */
+	.wpcpm-ui-pick-cell > .wpcpm-ui-pick {
+		position: relative;
+	}
+
+	.wpcpm-ui-pick-cell > .wpcpm-ui-pick::after {
+		content: "";
+		inset: -10px 0 -10px -12px;
+		position: absolute;
+	}
+
+	.wpcpm-ui-pick-cell .wpcpm-ui-pick__box {
+		position: relative;
+		z-index: 1;
+	}
+
+	/* A selected row's tint keeps 8px of room around the words, which a stacked row has none of its own for. */
+	tr:has( .wpcpm-ui-pick-cell .wpcpm-ui-pick__box:checked ) {
+		box-shadow: -8px 0 0 var( --wpcpm-f-brand-tint ), 8px 0 0 var( --wpcpm-f-brand-tint );
+	}
+
+	/* The first row has no room above its name either. */
+	tr:first-child:has( .wpcpm-ui-pick-cell .wpcpm-ui-pick__box:checked ) {
+		box-shadow: -8px 0 0 var( --wpcpm-f-brand-tint ), 8px 0 0 var( --wpcpm-f-brand-tint ), -8px -8px 0 var( --wpcpm-f-brand-tint ), 8px -8px 0 var( --wpcpm-f-brand-tint );
+	}
+
 	.wpcpm-ui-pick-bar {
 		position: static;
 	}
@@ -4650,6 +4778,10 @@
 		position: sticky;
 		width: fit-content;
 		z-index: 2;
+	}
+
+	.wpcpm-ui-pick-bar__group {
+		grid-template-columns: minmax( 0, 1fr );
 	}
 
 	.wpcpm-ui-pick-bar__fields,

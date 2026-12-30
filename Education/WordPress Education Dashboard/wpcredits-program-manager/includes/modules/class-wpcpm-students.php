@@ -88,6 +88,15 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * In wp-admin's menu until the screen has moved to the Administrator Dashboard.
+	 *
+	 * @return bool
+	 */
+	public function in_menu(): bool {
+		return ! WPCPM_Admin_Redirects::students_moved();
+	}
+
+	/**
 	 * Managed role.
 	 *
 	 * @return string

@@ -6,7 +6,7 @@
 4. The student works with the mentor and records hours.
 5. You press **Graduate**, and the site sends the certificate email.
 
-Each student has an enrollment card. To open it, choose **Students** on the Administrator Dashboard, type a name in **Find a student**, press **Find** and press the name. Press **All** to include students who finished or left.
+Each student has an enrollment card. To open it, choose **Students** on the Administrator Dashboard, type a name in **Find a student**, press **Show** and press the name. Press **All** to include students who finished or left.
 
 ### See who acts next on a student
 
@@ -32,7 +32,28 @@ You get the email "New student registered".
 
 **Not continuing** emails the student, the institution's contacts and the tutor. **Mark as spam** emails nobody.
 
-**If it goes wrong:** You cannot find the student? Look in `WPCredits Program > Students > Registrations`. **Not confirmed yet** means the student has not opened the link in their email. The link works for three days. After that, they fill in the form again.
+**If it goes wrong:** You cannot find the student? Choose **Registrations** on the Administrator Dashboard, type the name or the email address and press **Show**. **What happened** says where the registration is:
+
+- **Not confirmed**: the student has not opened the link in their email. The link works for three days. After that, they fill in the form again.
+- **Email not sent yet**: the email with that link is still to go out. The site tries again every hour.
+- **Waiting**: the site tries again by itself every hour.
+- **Could not be added**: read the reason and press **Try again**.
+- **Held for you**: press **Read the form**, check that the student is real, and press **Add now**.
+
+The last two are also on **Overview**, in **Registrations to check**. Not a real student? Press their name, then **Mark as spam**.
+
+### Change several students at once
+
+You can enroll, graduate, pause, invite or close several students together.
+
+1. In **Students**, narrow the list, for example by **Institution**, and select the students. **Select all** takes everyone on the page. When the list has several pages, a second link takes everyone on all of them.
+2. Press the button for what you want to do, such as **Graduate**. A gray button fits none of the students you selected.
+3. The next page shows who it is for, who is left out and why, and who gets an email. Fill in what it asks.
+4. Press the button on that page.
+
+Nothing changes before step 4. **Go back** keeps the students selected. There is no **Undo**: to correct a student, open their card.
+
+To leave out one student, clear their box in the list. With many students the page may say that some are still to do: press the button again until none are left.
 
 ### Enroll a student and give them a mentor
 
@@ -99,9 +120,13 @@ On that date the student gets the certificate email, with the mentor in copy.
 
 A student needs the invitation to set a password.
 
-1. Go to `WPCredits Program > Students > Accounts`.
-2. For one student, press **Send invite** or **Resend invite** on their row.
-3. For a whole institution, choose it in the list, press **Filter**, then use the button in the **Invitations** card. It leaves out anybody already invited.
+1. Choose **Students** on the Administrator Dashboard.
+2. For one student, press their name, then **Send invite** or **Resend invite**.
+3. For several, choose **Never invited** under **Invitation** and press **Show**. For one school, choose it under **Institution** first.
+4. Select the students in the list and press **Send invites**.
+5. The next page shows who gets an email. Press the button there.
+
+To invite people again, choose **Invited** in step 3 and press **Resend invites** in step 4. The link in the earlier email stops working.
 
 ### Check why a student cannot sign in
 
@@ -131,11 +156,11 @@ Each group shows its first 20 students. **Show all** opens the rest, and **Downl
 
 You get the email "New interest from a student".
 
-1. Go to `WPCredits Program > Students > Interests`.
-2. Write to the representative the student named. The site does not.
-3. Press **Mark contacted**, and later **Close**.
+1. Open the link in the email. It opens **Interest from students** on **Overview**.
+2. Write to the person the student named, beside **Write to**. The site does not.
+3. Press **Mark as contacted**. If there is nobody to write to, press **Close**.
 
-Tell the student how it went, because the site sends them nothing more.
+Tell the student how it went, because the site sends them nothing more. The ones marked as contacted, closed or spam are at the end of the card. **Put back to New** returns one to the students waiting.
 
 ### Take a student off a group session
 

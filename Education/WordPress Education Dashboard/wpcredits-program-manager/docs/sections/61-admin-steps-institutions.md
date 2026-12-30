@@ -44,6 +44,8 @@ You need this only for a school that did not apply on the site.
 1. Choose **Accounts**. **No account** lists the *Confirmed* schools without one.
 2. Press **Create account** beside the school. Its contact gets an email with a link to set a password.
 
+For several schools, select them in the list and press **Create accounts**. If the site says some are still to do, press it again.
+
 **If it goes wrong:** The **Account** column says what is missing. Most often it is the agreement: accept or record it first.
 
 ### Add a person to a school, or bring one back
@@ -60,7 +62,7 @@ The person can act for the school at once. A new account gets an email with a li
 2. For somebody who never got one, choose **Never invited** and press **Send invite**.
 3. For anybody else, choose **All accounts**, find the person and press **Resend invite**. The link in the earlier email stops working.
 
-For several people, select them in the list and press the button above it.
+For several people, select them in the list and press the button above it. When the list has more than one page, the bar above it can select everybody on all of them. To leave somebody out, clear their box.
 
 ### Review a signed Collaboration Agreement
 
@@ -124,7 +126,7 @@ You cannot choose **Confirmed**. The site sets it when you accept or record the 
 
 To hand over all of one person's schools, first choose that person in **Administrator** and press **Show**.
 
-One change takes up to 100 schools. Nobody is emailed about it.
+One change takes up to 500 schools. Nobody is emailed about it. If the site says some are still to do, press **Save the change** again.
 
 To take a change back, press **Undo**. Every change keeps its **Undo** for 30 days, under **Changes to several schools** at the end of the list. Anything somebody has changed since then stays as it is.
 

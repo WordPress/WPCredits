@@ -283,6 +283,10 @@ final class WPCPM_Administrators_Cards {
 		// key is not there and no list view is read.
 		if ( self::site_keeps_record() ) {
 			$collected['enrollment_queue'] = self::enrollment_queue();
+			// The registrations that need somebody (1.123.140): could not be added, or held past the day's limit.
+			$collected['registrations'] = class_exists( 'WPCPM_Student_Registrations_View' ) ? WPCPM_Student_Registrations_View::needing() : array();
+			// The students whose institution is not in the program (1.123.140): the ones that wait and the ones answered.
+			$collected['student_interests'] = class_exists( 'WPCPM_Student_Interests_Card' ) ? WPCPM_Student_Interests_Card::read() : array();
 		}
 
 		return $collected;
@@ -527,12 +531,23 @@ final class WPCPM_Administrators_Cards {
 		if ( self::site_keeps_record() ) {
 			$at    = (int) array_search( 'graduation', array_keys( $tiles ), true );
 			$tiles = array_slice( $tiles, 0, $at, true ) + array(
-				'enrollments' => array(
+				'registrations' => array(
+					'label' => __( 'Registrations to check', 'wpcredits-program-manager' ),
+					'n'     => WPCPM_Test_Institutions::count_real_rows( isset( $data['registrations'] ) ? (array) $data['registrations'] : array(), 'institution' ),
+					'card'  => 'registrations',
+				),
+				'enrollments'   => array(
 					'label' => __( 'Students waiting for a decision', 'wpcredits-program-manager' ),
 					'n'     => WPCPM_Test_Institutions::count_real_rows( isset( $data['enrollment_queue'] ) ? (array) $data['enrollment_queue'] : array(), 'institution' ),
 					'card'  => 'enrollments',
 				),
-			) + array_slice( $tiles, $at, null, true );
+			) + array_slice( $tiles, $at, 1, true ) + array(
+				'student-interests' => array(
+					'label' => __( 'Interest from students', 'wpcredits-program-manager' ),
+					'n'     => (int) ( $data['student_interests']['open_total'] ?? 0 ),
+					'card'  => 'student-interests',
+				),
+			) + array_slice( $tiles, $at + 1, null, true );
 		}
 
 		$drawn = array();
@@ -2767,20 +2782,6 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The phrase on the row of the registrations' card: how many registrations wait.
-	 *
-	 * @param int $n How many, which chooses the singular or the plural.
-	 * @return string
-	 */
-	private static function enrollment_queue_phrase( $n ) {
-		return sprintf(
-			/* translators: %s: how many registrations wait for an Administrator's decision. */
-			_n( '%s registration', '%s registrations', (int) $n, 'wpcredits-program-manager' ),
-			number_format_i18n( (int) $n )
-		);
-	}
-
-	/**
 	 * The Students view of the dashboard at one of its filters, the address the registrations' card and the graduation
 	 * card end on.
 	 *
@@ -2846,7 +2847,7 @@ final class WPCPM_Administrators_Cards {
 				'next'     => (int) wp_next_scheduled( WPCPM_Students_Sync::CRON_AUTO ),
 				// The Students screen's Sync tab, where the run is started and followed, rather than
 				// the Accounts tab the screen opens on.
-				'screen'   => admin_url( 'admin.php?page=wpcpm-students&tab=sync' ),
+				'screen'   => WPCPM_Admin_Redirects::students( 'sync' ),
 			),
 			'mentors'      => array(
 				'label'    => __( 'Mentors', 'wpcredits-program-manager' ),
@@ -4320,14 +4321,15 @@ final class WPCPM_Administrators_Cards {
 					'title'  => __( 'Students waiting for a decision', 'wpcredits-program-manager' ),
 					'count'  => $count,
 					'open'   => $count > 0,
-					'state'  => self::enrollment_queue_phrase( $count ),
+					'state'  => self::waiting( $count ),
+					'help'   => WPCPM_Guide_Jobs::link( 'student-registration', $title ),
 					'action' => $screen,
 				)
 			)
 		);
 
 		if ( empty( $rows ) ) {
-			self::empty_line( __( 'No registration waits for a decision.', 'wpcredits-program-manager' ) );
+			self::empty_line( __( 'No student is waiting for a decision.', 'wpcredits-program-manager' ) );
 		} else {
 			list( $line, $screen ) = self::longest_waiting( $screen, $count, $screen['href'] );
 
@@ -4418,7 +4420,7 @@ final class WPCPM_Administrators_Cards {
 		$site   = self::site_keeps_record();
 		$screen = array(
 			'label'   => $site ? __( 'Open on the Students view', 'wpcredits-program-manager' ) : __( 'Open on the Students screen', 'wpcredits-program-manager' ),
-			'href'    => $site ? self::students_view( 'pending' ) : admin_url( 'admin.php?page=wpcpm-students&wpcpm_student_status=' . rawurlencode( WPCPM_Program::STATUS_PENDING ) ),
+			'href'    => $site ? self::students_view( 'pending' ) : WPCPM_Admin_Redirects::students( '', array( 'wpcpm_student_status' => WPCPM_Program::STATUS_PENDING ) ),
 			'context' => sprintf(
 				/* translators: %s: the card's title. */
 				__( 'for the %s card', 'wpcredits-program-manager' ),

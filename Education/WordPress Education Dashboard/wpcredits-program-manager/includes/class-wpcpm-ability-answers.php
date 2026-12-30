@@ -3054,7 +3054,7 @@ class WPCPM_Ability_Answers {
 
 		$track = self::object(
 			array(
-				'record_id'          => self::text_of( __( 'The track\'s Students record ID. An Administrator puts the name to it on the site: for a student with an account, search it in the Student accounts list of the Students screen; for any student, with an account or not, search it in the roster of the track\'s institution on the Institution Dashboard, in the cohort the track started in. A track with no institution is on no roster.', 'wpcredits-program-manager' ) ),
+				'record_id'          => self::text_of( __( 'The track\'s Students record ID. An Administrator puts the name to it on the site: for a student with an account, search it under Students on the Administrator Dashboard, with All shown; for any student, with an account or not, search it in the roster of the track\'s institution on the Institution Dashboard, in the cohort the track started in. A track with no institution is on no roster.', 'wpcredits-program-manager' ) ),
 				'status'             => self::text_of( __( 'The track or the state the row is in, as the Students table spells it.', 'wpcredits-program-manager' ) ),
 				'institution'        => $institution,
 				'cohort'             => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The semester the track started in, YYYY-H1 or YYYY-H2; null when it has no start date.', 'wpcredits-program-manager' ) ),
@@ -3080,7 +3080,7 @@ class WPCPM_Ability_Answers {
 			array(
 				'people'  => array(
 					'type'        => 'array',
-					'description' => __( 'The people found, at most ten: those found by their email address, username, profile address or record ID first, then those whose name holds the words, each with the most recent start first. Empty when none was found. No one is named: an Administrator puts the name to a track\'s record ID on the site, in the Student accounts list for a student with an account and in the Institution Dashboard roster of the track\'s institution for any student.', 'wpcredits-program-manager' ),
+					'description' => __( 'The people found, at most ten: those found by their email address, username, profile address or record ID first, then those whose name holds the words, each with the most recent start first. Empty when none was found. No one is named: an Administrator puts the name to a track\'s record ID on the site, under Students on the Administrator Dashboard for a student with an account and in the Institution Dashboard roster of the track\'s institution for any student.', 'wpcredits-program-manager' ),
 					'items'       => self::object(
 						array(
 							'has_account'     => self::described( array( 'type' => 'boolean' ), __( 'Whether the person has an account on this site.', 'wpcredits-program-manager' ) ),
@@ -3127,7 +3127,7 @@ class WPCPM_Ability_Answers {
 
 		$student = self::object(
 			array(
-				'record_id'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The student\'s Students record ID, the one wpcpm/find-student gives for the track, so that the two answers can be matched: the track that holds the Students Reports row the Mentor Report Card lists the student by, or, when several do, the one of them whose row names a mentor if only one does. Null when the roster cannot tell: no track holds that row, or the roster has not been read. A student with two such rows on the list is listed once for each. An Administrator puts the name to it on the site: for a student with an account, search it in the Student accounts list of the Students screen; for any student, ask wpcpm/find-student for it, which gives the track\'s institution, and search it in that institution\'s roster on the Institution Dashboard.', 'wpcredits-program-manager' ) ),
+				'record_id'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The student\'s Students record ID, the one wpcpm/find-student gives for the track, so that the two answers can be matched: the track that holds the Students Reports row the Mentor Report Card lists the student by, or, when several do, the one of them whose row names a mentor if only one does. Null when the roster cannot tell: no track holds that row, or the roster has not been read. A student with two such rows on the list is listed once for each. An Administrator puts the name to it on the site: for a student with an account, search it under Students on the Administrator Dashboard, with All shown; for any student, ask wpcpm/find-student for it, which gives the track\'s institution, and search it in that institution\'s roster on the Institution Dashboard.', 'wpcredits-program-manager' ) ),
 				'status'          => self::text_of( __( 'The track or the state the student is in, as the base spells it.', 'wpcredits-program-manager' ) ),
 				'hours'           => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours recorded for the student, a fraction for some; null when none are.', 'wpcredits-program-manager' ) ),
 				'start'           => self::date_of_day( __( 'The day the student started, as Y-m-d; null when the list has none.', 'wpcredits-program-manager' ) ),

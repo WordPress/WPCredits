@@ -4983,7 +4983,7 @@ sw_test( 'the spent daily address limit records ceiling and continues with the e
 	for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; ++$i ) { WPCPM_Form_Guard::claim_mail( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, 'hanako@example.org' ); }
 	$answer = sw_run(); sw_eq( sw_refusal( $answer ), null ); sw_eq( sw_mail( $ids[2] ), 'ceiling' );
 	sw_eq( sw_facts( 8 ), array( 'notices' => 1, 'received' => 1, 'already' => 1, 'not_sent' => 1 ) );
-	sw_eq( end( $answer['lines'] ), "1 student's registration email was not sent; Students > Registrations marks it." );
+	sw_eq( end( $answer['lines'] ), "1 student's registration email was not sent; Registrations marks it." );
 	sw_eq( WPCPM_People_Freeze::holds(), false );
 } );
 sw_test( 'a failed student email is recorded once and does not hold the freeze', static function () {

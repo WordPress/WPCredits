@@ -840,6 +840,7 @@ ck( 'the graduation keeps its date and the code\'s date, never the sealed code',
 ck( 'and no record answer holds the disclosure, the held reason or the sealed code anywhere', (bool) preg_match( '/' . preg_quote( $access_marker, '/' ) . '|' . preg_quote( $reason_held, '/' ) . '|' . preg_quote( $sealed_marker, '/' ) . '/', serialize( array( WPCPM_People::enrollments_of( 11, 'record' ), WPCPM_People::enrollments_of( 17, 'record' ), WPCPM_People::enrollment( 'recSTUDENTA000001', 'record' ), WPCPM_People::enrollment( 'recREPORTG0000002', 'record' ), WPCPM_People::program_row( 11, 'record' ), WPCPM_People::program_row( 17, 'record' ) ) ) ), false );
 ck( 'every other field is get()\'s value', array_diff_key( (array) WPCPM_People::enrollment( 'recREPORTA0000001', 'record' ), array( 'access' => 1, 'reason' => 1, 'source' => 1 ) ), array_diff_key( $get_a, array( 'access' => 1, 'reason' => 1, 'source' => 1 ) ) );
 ck( 'enrollment( record ) by an old Students ID answers the enrollment (A3\'s lookup); by its key; a key with spaces is trimmed, as the copies trim', array( WPCPM_People::enrollment( 'recSTUDENTA000001', 'record' )['post_id'], WPCPM_People::enrollment( 'recREPORTA0000001', 'record' )['post_id'], WPCPM_People::enrollment( ' recREPORTA0000001 ', 'record' )['post_id'] ), array( $e_a, $e_a, $e_a ) );
+ck( 'enrollments() is enrollment( record ) of each key, in the order asked; a removed one, one nobody holds and one asked twice add nothing', WPCPM_People::enrollments( array( 'recREPORTG0000002', 'recREPORTR0000001', 'enrNOBODY00000001', 'recREPORTA0000001', 'recREPORTG0000002' ) ), array( 'recREPORTG0000002' => WPCPM_People::enrollment( 'recREPORTG0000002', 'record' ), 'recREPORTA0000001' => WPCPM_People::enrollment( 'recREPORTA0000001', 'record' ) ) );
 ck( 'enrollment( record ) is null for a removed one, a key nobody holds, \'\', a number and null', array( WPCPM_People::enrollment( 'recREPORTR0000001', 'record' ), WPCPM_People::enrollment( 'recNOBODY00000001', 'record' ), WPCPM_People::enrollment( '', 'record' ), WPCPM_People::enrollment( 5, 'record' ), WPCPM_People::enrollment( null, 'record' ) ), array( null, null, null, null, null ) );
 
 // user_for_key(): the enrollment's author, and nothing else: a mentor key answers null.
@@ -1170,6 +1171,7 @@ ck(
 		'static program_row( $user_id, $source = \'\' ): array',
 		'static enrollments_of( $user_id, $source = \'\' ): array',
 		'static enrollment( $key, $source = \'\' ): ?array',
+		'static enrollments( $keys ): array',
 		'static user_for_key( $key, $source = \'\' ): ?WP_User',
 		'static mentor_card( $user_id, $source = \'\' ): array',
 		'static mentees_of( $mentor_user_id, $source = \'\' ): array',

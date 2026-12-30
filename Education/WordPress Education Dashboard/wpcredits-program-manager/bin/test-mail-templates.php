@@ -447,6 +447,9 @@ $others_139 = array(
 	'The page where it waits for an Administrator.'  => 'The Institutions screen, where it waits for an Administrator.',
 	'for a new application, the page where it waits.' => 'for a new application, the Institutions screen, where it waits.',
 	"in one click on the institution\\'s page, or"    => 'in one click from the Institutions screen, or',
+	// And two that named the Interests tab of the Students screen, which left in 1.123.140.
+	'The page where an Administrator answers the interest.' => 'The Interests tab of the Students screen.',
+	'See the student and the representative to write to:'   => 'The student and the representative to write to are on the Interests tab:',
 );
 ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 
@@ -2520,7 +2523,7 @@ ck(
 	array( array_intersect_key( $sends_on, $sends_three ), array_values( array_filter( array_intersect_key( $sends_on, $sends_three ), static function ( $sentence ) { return false !== stripos( $sentence, 'sync' ) || 1 !== preg_match( '/^[^.]+\.$/', $sentence ); } ) ) ),
 	array(
 		array(
-			'invite-student'          => 'When a student is sent the invitation to their account: from the Students screen, or as the site creates the account of an enrolled student with invitation emails on.',
+			'invite-student'          => 'When a student is sent the invitation to their account: from Students on the Administrator Dashboard, or as the site creates the account of an enrolled student with invitation emails on.',
 			'invite-mentor'           => 'When a mentor is sent the invitation to their account: when an application to mentor is activated, or from the Mentors screen.',
 			'student-assigned-mentor' => 'About a minute after a current student is assigned to a mentor who has not been emailed about them: one email per mentor, listing every such student.',
 		),

@@ -303,21 +303,15 @@ final class WPCPM_Institution_Talks_Bulk_View {
 		printf( '<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s</p>', esc_html( $title ), esc_html( implode( '. ', $new ) . '.' ) );
 
 		if ( $n > 0 ) {
-			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'Nothing is saved yet, and nobody gets an email about it.', 'wpcredits-program-manager' ) );
+			$yet = empty( $draft['rest'] ) ? __( 'Nothing is saved yet, and nobody gets an email about it.', 'wpcredits-program-manager' ) : __( 'These are not saved yet, and nobody gets an email about them.', 'wpcredits-program-manager' );
+
+			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html( $yet ) );
 		}
 
 		echo '</div></header>';
 
-		if ( (int) $draft['asked'] > count( $draft['rows'] ) ) {
-			$first = sprintf(
-				/* translators: 1: how many schools were selected, 2: the most one change takes. */
-				__( 'You selected %1$s schools. One change takes at most %2$s, so these are the first %2$s of them. Do the rest after this one.', 'wpcredits-program-manager' ),
-				number_format_i18n( (int) $draft['asked'] ),
-				number_format_i18n( WPCPM_Institution_Talks_Bulk::MAX )
-			);
-
-			echo WPCPM_UI::intro( $first ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part.
-		}
+		// What the press before this one did, when it ran out of time: this page is what it left.
+		self::render_said( $address );
 
 		$have = array_values( wp_list_pluck( array_intersect_key( $draft['rows'], $same ), 'name' ) );
 
@@ -508,6 +502,15 @@ final class WPCPM_Institution_Talks_Bulk_View {
 			self::leave();
 		}
 
+		self::say_applied( $done );
+	}
+
+	/**
+	 * Say what a press changed, and go back to the list; or on to the page of the schools it had no time for.
+	 *
+	 * @param array $done `WPCPM_Institution_Talks_Bulk::apply()`'s.
+	 */
+	private static function say_applied( array $done ) {
 		$n    = count( $done['changed'] );
 		$said = array(
 			/* translators: %s: how many schools. */
@@ -534,8 +537,32 @@ final class WPCPM_Institution_Talks_Bulk_View {
 			$said[] = sprintf( __( 'Not in Partnerships any more: %s.', 'wpcredits-program-manager' ), implode( ', ', $why['gone'] ) );
 		}
 
-		self::say( $n < 1 ? 'error' : ( 1 === count( $said ) && array() === $done['refused'] ? 'success' : 'warning' ), array_merge( $said, self::refused( $done ) ), (int) $done['post'] );
-		self::leave();
+		$tone = $n < 1 ? 'error' : ( 1 === count( $said ) && array() === $done['refused'] ? 'success' : 'warning' );
+		$said = array_merge( $said, self::refused( $done ) );
+
+		if ( $n > 0 && ! empty( $done['later'] ) ) {
+			$said[] = __( 'The schools changed before them have an Undo of their own, under Changes to several schools.', 'wpcredits-program-manager' );
+		}
+
+		if ( $done['to_do'] > 0 ) {
+			$tone   = 'success' === $tone ? 'info' : $tone;
+			$said[] = self::to_do( $done['to_do'], __( 'Save the change', 'wpcredits-program-manager' ) );
+		}
+
+		self::say( $tone, $said, (int) $done['post'] );
+		self::leave( $done['to_do'] > 0 ? array( self::ARG_REVIEW => $done['next'] ) : array() );
+	}
+
+	/**
+	 * How many schools a press had no time for, and what goes on with them.
+	 *
+	 * @param int    $n      How many, 1 or more.
+	 * @param string $button The button to press again.
+	 * @return string
+	 */
+	private static function to_do( $n, $button ): string {
+		/* translators: 1: how many schools, 2: the button that goes on, "Save the change" or "Undo". */
+		return sprintf( _n( '%1$s school is still to do. Press %2$s to go on.', '%1$s schools are still to do. Press %2$s to go on.', $n, 'wpcredits-program-manager' ), number_format_i18n( $n ), $button );
 	}
 
 	/**
@@ -554,6 +581,16 @@ final class WPCPM_Institution_Talks_Bulk_View {
 			self::leave();
 		}
 
+		self::say_undone( $undone, $post_id );
+	}
+
+	/**
+	 * Say what an Undo put back, and go back to the list.
+	 *
+	 * @param array $undone  `WPCPM_Institution_Talks_Bulk::undo()`'s.
+	 * @param int   $post_id The change.
+	 */
+	private static function say_undone( array $undone, $post_id ) {
 		$n    = count( $undone['undone'] );
 		$left = $undone['left'];
 		$said = array(
@@ -573,7 +610,15 @@ final class WPCPM_Institution_Talks_Bulk_View {
 			$said[] = sprintf( __( 'Not changed back yet, because somebody is saving it at this moment: %s. Press Undo again in a minute.', 'wpcredits-program-manager' ), $names );
 		}
 
-		self::say( 1 === count( $said ) && $n > 0 && array() === $undone['refused'] ? 'success' : 'warning', array_merge( $said, self::refused( $undone ) ) );
+		$tone = 1 === count( $said ) && $n > 0 && array() === $undone['refused'] ? 'success' : 'warning';
+		$said = array_merge( $said, self::refused( $undone ) );
+
+		if ( $undone['to_do'] > 0 ) {
+			$tone   = 'success' === $tone ? 'info' : $tone;
+			$said[] = self::to_do( $undone['to_do'], __( 'Undo', 'wpcredits-program-manager' ) );
+		}
+
+		self::say( $tone, $said, $undone['to_do'] > 0 ? (int) $post_id : 0 );
 		self::leave();
 	}
 
@@ -651,15 +696,29 @@ final class WPCPM_Institution_Talks_Bulk_View {
 	 * @param string $address The list's address.
 	 */
 	public static function render_outcome( $address ) {
-		$flash = WPCPM_Flash::take( self::FLASH );
-
-		if ( is_array( $flash ) && isset( $flash['tone'], $flash['text'], $flash['undo'] ) ) {
-			$message = WPCPM_Dashboard_Card::message( (string) $flash['tone'], (string) $flash['text'], 'wpcpm-talks__message' );
-
-			echo $flash['undo'] > 0 ? WPCPM_UI::outcome( $message, self::undo_form( (int) $flash['undo'], $address ) ) : $message; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message() and in undo_form().
-		} elseif ( '' !== self::asked( self::ARG_REVIEW ) ) {
+		if ( ! self::render_said( $address ) && '' !== self::asked( self::ARG_REVIEW ) ) {
 			echo WPCPM_Dashboard_Card::message( 'error', WPCPM_Institution_Talks_Bulk::gone()->get_error_message(), 'wpcpm-talks__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message().
 		}
+	}
+
+	/**
+	 * What the last press did, once, with Undo beside it.
+	 *
+	 * @param string $address The list's address.
+	 * @return bool Whether there was one to say.
+	 */
+	private static function render_said( $address ): bool {
+		$flash = WPCPM_Flash::take( self::FLASH );
+
+		if ( ! is_array( $flash ) || ! isset( $flash['tone'], $flash['text'], $flash['undo'] ) ) {
+			return false;
+		}
+
+		$message = WPCPM_Dashboard_Card::message( (string) $flash['tone'], (string) $flash['text'], 'wpcpm-talks__message' );
+
+		echo $flash['undo'] > 0 ? WPCPM_UI::outcome( $message, self::undo_form( (int) $flash['undo'], $address ) ) : $message; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message() and in undo_form().
+
+		return true;
 	}
 
 	/**

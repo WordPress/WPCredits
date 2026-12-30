@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.139
+Stable tag: 1.123.140
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,23 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.140 =
+
+Everything about students is on the Administrator Dashboard, and the **Students** screen leaves wp-admin.
+
+* **Students** shows what you can do with several students as buttons over the list: enroll, graduate, pause, send invites, and record who left. Select the students and press a button. The next page shows who it is for, who is left out and why, and who gets an email, and nothing happens before you press the button there.
+* When a list has several pages, you can select everyone on all of them, not only the page you see: on **Students** and on **Accounts**. The filters decide who that is, and clearing a box leaves one out.
+* **Partnerships** changes up to 500 schools at once.
+* **Students** sends the invitations. A student's page has **Send invite** or **Resend invite** beside **Graduate** and **Pause**, and **Never invited** and **Invited** under **Invitation** find who to send one to.
+* **Registrations** is a new page in the menu, under **Students**. It lists everyone who registered through the form, what happened to each registration, and the student's state now. Search it by name or email address.
+* A registration that could not be added, or is held, is also on **Overview**, in **Registrations to check**. Open one that is held to read the form before you add it, or to mark it as spam.
+* **Interest from students** is a card on **Overview**. It shows what each student sent and who to write to, with **Mark as contacted**, **Close** and **Mark as spam**. The ones you answered are at the end of the card.
+* **Delete for good** asks first, for a registration and for a student's interest.
+* **Students** finds a student by a record ID too, and by the address they sign in with when their record holds another.
+* A student's page shows the email address the site writes to. When the enrollment has another address, the page names that one too.
+* Old links and bookmarks to the wp-admin screen, and the links in emails already sent, open the matching page.
+* **Accounts**: creating accounts for several schools at once no longer waits until every Confirmed school has an agreement. A school with none is left out and named.
 
 = 1.123.139 =
 

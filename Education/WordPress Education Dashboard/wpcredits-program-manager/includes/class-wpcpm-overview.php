@@ -101,7 +101,7 @@ final class WPCPM_Overview {
 			'agreements'           => WPCPM_Admin_Redirects::institutions( 'queue', array(), 'agreements' ),
 			'reports'              => WPCPM_Admin_Redirects::institutions( 'reports', array(), 'reports' ),
 			'requests'             => WPCPM_Admin_Redirects::institutions( 'queue', array(), 'requests' ),
-			'graduation'           => admin_url( 'admin.php?page=wpcpm-students&wpcpm_student_status=' . rawurlencode( WPCPM_Program::STATUS_PENDING ) ),
+			'graduation'           => WPCPM_Admin_Redirects::students( '', array( 'wpcpm_student_status' => WPCPM_Program::STATUS_PENDING ) ),
 			'mentor_applications'  => admin_url( 'admin.php?page=wpcpm-mentors&tab=queue' ),
 			// Each at its own card on the queue tab, the id the card carries there; the events' card
 			// carries the id the Administrator Dashboard's Events card links to as well.

@@ -53,6 +53,7 @@ function wp_enqueue_script( $handle ) {}
 function _doing_it_wrong( $function_name, $message, $version ) {}
 function sanitize_key( $key ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) ); }
 function wp_create_nonce( $action ) { return 'n0nce-' . $action; }
+function number_format_i18n( $n ) { return number_format( $n ); }
 
 require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
 require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
@@ -286,6 +287,16 @@ ck( 'V1: the panel of "Cancel the event" holds no field a person fills in, its c
 $fixture_dir = sys_get_temp_dir() . '/wpcpm-parts-js-' . getmypid();
 if ( ! is_dir( $fixture_dir ) ) {
 	mkdir( $fixture_dir, 0700 );
+}
+// The bar over a list whose rows are selected, and two rows' boxes.
+$pages['bar'] = WPCPM_UI::pick_bar( array( 'id' => 'bar-one', 'action' => 'https://example.org/', 'label' => 'Change several at once', 'hint' => 'Select them below.', 'next' => 'Now press Send.', 'hidden' => '', 'on' => 0, 'total' => 2, 'most' => 2, 'all' => 'https://example.org/?all=1', 'none' => 'https://example.org/', 'all_label' => 'Select all 2', 'button' => 'Send', 'confirm' => 'Send them?' ) );
+foreach ( array( '201', '202' ) as $box ) {
+	$pages['bar'] .= WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => $box, 'label' => 'Select ' . $box, 'on' => false, 'off' => false ) );
+}
+// The same over one page of a list that has more, with fields that hold what was typed; the second with rows of other pages selected.
+foreach ( array( 'bar-pages' => 0, 'bar-rest' => 25 ) as $name => $rest ) {
+	$pages[ $name ] = WPCPM_UI::pick_bar( array( 'id' => 'bar-one', 'action' => 'https://example.org/', 'label' => 'Change several at once', 'hidden' => '', 'on' => 0, 'total' => 2, 'most' => 2, 'rest' => $rest, 'all' => 'https://example.org/?all=1#bar-one', 'none' => 'https://example.org/?who=all#bar-one', 'all_label' => 'Select page', 'every' => 'https://example.org/?all=every#bar-one', 'every_label' => 'Select every page', 'button' => 'Send', 'fields' => array( array( 'id' => 'f-day', 'name' => 'day', 'label' => 'Day', 'type' => 'date', 'data' => array( 'wpcpm-carry' => 'x_day' ) ), array( 'id' => 'f-who', 'name' => 'to', 'label' => 'To', 'type' => 'text', 'data' => array( 'wpcpm-carry' => 'x_to' ) ) ) ) )
+		. WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => '201', 'label' => 'Select 201', 'on' => false, 'off' => false ) ) . WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => '202', 'label' => 'Select 202', 'on' => false, 'off' => false ) );
 }
 $fixture = $fixture_dir . '/decide.json';
 file_put_contents( $fixture, json_encode( $pages ) );

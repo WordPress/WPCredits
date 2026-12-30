@@ -28,7 +28,7 @@ final class WPCPM_Work_Filter {
 	const ARG_COUNTRY = 'wpcpm_work_country';
 
 	/** The Overview's queues that are about a school or its students, by their keys: the ones a choice can hold. */
-	const QUEUES = array( 'applications', 'agreements', 'reports', 'requests', 'enrollments', 'graduation' );
+	const QUEUES = array( 'applications', 'agreements', 'reports', 'requests', 'registrations', 'enrollments', 'graduation', 'student-interests' );
 
 	/** Nobody assigned; no country on record. */
 	const NONE = 'none';
@@ -292,8 +292,18 @@ final class WPCPM_Work_Filter {
 			}
 		}
 
-		if ( isset( $data['graduation'] ) ) {
-			$data['graduation'] = $by( (array) $data['graduation'], 'institution' );
+		foreach ( array( 'graduation', 'registrations' ) as $queue ) {
+			if ( isset( $data[ $queue ] ) ) {
+				$data[ $queue ] = $by( (array) $data[ $queue ], 'institution' );
+			}
+		}
+
+		if ( ! empty( $data['student_interests'] ) ) {
+			$data['student_interests'] = WPCPM_Student_Interests_Card::read(
+				static function ( $id ) use ( $asked ): bool {
+					return WPCPM_Student_Interests_Card::held_by( $asked, (int) $id );
+				}
+			);
 		}
 
 		// Only the rows the card draws are marked, so the rows it draws now are marked again.

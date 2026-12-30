@@ -1,9 +1,9 @@
 <?php
 /**
- * Where an address of a retired wp-admin screen leads now (1.123.139).
+ * Where an address of a retired wp-admin screen leads now (1.123.139, and the Students screen since 1.123.140).
  *
- * What this pins: every form of the Institutions screen's address, from its tabs, its emails and its
- * links, has one new place on the Administrator Dashboard; a value in the address that is no record and
+ * What this pins: every form of the Institutions screen's address and of the Students screen's, from its tabs, its
+ * emails and its links, has one new place on the Administrator Dashboard; a value in the address that is no record and
  * no number is dropped, never carried; an address the table does not know answers '', so the caller
  * changes nothing; and nothing is answered while the dashboard's page is missing, or while the site does
  * not draw the view the address would open.
@@ -32,7 +32,12 @@ class Went extends Exception {}
 function wp_safe_redirect( $url, $status = 302 ) { throw new Went( $status . ' ' . $url ); }
 
 class WPCPM_Roles { const CAP_MANAGE = 'manage_wpcredits'; }
+class WPCPM_Program { const STATUS_PENDING = 'Pending Graduation'; public static function track( $status ) { return 'Example Track' === $status ? 'example' : ''; } }
+class WPCPM_People { public static function on_site() { return $GLOBALS['people']; } }
 class WPCPM_Administrators_Cards { public static function site_keeps_all() { return $GLOBALS['on_site']; } }
+class WPCPM_Institutions_Index {
+	public static function rows() { return array( 'recEXAMPLE0000001' => array( 'name' => 'Example & Sons' ), 'recEXAMPLE0000002' => array( 'name' => 'Example Two' ) ); }
+}
 class WPCPM_Mentors_Sync {
 	public static function is_record_id( $v ) { return 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', (string) $v ); }
 }
@@ -43,6 +48,7 @@ class WPCPM_Administrators_Dashboard {
 	public static function application_url( $id ) { return self::page_url() . '?wpcpm_app_id=' . (int) $id . '#wpcpm-application-' . (int) $id; }
 	public static function view_url( $view = 'overview' ) { return 'overview' === $view ? self::page_url() : self::page_url() . '?wpcpm_view=' . $view; }
 	public static function card_url( $card, $item = '' ) { require_once __DIR__ . '/stubs/card-url.php'; return wpcpm_test_card_url( self::page_url(), $card, $item ); }
+	public static function asked_card_url( $card, array $args = array(), $item = '' ) { return add_query_arg( array( 'wpcpm_card' => $card ) + $args, self::page_url() ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card ); }
 }
 
 class WPCPM_Institutions_Dashboard {
@@ -68,6 +74,7 @@ $page   = 'https://example.test/administrator-dashboard/';
 $school = 'recEXAMPLE0000001';
 
 $GLOBALS['on_site']     = true;
+$GLOBALS['people']      = true;
 $GLOBALS['manages']     = true;
 $GLOBALS['admin_page']  = $page;
 $GLOBALS['school_page'] = 'https://example.test/institution-dashboard/';
@@ -157,27 +164,84 @@ ck( 'an Administrator is taken to the new place', $open( 'wpcpm-institutions', $
 $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 $GLOBALS['manages'] = true;
-ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-students', array( 'page' => 'wpcpm-students' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
+ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
 $GLOBALS['on_site'] = false;
 ck( 'and the screen itself while it has not moved', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 
-// No other file of the plugin writes the screen's address, so none can be left behind; and no text sends anybody to the
-// screen but the two an Airtable sync needs, which the site says only while that sync still runs.
+// The Students screen: its accounts are the Students view, its registrations a view of their own, its interests a card.
+$GLOBALS['on_site'] = true;
+$at      = static function ( array $query ) { return WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-students' ) + $query ); };
+$list    = $page . '?wpcpm_view=students';
+$forms   = $page . '?wpcpm_view=student-registrations';
+$card    = $page . '?wpcpm_card=student-interests#wpcpm-student-interests';
+ck( 'the bare Students screen, its first tab, its sync and a tab nobody knows are the Students view', array( $at( array() ), $at( array( 'tab' => 'accounts' ) ), $at( array( 'tab' => 'sync' ) ), $at( array( 'tab' => 'nope' ) ) ), array( $list, $list, $list, $list ) );
+ck( 'a search was over every account, so it opens the list of every student, its plus kept', $at( array( 'tab' => 'accounts', 's' => ' student+one@example.org ' ) ), $list . '&wpcpm_students_show=all&wpcpm_students_find=student%2Bone%40example.org' );
+ck( 'so does one institution\'s students: the old address held its name, the list takes its record', $at( array( 'wpcpm_institution' => 'Example & Sons' ) ), $list . '&wpcpm_students_show=all&wpcpm_students_institution=' . $school );
+ck( 'a name no institution has now stays the filter, so the list is empty and names it, never every student', array( $at( array( 'wpcpm_institution' => 'Example Three' ) ), $at( array( 'wpcpm_institution' => 'Example Three', 's' => 'ada' ) ) ), array( $list . '&wpcpm_students_show=all&wpcpm_students_institution=Example%20Three', $list . '&wpcpm_students_show=all&wpcpm_students_institution=Example%20Three&wpcpm_students_find=ada' ) );
+ck( 'the students waiting to graduate are their own list, of one institution too', array( $at( array( 'wpcpm_student_status' => 'Pending Graduation' ) ), $at( array( 'wpcpm_student_status' => 'Pending Graduation', 'wpcpm_institution' => 'Example & Sons' ) ) ), array( $list . '&wpcpm_students_show=pending', $list . '&wpcpm_students_show=pending&wpcpm_students_institution=' . $school ) );
+ck( 'a track\'s status opens the current students on it', $at( array( 'wpcpm_student_status' => 'Example Track' ) ), $list . '&wpcpm_students_show=current&wpcpm_students_track=example' );
+ck( 'paused, graduated and dropped out are lists of their own', array( $at( array( 'wpcpm_student_status' => 'Paused' ) ), $at( array( 'wpcpm_student_status' => 'Graduate' ) ), $at( array( 'wpcpm_student_status' => 'Dropped out' ) ) ), array( $list . '&wpcpm_students_show=paused', $list . '&wpcpm_students_show=graduated', $list . '&wpcpm_students_show=left' ) );
+ck( 'any other status opens every student', $at( array( 'wpcpm_student_status' => 'Example Status' ) ), $list . '&wpcpm_students_show=all' );
+ck( 'the never invited and the invited are a choice in the list', array( $at( array( 'wpcpm_view' => 'never-invited' ) ), $at( array( 'wpcpm_view' => 'invited' ) ), $at( array( 'wpcpm_view' => 'other' ) ) ), array( $list . '&wpcpm_students_show=all&wpcpm_students_invite=never', $list . '&wpcpm_students_show=all&wpcpm_students_invite=sent', $list ) );
+ck( 'Registrations is its own view', $at( array( 'tab' => 'registrations' ) ), $forms );
+ck( 'each of its lists opens as itself: the ones that could not be written are the ones that need an Administrator', array( $at( array( 'tab' => 'registrations', 'sreg_view' => 'all' ) ), $at( array( 'tab' => 'registrations', 'sreg_view' => 'waiting' ) ), $at( array( 'tab' => 'registrations', 'sreg_view' => 'failed' ) ), $at( array( 'tab' => 'registrations', 'sreg_view' => 'unconfirmed' ) ), $at( array( 'tab' => 'registrations', 'sreg_view' => 'spam' ) ), $at( array( 'tab' => 'registrations', 'sreg_view' => 'nope' ) ) ), array( $forms, $forms . '&wpcpm_registrations_show=waiting', $forms . '&wpcpm_registrations_show=needs', $forms . '&wpcpm_registrations_show=unconfirmed', $forms . '&wpcpm_registrations_show=spam', $forms ) );
+ck( 'Interests, which the email of a new one names, is the card, drawn even when it is empty', array( $at( array( 'tab' => 'interests' ) ), $at( array( 'tab' => 'interests', 'sint_view' => 'new' ) ), $at( array( 'tab' => 'interests', 'sint_view' => 'held' ) ) ), array( $card, $card, $card ) );
+$fold = $page . '?wpcpm_card=student-interests&wpcpm_student_interests_page=1#wpcpm-student-interests-answered';
+ck( 'and the answered ones are its fold, open', array( $at( array( 'tab' => 'interests', 'sint_view' => 'contacted' ) ), $at( array( 'tab' => 'interests', 'sint_view' => 'closed' ) ), $at( array( 'tab' => 'interests', 'sint_view' => 'spam', 'sint_paged' => '3' ) ) ), array( $fold, $fold, $fold ) );
+ck( 'a list in place of a word is read as nothing', $at( array( 'tab' => array( 'interests' ), 's' => array( 'x' ), 'wpcpm_institution' => array( 'x' ), 'wpcpm_student_status' => array( 'x' ) ) ), $list );
+$GLOBALS['views_off'] = array( 'student-registrations' );
+ck( 'a view the site does not draw is no new place', $at( array( 'tab' => 'registrations' ) ), '' );
+$GLOBALS['views_off'] = array();
+
+$was   = 'https://example.test/wp-admin/admin.php?page=wpcpm-students';
+$asks  = static function () {
+	return array(
+		WPCPM_Admin_Redirects::students(),
+		WPCPM_Admin_Redirects::students( 'sync' ),
+		WPCPM_Admin_Redirects::students( 'registrations' ),
+		WPCPM_Admin_Redirects::students( 'interests' ),
+		WPCPM_Admin_Redirects::students( '', array( 'wpcpm_student_status' => 'Pending Graduation' ) ),
+		WPCPM_Admin_Redirects::students( 'accounts', array( 's' => 'student+one@example.org' ), 'wpcpm-accounts-list' ),
+	);
+};
+$were  = array( $was, $was . '&tab=sync', $was . '&tab=registrations', $was . '&tab=interests', $was . '&wpcpm_student_status=Pending%20Graduation', $was . '&tab=accounts&s=student%2Bone%40example.org#wpcpm-accounts-list' );
+$GLOBALS['people'] = false;
+ck( 'while the site does not keep the students\' record the screen has not moved, and the plugin\'s links lead to it', array( WPCPM_Admin_Redirects::students_moved(), $asks(), $open( 'wpcpm-students', array( 'page' => 'wpcpm-students' ) ) ), array( false, $were, 'left to WordPress' ) );
+$GLOBALS['people']     = true;
+$GLOBALS['admin_page'] = '';
+ck( 'nor while the dashboard\'s page is missing', array( WPCPM_Admin_Redirects::students_moved(), $asks() ), array( false, $were ) );
+$GLOBALS['admin_page'] = $page;
+$GLOBALS['on_site']    = false;
+ck( 'it moves whether or not the site keeps the institutions\' record: nothing of it is theirs', array( WPCPM_Admin_Redirects::students_moved(), $asks() ), array(
+	true,
+	array( $list, $list, $forms, $card, $list . '&wpcpm_students_show=pending', $list . '&wpcpm_students_show=all&wpcpm_students_find=student%2Bone%40example.org' ),
+) );
+ck( 'and an old address opened leads to the new place, for an Administrator', $open( 'wpcpm-students', array( 'page' => 'wpcpm-students', 'tab' => 'interests' ) ), '302 ' . $card );
+$GLOBALS['manages'] = false;
+ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-students', array( 'page' => 'wpcpm-students' ) ), 'left to WordPress' );
+$GLOBALS['manages'] = true;
+ck( 'the page WordPress named is the one answered, whatever the address says', $open( 'wpcpm-students', array( 'page' => 'wpcpm-institutions', 'tab' => 'reports' ) ), 'left to WordPress' );
+
+// No other file of the plugin writes either screen's address, so none can be left behind; and no text sends anybody to
+// the Institutions screen but the two an Airtable sync needs, which the site says only while that sync still runs.
 $written = array();
 $named   = array();
+$sent    = array();
 $read    = 0;
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 	if ( 'php' !== $file->getExtension() ) { continue; }
 	++$read;
 	foreach ( token_get_all( (string) file_get_contents( $file->getPathname() ) ) as $token ) {
 		if ( ! is_array( $token ) || ! in_array( $token[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) ) { continue; }
-		if ( 1 === preg_match( '/wpcpm-institutions(?![\w-])/', $token[1] ) ) { $written[] = $file->getBasename(); }
+		if ( 1 === preg_match( '/wpcpm-(?:institutions|students)(?![\w-])/', $token[1] ) ) { $written[] = $file->getBasename(); }
+		if ( 1 === preg_match( '/Students (?:and \w+ )?screen|and Students screens|Students > |(?:Interests|Registrations) tab/', $token[1] ) && 1 !== preg_match( '/Airtable|\bsync|mentors run/', $token[1] ) ) { $sent[] = $token[1]; }
 		if ( false !== strpos( $token[1], 'Institutions screen' ) && false === strpos( $token[1], 'Sync and storage tab' ) ) { $named[] = $token[1]; }
 	}
 }
 ck( 'the whole plugin is read', $read > 200, true );
-ck( 'no other file writes the screen\'s address', array_values( array_unique( $written ) ), array( 'class-wpcpm-admin-redirects.php' ) );
+ck( 'no other file writes either screen\'s address', array_values( array_unique( $written ) ), array( 'class-wpcpm-admin-redirects.php' ) );
 ck( 'and the one text that names the screen is its own link, drawn only until it has moved', $named, array( "'Open on the Institutions screen'" ) );
+ck( 'and so is the Students screen, but in the texts that speak of the sync or the base, said only while they are in use', $sent, array( "'Open on the Students screen'" ) );
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

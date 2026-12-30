@@ -104,7 +104,13 @@ function esc_url( $url ) {
 function admin_url( $path = '' ) {
 	return 'https://site.example/wp-admin/' . $path . ( $GLOBALS['hostile'] ? '&x=<x>' : '' );
 }
-function add_query_arg( $key, $value, $url ) {
+function add_query_arg( $key, $value, $url = null ) {
+	if ( is_array( $key ) ) {
+		foreach ( $key as $name => $one ) {
+			$value = add_query_arg( $name, $one, $value );
+		}
+		return $value;
+	}
 	return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . $key . '=' . $value;
 }
 function get_option( $key, $default = false ) {
@@ -1340,6 +1346,11 @@ class WPCPM_People_Views {
 
 	public static function account_keys_for( $user_id, $profiles = true ) {
 		return array();
+	}
+}
+if ( ! function_exists( 'sanitize_text_field' ) ) {
+	function sanitize_text_field( $text ) {
+		return trim( strip_tags( (string) $text ) );
 	}
 }
 if ( ! function_exists( 'sanitize_key' ) ) {

@@ -1571,6 +1571,7 @@ $table  = static function ( array $rows ) {
 $header = '<h2 class="wpcpm-ui-item__title" id="wpcpm-enrollment-record-title"><a href="https://example.org/student-card/?student=101">Pădure Înaltă</a><code class="wpcpm-ui-item__ref">' . $e1 . '</code></h2>'
 	. '<p class="wpcpm-ui-item__facts"><span class="wpcpm-status wpcpm-status--green">Enrolled</span><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Track A Label</span><span class="wpcpm-ui-item__fact">School A</span><span class="wpcpm-ui-item__fact">Started September 1, 2026</span><span class="wpcpm-ui-item__fact">Mentor: Źdźbło Łąkowe</span></span></p>';
 $rows_e1 = array(
+	str_replace( 'ADDRESS', '<a href="mailto:padure@example.org">padure@example.org</a>', tr( 'Email address', 'ADDRESS' ) ),
 	tr( 'Track', 'Track A Label' ),
 	tr( 'Institution', 'School A' ),
 	tr( 'Mentor', 'Źdźbło Łąkowe' ),
@@ -1634,7 +1635,7 @@ if ( class_exists( 'WPCPM_Enrollment_Card' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are handle_details, handle_move, handle_note, handle_welcome, init and render', $methods, array( 'handle_details', 'handle_move', 'handle_note', 'handle_welcome', 'init', 'render' ) );
+	ck( 'the public methods are the four handlers, init and render, and what several students at once ask of the card (1.123.140)', $methods, array( 'after', 'decision_words', 'email_words', 'for_state', 'handle_details', 'handle_move', 'handle_note', 'handle_welcome', 'init', 'mentors', 'offers', 'perform', 'reason_words', 'reasons', 'refusal_words', 'render', 'takes_mentor', 'track_ready' ) );
 	$params = array();
 	foreach ( $class->getMethod( 'render' )->getParameters() as $param ) {
 		$params[] = '$' . $param->getName() . ( $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '' );
@@ -1935,7 +1936,7 @@ ck( 'a key nobody holds: the plain refusal, nothing written', array( $gone_save[
 // ------------------------------------------------------------------ an account that was deleted, and a card that is not there
 echo "--- the person and the record\n";
 $orphan = draw( $e2, 7, false );
-ck( 'an enrollment of an account that was deleted: no link and "Held by no account"', array( false === strpos( $orphan, '<a href' ), false !== strpos( $orphan, 'Held by no account' ), 1 === preg_match( '#<h2 class="wpcpm-ui-item__title" id="wpcpm-enrollment-record-title">Account Gone<code class="wpcpm-ui-item__ref">' . $e2 . '</code></h2>#', $orphan ) ), array( true, true, true ) );
+ck( 'an enrollment of an account that was deleted: no link and "Held by no account"', array( false === strpos( $orphan, '<a href="https' ), false !== strpos( $orphan, 'Held by no account' ), 1 === preg_match( '#<h2 class="wpcpm-ui-item__title" id="wpcpm-enrollment-record-title">Account Gone<code class="wpcpm-ui-item__ref">' . $e2 . '</code></h2>#', $orphan ) ), array( true, true, true ) );
 foreach ( array( 'a key nobody holds' => 'enrSITE0000009999', 'a removed one' => $e7, 'abc' => 'abc', 'an empty key' => '' ) as $why => $missing_key ) {
 	ck( 'not found, ' . $why . ': the head with the sentence, the messages, the line, and no article', array( draw( $missing_key, 7, true ), draw( $missing_key, 7, false ) ), array( $gone, $gone . $line_p ) );
 }
@@ -1948,7 +1949,7 @@ $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['access'] ]       = array( 
 $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['answers'] ]      = array( array( 'Question' => 'Sample answer' ) );
 $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['registration'] ] = array( array( 'address' => 'Sample address 1', 'phone' => '555-0100' ) );
 $all = draw( $e1, 7, true ) . draw( $e1, 7, false ) . draw( $e5, 7, true ) . draw( $e3, 7, true );
-ck( 'no drawing holds the accessibility needs, an answer or an address', array( false === strpos( $all, 'Sample need' ), false === strpos( $all, 'Sample answer' ), false === strpos( $all, 'Sample address' ), false === strpos( $all, '555-0100' ), false === strpos( $all, 'padure@example.org' ), false === strpos( $all, 'CODE-MARKER' ) ), array( true, true, true, true, true, true ) );
+ck( 'no drawing holds the accessibility needs, an answer, a postal address, a phone number or a code', array( false === strpos( $all, 'Sample need' ), false === strpos( $all, 'Sample answer' ), false === strpos( $all, 'Sample address' ), false === strpos( $all, '555-0100' ), false === strpos( $all, 'CODE-MARKER' ) ), array( true, true, true, true, true ) );
 unset( $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['access'] ], $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['answers'] ], $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['registration'] ] );
 
 // ------------------------------------------------------------------ a drawing writes and sends nothing
@@ -2210,7 +2211,7 @@ ck(
 	),
 	array(
 		array(
-			array( 'Reason', 'Required', '' ),
+			array( 'Reason', 'Required', 'With Withdrew the email confirms the withdrawal. With any other reason it says that the student left, and not why.' ),
 			array( 'Note', 'Optional', 'The student and their tutor are emailed. The note stays here and is sent to nobody.' ),
 		),
 		'Record that the student dropped out',
@@ -2416,7 +2417,7 @@ ck( 'the constants the handlers answer to', array_map( static function ( $name )
 $no_account = decide_case( 'enrSITE0000000311', 0, array( 'state' => WPCPM_Enrollment_States::ENROLLED, 'email' => 'zdzblo.sample@example.org' ) );
 $not_yet    = 'Not given yet: the site gives it within a minute.';
 $drawn      = draw( 'enrSITE0000000311', 7, true );
-ck( 'an enrolled student with no account and no refusal on record: "Student account" after "Mentor", saying the site gives it within a minute', array( kv( $drawn, 'Student account' ), array_slice( kv_labels( $drawn ), 2, 3 ) ), array( $not_yet, array( 'Mentor', 'Student account', 'Tutor' ) ) );
+ck( 'an enrolled student with no account and no refusal on record: "Student account" after "Mentor", saying the site gives it within a minute', array( kv( $drawn, 'Student account' ), array_slice( kv_labels( $drawn ), 3, 3 ) ), array( $not_yet, array( 'Mentor', 'Student account', 'Tutor' ) ) );
 WPCPM_Institution_Audit::record_enrollment( array( 'kind' => 'account_refused', 'enrollment' => 'enrSITE0000000311', 'ground' => 'system', 'message' => 'The enrollment\'s address is not one an account can be made for, so no account was given.', 'data' => array( 'address' => false ) ) );
 $address_row = kv( draw( 'enrSITE0000000311', 7, true ), 'Student account' );
 WPCPM_Institution_Audit::record_enrollment( array( 'kind' => 'account_refused', 'enrollment' => 'enrSITE0000000311', 'ground' => 'system', 'message' => 'The address belongs to an account that cannot be a student\'s, so no account was given.', 'data' => array( 'fenced' => true ) ) );
@@ -2453,17 +2454,31 @@ for ( $n = 0; $n < 60; $n++ ) {
 
 ck( 'a refusal under sixty later rows still gives its sentence', kv( draw( 'enrSITE0000000319', 7, true ), 'Student account' ), $refusal_a );
 ck(
-	'a refusal followed by six later rows still gives its sentence; a refused row, a registered student and a student with an account get no row; no drawing holds the address',
+	'a refusal followed by six later rows still gives its sentence; a refused row, a registered student and a student with an account get no row',
 	array(
 		kv( draw( 'enrSITE0000000313', 7, true ), 'Student account' ),
 		kv( draw( 'enrSITE0000000315', 7, true ), 'Student account' ),
 		kv( draw( 'enrSITE0000000314', 7, true ), 'Student account' ),
 		kv( $decide['enrolled'], 'Student account' ),
-		false === strpos( $drawn . $admin_row . draw( 'enrSITE0000000313', 7, true ), 'example.org' ) || false === strpos( strip_tags( $drawn . $admin_row ), '@' ),
-		false === strpos( $drawn . $admin_row . $fenced_row, 'zdzblo.sample' ) && false === strpos( $admin_row, 'Admin.Sample' ) && false === strpos( $admin_row, 'admin.sample' ),
 	),
-	array( $refusal_a, $refusal_b, null, null, true, true )
+	array( $refusal_a, $refusal_b, null, null )
 );
+
+// The Email address row (the owner, 30 December 2026): where the site writes to the student.
+wpcpm_test_user( 191, 'New.Sample@example.org' );
+wpcpm_test_user( 192, 'not an address' );
+decide_case( 'enrSITE0000000391', 191, array( 'state' => WPCPM_Enrollment_States::PAUSED, 'email' => 'old.sample@example.org' ) );
+decide_case( 'enrSITE0000000392', 192, array( 'state' => WPCPM_Enrollment_States::PAUSED, 'email' => 'Kept.Sample@example.org' ) );
+decide_case( 'enrSITE0000000393', 0, array( 'state' => WPCPM_Enrollment_States::PAUSED, 'email' => '' ) );
+decide_case( 'enrSITE0000000394', 0, array( 'state' => WPCPM_Enrollment_States::PAUSED, 'email' => 'odd?name+tag@example.org' ) );
+$mail_of = static function ( $key ) { return kv( draw( $key, 7, true ), 'Email address' ); };
+ck(
+	'the first row is the address the site writes to: the account\'s, with the enrollment\'s own beside it when that is another one; the enrollment\'s while no account has a usable one; none',
+	array( kv_labels( draw( 'enrSITE0000000391', 7, true ) )[0], $mail_of( 'enrSITE0000000391' ), $mail_of( 'enrSITE0000000392' ), $mail_of( 'enrSITE0000000311' ), $mail_of( 'enrSITE0000000393' ), substr_count( draw( 'enrSITE0000000391', 7, true ), 'mailto:new.sample@example.org' ) ),
+	array( 'Email address', 'new.sample@example.org. The enrollment has another one: old.sample@example.org', 'kept.sample@example.org', 'zdzblo.sample@example.org', 'Not recorded', 1 )
+);
+
+ck( 'an address with a question mark in it: the link keeps it whole, and the page shows it as it is', array( substr_count( draw( 'enrSITE0000000394', 7, true ), 'href="mailto:odd%3Fname%2Btag@example.org"' ), $mail_of( 'enrSITE0000000394' ) ), array( 1, 'odd?name+tag@example.org' ) );
 
 // The Administrator's test is the accounts class's own: the capability or the role, read before the history, the freeze on or off.
 $admin_sentence = 'This address belongs to an Administrator\'s account, so no student account was given.';
@@ -4461,6 +4476,130 @@ ck(
 );
 $back_a = decide_of( draw( $gone_a, 7, true ) );
 ck( 'an erased student: Reopen promises no welcome email', array( false !== strpos( $back_a, 'Nobody is emailed. The student' ), false !== strpos( $back_a, 'welcome email is sent' ) ), array( true, false ) );
+
+// ------------------------------------------------------------------ the invitation (1.123.140)
+echo "--- the invitation\n";
+$bare_card = draw( $e1, 7, true );
+// The invitations of the Students view, told what to answer; its own suite is bin/test-student-invites.php. Declared only
+// here, so that everything above draws the card without it.
+if ( ! class_exists( 'WPCPM_Student_Invites' ) ) {
+	class WPCPM_Student_Invites {
+		public static function messages( $choice ) { echo '<!--invited-->'; }
+		public static function words( $id ) { $GLOBALS['invite_asked'][] = $id; return $GLOBALS['invite_line']; }
+		public static function decision( $id, $here ) { $GLOBALS['invite_asked'][] = array( $id, $here ); return $GLOBALS['invite_form']; }
+	}
+}
+$GLOBALS['invite_asked'] = array();
+$GLOBALS['invite_line']  = '<b>Never</b>';
+$GLOBALS['invite_form']  = array( 'key' => 'invite', 'label' => 'Send invite', 'kind' => 'secondary', 'confirm' => 'Send it?', 'form_attrs' => array( 'method' => 'post' ), 'hidden' => static function () { echo '<i>posts</i>'; } );
+$with                    = draw( $e1, 7, true );
+ck( 'the row Invitation sent, for the student\'s account, comes right after the welcome email', array( $GLOBALS['invite_asked'][0], false === strpos( $bare_card, 'Invitation sent' ), 1 === preg_match( '#Welcome email.*?</tr><tr[^>]*><th[^>]*>Invitation sent</th><td[^>]*><b>Never</b></td></tr>#s', $with ), substr_count( $with, '<!--invited-->' ) ), array( 101, true, true, 1 ) );
+ck( 'its button stands in Decide with the others, after them and before the red ones, and comes back to this card', array( $GLOBALS['invite_asked'][1], decide_labels( $with ) ), array( array( 101, 'https://example.org/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=' . $e1 ), array_merge( array_diff( decide_labels( $bare_card ), $red = array( 'Drop out', 'Not continuing', 'Did not complete' ) ), array( 'Send invite' ), array_values( array_intersect( decide_labels( $bare_card ), $red ) ) ) ) );
+$GLOBALS['invite_form'] = array();
+$GLOBALS['invite_line'] = '';
+ck( 'no row for a student with no account, and none while the site does not keep the record', array( false === strpos( draw( $e1, 7, true ), 'Invitation sent' ), ( static function () use ( $e1 ) { $GLOBALS['invite_line'] = 'x'; return false === strpos( draw( $e1, 7, false ), 'Invitation sent' ); } )() ), array( true, true ) );
+
+// ------------------------------------------------------------------ several students at once (1.123.140)
+echo "--- several students at once\n";
+$bulk_file = WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk.php';
+ck( 'the engine is built', file_exists( $bulk_file ), true );
+
+if ( file_exists( $bulk_file ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-invites.php';
+	require_once $bulk_file;
+	if ( ! function_exists( 'wp_generate_password' ) ) {
+		function wp_generate_password( $length = 12, $special = true ) { return substr( str_repeat( bin2hex( random_bytes( 16 ) ), 4 ), 0, $length ); }
+	}
+
+	/** The page after a press is another request: it remembers nothing this one took. */
+	function another_page() {
+		$memory = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$memory->setAccessible( true );
+		}
+		$memory->setValue( null, array() );
+	}
+	/** A press for several: the draft made and read on the next page, then carried out. */
+	function several( $action, array $keys, array $typed = array(), $seconds = 60, $between = null, $listed = null ) {
+		as_admin( 7, false );
+		$GLOBALS['people_on_site'] = true;
+		$id = WPCPM_Students_Bulk::draft( $action, $keys );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		another_page();
+		if ( $between ) {
+			$between();
+		}
+		$done = WPCPM_Students_Bulk::press( $id, $listed ?? $keys, $typed, get_current_user_id(), $seconds );
+		another_page();
+		$done['again'] = WPCPM_Students_Bulk::drafted( $done['id'] );
+		return $done;
+	}
+	/** Of what was done: each name with the state it has now and whether an email went. */
+	function done_of( array $out ) {
+		return array_map( static function ( $one ) { return $one['name'] . ' ' . $one['state'] . ( $one['mailed'] ? ' mailed' : '' ) . ( '' !== $one['on'] ? ' on ' . $one['on'] : '' ); }, $out['done'] );
+	}
+
+	$GLOBALS['emails_on'] = true;
+	$states_offered = array();
+	foreach ( array_keys( WPCPM_Enrollment_States::states() ) as $one_state ) {
+		$states_offered[ $one_state ] = implode( ' ', WPCPM_Enrollment_Card::for_state( $one_state ) );
+	}
+	ck( 'what each state offers, by the state alone; a closed one can only be reopened', array_values( array_unique( $states_offered ) ), array( 'enroll not_continuing spam', 'graduate pause pending welcome drop_out not_continuing failed', 'resume drop_out not_continuing', 'graduate back', 'reopen' ) );
+	ck( 'every one of them is an action of the bar, and so are the two invitations', array_diff( array_merge( array( 'invite', 'resend' ), explode( ' ', implode( ' ', array_filter( $states_offered ) ) ) ), array_keys( WPCPM_Students_Bulk::actions() ) ), array() );
+	ck( 'none of the bar is filled: outlined, or red for the ones that end an enrollment', array_values( array_unique( array_column( WPCPM_Students_Bulk::actions(), 'kind' ) ) ), array( 'secondary', 'danger' ) );
+
+	list( $ba, $ia ) = handler_case( '901', array( 'name' => 'Bulk Ada' ) );
+	list( $bb, $ib ) = handler_case( '902', array( 'name' => 'Bulk Bob' ) );
+	list( $bc, $ic ) = handler_case( '903', array( 'name' => 'Bulk Cid', 'state' => WPCPM_Enrollment_States::PAUSED ) );
+	list( $bd, $idd ) = handler_case( '904', array( 'name' => 'Bulk Dan', 'state' => WPCPM_Enrollment_States::GRADUATED, 'current' => '', 'closed_from' => WPCPM_Enrollment_States::ENROLLED ) );
+	$GLOBALS['mails'] = array();
+	$out = several( 'pause', array( $ba, $bb, $bc, 'enrNOBODY00000001', $ba ) );
+	ck( 'Pause: the two enrolled are paused, nobody is emailed, and the one paused already is left alone', array( done_of( $out ), array_column( $out['left_out'], 'names' ), array( state_of_card( $ia ), state_of_card( $ib ), state_of_card( $ic ) ), $GLOBALS['mails'], $out['refused'], $out['left'] ), array( array( 'Bulk Ada paused', 'Bulk Bob paused' ), array( array( 'Bulk Cid' ) ), array( 'paused', 'paused', 'paused' ), array(), array(), 0 ) );
+	ck( 'each has a row of its own in the history, by the Administrator who pressed', array_map( static function ( $key ) { $rows = move_rows( $key ); $row = end( $rows ); return array( count( $rows ), (int) $row['actor'] === (int) $GLOBALS['uid'] ); }, array( $ba, $bb ) ), array( array( 1, true ), array( 1, true ) ) );
+	ck( 'the draft is used up', $out['again'], null );
+
+	$out = several( 'resume', array( $ba, $bb, $bc ) );
+	ck( 'Resume brings the three back', done_of( $out ), array( 'Bulk Ada enrolled', 'Bulk Bob enrolled', 'Bulk Cid enrolled' ) );
+
+	$out = several( 'graduate', array( $ba, $bb ), array( 'graduates_on' => '', 'note' => 'kept' ) );
+	ck( 'a field that needs something: nothing is done, the page is drawn again with what was typed and why', array( $out['done'], $out['problems'], $out['again']['typed'], array_keys( $out['again']['rows'] ), state_of_card( $ia ) ), array( array(), array( 'graduates_on' => 'Choose a day.' ), array( 'graduates_on' => '', 'note' => 'kept' ), array( $ba, $bb ), 'enrolled' ) );
+	$GLOBALS['mails'] = array();
+	$out = several( 'graduate', array( $ba, $bb ), array( 'graduates_on' => $today, 'note' => 'Together' ) );
+	ck( 'Graduate, today: both graduated and both emailed, each once', array( done_of( $out ), count( $GLOBALS['mails'] ) ), array( array( 'Bulk Ada graduated mailed', 'Bulk Bob graduated mailed' ), 2 ) );
+	$out = several( 'graduate', array( $bc ), array( 'graduates_on' => $day_ahead ) );
+	ck( 'on a later day: nobody moves and nobody is emailed yet, and the day is said', array( done_of( $out ), count( $GLOBALS['mails'] ) ), array( array( 'Bulk Cid enrolled on ' . $day_ahead ), 2 ) );
+
+	list( $be, $ie ) = handler_case( '905', array( 'name' => 'Bulk Eve' ) );
+	list( $bf, $iff ) = handler_case( '906', array( 'name' => 'Bulk Fay' ) );
+	$GLOBALS['mails'] = array();
+	$out = several( 'drop_out', array( $be, $bf ), array( 'reason' => '' ) );
+	ck( 'Drop out asks for a reason first', array( $out['problems'], state_of_card( $ie ) ), array( array( 'reason' => 'Choose a reason.' ), 'enrolled' ) );
+	$out = several( 'drop_out', array( $be, $bf ), array( 'reason' => WPCPM_Enrollment_Card::reasons()[0], 'note' => '' ), 0 );
+	ck( 'out of time after the first: the rest stay to press again, with what was typed', array( done_of( $out ), $out['left'], array_keys( $out['again']['rows'] ), $out['again']['typed']['reason'], state_of_card( $iff ) ), array( array( 'Bulk Eve dropped_out mailed' ), 1, array( $bf ), WPCPM_Enrollment_Card::reasons()[0], 'enrolled' ) );
+	$out = several( 'drop_out', array( $bf ), array( 'reason' => WPCPM_Enrollment_Card::reasons()[0] ), 60, static function () use ( $iff ) { $GLOBALS['pmeta'][ $iff ][ WPCPM_Enrollments::FIELDS['state'] ] = array( WPCPM_Enrollment_States::PAUSED ); } );
+	ck( 'somebody else changed one while the page was open: it is left as it is, and named', array( $out['done'], array_values( $out['refused'] ), state_of_card( $iff ) ), array( array(), array( array( 'Bulk Fay' ) ), 'paused' ) );
+
+	list( $bg, $ig ) = handler_case( '907', array( 'name' => 'Bulk Gus', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a', 'status' => '', 'start' => '' ) );
+	list( $bh, $ih ) = handler_case( '908', array( 'name' => 'Bulk Hal', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a', 'start' => '2026-10-05', 'mentor' => $m2 ) );
+	list( $bi, $ii ) = handler_case( '909', array( 'name' => 'Bulk Ida', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => '', 'status' => '' ) );
+	$GLOBALS['mails'] = array();
+	$out = several( 'enroll', array( $bg, $bh, $bi ), array( 'mentor' => '', 'start' => '', 'welcome' => '' ) );
+	ck( 'Enroll keeps each student\'s own track, mentor and start date; one with no start date starts today; one with no track is left out', array( done_of( $out ), array_column( $out['left_out'], 'names' ), array( stored_of( $ig )['track'], stored_of( $ig )['start'], stored_of( $ig )['mentor'] ), array( stored_of( $ih )['start'], stored_of( $ih )['mentor'] ), state_of_card( $ii ) ), array( array( 'Bulk Gus enrolled', 'Bulk Hal enrolled mailed' ), array( array( 'Bulk Ida' ) ), array( 'track-a', $today, '' ), array( '2026-10-05', $m2 ), 'registered' ) );
+	$out = several( 'welcome', array( $bg, $bh ) );
+	ck( 'the welcome email goes to the one who has not had it', array( done_of( $out ), array_column( $out['left_out'], 'names' ) ), array( array( 'Bulk Gus enrolled mailed' ), array( array( 'Bulk Hal' ) ) ) );
+	list( $bj, $ij ) = handler_case( '910', array( 'name' => 'Bulk Joy', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a' ) );
+	$out = several( 'enroll', array( $bj ), array( 'mentor' => $m5, 'start' => '2026-13-45', 'welcome' => '' ) );
+	ck( 'a start date that is no day is refused for all', array( $out['problems'], state_of_card( $ij ) ), array( array( 'start' => 'Write the date as a day of the calendar.' ), 'registered' ) );
+	$out = several( 'enroll', array( $bj ), array( 'mentor' => $m5, 'start' => '2026-11-02', 'welcome' => '' ) );
+	ck( 'a mentor and a day given to all are theirs', array( done_of( $out ), stored_of( $ij )['mentor'], stored_of( $ij )['start'] ), array( array( 'Bulk Joy enrolled mailed' ), $m5, '2026-11-02' ) );
+
+	$out = several( 'reopen', array( $bd ), array( 'why' => 'Closed by mistake' ) );
+	ck( 'Reopen brings a graduate back to the state before', done_of( $out ), array( 'Bulk Dan enrolled' ) );
+	ck( 'nobody selected, and an action that is none', array( several( 'pause', array( 'x' ) )->get_error_message(), several( 'erase', array( $ba ) )->get_error_code() ), array( 'Select at least one student first.', 'wpcpm_bulk_action' ) );
+	ck( 'a draft is its Administrator\'s alone', ( static function () use ( $bd ) { as_admin( 7, false ); $id = WPCPM_Students_Bulk::draft( 'pause', array( $bd ) ); another_page(); $mine = WPCPM_Students_Bulk::drafted( $id ); as_admin( 7, false ); another_page(); return array( is_array( $mine ), WPCPM_Students_Bulk::drafted( $id ), WPCPM_Students_Bulk::drafted( '' ) ); } )(), array( true, null, null ) );
+}
 
 echo "\n" . ( 0 === $fail ? 'ALL OK' : $fail . ' FAILED' ) . ' (' . $total . " checks)\n";
 exit( 0 === $fail ? 0 : 1 );

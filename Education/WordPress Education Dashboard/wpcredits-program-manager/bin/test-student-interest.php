@@ -164,6 +164,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interest.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interest-form.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interests-tab.php';
 
 $GLOBALS['enqueued']   = array();
@@ -902,7 +904,7 @@ unset( $GLOBALS['undeletable'] );
 
 ck( 'an interest WordPress would not delete is reported as kept, with a sentence saying where to delete it, and the ones it did delete as removed',
 	array( $refused['items_removed'], $refused['items_retained'], $refused['messages'], $refused['done'], null !== get_post( $stays ), null === get_post( $goes ) ),
-	array( true, true, array( '1 interest from a student could not be deleted and is still stored. Delete it from the Interests tab of the Students screen.' ), true, true, true ) );
+	array( true, true, array( '1 interest from a student could not be deleted and is still stored. An Administrator can delete it on the site, where the interest from students is listed.' ), true, true, true ) );
 
 echo "\n--- The page an editor places the form on ---\n";
 
@@ -1556,7 +1558,7 @@ ck( 'Administrators are told through the student_interest_notify setting, with t
 		$notice['context'] ?? null,
 		$notice['setting'] ?? null,
 		$notice['mail']['subject'] ?? null,
-		0 === strpos( (string) ( $notice['mail']['body'] ?? '' ), "A student whose institution is not in the program yet has sent the student interest form, and it passed every check.\n\nExample University, Portugal\n\nThe student and the representative to write to are on the Interests tab:\n\nhttps://example.test/wp-admin/admin.php?page=wpcpm-students&tab=interests" ),
+		0 === strpos( (string) ( $notice['mail']['body'] ?? '' ), "A student whose institution is not in the program yet has sent the student interest form, and it passed every check.\n\nExample University, Portugal\n\nSee the student and the representative to write to:\n\nhttps://example.test/wp-admin/admin.php?page=wpcpm-students&tab=interests" ),
 		(int) preg_match( '/Ines|ines@|Rui|rui@|Porto|backslash/', (string) ( $notice['mail']['subject'] ?? '' ) . (string) ( $notice['mail']['body'] ?? '' ) ),
 	),
 	array( 1, 'student-interest-notice', 'student_interest_notify', '[WordPress Credits] New interest from a student: ' . WPCPM_Student_Interest::reference_of( $row ), true, 0 ) );
@@ -1743,6 +1745,8 @@ function tab_html( array $query = array() ) {
 /** One press: the handler, the posted fields (a nonce by default), and how the request ended. */
 function tab_press( $method, $action, $id, array $more = array(), $nonce = true ) {
 	$_POST = array_merge(
+		// Deleting is asked about first (1.123.140): the press here is the one the person has answered.
+		'handle_delete' === $method ? array( WPCPM_Request::CONFIRMED => WPCPM_Request::CONFIRMED_VALUE ) : array(),
 		array(
 			'action'                                     => $action,
 			WPCPM_Student_Interests_Tab::FIELD_INTEREST  => (string) $id,

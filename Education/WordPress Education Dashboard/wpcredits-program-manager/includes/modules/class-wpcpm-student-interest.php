@@ -1060,7 +1060,7 @@ final class WPCPM_Student_Interest {
 		if ( $retained > 0 ) {
 			$messages[] = sprintf(
 				/* translators: %s: how many interests could not be deleted. */
-				_n( '%s interest from a student could not be deleted and is still stored. Delete it from the Interests tab of the Students screen.', '%s interests from students could not be deleted and are still stored. Delete them from the Interests tab of the Students screen.', $retained, 'wpcredits-program-manager' ),
+				_n( '%s interest from a student could not be deleted and is still stored. An Administrator can delete it on the site, where the interest from students is listed.', '%s interests from students could not be deleted and are still stored. An Administrator can delete them on the site, where the interest from students is listed.', $retained, 'wpcredits-program-manager' ),
 				number_format_i18n( $retained )
 			);
 		}

@@ -757,6 +757,7 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-group-sessions.php'                    => array( 'calendar' ),
 	// Create account, and the bar for several accounts or invitations, on the Accounts view (1.123.139).
 	'includes/modules/class-wpcpm-institution-accounts-view.php'         => array( 'administrator-dashboard' ),
+	'includes/class-wpcpm-invites.php'                                   => array( 'administrator-dashboard' ),
 	// Revoke and Reinstate on a school's page of the Agreements view (1.123.139).
 	'includes/modules/class-wpcpm-institution-agreements-view.php'       => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-institution-import-form.php'           => array( 'institution-dashboard' ),
@@ -800,6 +801,10 @@ $surfaces = array(
 	// read only and prints none (bin/test-report-images.php draws it).
 	'includes/modules/class-wpcpm-student-report-form.php'               => array( 'student-report-card' ),
 	'includes/modules/class-wpcpm-student-registrations-tab.php'         => array( 'admin' ),
+	// Delete for good, on the Registrations view (1.123.140).
+	'includes/modules/class-wpcpm-student-registrations-view.php'        => array( 'administrator-dashboard' ),
+	// Delete for good, on the Interest from students card (1.123.140).
+	'includes/modules/class-wpcpm-student-interests-card.php'            => array( 'administrator-dashboard' ),
 	// The Interests tab's Delete asks its question on the Students screen (1.123.64).
 	'includes/modules/class-wpcpm-student-interests-tab.php'             => array( 'admin' ),
 	'includes/tools/class-wpcpm-emails.php'                              => array( 'admin' ),

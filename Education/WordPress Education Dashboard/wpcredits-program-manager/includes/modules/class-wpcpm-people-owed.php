@@ -43,7 +43,7 @@ final class WPCPM_People_Owed {
 		if ( $count > 0 ) {
 			$lines[] = sprintf(
 				/* translators: %d: how many registrations wait or failed. */
-				_n( '%d registration is waiting or failed. Write it: Students > Registrations, Write it now, or wp wpcredits people_owed --write.', '%d registrations are waiting or failed. Write them: Students > Registrations, Write it now, or wp wpcredits people_owed --write.', $count, 'wpcredits-program-manager' ),
+				_n( '%d registration is waiting or failed. Press the button on it under Registrations, or run wp wpcredits people_owed --write.', '%d registrations are waiting or failed. Press the button on each under Registrations, or run wp wpcredits people_owed --write.', $count, 'wpcredits-program-manager' ),
 				$count
 			);
 		}
@@ -243,7 +243,7 @@ final class WPCPM_People_Owed {
 				return _n( '%d registration still waiting. The hourly run tries it again.', '%d registrations still waiting. The hourly run tries them again.', $count, 'wpcredits-program-manager' );
 			case 'failed':
 				/* translators: %d: how many registrations could not be written. */
-				return _n( '%d registration failed. Students > Registrations says why.', '%d registrations failed. Students > Registrations says why.', $count, 'wpcredits-program-manager' );
+				return _n( '%d registration failed. Registrations says why.', '%d registrations failed. Registrations says why.', $count, 'wpcredits-program-manager' );
 			case 'busy':
 				/* translators: %d: how many registrations another request was settling at the time. */
 				return _n( '%d registration not tried: another request holds its address. Run the command again.', '%d registrations not tried: other requests hold their addresses. Run the command again.', $count, 'wpcredits-program-manager' );

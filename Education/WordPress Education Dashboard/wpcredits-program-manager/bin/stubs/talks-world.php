@@ -258,6 +258,10 @@ class WPCPM_Flash {
 		$p[ (string) $channel ]               = $value;
 		$GLOBALS['umeta'][ $uid ][ self::META ] = $p;
 	}
+	// A form kept for its next drawing, as long as nobody lets it go: how long it waits is bin/test-flash.php's.
+	public static function keep( $form, array $values, array $problems = array(), $lifetime = 0 ) { self::set( 'kept:' . $form, array( 'values' => $values, 'problems' => $problems ) ); }
+	public static function peek_kept( $form ) { return ( self::pending( get_current_user_id() )[ 'kept:' . $form ] ?? array( 'values' => array(), 'problems' => array() ) ) + array( 'lasting' => true ); }
+	public static function forget( $form ) { self::take( 'kept:' . $form ); }
 	public static function take( $channel, $uid = 0 ) {
 		$uid = $uid ? (int) $uid : get_current_user_id();
 		$p   = self::pending( $uid );
@@ -281,6 +285,7 @@ function delete_transient( $k ) { unset( $GLOBALS['transients'][ $k ] ); return 
 function remove_accents( $s ) { return strtr( (string) $s, array( 'ó' => 'o', 'é' => 'e' ) ); }
 class WPCPM_Mentors_Sync {
 	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); }
+	public static function typed_username( $v ) { return strtolower( ltrim( trim( (string) $v ), '@' ) ); }
 }
 class WPCPM_Test_Institutions {
 	const MARK_DASHBOARD = 'wpcpm-badge wpcpm-badge--test';
@@ -316,6 +321,9 @@ class WPCPM_Countries {
 }
 /** The maker of a school's ID, told what to answer; its own suite is bin/test-people-keys.php. */
 class WPCPM_People_Keys {
+	// The invented students' keys are words: none has a history here.
+	public static function is_enrollment_key( $value ) { return is_string( $value ) && 1 === preg_match( '/^(rec|enr)[A-Za-z0-9]{14}\z/', $value ); }
+
 	public static function mint_institution() { $GLOBALS['created'][] = 'made'; return (string) ( $GLOBALS['answer'] ?? 'recNEW00000000001' ); }
 }
 /** The lock, by name: one a check holds (`held`) is refused; every one taken is noted. */
@@ -332,6 +340,7 @@ class WPCPM_Lock {
 	public static function until( $name ) { return 0; }
 }
 class WPCPM_Mail {
+	const INVITE_GAP = 900;
 	public static function site_name() { return 'Education Directory'; }
 	public static function send( $user_id, $id, $build ) {
 		// The moment a check plants inside the save's locks: the assignee's email is sent under them.
@@ -340,7 +349,8 @@ class WPCPM_Mail {
 		return true;
 	}
 	// The invitations, as far as the Accounts view asks of them (1.123.139): the stamps, the hold, the outcomes and the run.
-	const STAMPS         = array( 'wpcpm_institution' => 'wpcpm_inst_invited', 'wpcpm_mentor' => 'wpcpm_mentor_invited' );
+	const STAMPS         = array( 'wpcpm_institution' => 'wpcpm_inst_invited', 'wpcpm_mentor' => 'wpcpm_mentor_invited', 'wpcpm_student' => 'wpcpm_student_invited' );
+	public static function everyone( $role ) { return get_users( array( 'role' => $role, 'fields' => 'ID' ) ); }
 	const ACTION_STOP    = 'wpcpm_stop_invites';
 	const ACTION_DISMISS = 'wpcpm_dismiss_invite_run';
 	const FLASH_FIELD    = 'wpcpm_flash';

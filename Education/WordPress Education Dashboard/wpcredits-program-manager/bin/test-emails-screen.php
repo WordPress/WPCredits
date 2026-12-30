@@ -471,6 +471,35 @@ for ( $i = 0; $i < 51; $i++ ) {
 $paged = screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'log', 'module' => 'sponsors' ) );
 ck( '50 a page, and the next page\'s link keeps the Log tab and the filter', array( substr_count( $paged, 'many@example.test' ), 1 === preg_match( "#class='next-page button' href='[^']*\?page=wpcpm-tool-emails&tab=log&module=sponsors&paged=2'#", $paged ) ), array( 50, true ) );
 
+// Once the students' screen has moved, its list holds enrollments: a student's account with one is found there, one
+// with none is on no list, so its user editor is where it is.
+// Inside a condition, so that they are there from here on alone.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People { public static function on_site() { return true; } }
+	class WPCPM_Program { const STATUS_PENDING = 'Pending graduation'; public static function track( $status ) { return ''; } }
+	class WPCPM_Administrators_Dashboard {
+		public static function page_url() { return 'https://example.test/administrator-dashboard/'; }
+		public static function is_view( $view ) { return true; }
+		public static function view_url( $view ) { return self::page_url() . '?wpcpm_view=' . $view; }
+	}
+	class WPCPM_Enrollments {
+		public static function by_person( $user_id ) { return 7 === (int) $user_id ? array( 501 ) : array(); }
+		public static function by_email( $email ) { return 'kim@example.test' === $email ? array( 502 ) : array(); }
+	}
+}
+$GLOBALS['users'][15] = new WP_User( 15, 'Jo None', 'jnone', array( WPCPM_Roles::ROLE_STUDENT ), array(), 'jo@example.test' );
+$GLOBALS['users'][16] = new WP_User( 16, 'Kim Address', 'kaddress', array( WPCPM_Roles::ROLE_STUDENT ), array(), 'kim@example.test' );
+foreach ( array( array( 7, 'Ada Lin' ), array( 15, 'Jo None' ), array( 16, 'Kim Address' ) ) as $one ) {
+	WPCPM_Mail_Log::add( array( 'sent_at' => '2026-10-06 12:00:00', 'to_email' => 'x@example.test', 'user_id' => $one[0], 'to_name' => $one[1], 'recipient_type' => 'student', 'module' => 'students', 'template' => 'other', 'subject' => 'Moved', 'status' => 'sent' ) );
+}
+$moved_html = screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'log', 's' => 'Moved' ) );
+$moved_link = static function ( $name ) use ( $moved_html ) { return preg_match( '#<a href="([^"]*)">' . $name . '</a>#', $moved_html, $m ) ? html_entity_decode( $m[1] ) : ''; };
+ck( 'with the screen moved, a student\'s account leads to the list of students, and one on no list to its user editor', array( $moved_link( 'Ada Lin' ), $moved_link( 'Kim Address' ), $moved_link( 'Jo None' ) ), array(
+	'https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_students_show=all&wpcpm_students_find=' . rawurlencode( $GLOBALS['users'][7]->user_email ),
+	'https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_students_show=all&wpcpm_students_find=kim%40example.test',
+	'https://example.test/wp-admin/user-edit.php?user_id=15',
+) );
+
 // No table: the screen says the log is not ready, and draws no table.
 $GLOBALS['wpdb']->drop_mail_log();
 WPCPM_Mail_Log::reset();

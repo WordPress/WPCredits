@@ -32,8 +32,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **Which enrollment:** the key is read trimmed, from the site's record, as the people reader answers it; a key no live
  * enrollment holds, and a removed one, draw the head and its line and no item.
  *
- * **Privacy:** no address and no accessibility need is drawn, and never a certificate code: the Student Report Card is
- * the one place a code is read in the clear. The Certificate code row says only that a code was given, and when. The
+ * **Privacy:** the student's email address is drawn (the owner, 30 December 2026: only Administrators see this page, and an
+ * email that did not arrive is looked up by it), the postal address and the accessibility needs are not, and never a
+ * certificate code: the Student Report Card is the one place a code is read in the clear. The Certificate code row says only that a code was given, and when. The
  * folds at the end of the card draw the feedback answers, the history and the Administrators' notes, which are seen by
  * Administrators only; the notes are neither read nor drawn while the setting is off.
  *
@@ -177,6 +178,10 @@ final class WPCPM_Enrollment_Card {
 		}
 
 		echo self::outcome(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message().
+
+		if ( class_exists( 'WPCPM_Student_Invites' ) ) {
+			WPCPM_Student_Invites::messages( '' );
+		}
 
 		if ( ! WPCPM_People::on_site() ) {
 			echo WPCPM_UI::intro( self::read_only_words(), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
@@ -533,11 +538,22 @@ final class WPCPM_Enrollment_Card {
 			array( __( 'Hours', 'wpcredits-program-manager' ), WPCPM_Program::hours_text( self::text( $record['hours'] ), $status ), $none ),
 			array( __( 'Welcome email', 'wpcredits-program-manager' ), self::welcome_words( $record ), $none ),
 		);
+		$invite = WPCPM_People::on_site() && class_exists( 'WPCPM_Student_Invites' )
+			? WPCPM_Student_Invites::words( (int) $record['user_id'] )
+			: '';
+
+		// The one row whose value is markup: when the student was invited to their account.
+		if ( '' !== $invite ) {
+			$rows[] = array( __( 'Invitation sent', 'wpcredits-program-manager' ), $invite, '', true );
+		}
 
 		// An enrolled student no account holds yet says why, once the site keeps the record.
 		if ( WPCPM_People::on_site() && WPCPM_Enrollment_States::ENROLLED === (string) $record['state'] && 0 === (int) $record['user_id'] ) {
 			array_splice( $rows, 3, 0, array( array( __( 'Student account', 'wpcredits-program-manager' ), self::account_line( $record ), $none ) ) );
 		}
+
+		// First, since the student is known by it: markup, for it leads to the reader's own mail.
+		array_unshift( $rows, array( __( 'Email address', 'wpcredits-program-manager' ), self::mail_line( $record ), $none, true ) );
 
 		// The code itself is never drawn, and the row exists only once the site keeps the record and a code was given.
 		$given = self::day( self::graduation_of( $record )['code_date'] ?? '' );
@@ -572,11 +588,41 @@ final class WPCPM_Enrollment_Card {
 			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $label, esc_html( $row[0] ) );
 			$out .= '' === $row[1]
 				? WPCPM_UI::cell( $text, esc_html( $row[2] ), 'empty' )
-				: WPCPM_UI::cell( $text, esc_html( $row[1] ) );
+				: WPCPM_UI::cell( $text, empty( $row[3] ) ? esc_html( $row[1] ) : $row[1] );
 			$out .= WPCPM_UI::row_close();
 		}
 
 		return $out . WPCPM_UI::table_close();
+	}
+
+	/**
+	 * The address the student is written to: their account's, as `WPCPM_Enrollment_Emails::recipients()` has it, and the
+	 * record's while no account holds one. A record that keeps another address names it, since the student may write from it.
+	 *
+	 * @param array $record The enrollment.
+	 * @return string Escaped markup; '' for none.
+	 */
+	private static function mail_line( array $record ): string {
+		$user    = (int) $record['user_id'] > 0 ? get_userdata( (int) $record['user_id'] ) : false;
+		$kept    = strtolower( self::text( $record['email'] ) );
+		$address = $user ? strtolower( trim( (string) $user->user_email ) ) : '';
+		$address = is_email( $address ) ? $address : $kept;
+
+		if ( ! is_email( $address ) ) {
+			return '';
+		}
+
+		// The name before the @ is encoded: a question mark there would otherwise end the address in the link.
+		$at   = (int) strrpos( $address, '@' );
+		$link = 'mailto:' . rawurlencode( substr( $address, 0, $at ) ) . substr( $address, $at );
+		$line = '<a href="' . esc_url( $link ) . '">' . esc_html( $address ) . '</a>';
+
+		if ( $kept === $address || ! is_email( $kept ) ) {
+			return $line;
+		}
+
+		/* translators: %s: an email address, the one kept with the enrollment, when the student's account has another. */
+		return $line . '. ' . esc_html( sprintf( __( 'The enrollment has another one: %s', 'wpcredits-program-manager' ), $kept ) );
 	}
 
 	/*
@@ -800,6 +846,14 @@ final class WPCPM_Enrollment_Card {
 	 */
 	private static function decide_area( array $record ): string {
 		$decisions = self::decisions( $record );
+		$invite    = class_exists( 'WPCPM_Student_Invites' )
+			? WPCPM_Student_Invites::decision( (int) $record['user_id'], add_query_arg( self::ARG_ENROLLMENT, (string) $record['key'], WPCPM_Administrators_Dashboard::view_url( self::VIEW_STUDENTS ) ) )
+			: array();
+
+		// The invitation to the student's account stands beside the others, though it changes nothing of the enrollment.
+		if ( array() !== $invite ) {
+			$decisions[] = $invite;
+		}
 
 		if ( array() === $decisions ) {
 			return '';
@@ -913,20 +967,7 @@ final class WPCPM_Enrollment_Card {
 		$key     = (string) $record['key'];
 		$drawn   = (string) $record['state'];
 		$action  = 'welcome' === $decision ? self::ACTION_WELCOME : self::ACTION_MOVE;
-		$words   = array(
-			'enroll'         => array( __( 'Enroll', 'wpcredits-program-manager' ), 'primary' ),
-			'graduate'       => array( __( 'Graduate', 'wpcredits-program-manager' ), 'primary' ),
-			'resume'         => array( __( 'Resume', 'wpcredits-program-manager' ), 'primary' ),
-			'pause'          => array( __( 'Pause', 'wpcredits-program-manager' ), 'secondary' ),
-			'pending'        => array( __( 'Mark as pending graduation', 'wpcredits-program-manager' ), 'secondary' ),
-			'welcome'        => array( __( 'Send the welcome email', 'wpcredits-program-manager' ), 'secondary' ),
-			'back'           => array( __( 'Back to the track', 'wpcredits-program-manager' ), 'secondary' ),
-			'reopen'         => array( __( 'Reopen', 'wpcredits-program-manager' ), 'secondary' ),
-			'drop_out'       => array( __( 'Drop out', 'wpcredits-program-manager' ), 'danger' ),
-			'not_continuing' => array( __( 'Not continuing', 'wpcredits-program-manager' ), 'danger' ),
-			'failed'         => array( __( 'Did not complete', 'wpcredits-program-manager' ), 'danger' ),
-			'spam'           => array( __( 'Mark as spam', 'wpcredits-program-manager' ), 'danger' ),
-		);
+		$words   = self::decision_words();
 		$due     = self::welcome_due( $record );
 		$asks    = array(
 			'pause'   => __( 'Pause this enrollment? Nobody is emailed.', 'wpcredits-program-manager' ),
@@ -1100,6 +1141,7 @@ final class WPCPM_Enrollment_Card {
 				array(
 					'need'    => 'required',
 					'options' => $reasons,
+					'hint'    => self::reason_words(),
 				)
 			) . $note(
 				self::emailed_words( WPCPM_Enrollment_Emails::DROPPED_OUT, $record ) . ' ' . __( 'The note stays here and is sent to nobody.', 'wpcredits-program-manager' )
@@ -1870,9 +1912,53 @@ final class WPCPM_Enrollment_Card {
 			self::finish( (string) $record['key'], 'error', self::changed_words() );
 		}
 
-		$key   = (string) $record['key'];
-		$actor = get_current_user_id();
-		$args  = array(
+		$key  = (string) $record['key'];
+		$done = self::perform( $decision, $record, $typed, get_current_user_id(), $from );
+
+		if ( array() !== $done['fields'] ) {
+			self::refuse_fields( $key, $typed, $done['fields'] );
+		}
+
+		if ( null !== $done['refused'] ) {
+			self::refuse_move( $key, $typed, $done['refused'] );
+		}
+
+		self::finish( $key, $done['said'][0], $done['said'][1] );
+	}
+
+	/**
+	 * Carry out one decision for one enrollment: for a press on its card, and for each student of a press made for several
+	 * (`WPCPM_Students_Bulk`). The caller has checked the nonce, the capability, the mode, the freeze and that the state
+	 * offers the decision (`offers()`).
+	 *
+	 * @param string $decision The decision's key.
+	 * @param array  $record   The enrollment.
+	 * @param array  $typed    What its panel posted, by field.
+	 * @param int    $actor    The Administrator.
+	 * @param string $from     The state the page drew.
+	 * @return array{fields: array<string, string>, refused: WP_Error|null, said: string[], now: array|null} What a field
+	 *         needs, by field; or why nothing was done; or the tone and the sentence of what was, with the enrollment as
+	 *         it is then.
+	 */
+	public static function perform( string $decision, array $record, array $typed, int $actor, string $from ): array {
+		$done = self::carry_out( $decision, $record, $typed, $actor, $from );
+
+		return $done + array( 'now' => array() !== $done['said'] ? self::fresh( (int) $record['post_id'] ) : null );
+	}
+
+	/**
+	 * The act of `perform()`.
+	 *
+	 * @param string $decision The decision's key.
+	 * @param array  $record   The enrollment.
+	 * @param array  $typed    What its panel posted, by field.
+	 * @param int    $actor    The Administrator.
+	 * @param string $from     The state the page drew.
+	 * @return array{fields: array<string, string>, refused: WP_Error|null, said: string[]}
+	 */
+	private static function carry_out( string $decision, array $record, array $typed, int $actor, string $from ): array {
+		$key  = (string) $record['key'];
+		$args = array(
 			'actor'  => $actor,
 			'ground' => 'manager',
 			'from'   => $from,
@@ -1880,18 +1966,19 @@ final class WPCPM_Enrollment_Card {
 
 		switch ( $decision ) {
 			case 'enroll':
-				self::enroll_decision( $record, $typed, $actor, $from );
-				// No break: the decision ends the request.
+				return self::enroll_decision( $record, $typed, $actor, $from );
 
 			case 'graduate':
-				self::graduate_decision( $record, $typed, $actor, $from );
-				// No break: the decision ends the request.
+				return self::graduate_decision( $record, $typed, $actor, $from );
+
+			case 'welcome':
+				return self::welcome_decision( $record );
 
 			case 'drop_out':
 				$reason = self::typed_value( $typed, 'reason' );
 
 				if ( ! in_array( $reason, self::dropped_out_reasons(), true ) ) {
-					self::refuse_fields( $key, $typed, array( 'reason' => __( 'Choose a reason.', 'wpcredits-program-manager' ) ) );
+					return self::needs( array( 'reason' => __( 'Choose a reason.', 'wpcredits-program-manager' ) ) );
 				}
 
 				$answer = WPCPM_Enrollment_States::move(
@@ -1915,7 +2002,7 @@ final class WPCPM_Enrollment_Card {
 				$why = self::typed_value( $typed, 'why' );
 
 				if ( '' === $why ) {
-					self::refuse_fields( $key, $typed, array( 'why' => __( 'Write why.', 'wpcredits-program-manager' ) ) );
+					return self::needs( array( 'why' => __( 'Write why.', 'wpcredits-program-manager' ) ) );
 				}
 
 				$answer = WPCPM_Enrollment_States::move( $key, self::text( $record['closed_from'] ), array_merge( $args, array( 'note' => $why ) ) );
@@ -1925,13 +2012,189 @@ final class WPCPM_Enrollment_Card {
 				$answer = WPCPM_Enrollment_States::move( $key, self::TARGETS[ $decision ], $args );
 		}
 
-		if ( is_wp_error( $answer ) ) {
-			self::refuse_move( $key, $typed, $answer );
+		return is_wp_error( $answer ) ? self::refused( $answer ) : self::told( self::moved_words( $decision, $record ) );
+	}
+
+	/**
+	 * `perform()`'s answer while a field needs something.
+	 *
+	 * @param array<string, string> $fields Each field and its sentence.
+	 * @return array
+	 */
+	private static function needs( array $fields ): array {
+		return array(
+			'fields'  => $fields,
+			'refused' => null,
+			'said'    => array(),
+		);
+	}
+
+	/**
+	 * `perform()`'s answer when the store refused.
+	 *
+	 * @param WP_Error $error What it answered.
+	 * @return array
+	 */
+	private static function refused( WP_Error $error ): array {
+		return array(
+			'fields'  => array(),
+			'refused' => $error,
+			'said'    => array(),
+		);
+	}
+
+	/**
+	 * `perform()`'s answer when it was done.
+	 *
+	 * @param string[] $said The tone, then the sentence.
+	 * @return array
+	 */
+	private static function told( array $said ): array {
+		return array(
+			'fields'  => array(),
+			'refused' => null,
+			'said'    => $said,
+		);
+	}
+
+	/**
+	 * Every decision a state can offer, by its state alone, as a list of many students needs it. A decision may still be
+	 * refused one of them for another reason: `offers()` reads the enrollment itself.
+	 *
+	 * @param string $state A key of `WPCPM_Enrollment_States::states()`.
+	 * @return string[] The decisions' keys, in the order they are drawn.
+	 */
+	public static function for_state( string $state ): array {
+		return in_array( $state, WPCPM_Enrollment_States::closed_states(), true ) ? array( 'reopen' ) : self::OFFERED[ $state ] ?? array();
+	}
+
+	/**
+	 * The decisions an enrollment offers now, as its card draws them.
+	 *
+	 * @param array $record The enrollment.
+	 * @return string[]
+	 */
+	public static function offers( array $record ): array {
+		return self::offered( $record );
+	}
+
+	/**
+	 * Each decision's words and kind, in the order they are drawn: the first choice, the second ones, then the red ones.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public static function decision_words(): array {
+		return array(
+			'enroll'         => array( __( 'Enroll', 'wpcredits-program-manager' ), 'primary' ),
+			'graduate'       => array( __( 'Graduate', 'wpcredits-program-manager' ), 'primary' ),
+			'resume'         => array( __( 'Resume', 'wpcredits-program-manager' ), 'primary' ),
+			'pause'          => array( __( 'Pause', 'wpcredits-program-manager' ), 'secondary' ),
+			'pending'        => array( __( 'Mark as pending graduation', 'wpcredits-program-manager' ), 'secondary' ),
+			'welcome'        => array( __( 'Send the welcome email', 'wpcredits-program-manager' ), 'secondary' ),
+			'back'           => array( __( 'Back to the track', 'wpcredits-program-manager' ), 'secondary' ),
+			'reopen'         => array( __( 'Reopen', 'wpcredits-program-manager' ), 'secondary' ),
+			'drop_out'       => array( __( 'Drop out', 'wpcredits-program-manager' ), 'danger' ),
+			'not_continuing' => array( __( 'Not continuing', 'wpcredits-program-manager' ), 'danger' ),
+			'failed'         => array( __( 'Did not complete', 'wpcredits-program-manager' ), 'danger' ),
+			'spam'           => array( __( 'Mark as spam', 'wpcredits-program-manager' ), 'danger' ),
+		);
+	}
+
+	/**
+	 * Who gets an email when a decision is made for an enrollment, said before it is made.
+	 *
+	 * @param string $decision The decision's key.
+	 * @param array  $record   The enrollment.
+	 * @return string
+	 */
+	public static function email_words( string $decision, array $record ): string {
+		$closed = self::text( $record['closed_from'] ?? '' );
+
+		if ( 'graduate' === $decision ) {
+			return self::graduate_words( $record );
 		}
 
-		list( $tone, $text ) = self::moved_words( $decision, $record );
+		if ( 'drop_out' === $decision ) {
+			return self::emailed_words( WPCPM_Enrollment_Emails::DROPPED_OUT, $record );
+		}
 
-		self::finish( $key, $tone, $text );
+		if ( 'not_continuing' === $decision ) {
+			return self::emailed_words( WPCPM_Enrollment_Emails::NOT_MOVING_FORWARD, $record );
+		}
+
+		if ( 'welcome' === $decision || ( self::welcome_due( $record ) && ( in_array( $decision, array( 'resume', 'back' ), true ) || ( 'reopen' === $decision && WPCPM_Enrollment_States::ENROLLED === $closed ) ) ) ) {
+			return __( 'The student gets the track\'s welcome email.', 'wpcredits-program-manager' );
+		}
+
+		return self::nobody_words();
+	}
+
+	/**
+	 * The state a decision leaves an enrollment in: its own for an email, and for a Reopen the one it was closed from.
+	 *
+	 * @param string $decision The decision's key.
+	 * @param array  $record   The enrollment.
+	 * @return string
+	 */
+	public static function after( string $decision, array $record ): string {
+		return 'reopen' === $decision ? self::text( $record['closed_from'] ) : self::TARGETS[ $decision ] ?? self::text( $record['state'] );
+	}
+
+	/**
+	 * What the reason of a Drop out does to the email, said beside the field.
+	 *
+	 * @return string
+	 */
+	public static function reason_words(): string {
+		return __( 'With Withdrew the email confirms the withdrawal. With any other reason it says that the student left, and not why.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Whether an enrollment holds a live track, so that it can be enrolled as it is.
+	 *
+	 * @param array $record The enrollment.
+	 * @return bool
+	 */
+	public static function track_ready( array $record ): bool {
+		return isset( self::tracks()[ self::text( $record['track'] ) ] );
+	}
+
+	/**
+	 * Whether a key is that of a mentor who takes students.
+	 *
+	 * @param string $key A mentor's key.
+	 * @return bool
+	 */
+	public static function takes_mentor( string $key ): bool {
+		return self::is_active_mentor( $key );
+	}
+
+	/**
+	 * Why the store refused a decision, as the card says it.
+	 *
+	 * @param WP_Error $error What it answered.
+	 * @return string
+	 */
+	public static function refusal_words( WP_Error $error ): string {
+		return self::move_refusal( $error )[1];
+	}
+
+	/**
+	 * The reasons a student can drop out for.
+	 *
+	 * @return string[]
+	 */
+	public static function reasons(): array {
+		return self::dropped_out_reasons();
+	}
+
+	/**
+	 * The mentors an enrollment can be given, as the card's field lists them.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function mentors(): array {
+		return self::mentor_options( '' );
 	}
 
 	/**
@@ -1972,27 +2235,37 @@ final class WPCPM_Enrollment_Card {
 			self::finish( $key, 'error', __( 'Nothing was sent: this student\'s personal data has been erased.', 'wpcredits-program-manager' ) );
 		}
 
-		$answer = WPCPM_Enrollment_Emails::welcome( $key, true );
+		$done = self::perform( 'welcome', $record, array(), get_current_user_id(), (string) $record['state'] );
+
+		if ( null !== $done['refused'] ) {
+			self::refuse_move( $key, array(), $done['refused'] );
+		}
+
+		self::finish( $key, $done['said'][0], $done['said'][1] );
+	}
+
+	/**
+	 * Send the track's welcome email now, once.
+	 *
+	 * @param array $record The enrollment.
+	 * @return array `perform()`'s answer.
+	 */
+	private static function welcome_decision( array $record ): array {
+		$answer = WPCPM_Enrollment_Emails::welcome( (string) $record['key'], true );
+
+		if ( is_wp_error( $answer ) && 'wpcpm_person_locked' === $answer->get_error_code() ) {
+			return self::told( array( 'error', __( 'Nothing was sent: somebody else was changing this student\'s record at that moment. Try again in a minute.', 'wpcredits-program-manager' ) ) );
+		}
 
 		if ( is_wp_error( $answer ) ) {
-			if ( 'wpcpm_people_frozen' === $answer->get_error_code() ) {
-				self::finish( $key, 'warning', class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line() : self::not_now_words(), true );
-			}
-
-			if ( 'wpcpm_person_locked' === $answer->get_error_code() ) {
-				self::finish( $key, 'error', __( 'Nothing was sent: somebody else was changing this student\'s record at that moment. Try again in a minute.', 'wpcredits-program-manager' ) );
-			}
-
-			list( $tone, $text ) = self::move_refusal( $answer );
-
-			self::finish( $key, $tone, $text );
+			return self::refused( $answer );
 		}
 
-		if ( true === $answer ) {
-			self::finish( $key, 'success', __( 'The welcome email is sent.', 'wpcredits-program-manager' ) );
-		}
-
-		self::finish( $key, 'info', __( 'Nothing was sent: the welcome email was sent already.', 'wpcredits-program-manager' ) );
+		return self::told(
+			true === $answer
+				? array( 'success', __( 'The welcome email is sent.', 'wpcredits-program-manager' ) )
+				: array( 'info', __( 'Nothing was sent: the welcome email was sent already.', 'wpcredits-program-manager' ) )
+		);
 	}
 
 	/**
@@ -2246,15 +2519,15 @@ final class WPCPM_Enrollment_Card {
 
 	/**
 	 * Enroll: the move first, so the mentor's listener meets an enrolled student, then the track, the start and the mentor in
-	 * one change, then the welcome, sent here once the change is saved so it is the saved track's. **This does not return.**
+	 * one change, then the welcome, sent here once the change is saved so it is the saved track's.
 	 *
 	 * @param array  $record The enrollment.
 	 * @param array  $typed  The typing.
 	 * @param int    $actor  The Administrator.
 	 * @param string $from   The state the form drew.
-	 * @return never
+	 * @return array `perform()`'s answer.
 	 */
-	private static function enroll_decision( array $record, array $typed, int $actor, string $from ): void {
+	private static function enroll_decision( array $record, array $typed, int $actor, string $from ): array {
 		$key    = (string) $record['key'];
 		$tracks = self::tracks();
 		$given  = array(
@@ -2278,7 +2551,7 @@ final class WPCPM_Enrollment_Card {
 		}
 
 		if ( array() !== $wrong ) {
-			self::refuse_fields( $key, $typed, $wrong );
+			return self::needs( $wrong );
 		}
 
 		$changes = array();
@@ -2314,7 +2587,7 @@ final class WPCPM_Enrollment_Card {
 		);
 
 		if ( is_wp_error( $done['move'] ) ) {
-			self::refuse_move( $key, $typed, $done['move'] );
+			return self::refused( $done['move'] );
 		}
 
 		$history = $done['unwritten'] ? ' ' . __( 'The history could not record the move.', 'wpcredits-program-manager' ) : '';
@@ -2325,11 +2598,7 @@ final class WPCPM_Enrollment_Card {
 				? ' ' . __( 'The welcome email was not sent; send it from this card.', 'wpcredits-program-manager' )
 				: '';
 
-			self::finish(
-				$key,
-				'error',
-				self::unsaved_words( $changes, $done['patch'] ) . $left . $history
-			);
+			return self::told( array( 'error', self::unsaved_words( $changes, $done['patch'] ) . $left . $history ) );
 		}
 
 		$text = __( 'The student is enrolled.', 'wpcredits-program-manager' );
@@ -2362,7 +2631,7 @@ final class WPCPM_Enrollment_Card {
 			$text .= $history;
 		}
 
-		self::finish( $key, $tone, $text );
+		return self::told( array( $tone, $text ) );
 	}
 
 	/**
@@ -2540,22 +2809,21 @@ final class WPCPM_Enrollment_Card {
 	}
 
 	/**
-	 * Graduate on a day: today graduates now, a later day is kept and the daily run graduates on it. **This does not
-	 * return.**
+	 * Graduate on a day: today graduates now, a later day is kept and the daily run graduates on it.
 	 *
 	 * @param array  $record The enrollment.
 	 * @param array  $typed  The typing.
 	 * @param int    $actor  The Administrator.
 	 * @param string $from   The state the form drew.
-	 * @return never
+	 * @return array `perform()`'s answer.
 	 */
-	private static function graduate_decision( array $record, array $typed, int $actor, string $from ): void {
+	private static function graduate_decision( array $record, array $typed, int $actor, string $from ): array {
 		$key = (string) $record['key'];
 		$day = self::typed_value( $typed, 'graduates_on' );
 
 		// The store's graduation takes no state to compare, and it writes before it moves: a changed card is told here.
 		if ( $from !== (string) $record['state'] ) {
-			self::finish( $key, 'error', self::changed_words() );
+			return self::refused( new WP_Error( 'wpcpm_move_changed', self::changed_words() ) );
 		}
 
 		$answer = WPCPM_Student_Graduation::graduate(
@@ -2570,18 +2838,18 @@ final class WPCPM_Enrollment_Card {
 
 		if ( is_wp_error( $answer ) ) {
 			if ( 'wpcpm_graduate_day' === $answer->get_error_code() ) {
-				self::refuse_fields( $key, $typed, array( 'graduates_on' => __( 'Choose a day.', 'wpcredits-program-manager' ) ) );
+				return self::needs( array( 'graduates_on' => __( 'Choose a day.', 'wpcredits-program-manager' ) ) );
 			}
 
 			if ( 'wpcpm_graduate_past' === $answer->get_error_code() ) {
-				self::refuse_fields( $key, $typed, array( 'graduates_on' => __( 'Choose today or a later day.', 'wpcredits-program-manager' ) ) );
+				return self::needs( array( 'graduates_on' => __( 'Choose today or a later day.', 'wpcredits-program-manager' ) ) );
 			}
 
 			if ( 'wpcpm_graduate_far' === $answer->get_error_code() ) {
-				self::refuse_fields( $key, $typed, array( 'graduates_on' => __( 'Choose a day within a year from today.', 'wpcredits-program-manager' ) ) );
+				return self::needs( array( 'graduates_on' => __( 'Choose a day within a year from today.', 'wpcredits-program-manager' ) ) );
 			}
 
-			self::refuse_move( $key, $typed, $answer );
+			return self::refused( $answer );
 		}
 
 		if ( 'scheduled' === $answer ) {
@@ -2589,26 +2857,25 @@ final class WPCPM_Enrollment_Card {
 			$copied = null !== $now && '' !== (string) WPCPM_Enrollment_Emails::recipients( WPCPM_Enrollment_Emails::CERTIFICATE, $now )['mentor'];
 			$when   = WPCPM_Dates::day( $day );
 
-			self::finish(
-				$key,
-				'success',
-				$copied
-					? sprintf(
-						/* translators: %s: the day the student graduates. */
-						__( 'The student graduates on %s. On that day they get the certificate email, with their mentor in copy.', 'wpcredits-program-manager' ),
-						$when
-					)
-					: sprintf(
-						/* translators: %s: the day the student graduates. */
-						__( 'The student graduates on %s. On that day they get the certificate email.', 'wpcredits-program-manager' ),
-						$when
-					)
+			return self::told(
+				array(
+					'success',
+					$copied
+						? sprintf(
+							/* translators: %s: the day the student graduates. */
+							__( 'The student graduates on %s. On that day they get the certificate email, with their mentor in copy.', 'wpcredits-program-manager' ),
+							$when
+						)
+						: sprintf(
+							/* translators: %s: the day the student graduates. */
+							__( 'The student graduates on %s. On that day they get the certificate email.', 'wpcredits-program-manager' ),
+							$when
+						),
+				)
 			);
 		}
 
-		list( $tone, $text ) = self::moved_words( 'graduate', $record );
-
-		self::finish( $key, $tone, $text );
+		return self::told( self::moved_words( 'graduate', $record ) );
 	}
 
 	/**

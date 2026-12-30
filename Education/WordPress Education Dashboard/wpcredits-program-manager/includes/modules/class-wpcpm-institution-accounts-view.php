@@ -20,9 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * a list shows one, marked, and says it apart. No email address is printed, here or in the file.
  *
  * **A row names what to do next.** A school that is ready gets its account here; one that is held back says why and leads
- * to where that is put right on its own page. A person is sent an invitation, or another one. Several rows are selected
- * and sent for together, after a question, since an email cannot be recalled. A press comes back to the list as it stood
- * (`back()`) with its outcome in a flash channel of the view's own.
+ * to where that is put right on its own page. A person is sent an invitation, or another one. A press comes back to the
+ * list as it stood (`back()`) with its outcome in a flash channel of the view's own.
+ *
+ * **Several rows are selected and sent for together**, on the page drawn or on every page, after a question that says how
+ * many, since an email cannot be recalled. The form over the list holds which rows of the other pages are selected, one by
+ * one (`FIELD_OTHERS`), and the page's own boxes say the rest: so a box cleared takes that one out, and nobody who came to the
+ * list after it was drawn is ever sent for. Who was selected is still selected after the way back, after a press the site
+ * could not take, and after one that did a part (`FLASH_KEPT`).
  *
  * The rules stay where they were: who may be given an account and what a press for several refuses is
  * `WPCPM_Institutions::provision_one()` and `provision_ticked()`; who may be invited, and when again, is the mail's.
@@ -49,8 +54,14 @@ final class WPCPM_Institution_Accounts_View {
 	/** Narrow every account to a state, one of `STATES`. */
 	const ARG_STATE = 'wpcpm_accounts_state';
 
-	/** Draw every row of the page selected: what Select all does with scripts off. */
+	/**
+	 * Which rows the list draws selected: the page's (`1`), those of every page (`WPCPM_List_State::EVERY`), or whoever was
+	 * selected before a press (`KEPT`).
+	 */
 	const ARG_ALL = 'wpcpm_accounts_all';
+
+	/** What `ARG_ALL` holds after a press that left somebody selected. */
+	const KEPT = 'kept';
 
 	/** The list's prefix in the address: its sort, its direction, its page and its rows a page (`WPCPM_List_State`). */
 	const PREFIX = 'wpcpm_accounts';
@@ -82,8 +93,27 @@ final class WPCPM_Institution_Accounts_View {
 	/** The posted field of the people selected. */
 	const FIELD_PEOPLE = 'wpcpm_people';
 
+	/** The posted field of who is selected on other pages than the one drawn: the schools or the people, a space between. */
+	const FIELD_OTHERS = 'wpcpm_accounts_others';
+
+	/** The posted field of when the list was drawn, a Unix time: a second invitation goes to nobody sent one since. */
+	const FIELD_DRAWN = 'wpcpm_accounts_drawn';
+
+	/** The shape of an account's ID, as `FIELD_PEOPLE` posts it. */
+	private const PERSON_KEY = '/^[1-9][0-9]{0,18}\z/';
+
 	/** The flash channel of the view's outcomes. */
 	const FLASH = 'wpcpm_institution_accounts';
+
+	/** Under what `WPCPM_Flash::keep()` holds who stays selected after a press, for ten minutes. */
+	const FLASH_KEPT = 'wpcpm_institution_accounts_kept';
+
+	/** How long one press creates accounts, in seconds: what is left stays selected for the next one. */
+	const SECONDS = 20;
+
+	/** The lock a press that creates accounts holds, after `WPCPM_Institution_Request::LOCK_PREFIX`, and for how long at most. */
+	private const LOCK_CREATE    = 'accounts_create';
+	private const LOCK_CREATE_IS = 120;
 
 	/** The bar over the rows that can be selected. */
 	const BAR = 'wpcpm-accounts-bar';
@@ -183,8 +213,13 @@ final class WPCPM_Institution_Accounts_View {
 			call_user_func( $frame['messages'] );
 		}
 
-		self::render_outcome();
-		self::render_run();
+		$latest = array(
+			self::PREFIX . '_sort' => 'invited',
+			self::PREFIX . '_dir'  => 'desc',
+		);
+
+		WPCPM_Invites::said( self::FLASH );
+		WPCPM_Invites::run( self::FLASH, __( 'Anyone it left out is still under Never invited, or can be sent another from All accounts.', 'wpcredits-program-manager' ), self::address( self::EVERY, '', array_fill_keys( array_keys( $narrow ), '' ), $latest ), $here );
 		self::render_bar( $show, $find, $narrow, $fields, $state );
 		echo WPCPM_UI::chosen( $fields, $without, self::address( $show, '', array_fill_keys( array_keys( $narrow ), '' ), $first ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
 
@@ -197,7 +232,7 @@ final class WPCPM_Institution_Accounts_View {
 		}
 
 		echo WPCPM_UI::list_head( self::count_words( $show, $rows ), self::file_form( $show, $find, $narrow, $state, $page ), self::purpose( $show ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in file_form().
-		self::render_list( $page['rows'], $show, $state, $page, $link, $here );
+		self::render_list( $rows, $show, $state, $page, $link, $here );
 	}
 
 	/*
@@ -308,7 +343,7 @@ final class WPCPM_Institution_Accounts_View {
 				'user'    => $user,
 				'level'   => 'active' === $state ? (string) WPCPM_Institution_People::level_label( WPCPM_Institution_Members::level_of( $user ) ) : '',
 				'since'   => is_array( $since ) ? (int) ( $since['since'] ?? 0 ) : 0,
-				'invited' => self::invited( $id ),
+				'invited' => WPCPM_Invites::last( $id ),
 				'state'   => $state,
 				'locked'  => isset( $locked[ $id ] ),
 				'waits'   => isset( $queue[ $id ] ),
@@ -317,22 +352,6 @@ final class WPCPM_Institution_Accounts_View {
 		}
 
 		return $out;
-	}
-
-	/**
-	 * When an account was last sent an invitation, whichever audience's it was: an account has one password.
-	 *
-	 * @param int $id The account.
-	 * @return int A Unix time; 0 for never.
-	 */
-	private static function invited( int $id ): int {
-		$last = 0;
-
-		foreach ( WPCPM_Mail::STAMPS as $key ) {
-			$last = max( $last, (int) get_user_meta( $id, $key, true ) );
-		}
-
-		return $last;
 	}
 
 	/**
@@ -723,22 +742,56 @@ final class WPCPM_Institution_Accounts_View {
 
 			self::ask( self::ACTION_CREATE, self::create_question( $name, $to ), __( 'Create account', 'wpcredits-program-manager' ) );
 
-			list( $status, $detail ) = WPCPM_Institutions::provision_one( $one );
+			list( $status, $detail ) = self::creating(
+				static function () use ( $one ): array {
+					return WPCPM_Institutions::provision_one( $one );
+				}
+			);
 
 			self::back( ...self::created_words( $status, (array) $detail, $name ) );
 		}
 
-		$ids = WPCPM_Request::posted_list( self::FIELD_SCHOOLS, self::SCHOOL_KEY );
+		list( $ids, $rest ) = self::selected( self::FIELD_SCHOOLS, self::SCHOOL_KEY );
 
 		if ( array() === $ids ) {
 			self::back( 'error', __( 'Select at least one school first.', 'wpcredits-program-manager' ) );
 		}
 
-		self::ask( self::ACTION_CREATE, self::create_question(), __( 'Create accounts', 'wpcredits-program-manager' ) );
+		self::ask( self::ACTION_CREATE, WPCPM_UI::picked( count( $ids ), $rest ) . '. ' . self::create_question(), __( 'Create accounts', 'wpcredits-program-manager' ), $ids );
 
-		list( $status, $detail ) = WPCPM_Institutions::provision_ticked( $ids );
+		list( $status, $detail ) = self::creating(
+			static function () use ( $ids ): array {
+				return WPCPM_Institutions::provision_ticked( $ids, self::SECONDS );
+			},
+			$ids
+		);
 
-		self::back( ...self::created_words( $status, (array) $detail ) );
+		list( $tone, $text ) = self::created_words( $status, (array) $detail );
+
+		self::back( $tone, $text, (array) ( $detail['left'] ?? array() ) );
+	}
+
+	/**
+	 * Create accounts while no other press does. The same press from a second tab would read the schools as they were
+	 * before the first one's accounts, and could give a school two.
+	 *
+	 * @param callable $create Creates them.
+	 * @param string[] $ids    The schools selected, who stay so when another press holds the lock.
+	 * @return array What `$create` answers.
+	 */
+	private static function creating( callable $create, array $ids = array() ): array {
+		$lock  = WPCPM_Institution_Request::LOCK_PREFIX . self::LOCK_CREATE;
+		$token = WPCPM_Lock::take( $lock, self::LOCK_CREATE_IS );
+
+		if ( '' === $token ) {
+			self::back( 'info', __( 'Accounts are being created at this moment, in another tab or by another Administrator, so nothing was done here. Press the button again in a minute.', 'wpcredits-program-manager' ), $ids );
+		}
+
+		try {
+			return (array) $create();
+		} finally {
+			WPCPM_Lock::release( $lock, $token );
+		}
 	}
 
 	/**
@@ -753,32 +806,70 @@ final class WPCPM_Institution_Accounts_View {
 		$one = WPCPM_Request::posted_id( self::FIELD_PERSON );
 
 		if ( $one > 0 ) {
-			$status = (string) WPCPM_Mail::invite_outcome( WPCPM_Institutions_Sync::send_invite( $one ) );
-			$user   = get_user_by( 'id', $one );
-			$said   = WPCPM_Mail::invite_notices()[ $status ] ?? array( 'error', WPCPM_Mail::invite_failed_message() );
-
-			self::back( (string) $said[0], 'invited' === $status && $user instanceof WP_User ? WPCPM_Mail::invited_sentence( $user->display_name ) : (string) $said[1] );
-		}
-
-		$ids = array_map( 'intval', WPCPM_Request::posted_list( self::FIELD_PEOPLE, '/^[1-9][0-9]{0,18}\z/' ) );
-
-		if ( array() === $ids ) {
-			self::back( 'error', __( 'Select at least one account first.', 'wpcredits-program-manager' ) );
+			self::back( ...WPCPM_Invites::sent_one( WPCPM_Institutions_Sync::send_invite( $one ), $one ) );
 		}
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked at the top of the handler.
 		$again = self::EVERY === self::show( $_POST );
 
-		self::ask( self::ACTION_INVITE, self::invite_question( $again ), self::invite_button( $again ) );
-		wpcpm_load_accounts_tables();
+		list( $ids, $rest, $since ) = self::selected( self::FIELD_PEOPLE, self::PERSON_KEY, $again ? array( __CLASS__, 'sent_since' ) : null );
 
-		list( $status, $detail ) = WPCPM_Institutions_Table::queue_ticked( $ids, $again );
-
-		if ( 'invites-busy' === $status ) {
-			self::back( 'info', __( 'The queue was busy for a moment and nothing was queued. Press the button again.', 'wpcredits-program-manager' ) );
+		if ( array() === $ids ) {
+			self::back(
+				$since > 0 ? 'info' : 'error',
+				$since > 0 ? __( 'Nothing was sent: everybody you selected was sent an invitation after this page was opened.', 'wpcredits-program-manager' ) : __( 'Select at least one account first.', 'wpcredits-program-manager' )
+			);
 		}
 
-		self::back( 'invites-queued' === $status ? 'success' : 'info', (string) WPCPM_Accounts_Table::selected_sentence( (array) $detail ) );
+		self::ask( self::ACTION_INVITE, WPCPM_Invites::question( $again, count( $ids ), $rest ), WPCPM_Invites::button( $again ), $ids );
+		wpcpm_load_accounts_tables();
+
+		list( $status, $detail ) = WPCPM_Institutions_Table::queue_ticked( array_map( 'intval', $ids ), $again );
+		list( $tone, $text )     = WPCPM_Invites::sent_several( (string) $status, (array) $detail );
+
+		if ( $since > 0 ) {
+			/* translators: %s: how many people. */
+			$text .= ' ' . sprintf( _n( '%s person was left out: they were sent an invitation after this page was opened.', '%s people were left out: they were sent an invitation after this page was opened.', $since, 'wpcredits-program-manager' ), number_format_i18n( $since ) );
+		}
+
+		self::back( $tone, $text, 'invites-busy' === $status ? $ids : array() );
+	}
+
+	/**
+	 * Who a press for several is for: the page's boxes that are ticked, and whoever was selected on the other pages.
+	 *
+	 * @param string        $field   The boxes' field.
+	 * @param string        $pattern The shape of what it holds.
+	 * @param callable|null $out     Whether somebody is left out, given what the field holds; null for nobody.
+	 * @return array{0: string[], 1: int, 2: int} Who, how many of them are on other pages, and how many were left out.
+	 */
+	private static function selected( string $field, string $pattern, ?callable $out = null ): array {
+		$drawn  = WPCPM_Request::posted_list( $field, $pattern );
+		$others = preg_grep( $pattern, explode( ' ', WPCPM_Request::posted_text( self::FIELD_OTHERS ) ) );
+		$all    = array_values( array_unique( array_merge( $drawn, $others ) ) );
+		$ids    = null === $out ? $all : array_values(
+			array_filter(
+				$all,
+				static function ( string $id ) use ( $out ): bool {
+					return ! $out( $id );
+				}
+			)
+		);
+
+		return array( $ids, count( array_diff( $ids, $drawn ) ), count( $all ) - count( $ids ) );
+	}
+
+	/**
+	 * Whether somebody was sent an invitation after the page a press was made on was drawn: by the same press in another
+	 * tab, or by another Administrator. A second one now would cancel the link in it.
+	 *
+	 * @param string $id The account.
+	 * @return bool
+	 */
+	private static function sent_since( string $id ): bool {
+		$drawn = WPCPM_Request::posted_id( self::FIELD_DRAWN );
+
+		return $drawn > 0 && WPCPM_Invites::last( (int) $id ) >= $drawn;
 	}
 
 	/**
@@ -795,21 +886,40 @@ final class WPCPM_Institution_Accounts_View {
 	}
 
 	/**
-	 * Ask a press's question on a page of its own when the browser did not (scripts off).
+	 * Ask a press's question on a page of its own when the browser did not (scripts off). Its way back opens the list with
+	 * the same rows selected.
 	 *
-	 * @param string $nonce    The nonce's action.
-	 * @param string $question The question.
-	 * @param string $button   The act, as its button names it.
+	 * @param string   $nonce    The nonce's action.
+	 * @param string   $question The question.
+	 * @param string   $button   The act, as its button names it.
+	 * @param string[] $ids      Who is selected; none for a press of one row.
 	 */
-	private static function ask( string $nonce, string $question, string $button ): void {
+	private static function ask( string $nonce, string $question, string $button, array $ids = array() ): void {
+		$list = self::list_from_press();
+
 		WPCPM_Request::ask_first(
 			array(
 				'question'     => $question,
 				'button'       => $button,
 				'nonce_action' => $nonce,
-				'back'         => self::list_from_press(),
+				'back'         => array() === $ids ? $list : WPCPM_List_State::address( $list, array( self::ARG_ALL => self::KEPT ) ) . '#' . self::BAR,
+				'keep'         => array() === $ids ? null : static function () use ( $ids ): void {
+					self::keep( $ids );
+				},
 			)
 		);
+
+		// The question was answered: who it kept is not to be drawn selected again.
+		WPCPM_Flash::forget( self::FLASH_KEPT );
+	}
+
+	/**
+	 * Keep who is selected for the list drawn with `ARG_ALL` at `KEPT`, loaded again too.
+	 *
+	 * @param string[] $ids The schools, or the people.
+	 */
+	private static function keep( array $ids ): void {
+		WPCPM_Flash::keep( self::FLASH_KEPT, array( 'ids' => array_map( 'strval', $ids ) ) );
 	}
 
 	/**
@@ -846,28 +956,6 @@ final class WPCPM_Institution_Accounts_View {
 	}
 
 	/**
-	 * The question before several invitations are sent.
-	 *
-	 * @param bool $again Whether they are second ones.
-	 * @return string
-	 */
-	private static function invite_question( bool $again ): string {
-		return $again
-			? __( 'Send every selected person a new invitation? The link in their earlier one stops working, and an email cannot be recalled.', 'wpcredits-program-manager' )
-			: __( 'Send an invitation to every selected person? An email cannot be recalled.', 'wpcredits-program-manager' );
-	}
-
-	/**
-	 * What the bar's button for several invitations says.
-	 *
-	 * @param bool $again Whether they are second ones.
-	 * @return string
-	 */
-	private static function invite_button( bool $again ): string {
-		return $again ? __( 'Resend invites', 'wpcredits-program-manager' ) : __( 'Send invites', 'wpcredits-program-manager' );
-	}
-
-	/**
 	 * The list a press was made on, as it stood: built from the choices its form carried, never from an address.
 	 *
 	 * @return string Not escaped.
@@ -883,10 +971,13 @@ final class WPCPM_Institution_Accounts_View {
 	/**
 	 * Leave a press's outcome for the reader, and go back to the list.
 	 *
-	 * @param string $tone 'success', 'info', 'warning' or 'error'.
-	 * @param string $text What happened.
+	 * @param string   $tone 'success', 'info', 'warning' or 'error'.
+	 * @param string   $text What happened.
+	 * @param string[] $ids  Who is still selected, for the next press.
 	 */
-	private static function back( string $tone, string $text ): void {
+	private static function back( string $tone, string $text, array $ids = array() ): void {
+		$list = self::list_from_press();
+
 		WPCPM_Flash::set(
 			self::FLASH,
 			array(
@@ -894,7 +985,14 @@ final class WPCPM_Institution_Accounts_View {
 				'text' => $text,
 			)
 		);
-		wp_safe_redirect( self::list_from_press() );
+
+		if ( array() !== $ids ) {
+			self::keep( $ids );
+
+			$list = WPCPM_List_State::address( $list, array( self::ARG_ALL => self::KEPT ) );
+		}
+
+		wp_safe_redirect( $list );
 		exit;
 	}
 
@@ -911,10 +1009,6 @@ final class WPCPM_Institution_Accounts_View {
 		$created = (int) ( $detail['created'] ?? 0 );
 		$held    = (int) ( $detail['held'] ?? 0 );
 		$out     = array();
-
-		if ( 'provision-blocked' === $status ) {
-			return array( 'error', __( 'Nothing was created: a Confirmed school has no agreement recorded. Record it, or create one account at a time.', 'wpcredits-program-manager' ) );
-		}
 
 		if ( 'provision-none' === $status ) {
 			return array( 'info', __( 'There was nothing to create.', 'wpcredits-program-manager' ) );
@@ -947,8 +1041,8 @@ final class WPCPM_Institution_Accounts_View {
 		}
 
 		if ( $held > 0 ) {
-			/* translators: 1: the most accounts one press creates, 2: how many selected schools were left for the next press. */
-			$out[] = sprintf( _n( 'One press creates at most %1$s; %2$s selected school is still listed here.', 'One press creates at most %1$s; %2$s selected schools are still listed here.', $held, 'wpcredits-program-manager' ), number_format_i18n( WPCPM_Institutions::PROVISION_LIMIT ), number_format_i18n( $held ) );
+			/* translators: %s: how many selected schools one press had no time for. "Create accounts" is the button over the list. */
+			$out[] = sprintf( _n( '%s selected school is still to do. It is still selected: press Create accounts again.', '%s selected schools are still to do. They are still selected: press Create accounts again.', $held, 'wpcredits-program-manager' ), number_format_i18n( $held ) );
 		}
 
 		list( $had, $n ) = self::names_in( $detail, 'already', 'already_more' );
@@ -975,7 +1069,7 @@ final class WPCPM_Institution_Accounts_View {
 		$tone = array(
 			'provisioned'       => 'success',
 			'provision-already' => 'info',
-		)[ $status ] ?? 'error';
+		)[ $status ] ?? ( $created > 0 ? 'warning' : 'error' );
 
 		return array( $tone, array() === $out ? __( 'There was nothing to create.', 'wpcredits-program-manager' ) : implode( ' ', $out ) );
 	}
@@ -1167,83 +1261,6 @@ final class WPCPM_Institution_Accounts_View {
 		echo WPCPM_UI::head_row( $page_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
 		printf( '<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s</p>', esc_html__( 'Institution accounts', 'wpcredits-program-manager' ), esc_html( $schools . ' ' . $people ) );
 		echo '</div></header>';
-	}
-
-	/**
-	 * What the reader's last press did, once.
-	 */
-	private static function render_outcome(): void {
-		$said = WPCPM_Flash::take( self::FLASH );
-
-		// The two words of the mail's own Stop, which leaves its status alone.
-		$stops = array(
-			'invites-stopped'   => array( 'info', __( 'Sending stopped. Invitations already sent cannot be recalled.', 'wpcredits-program-manager' ) ),
-			'invites-stop-busy' => array( 'error', __( 'The run could not be stopped this moment. Press Stop again.', 'wpcredits-program-manager' ) ),
-		);
-
-		if ( is_string( $said ) && isset( $stops[ $said ] ) ) {
-			$said = array_combine( array( 'tone', 'text' ), $stops[ $said ] );
-		}
-
-		if ( is_array( $said ) && isset( $said['tone'], $said['text'] ) && '' !== (string) $said['text'] ) {
-			echo WPCPM_Dashboard_Card::message( (string) $said['tone'], (string) $said['text'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message().
-		}
-	}
-
-	/**
-	 * A run of invitations: how far it is, with a Stop, while it runs; how many it left out once it is over. Nothing for a
-	 * run that sent every one, since each row says so.
-	 */
-	private static function render_run(): void {
-		$run = WPCPM_Mail::run();
-
-		if ( array() === $run ) {
-			return;
-		}
-
-		$progress = WPCPM_Mail::invite_progress();
-
-		if ( ! empty( $progress['running'] ) ) {
-			/* translators: %d: how many are still queued. */
-			$stop = sprintf( __( 'Stop and cancel the remaining %d', 'wpcredits-program-manager' ), (int) $progress['waiting'] );
-			$form = self::mail_form( WPCPM_Mail::ACTION_STOP, $stop, __( 'Stop sending? Invitations already sent cannot be recalled.', 'wpcredits-program-manager' ) );
-			$text = $progress['count'] . ' ' . $progress['detail'];
-		} elseif ( $run['unsent'] > 0 ) {
-			$form = self::mail_form( WPCPM_Mail::ACTION_DISMISS, __( 'Hide this', 'wpcredits-program-manager' ) );
-			/* translators: 1: how many invitations a run sent, 2: how many it was to send. "Never invited" and "All accounts" are two lists of the page. */
-			$text = sprintf( __( 'The last run of invitations is over: %1$s of %2$s were sent. Anyone it left out is still under Never invited, or can be sent another from All accounts.', 'wpcredits-program-manager' ), number_format_i18n( (int) $progress['sent'] ), number_format_i18n( (int) $progress['total'] ) );
-		} else {
-			return;
-		}
-
-		echo WPCPM_UI::outcome( WPCPM_UI::intro( $text ), $form ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro() and in mail_form().
-	}
-
-	/**
-	 * A form of the mail's own, which comes back to the page it was pressed on.
-	 *
-	 * @param string $action   The mail's action.
-	 * @param string $button   What its button says.
-	 * @param string $question What it asks first; '' for nothing.
-	 * @return string Escaped markup.
-	 */
-	private static function mail_form( string $action, string $button, string $question = '' ): string {
-		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">' . WPCPM_UI::nonce( $action )
-			. WPCPM_UI::hidden_fields(
-				'',
-				array(
-					'action'                => $action,
-					WPCPM_Mail::FLASH_FIELD => self::FLASH,
-				)
-			)
-			. WPCPM_UI::button(
-				array(
-					'label'   => $button,
-					'kind'    => 'secondary',
-					'side'    => 'front',
-					'confirm' => $question,
-				)
-			) . '</form>';
 	}
 
 	/**
@@ -1476,9 +1493,10 @@ final class WPCPM_Institution_Accounts_View {
 	 */
 
 	/**
-	 * The table, a school or a person a row, the bar for several over it, and under it the paging line.
+	 * The table, a school or a person a row, the bar for several over it, and under it the paging line. The bar is there as
+	 * long as any row of the list can be selected, on this page or on another.
 	 *
-	 * @param array[]  $rows    The page's rows.
+	 * @param array[]  $rows    The rows of every page.
 	 * @param string   $show    The set shown.
 	 * @param array    $state   `list_state()`.
 	 * @param array    $page    `WPCPM_List_State::slice()`.
@@ -1486,22 +1504,24 @@ final class WPCPM_Institution_Accounts_View {
 	 * @param string   $here    The list's address as it stands.
 	 */
 	private static function render_list( array $rows, string $show, array $state, array $page, callable $address, string $here ): void {
-		$several = self::takes_several( $show );
-		$open    = $several ? array_keys( array_filter( $rows, array( __CLASS__, self::is_people( $show ) ? ( self::EVERY === $show ? 'can_resend' : 'can_send' ) : 'is_ready' ) ) ) : array();
-		$several = $several && array() !== $open;
-		$most    = self::MISSING === $show ? min( count( $open ), WPCPM_Institutions::PROVISION_LIMIT ) : count( $open );
-		$on      = $several && '' !== self::asked( self::ARG_ALL ) ? array_slice( $open, 0, $most ) : array();
+		$all     = self::open_keys( $rows, $show );
+		$open    = self::open_keys( $page['rows'], $show );
+		$chosen  = self::chosen( $all, $open );
+		$on      = array_intersect( $open, $chosen );
+		$rest    = array_diff( $chosen, $open );
+		$several = array() !== $all;
 		$over    = '';
 		$columns = WPCPM_List_State::columns( self::columns( $show ), $state, $address );
 		$table   = WPCPM_UI::table_open( array_values( $columns ), array( 'caption' => __( 'Institution accounts', 'wpcredits-program-manager' ) ) );
 
-		foreach ( $rows as $i => $row ) {
+		foreach ( $page['rows'] as $row ) {
 			$cells  = self::cells( $row, $show, $here );
 			$table .= WPCPM_UI::row_open();
 
 			if ( $several ) {
 				$name           = self::is_people( $show ) ? 'person' : 'school';
-				$cells[ $name ] = WPCPM_UI::pick_cell( self::box( $row, $show, in_array( $i, $on, true ), ! in_array( $i, $open, true ) ), $cells[ $name ] );
+				$key            = self::pick_key( $row, $show );
+				$cells[ $name ] = WPCPM_UI::pick_cell( self::box( $row, $show, in_array( $key, $on, true ), ! in_array( $key, $open, true ) ), $cells[ $name ] );
 			}
 
 			foreach ( $columns as $key => $column ) {
@@ -1514,8 +1534,8 @@ final class WPCPM_Institution_Accounts_View {
 
 		$table .= WPCPM_UI::table_close() . WPCPM_List_State::paging( __( 'Institution accounts, pages', 'wpcredits-program-manager' ), $state, $page, $address );
 
-		if ( self::MISSING === $show || self::EVERY === $show ) {
-			$over = self::MISSING === $show ? self::gate() : self::locked_line();
+		if ( self::EVERY === $show ) {
+			$over = self::locked_line();
 		}
 
 		if ( $several ) {
@@ -1525,7 +1545,19 @@ final class WPCPM_Institution_Accounts_View {
 					'label' => self::several_button( $show ),
 				)
 			);
-			$over .= self::several( $show, count( $open ), $most, count( $on ), $here );
+			$links = WPCPM_List_State::pick_links(
+				$here,
+				self::ARG_ALL,
+				self::BAR,
+				array(
+					'page'  => count( $open ),
+					'on'    => count( $on ),
+					'rest'  => count( $rest ),
+					'whole' => count( $all ),
+					'pages' => $page['pages'],
+				)
+			);
+			$over .= self::several( $show, $links, $rest, $here );
 			$table = $table . $jump;
 		}
 
@@ -1533,47 +1565,53 @@ final class WPCPM_Institution_Accounts_View {
 	}
 
 	/**
-	 * Whether rows of a set are selected and acted on together. The schools with no account are not while one of them has
-	 * no agreement recorded, for the press would be refused (`gate()` says so), and a contact is added one by one.
+	 * Which of a set's rows can be selected and acted on together, as their boxes name them: none of the contacts, who are
+	 * added one by one.
 	 *
-	 * @param string $show The set.
-	 * @return bool
+	 * @param array[] $rows Rows of `read()`.
+	 * @param string  $show The set they are of.
+	 * @return string[]
 	 */
-	private static function takes_several( string $show ): bool {
-		return self::CONTACT !== $show && ( self::MISSING !== $show || array() === self::without_agreement() );
-	}
+	private static function open_keys( array $rows, string $show ): array {
+		$can = array(
+			self::MISSING => 'is_ready',
+			self::NEVER   => 'can_send',
+			self::EVERY   => 'can_resend',
+		)[ $show ] ?? '';
 
-	/**
-	 * The Confirmed schools with no account that have no agreement recorded.
-	 *
-	 * @return array[] Rows of `read()`.
-	 */
-	private static function without_agreement(): array {
-		return array_filter(
-			self::read()[ self::MISSING ],
-			static function ( array $row ): bool {
-				return WPCPM_Institutions_Sync::BLOCK_NO_AGREEMENT === $row['reason'];
-			}
+		if ( '' === $can ) {
+			return array();
+		}
+
+		return array_values(
+			array_map(
+				static function ( array $row ) use ( $show ): string {
+					return self::pick_key( $row, $show );
+				},
+				array_filter( $rows, array( __CLASS__, $can ) )
+			)
 		);
 	}
 
 	/**
-	 * Why several accounts cannot be created at once, in the place of the bar that would: some schools have no agreement
-	 * recorded, as their rows say, and the way to record it.
+	 * Which rows the list draws selected, as `ARG_ALL` says.
 	 *
-	 * @return string Escaped markup; '' when every one is recorded.
+	 * @param string[] $all  Which rows of every page can be selected.
+	 * @param string[] $open Which of the page's can.
+	 * @return string[]
 	 */
-	private static function gate(): string {
-		$n = count( self::without_agreement() );
+	private static function chosen( array $all, array $open ): array {
+		$asked = self::asked( self::ARG_ALL );
 
-		if ( $n < 1 ) {
-			return '';
+		if ( self::KEPT === $asked ) {
+			return array_values( array_intersect( $all, (array) ( WPCPM_Flash::peek_kept( self::FLASH_KEPT )['values']['ids'] ?? array() ) ) );
 		}
 
-		/* translators: %s: how many schools have no agreement recorded. */
-		$words = sprintf( _n( 'To create several accounts at once, first record the agreement of the %s school that has none. Until then, create them one by one.', 'To create several accounts at once, first record the agreements of the %s schools that have none. Until then, create them one by one.', $n, 'wpcredits-program-manager' ), number_format_i18n( $n ) );
+		if ( WPCPM_List_State::EVERY === $asked ) {
+			return $all;
+		}
 
-		return WPCPM_UI::intro( '', '', '', esc_html( $words ) . ' <a href="' . esc_url( (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Institution_Agreements_View::VIEW ) ) . '">' . esc_html__( 'Open Agreements', 'wpcredits-program-manager' ) . '</a>' );
+		return '' !== $asked ? $open : array();
 	}
 
 	/**
@@ -1629,7 +1667,7 @@ final class WPCPM_Institution_Accounts_View {
 				'person'  => self::person_cell( $row ),
 				'school'  => self::school_cell( $row ) . ( '' !== $row['level'] ? WPCPM_UI::cell_sub( $row['level'] ) : '' ),
 				'since'   => '' !== $since ? WPCPM_UI::whole( $since ) : null,
-				'invited' => self::invited_cell( $row ),
+				'invited' => WPCPM_Invites::words( $row ),
 				'action'  => self::invite_action( $row, $here ),
 			);
 		}
@@ -1667,26 +1705,6 @@ final class WPCPM_Institution_Accounts_View {
 		}
 
 		return ( '' !== $href ? '<a href="' . esc_url( $href ) . '">' . $name . '</a>' : $name ) . $tag . WPCPM_UI::cell_sub( (string) $user->user_login );
-	}
-
-	/**
-	 * When a person was invited; or that they never were, that the invitation waits in the queue, or what to check first.
-	 *
-	 * @param array $row An account's row.
-	 * @return string Escaped markup.
-	 */
-	private static function invited_cell( array $row ): string {
-		if ( $row['waits'] ) {
-			return esc_html__( 'Waiting to be sent', 'wpcredits-program-manager' );
-		}
-
-		if ( $row['held'] ) {
-			return esc_html__( 'On hold', 'wpcredits-program-manager' ) . WPCPM_UI::cell_sub( __( 'Check that the account is this person\'s, then press Send invite.', 'wpcredits-program-manager' ) );
-		}
-
-		$day = WPCPM_Dates::day( $row['invited'] );
-
-		return '' !== $day ? WPCPM_UI::whole( $day ) : esc_html__( 'Never', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1748,7 +1766,7 @@ final class WPCPM_Institution_Accounts_View {
 			self::ACTION_INVITE,
 			$here,
 			array( self::FIELD_PERSON => (string) $row['user']->ID ),
-			$row['invited'] > 0 && ! $row['held'] ? __( 'Resend invite', 'wpcredits-program-manager' ) : __( 'Send invite', 'wpcredits-program-manager' ),
+			WPCPM_Invites::act( $row ),
 			(string) $row['user']->display_name
 		);
 	}
@@ -1811,7 +1829,7 @@ final class WPCPM_Institution_Accounts_View {
 	 * @return bool
 	 */
 	private static function can_send( array $row ): bool {
-		return ! $row['waits'] && ! $row['held'];
+		return WPCPM_Invites::can( $row, false );
 	}
 
 	/**
@@ -1821,7 +1839,18 @@ final class WPCPM_Institution_Accounts_View {
 	 * @return bool
 	 */
 	private static function can_resend( array $row ): bool {
-		return self::can_send( $row ) && $row['invited'] > 0 && 'ended' !== $row['state'];
+		return WPCPM_Invites::can( $row, true ) && 'ended' !== $row['state'];
+	}
+
+	/**
+	 * What a row's box posts: the person's account, or the school's record.
+	 *
+	 * @param array  $row  A row of `read()`.
+	 * @param string $show The set shown.
+	 * @return string
+	 */
+	private static function pick_key( array $row, string $show ): string {
+		return self::is_people( $show ) ? (string) $row['user']->ID : (string) $row['key'];
 	}
 
 	/**
@@ -1840,7 +1869,7 @@ final class WPCPM_Institution_Accounts_View {
 			array(
 				'form'  => self::BAR,
 				'name'  => $people ? self::FIELD_PEOPLE : self::FIELD_SCHOOLS,
-				'value' => $people ? (string) $row['user']->ID : $row['key'],
+				'value' => self::pick_key( $row, $show ),
 				/* translators: %s: a school's or a person's name. What a screen reader says for the box that selects it. */
 				'label' => sprintf( __( 'Select %s', 'wpcredits-program-manager' ), $people ? (string) $row['user']->display_name : self::name_of( $row ) ),
 				'on'    => $on,
@@ -1856,21 +1885,26 @@ final class WPCPM_Institution_Accounts_View {
 	 * @return string
 	 */
 	private static function several_button( string $show ): string {
-		return self::MISSING === $show ? __( 'Create accounts', 'wpcredits-program-manager' ) : self::invite_button( self::EVERY === $show );
+		return self::MISSING === $show ? __( 'Create accounts', 'wpcredits-program-manager' ) : WPCPM_Invites::button( self::EVERY === $show );
 	}
 
 	/**
-	 * The bar over the rows that can be selected: this page's, so every one selected is in sight.
+	 * The bar over the rows that can be selected. Nobody selected on another page is in sight, so the bar says how many
+	 * there are, and its form holds who they are: a press is for them, and for nobody who came to the list since.
 	 *
-	 * @param string $show  The set shown.
-	 * @param int    $total How many of the page's rows can be selected.
-	 * @param int    $most  The most one press takes.
-	 * @param int    $on    How many are drawn selected.
-	 * @param string $here  The list's address.
+	 * @param string   $show  The set shown.
+	 * @param array    $links `WPCPM_List_State::pick_links()`: how many are selected, and the links that select.
+	 * @param string[] $rest  Who is selected on other pages.
+	 * @param string   $here  The list's address.
 	 * @return string Escaped markup.
 	 */
-	private static function several( string $show, int $total, int $most, int $on, string $here ): string {
+	private static function several( string $show, array $links, array $rest, string $here ): string {
 		$again = self::EVERY === $show;
+		$holds = array() !== $rest ? array( self::FIELD_OTHERS => implode( ' ', $rest ) ) : array();
+
+		if ( $again ) {
+			$holds[ self::FIELD_DRAWN ] = (string) time();
+		}
 
 		if ( self::MISSING === $show ) {
 			$words = array( __( 'Create several accounts at once', 'wpcredits-program-manager' ), __( 'Select the schools in the list below. One whose account cannot be created yet cannot be selected.', 'wpcredits-program-manager' ), __( 'Now press Create accounts.', 'wpcredits-program-manager' ) );
@@ -1882,25 +1916,15 @@ final class WPCPM_Institution_Accounts_View {
 
 		return WPCPM_UI::pick_bar(
 			array(
-				'id'        => self::BAR,
-				'action'    => admin_url( 'admin-post.php' ),
-				'label'     => $words[0],
-				'hint'      => $words[1],
-				'next'      => $words[2],
-				'hidden'    => self::carried( self::MISSING === $show ? self::ACTION_CREATE : self::ACTION_INVITE, $here ),
-				'on'        => $on,
-				'total'     => $total,
-				'most'      => $most,
-				'all'       => WPCPM_List_State::address( $here, array( self::ARG_ALL => '1' ) ) . '#' . self::BAR,
-				'none'      => $here . '#' . self::BAR,
-				'all_label' => $total > $most
-					/* translators: 1: the most rows one press takes, 2: how many of the page's rows can be selected. */
-					? sprintf( __( 'Select the first %1$s of %2$s on this page', 'wpcredits-program-manager' ), number_format_i18n( $most ), number_format_i18n( $total ) )
-					/* translators: %s: how many of the page's rows can be selected, 1 or more. The same words stand for every number. */
-					: sprintf( __( 'Select all %s on this page', 'wpcredits-program-manager' ), number_format_i18n( $total ) ),
-				'button'    => self::several_button( $show ),
-				'confirm'   => self::MISSING === $show ? self::create_question() : self::invite_question( $again ),
-			)
+				'id'      => self::BAR,
+				'action'  => admin_url( 'admin-post.php' ),
+				'label'   => $words[0],
+				'hint'    => $words[1],
+				'next'    => $words[2],
+				'hidden'  => self::carried( self::MISSING === $show ? self::ACTION_CREATE : self::ACTION_INVITE, $here, $holds ),
+				'button'  => self::several_button( $show ),
+				'confirm' => self::MISSING === $show ? self::create_question() : WPCPM_Invites::question( $again ),
+			) + $links
 		);
 	}
 }

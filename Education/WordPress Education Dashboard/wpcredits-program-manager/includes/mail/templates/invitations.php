@@ -187,7 +187,7 @@ $wpcpm_site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 return array(
 	'invite-student'             => array(
 		'trigger'      => $wpcpm_site
-			? __( 'When a student is sent the invitation to their account: from the Students screen, or as the site creates the account of an enrolled student with invitation emails on.', 'wpcredits-program-manager' )
+			? __( 'When a student is sent the invitation to their account: from Students on the Administrator Dashboard, or as the site creates the account of an enrolled student with invitation emails on.', 'wpcredits-program-manager' )
 			: __( 'When a student is sent the invitation to their account: from the Students screen, or as the sync creates the account with invitation emails on.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: %s: site name. */

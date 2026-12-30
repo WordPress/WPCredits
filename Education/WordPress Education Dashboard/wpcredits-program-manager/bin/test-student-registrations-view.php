@@ -1,0 +1,355 @@
+<?php
+/**
+ * The Registrations view of the Administrator Dashboard (1.123.140): what the wp-admin Students screen's Registrations
+ * tab held, as a list with a page for each form sent.
+ *
+ * - **A student who says they registered is found**, whatever became of the form: All holds the ones not confirmed too,
+ *   and a search says how many more it finds under Spam.
+ * - **A row says what happened in one line**, and leads to the student the form became.
+ * - **A press comes back where it was made**, to the list as it stood or to the form's own page, with its outcome.
+ * - **Nothing is deleted without a question**, with scripts off too.
+ *
+ * The registrations, their states and the handlers are the plugin's own; the mail and the enrollments are stand-ins.
+ *
+ * Run: php bin/test-student-registrations-view.php
+ *
+ * @package WPCreditsProgramManager
+ */
+
+if ( 'cli' !== PHP_SAPI ) {
+	exit( 1 );
+}
+
+require_once __DIR__ . '/stubs/student-forms.php';
+
+if ( ! file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registrations-view.php' ) ) {
+	ck( 'the Registrations view is built', false, true );
+	printf( "\n%d FAILED (%d checks)\n", $fails, $total );
+	exit( 1 );
+}
+
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registrations-view.php';
+
+class_alias( 'WPCPM_Student_Registrations_View', 'View' );
+class_alias( 'WPCPM_Student_Registrations_Tab', 'Tab' );
+class_alias( 'WPCPM_Student_Registration', 'Reg' );
+
+const HERE = 'https://example.test/administrator-dashboard/?wpcpm_view=student-registrations';
+
+/** The form's answers of an invented student. */
+function answers( $name, $email, array $more = array() ) {
+	return array_merge(
+		array(
+			'name'        => $name,
+			'email'       => $email,
+			'institution' => 'recINSTITUTION001',
+			'study'       => 'technology & engineering',
+			'tutor'       => '',
+			'tutor_email' => '',
+			'start'       => '2026-12-01',
+			'end'         => '2027-03-31',
+			'hours'       => '150',
+			'languages'   => array( 'Polish', 'English' ),
+			'preferred'   => 'English',
+			'access'      => '',
+			'english'     => true,
+		),
+		$more
+	);
+}
+/** One form, in a state, sent on a day, with what the site noted on it. */
+function sent( $name, $state, $day, array $outcome = array(), array $signals = array(), array $more = array() ) {
+	$id = Reg::store( answers( 'Example ' . $name, strtolower( $name ) . '@example.test', $more ), 'spam' === $state || 'unconfirmed' === $state ? $state : 'waiting', $signals, array( 'at' => strtotime( $day . ' 10:00:00 UTC' ), 'sentence' => 'I agree to the Privacy Policy.', 'ip' => '203.0.113.0', 'agent' => 'Test browser' ) );
+	if ( ! in_array( $state, array( 'waiting', 'spam', 'unconfirmed' ), true ) ) {
+		Reg::set_state( $id, $state, $outcome );
+	} elseif ( array() !== $outcome ) {
+		update_post_meta( $id, Reg::META_OUTCOME, array_merge( Reg::outcome_of( Reg::registration( $id ) ), $outcome ) );
+	}
+	update_post_meta( $id, Reg::META_SENT_ON, strtotime( $day . ' 10:00:00 UTC' ) );
+	return $id;
+}
+/** An enrollment on the list of students. */
+function enrollment( $key, $state, $user = 0 ) {
+	return array( 'key' => $key, 'post_id' => 1, 'user_id' => $user, 'name' => $key, 'state' => $state );
+}
+/**
+ * Ada became a student on the site; Bob before the record moved; Cid could not be added; Dan is held; Eve waits; Fay did
+ * not confirm; Gus is spam; Hal has an account; Ida is of a test school; Jan registered twice.
+ */
+function here() {
+	$GLOBALS['posts']    = array();
+	$GLOBALS['pmeta']    = array();
+	$GLOBALS['umeta']    = array();
+	$GLOBALS['users']    = array();
+	$GLOBALS['opts']     = array( 'date_format' => 'F j, Y', 'time_format' => 'H:i' );
+	$GLOBALS['next_id']  = 500;
+	$GLOBALS['uid']      = 9;
+	$GLOBALS['manage']   = array( 9 );
+	$GLOBALS['settings'] = array( 'people_on_site' => true, 'application_spam_days' => 30, 'application_rejected_days' => 365 );
+	an_account( 9, 'Example Admin', 'admin@example.test', array( 'administrator' ) );
+	update_option( WPCPM_Institutions_Index::OPT_NAME, array( 'v' => WPCPM_Institutions_Index::VERSION, 'read' => 1, 'rows' => array(
+		'recINSTITUTION001' => array( 'record_id' => 'recINSTITUTION001', 'name' => 'Example University', 'stage' => 'Confirmed' ),
+		'recINSTITUTION005' => array( 'record_id' => 'recINSTITUTION005', 'name' => 'TEST - Example institution', 'stage' => 'Confirmed' ),
+	) ) );
+	$GLOBALS['enrollments'] = array( enrollment( 'enrSITE0000000001', 'registered' ), enrollment( 'recSTUDENTROW0002', 'enrolled' ), enrollment( 'recSTUDENTROW0008', 'graduated', 208 ) );
+	$ids        = array();
+	$ids['ada'] = sent( 'Ada', 'written', '2026-12-01', array( 'enrollment' => 'enrSITE0000000001' ) );
+	$ids['bob'] = sent( 'Bob', 'written', '2026-12-02', array( 'record' => 'recSTUDENTROW0002' ) );
+	$ids['cid'] = sent( 'Cid', 'failed', '2026-12-03', array( 'error' => 'wpcpm_enr_write', 'tries' => 3, 'tried_at' => strtotime( '2026-12-06 11:30:00 UTC' ) ) );
+	$ids['dan'] = sent( 'Dan', 'waiting', '2026-12-04', array(), array( WPCPM_Student_Registration_Process::SIGNAL_HELD ) );
+	$ids['eve'] = sent( 'Eve', 'waiting', '2026-12-05' );
+	$ids['fay'] = sent( 'Fay', 'unconfirmed', '2026-12-06' );
+	$ids['gus'] = sent( 'Gus', 'spam', '2026-12-07' );
+	$ids['hal'] = sent( 'Hal', 'account', '2026-12-08', array( 'user' => 208 ) );
+	$ids['ida'] = sent( 'Ida', 'written', '2026-12-09', array( 'record' => 'recGONE0000000001' ), array(), array( 'institution' => 'recINSTITUTION005' ) );
+	return $ids;
+}
+/** The view, as a request of its own. */
+function page( array $get = array() ) {
+	View::forget();
+	return drawn( static function () { View::render( array( 'page_name' => '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>', 'messages' => static function () { echo '<!--messages-->'; } ) ); }, $get );
+}
+/** The first table's rows: the words of each cell. */
+function rows_in( $html ) {
+	$out  = array();
+	$body = (string) strstr( (string) strstr( $html . '</table>', '</table>', true ), '<tbody' );
+	preg_match_all( '#<tr[^>]*>(.*?)</tr>#s', $body, $m );
+	foreach ( $m[1] as $row ) {
+		preg_match_all( '#<t[hd][^>]*>(.*?)</t[hd]>#s', $row, $cells );
+		$out[] = array_map( 'plain', $cells[1] );
+	}
+	return $out;
+}
+/** The names on the list, in its order. */
+function names_in( $html ) {
+	return array_map( static function ( $row ) { return explode( ' ', $row[0] )[1]; }, rows_in( $html ) );
+}
+/** A press, with the way back the page's form carries: its status and where it goes. */
+function press( $html, $action, $id, array $more = array() ) {
+	return pressed( $html, $action, Tab::FIELD_REGISTRATION, $id, array( 'WPCPM_Student_Registrations_Tab', array( Tab::ACTION_WRITE => 'handle_write', Tab::ACTION_RESTORE => 'handle_restore', Tab::ACTION_DELETE => 'handle_delete', Tab::ACTION_SPAM => 'handle_spam' )[ $action ] ), $more );
+}
+
+echo "\n=== The list ===\n";
+
+$ids = here();
+$all = page();
+
+ck( 'all of them but spam, the last one sent first', names_in( $all ), array( 'Ida', 'Hal', 'Fay', 'Eve', 'Dan', 'Cid', 'Bob', 'Ada' ) );
+$GLOBALS['manage'] = array();
+ck( 'nothing is drawn for an account without the capability', page(), '' );
+$ids = here();
+$GLOBALS['settings']['people_on_site'] = false;
+ck( 'the view is there only while the site keeps the record', array( View::shown(), page() ), array( false, '' ) );
+$ids = here();
+ck( 'the head names the page and what needs an Administrator', array( says( $all, 'Registrations' ), says( $all, '2 registrations need you.' ) ), array( true, true ) );
+ck( 'the line over the list counts them, a test school\'s apart', says( $all, '7 registrations and 1 of a test school' ), true );
+preg_match( '#<div class="wpcpm-ui-bar">.*?</div>#s', $all, $bar );
+ck( 'the filter: each set and how many it holds, a test school\'s left out', plain( $bar[0] ?? '' ), 'All 7 Needs you 2 Waiting 1 Not confirmed 1 Spam 1' );
+
+$sets = array();
+foreach ( array( 'needs', 'waiting', 'unconfirmed', 'spam', 'no-such-set' ) as $set ) { $sets[ $set ] = names_in( page( array( 'wpcpm_registrations_show' => $set ) ) ); }
+ck( 'each set holds its own, and one that is not a set is All', $sets, array( 'needs' => array( 'Dan', 'Cid' ), 'waiting' => array( 'Eve' ), 'unconfirmed' => array( 'Fay' ), 'spam' => array( 'Gus' ), 'no-such-set' => array( 'Ida', 'Hal', 'Fay', 'Eve', 'Dan', 'Cid', 'Bob', 'Ada' ) ) );
+
+echo "\n=== A row ===\n";
+
+$row = array();
+foreach ( rows_in( $all ) as $cells ) { $row[ strtolower( explode( ' ', $cells[0] )[1] ) ] = $cells; }
+foreach ( rows_in( page( array( 'wpcpm_registrations_show' => 'spam' ) ) ) as $cells ) { $row['gus'] = $cells; }
+
+ck( 'who, where, when, what happened and where the student is now', $row['ada'], array( 'Example Ada ada@example.test', 'Example University', 'December 1, 2026', 'Added Now: Waiting for a decision', 'Open the student Example Ada' ) );
+ck( 'one added before the record moved leads to its student too', array( $row['bob'][3], $row['bob'][4] ), array( 'Added Now: Enrolled', 'Open the student Example Bob' ) );
+ck( 'one whose student the record holds no more says so, and offers nothing', array( $row['ida'][1], $row['ida'][3], $row['ida'][4] ), array( 'TEST - Example institution Test', 'Added The student is no longer on the site\'s record.', '' ) );
+ck( 'one that could not be added says why and offers another try', array( $row['cid'][3], $row['cid'][4] ), array( 'Could not be added The site could not save the enrollment.', 'Try again Example Cid' ) );
+ck( 'a held one says why, and leads to its form: it is read before it is added', array( $row['dan'][3], $row['dan'][4] ), array( 'Held for you More than 200 registrations arrived that day, so this one waits for you.', 'Read the form Example Dan' ) );
+ck( 'one that waits for the hourly run needs nobody', array( $row['eve'][3], $row['eve'][4] ), array( 'Waiting The student could not be added yet. The site tries again every hour.', '' ) );
+ck( 'one not confirmed says what will happen to it', array( 0 === strpos( $row['fay'][3], 'Not confirmed ' ), strlen( $row['fay'][3] ) > 30, $row['fay'][4] ), array( true, true, '' ) );
+ck( 'one whose address has an account leads to that student', array( $row['hal'][3], $row['hal'][4] ), array( 'Has an account already Now: Graduated', 'Open the student Example Hal' ) );
+ck( 'spam can be put back or deleted', array( $row['gus'][3], $row['gus'][4] ), array( 'Spam', 'Put back Example Gus Delete for good Example Gus' ) );
+ck( 'the tones: red for what needs somebody, amber for what waits, green for added, none for the rest',
+	array_map( static function ( $words ) use ( $all ) { return 1 === preg_match( '#<span class="wpcpm-status([^"]*)"[^>]*>' . $words . '</span>#', $all, $m ) ? trim( $m[1] ) : 'no tag'; }, array( 'Could not be added', 'Held for you', 'Waiting', 'Added', 'Not confirmed' ) ),
+	array( 'wpcpm-status--red', 'wpcpm-status--red', 'wpcpm-status--amber', 'wpcpm-status--green', '' ) );
+ck( 'the name opens the form\'s own page', false !== strpos( $all, '<a href="' . esc_url( HERE . '&wpcpm_registrations_one=' . $ids['cid'] ) . '">' ), true );
+ck( 'the button opens the student\'s own page', false !== strpos( $all, esc_url( 'https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=recSTUDENTROW0002' ) ), true );
+ck( 'nothing on the page names or links Airtable', array( stripos( $all, 'airtable' ), stripos( $all, 'to be written' ) ), array( false, false ) );
+
+$jan = sent( 'Jan', 'written', '2026-12-10', array( 'record' => 'recSTUDENTROW0002' ) );
+$two = Reg::store( array(), 'waiting', array(), array() );
+Reg::set_state( $two, 'already', array() );
+update_post_meta( $two, Reg::META_FIRST, $jan );
+update_post_meta( $two, Reg::META_SENT_ON, strtotime( '2026-12-11 10:00:00 UTC' ) );
+$again = rows_in( page() )[0];
+ck( 'a second form from one address is named by the first, and leads to its student', array( $again[0], $again[1], $again[3], $again[4] ), array( 'Example Jan jan@example.test', 'Example University', 'Registered already Now: Enrolled', 'Open the student Example Jan' ) );
+
+$mail = here();
+update_post_meta( $mail['ada'], Reg::META_SIGNALS, array( WPCPM_Student_Registration_Process::SIGNAL_MAIL_FAILED ) );
+ck( 'an email that did not go is said on the row', says( implode( ' ', rows_in( page() )[7] ), 'The email to the student could not be sent.' ), true );
+
+$ids = here();
+$kay = sent( 'Kay', 'unconfirmed', gmdate( 'Y-m-d' ), array( 'confirm_mail' => 'ceiling' ) );
+$GLOBALS['posts'][ $kay ]->post_date     = gmdate( 'Y-m-d H:i:s' );
+$GLOBALS['posts'][ $kay ]->post_date_gmt = gmdate( 'Y-m-d H:i:s' );
+$late = rows_in( page( array( 'wpcpm_registrations_show' => 'unconfirmed' ) ) )[0][3] ?? '';
+ck( 'one whose email is still to go out does not read as a student who did not confirm', array( 0 === strpos( $late, 'Email not sent yet The email with the link to confirm is not sent yet. The site tries again every hour until ' ), false !== strpos( $late, ' After that day the student has to send the form again.' ) ), array( true, true ) );
+
+$ids = here();
+update_post_meta( $ids['fay'], Reg::META_STATE, Reg::STATE_PUBLISHING );
+ck( 'one whose answers are still being stored stands with those not confirmed, with nothing to press', array( names_in( page( array( 'wpcpm_registrations_show' => 'unconfirmed' ) ) ), says( page( array( 'wpcpm_registrations_show' => 'unconfirmed' ) ), 'Not confirmed' ), substr_count( page( array( 'wpcpm_registrations_show' => 'unconfirmed' ) ), 'name="action"' ) ), array( array( 'Fay' ), true, 0 ) );
+$ids = here();
+
+echo "\n=== Finding somebody ===\n";
+
+$ids = here();
+$by  = static function ( $words, $show = '' ) { return page( array( 'wpcpm_registrations_find' => $words, 'wpcpm_registrations_show' => $show ) ); };
+ck( 'by a part of the name, in any letters', names_in( $by( 'exaMPLE a' ) ), array( 'Ada' ) );
+ck( 'by the address', names_in( $by( 'fay@example' ) ), array( 'Fay' ) );
+ck( 'one that is not there', array( names_in( $by( 'nobody' ) ), says( $by( 'nobody' ), 'No registration matches.' ) ), array( array(), true ) );
+$spam = $by( 'gus' );
+ck( 'one the site took for spam is pointed to, with the search kept', array( names_in( $spam ), says( $spam, '1 more matches under Spam' ), false !== strpos( $spam, esc_url( HERE . '&wpcpm_registrations_show=spam&wpcpm_registrations_find=gus' ) ) ), array( array(), true, true ) );
+$fail = $by( 'ada', 'needs' );
+ck( 'a search in one set says what All holds', array( says( $fail, '1 more matches under All' ), false !== strpos( $fail, esc_url( HERE . '&wpcpm_registrations_find=ada' ) ) ), array( true, true ) );
+ck( 'and nothing is said when there is nothing more', array( says( $by( 'ada' ), 'under Spam' ), says( page(), 'under Spam' ) ), array( false, false ) );
+$chosen = $by( 'ada' );
+ck( 'what was typed stays in the field, and one press takes it away', array( false !== strpos( $chosen, 'value="ada"' ), false !== strpos( $chosen, 'href="' . esc_url( HERE ) . '"' ) ), array( true, true ) );
+
+$sorted = static function ( $sort, $dir ) { return names_in( page( array( 'wpcpm_registrations_sort' => $sort, 'wpcpm_registrations_dir' => $dir ) ) ); };
+ck( 'the order: by the student, by the institution, by the day', array( $sorted( 'student', 'asc' ), $sorted( 'institution', 'desc' )[0], $sorted( 'sent', 'asc' )[0] ), array( array( 'Ada', 'Bob', 'Cid', 'Dan', 'Eve', 'Fay', 'Hal', 'Ida' ), 'Ida', 'Ada' ) );
+
+foreach ( range( 1, 55 ) as $n ) { sent( 'More' . $n, 'written', '2026-11-01', array( 'record' => 'recSTUDENTROW0002' ) ); }
+$first = page();
+ck( 'more than one page: fifty rows and the way to the next', array( count( rows_in( $first ) ), false !== strpos( $first, 'wpcpm_registrations_page=2' ), count( rows_in( page( array( 'wpcpm_registrations_page' => '2' ) ) ) ) ), array( 50, true, 13 ) );
+
+echo "\n=== Nothing there ===\n";
+
+$ids = here();
+$GLOBALS['posts'] = array();
+ck( 'an empty list says what would be on it', array_map( static function ( $set ) { preg_match( '#<p class="wpcpm-ui-list__empty">(.*?)</p>#s', page( array( 'wpcpm_registrations_show' => $set ) ), $m ); return plain( $m[1] ?? '' ); }, array( '', 'needs', 'spam' ) ), array( 'Nobody has registered through the form on the site yet.', 'No registration needs you.', 'No registration was taken for spam.' ) );
+ck( 'and the head asks for nothing', says( page(), 'No registration needs you.' ), true );
+
+echo "\n=== One registration's page ===\n";
+
+$ids = here();
+$one = page( array( 'wpcpm_registrations_one' => (string) $ids['cid'], 'wpcpm_registrations_show' => 'needs', 'wpcpm_registrations_find' => 'cid' ) );
+
+ck( 'its name, where it got to and the facts', array( says( $one, 'Example Cid' ), says( $one, 'Could not be added' ), says( $one, 'cid@example.test' ), says( $one, 'Example University' ), says( $one, 'Sent December 3, 2026' ) ), array( true, true, true, true, true ) );
+ck( 'what happened, with the tries', array( says( $one, 'The site could not save the enrollment.' ), says( $one, 'Tried 3 times, last on December 6, 2026 13:30.' ) ), array( true, true ) );
+ck( 'every answer, one not given in words', array( says( $one, 'technology & engineering' ), says( $one, 'Polish, English' ), says( $one, 'Agreed' ), says( $one, 'No answer' ) ), array( true, true, true, true ) );
+ck( 'a day answered is written as the site writes a day', array( says( $one, 'December 1, 2026' ), says( $one, '2026-12-01' ) ), array( true, false ) );
+ck( 'the address is said once, among the answers', substr_count( $one, 'cid@example.test' ), 1 );
+ck( 'the consent, when and from where', array( says( $one, 'I agree to the Privacy Policy.' ), says( $one, 'December 3, 2026 12:00' ), says( $one, '203.0.113.0' ) ), array( true, true, true ) );
+ck( 'the way back is to the list as it stood', false !== strpos( $one, 'href="' . esc_url( HERE . '&wpcpm_registrations_show=needs&wpcpm_registrations_find=cid' ) . '"' ), true );
+ck( 'the hint names the one button there is', array( says( $one, 'Try again adds the student at once, or says why it could not.' ), says( page( array( 'wpcpm_registrations_one' => (string) $ids['dan'] ) ), 'Add now adds the student at once, or says why it could not.' ), says( $one, 'Add now' ) ), array( true, true, false ) );
+ck( 'the list itself is not drawn', false !== strpos( $one, 'role="search"' ), false );
+$ada = page( array( 'wpcpm_registrations_one' => (string) $ids['ada'] ) );
+ck( 'one that became a student leads there, and offers no press', array( says( $ada, 'Open the student' ), false !== strpos( $ada, '<form' ) ), array( true, false ) );
+$gone = page( array( 'wpcpm_registrations_one' => '99999' ) );
+ck( 'one the site holds no more says so over the list', array( says( $gone, 'That registration is no longer kept.' ), count( rows_in( $gone ) ) ), array( true, 8 ) );
+ck( 'a post that is no registration is not one', says( page( array( 'wpcpm_registrations_one' => (string) wp_insert_post( array( 'post_type' => 'page', 'post_title' => 'A page' ) ) ) ), 'That registration is no longer kept.' ), true );
+
+$ids = here();
+$GLOBALS['enrollments'][] = array( 'email' => 'hal@example.test' ) + enrollment( 'recSTUDENTROW0009', 'enrolled', 209 );
+$hal = rows_in( page( array( 'wpcpm_registrations_find' => 'hal' ) ) )[0];
+ck( 'the account it was filed under comes before a later student with the same address', $hal[3], 'Has an account already Now: Graduated' );
+
+echo "\n=== The presses ===\n";
+
+$ids  = here();
+$list = page( array( 'wpcpm_registrations_show' => 'spam', 'wpcpm_registrations_find' => 'gus' ) );
+ck( 'deleting asks first in the browser, by name', 1 === preg_match( '#data-wpcpm-confirm="Delete the registration of Example Gus for good\? It cannot be brought back\."#', $list ), true );
+$asked = press( $list, Tab::ACTION_DELETE, $ids['gus'] );
+ck( 'and on a page of its own where the browser did not', array( is_array( $asked ) && 0 === strpos( (string) $asked[1], 'wp_die: ' ), null !== Reg::registration( $ids['gus'] ) ), array( true, true ) );
+$yes = array( WPCPM_Request::CONFIRMED => WPCPM_Request::CONFIRMED_VALUE );
+ck( 'answered, it deletes and comes back to the list as it stood', array( press( $list, Tab::ACTION_DELETE, $ids['gus'], $yes ), Reg::registration( $ids['gus'] ) ), array( array( 'sreg-deleted', 'redirect: ' . HERE . '&wpcpm_registrations_show=spam&wpcpm_registrations_find=gus' ), null ) );
+$told = page( array( 'wpcpm_registrations_show' => 'spam' ) );
+ck( 'the list says so, once', array( says( $told, 'The registration of Example Gus is deleted for good.' ), says( page( array( 'wpcpm_registrations_show' => 'spam' ) ), 'deleted for good.' ) ), array( true, false ) );
+
+$ids = here();
+$own = page( array( 'wpcpm_registrations_one' => (string) $ids['gus'], 'wpcpm_registrations_show' => 'spam' ) );
+ck( 'a press on the form\'s own page comes back to it', press( $own, Tab::ACTION_DELETE, $ids['gus'], $yes ), array( 'sreg-deleted', 'redirect: ' . HERE . '&wpcpm_registrations_show=spam&wpcpm_registrations_one=' . $ids['gus'] ) );
+$left = page( array( 'wpcpm_registrations_show' => 'spam', 'wpcpm_registrations_one' => (string) $ids['gus'] ) );
+ck( 'which, deleted, is the list with the outcome alone', array( says( $left, 'The registration of Example Gus is deleted for good.' ), says( $left, 'no longer kept' ) ), array( true, false ) );
+
+$ids = here();
+ck( 'a press on a set with nothing looked for comes back to it', press( page( array( 'wpcpm_registrations_show' => 'spam' ) ), Tab::ACTION_DELETE, $ids['gus'], $yes ), array( 'sreg-deleted', 'redirect: ' . HERE . '&wpcpm_registrations_show=spam' ) );
+$ids = here();
+$_POST = array( 'action' => Tab::ACTION_DELETE, Tab::FIELD_REGISTRATION => (string) $ids['gus'], '_wpnonce' => wp_create_nonce( Tab::ACTION_DELETE . '_' . $ids['gus'] ), WPCPM_Request::CONFIRMED => WPCPM_Request::CONFIRMED_VALUE );
+$_REQUEST = $_POST;
+ck( 'a press from the old screen, left open since before it moved, comes to the new page', run( array( 'WPCPM_Student_Registrations_Tab', 'handle_delete' ) )['stop'], 'redirect: https://example.test/administrator-dashboard/?wpcpm_view=student-registrations' );
+$_POST = array();
+
+$ids  = here();
+$list = page( array( 'wpcpm_registrations_show' => 'needs' ) );
+$own  = page( array( 'wpcpm_registrations_one' => (string) $ids['cid'], 'wpcpm_registrations_show' => 'needs' ) );
+$mark = 'value="' . Tab::ACTION_SPAM . '"';
+ck( 'one that is no student\'s is marked as spam on its own page, where the answers are read, and not in the list', array( substr_count( $own, $mark ), substr_count( $list, $mark ), says( $list, 'To add one held for you, or to mark one as spam, open it first.' ) ), array( 1, 0, true ) );
+ck( 'the press moves it to Spam, says so by name, and comes back to it', array( press( $own, Tab::ACTION_SPAM, $ids['cid'] ), Reg::state_of( Reg::registration( $ids['cid'] ) ), (int) get_post_meta( $ids['cid'], Reg::META_SETTLED, true ) > 0 ), array( array( 'sreg-spam', 'redirect: ' . HERE . '&wpcpm_registrations_show=needs&wpcpm_registrations_one=' . $ids['cid'] ), 'spam', true ) );
+$told = page( array( 'wpcpm_registrations_one' => (string) $ids['cid'], 'wpcpm_registrations_show' => 'needs' ) );
+ck( 'and it no longer needs anybody', array( says( $told, 'The registration of Example Cid is marked as spam. The student is sent nothing.' ), names_in( page( array( 'wpcpm_registrations_show' => 'needs' ) ) ), names_in( page( array( 'wpcpm_registrations_show' => 'spam' ) ) ) ), array( true, array( 'Dan' ), array( 'Gus', 'Cid' ) ) );
+$own = page( array( 'wpcpm_registrations_one' => (string) $ids['dan'] ) );
+ck( 'so does one held for an Administrator', array( press( $own, Tab::ACTION_SPAM, $ids['dan'] )[0], Reg::state_of( Reg::registration( $ids['dan'] ) ) ), array( 'sreg-spam', 'spam' ) );
+$ids  = here();
+$own  = page( array( 'wpcpm_registrations_one' => (string) $ids['cid'] ) );
+$lock = WPCPM_Lock::take( Reg::lock_name( 'cid@example.test' ), 300 );
+$them = page( array( 'wpcpm_registrations_one' => (string) $ids['dan'] ) );
+$dans = WPCPM_Lock::take( Reg::lock_name( 'dan@example.test' ), 300 );
+ck( 'Add now, while another press holds that address, changes nothing: the hold stays', array( press( $them, Tab::ACTION_WRITE, $ids['dan'] )[0], Tab::is_held( Reg::registration( $ids['dan'] ) ) ), array( 'sreg-busy', true ) );
+WPCPM_Lock::release( Reg::lock_name( 'dan@example.test' ), $dans );
+ck( 'while the site tries it at that moment the press changes nothing and says so', array( press( $own, Tab::ACTION_SPAM, $ids['cid'] )[0], Reg::state_of( Reg::registration( $ids['cid'] ) ) ), array( 'sreg-busy', 'failed' ) );
+WPCPM_Lock::release( Reg::lock_name( 'cid@example.test' ), $lock );
+$own = page( array( 'wpcpm_registrations_one' => (string) $ids['cid'] ) );
+Reg::set_state( $ids['cid'], 'written' );
+ck( 'one added since stays added', array( press( $own, Tab::ACTION_SPAM, $ids['cid'] )[0], Reg::state_of( Reg::registration( $ids['cid'] ) ) ), array( 'sreg-state', 'written' ) );
+$_POST = array( 'action' => Tab::ACTION_SPAM, Tab::FIELD_REGISTRATION => (string) $ids['eve'], '_wpnonce' => wp_create_nonce( Tab::ACTION_SPAM . '_' . $ids['eve'] ) );
+$_REQUEST = $_POST;
+run( array( 'WPCPM_Student_Registrations_Tab', 'handle_spam' ) );
+ck( 'and one the site tries by itself is left to it', Reg::state_of( Reg::registration( $ids['eve'] ) ), 'waiting' );
+$_POST = array();
+WPCPM_Flash::take( Tab::FLASH );
+WPCPM_Flash::take( Tab::FLASH_WHO );
+$ids = here();
+
+$named = Tab::messages( 'Example <b>Ola</b>' );
+ck( 'a result names the student, so two cases in a row are told apart', array_map( static function ( $key ) use ( $named ) { return $named[ $key ][1]; }, array( 'sreg-written', 'sreg-settled', 'sreg-waiting', 'sreg-failed', 'sreg-written-unsent' ) ), array(
+	'Example <b>Ola</b> is added and waits for a decision under Students. An email tells them the registration was received.',
+	'Example <b>Ola</b> was not added: this email address is registered already.',
+	'Example <b>Ola</b> could not be added yet. The site tries again every hour.',
+	'Example <b>Ola</b> could not be added. The registration says why.',
+	'Example <b>Ola</b> is added and waits for a decision under Students. The email to them was not sent: the registration says why.',
+) );
+ck( 'one with no name keeps the plain words, and so does a result about none', array( Tab::messages( '' )['sreg-settled'][1], $named['sreg-unknown'][1] ), array( 'Nobody was added: this email address is registered already.', 'There is no registration with that ID.' ) );
+WPCPM_Flash::set( Tab::FLASH, 'sreg-settled' );
+WPCPM_Flash::set( Tab::FLASH_WHO, 'Example <b>Ola</b>' );
+$told = page( array() );
+ck( 'a name is text on the page', array( false !== strpos( $told, 'Example &lt;b&gt;Ola&lt;/b&gt; was not added' ), false !== strpos( $told, '<b>Ola' ) ), array( true, false ) );
+
+echo "\n=== The card on Overview ===\n";
+
+/** The card as Overview draws it. */
+function card() {
+	View::forget();
+	return drawn( static function () { View::render_card( View::needing() ); } );
+}
+$ids  = here();
+$rows = View::needing();
+ck( 'it holds the ones that need an Administrator, the oldest first', array_map( static function ( $row ) { return $row['name']; }, $rows ), array( 'Example Cid', 'Example Dan' ) );
+ck( 'each with its institution and the day it was sent, for the page\'s counts and ages', array( $rows[0]['institution'], $rows[0]['at'] ), array( 'recINSTITUTION001', strtotime( '2026-12-03 10:00:00 UTC' ) ) );
+$card = card();
+ck( 'its name, its number and its way to the list', array( says( $card, 'Registrations to check' ), says( $card, '2 waiting' ), false !== strpos( $card, 'id="wpcpm-registrations"' ), false !== strpos( $card, esc_url( HERE . '&wpcpm_registrations_show=needs' ) ) ), array( true, true, true, true ) );
+preg_match_all( '#<li class="wpcpm-ui-list__row.*?</li>#s', $card, $items );
+ck( 'a row says who, from where, since when, why, and what to press', array_map( 'plain', $items[0] ), array(
+	'Example Cid Could not be added Example University Sent December 3, 2026 Try again Example Cid The site could not save the enrollment.',
+	'Example Dan Held for you Example University Sent December 4, 2026 Read the form Example Dan More than 200 registrations arrived that day, so this one waits for you.',
+) );
+$from = array( 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'registrations' );
+preg_match( '#<form.*?</form>#s', $card, $form );
+ck( 'a press on it comes back to it', array( false !== strpos( $form[0] ?? '', 'name="wpcpm_return" value="dashboard"' ), false !== strpos( $form[0] ?? '', 'name="wpcpm_return_to" value="registrations"' ) ), array( true, true ) );
+foreach ( range( 1, 12 ) as $n ) { sent( 'Held' . $n, 'waiting', '2026-12-20', array(), array( WPCPM_Student_Registration_Process::SIGNAL_HELD ) ); }
+$many = card();
+ck( 'more than ten: the ten that waited longest, and how many there are', array( substr_count( $many, '<li class="wpcpm-ui-list__row' ), says( $many, 'The 10 that have waited longest, of 14.' ), says( $many, 'Show all 14' ) ), array( 10, true, true ) );
+$GLOBALS['settings']['people_on_site'] = false;
+View::forget();
+ck( 'none while the site does not keep the record', View::needing(), array() );
+
+ck( 'nothing unmodeled was asked', array_values( array_unique( $GLOBALS['unmodeled'] ?? array() ) ), array() );
+
+printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
+exit( $fails ? 1 : 0 );

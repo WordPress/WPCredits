@@ -1812,14 +1812,14 @@ class WPCPM_Settings_Screen {
 				? esc_html__( 'Email each new student a password-reset link as their account is created', 'wpcredits-program-manager' )
 				: esc_html__( 'Email each new mentor and student a password-reset link as their account is created, and each mentor whose account already existed when the sync makes them an active mentor', 'wpcredits-program-manager' ),
 			$site
-				? esc_html__( 'Off by default; while it is off, invite people yourself from the Students and Mentors screens.', 'wpcredits-program-manager' )
+				? esc_html__( 'Off by default; while it is off, invite people yourself: students under Students on the Administrator Dashboard, mentors on the Mentors screen.', 'wpcredits-program-manager' )
 				: esc_html__( 'Off by default: a first sync creates around ninety accounts at once, so leave this off unless you mean to email all of them.', 'wpcredits-program-manager' )
 		);
 		WPCPM_Settings_Rows::close_row(
 			$invitations,
 			array(
 				$site
-					? __( 'Invitations are queued and sent a few at a time, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time from the Mentors and Students screens and from the Accounts tabs of the Institutions and Sponsors screens, or tick several in the Students or Mentors screen\'s list and invite them together.', 'wpcredits-program-manager' )
+					? __( 'Invitations are queued and sent a few at a time, so a mail limit cannot swallow half of them unnoticed. You can also invite people yourself, one or several at once: students under Students and institutions\' people under Accounts, both on the Administrator Dashboard, and mentors on the Mentors screen. Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.', 'wpcredits-program-manager' )
 					: __( 'Invitations are queued and sent a few at a time rather than all inside the sync, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time from the Mentors and Students screens and from the Accounts tabs of the Institutions and Sponsors screens, or tick several in the Students or Mentors screen\'s list and invite them together.', 'wpcredits-program-manager' ),
 				$site
 					? ''
@@ -1954,7 +1954,7 @@ class WPCPM_Settings_Screen {
 			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
 		);
 		WPCPM_Settings_Rows::page_line( $register_url );
-		WPCPM_Settings_Rows::close_row( $registrations, array( self::site_keeps_people() ? __( 'Each registration becomes a student waiting for a decision on the Students view of the Administrator Dashboard, unless the address is registered already; the Registrations tab of the Students screen lists every one. While this is off the page shows one sentence saying registrations are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'Each registration is written to the Airtable Students table with an empty Status, as the Airtable form writes it, unless the address belongs to an account on this site or is registered already; the Registrations tab of the Students screen lists every one. While this is off the page shows one sentence saying registrations are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
+		WPCPM_Settings_Rows::close_row( $registrations, array( self::site_keeps_people() ? __( 'Each registration becomes a student waiting for a decision under Students on the Administrator Dashboard, unless the address is registered already; Registrations, in the same menu, lists every one. While this is off the page shows one sentence saying registrations are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'Each registration is written to the Airtable Students table with an empty Status, as the Airtable form writes it, unless the address belongs to an account on this site or is registered already; the Registrations tab of the Students screen lists every one. While this is off the page shows one sentence saying registrations are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
 
 		$stages = WPCPM_Settings_Choices::institution_stages( $settings );
 		$why    = WPCPM_Settings_Choices::why_empty( 'institution_stages', $settings );
@@ -2014,14 +2014,14 @@ class WPCPM_Settings_Screen {
 			printf( '<p class="description wpcpm-warning">%s</p>', esc_html__( 'The form is on no published page yet: add the Student Interest Form block to a page and publish it.', 'wpcredits-program-manager' ) );
 		}
 
-		WPCPM_Settings_Rows::close_row( $interests, array( self::site_keeps_people() ? __( 'The form is the Student Interest Form block, or the [wpcpm_student_interest] shortcode, on a page of your choosing; the plugin makes no page for it. Every interest is stored for an Administrator to follow up on the Interests tab of the Students screen. While this is off the form shows one sentence saying it is closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'The form is the Student Interest Form block, or the [wpcpm_student_interest] shortcode, on a page of your choosing; the plugin makes no page for it. Every interest is stored for an Administrator to follow up on the Interests tab of the Students screen, and the form writes nothing to Airtable. While this is off the form shows one sentence saying it is closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
+		WPCPM_Settings_Rows::close_row( $interests, array( self::site_keeps_people() ? __( 'The form is the Student Interest Form block, or the [wpcpm_student_interest] shortcode, on a page of your choosing; the plugin makes no page for it. Every interest is stored for an Administrator to follow up in Interest from students, a card on the Overview of the Administrator Dashboard. While this is off the form shows one sentence saying it is closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'The form is the Student Interest Form block, or the [wpcpm_student_interest] shortcode, on a page of your choosing; the plugin makes no page for it. Every interest is stored for an Administrator to follow up on the Interests tab of the Students screen, and the form writes nothing to Airtable. While this is off the form shows one sentence saying it is closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
 
 		WPCPM_Settings_Rows::reviewers_row(
 			'student_interest_notify',
 			__( 'Who hears of a new interest', 'wpcredits-program-manager' ),
 			isset( $settings['student_interest_notify'] ) ? (string) $settings['student_interest_notify'] : '',
 			__( 'Addresses told of each new interest from a student; with none here, every Administrator is written to.', 'wpcredits-program-manager' ),
-			__( 'The email names the institution and its country and links the Interests tab. It carries none of the student\'s answers, which are read on the tab. The representative a student names is never emailed by the site.', 'wpcredits-program-manager' ),
+			__( 'The email names the institution and its country and links the interest. It carries none of the student\'s answers, which are read on the site. The representative a student names is never emailed by the site.', 'wpcredits-program-manager' ),
 			'',
 			true
 		);

@@ -2011,12 +2011,13 @@ final class WPCPM_UI {
 	 *
 	 * @param array $args form (the bar's form, its id), name (the field, posted as a list), value, label (what a screen
 	 *                    reader says, as "Select Example University"), on (ticked), off (true for a row that cannot be
-	 *                    selected: the box is drawn, so the names line up, and takes no press).
+	 *                    selected: the box is drawn, so the names line up, and takes no press), can (for a bar with
+	 *                    several acts, the values of those the row can be selected for).
 	 * @return string Escaped markup.
 	 */
 	public static function pick( array $args ): string {
 		return '<label class="wpcpm-ui-pick"><input type="checkbox" class="wpcpm-ui-pick__box" form="' . esc_attr( (string) ( $args['form'] ?? '' ) ) . '" name="' . esc_attr( (string) ( $args['name'] ?? '' ) ) . '[]" value="' . esc_attr( (string) ( $args['value'] ?? '' ) ) . '"'
-			. ( ! empty( $args['off'] ) ? ' disabled' : ( ! empty( $args['on'] ) ? ' checked' : '' ) ) . '><span class="screen-reader-text">' . esc_html( (string) ( $args['label'] ?? '' ) ) . '</span></label>';
+			. ( ! empty( $args['off'] ) ? ' disabled' : ( ! empty( $args['on'] ) ? ' checked' : '' ) ) . ( ! empty( $args['can'] ) ? ' data-wpcpm-can="' . esc_attr( implode( ' ', (array) $args['can'] ) ) . '"' : '' ) . '><span class="screen-reader-text">' . esc_html( (string) ( $args['label'] ?? '' ) ) . '</span></label>';
 	}
 
 	/**
@@ -2071,27 +2072,42 @@ final class WPCPM_UI {
 	 *                    nonce, the list's choices), label (what the bar is for, its words with none selected), hint (what
 	 *                    to do first), next (what to do once some are selected), on (how many are
 	 *                    selected as drawn), total (how many the list holds), most (the most one change takes), all and
-	 *                    none (the addresses of the list with all selected and with none), all_label, fields (as field()
-	 *                    takes them; one whose `data` has `wpcpm-carry` keeps its value when `all` opens the list again,
-	 *                    in the argument it names), button, message (a refusal, escaped markup, '' for none).
+	 *                    none (the addresses of the list with all selected and with none), all_label ('' draws
+	 *                    no such link: no row of the page can be selected), every (the address of the list with the rows
+	 *                    of all its pages selected, '' for no such link), every_label, rest (how many are selected on
+	 *                    other pages, 0 for none; with some, each link is followed and ticks nothing in place), rest_can
+	 *                    (what those can take, for acts), fields (as field() takes them; one whose `data` has
+	 *                    `wpcpm-carry` keeps its value when a link opens the list again, in the argument it names; a list
+	 *                    with pages gives most of these by `WPCPM_List_State::pick_links()`), button, message (a refusal, escaped markup, '' for none); or, for a
+	 *                    bar with several acts, no fields and no button but acts_name (the buttons' name) and acts
+	 *                    (groups, each a label and its buttons: value, label, kind), every one drawn from the start and
+	 *                    working once a selected row's `can` holds it.
 	 * @return string Escaped markup.
 	 */
 	public static function pick_bar( array $args ): string {
-		$on    = (int) ( $args['on'] ?? 0 );
+		$rest  = (int) ( $args['rest'] ?? 0 );
+		$on    = (int) ( $args['on'] ?? 0 ) + $rest;
 		$total = (int) ( $args['total'] ?? 0 );
-		/* translators: %s: a number of rows of a list, 0 or more: how many are selected. The same words stand for every number. */
-		$words  = __( '%s selected', 'wpcredits-program-manager' );
-		$button = self::button(
+		$every = (string) ( $args['every'] ?? '' );
+		$whole = (string) ( $args['all_label'] ?? '' );
+		$words = self::picked_words( $rest );
+
+		$button = empty( $args['acts'] ) ? self::button(
 			array(
 				'label'   => (string) ( $args['button'] ?? '' ),
 				'type'    => 'submit',
 				'confirm' => (string) ( $args['confirm'] ?? '' ),
 			)
-		);
+		) : '';
 		$fields = '';
 		$label  = (string) ( $args['label'] ?? '' );
 		$hint   = (string) ( $args['hint'] ?? '' );
 		$next   = (string) ( $args['next'] ?? '' );
+
+		if ( $rest > 0 ) {
+			// Nothing else at the bar says that a box still works while most of the rows selected are out of sight.
+			$next = __( 'To leave one out, clear the box; the others stay selected.', 'wpcredits-program-manager' ) . ' ' . $next;
+		}
 
 		self::enqueue_script();
 
@@ -2100,7 +2116,8 @@ final class WPCPM_UI {
 		}
 
 		$out = '<form method="post" action="' . esc_url( (string) ( $args['action'] ?? '' ) ) . '" id="' . esc_attr( (string) ( $args['id'] ?? '' ) ) . '" class="wpcpm-ui-pick-bar' . ( $on > 0 ? ' wpcpm-ui-pick-bar--on' : '' ) . '" aria-label="' . esc_attr( $label ) . '"'
-			. ' data-wpcpm-picks="' . esc_attr( (string) $total ) . '" data-wpcpm-picks-most="' . esc_attr( (string) (int) ( $args['most'] ?? $total ) ) . '">' . (string) ( $args['hidden'] ?? '' );
+			. ' data-wpcpm-picks="' . esc_attr( (string) $total ) . '" data-wpcpm-picks-most="' . esc_attr( (string) (int) ( $args['most'] ?? $total ) ) . '"'
+			. ( $rest > 0 ? ' data-wpcpm-rest="' . esc_attr( (string) $rest ) . '" data-wpcpm-rest-can="' . esc_attr( implode( ' ', (array) ( $args['rest_can'] ?? array() ) ) ) . '"' : '' ) . '>' . (string) ( $args['hidden'] ?? '' );
 
 		if ( '' !== (string) ( $args['message'] ?? '' ) ) {
 			$out .= '<div class="wpcpm-ui-pick-bar__message">' . $args['message'] . '</div>';
@@ -2109,9 +2126,69 @@ final class WPCPM_UI {
 		return $out . '<div class="wpcpm-ui-pick-bar__count"><div class="wpcpm-ui-pick-bar__say" role="status">'
 			. '<p class="wpcpm-ui-pick-bar__words" data-wpcpm-picked="' . esc_attr( $words ) . '" data-wpcpm-unpicked="' . esc_attr( $label ) . '">' . esc_html( $on > 0 ? sprintf( $words, number_format_i18n( $on ) ) : $label ) . '</p>'
 			. '<p class="wpcpm-ui-pick-bar__hint" data-wpcpm-picked="' . esc_attr( $next ) . '" data-wpcpm-unpicked="' . esc_attr( $hint ) . '">' . esc_html( $on > 0 ? $next : $hint ) . '</p></div>'
-			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['all'] ?? '' ) ) . '" data-wpcpm-pick-all>' . esc_html( (string) ( $args['all_label'] ?? '' ) ) . '</a>'
+			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['all'] ?? '' ) ) . '" data-wpcpm-pick-all' . ( '' !== $whole ? '' : ' hidden' ) . '>' . esc_html( $whole ) . '</a>'
+			. ( '' !== $every ? '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( $every ) . '">' . esc_html( (string) ( $args['every_label'] ?? '' ) ) . '</a>' : '' )
 			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['none'] ?? '' ) ) . '" data-wpcpm-pick-none' . ( $on > 0 ? '' : ' hidden' ) . '>' . esc_html__( 'Clear selection', 'wpcredits-program-manager' ) . '</a></div>'
-			. '<div class="wpcpm-ui-pick-bar__fields">' . $fields . '<div class="wpcpm-ui-pick-bar__send">' . $button . '</div></div></form>';
+			. ( '' !== $button ? '<div class="wpcpm-ui-pick-bar__fields">' . $fields . '<div class="wpcpm-ui-pick-bar__send">' . $button . '</div></div>' : self::pick_acts( (string) ( $args['acts_name'] ?? '' ), (array) $args['acts'] ) ) . '</form>';
+	}
+
+	/**
+	 * How many rows of a list are selected, in the bar's words: for a question the server asks about a press of the bar.
+	 *
+	 * @param int $on   How many in all.
+	 * @param int $rest How many of them on other pages than the one the press was made on.
+	 * @return string
+	 */
+	public static function picked( int $on, int $rest = 0 ): string {
+		return sprintf( self::picked_words( $rest ), number_format_i18n( $on ) );
+	}
+
+	/**
+	 * The words of `picked()`, with `%s` where the number goes: the bar's script writes it as boxes are ticked.
+	 *
+	 * @param int $rest How many rows are selected on other pages.
+	 * @return string
+	 */
+	private static function picked_words( int $rest ): string {
+		if ( $rest > 0 ) {
+			/* translators: 1: how many rows of a list are selected, 2: how many of those are on other pages of the list, 1 or more. */
+			return sprintf( __( '%1$s selected, %2$s of them on other pages', 'wpcredits-program-manager' ), '%s', number_format_i18n( $rest ) );
+		}
+
+		/* translators: %s: a number of rows of a list, 0 or more: how many are selected. The same words stand for every number. */
+		return __( '%s selected', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * The acts of a bar that has several: a line for each group, its name and its buttons.
+	 *
+	 * @param string  $name The buttons' name.
+	 * @param array[] $acts `pick_bar()`'s.
+	 * @return string Escaped markup.
+	 */
+	private static function pick_acts( string $name, array $acts ): string {
+		$out = '';
+
+		foreach ( $acts as $group ) {
+			$out .= '<div class="wpcpm-ui-pick-bar__group" role="group" aria-label="' . esc_attr( (string) $group['label'] ) . '"><span class="wpcpm-ui-pick-bar__of" aria-hidden="true">' . esc_html( (string) $group['label'] ) . '</span><div class="wpcpm-ui-pick-bar__buttons">';
+
+			foreach ( (array) $group['buttons'] as $one ) {
+				$out .= self::button(
+					array(
+						'label' => (string) $one['label'],
+						'kind'  => (string) $one['kind'],
+						'type'  => 'submit',
+						'name'  => $name,
+						'value' => (string) $one['value'],
+						'data'  => array( 'wpcpm-do' => (string) $one['value'] ),
+					)
+				);
+			}
+
+			$out .= '</div></div>';
+		}
+
+		return '<div class="wpcpm-ui-pick-bar__acts">' . $out . '</div>';
 	}
 
 	/**

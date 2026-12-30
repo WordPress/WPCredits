@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.139
+ * Version:           1.123.140
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.139' );
+define( 'WPCPM_VERSION', '1.123.140' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -180,6 +180,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talk-notes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-invites.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-accounts-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreements-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-reports-view.php';
@@ -201,6 +202,11 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-invites.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registrations-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interests-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-view.php';
@@ -385,6 +391,9 @@ function wpcpm_bootstrap() {
 	// The Students view's "Download as CSV" handler, on admin-post (People release 2); it sends nothing while the
 	// setting people_on_site is off.
 	WPCPM_Students_View::init();
+	// Its invitations, on admin-post, the same way.
+	WPCPM_Student_Invites::init();
+	WPCPM_Students_Bulk_View::init();
 	// The Mentors view's "Download as CSV" handler, on admin-post; it sends nothing while the setting people_on_site
 	// is off.
 	WPCPM_Mentors_View::init();

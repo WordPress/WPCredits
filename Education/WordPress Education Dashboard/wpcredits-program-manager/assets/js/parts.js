@@ -523,16 +523,41 @@
 	}
 
 	/**
-	 * Say how many of a bar's boxes are ticked, and what to do next.
+	 * How many rows are selected on other pages of a bar's list, which have no boxes here.
+	 *
+	 * @param {Element} bar The bar's form.
+	 * @return {number} How many.
+	 */
+	function restOf( bar ) {
+		return Number( bar.getAttribute( 'data-wpcpm-rest' ) ) || 0;
+	}
+
+	/**
+	 * Say how many of a bar's rows are selected, and what to do next.
 	 *
 	 * @param {Element} bar The bar's form.
 	 */
 	function countPicks( bar ) {
 		var jump = document.querySelector( '[data-wpcpm-pick-jump="' + bar.id + '"]' );
-		var on = 0;
+		var can = {};
+		var rest = restOf( bar );
+		var on = rest;
+
+		each( rest ? ( bar.getAttribute( 'data-wpcpm-rest-can' ) || '' ).split( ' ' ) : [], function ( act ) {
+			can[ act ] = true;
+		} );
 
 		each( boxesOf( bar ), function ( box ) {
 			on += box.checked ? 1 : 0;
+
+			each( box.checked ? ( box.getAttribute( 'data-wpcpm-can' ) || '' ).split( ' ' ) : [], function ( act ) {
+				can[ act ] = true;
+			} );
+		} );
+
+		// A bar with several acts: each works while a ticked row can take it.
+		each( bar.querySelectorAll( '[data-wpcpm-do]' ), function ( button ) {
+			button.disabled = true !== can[ button.getAttribute( 'data-wpcpm-do' ) ];
 		} );
 
 		each( document.querySelectorAll( '#' + bar.id + ' [data-wpcpm-picked], [data-wpcpm-pick-jump="' + bar.id + '"] [data-wpcpm-picked]' ), function ( words ) {
@@ -543,9 +568,10 @@
 			}
 		} );
 
-		// With no row selected the server says to select one first, so the press has no question to ask before it.
+		// The question starts with how many, as the server's own does. With no row selected the server says to select one
+		// first, so the press has no question to ask before it.
 		if ( bar.wpcpmPartsAsk && on ) {
-			bar.wpcpmPartsAsk[ 0 ].setAttribute( 'data-wpcpm-confirm', bar.wpcpmPartsAsk[ 1 ] );
+			bar.wpcpmPartsAsk[ 0 ].setAttribute( 'data-wpcpm-confirm', bar.querySelector( '.wpcpm-ui-pick-bar__words' ).textContent + '. ' + bar.wpcpmPartsAsk[ 1 ] );
 		} else if ( bar.wpcpmPartsAsk ) {
 			bar.wpcpmPartsAsk[ 0 ].removeAttribute( 'data-wpcpm-confirm' );
 		}
@@ -559,7 +585,35 @@
 	}
 
 	/**
-	 * Make a bar's boxes count, and its two links tick them in place.
+	 * Put what was typed in a bar's fields in the address of one of its links: the list it opens draws the fields again,
+	 * and would draw them empty.
+	 *
+	 * @param {Element} bar  The bar's form.
+	 * @param {Element} link The link.
+	 */
+	function carry( bar, link ) {
+		var fields = bar.querySelectorAll( '[data-wpcpm-carry]' );
+		var url;
+
+		if ( ! fields.length ) {
+			return;
+		}
+
+		url = new URL( link.href );
+
+		each( fields, function ( field ) {
+			if ( '' !== field.value ) {
+				url.searchParams.set( field.getAttribute( 'data-wpcpm-carry' ), field.value );
+			} else {
+				url.searchParams.delete( field.getAttribute( 'data-wpcpm-carry' ) );
+			}
+		} );
+
+		link.href = url.href;
+	}
+
+	/**
+	 * Make a bar's boxes count, and its links for the page drawn tick them in place.
 	 *
 	 * @param {Element} bar The bar's form.
 	 */
@@ -580,7 +634,7 @@
 		// with none: after the browser has followed the link, which takes the focus away.
 		each( document.querySelectorAll( '[data-wpcpm-pick-jump="' + bar.id + '"] a' ), function ( link ) {
 			link.addEventListener( 'click', function () {
-				var field = bar.querySelector( '.wpcpm-ui-field__control' ) || bar.querySelector( 'button' );
+				var field = bar.querySelector( '.wpcpm-ui-field__control' ) || bar.querySelector( 'button:not( [disabled] )' );
 
 				window.setTimeout( function () {
 					if ( field ) {
@@ -602,27 +656,26 @@
 			countPicks( bar );
 		} );
 
+		// Before what the links do in place below, so whichever of them is followed, here or in a tab of its own, has it.
+		each( bar.querySelectorAll( '.wpcpm-ui-pick-bar__link' ), function ( link ) {
+			link.addEventListener( 'click', function () {
+				carry( bar, link );
+			} );
+		} );
+
 		all.addEventListener( 'click', function ( event ) {
 			var boxes = boxesOf( bar );
 			var most = Number( bar.getAttribute( 'data-wpcpm-picks-most' ) );
-			var url;
 
-			if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+			// With rows of other pages selected, the page itself opens again, with its own rows selected or none.
+			if ( event.ctrlKey || event.metaKey || event.shiftKey || restOf( bar ) ) {
 				return;
 			}
 
 			event.preventDefault();
 
 			if ( boxes.length < Number( bar.getAttribute( 'data-wpcpm-picks' ) ) ) {
-				url = new URL( all.href );
-
-				each( bar.querySelectorAll( '[data-wpcpm-carry]' ), function ( field ) {
-					if ( '' !== field.value ) {
-						url.searchParams.set( field.getAttribute( 'data-wpcpm-carry' ), field.value );
-					}
-				} );
-
-				window.location.assign( url.href );
+				window.location.assign( all.href );
 				return;
 			}
 
@@ -640,7 +693,7 @@
 		} );
 
 		none.addEventListener( 'click', function ( event ) {
-			if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+			if ( event.ctrlKey || event.metaKey || event.shiftKey || restOf( bar ) ) {
 				return;
 			}
 

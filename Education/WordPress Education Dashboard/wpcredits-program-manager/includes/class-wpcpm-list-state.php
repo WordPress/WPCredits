@@ -31,6 +31,9 @@ final class WPCPM_List_State {
 	/** The user meta that keeps a person's rows per page, a list's prefix => a size. */
 	const META = 'wpcpm_list_rows';
 
+	/** What `pick_links()` asks a list for to have the rows of every page selected; any other word is the page's own rows. */
+	const EVERY = 'every';
+
 	/** The highest page read from an address; `slice()` brings any page back to the last one. */
 	private const PAGE_CAP = 999999999;
 
@@ -359,6 +362,43 @@ final class WPCPM_List_State {
 				),
 				'sizes' => $sizes,
 			)
+		);
+	}
+
+	/**
+	 * The links of the bar over a list whose rows are selected, and how many are: all the rows of the page drawn, those of
+	 * every page while another page has some and not all are selected yet, and none. Each opens the list again with
+	 * the rows drawn selected; `parts.js` ticks the page's own in place.
+	 *
+	 * @param string $here   The list's address, not escaped.
+	 * @param string $arg    The argument the list reads what to draw selected from.
+	 * @param string $bar    The bar's id, where the links lead.
+	 * @param array  $counts How many rows can be selected on the page drawn (`page`) and on every page (`whole`), how many
+	 *                       are on the page (`on`) and on others (`rest`), and how many pages there are (`pages`).
+	 * @return array What `WPCPM_UI::pick_bar()` takes as on, rest, total, all, all_label, every, every_label and none.
+	 */
+	public static function pick_links( string $here, string $arg, string $bar, array $counts ): array {
+		$page = (int) $counts['page'];
+		$own  = '';
+
+		if ( $page > 0 && $counts['rest'] > 0 ) {
+			/* translators: %s: how many of the page's rows can be selected, 1 or more. The rows selected on other pages are left out then. The same words stand for every number. */
+			$own = sprintf( __( 'Select only the %s on this page', 'wpcredits-program-manager' ), number_format_i18n( $page ) );
+		} elseif ( $page > 0 ) {
+			/* translators: %s: how many of the page's rows can be selected, 1 or more. The same words stand for every number. */
+			$own = sprintf( __( 'Select all %s on this page', 'wpcredits-program-manager' ), number_format_i18n( $page ) );
+		}
+
+		return array(
+			'on'          => (int) $counts['on'],
+			'rest'        => (int) $counts['rest'],
+			'total'       => $page,
+			'all'         => self::address( $here, array( $arg => '1' ) ) . '#' . $bar,
+			'all_label'   => $own,
+			'every'       => $counts['pages'] > 1 && $counts['whole'] > $page && $counts['on'] + $counts['rest'] < $counts['whole'] ? self::address( $here, array( $arg => self::EVERY ) ) . '#' . $bar : '',
+			/* translators: 1: how many rows of the list can be selected, more than one page holds, 2: how many pages the list has, 2 or more. */
+			'every_label' => sprintf( __( 'Select all %1$s on all %2$s pages', 'wpcredits-program-manager' ), number_format_i18n( $counts['whole'] ), number_format_i18n( $counts['pages'] ) ),
+			'none'        => $here . '#' . $bar,
 		);
 	}
 

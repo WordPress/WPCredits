@@ -111,9 +111,19 @@ $all = page( array( 'wpcpm_talks_admin' => '11', 'wpcpm_talks_all' => '1' ) );
 ck( 'every school the list found is ticked, a folded group with one is open, and the bar says how many', array( count( ticked( $all ) ) === count( boxes( $all ) ), has( $all, 'id="wpcpm-talks-stage-student"><details class="wpcpm-ui-fold" open>' ), has( plain( bar_of( $all ) ), count( boxes( $all ) ) . ' selected' ) ), array( true, true, true ) );
 for ( $i = 1; $i <= 134; $i++ ) { WPCPM_Institution_Leads::add( array( 'name' => sprintf( 'Example College %03d', $i ), 'country' => JP, 'assigned' => 12, 'source' => 'test' ), 7, false ); }
 $html = page( array( 'wpcpm_talks_admin' => '12' ) );
-ck( 'past 100 the link says so', has( plain( bar_of( $html ) ), 'Select the first 100 of 134' ), true );
+ck( 'a stage draws its first 20 and the link says how many it found, the ones not drawn too; the list has no pages, so there is no second link', array( count( boxes( $html ) ), has( plain( bar_of( $html ) ), 'Select all 134 found' ), substr_count( bar_of( $html ), '<a ' ) ), array( 20, true, 2 ) );
 $many = page( array( 'wpcpm_talks_admin' => '12', 'wpcpm_talks_all' => '1' ) );
-ck( 'and ticks the first 100, the group that holds them drawn whole', array( count( ticked( $many ) ), count( boxes( $many ) ), ticked( $many ) === array_slice( array_keys( boxes( $many ) ), 0, 100 ) ), array( 100, 134, true ) );
+ck( 'and ticks every one, the group that holds them drawn whole', array( count( ticked( $many ) ), count( boxes( $many ) ) ), array( 134, 134 ) );
+$out = ticked( $many )[7];
+$end = press( $many, Bulk_View::ACTION_REVIEW, array( Bulk_View::FIELD => array_values( array_diff( ticked( $many ), array( $out ) ) ), 'follow_up' => '2026-12-15' ) );
+preg_match( '#<a [^>]*href="([^"]*)"[^>]*>Go back</a>#', land( $end ), $go );
+parse_str( (string) parse_url( html_entity_decode( $go[1] ?? '' ), PHP_URL_QUERY ), $get );
+ck( 'one of them cleared is not changed, and going back keeps the rest', array( has( land( $end ), '>Change 133 schools?</p>' ), count( ticked( page( $get ) ) ), in_array( $out, ticked( page( $get ) ), true ) ), array( true, 133, false ) );
+for ( $i = 135; $i <= 501; $i++ ) { WPCPM_Institution_Leads::add( array( 'name' => sprintf( 'Example College %03d', $i ), 'country' => JP, 'assigned' => 12, 'source' => 'test' ), 7, false ); }
+$many = page( array( 'wpcpm_talks_admin' => '12', 'wpcpm_talks_all' => '1' ) );
+ck( 'past the most one change takes, the link says so and ticks as many', array( has( plain( bar_of( $many ) ), 'Select the first 500 of 501' ), count( ticked( $many ) ), ticked( $many ) === array_slice( array_keys( boxes( $many ) ), 0, 500 ) ), array( true, 500, true ) );
+$back = land( press( $many, Bulk_View::ACTION_REVIEW, array( Bulk_View::FIELD => array_keys( boxes( $many ) ), 'follow_up' => '2026-12-15' ) ) );
+ck( 'one more ticked by hand is refused in words at the bar, not left out; the ticks and what was typed stay', array( has( plain( bar_of( $back ) ), 'You selected more than 500 schools, the most one change takes. Select fewer, for example one country at a time.' ), count( ticked( $back ) ), has( bar_of( $back ), 'value="2026-12-15"' ) ), array( true, 501, true ) );
 
 echo "\n=== The page to confirm on ===\n";
 
@@ -181,6 +191,35 @@ $done = land( $end );
 ck( 'how many were changed, which were not and why, and Undo beside it, on the same list', array( has( $end, 'wpcpm_talks_who=all' ), has( plain( $done ), '2 schools changed.' ), has( plain( $done ), 'Not changed, because somebody else changed it in the meantime: Wyższa Szkoła Górnołąćka.' ), has( strstr( $done, 'id="wpcpm-talks-changes"', true ), Bulk_View::ACTION_UNDO ) ), array( true, true, true, true ) );
 ck( 'said once', has( plain( page() ), '2 schools changed.' ), false );
 ck( 'the press sent again changes nothing and says so', array( has( plain( land( press( $review, Bulk_View::ACTION_APPLY ) ) ), 'This change was saved already' ), Bulk::count() ), array( true, 1 ) );
+
+/** A press or an Undo that ran out of time, answered: how it ended. */
+function answered( $method, array $answer, array $more = array() ) {
+	$say   = new ReflectionMethod( 'WPCPM_Institution_Talks_Bulk_View', $method );
+	$_POST = array( 'wpcpm_talks_who' => 'all' );
+	if ( PHP_VERSION_ID < 80100 ) { $say->setAccessible( true ); }
+	try { $say->invoke( null, $answer, ...$more ); } catch ( Exception $e ) { $_POST = array(); return $e->getMessage(); }
+	$_POST = array();
+	return 'no end';
+}
+$lead = array( $lead, WPCPM_Institution_Leads::add( array( 'name' => 'Example Late College', 'country' => PL, 'assigned' => 7, 'source' => 'test' ), 7, false ) );
+if ( method_exists( 'WPCPM_Institution_Talks_Bulk_View', 'say_applied' ) ) {
+	$draft = Bulk::draft( array( S, DONE, $lead[1] ), array( 'follow_up' => '2026-12-24' ), 7 );
+	$end   = answered( 'say_applied', Bulk::apply( $draft['id'], 7, 0.000001 ) );
+	$rest  = land( $end );
+	ck( 'a press that ran out of time opens the page of the rest: what was done with its Undo, how many are to do, and the button that goes on', array(
+		has( $end, 'wpcpm_talks_review=' ), has( plain( $rest ), '1 school changed. 2 schools are still to do. Press Save the change to go on.' ), has( $rest, '>Undo</button>' ), has( $rest, '>Change 2 schools?</p>' ), has( plain( $rest ), 'These are not saved yet, and nobody gets an email about them.' ), has( plain( $rest ), 'is not there any more' ), has( $rest, '>Save the change</button>' ),
+	), array( true, true, true, true, true, false, true ) );
+	$done = land( press( $rest, Bulk_View::ACTION_APPLY ) );
+	ck( 'which finishes it, back on the list, and says that the schools before them have an Undo of their own', array( has( plain( $done ), '2 schools changed. The schools changed before them have an Undo of their own, under Changes to several schools.' ), has( plain( $done ), 'still to do' ), '' !== bar_of( $done ) ), array( true, false, true ) );
+	$id   = Bulk::changes( 1 )[0]['id'];
+	$over = land( answered( 'say_undone', Bulk::undo( $id, 7, 0.000001 ), array( $id ) ) );
+	ck( 'an Undo that ran out of time says how many are left, with Undo beside it', array( has( plain( $over ), 'Undone: 1 school has its old value back. 1 school is still to do. Press Undo to go on.' ), has( strstr( $over, 'id="wpcpm-talks-changes"', true ), Bulk_View::ACTION_UNDO ) ), array( true, true ) );
+	Bulk::undo( $id, 7 );
+	foreach ( Bulk::changes( 1 ) as $one ) { if ( '2026-12-24' === ( $one['to']['follow_up'] ?? '' ) ) { wp_delete_post( $one['id'], true ); } }
+} else {
+	ck( 'a press that ran out of time opens the page of the rest', false, true );
+}
+$lead = $lead[0];
 
 echo "\n=== Changes to several schools ===\n";
 

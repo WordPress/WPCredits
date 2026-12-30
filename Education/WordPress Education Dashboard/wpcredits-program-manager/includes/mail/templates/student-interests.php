@@ -49,9 +49,9 @@ $wpcpm_placeholders = static function () {
 			},
 		),
 		'interests_link'   => array(
-			'means'   => __( 'The Interests tab of the Students screen.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The page where an Administrator answers the interest.', 'wpcredits-program-manager' ),
 			'example' => static function () {
-				return admin_url( 'admin.php?page=wpcpm-students&tab=interests' );
+				return WPCPM_Admin_Redirects::students( 'interests' );
 			},
 		),
 	);
@@ -118,7 +118,7 @@ return array(
 					'{institution_name}',
 					'{country}'
 				),
-				__( 'The student and the representative to write to are on the Interests tab:', 'wpcredits-program-manager' ),
+				__( 'See the student and the representative to write to:', 'wpcredits-program-manager' ),
 				'{interests_link}',
 			)
 		),

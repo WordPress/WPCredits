@@ -179,6 +179,40 @@
 	grid-template-columns: minmax( 0, 1fr );
 }
 
+/* The page to check before several students are changed: who is left out and why, what it asks, who it is for and the two
+   buttons. */
+.wpcpm-frame .wpcpm-students-check {
+	display: grid;
+	gap: 24px;
+	grid-template-columns: minmax( 0, 1fr );
+}
+
+.wpcpm-frame .wpcpm-students-check__fields {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: minmax( 0, 1fr );
+	max-width: 480px;
+}
+
+.wpcpm-frame .wpcpm-students-check__out {
+	display: grid;
+	gap: 4px;
+	grid-template-columns: minmax( 0, 1fr );
+}
+
+.wpcpm-frame .wpcpm-students-check__all > summary {
+	color: var( --wpcpm-f-brand );
+	cursor: pointer;
+	font: 500 14px/24px var( --wpcpm-f-sans );
+	width: fit-content;
+}
+
+.wpcpm-frame .wpcpm-students-check__heading {
+	color: var( --wpcpm-f-ink );
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	margin: 0;
+}
+
 /* The bar, the groups of schools and what is folded under them keep the view's own distance. */
 .wpcpm-frame .wpcpm-administrator > .wpcpm-ui-picks {
 	gap: 28px;
