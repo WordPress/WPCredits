@@ -7204,7 +7204,7 @@ msgid "Open your Sponsor Dashboard"
 msgstr ""
 
 #. translators: A link's name for screen readers. Start it with the words the link shows ("Register").
-#: blocks/sign-in/render.php:153 inc/get-involved.php:104
+#: blocks/sign-in/render.php:153 inc/get-involved.php:120
 msgid "Register as a student"
 msgstr ""
 
@@ -7241,8 +7241,8 @@ msgstr ""
 
 #. translators: The header's button that opens the list of ways to take part in the program.
 #. translators: The heading over the ways to take part in the program, at the top of the menu on a phone.
-#: blocks/sign-in/render.php:173 inc/get-involved.php:166
-#: inc/get-involved.php:192 inc/hub-content.php:401
+#: blocks/sign-in/render.php:173 inc/get-involved.php:190
+#: inc/get-involved.php:216 inc/hub-content.php:401
 msgid "Get involved"
 msgstr ""
 
