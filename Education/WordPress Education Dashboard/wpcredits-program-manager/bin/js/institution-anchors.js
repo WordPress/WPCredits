@@ -119,6 +119,8 @@ function load( source, at ) {
 			( listeners.document[ type ] = listeners.document[ type ] || [] ).push( listener );
 		},
 		getElementById: ( id ) => ( at.ids && 'wpcpm-import' === id ? section : null ),
+		// No row of pages on this page (bin/js/pages-anchors.js has one).
+		querySelectorAll: () => [],
 		querySelector: ( selector ) => {
 			if ( 'script.wpcpm-anchor-views' !== selector ) {
 				throw new Error( 'asked for ' + selector );
@@ -329,7 +331,7 @@ scenario(
 if ( PRINTED ) {
 	scenario(
 		'the map the PHP suite drew for a representative\'s Overview: #wpcpm-import moves to Enroll students, #wpcpm-for-administrators moves nowhere, and the live page\'s #wpcpm-module-people moves to Your institution',
-		{ import: [ PAGE + '?wpcpm_view=enroll#wpcpm-import' ], admin: [], module: [ PAGE + '?wpcpm_view=institution#wpcpm-module-people' ] },
+		{ import: [ PAGE + '?wpcpm_view=enroll#wpcpm-import' ], admin: [], module: [ PAGE + '?wpcpm_view=institution&wpcpm_page=people#wpcpm-module-people' ] },
 		() => ( {
 			import: loaded( source, PAGE + '#wpcpm-import', [ PRINTED ], false ).replaced,
 			admin: loaded( source, PAGE + '#wpcpm-for-administrators', [ PRINTED ], false ).replaced,

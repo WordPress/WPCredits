@@ -37,7 +37,7 @@ Step by step: [[Publish a program update]].
 
 ### The details card on an institution's page
 
-The card is under **Your institution**. Tutors do not see it.
+The card is under **Your institution**, on **Details**. Tutors do not see it.
 
 | Part | Who changes it |
 | --- | --- |
@@ -56,7 +56,7 @@ For anything else, see [[Change a student's mentor, track, dates, tutor or insti
 
 ### The For Administrators section of an institution's page
 
-Only Administrators see this view. It holds the school's Partnership card, the answers from its application, and **History**, which lists every change, the newest first.
+Only Administrators see this view. It has four pages: **Partnership**, **Notes**, **From the application**, which holds the school's answers, and **History**, which lists every change, the newest first.
 
 Step by step: [[Change where a school's partnership stands]].
 

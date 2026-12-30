@@ -125,8 +125,9 @@ function lastFooter( root ) {
 /**
  * Keep room at the page's end, so that scrolled to it, the button sits over nothing a person can press: measure,
  * with any room added before taken away first, where the button falls at the page's end, find the lowest control
- * under it (the Help Center's own and the toolbar's aside), and add what it takes, plus a gap, to the bottom padding
- * of the site's last footer, or, with no footer, to the Help Center's own height. Nothing under it, no room.
+ * under it (the Help Center's own, the toolbar's and those the browser does not show aside), and add what it takes,
+ * plus a gap, to the bottom padding of the site's last footer, or, with no footer, to the Help Center's own height.
+ * Nothing under it, no room.
  */
 function measureRoom() {
 	const root = document.querySelector( '.wpcpm-hc' );
@@ -154,6 +155,11 @@ function measureRoom() {
 
 	document.querySelectorAll( CONTROLS ).forEach( ( control ) => {
 		if ( root.contains( control ) || ( bar && bar.contains( control ) ) ) {
+			return;
+		}
+
+		// In a closed fold a control keeps a box where it would stand, and nobody can press it there.
+		if ( control.checkVisibility && ! control.checkVisibility() ) {
 			return;
 		}
 
@@ -515,11 +521,14 @@ const { state, actions, callbacks } = store( 'wpcpm/help-center', {
 		start() {
 			state.started = true;
 			callbacks.makeRoom();
+
+			// A fold's event does not bubble, so it is heard on its way down to the fold.
+			document.addEventListener( 'toggle', callbacks.makeRoom, true );
 		},
 
 		/**
 		 * Measure the room the page keeps at its end, once the frame has drawn: as the store starts, as the page
-		 * finishes loading and as the window changes size.
+		 * finishes loading, as the window changes size and as a fold opens or closes.
 		 */
 		makeRoom() {
 			if ( roomWaiting ) {

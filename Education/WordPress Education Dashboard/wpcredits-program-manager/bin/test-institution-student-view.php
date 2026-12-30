@@ -1366,7 +1366,7 @@ ck( 'the photo is the WordPress.org one, keyed on the username, never on the add
 	array_values( array_unique( $avatar_emails_new ) ),
 ), array( array_map( static function ( $actions ) { return $actions[3]; }, $old_actions ), array( '' ) ) );
 
-ck( 'the sign-in line follows the header, under its anchor, Resend invitation secondary', 1 === preg_match( '#</div></div><div class="wpcpm-ui-block" id="wpcpm-student-invite"><p class="wpcpm-ui-intro">No sign-in on record since <span class="wpcpm-ui-whole">October 15, 2026</span>\. Invitation last sent <span class="wpcpm-ui-whole">November 1, 2026</span>\.</p><form method="post" [^>]*>.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Resend invitation</button></div></form></div><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table"><caption class="screen-reader-text">Program details for Ama Exampleunbrokenstudentnamewithfortychars</caption><tbody role="rowgroup">#s', $nc ), true );
+ck( 'the sign-in line follows the header, under its anchor, Resend invitation secondary', 1 === preg_match( '#</div></div><div class="wpcpm-ui-block" id="wpcpm-student-invite"><p class="wpcpm-ui-intro">No sign-in on record since <span class="wpcpm-ui-whole">October 15, 2026</span>\. Invitation last sent <span class="wpcpm-ui-whole">November 1, 2026</span>\.</p><form method="post" [^>]*>.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Resend invitation</button></div></form></div><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table"><caption class="screen-reader-text">Program details for Ama Exampleunbrokenstudentnamewithfortychars</caption><tbody role="rowgroup">#s', $nc ), true );
 ck( 'the key and value table: today\'s ten rows in today\'s order', array_keys( card_facts( $nc ) ), array( 'Program', 'Internship duration', 'Cohort', 'Field of study', 'Tutor', 'WordPress.org', 'Contribution teams', 'Personal website', 'Mentor', 'Mentor email' ) );
 ck( 'the address, the profile and the website are token cells; the names are plain words the key and value table breaks (no `<wbr>`, Task 22b); the dates whole', array(
 	has( $nc, '<td class="wpcpm-ui-cell--token" role="cell"><a href="mailto:averyveryveryverylongmailboxname1234@example.org">averyveryveryverylongmailboxname1234@example.org</a></td>' ),
@@ -1404,7 +1404,7 @@ ck( 'and open when its save left a sentence: the refusal tied to its box, the ty
 ), array( true, true, true, true ) );
 ck( 'the download is a quiet link, a line of its own that wraps, after the folds, then the read line, muted', 1 === preg_match( '#</details><p class="wpcpm-ui-intro"><a href="https://example\.test/wp-admin/admin-post\.php\?action=wpcpm_export_student&user=70&_wpnonce=nonce-export">Download this student&\#039;s details and course grades as a CSV file</a></p><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">The roster this student is on was read 2 hours ago\. Their own details were synced 2 hours ago\. The Student Report Card is read when you open it\.</p></section>#', $nc ), true );
 ck( 'then Finishing this placement, its own card after the student\'s block, with one Decide row', array(
-	has( $nc, '</section><section class="wpcpm-ui-fold-card" id="wpcpm-student-status"><details class="wpcpm-ui-fold" open>' ),
+	has( $nc, '</section><section class="wpcpm-ui-fold-card" id="wpcpm-student-status"><details class="wpcpm-ui-fold"><' ),
 	substr_count( $new_student['graduating on'], 'wpcpm-ui-decide' ),
 	has( $new_student['graduating on'], '>Mark as graduated</button>' ),
 	has( $nc, '>Mark as graduated</button>' ),
@@ -1536,7 +1536,7 @@ ck( 'frozen, a correction and a status press refused: the fold is open, the free
 	has( $frozen_fold, '<p class="wpcpm-institution__edit-message wpcpm-institution__edit-message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . esc_html( "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then." ) . '</p>' ),
 	has( $frozen_fold, 'value="' . esc_attr( $frozen_name ) . '"' ),
 	has( $frozen_fold, 'value="2026-03-15"' ),
-	has( $frozen_card, '<p class="wpcpm-institution__status-message wpcpm-institution__status-message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . esc_html( "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." ) . '</p>' ),
+	has( $frozen_card, 'id="wpcpm-student-status"><details class="wpcpm-ui-fold" open>' ) && has( $frozen_card, '<p class="wpcpm-institution__status-message wpcpm-institution__status-message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . esc_html( "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." ) . '</p>' ),
 	substr_count( $frozen_card, esc_html( "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then." ) ),
 	substr_count( $frozen_card, esc_html( "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." ) ),
 	(int) strpos( $frozen_card, esc_html( "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." ) ) > (int) strpos( $frozen_card, 'id="wpcpm-student-status"' ),
@@ -1698,7 +1698,12 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 $GLOBALS['on_site'] = false;
 $off                = site_cards( $school_a, $school_b );
 
-ck( 'with the setting off the cards are those of the code before', array_map( 'sha1', $off ), array(
+// The facts on two columns, and Finishing this placement closed with its buttons named, are what 1.123.145 changes: without
+// them each card is the one it was.
+$one_column = static function ( $html ) {
+	return preg_replace( '#(id="wpcpm-student-status"><details class="[^"]*")>(<summary .*?</h3>)<span class="[^"]*">Mark as [^<]*</span>#s', '$1 open>$2', str_replace( ' wpcpm-ui-table--two', '', $html ) );
+};
+ck( 'with the setting off the cards are those of the code before', array_map( 'sha1', array_map( $one_column, $off ) ), array(
 	'61 to School B'        => '086846de94d9cee5d37f18f4117f3ef372882a70',
 	'61 to School A'        => 'da39a3ee5e6b4b0d3255bfef95601890afd80709',
 	'61 to an Administrator' => '4a333d35755b800c44e20c5b64c8ef710b3180da',

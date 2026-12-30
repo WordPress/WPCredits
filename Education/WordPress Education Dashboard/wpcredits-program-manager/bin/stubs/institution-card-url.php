@@ -4,8 +4,10 @@
  * every way back opens the view that holds its card), for the suites that stand in their own dashboard class:
  * `view_url()`, `view_of()`, `card_url()`, `requested_record()` and `way_back()`. The view at `?wpcpm_view=` (the
  * Overview's with none, a view the page does not have left out), then the extra arguments, encoded, then an
- * Administrator's school when it reads as a record ID, then the card's anchor. bin/test-institution-ways-back.php
- * checks the real class against these for every card, both readers, an invalid record, an item and arguments.
+ * Administrator's school when it reads as a record ID, then the card's anchor. A card, or a part of one, that stands on a
+ * page of its view names it in `?wpcpm_page=`, right after the view (short pages, 1.123.145).
+ * bin/test-institution-ways-back.php checks the real class against these for every card, both readers, an invalid
+ * record, an item and arguments.
  *
  * @package WPCreditsProgramManager
  */
@@ -22,6 +24,31 @@ if ( ! function_exists( 'wpcpm_test_institution_view_url' ) ) {
 			'events'         => array( 'sevents' ),
 			'administrators' => array( 'talks', 'for-administrators', 'admin-answers', 'admin-history' ),
 		);
+	}
+
+	/**
+	 * The page of its view a part stands on, as `WPCPM_Institutions_Dashboard::page_of()` answers.
+	 *
+	 * @param string $part The part's anchor without `wpcpm-`.
+	 * @return string '' for a part of a view that is one page.
+	 */
+	function wpcpm_test_institution_page_of( $part ) {
+		$pages = array(
+			'one'         => array( 'import-name', 'import-email', 'import-field_of_study', 'import-tutor' ),
+			'list'        => array( 'import-file', 'import-paste' ),
+			'details'     => array( 'details', 'details-now', 'details-checked', 'details-tracks', 'details-tracks-outcome', 'details-assignment', 'details-assignment-outcome' ),
+			'people'      => array( 'people', 'people-invite', 'people-add', 'people-former', 'tutors', 'tutors-add', 'module-people' ),
+			'partnership' => array( 'talks' ),
+			'notes'       => array( 'talks-note', 'talks-note-text' ),
+			'application' => array( 'for-administrators', 'admin-answers' ),
+			'history'     => array( 'admin-history' ),
+		);
+		foreach ( $pages as $page => $parts ) {
+			if ( in_array( (string) $part, $parts, true ) ) {
+				return $page;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -83,11 +110,13 @@ if ( ! function_exists( 'wpcpm_test_institution_view_url' ) ) {
 	 * @return string
 	 */
 	function wpcpm_test_institution_card_url( $page, $card, $record = '', $item = '', array $args = array() ) {
-		$url = wpcpm_test_institution_view_url( $page, wpcpm_test_institution_view_of( $card ), $record, $args );
+		$item = (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $item );
+		$at   = 0 === strpos( $item, 'wpcpm-' ) ? wpcpm_test_institution_page_of( substr( $item, 6 ) ) : '';
+		$at   = '' !== $at ? $at : wpcpm_test_institution_page_of( $card );
+		$url  = wpcpm_test_institution_view_url( $page, wpcpm_test_institution_view_of( $card ), $record, ( '' !== $at ? array( 'wpcpm_page' => $at ) : array() ) + $args );
 		if ( '' === $url ) {
 			return '';
 		}
-		$item = (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $item );
 		return $url . '#' . ( '' !== $item ? $item : 'wpcpm-' . preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $card ) ) );
 	}
 
@@ -117,6 +146,7 @@ if ( ! function_exists( 'wpcpm_test_institution_view_url' ) ) {
 	 * @return string
 	 */
 	function wpcpm_test_institution_way_back( $page, $card ) {
-		return wpcpm_test_institution_view_url( $page, wpcpm_test_institution_view_of( $card ), wpcpm_test_institution_requested_record() );
+		$at = wpcpm_test_institution_page_of( $card );
+		return wpcpm_test_institution_view_url( $page, wpcpm_test_institution_view_of( $card ), wpcpm_test_institution_requested_record(), '' !== $at ? array( 'wpcpm_page' => $at ) : array() );
 	}
 }

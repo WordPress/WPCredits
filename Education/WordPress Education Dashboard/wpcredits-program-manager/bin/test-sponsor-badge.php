@@ -816,6 +816,11 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Sponsor Dashboard, Your sponsorship: the badge card, term ended', $lapsed_card, 'sponsor/sponsorship' );
 }
 ck( 'a day given is the day the card speaks of: no note while the term runs, the note once it has ended, and then the year the term ended', array( strpos( $card, 'term ended' ), false !== strpos( $later, 'Your Supporter term ended on March 31, 2027; the badge names that year' ), false !== strpos( $later, 'alt="WordPress Credits Supporter 2027 badge, for a light background"' ) ), array( false, true, true ) );
+// Your sponsorship is read a page at a time (1.123.145): the badge card is drawn on its own page alone, whole, or
+// where no page is named.
+$on_page = array();
+foreach ( array( 'badge', 'events', 'sponsorship' ) as $page_named ) { ob_start(); $B::render( 'spoBBBB0000000001', array( 'page' => $page_named ) ); $on_page[ $page_named ] = ob_get_clean(); }
+ck( 'the badge card is drawn on its own page of the view and on no other', array( $on_page['badge'] === $nopage, $on_page['events'], $on_page['sponsorship'] ), array( true, '', '' ) );
 // The row (the design the owner approved on 27 September 2026): folded, titled Badge, the tier the
 // badge names and its year read by year(), so a lapsed term's row names the year it ended, as the
 // badge does; no action, since the Copy button is inside. A flash naming the card opens it.

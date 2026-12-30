@@ -1127,7 +1127,7 @@ final class WPCPM_Sponsor_Offers_View {
 		$out    = '<section class="wpcpm-sponsor-offers__none" aria-labelledby="' . esc_attr( self::ANCHOR_NONE ) . '">'
 			. WPCPM_UI::heading( __( 'Companies with no offer yet', 'wpcredits-program-manager' ), 'h2', self::ANCHOR_NONE )
 			. WPCPM_UI::intro( __( 'Create the first offer makes a draft for the company. Nobody gets an email: tell the company to complete it on its Sponsor Dashboard and send it for review.', 'wpcredits-program-manager' ) )
-			. WPCPM_UI::list_open();
+			. WPCPM_UI::list_open( array( 'titles' => 'names' ) );
 
 		foreach ( $companies as $key => $name ) {
 			$button = WPCPM_UI::button(

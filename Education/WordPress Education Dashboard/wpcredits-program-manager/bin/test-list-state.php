@@ -142,6 +142,8 @@ state_of( array( 'wpcpm_students_rows' => '100' ), 7 );
 ck( 'another person opens at 20', state_of( array(), 8 )[3], 20 );
 $other = WPCPM_List_State::read( 'wpcpm_mentors', array( 'mentor' ), 'mentor', 'asc', array(), 7 );
 ck( 'another list of the same person opens at 20', $other['size'], 20 );
+$opens = static function ( array $request, $user_id ) { return WPCPM_List_State::read( 'wpcpm_opens', array( 'newest' ), 'newest', 'desc', $request, $user_id )['size']; };
+ck( 'a list opens with twenty, until a person chooses others, which are the ones they keep', array( $opens( array(), 91 ), $opens( array( 'wpcpm_opens_rows' => '100' ), 91 ), $opens( array(), 91 ), $opens( array(), 92 ), $opens( array( 'wpcpm_opens_rows' => '7' ), 92 ) ), array( 20, 100, 100, 20, 20 ) );
 $before = $GLOBALS['writes'];
 state_of( array( 'wpcpm_students_rows' => '100' ), 7 );
 ck( 'the same size asked again writes nothing', $GLOBALS['writes'], $before );

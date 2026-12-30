@@ -272,6 +272,19 @@ final class WPCPM_Sponsor_Event_List {
 	}
 
 	/**
+	 * The same outcome for a page that says it itself (1.123.145): the Administrator Dashboard holds it for its Events
+	 * card, as it holds every other outcome, so the card comes back open with the sentence on top whether or not the
+	 * page's script ran. Taken whether or not there is anything to say, and nothing while the launch switch is off.
+	 *
+	 * @return array{0: string, 1: string}|null Its notice kind and its sentence, or null for nothing.
+	 */
+	public static function outcome() {
+		$message = self::pending();
+
+		return self::live() ? $message : null;
+	}
+
+	/**
 	 * Join or Leave for one approved event, as the person looking may press it: Leave with the mark
 	 * that they are on it, and on the three pages that draw the list the call link, theirs once they
 	 * are on it; else Join, while there is a place and the sponsor still offers events. Nothing for an
@@ -1033,13 +1046,20 @@ final class WPCPM_Sponsor_Event_List {
 	}
 
 	/**
-	 * Flash on the list's channel and go back to the page the form named, then end the request.
+	 * Flash on the list's channel and go back to the page the form named, then end the request. On the Administrator
+	 * Dashboard the events are lines of a card (1.123.145), and the one pressed is named, so its line is open there.
 	 *
 	 * @param string $status A key of `messages()`.
 	 */
 	private static function go_back( $status ) {
+		$back = self::back_to( WPCPM_Request::posted_key( self::FIELD_BACK ), get_current_user_id() );
+
+		if ( self::ADMIN_ANCHOR === wp_parse_url( $back, PHP_URL_FRAGMENT ) ) {
+			WPCPM_Dashboard_Card::target( self::ADMIN_ANCHOR, WPCPM_Request::posted_id( self::FIELD_EVENT ) );
+		}
+
 		WPCPM_Flash::set( self::FLASH, (string) $status );
-		wp_safe_redirect( self::back_to( WPCPM_Request::posted_key( self::FIELD_BACK ), get_current_user_id() ) );
+		wp_safe_redirect( $back );
 		exit;
 	}
 

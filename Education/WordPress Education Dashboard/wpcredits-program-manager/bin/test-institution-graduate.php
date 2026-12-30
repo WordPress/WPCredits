@@ -2089,11 +2089,16 @@ $new_cases = status_cases();
 WPCPM_UI::leave();
 
 $both = $new_cases['both'];
-ck( 'on the parts, its own card: the fold card under the anchor, open, its title in the head', array(
-	0 === strpos( $both, '<section class="wpcpm-ui-fold-card" id="wpcpm-student-status"><details class="wpcpm-ui-fold" open><summary class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title">Finishing this placement</h3>' ),
+ck( 'on the parts, its own card: the fold card under the anchor, closed since what it holds cannot be taken back (owner, 30 December 2026), its title in the head, and what is in it', array(
+	0 === strpos( $both, '<section class="wpcpm-ui-fold-card" id="wpcpm-student-status"><details class="wpcpm-ui-fold"><summary class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title">Finishing this placement</h3>' ) && has( strstr( $both, '</summary>', true ), 'Mark as graduated, Mark as dropped out' ),
 	substr( $both, -strlen( '</div></details></section>' ) ),
 	substr_count( $both, 'Finishing this placement' ),
 ), array( true, '</div></details></section>', 1 ) );
+ck( 'it is open where it holds a sentence to read: why nothing is offered, and what the last press came to', array(
+	has( $new_cases['paused'], '<details class="wpcpm-ui-fold" open>' ),
+	has( $new_cases['graduate'], '<details class="wpcpm-ui-fold" open>' ),
+	has( $new_cases['after a press'], '<details class="wpcpm-ui-fold" open>' ),
+), array( true, true, true ) );
 ck( 'and none of the old card\'s classes', array( has( $both, 'wpcpm-institution__' ), has( $both, 'wpcpm-button' ) ), array( false, false ) );
 ck( 'one Decide row: Mark as graduated primary, then Mark as dropped out danger, each a form that posts at once', array(
 	1 === preg_match( '#<div class="wpcpm-ui-decide" id="wpcpm-decide-student-' . $student . '"><h4 class="wpcpm-ui-h">Decide</h4><div class="wpcpm-ui-actions"><form [^>]*>(?:(?!</form>).)*<button type="submit" class="wpcpm-btn" data-wpcpm-confirm="[^"]*">Mark as graduated</button></form><form [^>]*>(?:(?!</form>).)*<button type="submit" class="wpcpm-btn wpcpm-btn--danger" data-wpcpm-confirm="[^"]*">Mark as dropped out</button></form></div></div>#s', $both ),
@@ -2264,7 +2269,8 @@ function off_recording( array $extra ) {
 	WPCPM_Roster_Index::update( $inst_a, $student, array( 'status' => 'In Track A' ) );
 	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 	WPCPM_UI::enter( 'institution' );
-	$card = draw( 2, $student, array( 'name' => 'Anna Nowak' ) );
+	// Recorded while the card stood open; since 1.123.145 its fold is closed and names its buttons, and nothing else moved.
+	$card = str_replace( array( 'id="wpcpm-student-status"><details class="wpcpm-ui-fold">', '<span class="wpcpm-ui-fold__phrase">Mark as dropped out</span>' ), array( 'id="wpcpm-student-status"><details class="wpcpm-ui-fold" open>', '' ), draw( 2, $student, array( 'name' => 'Anna Nowak' ) ) );
 	WPCPM_UI::leave();
 	WPCPM_UI::set_live( null );
 	$went = press( 2, $student, 'withdrawn', $extra );

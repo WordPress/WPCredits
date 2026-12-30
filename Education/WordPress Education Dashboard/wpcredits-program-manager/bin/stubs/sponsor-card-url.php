@@ -2,8 +2,8 @@
 /**
  * A Sponsor Dashboard card's address, as WPCPM_Sponsors_Dashboard::card_url() makes it (1.123.78), for the
  * suites that stand in their own dashboard class: the card's view at `?wpcpm_view=`, the Overview's with none,
- * then the sponsor's key when one is given, then the card's anchor. bin/test-sponsors-dashboard.php checks the
- * real one against the same addresses.
+ * its page of Your sponsorship (1.123.145), then the sponsor's key when one is given, then the card's anchor.
+ * bin/test-sponsors-dashboard.php checks the real one against the same addresses.
  *
  * @package WPCreditsProgramManager
  */
@@ -36,6 +36,10 @@ if ( ! function_exists( 'wpcpm_test_sponsor_card_url' ) ) {
 		foreach ( $views as $view => $cards ) {
 			if ( in_array( (string) $card, $cards, true ) ) {
 				$args[] = 'wpcpm_view=' . $view;
+
+				if ( 'sponsorship' === $view ) {
+					$args[] = 'wpcpm_page=' . $card;
+				}
 			}
 		}
 

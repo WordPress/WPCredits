@@ -336,17 +336,39 @@ ck( 'it holds the ones that need an Administrator, the oldest first', array_map(
 ck( 'each with its institution and the day it was sent, for the page\'s counts and ages', array( $rows[0]['institution'], $rows[0]['at'] ), array( 'recINSTITUTION001', strtotime( '2026-12-03 10:00:00 UTC' ) ) );
 $card = card();
 ck( 'its name, its number and its way to the list', array( says( $card, 'Registrations to check' ), says( $card, '2 waiting' ), false !== strpos( $card, 'id="wpcpm-registrations"' ), false !== strpos( $card, esc_url( HERE . '&wpcpm_registrations_show=needs' ) ) ), array( true, true, true, true ) );
-preg_match_all( '#<li class="wpcpm-ui-list__row.*?</li>#s', $card, $items );
-ck( 'a row says who, from where, since when, why, and what to press', array_map( 'plain', $items[0] ), array(
-	'Example Cid Could not be added Example University Sent December 3, 2026 Try again Example Cid The site could not save the enrollment.',
-	'Example Dan Held for you Example University Sent December 4, 2026 Read the form Example Dan More than 200 registrations arrived that day, so this one waits for you.',
+// One printer for every card (`WPCPM_Dashboard_Card::waiting_item()`, 1.123.145): the name, how long the student waits,
+// the state; the first is open.
+$days = static function ( $day ) { return WPCPM_Dashboard_Card::waited( strtotime( $day . ' 10:00:00 UTC' ) ); };
+/** The card's lines: "open" or "closed", what the line says, then what it opens on. */
+$items_of = static function ( $html ) {
+	preg_match_all( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary[^>]*>(.*?)</summary>(.*?)</article>#s', $html, $m, PREG_SET_ORDER );
+	return array_map( static function ( $one ) { return array( '' !== $one[1] ? 'open' : 'closed', plain( $one[2] ), plain( $one[3] ) ); }, $m );
+};
+$items = $items_of( $card );
+ck( 'each is a line: who, how long, the state; it opens on from where, since when, why, and what to press', $items, array(
+	array( 'open', 'Example Cid ' . $days( '2026-12-03' ) . ' Could not be added', 'Example University Sent December 3, 2026 The site could not save the enrollment. Try again Example Cid Read the form Example Cid' ),
+	array( 'closed', 'Example Dan ' . $days( '2026-12-04' ) . ' Held for you', 'Example University Sent December 4, 2026 More than 200 registrations arrived that day, so this one waits for you. Read the form Example Dan' ),
 ) );
+WPCPM_Dashboard_Card::target( 'wpcpm-registrations', $rows[1]['id'] );
+$named = drawn( static function () { WPCPM_Dashboard_Card::forget(); WPCPM_Dashboard_Card::targeted(); View::render_card( View::needing() ); } );
+WPCPM_Dashboard_Card::forget();
+ck( 'the one the last press was made on is open too', array_column( $items_of( $named ), 0 ), array( 'open', 'open' ) );
 $from = array( 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'registrations' );
 preg_match( '#<form.*?</form>#s', $card, $form );
-ck( 'a press on it comes back to it', array( false !== strpos( $form[0] ?? '', 'name="wpcpm_return" value="dashboard"' ), false !== strpos( $form[0] ?? '', 'name="wpcpm_return_to" value="registrations"' ) ), array( true, true ) );
+ck( 'a press on it comes back to it, and names it', array( false !== strpos( $form[0] ?? '', 'name="wpcpm_return" value="dashboard"' ), false !== strpos( $form[0] ?? '', 'name="wpcpm_return_to" value="registrations"' ), false !== strpos( $form[0] ?? '', 'name="wpcpm_return_item" value="' . $rows[0]['id'] . '"' ) ), array( true, true, true ) );
 foreach ( range( 1, 12 ) as $n ) { sent( 'Held' . $n, 'waiting', '2026-12-20', array(), array( WPCPM_Student_Registration_Process::SIGNAL_HELD ) ); }
 $many = card();
-ck( 'more than ten: the ten that waited longest, and how many there are', array( substr_count( $many, '<li class="wpcpm-ui-list__row' ), says( $many, 'The 10 that have waited longest, of 14.' ), says( $many, 'Show all 14' ) ), array( 10, true, true ) );
+ck( 'more than ten: the ten that waited longest, and how many there are', array( count( $items_of( $many ) ), says( $many, 'The 10 that have waited longest, of 14.' ), says( $many, 'Show all 14' ) ), array( 10, true, true ) );
+// Ten older ones of a test school and one newer real one: the count names the real one, so the card has to show it.
+here();
+foreach ( range( 1, 11 ) as $n ) { sent( 'Try' . $n, 'waiting', '2026-12-01', array(), array( WPCPM_Student_Registration_Process::SIGNAL_HELD ), array( 'institution' => 'recINSTITUTION005' ) ); }
+$tries = $items_of( card() );
+$names = array_map( static function ( $one ) { return substr( $one[1], 0, 12 ); }, $tries );
+ck( 'more than ten with a test school among them: the real ones first, the oldest of them open, then as many of the test ones as fit', array( count( $tries ), $names[0], $names[1], $names[2], array_keys( array_column( $tries, 0 ), 'open', true ) ), array( 10, 'Example Cid ', 'Example Dan ', 'Example Try1', array( 0 ) ) );
+here();
+foreach ( range( 1, 3 ) as $n ) { sent( 'Try' . $n, 'waiting', '2026-12-01', array(), array( WPCPM_Student_Registration_Process::SIGNAL_HELD ), array( 'institution' => 'recINSTITUTION005' ) ); }
+$tries = $items_of( card() );
+ck( 'ten or fewer: every one is there, in the order they waited, as before', array_map( static function ( $one ) { return substr( $one[1], 0, 12 ); }, $tries ), array( 'Example Try1', 'Example Try2', 'Example Try3', 'Example Cid ', 'Example Dan ' ) );
 ck( 'the head ends in the way to the setting it names', substr_count( page(), ' ' . WPCPM_Settings_View::link( 'public-forms', 'Open or close the registration form' ) . '</p>' ), 1 );
 $GLOBALS['settings']['people_on_site'] = false;
 View::forget();

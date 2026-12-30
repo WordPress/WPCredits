@@ -190,6 +190,12 @@ class WPCPM_Sponsor_Offers {
 	}
 }
 
+function _x( $text, $context, $domain = null ) {
+	return $text;
+}
+function esc_html( $text ) {
+	return htmlspecialchars( (string) $text, ENT_QUOTES );
+}
 function __( $text, $domain = null ) {
 	return $text;
 }
@@ -1990,6 +1996,38 @@ ck( 'is_test_name(): a trimmed name starting with the word TEST in capitals, and
 // nothing at all: it is read byte by byte instead, "TEST" first and then no ASCII letter or digit, as
 // the first four letters alone once read it, so such a name is no less a test than it was.
 ck( 'is_test_name(): a name that is not valid UTF-8 is read byte by byte, the word TEST first', array_map( array( 'WPCPM_Sponsors_Index', 'is_test_name' ), array( "TEST\xFF Acme", "TEST - \xC3", "TEST\xC3", "TESTA\xFF", "TEST2\xFF", "Test\xFF", "\xFFTEST", " TEST \xFF " ) ), array( true, true, true, false, false, false, false, true ) );
+
+// The Administrator Dashboard's sponsor cards draw what waits as lines (1.123.145), and a test company's is not the one
+// open. A card's rows hold a company's key, or for an application, which has none yet, its name.
+reset_site();
+$fr_test = 'recSEED0000000088';
+$fr_real = 'recSEED0000000089';
+WPCPM_Sponsors_Index::insert( array_merge( WPCPM_Sponsors_Index::empty_row(), array( 'record_id' => $fr_test, 'name' => 'Example Company', 'status' => 'Approved', 'test' => true ) ) );
+WPCPM_Sponsors_Index::insert( array_merge( WPCPM_Sponsors_Index::empty_row(), array( 'record_id' => $fr_real, 'name' => 'TEST - Example Company', 'status' => 'Approved' ) ) );
+$fr_rows = static function ( array $companies ) { return array_map( static function ( $company ) { return array( 'sponsor' => $company ); }, $companies ); };
+ck( 'first_real(): the key of the first row that is no test company\'s, by the company\'s own mark or, with no key, by the name; the program\'s own row, with no company, is real; of rows that are all tests, the first; of none, null', array(
+	WPCPM_Sponsors_Index::first_real( $fr_rows( array( 7 => $fr_test, 8 => $fr_real, 9 => $KEY_MANGO ) ), 'sponsor' ),
+	WPCPM_Sponsors_Index::first_real( $fr_rows( array( 'TEST - Example Company', 'Testing Example', 'Example Hosting' ) ), 'sponsor' ),
+	WPCPM_Sponsors_Index::first_real( $fr_rows( array( $fr_test, '' ) ), 'sponsor' ),
+	WPCPM_Sponsors_Index::first_real( $fr_rows( array( 4 => $fr_test, 5 => 'TEST' ) ), 'sponsor' ),
+	WPCPM_Sponsors_Index::first_real( array(), 'sponsor' ),
+), array( 8, 1, 1, 4, null ) );
+ck( 'mark(): the Test mark after a test company\'s name, in the look of a test school\'s, and nothing after a real one\'s; it says nothing of the counts, which hold what the test companies send', array_map( array( 'WPCPM_Sponsors_Index', 'mark' ), array( $fr_test, 'TEST - Example Company', $fr_real, 'Example Hosting', '' ) ), array( ' <span class="wpcpm-badge wpcpm-badge--test">Test</span>', ' <span class="wpcpm-badge wpcpm-badge--test">Test</span>', '', '', '' ) );
+// The stand-in store of the suites that draw those cards answers the same (bin/stubs/sponsor-test-marks.php).
+require_once __DIR__ . '/stubs/sponsor-test-marks.php';
+class Marks_Stand_In {
+	use WPCPM_Test_Sponsor_Marks;
+	public static function row( $record ) { return WPCPM_Sponsors_Index::row( $record ); }
+	public static function is_key( $value ) { return WPCPM_Sponsors_Index::is_key( $value ); }
+}
+$fr_said = static function ( $store ) use ( $fr_rows, $fr_test, $fr_real, $KEY_MANGO ) {
+	$out = array();
+	foreach ( array( $fr_test, $fr_real, $KEY_MANGO, 'TEST', 'Example Hosting', '' ) as $company ) {
+		$out[] = array( $store::is_test( $company ), $store::is_test_name( $company ), $store::mark( $company ), $store::first_real( $fr_rows( array( $company, 'Example Hosting' ) ), 'sponsor' ) );
+	}
+	return $out;
+};
+ck( 'the stand-in store of the suites that draw the cards answers the same, company for company', $fr_said( 'Marks_Stand_In' ), $fr_said( 'WPCPM_Sponsors_Index' ) );
 
 seed_old_site();
 $old_test_key = 'recSEED0000000077';

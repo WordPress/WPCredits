@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.144
+Stable tag: 1.123.145
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,35 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.145 =
+
+The longest pages are split into short ones with a row of links under the title, and long queues are folded.
+
+* On the Institution Dashboard, **Your institution** has the pages **Details** and **People**, and **For Administrators** has **Partnership**, **Notes**, **From the application** and **History**.
+* A semester report being written has two pages. **Write** has three steps: the students' answers, the report, its approval. Each section is a line that says what the report will hold there, and opens to be edited, with what the program records add shown under your words. **As it prints** shows the report as it was last saved, and you can approve it there too. The page asks before you lose something you typed and did not save.
+* The semester report, on the page, in print and in the PDF: Participation opens with the number of students, and each part of it, and each team, has a bar for its share. The students' names stand in columns.
+* Two people who save the same semester report at the same moment no longer overwrite each other, and a report that a colleague changed after you opened it is not approved until you have read it again.
+* **Enroll students** has the pages **One student** and **A list**, each a whole form with its own button.
+* On a school's **Overview**, how many students are on the program and how many wait for a mentor are shown as shares of those who signed up, each with a bar, and each contribution team has a bar.
+* A student enrolled twice in one semester counts once in the shares of the contribution teams on a school's **Overview**, and the line above them says so.
+* Next to a button that publishes a semester report, or records or uploads an agreement for a school, the page says who gets an email.
+* On a school's **Students**, the fields that narrow the list stand on one line, with the file to download on the line of the count. No student's row opens by itself, unless you asked for that student.
+* On one student's page, **Finishing this placement** is closed until you open it, because what it holds emails the student and cannot be undone there. Its line names the buttons in it.
+* A page of the Institution Dashboard or the Sponsor Dashboard that holds one card shows it open, without a heading that repeats the page's name. Facts stand in two columns on a wide screen.
+* In **Agreements**, where a school's agreement stands is a tag with a color, and **Record the agreement** opens the form it is recorded with.
+* On the Sponsor Dashboard, a refused event form says at the field what is wrong and keeps what you typed, and an event you canceled is shown once more as canceled.
+* Lists on a phone keep a name on one line, with its tag under it. The number of selected rows stands beside the button that changes them.
+* The Collaboration Agreement page shows three numbered steps, with the one to do now open. An Administrator can record an agreement the program already holds at the top of the page.
+* On the Administrator Dashboard, **Mentor impact** has the pages **Mentors**, **Figures** and **Areas**, and **Cohort timeline** has **Chart**, **Month by month** and **Intakes**.
+* **Figures** of **Mentor impact** has three blocks, for the students, the mentors and the graduates, each with one main number, its share as a bar and the counts behind it.
+* In **Semester reports**, **Draft this semester** stands beside the school and the semester it is for.
+* On the Sponsor Dashboard, **Your sponsorship** has the pages **Sponsorship**, **Events**, **Reports** and **Badge**.
+* After a press you are back at the same page. Old links, and links in emails already sent, open the page that holds what they name.
+* In **Partnerships**, each stage is a line with its number of schools. A stage with a follow-up due is open, and what a search or a filter finds is always in view.
+* On **Overview**, a school's or a company's application or agreement, a school's request, a registration to check, an interest from a student, and a sponsor's post, offer, event or report are one line each, with the name and how long it has waited. The one that has waited longest is open. After a press, the line it was made on is open.
+* The end of a page no longer keeps empty room for buttons that are inside a closed part.
+* The guides say on which page each thing is.
 
 = 1.123.144 =
 

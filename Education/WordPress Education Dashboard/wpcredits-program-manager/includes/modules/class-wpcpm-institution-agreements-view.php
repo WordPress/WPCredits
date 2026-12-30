@@ -416,6 +416,23 @@ final class WPCPM_Institution_Agreements_View {
 	}
 
 	/**
+	 * Where an agreement that is not in force stands, as a tag (1.123.145): amber waits for the program's review, red was
+	 * returned or revoked, and grey has not reached the program yet.
+	 *
+	 * @param array $row A row of `read()`.
+	 * @return string Escaped markup.
+	 */
+	private static function state_tag( array $row ): string {
+		$tones = array(
+			WPCPM_Institution_Agreement::SUMMARY_SUBMITTED => 'amber',
+			WPCPM_Institution_Agreement::SUMMARY_RETURNED  => 'red',
+			WPCPM_Institution_Agreement::SUMMARY_REVOKED   => 'red',
+		);
+
+		return WPCPM_UI::tag( self::words_of( $row ), $tones[ (string) $row['summary']['state'] ] ?? '' );
+	}
+
+	/**
 	 * A school's name, its key when it has none.
 	 *
 	 * @param array $row A row of `read()`.
@@ -922,7 +939,8 @@ final class WPCPM_Institution_Agreements_View {
 			'school'  => '<a href="' . esc_url( self::page( $row['key'], $show ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>' . WPCPM_Test_Institutions::mark( trim( (string) $row['one']['name'] ), WPCPM_Test_Institutions::MARK_DASHBOARD ),
 			'country' => '' !== $land ? WPCPM_UI::breakable( $land ) : null,
 			'admin'   => WPCPM_UI::breakable( '' !== $admin ? $admin : __( 'Not assigned', 'wpcredits-program-manager' ) ),
-			'state'   => esc_html( self::words_of( $row ) ),
+			// Every agreement in force is in force: that list's column says how each came to be, in plain words.
+			'state'   => self::in_force( $row ) ? esc_html( self::words_of( $row ) ) : self::state_tag( $row ),
 			'day'     => '' !== $day ? WPCPM_UI::whole( WPCPM_Dates::day( $day ) ) : null,
 			'version' => '' !== $row['summary']['template_version'] ? WPCPM_UI::whole( $row['summary']['template_version'] ) : null,
 			'note'    => '' === $note . $block ? null : $note . ( '' !== $block ? WPCPM_UI::cell_sub( $block ) : '' ),
@@ -1028,13 +1046,14 @@ final class WPCPM_Institution_Agreements_View {
 	}
 
 	/**
-	 * A school's own Agreement page, where an agreement is recorded.
+	 * A school's own Agreement page: at the form an agreement is recorded with, or, for one in force, at its top.
 	 *
 	 * @param string $record The school.
+	 * @param bool   $force  Whether its agreement is in force, when the page has no such form.
 	 * @return string Not escaped; '' while there is no such page.
 	 */
-	private static function own_page( string $record ): string {
-		return (string) WPCPM_Institutions_Dashboard::card_url( 'agreement', $record, WPCPM_Institution_Panel::ANCHOR );
+	private static function own_page( string $record, bool $force = false ): string {
+		return (string) WPCPM_Institutions_Dashboard::card_url( 'agreement', $record, $force ? WPCPM_Institution_Panel::ANCHOR : WPCPM_Institution_Panel::RECORD_ANCHOR );
 	}
 
 	/*
@@ -1106,8 +1125,8 @@ final class WPCPM_Institution_Agreements_View {
 		$force = self::in_force( $row );
 		$day   = self::day_of( $row );
 		$stage = trim( (string) $row['one']['stage'] );
-		$own   = self::own_page( $row['key'] );
-		$state = $force ? WPCPM_UI::tag( __( 'In force', 'wpcredits-program-manager' ), 'green' ) . WPCPM_UI::cell_sub( self::words_of( $row ) ) : esc_html( self::words_of( $row ) );
+		$own   = self::own_page( $row['key'], $force );
+		$state = $force ? WPCPM_UI::tag( __( 'In force', 'wpcredits-program-manager' ), 'green' ) . WPCPM_UI::cell_sub( self::words_of( $row ) ) : self::state_tag( $row );
 		$facts = array( array( __( 'Agreement', 'wpcredits-program-manager' ), $state ) );
 
 		if ( '' !== $day ) {
@@ -1137,7 +1156,7 @@ final class WPCPM_Institution_Agreements_View {
 			);
 		}
 
-		self::render_pairs( $facts, __( 'What stands', 'wpcredits-program-manager' ) );
+		self::render_pairs( $facts, __( 'What stands', 'wpcredits-program-manager' ), true );
 	}
 
 	/**
@@ -1145,8 +1164,9 @@ final class WPCPM_Institution_Agreements_View {
 	 *
 	 * @param array[] $pairs   Each: the label, then the value as escaped markup.
 	 * @param string  $caption The table's name for a screen reader.
+	 * @param bool    $two     Whether the pairs may stand on two columns where there is room (1.123.145).
 	 */
-	private static function render_pairs( array $pairs, string $caption ): void {
+	private static function render_pairs( array $pairs, string $caption, bool $two = false ): void {
 		$label = array(
 			'key'    => 'label',
 			'label'  => '',
@@ -1162,6 +1182,7 @@ final class WPCPM_Institution_Agreements_View {
 			array(),
 			array(
 				'keyvalue' => true,
+				'two'      => $two,
 				'caption'  => $caption,
 			)
 		);

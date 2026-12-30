@@ -1479,7 +1479,7 @@ ck(
 );
 ck( 'the three states read differently, so each row\'s tag is its own state\'s', '' !== $site ? count( array_unique( array( implode( '|', $tag_2 ), implode( '|', $tag_1 ), implode( '|', $tag_6 ) ) ) ) : 0, 3 );
 ck( 'the removed enrollment and the one whose mentor is another letter case are in none; no student\'s address is in the drawing', array( '' !== $site, false === strpos( $site, 'enrSITE0000000005' ), false === strpos( $site, 'enrSITE0000000007' ), 0 === preg_match( '/student\.\d+@example\.org/', $site ) ), array( true, true, true, true ) );
-ck( 'the students are a list (not a table), each name its row\'s one link', array( null !== $folds[0] && 1 === substr_count( $folds[0]['body'], '<ul class="wpcpm-ui-list">' ), null !== $folds[0] && 3 === substr_count( $folds[0]['body'], '<a href="' ), null !== $folds[0] && false === strpos( $folds[0]['body'], '<table' ) ), array( true, true, true ) );
+ck( 'the students are a list (not a table), each name its row\'s one link', array( null !== $folds[0] && 1 === substr_count( $folds[0]['body'], '<ul class="wpcpm-ui-list wpcpm-ui-list--names">' ), null !== $folds[0] && 3 === substr_count( $folds[0]['body'], '<a href="' ), null !== $folds[0] && false === strpos( $folds[0]['body'], '<table' ) ), array( true, true, true ) );
 
 $history = null !== $folds[1] ? list_rows( $folds[1]['body'] ) : array();
 $moment  = static function ( $at ) {

@@ -425,6 +425,18 @@ final class WPCPM_Sponsor_Report_Screen {
 	}
 
 	/**
+	 * A number that stands for one term with no report, which has no post to name it by (1.123.145): the Sponsor reports
+	 * card's line of a term whose Draft now was refused is open when the page comes back.
+	 *
+	 * @param string $record Sponsor key.
+	 * @param string $until  The term's last day.
+	 * @return int
+	 */
+	public static function term_item( string $record, string $until ): int {
+		return crc32( $record . '|' . $until ) & 0x7fffffff;
+	}
+
+	/**
 	 * The draft form for a term's own day, drawn for another page, on the shared parts (design 2.7): the same address,
 	 * guard and busy words, the same hidden fields in today's order under the same nonce action (printed with no id,
 	 * `WPCPM_UI::nonce()`, since the card may hold one per term), and one button, "Draft now", the quiet row action,
@@ -446,13 +458,14 @@ final class WPCPM_Sponsor_Report_Screen {
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD_UNTIL ), esc_attr( $until ) );
 
 		if ( class_exists( 'WPCPM_Return' ) ) {
-			WPCPM_Return::field( $where, 'sponsor-reports' );
+			WPCPM_Return::field( $where, 'sponsor-reports', self::term_item( $record, $until ) );
 		}
 
 		$button = WPCPM_UI::button(
 			array(
 				'label'   => __( 'Draft now', 'wpcredits-program-manager' ),
-				'kind'    => 'quiet',
+				// It stands alone at the end of its term's line on the card (1.123.145).
+				'kind'    => 'secondary',
 				'context' => sprintf(
 					/* translators: 1: the sponsor's name, 2: the last day of its term, in the site's date format. */
 					__( 'for %1$s, the term ending %2$s', 'wpcredits-program-manager' ),

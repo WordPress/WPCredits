@@ -1075,7 +1075,7 @@ final class WPCPM_Institution_Reports_View {
 			)
 		);
 
-		echo '<div class="wpcpm-ui-fields">' . $school . $semester . '</div>' . WPCPM_UI::actions( array( $button ) ) . '</form></section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		echo '<div class="wpcpm-ui-fields wpcpm-ui-fields--act">' . $school . $semester . $button . '</div></form></section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 	}
 
 	/*

@@ -363,9 +363,14 @@ function chosen( $html, $name ) {
 	return preg_match( "/<option value=\"([^\"]*)\"(?: selected='selected'| selected)/", $m[1], $s ) ? $s[1] : '';
 }
 
-/** The filter bar's row of actions: the Show button and whatever sits beside it. */
-function actions( $html ) {
-	return preg_match( '/<form class="wpcpm-roster__bar.*?<div class="wpcpm-ui-actions">(.*?)<\/div><\/form>/s', $html, $m ) ? $m[1] : '';
+/** The filter bar whole: its fields and the Show button that sends them. */
+function bar( $html ) {
+	return preg_match( '/<form class="wpcpm-roster__bar.*?<\/form>/s', $html, $m ) ? $m[0] : '';
+}
+
+/** The count line under the filter bar: the cohort, its numbers and the file of it. */
+function count_line( $html ) {
+	return preg_match( '/<div class="wpcpm-ui-list-head">.*?<\/div>/s', $html, $m ) ? $m[0] : '';
 }
 
 /** The export link's address with its entities decoded, or '' when there is no export link. */
@@ -1158,7 +1163,7 @@ ck( 'and that institution has never been read, which its footer says',
 
 echo "\n=== The comparison strip ===\n";
 
-ck( 'the chosen semester is named', has( $html, '<section class="wpcpm-roster__summary wpcpm-ui-block"><h3 class="wpcpm-ui-h">January to June 2026</h3>' ), true );
+ck( 'the chosen semester is named', has( $html, '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">January to June 2026</p>' ), true );
 ck( 'its two numbers: signed up', has( $html, '5 students signed up.' ), true );
 ck( 'its two numbers: graduated', has( $html, '1 has graduated.' ), true );
 ck( 'the lead is not counted as somebody who signed up',
@@ -1299,7 +1304,7 @@ ck( 'the fifth list stays out of a request for one of the four',
 	has( $waiting, 'Enrollment not recorded yet' ), false );
 ck( 'the filter comes back selected in the form', chosen( $waiting, 'wpcpm_roster_status' ), 'waiting' );
 ck( 'and can be cleared without losing the cohort',
-	has( $waiting, 'href="/institution-dashboard/?wpcpm_cohort=2026-H1">Clear the filters' ), true );
+	has( $waiting, 'href="/institution-dashboard/?wpcpm_cohort=2026-H1">Clear all' ), true );
 
 $search = render( array( 'wpcpm_roster_search' => 'ada' ) );
 
@@ -1317,7 +1322,7 @@ $filtered = render( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' =>
 
 ck( 'a filtered roster is a URL: the detail link carries the cohort and the search',
 	has( $filtered, 'wpcpm_cohort=2026-H1&#038;wpcpm_roster_search=ada&#038;wpcpm_institution_student=21' ), true );
-ck( 'no filter is set, so nothing offers to clear one', has( $html, 'Clear the filters' ), false );
+ck( 'no filter is set, so nothing offers to clear one', has( $html, 'Clear all' ), false );
 
 $junk = render( array( 'wpcpm_cohort' => 'summer', 'wpcpm_roster_status' => 'everyone' ) );
 
@@ -1362,15 +1367,15 @@ ck( 'the control asks the fence for its own action, on this institution',
 	$GLOBALS['decisions'], array( array( 'view_roster', $A ), array( 'export', $A ) ) );
 ck( 'and draws the link when the answer is yes', '' !== export_href( $exporting ), true );
 
-// Beside Show, in the paragraph the spec puts the roster's actions in, rather than adrift
-// above the groups where it would read as a heading.
-ck( 'it sits in the actions paragraph beside Show',
-	array( has( actions( $exporting ), '>Show</button>' ), has( actions( $exporting ), '>Download this cohort (CSV)</a>' ) ),
-	array( true, true ) );
+// On the count line, as on the Administrator's lists: the file is of the cohort that line names, and not of what the
+// fields beside Show ask for (1.123.145).
+ck( 'it ends the count line, and is not among the fields that narrow',
+	array( has( bar( $exporting ), '>Show</button>' ), has( bar( $exporting ), 'Download' ), has( count_line( $exporting ), '>Download this cohort (CSV)</a></div>' ) ),
+	array( true, false, true ) );
 
 // The export is a GET. A second submit button inside this form would post the filter bar's own
 // fields back to this page and never reach admin-post.php at all.
-ck( 'and is a link, so the filter form still has exactly one button', substr_count( actions( $exporting ), '<button' ), 1 );
+ck( 'and is a link, so the filter form still has exactly one button', substr_count( bar( $exporting ), '<button' ), 1 );
 
 // The divergence itself: a reader the fence allows the roster and refuses the export. No
 // shipped ground produces it today, which is why it is worth holding a fixture at: the whole
@@ -1638,7 +1643,7 @@ function parts_student( $html, $name ) {
 }
 
 // A search says how many students it found, before the cohort's own numbers, which it never changes (1.123.137).
-$found_line = static function ( array $get ) { return preg_match( '/<\/form>(?:<p class="wpcpm-ui-lead[^"]*">|<p[^>]*>)([^<]*found[^<]*)<\/p>/', parts( $get ), $m ) ? $m[1] : ''; };
+$found_line = static function ( array $get ) { return preg_match( '/<\/form><div class="wpcpm-ui-chosen">.*?Clear all<\/a><\/div><p[^>]*>([^<]*found[^<]*)<\/p>/', parts( $get ), $m ) ? $m[1] : ''; };
 ck( 'a search says under the form how many students it found, the list with no enrollment recorded counted too', array(
 	$found_line( array( 'wpcpm_roster_search' => 'Cy Example' ) ),
 	$found_line( array( 'wpcpm_roster_search' => 'zzz' ) ),
@@ -1693,22 +1698,29 @@ ck( 'an Administrator\'s form keeps the school viewed, and a page without pretty
 	array_merge( $old_plain, array( 'wpcpm_view' => 'students' ) ),
 ) );
 ck( 'with the hidden inputs in today\'s order, the view last', preg_match_all( '/<input type="hidden" name="([^"]*)"/', $on_manager, $hm ) ? $hm[1] : array(), array( 'wpcpm_institution_view', 'wpcpm_view' ) );
-ck( 'the four fields are the parts\' fields, each label above its box, in one row of fields', array(
-	has( $on, '<div class="wpcpm-ui-fields"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-cohort">Cohort</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-roster-cohort" name="wpcpm_cohort">' ),
-	has( $on, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-status">Group</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-roster-status" name="wpcpm_roster_status">' ),
-	has( $on, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-search">Search</label><input type="search" class="wpcpm-ui-field__control" id="wpcpm-roster-search" name="wpcpm_roster_search" aria-describedby="wpcpm-roster-search-hint" value=""><p class="wpcpm-ui-field__hint" id="wpcpm-roster-search-hint">Name, WordPress.org username, tutor, field of study</p></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">Sort by</label>' ),
+ck( 'the four fields that narrow and Show are one row of the parts\', as on the Administrator\'s lists: the search first, its hint under it', array(
+	has( $on, '<div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-search">Find a student</label><input type="search" class="wpcpm-ui-field__control" id="wpcpm-roster-search" name="wpcpm_roster_search" aria-describedby="wpcpm-roster-search-hint" value=""><p class="wpcpm-ui-field__hint" id="wpcpm-roster-search-hint">Name, WordPress.org username, tutor, field of study</p></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-cohort">Cohort</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-roster-cohort" name="wpcpm_cohort">' ),
+	has( $on, '</select></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-status">Group</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-roster-status" name="wpcpm_roster_status">' ),
+	has( $on, '</select></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">Sort by</label>' ),
+	has( $on, '</select></div><div class="wpcpm-ui-narrow__send"><button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Show</button></div></div></form>' ),
 	has( $on, 'placeholder=' ),
-), array( true, true, true, false ) );
+), array( true, true, true, true, false ) );
 ck( 'the options are today\'s, in today\'s order', array(
 	preg_match_all( '/<option value="[^"]*"(?: selected)?>([^<]*)<\/option>/', (string) strstr( (string) strstr( $on, 'id="wpcpm-roster-cohort"' ), '</select>', true ), $co ) ? $co[1] : array(),
 	preg_match_all( '/<option value="[^"]*"(?: selected)?>([^<]*)<\/option>/', (string) strstr( (string) strstr( $on, 'id="wpcpm-roster-status"' ), '</select>', true ), $go ) ? $go[1] : array(),
 ), array( $old_cohorts, $old_groups ) );
-ck( 'Show is the secondary button; with no filter set nothing offers to clear one', array(
-	has( $on, '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Show</button>' ),
-	has( $on, 'Clear the filters' ),
-), array( true, false ) );
+ck( 'with no filter set nothing says what is chosen or offers to clear it', has( $on, 'wpcpm-ui-chosen' ), false );
 $on_waiting = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'waiting' ) );
-ck( 'with a filter set, Clear the filters is a quiet link to today\'s address', has( $on_waiting, '<a class="wpcpm-btn wpcpm-btn--quiet" href="/institution-dashboard/?wpcpm_cohort=2026-H1">Clear the filters</a>' ), true );
+$on_both    = parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'waiting', 'wpcpm_roster_search' => 'ada', 'wpcpm_institution_student' => '9' ) );
+ck( 'a group or a search that is chosen is a link that takes that one off, and Clear all takes off both; the cohort stays', array(
+	has( $on_waiting, '<div class="wpcpm-ui-chosen"><ul class="wpcpm-ui-chosen__items" aria-label="What is chosen"><li><a class="wpcpm-ui-chosen__item" href="/institution-dashboard/?wpcpm_cohort=2026-H1" aria-label="Remove Group: Waiting for a mentor">' ),
+	has( $on_waiting, '<a class="wpcpm-btn wpcpm-btn--quiet" href="/institution-dashboard/?wpcpm_cohort=2026-H1">Clear all</a>' ),
+	preg_match_all( '#<a class="wpcpm-ui-chosen__item" href="([^"]*)" aria-label="([^"]*)">#', $on_both, $both ) ? array_combine( $both[2], array_map( 'html_entity_decode', $both[1] ) ) : array(),
+	has( $on_both, 'href="/institution-dashboard/?wpcpm_cohort=2026-H1">Clear all</a>' ),
+), array( true, true, array(
+	'Remove Find a student: ada'         => '/institution-dashboard/?wpcpm_cohort=2026-H1&wpcpm_roster_status=waiting',
+	'Remove Group: Waiting for a mentor' => '/institution-dashboard/?wpcpm_cohort=2026-H1&wpcpm_roster_search=ada',
+), true ) );
 ck( 'the export is a quiet link to today\'s address, asked of its own fence', array(
 	has( $on, '<a class="wpcpm-btn wpcpm-btn--quiet" href="' . esc_url( $old_export ) . '">Download this cohort (CSV)</a>' ),
 	$GLOBALS['decisions'],
@@ -1719,8 +1731,8 @@ $GLOBALS['refuse'] = array();
 ck( 'and absent when the fence refuses the export', has( $on_no_export, 'Download this cohort (CSV)' ), false );
 ck( 'the Administrator\'s search box names what an Administrator\'s search reads, as today', has( $on_manager, '<p class="wpcpm-ui-field__hint" id="wpcpm-roster-search-hint">Name, email, WordPress.org username, tutor, field of study, Students record ID</p>' ), true );
 
-// The cohort summary: the cohort's name and today's two sentences, no colored edge.
-ck( 'the cohort summary is a plain block: the cohort\'s name, then today\'s two sentences', has( $on, '<section class="wpcpm-roster__summary wpcpm-ui-block"><h3 class="wpcpm-ui-h">January to June 2026</h3><p class="wpcpm-ui-intro">5 students signed up. 1 has graduated.</p><p class="wpcpm-ui-intro">Compared with July to December 2025: 2 signed up, 1 graduated.</p></section>' ), true );
+// The count line: the cohort's name, its numbers and the ones before it in one sentence after the other, then the file.
+ck( 'the count line names the cohort, says its two sentences and ends with the file of it', count_line( $on ), '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">January to June 2026</p><p class="wpcpm-ui-list-head__note">5 students signed up. 1 has graduated. Compared with July to December 2025: 2 signed up, 1 graduated.</p><a class="wpcpm-btn wpcpm-btn--quiet" href="' . esc_url( $old_export ) . '">Download this cohort (CSV)</a></div>' );
 ck( 'and the old strip is not drawn', has( $on, 'wpcpm-roster__strip' ), false );
 
 // Ruling 1: today's open rule, through the parts' fold; the count in words.
@@ -1737,6 +1749,21 @@ $ruling = parts( array(), $C );
 ck( 'ruling 1: with 3 current, 2 waiting, 1 finished and none not started, Current and Waiting open, the other two closed', array(
 	parts_open( $ruling, 'current' ), parts_open( $ruling, 'waiting' ), parts_open( $ruling, 'finished' ), parts_open( $ruling, 'not_started' ),
 ), array( true, true, false, false ) );
+// Nor does a group of nobody, whose head already says "0 students", unless it is the one asked for (1.123.145).
+$none_found = parts( array( 'wpcpm_roster_search' => 'Ca Example' ), $C );
+ck( 'a group with nobody in it starts closed; asked for by name it is open and says so', array(
+	parts_open( $none_found, 'current' ), parts_open( $none_found, 'waiting' ),
+	parts_open( parts( array( 'wpcpm_roster_status' => 'waiting', 'wpcpm_roster_search' => 'Ca Example' ), $C ), 'waiting' ),
+), array( true, false, true ) );
+// No student's row opens by itself, however few a group holds (1.123.145): only a search that finds one person opens them.
+$open_rows = static function ( $html ) { return array( substr_count( $html, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait" open>' ), substr_count( $html, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait">' ) ); };
+ck( 'a group of one student keeps the row closed; a search that finds one person opens them, and one that finds two opens neither', array(
+	$open_rows( $ruling ),
+	$open_rows( parts( array( 'wpcpm_roster_status' => 'finished' ), $C ) ),
+	$open_rows( parts( array( 'wpcpm_roster_search' => 'Ca Example' ), $C ) ),
+	$open_rows( parts( array( 'wpcpm_roster_search' => 'W' ), $C ) ),
+	$open_rows( parts( array( 'wpcpm_roster_search' => 'Example', 'wpcpm_roster_status' => 'finished' ), $C ) ),
+), array( array( 0, 6 ), array( 0, 1 ), array( 1, 0 ), array( 0, 2 ), array( 1, 0 ) ) );
 ck( 'each group\'s count is a phrase in words, never a bare number in a badge', array(
 	parts_phrase( $ruling, 'current' ), parts_phrase( $ruling, 'waiting' ), parts_phrase( $ruling, 'finished' ), parts_phrase( $ruling, 'not_started' ),
 	has( $ruling, 'wpcpm-group__count' ), has( $ruling, 'wpcpm-ui-count' ),
@@ -1802,7 +1829,7 @@ ck( 'the name links to the student\'s card as plain words (the sheet breaks them
 	substr_count( $ama, '<wbr>' ),
 ), array( true, true, 0 ) );
 ck( 'its body is a key and value table of the permitted columns, the name not repeated', array(
-	has( $ama, '<div class="wpcpm-ui-fold__body"><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table"><caption class="screen-reader-text">Program details for Ama ' . $long_stu . '</caption><tbody role="rowgroup">' ),
+	has( $ama, '<div class="wpcpm-ui-fold__body"><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table"><caption class="screen-reader-text">Program details for Ama ' . $long_stu . '</caption><tbody role="rowgroup">' ),
 	columns_drawn( $ama ),
 ), array( true, array( 'Program', 'Dates', 'Days left', 'Mentor', 'WordPress.org', 'Team', 'Website', 'Field of study', 'Tutor', 'Hours' ) ) );
 ck( 'the WordPress.org and Website cells are token cells, the dates whole, the names plain words the key and value table breaks (Task 22b)', array(
@@ -1817,10 +1844,6 @@ ck( 'an empty value says "Not recorded" with the empty kind', array(
 	has( parts_student( $long_on, 'Student2 Example' ), '<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not recorded</td>' ),
 	has( $on, 'class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not recorded</td>' ),
 ), array( true, true ) );
-ck( 'a student is open when the group holds one, as today', array(
-	has( parts_group( $ruling, 'finished' ), '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait" open>' ),
-	has( parts_group( $ruling, 'current' ), '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait" open>' ),
-), array( true, false ) );
 ck( 'a mentor who is not named yet is today\'s sentence with the empty kind; a pipeline status is plain words', array(
 	has( parts_student( $on, 'Bo Example' ), 'class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">A mentor is assigned. Their name shows here once the student&#039;s progress record reaches this page.</td>' ),
 	has( parts_student( $on, 'Cy Example' ), 'class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">No mentor yet.</td>' ),
@@ -1835,7 +1858,7 @@ $unl_member  = parts( array(), $D );
 $unl_manager = parts( array(), $D, array( 'can_manage' => true ) );
 ck( 'enrollment not recorded yet is a card fold like a group, open, its count in words, today\'s sentence first', array(
 	has( $unl_member, '<section class="wpcpm-ui-fold-card wpcpm-roster__group wpcpm-roster__group--unlinked" id="wpcpm-roster-unlinked"><details class="wpcpm-ui-fold" open><summary class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title">Enrollment not recorded yet</h3><span class="wpcpm-ui-fold__phrase">2 students</span>' ),
-	has( parts_group( $unl_member, 'unlinked' ), '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">These students are reporting their progress, but the program records hold no enrollment for them yet, so they are not counted in the groups above. An Administrator needs to complete the record.</p><ul class="wpcpm-ui-list">' ),
+	has( parts_group( $unl_member, 'unlinked' ), '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">These students are reporting their progress, but the program records hold no enrollment for them yet, so they are not counted in the groups above. An Administrator needs to complete the record.</p><ul class="wpcpm-ui-list wpcpm-ui-list--names">' ),
 ), array( true, true ) );
 ck( 'each a row: the name and the status tag; an Administrator sees the address as a fact, a member never', array(
 	has( $unl_member, '<li class="wpcpm-ui-list__row"><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">Ula Example</span><span class="wpcpm-status">Graduated</span><span class="wpcpm-ui-list__facts"></span></div></li>' ),
@@ -2270,7 +2293,9 @@ function site_cases( $school_a, $school_b ) {
 // The setting off: first with the reader not loaded at all, then loaded and off. Both are the drawings of the code
 // before the roster read the record, whose digests are pinned here.
 // The member, manager and mentor digests were taken again when the closed row gained the team and the hours
-// (WordPress/WPCredits#335): nothing but that line differs.
+// (WordPress/WPCredits#335): nothing but that line differs. All but the narrowed list's were taken again with 1.123.145:
+// the filter bar, the count line in place of the summary, no row of a group of one open by itself, and a group of nobody closed; the rest of each
+// drawing was read against the one before it and is the same.
 $off_absent = site_cases( $school_a, $school_b );
 
 if ( ! class_exists( 'WPCPM_People' ) ) {
@@ -2285,12 +2310,12 @@ $GLOBALS['on_site'] = false;
 $off                = site_cases( $school_a, $school_b );
 
 // Sort by, and how many a search found, are what 1.123.137 adds to them: without the two each drawing is the one it was.
-$before_sorts = static function ( $html ) { return preg_replace( array( '~<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">.*?</select></div>~s', '~(?<=</form>)<p[^>]*>\d+ students? found for [^<]*</p>~' ), '', $html ); };
+$before_sorts = static function ( $html ) { return preg_replace( array( '~ wpcpm-ui-table--two~', '~<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">.*?</select></div>~s', '~(?<=</form>)<p[^>]*>\d+ students? found for [^<]*</p>~' ), '', $html ); };
 ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', array_map( $before_sorts, $off ) ), array(
-	'member'  => 'e26c6f1a28730c8531582fc2b595aeeb46aa882f',
-	'manager' => '0d4f710f483bc80d502a7f73b499146808b9d7d0',
-	'search'  => 'cc23d6855d23e34ee3ed4015f4a33c92765dfdcb',
-	'mentor'  => '22c8d96f9463c5a28610015d2bacd920b7d056ba',
+	'member'  => '15075690b099964a3f21128c4b4417af328325d2',
+	'manager' => '6c4762810961a0d6850d48d81d86037f4ba1732e',
+	'search'  => 'a4685cb7880bc89b171e7c05b66c2cc1870c9160',
+	'mentor'  => '8900d47d7f48377055b0ea7058963f5a1bbf58e4',
 	'only'    => '01c520e64bd580f831d4282fefbe00d8bfd83698',
 ) );
 ck( 'and the same with the reader not loaded at all', array_map( 'sha1', $off_absent ), array_map( 'sha1', $off ) );

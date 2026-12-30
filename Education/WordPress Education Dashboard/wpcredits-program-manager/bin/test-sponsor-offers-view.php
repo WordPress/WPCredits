@@ -494,6 +494,7 @@ an_offer( HOSTING, 'A year of hosting', 'draft' );
 $list = page();
 ck( 'the approved companies with an account and no offer, each with its press', without_offer( $list ), array( array( 'Example Plugins', 'Create the first offer for Example Plugins' ) ) );
 ck( 'said in the head too, with the way down', array( ledes_in( $list ), has( $list, 'href="#wpcpm-sponsor-offers-none"' ) ), array( array( 'No offer is live. 1 company has no offer yet.' ), true ) );
+ck( 'the companies are a list of names, so on a phone the Test tag goes under a name it would break', substr_count( $list, '<ul class="wpcpm-ui-list wpcpm-ui-list--names">' ), 1 );
 ck( 'what the press does and who hears of it', has( plain( $list ), 'Create the first offer makes a draft for the company. Nobody gets an email: tell the company to complete it on its Sponsor Dashboard and send it for review.' ), true );
 $went = press( page( array( SHOW => 'draft' ) ), 'Create the first offer' );
 $back = page( way( $went ) );

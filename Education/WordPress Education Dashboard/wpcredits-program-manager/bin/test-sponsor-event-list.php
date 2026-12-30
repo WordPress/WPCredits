@@ -946,7 +946,7 @@ ck(
 // The Institution Dashboard in the frame (its Task 5): the list is the Events view's card, drawn behind
 // class_exists(), and the menu offers Events on a contact's own page alone, a tutor not among them (a Join would put
 // a tutor on the event), while the school is not locked and the list has something to show, asked by a peek.
-$school_view  = body_of( $school_src, 'private static function render_view(' );
+$school_view  = body_of( $school_src, 'private static function draw_cards(' );
 $school_views = body_of( $school_src, 'private static function work_out_views(' );
 ck(
 	'the Institution Dashboard calls it behind class_exists() on its Events view, offered for a contact of the institution on their own page',
@@ -1783,6 +1783,25 @@ ck(
 	'a program manager gets Join on it on the program\'s card, coming back there',
 	static function () use ( $program_event ) { return false !== strpos( actions_for( $program_event, MANAGER_TWO ), '<input type="hidden" name="_wpnonce" value="nonce-wpcpm_sevent_join_' . $program_event . '" /><input type="hidden" name="action" value="wpcpm_sevent_join" /><input type="hidden" name="wpcpm_sevent_id" value="' . $program_event . '" /><input type="hidden" name="wpcpm_sevent_back" value="admin" />' ); },
 	true
+);
+// The card draws each event as a line (1.123.145): the one pressed is open when the page comes back. An event that is
+// gone is named too, and names no line. A press from a list's own page names nothing: no such card is on it.
+ck(
+	'a manager\'s Join and Leave name the event\'s line on the program\'s card for the way back; a press from a mentor\'s own page names none',
+	static function () use ( $program_event ) {
+		$kept = array( $GLOBALS['sent'], $GLOBALS['wpcpm_recorded'] ?? null );
+		$out  = array();
+		foreach ( array( array( 'handle_join', 'admin', MANAGER_TWO ), array( 'handle_leave', 'admin', MANAGER_TWO ), array( 'handle_leave', 'mentor', MENTOR_REP ) ) as list( $method, $back, $who ) ) {
+			$left  = press( $method, pressing( $program_event, $back ), $who );
+			$out[] = array( $left[0], $GLOBALS['flash'][ $who ][ WPCPM_Dashboard_Card::TARGET ] ?? '', $GLOBALS['flash'][ $who ][ WPCPM_Dashboard_Card::ITEM ] ?? 0 );
+			unset( $GLOBALS['flash'][ $who ] );
+		}
+		// The mails these presses sent are pinned above: the recording is of the presses it was made of.
+		$GLOBALS['sent'] = $kept[0];
+		if ( null !== $kept[1] ) { $GLOBALS['wpcpm_recorded'] = $kept[1]; }
+		return $out;
+	},
+	array( array( 'joined', 'wpcpm-sponsor-events', $program_event ), array( 'left', 'wpcpm-sponsor-events', $program_event ), array( 'not-joined', '', 0 ) )
 );
 ck(
 	'and nothing at all while the launch switch is off',

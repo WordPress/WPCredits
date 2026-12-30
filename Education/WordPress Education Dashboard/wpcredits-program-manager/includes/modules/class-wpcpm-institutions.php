@@ -2861,7 +2861,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * @param WP_Post $post The application.
 	 * @return int Unix time, UTC.
 	 */
-	private static function decided_at( WP_Post $post ) {
+	public static function decided_at( WP_Post $post ) {
 		$latest = 0;
 
 		foreach ( (array) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_EVENT, false ) as $event ) {
@@ -4924,7 +4924,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::FIELD_APPLICATION ), (int) $post->ID );
 
 				if ( class_exists( 'WPCPM_Return' ) ) {
-					WPCPM_Return::field( (string) $args['return'], 'applications' );
+					WPCPM_Return::field( (string) $args['return'], 'applications', (int) $post->ID );
 				}
 			},
 			'fields'        => $fields,
@@ -5322,7 +5322,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::FIELD_APPLICATION ), (int) $post->ID );
 
 		if ( class_exists( 'WPCPM_Return' ) ) {
-			WPCPM_Return::field( (string) $args['return'], 'applications' );
+			WPCPM_Return::field( (string) $args['return'], 'applications', (int) $post->ID );
 		}
 
 		if ( '' !== $args['field'] ) {

@@ -217,20 +217,47 @@ final class WPCPM_Test_Institutions {
 		$tests = self::test_set( $rows );
 
 		foreach ( $rows as $row ) {
-			$value = null;
-
-			if ( is_array( $row ) && isset( $row[ $field ] ) ) {
-				$value = $row[ $field ];
-			} elseif ( is_object( $row ) && isset( $row->$field ) ) {
-				$value = $row->$field;
-			}
-
-			if ( ! self::judged( $value, $tests ) ) {
+			if ( ! self::judged( self::held_in( $row, $field ), $tests ) ) {
 				++$count;
 			}
 		}
 
 		return $count;
+	}
+
+	/**
+	 * What a row holds in a field.
+	 *
+	 * @param mixed  $row   An array or an object.
+	 * @param string $field The field.
+	 * @return mixed Null when it has none.
+	 */
+	private static function held_in( $row, $field ) {
+		if ( is_array( $row ) ) {
+			return $row[ $field ] ?? null;
+		}
+
+		return is_object( $row ) ? ( $row->$field ?? null ) : null;
+	}
+
+	/**
+	 * The key of the first of some rows that is not a test institution's: of a list that waits, the oldest its count and
+	 * its waiting time speak of. When every row is a test's, the first of them.
+	 *
+	 * @param array  $rows  Rows, each an array or an object (a `WP_Post`, say).
+	 * @param string $field The row's field holding an institution's record ID or name.
+	 * @return int|string|null The key, or null when there is no row.
+	 */
+	public static function first_real( array $rows, $field ) {
+		$tests = self::test_set( $rows );
+
+		foreach ( $rows as $key => $row ) {
+			if ( ! self::judged( self::held_in( $row, $field ), $tests ) ) {
+				return $key;
+			}
+		}
+
+		return array_key_first( $rows );
 	}
 
 	/**

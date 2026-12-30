@@ -45,6 +45,18 @@
 	padding: 0.6em 0.9em;
 }
 
+/* What the program records add to a section, shown under its box where a report is written (1.123.145): the document's own
+   markup, so it reads there as it prints. */
+.wpcpm-report-part {
+	border-top: 1px solid var( --wpcpm-f-line-soft, #e5e5e5 );
+	margin-top: 16px;
+	padding-top: 14px;
+}
+
+.wpcpm-report-part > .wpcpm-ui-intro {
+	margin: 0 0 8px;
+}
+
 /* -------------------------------------------------------------------------
  * The document itself, drawn identically on the dashboard and on paper.
  * ---------------------------------------------------------------------- */
@@ -69,7 +81,33 @@
 	margin: 0 0 2em;
 }
 
+/* A title that says the semester has no line under it to stand between it and the first section (1.123.145). */
+.wpcpm-report-doc__title + .wpcpm-report-doc__section {
+	margin-top: 1.5em;
+}
+
 .wpcpm-report-doc__section:last-child {
+	margin-bottom: 0;
+}
+
+/* A semester report's section (1.123.145): its name and, beside it where both have room, everything under it. Where they
+   have not (a phone), the name stands over it, with no width named; on paper it always does, below. */
+.wpcpm-report-doc__section--beside {
+	column-gap: 32px;
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.wpcpm-report-doc__section--beside > .wpcpm-report-doc__heading {
+	flex: 1 1 180px;
+}
+
+.wpcpm-report-doc__section--beside > .wpcpm-report-doc__body {
+	flex: 999 1 480px;
+	min-width: 0;
+}
+
+.wpcpm-report-doc__body > :last-child {
 	margin-bottom: 0;
 }
 
@@ -129,7 +167,60 @@
 	width: 60%;
 }
 
-.wpcpm-report-doc__teams,
+/* A semester report's own tables (1.123.145): the total over them, then a number a line and its share of the total as a bar.
+   The number says it; the bar draws it, on paper too. */
+.wpcpm-report-doc__total {
+	align-items: baseline;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 10px;
+	margin: 0 0 0.75em;
+}
+
+.wpcpm-report-doc__total-number {
+	font-family: var( --wpcpm-f-serif, Georgia, "Times New Roman", Times, serif );
+	font-size: 3em;
+	font-variant-numeric: tabular-nums lining-nums;
+	line-height: 1;
+}
+
+.wpcpm-report-doc__table--shares {
+	table-layout: fixed;
+}
+
+.wpcpm-report-doc__table--shares th {
+	overflow-wrap: anywhere;
+	width: 40%;
+}
+
+.wpcpm-report-doc__table--shares td {
+	padding-inline-end: 0;
+}
+
+.wpcpm-report-doc__number {
+	display: inline-block;
+	font-variant-numeric: tabular-nums;
+	width: 7em;
+}
+
+.wpcpm-report-doc__bar {
+	background: var( --wpcpm-f-line-soft, #e5e5e5 );
+	display: inline-block;
+	height: 6px;
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
+	vertical-align: middle;
+	width: calc( 100% - 7em );
+}
+
+.wpcpm-report-doc__bar > span {
+	background: var( --wpcpm-f-brand, #3858e9 );
+	display: block;
+	height: 6px;
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
+}
+
 .wpcpm-report-doc__events,
 .wpcpm-report-doc__students {
 	list-style: none;
@@ -137,13 +228,11 @@
 	padding: 0;
 }
 
-.wpcpm-report-doc__team,
 .wpcpm-report-doc__event {
 	border-top: 1px solid var( --wpcpm-border, rgba( 128, 128, 128, 0.4 ) );
 	padding: 0.4em 0;
 }
 
-.wpcpm-report-doc__team:first-child,
 .wpcpm-report-doc__event:first-child {
 	border-top: 0;
 }
@@ -152,16 +241,18 @@
 	opacity: 0.72;
 }
 
-/* One student: their chosen name or blog host, then their links. Kept off a page boundary as one
+/* The students, as many beside each other as fit (1.123.145): most have a name and nothing under it, and a line each made a
+   long column of names. One student is their chosen name or blog host, then their links, kept off a page boundary as one
    block in print, below. */
-.wpcpm-report-doc__student {
-	border-top: 1px solid var( --wpcpm-border, rgba( 128, 128, 128, 0.4 ) );
-	padding: 0.75em 0;
+.wpcpm-report-doc__students {
+	display: grid;
+	gap: 0.75em 24px;
+	grid-template-columns: repeat( auto-fill, minmax( min( 100%, 16em ), 1fr ) );
 }
 
-.wpcpm-report-doc__student:first-child {
-	border-top: 0;
-	padding-top: 0;
+.wpcpm-report-doc__student {
+	margin: 0;
+	min-width: 0;
 }
 
 .wpcpm-report-doc__student-name {
@@ -186,7 +277,7 @@
 
 /* A released quote: the original first and always, the institution's translation under it. */
 .wpcpm-report-doc__quote {
-	border-inline-start: 3px solid var( --wpcpm-border, rgba( 128, 128, 128, 0.4 ) );
+	border-inline-start: 1px solid var( --wpcpm-border, rgba( 128, 128, 128, 0.4 ) );
 	margin: 0 0 1.25em;
 	padding-block: 0.25em;
 	padding-inline: 1em 0;
@@ -259,11 +350,15 @@ body.wpcpm-report-print .wpcpm-report-doc__heading {
 	page-break-after: avoid;
 }
 
+/* On paper a section's name stands over it, whatever the sheet: a page can end between two lines of it, and the name goes
+   with the first. */
+body.wpcpm-report-print .wpcpm-report-doc__section--beside {
+	display: block;
+}
+
 body.wpcpm-report-print .wpcpm-report-doc__table th,
 body.wpcpm-report-print .wpcpm-report-doc__table td,
-body.wpcpm-report-print .wpcpm-report-doc__team,
 body.wpcpm-report-print .wpcpm-report-doc__event,
-body.wpcpm-report-print .wpcpm-report-doc__student,
 body.wpcpm-report-print .wpcpm-report-doc__quote {
 	border-color: #ccc;
 }
@@ -338,9 +433,15 @@ body.wpcpm-report-print--sponsor .wpcpm-report-doc__subheading {
 	/* A quote broken across two sheets reads as two half quotes, and a student row split from
 	   its own links reads as a student with none. Both are one block. */
 	.wpcpm-report-doc__quote,
-	.wpcpm-report-doc__student {
+	.wpcpm-report-doc__student,
+	.wpcpm-report-doc__table--shares tr {
 		break-inside: avoid;
 		page-break-inside: avoid;
+	}
+
+	/* Printed from the dashboard, as from the print link: a section's name over it. */
+	.wpcpm-report-doc__section--beside {
+		display: block;
 	}
 
 	/* Student Feedback opens a page of its own. It is the part of the report a reader is sent to,
@@ -357,17 +458,20 @@ body.wpcpm-report-print--sponsor .wpcpm-report-doc__subheading {
 /* The Institution Dashboard's Semester reports view on the shared parts (its release, Task 18): the same promise as the
    print rules above, for the controls that view draws without today's classes. Somebody pressing Ctrl-P on a report
    read or edited there gets the report: its header and the document, and not the boxes, the buttons, the Decide row,
-   the earlier versions, the hints about them (`wpcpm-report-hint`) or the heading over the document; an index prints
+   the earlier versions, the hints about them (`wpcpm-report-hint`), the heading over the document or the row of links
+   to a draft's two pages (1.123.145; the document is on As it prints); an index prints
    its list without its forms, as today. Scoped to the view's block, which nothing else draws, so no other page and
    not the printed document changes. */
 @media print {
 
 	#wpcpm-report.wpcpm-ui-block form,
 	#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-actions,
+	#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-steps,
 	#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-decide,
 	#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-fold,
 	#wpcpm-report.wpcpm-ui-block > .wpcpm-report-hint,
-	#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-h {
+	#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-h,
+	#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-pages {
 		display: none;
 	}
 }
@@ -388,6 +492,28 @@ body.wpcpm-report-print--sponsor .wpcpm-report-doc__subheading {
 	.wpcpm-frame:has( #wpcpm-report.wpcpm-ui-block .wpcpm-ui-doc ) .wpcpm-institution > .wpcpm-2fa {
 		display: none;
 	}
+}
+
+/* On the page (1.123.145) the report is read as an article: its title in the headings' face, and a hairline and the page's own
+   distance between two sections. */
+.wpcpm-ui-doc .wpcpm-report-doc__title {
+	font: 400 30px/36px var( --wpcpm-f-serif, Georgia, serif );
+	margin-bottom: 24px;
+}
+
+.wpcpm-ui-doc .wpcpm-report-doc__section {
+	border-top: 1px solid var( --wpcpm-f-line, #ddd );
+	margin: 0;
+	padding: 24px 0;
+}
+
+.wpcpm-ui-doc .wpcpm-report-doc__section:last-child {
+	padding-bottom: 0;
+}
+
+.wpcpm-ui-doc .wpcpm-report-doc__heading {
+	font: 600 16px/22px var( --wpcpm-f-sans, sans-serif );
+	margin: 0 0 8px;
 }
 
 /* The document's title on the Institution Dashboard's Semester reports view on the shared parts (its release, Task 18):

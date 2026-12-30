@@ -829,6 +829,44 @@
 	margin-top: 8px;
 }
 
+/* ---------- A card alone on its page (1.123.145, WPCPM_Dashboard_Card::view()) ---------- */
+
+/* No box, no row and no room of a box: the page is the card. What stands in its body keeps every rule of a card's body
+   (the body carries the fold's own class, of the parts or of today's markup); only the body's edge and inset go. */
+.wpcpm-frame .wpcpm-page-card {
+	min-width: 0;
+}
+
+.wpcpm-frame .wpcpm-page-card > .wpcpm-page-card__body {
+	background: transparent;
+	border: 0;
+	padding: 0;
+}
+
+.wpcpm-frame .wpcpm-page-card > .wpcpm-page-card__body > :first-child {
+	margin-top: 0;
+}
+
+.wpcpm-frame .wpcpm-page-card > .wpcpm-page-card__body > .wpcpm-ui-list__empty:first-child {
+	padding-top: 0;
+}
+
+/* The state's tag at the start of the line over the body and the help link at its end, at every width: the page has no
+   head row for the link to stand in. */
+.wpcpm-frame .wpcpm-page-card > .wpcpm-page-card__top {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	margin: 0 0 12px;
+	text-align: start;
+	width: auto;
+}
+
+.wpcpm-frame .wpcpm-page-card > .wpcpm-page-card__top > a {
+	margin-inline-start: auto;
+}
+
 /* ---------- The figures band: hairlines from the 1px gap over a line-colored grid ---------- */
 
 .wpcpm-figures {
@@ -919,6 +957,55 @@
 	background: var( --wpcpm-f-brand );
 	display: block;
 	height: 100%;
+}
+
+/* Figures under titles, with lines of their own (1.123.145: Mentor impact's Figures). The parts of a block share the
+   band's rows, so the numbers, the bars and the first lines stand level however a block's words wrap. */
+.wpcpm-figures--parts .wpcpm-figure {
+	display: grid;
+	grid-row: span 5;
+	grid-template-rows: subgrid;
+	row-gap: 0;
+}
+
+.wpcpm-figures--parts .wpcpm-figure:last-child {
+	padding-inline-end: 0;
+}
+
+.wpcpm-figures--parts .wpcpm-ui-h {
+	margin: 0 0 14px;
+}
+
+.wpcpm-figures--parts .wpcpm-figure__bar {
+	align-self: end;
+}
+
+.wpcpm-figure__rows {
+	font-size: 14px;
+	line-height: 20px;
+	margin: 10px 0 0;
+}
+
+.wpcpm-figure__rows > div {
+	display: flex;
+	gap: 16px;
+	justify-content: space-between;
+	padding: 8px 0;
+}
+
+.wpcpm-figure__rows > div + div {
+	border-top: 1px solid var( --wpcpm-f-line );
+}
+
+.wpcpm-figure__rows dt {
+	color: var( --wpcpm-f-ink-2 );
+	min-width: 0;
+}
+
+.wpcpm-figure__rows dd {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	margin: 0;
 }
 
 .wpcpm-bar {
@@ -1384,13 +1471,19 @@
 	.wpcpm-head__actions .wpcpm-btn { flex: 1 1 auto; justify-content: center; }
 
 	.wpcpm-figures,
-	.wpcpm-figures--2,
+	.wpcpm-figures--2.wpcpm-figures--parts,
 	.wpcpm-figures--3,
 	.wpcpm-figures--5 {
 		grid-template-columns: minmax( 0, 1fr );
 	}
 
 	.wpcpm-figure { padding: 16px 0; }
+
+	/* Two figures stand side by side here too (1.123.145), so what the page is for starts nearer the top; 16px each side
+	   of the line between them. Figures with a title and lines of their own need the whole line. */
+	.wpcpm-figures--2 { grid-template-columns: repeat( 2, minmax( 0, 1fr ) ); }
+	.wpcpm-figures--2:not( .wpcpm-figures--parts ) > .wpcpm-figure:first-child { padding-inline-end: 16px; }
+	.wpcpm-figures--2:not( .wpcpm-figures--parts ) > .wpcpm-figure + .wpcpm-figure { padding-inline-start: 16px; }
 }
 
 /* ---------- Right to left: what the browser cannot turn around on its own ---------- */

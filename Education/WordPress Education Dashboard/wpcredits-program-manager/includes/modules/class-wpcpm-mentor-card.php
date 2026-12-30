@@ -2038,7 +2038,7 @@ final class WPCPM_Mentor_Card {
 			$tracks[ (string) $track['key'] ] = WPCPM_Program::label( $status );
 		}
 
-		$out = WPCPM_UI::list_open();
+		$out = WPCPM_UI::list_open( array( 'titles' => 'names' ) );
 
 		foreach ( $students as $row ) {
 			$key    = (string) $row['key'];

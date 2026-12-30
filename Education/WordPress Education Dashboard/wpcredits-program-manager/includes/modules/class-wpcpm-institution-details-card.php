@@ -134,6 +134,31 @@ class WPCPM_Institution_Details_Card {
 	 */
 
 	/**
+	 * What the policy says of this reader and the card, asked by `render()` and `draws()`.
+	 *
+	 * @param string $record_id Airtable institution record ID.
+	 * @return array The policy's decision (`allowed`, `ground` and the rest); empty for an ID that is no record.
+	 */
+	private static function decision( $record_id ) {
+		$record = trim( (string) $record_id );
+
+		return WPCPM_Mentors_Sync::is_record_id( $record )
+			? WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, WPCPM_Institution_Policy::subject_institution( $record ) )
+			: array();
+	}
+
+	/**
+	 * Whether the card is drawn at all for this reader, for the dashboard's row of links, which names no page the reader
+	 * would find empty: a tutor has no details to correct, so Your institution is its people alone for them.
+	 *
+	 * @param string $record_id Airtable institution record ID.
+	 * @return bool
+	 */
+	public static function draws( $record_id ) {
+		return ! empty( self::decision( $record_id )['allowed'] );
+	}
+
+	/**
 	 * Draw the card.
 	 *
 	 * Nothing at all for a reader the policy refuses: an empty card would itself be an answer about
@@ -148,13 +173,8 @@ class WPCPM_Institution_Details_Card {
 	 * phpcs:disable VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
 	 */
 	public static function render( $record_id, array $context ) {
-		$record = trim( (string) $record_id );
-
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
-			return;
-		}
-
-		$decision = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, WPCPM_Institution_Policy::subject_institution( $record ) );
+		$record   = trim( (string) $record_id );
+		$decision = self::decision( $record );
 
 		if ( empty( $decision['allowed'] ) ) {
 			return;
@@ -607,6 +627,7 @@ class WPCPM_Institution_Details_Card {
 			array( $label, $text ),
 			array(
 				'keyvalue'   => true,
+				'two'        => true,
 				'labelledby' => $heading_id,
 			)
 		);

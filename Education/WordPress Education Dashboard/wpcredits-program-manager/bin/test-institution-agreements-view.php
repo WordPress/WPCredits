@@ -123,6 +123,8 @@ function rows_in( $html ) {
 	}
 	return $out;
 }
+/** The list's rows as they are printed. */
+function rows_in_html( $html ) { return implode( '', array_slice( explode( '<tbody', $html ), 1 ) ); }
 function names_in( $html ) { return array_column( rows_in( $html ), 0 ); }
 /** The filter's items: label => count. */
 function chips( $html ) {
@@ -166,12 +168,18 @@ ck( 'each row: the school, its country, who looks after it, where its agreement 
 	array( 'Example Waiting College', 'Polska', 'Not assigned', 'Awaiting review', 'Review Example Waiting College' ),
 	array( 'جامعة الواحة الخضراء المتخيلة', '日本', 'Not assigned', 'Not started', 'Record the agreement جامعة الواحة الخضراء المتخيلة' ),
 ) );
+$tag_in = static function ( $page, $name ) { foreach ( explode( '<tr', $page ) as $row ) { if ( has( plain( '<tr' . $row ), $name ) && preg_match( '#<span class="wpcpm-status([^"]*)">([^<]*)</span>#', $row, $m ) ) { return array( trim( $m[1] ), $m[2] ); } } return null; };
+ck( 'where it stands is a tag: amber waits for the program, red was refused or ended, grey has not begun', array( $tag_in( $html, 'Example Waiting College' ), $tag_in( $html, 'Example Back College' ), $tag_in( $html, 'Example Test College' ) ), array( array( 'wpcpm-status--amber', 'Awaiting review' ), array( 'wpcpm-status--red', 'Revoked' ), array( '', 'Not started' ) ) );
+$tone_of = new ReflectionMethod( 'WPCPM_Institution_Agreements_View', 'state_tag' );
+$tone_of->setAccessible( true );
+ck( 'a returned one is red, a template that was only generated grey', array( $tone_of->invoke( null, array( 'summary' => array( 'state' => Agreement::SUMMARY_RETURNED ) ) ), $tone_of->invoke( null, array( 'summary' => array( 'state' => Agreement::SUMMARY_GENERATED ) ) ) ), array( '<span class="wpcpm-status wpcpm-status--red">Returned</span>', '<span class="wpcpm-status">Template generated</span>' ) );
+ck( 'in the list of agreements in force the column says how each came to be, in plain words: every one of them is in force', preg_match( '#wpcpm-status#', rows_in_html( page( array( 'wpcpm_agreements_show' => 'force' ) ) ) ), 0 );
 ck( 'what to do leads to the one place it is done: the school\'s own Agreement page, the Overview\'s review, its page here', array(
 	link_of( $html, 'Example Test College', 'Record the agreement' ),
 	link_of( $html, 'Example Waiting College', 'Review' ),
 	link_of( $html, 'Example Back College', 'Record or reinstate' ),
 ), array(
-	WPCPM_Institutions_Dashboard::card_url( 'agreement', TRY_, WPCPM_Institution_Panel::ANCHOR ),
+	WPCPM_Institutions_Dashboard::card_url( 'agreement', TRY_, WPCPM_Institution_Panel::RECORD_ANCHOR ),
 	'https://example.test/administrator-dashboard/#wpcpm-agreements',
 	'https://example.test/administrator-dashboard/?wpcpm_view=institution-agreements&wpcpm_institution=' . BACK,
 ) );
@@ -275,7 +283,7 @@ ck( 'opened from a list, it leads back to that list; one it is not in is not off
 	has( plain( $back ), 'Back to the revoked agreements' ),
 	has( plain( $lost ), 'Back to the schools with none in force' ),
 ), array( true, true, true ) );
-$own = '<a href="' . esc_url( WPCPM_Institutions_Dashboard::card_url( 'agreement', BACK, WPCPM_Institution_Panel::ANCHOR ) ) . '">';
+$own = '<a href="' . esc_url( WPCPM_Institutions_Dashboard::card_url( 'agreement', BACK, WPCPM_Institution_Panel::RECORD_ANCHOR ) ) . '">';
 ck( 'a school with a revoked one can be given a new one: its page here says where, beside Reinstate; one in force has its documents there', array( has( plain( $back ), 'A new agreement Record it on its Agreement page' ), has( $back, $own ), has( plain( $back ), 'Reinstate this agreement' ), has( $text, 'A new agreement' ), has( $text, 'Documents Open its Agreement page' ) ), array( true, true, true, false, true ) );
 $form = as_drawn( strstr( $one, '<form ' ) );
 ck( 'Revoke posts the handler\'s own fields and the way back here', $form, array(
@@ -287,6 +295,7 @@ ck( 'Revoke posts the handler\'s own fields and the way back here', $form, array
 	'wpcpm_return_view'    => 'institution-agreements',
 	'wpcpm_return_record'  => S,
 ) );
+ck( 'its facts may stand on two columns', substr_count( $one, 'wpcpm-ui-table--two' ), 1 );
 ck( 'the note is required, named as its refusal names it, and says who gets it', array( 1 === preg_match( '#<textarea[^>]*name="wpcpm_agreement_note"[^>]* required#', $one ), has( $text, WPCPM_Institution_Panel::revoke_label() ), has( $text, 'Every member of this institution receives this note by email.' ) ), array( true, true, true ) );
 ck( 'the button asks first, in the words it asked before', has( $one, 'Revoke the agreement with Wyższa Szkoła Górnołąćka? Its members keep their accounts' ), true );
 $here = 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=institution-agreements&wpcpm_institution=' . S;
@@ -296,12 +305,12 @@ ck( 'with the box open and the note in it, once', array( as_drawn_text( $again, 
 ck( 'a member\'s press is refused', 0 === strpos( press( $one, Agreement::ACTION_REVOKE, 'handle_revoke', array( 'wpcpm_agreement_note' => NOTE ), 40 ), 'wp_die:' ), true );
 ck( 'a note that says why revokes it, and comes back to the school', array( press( $one, Agreement::ACTION_REVOKE, 'handle_revoke', array( 'wpcpm_agreement_note' => NOTE ) ), Agreement::summary( S )['state'] ), array( $here, 'revoked' ) );
 $after = page( array( 'wpcpm_institution' => S ) );
-ck( 'which now says so, with the note, and offers to undo it', array( has( plain( $after ), 'Revoked' ), has( plain( $after ), NOTE ), has( $after, 'value="' . Agreement::ACTION_REINSTATE . '"' ), has( $after, 'value="' . Agreement::ACTION_REVOKE . '"' ), has( $after, 'Reinstate the agreement with Wyższa Szkoła Górnołąćka?' ) ), array( true, true, true, false, true ) );
+ck( 'which now says so, with the note, and offers to undo it', array( has( $after, '<span class="wpcpm-status wpcpm-status--red">Revoked</span>' ), has( plain( $after ), NOTE ), has( $after, 'value="' . Agreement::ACTION_REINSTATE . '"' ), has( $after, 'value="' . Agreement::ACTION_REVOKE . '"' ), has( $after, 'Reinstate the agreement with Wyższa Szkoła Górnołąćka?' ) ), array( true, true, true, false, true ) );
 ck( 'Reinstate puts it back in force', array( press( $after, Agreement::ACTION_REINSTATE, 'handle_reinstate' ), Agreement::summary( S )['state'] ), array( $here, 'accepted' ) );
 $left = page( array( 'wpcpm_institution' => GONE ) );
 ck( 'at a stage the handler refuses there is no press, and why', array( has( $left, '<form' ), has( plain( $left ), 'Reinstate after it moves to an active stage on its Partnership card.' ) ), array( false, true ) );
 $none = page( array( 'wpcpm_institution' => LONG ) );
-ck( 'a school with none: said, no press, the way to its own page', array( has( plain( $none ), 'Not started' ), has( $none, '<form' ), has( $none, esc_url( WPCPM_Institutions_Dashboard::card_url( 'agreement', LONG, WPCPM_Institution_Panel::ANCHOR ) ) ) ), array( true, false, true ) );
+ck( 'a school with none: said, in the tag the list gives it, no press, the way to its own page', array( has( $none, '<span class="wpcpm-status">Not started</span>' ), has( $none, '<form' ), has( $none, esc_url( WPCPM_Institutions_Dashboard::card_url( 'agreement', LONG, WPCPM_Institution_Panel::RECORD_ANCHOR ) ) ) ), array( true, false, true ) );
 $half = plain( page( array( 'wpcpm_institution' => HALF ) ) );
 ck( 'one whose two sides disagree says what the list holds', array( has( $half, 'In the site\'s list' ), has( $half, 'locked until' ) ), array( true, true ) );
 ck( 'one the site does not have, and something that is no record: said, with the way back', array( has( plain( page( array( 'wpcpm_institution' => 'recNONE0000000001' ) ) ), 'This school is not in the site\'s list of institutions.' ), has( plain( page( array( 'wpcpm_institution' => 'x"y' ) ) ), 'This school is not in the site\'s list of institutions.' ) ), array( true, true ) );

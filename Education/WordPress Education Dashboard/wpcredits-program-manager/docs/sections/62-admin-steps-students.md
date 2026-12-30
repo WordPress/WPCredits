@@ -40,7 +40,7 @@ You get the email "New student registered".
 - **Could not be added**: read the reason and press **Try again**.
 - **Held for you**: press **Read the form**, check that the student is real, and press **Add now**.
 
-The last two are also on **Overview**, in **Registrations to check**. Not a real student? Press their name, then **Mark as spam**.
+The last two are also on **Overview**, in **Registrations to check**. Not a real student? Press **Read the form**, or their name in **Registrations**, then **Mark as spam**.
 
 ### Change several students at once
 
@@ -156,7 +156,7 @@ Each group shows its first 20 students. **Show all** opens the rest, and **Downl
 
 You get the email "New interest from a student".
 
-1. Open the link in the email. It opens **Interest from students** on **Overview**.
+1. Open the link in the email. It opens **Interest from students** on **Overview**. For another student there, press the name.
 2. Write to the person the student named, beside **Write to**. The site does not.
 3. Press **Mark as contacted**. If there is nobody to write to, press **Close**.
 

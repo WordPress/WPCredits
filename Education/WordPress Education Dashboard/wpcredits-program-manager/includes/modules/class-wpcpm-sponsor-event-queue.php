@@ -398,9 +398,10 @@ final class WPCPM_Sponsor_Event_Queue {
 
 	/**
 	 * The card, inside the frame the Administrator Dashboard's cards draw, on the shared parts: the outcome of the
-	 * manager's own Join or Leave first, then the events waiting for the program's OK and the events coming up, each by
-	 * `render_item_parts()`, its group's words its status tag and no heading over a group (design 2.10, "No heading above
-	 * it"; Task 18d), in that order, one item from the next by the item's own hairline; a group with no event says so in
+	 * manager's own Join or Leave first, then the events waiting for the program's OK and the events coming up, each a
+	 * line (1.123.145, `render_item()`), its group's words its status tag and no heading over a group (design 2.10, "No
+	 * heading above it"; Task 18d), in that order; of those waiting the first that is no test company's is open, and an
+	 * event alone on the card is; a group with no event says so in
 	 * its sentence, the parts' muted line, so the card has one shape whatever the day holds; then the program's own plan,
 	 * always drawn (`render_program_plan_parts()`). Nothing while the card is not in use.
 	 *
@@ -416,8 +417,9 @@ final class WPCPM_Sponsor_Event_Queue {
 		$zone     = WPCPM_Mentor_Availability::viewer_timezone( get_current_user_id() );
 
 		// The outcome of the manager's own Join or Leave, pressed on an event coming up: the card's first line, where its
-		// own message is.
-		if ( class_exists( 'WPCPM_Sponsor_Event_List' ) ) {
+		// own message is. A press that names this card has it said there already: the page holds it for the card, which it
+		// draws open (`WPCPM_Administrators_Dashboard::render_event_message()`).
+		if ( class_exists( 'WPCPM_Sponsor_Event_List' ) && ! WPCPM_Dashboard_Card::names_card( 'wpcpm-' . self::CARD ) ) {
 			WPCPM_Sponsor_Event_List::render_message();
 		}
 
@@ -425,8 +427,10 @@ final class WPCPM_Sponsor_Event_Queue {
 			self::empty_line( __( 'Nothing is waiting for the program\'s OK.', 'wpcredits-program-manager' ) );
 		}
 
-		foreach ( $waiting as $row ) {
-			self::render_item_parts( (array) $row, $zone, false );
+		$first = WPCPM_Sponsors_Index::first_real( $waiting, 'sponsor' );
+
+		foreach ( $waiting as $key => $row ) {
+			self::render_item( (array) $row, $zone, false, $key === $first );
 		}
 
 		if ( array() === $upcoming ) {
@@ -434,17 +438,44 @@ final class WPCPM_Sponsor_Event_Queue {
 		}
 
 		foreach ( $upcoming as $row ) {
-			self::render_item_parts( (array) $row, $zone, true );
+			self::render_item( (array) $row, $zone, true, array() === $waiting && 1 === count( $upcoming ) );
 		}
 
 		self::render_program_plan_parts( $zone );
 	}
 
 	/**
-	 * One event on the shared parts (design 2.10, 2.3, 2.6, 4.1): its
-	 * article and anchor as today; the item header, its title (not a link, as today), its group's words as its neutral
-	 * status tag ("Waiting for the program's OK" or "Coming up", the headings the card no longer prints; Task 18d), then
-	 * its sponsor, when it runs, its places, how many joined once approved, today's mark "You are on it." for a manager
+	 * One event as a line (1.123.145), as on every card: its title, its sponsor, how long it waits or, once approved, the
+	 * day it runs, since it then waits for nobody, and its group's words as its neutral tag ("Waiting for the program's
+	 * OK" or "Coming up", the headings the card no longer prints; Task 18d). The one the last press was made on is open.
+	 *
+	 * @param array        $row      A row of `data()`.
+	 * @param DateTimeZone $zone     The viewing manager's clock.
+	 * @param bool         $approved Whether the event is approved, under Coming up.
+	 * @param bool         $open     Whether the card asks for it open.
+	 */
+	private static function render_item( array $row, DateTimeZone $zone, bool $approved, bool $open ): void {
+		$whose = esc_html( (string) $row['sponsor_name'] ) . WPCPM_Sponsors_Index::mark( (string) $row['sponsor'] );
+		$day   = $approved ? (string) wp_date( (string) get_option( 'date_format' ), (int) $row['start'], $zone ) : '';
+
+		WPCPM_Dashboard_Card::waiting_item(
+			array(
+				'name'      => (string) $row['title'],
+				'kind_html' => '' !== $day ? $whose . ' · ' . esc_html( $day ) : $whose,
+				'since'     => $approved ? 0 : (int) $row['planned_at'],
+				'state'     => $approved ? __( 'Coming up', 'wpcredits-program-manager' ) : __( 'Waiting for the program\'s OK', 'wpcredits-program-manager' ),
+				'open'      => $open || WPCPM_Dashboard_Card::names( 'wpcpm-' . self::CARD, (int) $row['id'] ),
+			),
+			static function () use ( $row, $zone, $approved ): void {
+				self::render_item_parts( $row, $zone, $approved );
+			}
+		);
+	}
+
+	/**
+	 * What an event's line opens on (design 2.10, 2.3, 2.6, 4.1): its
+	 * article and anchor as today;
+	 * when it runs, its places, how many joined once approved, today's mark "You are on it." for a manager
 	 * on it, "No longer offered" for a sponsor that no longer offers events, and the call link last, as muted facts (a
 	 * link that decides nothing joins the facts); its description, folded as an inner fold when it is long; on an
 	 * approved event who joined, an inner fold; then one Decide area holding today's decisions and, on an approved
@@ -457,7 +488,7 @@ final class WPCPM_Sponsor_Event_Queue {
 	private static function render_item_parts( array $row, DateTimeZone $zone, $approved ) {
 		$id    = (int) $row['id'];
 		$link  = (string) $row['link'];
-		$facts = array( (string) $row['sponsor_name'], self::time_fact( $row, $zone ), self::places( (int) $row['places'] ) );
+		$facts = array( self::time_fact( $row, $zone ), self::places( (int) $row['places'] ) );
 		$mine  = self::own_press( $id, $approved );
 
 		if ( $approved ) {
@@ -485,20 +516,7 @@ final class WPCPM_Sponsor_Event_Queue {
 			);
 		}
 
-		$header = WPCPM_UI::item_header(
-			array(
-				'name'  => (string) $row['title'],
-				// The group the card no longer heads, as the event's state (design 2.10), neutral.
-				'tag'   => array(
-					'words' => $approved ? __( 'Coming up', 'wpcredits-program-manager' ) : __( 'Waiting for the program\'s OK', 'wpcredits-program-manager' ),
-					'tone'  => '',
-				),
-				'facts' => $facts,
-			)
-		);
-
-		echo WPCPM_UI::item_open( 'wpcpm-sponsor-event', 'wpcpm-sponsor-event-' . (int) $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); the one html fact above escapes its words and its link.
+		echo WPCPM_UI::item_open( 'wpcpm-sponsor-event', 'wpcpm-sponsor-event-' . (int) $id ) . WPCPM_UI::facts_line( $facts ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts; the one html fact above escapes its words and its link.
 
 		self::render_description_parts( (string) $row['description'] );
 
@@ -804,7 +822,8 @@ final class WPCPM_Sponsor_Event_Queue {
 			max( 1, (int) $row['joined'] ),
 			strcmp( $drawn, $today ) < 0 ? $drawn : $today,
 			'',
-			$kept
+			$kept,
+			WPCPM_Sponsor_Event_Planner::problems_for( '', $id )
 		);
 		$rows = (string) ob_get_clean();
 
@@ -875,7 +894,8 @@ final class WPCPM_Sponsor_Event_Queue {
 			1,
 			WPCPM_Sponsor_Tiers::today(),
 			'',
-			$kept
+			$kept,
+			WPCPM_Sponsor_Event_Planner::problems_for( '', 0 )
 		);
 		echo $plan; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::actions() and WPCPM_UI::button().
 		echo '</form>';
@@ -885,7 +905,7 @@ final class WPCPM_Sponsor_Event_Queue {
 	/**
 	 * The hidden fields one form of the card posts on the shared parts, in the order the old forms posted them: the nonce
 	 * keyed to the event, or the action's alone for the program's plan, printed with no id (`WPCPM_UI::nonce()`); the
-	 * action; the event, when the form names one; the way back to this card.
+	 * action; the event, when the form names one; the way back to this card, and to the event's line on it.
 	 *
 	 * @param string $action One of the ACTION_* presses.
 	 * @param int    $id     The event, or 0 for the program's plan.
@@ -898,7 +918,7 @@ final class WPCPM_Sponsor_Event_Queue {
 			printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::FIELD_EVENT ), (int) $id );
 		}
 
-		WPCPM_Return::field( WPCPM_Return::DASHBOARD, self::CARD );
+		WPCPM_Return::field( WPCPM_Return::DASHBOARD, self::CARD, (int) $id );
 	}
 
 	/**
@@ -1124,13 +1144,15 @@ final class WPCPM_Sponsor_Event_Queue {
 		$read = WPCPM_Sponsor_Event::fields_from( $posted, WPCPM_Mentor_Availability::viewer_timezone( get_current_user_id() ) );
 
 		if ( array() !== $read['errors'] ) {
-			self::leave_typed( 'sevent-program-fields', 0, $posted );
+			self::leave_typed( 'sevent-program-fields', 0, $posted, $read['errors'] );
 		}
 
 		$planned = WPCPM_Sponsor_Event::plan_program( $read['fields'], get_current_user_id() );
 
 		if ( is_wp_error( $planned ) ) {
-			self::leave_typed( self::program_status_of( $planned ), 0, $posted );
+			$status = self::program_status_of( $planned );
+
+			self::leave_typed( $status, 0, $posted, self::program_problem_of( $status ) );
 		}
 
 		self::leave_typed( 'sevent-program-planned', 0, $posted );
@@ -1162,13 +1184,15 @@ final class WPCPM_Sponsor_Event_Queue {
 		$read = WPCPM_Sponsor_Event::fields_from( $posted, WPCPM_Mentor_Availability::viewer_timezone( get_current_user_id() ) );
 
 		if ( array() !== $read['errors'] ) {
-			self::leave_typed( 'sevent-program-fields', (int) $event->ID, $posted );
+			self::leave_typed( 'sevent-program-fields', (int) $event->ID, $posted, $read['errors'] );
 		}
 
 		$changed = WPCPM_Sponsor_Event::change( $event, array_merge( $read['fields'], array( 'unedited' => $asked['unedited'] ) ), get_current_user_id() );
 
 		if ( is_wp_error( $changed ) ) {
-			self::leave_typed( self::program_status_of( $changed ), (int) $event->ID, $posted );
+			$status = self::program_status_of( $changed );
+
+			self::leave_typed( $status, (int) $event->ID, $posted, self::program_problem_of( $status ) );
 		}
 
 		self::leave_typed( empty( $changed['changed'] ) ? 'sevent-program-unchanged' : 'sevent-program-changed', (int) $event->ID, $posted );
@@ -1413,6 +1437,22 @@ final class WPCPM_Sponsor_Event_Queue {
 	}
 
 	/**
+	 * The row of the program's own form a refusal of the store is about, and the card's sentence for it: a start that has
+	 * passed is the date's, fewer places than the people on the event the places'. A refusal about no one row marks none.
+	 *
+	 * @param string $status A key of `messages()`.
+	 * @return array<string, string>
+	 */
+	private static function program_problem_of( $status ) {
+		$rows = array(
+			'sevent-program-in-past' => 'date',
+			'sevent-program-shrink'  => 'places',
+		);
+
+		return isset( $rows[ $status ] ) ? array( $rows[ $status ] => (string) self::messages()[ $status ][1] ) : array();
+	}
+
+	/**
 	 * Flash on the Administrator Dashboard's channel and go back to the card, the way every decision
 	 * there does: the place posted is a name `WPCPM_Return` maps, never an address followed.
 	 *
@@ -1432,12 +1472,14 @@ final class WPCPM_Sponsor_Event_Queue {
 	 * channel, so the form comes back with it once (`WPCPM_Sponsor_Event_Planner::keep_typed()`). A
 	 * press stopped before its form is read keeps nothing.
 	 *
-	 * @param string $status   A key of `messages()`.
-	 * @param int    $event_id The event a change was for, or 0 for a plan.
-	 * @param array  $posted   What the form posted (`WPCPM_Sponsor_Event_Planner::posted_fields()`).
+	 * @param string                $status   A key of `messages()`.
+	 * @param int                   $event_id The event a change was for, or 0 for a plan.
+	 * @param array                 $posted   What the form posted (`WPCPM_Sponsor_Event_Planner::posted_fields()`).
+	 * @param array<string, string> $problems Each refused row and the one sentence that says why, which the form says at
+	 *                                        that row's box (`WPCPM_Sponsor_Event_Planner::problems_for()`, 1.123.145).
 	 */
-	private static function leave_typed( $status, $event_id, array $posted ) {
-		WPCPM_Sponsor_Event_Planner::keep_typed( $status, self::KEEPS_TYPED, $posted, '', $event_id );
+	private static function leave_typed( $status, $event_id, array $posted, array $problems = array() ) {
+		WPCPM_Sponsor_Event_Planner::keep_typed( $status, self::KEEPS_TYPED, $posted, '', $event_id, $problems );
 		self::leave( $status );
 	}
 

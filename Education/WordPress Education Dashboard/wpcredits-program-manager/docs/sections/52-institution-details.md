@@ -18,7 +18,7 @@ An Administrator checks the second kind and emails you the answer.
 
 ### Invite a colleague, or end their access
 
-1. Open **Your institution** and find **Representatives and tutors**.
+1. Open **Your institution**, then **People**, and find **Representatives and tutors**.
 2. Open **Invite a colleague**, type their email address, choose the level and press **Send invitation**. The link works for 14 days.
 3. To end somebody's access, press **Remove** beside their name. The site does not email them.
 

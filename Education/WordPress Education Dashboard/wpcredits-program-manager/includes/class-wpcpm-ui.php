@@ -358,6 +358,59 @@ final class WPCPM_UI {
 	}
 
 	/**
+	 * Fields that belong together, side by side where there is room for them and one under another where there is not
+	 * (1.123.145). Each keeps its own label, hint and error.
+	 *
+	 * @param string[] $fields Escaped markup, one each; an empty one is left out.
+	 * @return string Escaped markup.
+	 */
+	public static function side_by_side( array $fields ): string {
+		$out = '';
+		foreach ( $fields as $field ) {
+			$out .= '' !== (string) $field ? '<div class="wpcpm-ui-pair__item">' . $field . '</div>' : '';
+		}
+		return '' !== $out ? '<div class="wpcpm-ui-pair">' . $out . '</div>' : '';
+	}
+
+	/**
+	 * The steps of a task a person works through in order, each with its number: a list of folds, so the page shows the one
+	 * step to take now, and the others when somebody opens them (1.123.145: a Collaboration Agreement, a semester report).
+	 *
+	 * @param array[] $steps Each: title; body (escaped markup); state (`done`, `now` for the step to take now, or anything
+	 *                       else for a later one); second (a plain phrase on a fold's closed line); fold (bool, true: false
+	 *                       is a step that stands open under a heading); open (bool, a fold's); id.
+	 * @return string Escaped markup; '' for no steps.
+	 */
+	public static function steps( array $steps ): string {
+		$out    = '';
+		$number = 0;
+		foreach ( $steps as $step ) {
+			++$number;
+			$state = in_array( $step['state'] ?? '', array( 'done', 'now' ), true ) ? $step['state'] : '';
+			$title = (string) ( $step['title'] ?? '' );
+			$body  = (string) ( $step['body'] ?? '' );
+			$id    = (string) ( $step['id'] ?? '' );
+			$tag   = 'done' === $state ? self::state_tag( 'done', __( 'Done', 'wpcredits-program-manager' ) ) : '';
+			$out  .= '<li class="wpcpm-ui-steps__item' . ( '' !== $state ? ' wpcpm-ui-steps__item--' . $state : '' ) . '"' . ( 'now' === $state ? ' aria-current="step"' : '' ) . '>'
+				. '<span class="wpcpm-ui-steps__mark" aria-hidden="true">' . $number . '</span>';
+			if ( false === ( $step['fold'] ?? true ) ) {
+				$out .= '<div class="wpcpm-ui-steps__open"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . '>' . self::heading( $title, 'h3' ) . $tag . $body . '</div>';
+			} else {
+				$fold = array(
+					'id'     => $id,
+					'title'  => $title,
+					'second' => (string) ( $step['second'] ?? '' ),
+					'tag'    => $tag,
+					'open'   => ! empty( $step['open'] ),
+				);
+				$out .= self::inner_open( $fold ) . $body . self::inner_close();
+			}
+			$out .= '</li>';
+		}
+		return '' === $out ? '' : '<ol class="wpcpm-ui-steps">' . $out . '</ol>';
+	}
+
+	/**
 	 * An action row (design 2.5): the buttons in the order given, then the buttons' own consequence.
 	 *
 	 * @param string[] $buttons     Markup from button(), already escaped.
@@ -497,6 +550,18 @@ final class WPCPM_UI {
 				. '>' . esc_html( (string) ( $after['label'] ?? '' ) ) . '</a></p>';
 		}
 		return $out . WPCPM_Form_Errors::problem( $id, $problem ) . '</div>';
+	}
+
+	/**
+	 * Fields side by side (short pages, 1.123.145): as many to a line as have room, up to the number given, and one under
+	 * another where there is none. The fields of a line share their top edge and a hint stands under its own field.
+	 *
+	 * @param string[] $fields Markup from field(), file() or a wrapper around them, already escaped.
+	 * @param int      $most   The most to a line, 2 or 3.
+	 * @return string Escaped markup, or '' for no fields.
+	 */
+	public static function columns( array $fields, int $most = 2 ): string {
+		return array() === $fields ? '' : '<div class="wpcpm-ui-cols' . ( 3 === $most ? ' wpcpm-ui-cols--3' : '' ) . '">' . implode( '', $fields ) . '</div>';
 	}
 
 	/**
@@ -1062,7 +1127,9 @@ final class WPCPM_UI {
 	 * chevron.
 	 *
 	 * @param array $args size (card or inner), title, title_id, phrase, count (printed only when there is no
-	 *                    phrase), tag (words, tone), cue, help_slot (bool), leaves (bool), second.
+	 *                    phrase), tag (words, tone), cue, help_slot (bool), leaves (bool), picks (true for a card whose
+	 *                    rows are selected for a `pick_bar()`: a place for how many of them are, which `parts.js`
+	 *                    fills), second.
 	 * @return string Escaped markup.
 	 */
 	public static function fold_head( array $args ): string {
@@ -1086,6 +1153,9 @@ final class WPCPM_UI {
 		}
 
 		$end = self::tag_from( $args['tag'] ?? null );
+		if ( ! empty( $args['picks'] ) ) {
+			$end = '<span class="wpcpm-ui-fold__picked" data-wpcpm-picked-here="' . esc_attr( self::picked_words( 0 ) ) . '"></span>' . $end;
+		}
 		if ( isset( $args['cue'] ) && '' !== (string) $args['cue'] ) {
 			$end .= '<span class="wpcpm-ui-fold__cue" aria-hidden="true">' . esc_html( (string) $args['cue'] ) . '</span>';
 		}
@@ -1393,7 +1463,8 @@ final class WPCPM_UI {
 	 * @param array[] $columns Each: key, label ('' for an action column), kind (text, num, date, short,
 	 *                         action), width ('' for auto), sort (a heading that sorts the list: href, the address a
 	 *                         press goes to, and now, 'asc' or 'desc' on the column the list is sorted by).
-	 * @param array   $args    keyvalue (bool), caption, labelledby, end (bool: the table ends its card although it is not
+	 * @param array   $args    keyvalue (bool), two (bool: a key and value table whose rows stand on two columns where there
+	 *                         is room, a page's or an opened row's facts), caption, labelledby, end (bool: the table ends its card although it is not
 	 *                         the body's last child, as a table inside the card's one form is; its last row then draws no
 	 *                         hairline of its own, as a table that is the body's last child draws none), wide (bool: a
 	 *                         table of seven columns or more, which the sheet stacks as on a phone while the dashboard's
@@ -1424,7 +1495,7 @@ final class WPCPM_UI {
 		// A table one of whose columns joins the header's line says so too, so the sheet can keep a stacked row's name clear
 		// of that cell (a hundred-letter name ran under the state tag at 375px); a key and value table has no such line.
 		$joins = empty( $args['keyvalue'] ) && $joins ? ' wpcpm-ui-table--joins' : '';
-		$out   = '<table class="wpcpm-ui-table' . ( ! empty( $args['keyvalue'] ) ? ' wpcpm-ui-table--keyvalue' : '' ) . ( ! empty( $args['end'] ) ? ' wpcpm-ui-table--end' : '' ) . ( ! empty( $args['wide'] ) ? ' wpcpm-ui-table--wide' : '' ) . ( 936 === ( $args['wide'] ?? false ) ? ' wpcpm-ui-table--wide-936' : '' ) . ( ! empty( $args['fixed'] ) ? ' wpcpm-ui-table--fixed' : '' ) . $pairs . $joins . '" role="table"';
+		$out   = '<table class="wpcpm-ui-table' . ( ! empty( $args['keyvalue'] ) ? ' wpcpm-ui-table--keyvalue' . ( ! empty( $args['two'] ) ? ' wpcpm-ui-table--two' : '' ) : '' ) . ( ! empty( $args['end'] ) ? ' wpcpm-ui-table--end' : '' ) . ( ! empty( $args['wide'] ) ? ' wpcpm-ui-table--wide' : '' ) . ( 936 === ( $args['wide'] ?? false ) ? ' wpcpm-ui-table--wide-936' : '' ) . ( ! empty( $args['fixed'] ) ? ' wpcpm-ui-table--fixed' : '' ) . $pairs . $joins . '" role="table"';
 		if ( isset( $args['labelledby'] ) && '' !== (string) $args['labelledby'] ) {
 			$out .= ' aria-labelledby="' . esc_attr( (string) $args['labelledby'] ) . '"';
 		}
@@ -2017,11 +2088,14 @@ final class WPCPM_UI {
 	 * @param array $args facts ('under': the design's people rows, for a list whose rows carry no tag: each row's name on
 	 *                    line 1, its facts on line 2 under it in the muted ink, the action at the row's end across both
 	 *                    lines, the note under as ever; prints the list's modifier `wpcpm-ui-list--under`; anything else,
-	 *                    or none, keeps the four columns and prints the list as before; Task 18c).
+	 *                    or none, keeps the four columns and prints the list as before; Task 18c), titles ('names': a list
+	 *                    in four columns whose rows are people, schools or companies. On a phone its tags go under a name
+	 *                    they would break, as they do in a list with its facts under (`wpcpm-ui-list--names`; 1.123.145);
+	 *                    without it the tags stay in one column at the row's end, which suits titles that are sentences).
 	 * @return string Markup.
 	 */
 	public static function list_open( array $args = array() ): string {
-		return '<ul class="wpcpm-ui-list' . ( 'under' === ( $args['facts'] ?? '' ) ? ' wpcpm-ui-list--under' : '' ) . '">';
+		return '<ul class="wpcpm-ui-list' . ( 'under' === ( $args['facts'] ?? '' ) ? ' wpcpm-ui-list--under' : '' ) . ( 'names' === ( $args['titles'] ?? '' ) ? ' wpcpm-ui-list--names' : '' ) . '">';
 	}
 
 	/**
@@ -2165,7 +2239,9 @@ final class WPCPM_UI {
 	 * press, none of them; the change's fields; and the one press, which leads to a page to read before anything is saved.
 	 * With none selected it says what it does and to select rows first; with some, how many, and to choose the change.
 	 * `parts.js` counts the boxes, changes the words and ticks the boxes in place; without it both links open the list
-	 * again.
+	 * again. How many are selected stands beside the one press too, where the fields part it from the bar's first line; the
+	 * script writes it there, and a screen reader, which hears that line change, is not told twice. A list that keeps its
+	 * rows in folds gives each fold's head `picks` (`fold_head()`), so a closed one says how many of its rows are selected.
 	 *
 	 * @param array $args id (the form's, which each row's pick() names), action, hidden (escaped markup: the action, the
 	 *                    nonce, the list's choices), label (what the bar is for, its words with none selected), hint (what
@@ -2228,7 +2304,7 @@ final class WPCPM_UI {
 			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['all'] ?? '' ) ) . '" data-wpcpm-pick-all' . ( '' !== $whole ? '' : ' hidden' ) . '>' . esc_html( $whole ) . '</a>'
 			. ( '' !== $every ? '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( $every ) . '">' . esc_html( (string) ( $args['every_label'] ?? '' ) ) . '</a>' : '' )
 			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['none'] ?? '' ) ) . '" data-wpcpm-pick-none' . ( $on > 0 ? '' : ' hidden' ) . '>' . esc_html__( 'Clear selection', 'wpcredits-program-manager' ) . '</a></div>'
-			. ( '' !== $button ? '<div class="wpcpm-ui-pick-bar__fields">' . $fields . '<div class="wpcpm-ui-pick-bar__send">' . $button . '</div></div>' : self::pick_acts( (string) ( $args['acts_name'] ?? '' ), (array) $args['acts'] ) ) . '</form>';
+			. ( '' !== $button ? '<div class="wpcpm-ui-pick-bar__fields">' . $fields . '<div class="wpcpm-ui-pick-bar__send">' . $button . '<p class="wpcpm-ui-pick-bar__beside" data-wpcpm-picked="' . esc_attr( self::picked_words( 0 ) ) . '" aria-hidden="true"></p></div></div>' : self::pick_acts( (string) ( $args['acts_name'] ?? '' ), (array) $args['acts'] ) ) . '</form>';
 	}
 
 	/**
@@ -2331,7 +2407,9 @@ final class WPCPM_UI {
 	 * the eye and for a screen reader. Each page has an address of its own, so it can be sent, printed and gone back to.
 	 *
 	 * @param array $args label (the row's name for a screen reader: the record's), items (each: label; href; current, true for
-	 *                    the page shown; count, how many a page with a list holds, 0 too, none for a page without one).
+	 *                    the page shown; count, how many a page with a list holds, 0 too, none for a page without one;
+	 *                    anchors, the ids of the parts the page holds, so a link that names the view and a part and no page,
+	 *                    as an email's sent before the split does, moves to it: assets/js/dashboard-open.js).
 	 * @return string Escaped markup; '' for fewer than two pages.
 	 */
 	public static function pages( array $args ): string {
@@ -2339,7 +2417,8 @@ final class WPCPM_UI {
 		$out   = '';
 
 		foreach ( $items as $item ) {
-			$out .= '<li><a href="' . esc_url( (string) ( $item['href'] ?? '' ) ) . '"' . ( ! empty( $item['current'] ) ? ' aria-current="page"' : '' ) . '>'
+			$out .= '<li><a href="' . esc_url( (string) ( $item['href'] ?? '' ) ) . '"' . ( ! empty( $item['current'] ) ? ' aria-current="page"' : '' )
+				. ( ! empty( $item['anchors'] ) ? ' data-wpcpm-anchors="' . esc_attr( implode( ' ', (array) $item['anchors'] ) ) . '"' : '' ) . '>'
 				. esc_html( (string) ( $item['label'] ?? '' ) )
 				. ( isset( $item['count'] ) ? ' <span class="wpcpm-ui-count">' . esc_html( number_format_i18n( (int) $item['count'] ) ) . '</span>' : '' )
 				. '</a></li>';

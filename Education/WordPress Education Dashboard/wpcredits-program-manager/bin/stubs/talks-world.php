@@ -263,6 +263,8 @@ class WPCPM_Flash {
 	public static function keep( $form, array $values, array $problems = array(), $lifetime = 0 ) { self::set( 'kept:' . $form, array( 'values' => $values, 'problems' => $problems ) ); }
 	public static function peek_kept( $form ) { return ( self::pending( get_current_user_id() )[ 'kept:' . $form ] ?? array( 'values' => array(), 'problems' => array() ) ) + array( 'lasting' => true ); }
 	public static function forget( $form ) { self::take( 'kept:' . $form ); }
+	// Read and left, as the real one's: the Partnership card asks whose outcome waits before it takes it (1.123.145).
+	public static function peek( $channel, $uid = 0 ) { return self::pending( $uid ? (int) $uid : get_current_user_id() )[ (string) $channel ] ?? ''; }
 	public static function take( $channel, $uid = 0 ) {
 		$uid = $uid ? (int) $uid : get_current_user_id();
 		$p   = self::pending( $uid );
@@ -394,6 +396,10 @@ class WPCPM_Institution_Members {
 }
 require_once __DIR__ . '/institution-card-url.php';
 class WPCPM_Institutions_Dashboard {
+	const PAGE_PARTNERSHIP = 'partnership';
+	const PAGE_NOTES       = 'notes';
+	const PAGE_APPLICATION = 'application';
+	const PAGE_HISTORY     = 'history';
 	public static $page = 'https://example.test/institution-dashboard/';
 	public static function page_url() { return self::$page; }
 	public static function card_url( string $card, string $record = '', string $item = '', array $args = array() ): string { return wpcpm_test_institution_card_url( self::$page, $card, $record, $item, $args ); }
@@ -589,5 +595,5 @@ function kept_forms_of( $uid ) {
 	return array_values( array_map( static function ( $channel ) { return substr( (string) $channel, strlen( WPCPM_Typed_Text::KEPT_CHANNEL ) ); }, array_filter( array_keys( (array) ( $GLOBALS['umeta'][ (int) $uid ]['wpcpm_flash'] ?? array() ) ), static function ( $channel ) { return 0 === strpos( (string) $channel, WPCPM_Typed_Text::KEPT_CHANNEL ); } ) ) );
 }
 function flash_of( $uid ) { return $GLOBALS['umeta'][ (int) $uid ]['wpcpm_flash']['institution_talks'] ?? null; }
-function back( $key = S, $anchor = 'wpcpm-talks' ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . $key . '#' . $anchor; }
+function back( $key = S, $anchor = 'wpcpm-talks' ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_page=' . ( 'wpcpm-talks-note' === $anchor ? 'notes' : 'partnership' ) . '&wpcpm_institution_view=' . $key . '#' . $anchor; }
 function stage_of( $key ) { WPCPM_Institutions_Index::forget_cached(); return WPCPM_Institutions_Index::row( $key )['stage']; }

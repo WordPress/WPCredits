@@ -564,7 +564,10 @@ class WPCPM_Settings {
 }
 
 /** The sponsors store, for the calls made: the key's shape, a row, Approved. */
+require_once __DIR__ . '/stubs/sponsor-test-marks.php';
 class WPCPM_Sponsors_Index {
+	use WPCPM_Test_Sponsor_Marks;
+	/** The real rule for a test name, for an ASCII name. */
 	const POST_STATUSES   = array( 'publish', 'private', 'draft', 'pending', 'future', 'trash', 'auto-draft' );
 	const STATUS_APPROVED = 'Approved';
 	public static function is_key( $value ) { return is_string( $value ) && 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', $value ); }
@@ -1307,7 +1310,7 @@ ck(
 		'[WordPress Education] Your event is approved: Partners "Q&A" in C:\\talks',
 		"An Administrator approved your company's event. The calendar file attached adds it to your calendar.\n\n"
 			. "Title: Partners \"Q&A\" in C:\\talks\nWhen: November 10, 2026 2:00 pm to 3:30 pm (America / New York)\nLength: 90 minutes\nPlaces: 40\nCall link: https://call.example/room?pwd=a%2Fb&id=7\n\n"
-			. "Your event is on the Events card of the Sponsor Dashboard:\nhttps://site.example/sponsor-dashboard/?wpcpm_view=sponsorship#wpcpm-sponsor-events",
+			. "Your event is on the Events card of the Sponsor Dashboard:\nhttps://site.example/sponsor-dashboard/?wpcpm_view=sponsorship&wpcpm_page=events#wpcpm-sponsor-events",
 		array(),
 	)
 );
@@ -1510,7 +1513,7 @@ ck(
 		"An Administrator returned your company's event with this note:\n\n"
 			. "Move it to a weekday & say who \"hosts\" it.\nThe slides are in C:\\shared.\n\n"
 			. "Title: Champion webinar\nWhen: December 1, 2026 11:00 am to 12:30 pm (Europe / Warsaw)\n\n"
-			. "The event is canceled. You can plan it again on your dashboard.\nhttps://site.example/sponsor-dashboard/?wpcpm_view=sponsorship#wpcpm-sponsor-events",
+			. "The event is canceled. You can plan it again on your dashboard.\nhttps://site.example/sponsor-dashboard/?wpcpm_view=sponsorship&wpcpm_page=events#wpcpm-sponsor-events",
 		array( 'Reply-To: Mira Manager <mira.manager@people.example>' ),
 		array(),
 	)
@@ -2360,6 +2363,81 @@ ck(
 	array( array( 'sevent-program-fields', 'sevent-program-in-past', 'sevent-program-shrink', 'sevent-program-busy', 'sevent-failed' ), array(), array( 'sevent-off', $admin_card ), null, array( 'sevent-gone', $admin_card ), null )
 );
 
+/**
+ * The rows one of the program's forms marks as refused, each with the sentence at its box, and how many the summary over
+ * the form links to: each box is `aria-invalid` and named with the sentence's paragraph (1.123.145).
+ *
+ * @param string $html   The card's markup.
+ * @param string $prefix The form's ids' prefix.
+ * @return array{0: array<string, string>, 1: int}
+ */
+function marked_rows( $html, $prefix ) {
+	$rows = array();
+	foreach ( array( 'date', 'time', 'minutes', 'places', 'title', 'description', 'link' ) as $field ) {
+		$id = $prefix . '-' . $field;
+		if ( preg_match( '/<(?:input|textarea)[^>]* id="' . preg_quote( $id, '/' ) . '"[^>]*>/', (string) $html, $box ) && false !== strpos( $box[0], 'aria-invalid="true"' ) && preg_match( '/aria-describedby="' . preg_quote( $id, '/' ) . '-problem[ "]/', $box[0] ) ) {
+			$rows[ $field ] = preg_match( '/id="' . preg_quote( $id, '/' ) . '-problem"[^>]*>(.*?)<\/p>/s', (string) $html, $said ) ? trim( html_entity_decode( strip_tags( $said[1] ), ENT_QUOTES ) ) : null;
+		}
+	}
+	return array( $rows, preg_match_all( '/<li><a href="#' . preg_quote( $prefix, '/' ) . '-/', (string) $html ) );
+}
+
+ck(
+	'the program\'s plan refused for its fields says at each refused box what is wrong with it, the summary over the form linking to it, and keeps what was typed; no other form of the card is marked, nor the same form for another manager or after a reload (1.123.145)',
+	static function () use ( $card_for, $program_second, $program_typed_rows ) {
+		press( 'handle_program_plan', program_typed( array( 'wpcpm_sevent_link' => 'not a link' ) ), MANAGER );
+		$other  = marked_rows( $card_for( MANAGER_TWO ), 'wpcpm-sevent-program-new' );
+		$html   = $card_for( MANAGER );
+		$why    = WPCPM_Sponsor_Event::fields_from( array( 'date' => '2026-11-30', 'time' => '17:15', 'minutes' => '5', 'places' => '12', 'title' => 'T', 'description' => 'D', 'link' => 'not a link' ), new DateTimeZone( 'UTC' ) );
+		$rows   = rows_of( $html, 'wpcpm-sevent-program-new' );
+		$marked = marked_rows( $html, 'wpcpm-sevent-program-new' );
+		return array(
+			array( array( 'minutes', 'link' ) === array_keys( $why['errors'] ), $marked === array( $why['errors'], 2 ) ),
+			array( $rows['minutes'], $rows['title'] === $program_typed_rows['title'], $rows['link'] ),
+			marked_rows( $html, 'wpcpm-sevent-program-' . $program_second ),
+			$other,
+			marked_rows( $card_for( MANAGER ), 'wpcpm-sevent-program-new' ),
+		);
+	},
+	array( array( true, true ), array( '5', true, 'not a link' ), array( array(), 0 ), array( array(), 0 ), array( array(), 0 ) )
+);
+ck(
+	'and so does a change of an event of the program\'s: a length out of bounds at its box, a start that has passed at the date, fewer places than the people on it at the places, in the words the card says it in; a refusal about no one box marks none (1.123.145)',
+	static function () use ( $card_for, $program_first ) {
+		$prefix = 'wpcpm-sevent-program-' . $program_first;
+		$words  = WPCPM_Sponsor_Event_Queue::messages();
+		$drawn  = static function ( array $over ) use ( $card_for, $program_first, $prefix ) {
+			$left = press( 'handle_program_change', array_merge( program_form( $over ), decision( $program_first ) ), MANAGER );
+			return array( $left[0], marked_rows( $card_for( MANAGER ), $prefix ) );
+		};
+		$short  = $drawn( array( 'wpcpm_sevent_minutes' => '5' ) );
+		$late   = $drawn( array( 'wpcpm_sevent_date' => '2026-10-01' ) );
+		add_post_meta( $program_first, '_wpcpm_sevent_person', JOINER );
+		add_post_meta( $program_first, '_wpcpm_sevent_person', JOINER_TWO );
+		$few    = $drawn( array( 'wpcpm_sevent_places' => '1' ) );
+		delete_post_meta( $program_first, '_wpcpm_sevent_person', JOINER );
+		delete_post_meta( $program_first, '_wpcpm_sevent_person', JOINER_TWO );
+		return array(
+			array( $short[0], array_keys( $short[1][0] ), $short[1][1] ),
+			$late === array( 'sevent-program-in-past', array( array( 'date' => $words['sevent-program-in-past'][1] ), 1 ) ),
+			$few === array( 'sevent-program-shrink', array( array( 'places' => $words['sevent-program-shrink'][1] ), 1 ) ),
+		);
+	},
+	array( array( 'sevent-program-fields', array( 'minutes' ), 1 ), true, true )
+);
+ck(
+	'a title or a description the text cleaner would take words from is named at its own box too, in the words the card says it in, for the plan and for a change (1.123.145)',
+	static function () use ( $card_for, $program_first ) {
+		$words = WPCPM_Sponsor_Event_Queue::messages();
+		$plan  = press( 'handle_program_plan', program_form( array( 'wpcpm_sevent_title' => 'Ages 8 <12 welcome, adults >18 pay' ) ), MANAGER );
+		$new   = marked_rows( $card_for( MANAGER ), 'wpcpm-sevent-program-new' );
+		$edit  = press( 'handle_program_change', array_merge( program_form( array( 'wpcpm_sevent_description' => 'Ages 8 <12 welcome, adults >18 pay' ) ), decision( $program_first ) ), MANAGER );
+		$old   = marked_rows( $card_for( MANAGER ), 'wpcpm-sevent-program-' . $program_first );
+		return array( $plan[0], $new === array( array( 'title' => $words['sevent-program-plan-title-loss'][1] ), 1 ), $edit[0], $old === array( array( 'description' => $words['sevent-program-change-description-loss'][1] ), 1 ) );
+	},
+	array( 'sevent-program-plan-title-loss', true, 'sevent-program-change-description-loss', true )
+);
+
 ck(
 	'the program\'s plan refused for its fields comes back with a title and a description holding a < , quote marks and an ampersand drawn in their boxes as they were typed, the flash holding them as the cleaner left them',
 	static function () use ( $card_for ) {
@@ -3088,11 +3166,12 @@ $GLOBALS['run_complete'] = true;
 // What every mail of the suite says, as the recording made before the event and term emails moved
 // into the template registry holds it (bin/stubs/mail-recording.php), each ending with the footer as
 // it reads since 1.123.24, the site's address under its first line.
-// The Sponsor Dashboard's views (1.123.78): a member's mail links the Events card at Your sponsorship's view.
+// The Sponsor Dashboard's views (1.123.78): a member's mail links the Events card at Your sponsorship's view, and at
+// its page of the view (1.123.145).
 $events_view = array();
 
 foreach ( array( 0, 1, 2, 3, 10, 72, 74, 75, 77 ) as $n ) {
-	$events_view[ $n ] = array( 'body' => array( 'sponsor-dashboard/#wpcpm-sponsor-events' => 'sponsor-dashboard/?wpcpm_view=sponsorship#wpcpm-sponsor-events' ) );
+	$events_view[ $n ] = array( 'body' => array( 'sponsor-dashboard/#wpcpm-sponsor-events' => 'sponsor-dashboard/?wpcpm_view=sponsorship&wpcpm_page=events#wpcpm-sponsor-events' ) );
 }
 
 foreach ( wpcpm_recording_checks( 'sponsor-event-mails-queue.json', 'ac387e8f3f67f232e2e50c5e32295d7d9508639f441132035a30720d9d0611ee', array_keys( array_filter( WPCPM_Mail_Catalog::emails(), static function ( $e ) { return WPCPM_Mail_Catalog::MODULE_EVENTS === $e['module']; } ) ), $events_view, "-- \nWordPress Credits, WordPress Education\nhttps://site.example/\nThis email comes from the WordPress Credits program." ) as $recorded_check ) {
@@ -3158,7 +3237,7 @@ ck(
 			'[WordPress Education] Your event is approved: Plain no limit',
 			"An Administrator approved your company's event. The calendar file attached adds it to your calendar.\n\n"
 				. "Title: Plain no limit\nWhen: December 21, 2026 11:00 am to 12:30 pm (Europe / Warsaw)\nLength: 90 minutes\nPlaces: no limit\nCall link: https://call.example/room?pwd=a%2Fb&id=7\n\n"
-				. "Your event is on the Events card of the Sponsor Dashboard:\nhttps://site.example/sponsor-dashboard/?wpcpm_view=sponsorship#wpcpm-sponsor-events",
+				. "Your event is on the Events card of the Sponsor Dashboard:\nhttps://site.example/sponsor-dashboard/?wpcpm_view=sponsorship&wpcpm_page=events#wpcpm-sponsor-events",
 		),
 	)
 );
@@ -3490,16 +3569,16 @@ function pc_row( $id ) {
 }
 
 /**
- * An event's item header as the parts print it: its title, then its sponsor, when, and the other facts given, and the
- * call link last, each a muted fact.
+ * What an event's line opens on, as the parts print it: when it runs, the other facts given, and the call link last,
+ * each a muted fact.
  *
  * @param int      $id    The event.
  * @param string[] $words The facts between the time and the call link.
  * @return string
  */
-function pc_header( $id, array $words, $tag = '' ) {
+function pc_header( $id, array $words ) {
 	$row   = pc_row( $id );
-	$facts = array_merge( array( esc_html( $row['sponsor_name'] ?? '' ), esc_html( WPCPM_Sponsor_Event_Queue::time_fact( $row ) ) ), $words );
+	$facts = array_merge( array( esc_html( WPCPM_Sponsor_Event_Queue::time_fact( $row ) ) ), $words );
 	if ( '' !== (string) ( $row['link'] ?? '' ) ) {
 		$facts[] = 'Call link: <a href="' . esc_url( $row['link'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $row['link'] ) . '</a>';
 	}
@@ -3507,7 +3586,19 @@ function pc_header( $id, array $words, $tag = '' ) {
 	foreach ( $facts as $fact ) {
 		$run .= '<span class="wpcpm-ui-item__fact">' . $fact . '</span>';
 	}
-	return '<h4 class="wpcpm-ui-item__title">' . esc_html( $row['title'] ?? '' ) . '</h4><p class="wpcpm-ui-item__facts">' . ( '' !== $tag ? '<span class="wpcpm-status">' . esc_html( $tag ) . '</span>' : '' ) . '<span class="wpcpm-ui-item__run">' . $run . '</span></p>';
+	return '<p class="wpcpm-ui-item__facts"><span class="wpcpm-ui-item__run">' . $run . '</span></p>';
+}
+
+/** An event's line on the card: "open" or "closed", its title, its second row and its tag. */
+function pc_line( $html, $id ) {
+	preg_match_all( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head">((?:(?!</summary>).)*)</summary><div class="wpcpm-ui-fold__body"><article class="wpcpm-sponsor-event wpcpm-ui-item" id="wpcpm-sponsor-event-(\d+)">#s', (string) $html, $lines, PREG_SET_ORDER );
+	foreach ( $lines as $line ) {
+		if ( (int) $line[3] === (int) $id ) {
+			preg_match_all( '#<span class="wpcpm-(?:ui-fold__title|ui-fold__second|status)">([^<]*)</span>#', $line[2], $words );
+			return ( '' !== $line[1] ? 'open' : 'closed' ) . ': ' . html_entity_decode( implode( ' | ', $words[1] ), ENT_QUOTES );
+		}
+	}
+	return '';
 }
 
 /** The article of one event in a render, after its opening tag, or ''. */
@@ -3527,6 +3618,23 @@ $pc_panel = static function ( $id, $key ) { return '//div[@id="wpcpm-decide-even
 // digest of `pc_posted()` (every form's address, guard and busy words, hidden fields in order with the nonce keyed to
 // the event and its referer, boxes and bounds, questions), as that commit's old card gave it, and the count of forms.
 // Nothing in it moves with the day: the suite's clock is fixed (`$GLOBALS['now']`), and so is every event's moment.
+// Since 1.123.145 each decision also names its event's line on the card (`wpcpm_return_item`): read apart here, so the
+// digests of the rest stand as they were.
+$pc_plain = static function ( array $posted ) {
+	$items = array();
+	foreach ( $posted as $key => $forms ) {
+		foreach ( $forms as $at => $form ) {
+			foreach ( $form['hidden'] as $i => $field ) {
+				if ( 0 === strpos( $field, 'wpcpm_return_item=' ) ) {
+					$items[] = array( substr( $key, (int) strpos( $key, ':' ) + 1 ), substr( $field, 18 ), count( $form['hidden'] ) - 1 === $i );
+					unset( $posted[ $key ][ $at ]['hidden'][ $i ] );
+				}
+			}
+		}
+	}
+	return array( $posted, $items );
+};
+$pc_lines = array();
 $GLOBALS['faithful_nonces'] = true;
 $pc_compare = array();
 foreach ( $pc_cases as $pc_name => $pc_case ) {
@@ -3534,7 +3642,8 @@ foreach ( $pc_cases as $pc_name => $pc_case ) {
 		$pc_case[1]();
 	}
 	$pc_new                  = pc_card( $pc_case[0], 'administrator' );
-	$pc_compare[ $pc_name ] = array( md5( var_export( pc_posted( $pc_new ), true ) ), count( pc_posted( $pc_new ) ) );
+	$pc_compare[ $pc_name ] = array( md5( var_export( $pc_plain( pc_posted( $pc_new ) )[0], true ) ), count( pc_posted( $pc_new ) ) );
+	$pc_lines[]              = $pc_plain( pc_posted( $pc_new ) )[1];
 }
 $pc_new_clean = pc_card( MANAGER, 'administrator' );
 unset( $GLOBALS['faithful_nonces'] );
@@ -3556,7 +3665,12 @@ ck(
 	)
 );
 ck(
-	'and what it posts is what the handlers read: each decision names its event and its way back to this card, the notes their box, required and bounded',
+	'and in every state each of the nine decisions on an event names that event as the line to open on the way back, last of its fields; the manager\'s own Join or Leave goes back its own way, and the program\'s plan has no line',
+	array( array_unique( array_map( 'count', $pc_lines ) ), array_filter( array_merge( ...$pc_lines ), static function ( $line ) { return $line[0] !== $line[1] || ! $line[2]; } ) ),
+	array( array( 9 ), array() )
+);
+ck(
+	'and what it posts is what the handlers read: each decision names its event and its way back to this card and to its line, the notes their box, required and bounded',
 	static function () use ( $pc_new_clean, $pc_w1, $pc_a1, $pc_pp ) {
 		$old = pc_posted( $pc_new_clean );
 		return array(
@@ -3568,7 +3682,7 @@ ck(
 		);
 	},
 	array(
-		array( '_wpnonce=nonce-wpcpm_sevent_approve_' . $pc_w1, '_wp_http_referer=/administrator-dashboard/', 'action=wpcpm_sevent_approve', 'wpcpm_sevent_id=' . $pc_w1, 'wpcpm_return=dashboard', 'wpcpm_return_to=sponsor-events' ),
+		array( '_wpnonce=nonce-wpcpm_sevent_approve_' . $pc_w1, '_wp_http_referer=/administrator-dashboard/', 'action=wpcpm_sevent_approve', 'wpcpm_sevent_id=' . $pc_w1, 'wpcpm_return=dashboard', 'wpcpm_return_to=sponsor-events', 'wpcpm_return_item=' . $pc_w1 ),
 		array( 'textarea  wpcpm_sevent_note id=wpcpm-sevent-return-' . $pc_w1 . ' min= max= step= maxlength=2000 pattern= rows=2 required value=""' ),
 		'Cancel this event for everyone? This cannot be undone.',
 		'Cancel this event for everyone? This cannot be undone.',
@@ -3578,15 +3692,15 @@ ck(
 
 // The card's parts.
 ck(
-	'on, each event keeps its article and its anchor, the one the Sponsors screen\'s queue tab links to, waiting ones first, one item after the next with no heading between (design 2.10: the group is each event\'s tag; Task 18d); each empty group its sentence as the card\'s muted line; the plan\'s heading is its fold\'s title, with no heading over it (task V1, ruling 9)',
-	static function () use ( $pc_on, $pc_ids, $pc_empty, $pc_wp, $pc_a1 ) {
+	'on, each event keeps its article and its anchor, the one the Sponsors screen\'s queue tab links to, waiting ones first, one line after the next with no heading between (design 2.10: the group is each event\'s tag; Task 18d); each empty group its sentence as the card\'s muted line; the plan\'s heading is its fold\'s title, with no heading over it (task V1, ruling 9)',
+	static function () use ( $pc_on, $pc_ids, $pc_empty ) {
 		preg_match_all( '#<article class="wpcpm-sponsor-event wpcpm-ui-item" id="wpcpm-sponsor-event-(\d+)">#', $pc_on, $found );
 		$empty = $pc_empty( 'administrator' );
 		return array(
 			array_map( 'intval', $found[1] ) === $pc_ids,
 			substr_count( $pc_on, '<h4 class="wpcpm-ui-h">' ),
-			false !== strpos( $pc_on, '</article><article class="wpcpm-sponsor-event wpcpm-ui-item" id="wpcpm-sponsor-event-' . $pc_a1 . '">' ) && false !== strpos( $pc_on, 'id="wpcpm-sponsor-event-' . $pc_wp . '">' ),
-			0 === strpos( $pc_on, '<article ' ),
+			6 === substr_count( $pc_on, '<div class="wpcpm-ui-fold__body"><article class="wpcpm-sponsor-event wpcpm-ui-item" id="wpcpm-sponsor-event-' ) && 5 === substr_count( $pc_on, '</article></div></details><details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary' ) - substr_count( $pc_on, '</article></div></details><details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Plan an event' ),
+			0 === strpos( $pc_on, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>' ),
 			substr_count( $pc_on, '<h4 class="wpcpm-ui-h">Plan an event of the program&#039;s</h4>' ) . ' ' . substr_count( $pc_on, '<span class="wpcpm-ui-fold__title">Plan an event of the program&#039;s</span>' ),
 			// The parts' muted line since Task 13e, as the cards class's own empty line prints.
 			0 === strpos( $empty, '<p class="wpcpm-ui-list__empty">Nothing is waiting for the program&#039;s OK.</p><p class="wpcpm-ui-list__empty">No event is coming up.</p>' ),
@@ -3595,22 +3709,34 @@ ck(
 	array( true, 0, true, true, '0 1', true )
 );
 ck(
-	'each event opens with the item header: its title, not a link as today, then its group\'s words as its neutral tag ("Waiting for the program\'s OK" or "Coming up", Task 18d), then its sponsor, when on the manager\'s clock, its places, how many joined once approved, today\'s "You are on it." for a manager on it, "No longer offered" for a sponsor that no longer offers events, and the call link last, as muted facts',
+	'each event\'s line opens on when it runs on the manager\'s clock, its places, how many joined once approved, today\'s "You are on it." for a manager on it, "No longer offered" for a sponsor that no longer offers events, and the call link last, as muted facts; the line has its group\'s words as its neutral tag (Task 18d)',
 	static function () use ( $pc_on, $pc_on2, $pc_w1, $pc_w2, $pc_wp, $pc_a1, $pc_a2, $pc_pp ) {
-		$wait = 'Waiting for the program\'s OK';
 		return array(
-			0 === strpos( pc_item( $pc_on, $pc_w1 ), pc_header( $pc_w1, array( 'Open to everyone' ), $wait ) ),
-			0 === strpos( pc_item( $pc_on, $pc_w2 ), pc_header( $pc_w2, array( '25 places' ), $wait ) ),
-			0 === strpos( pc_item( $pc_on, $pc_wp ), pc_header( $pc_wp, array( '12 places', 'No longer offered' ), $wait ) ),
-			0 === strpos( pc_item( $pc_on, $pc_a1 ), pc_header( $pc_a1, array( '30 places', '2 people have joined' ), 'Coming up' ) ),
-			0 === strpos( pc_item( $pc_on2, $pc_a1 ), pc_header( $pc_a1, array( '30 places', '2 people have joined', 'You are on it.' ), 'Coming up' ) ),
-			0 === strpos( pc_item( $pc_on, $pc_a2 ), pc_header( $pc_a2, array( '10 places', 'Nobody has joined yet', 'No longer offered' ), 'Coming up' ) ),
-			0 === strpos( pc_item( $pc_on, $pc_pp ), pc_header( $pc_pp, array( 'Open to everyone', 'Nobody has joined yet' ), 'Coming up' ) ),
+			0 === strpos( pc_item( $pc_on, $pc_w1 ), pc_header( $pc_w1, array( 'Open to everyone' ) ) ),
+			0 === strpos( pc_item( $pc_on, $pc_w2 ), pc_header( $pc_w2, array( '25 places' ) ) ),
+			0 === strpos( pc_item( $pc_on, $pc_wp ), pc_header( $pc_wp, array( '12 places', 'No longer offered' ) ) ),
+			0 === strpos( pc_item( $pc_on, $pc_a1 ), pc_header( $pc_a1, array( '30 places', '2 people have joined' ) ) ),
+			0 === strpos( pc_item( $pc_on2, $pc_a1 ), pc_header( $pc_a1, array( '30 places', '2 people have joined', 'You are on it.' ) ) ),
+			0 === strpos( pc_item( $pc_on, $pc_a2 ), pc_header( $pc_a2, array( '10 places', 'Nobody has joined yet', 'No longer offered' ) ) ),
+			0 === strpos( pc_item( $pc_on, $pc_pp ), pc_header( $pc_pp, array( 'Open to everyone', 'Nobody has joined yet' ) ) ),
 			substr_count( $pc_on, '<span class="wpcpm-status">' ),
 			substr_count( $pc_on, 'wpcpm-status--' ),
 		);
 	},
 	array( true, true, true, true, true, true, true, 6, 0 )
+);
+ck(
+	'the lines: an event\'s title, its sponsor and how long it waits, or its day on the manager\'s clock once approved, and its group\'s words; the first that waits open; the program\'s own event under the program\'s name',
+	static function () use ( $pc_on, $pc_ids ) {
+		$want = array();
+		foreach ( $pc_ids as $at => $id ) {
+			$row    = pc_row( $id );
+			$then   = $at < 3 ? WPCPM_Dashboard_Card::waited( $row['planned_at'] ) : wp_date( get_option( 'date_format' ), $row['start'], WPCPM_Mentor_Availability::viewer_timezone( MANAGER ) );
+			$want[] = ( 0 === $at ? 'open: ' : 'closed: ' ) . $row['title'] . ' | ' . $row['sponsor_name'] . ' · ' . $then . ' | ' . ( $at < 3 ? 'Waiting for the program\'s OK' : 'Coming up' );
+		}
+		return array( array_map( static function ( $id ) use ( $pc_on ) { return pc_line( $pc_on, $id ); }, $pc_ids ) === $want, count( array_filter( $want ) ) );
+	},
+	array( true, 6 )
 );
 ck(
 	'a long description is folded under "Read the description" as an inner fold, a short one shown as it is, both escaped; who joined an approved event is folded under "Who joined" as an inner fold, the list as today',
@@ -3868,21 +3994,23 @@ ck(
 	array( 'open' => array(), 'boxes' => array() )
 );
 ck(
-	'the program\'s change refused: its Change panel is printed open with what was typed; the program\'s plan refused: its fold is drawn open; nothing else',
-	static function () use ( $pc_cases, $pc_pp ) {
+	'the program\'s change refused: its Change panel is printed open with what was typed, and so is its event\'s line, beside the one that waited longest; the program\'s plan refused: its fold is drawn open; nothing else',
+	static function () use ( $pc_cases, $pc_pp, $pc_ids ) {
 		$pc_cases['the program\'s change refused, kept'][1]();
-		$change = pc_doc( pc_card( MANAGER, 'administrator' ) );
+		$drawn  = pc_card( MANAGER, 'administrator' );
+		$change = pc_doc( $drawn );
 		$pc_cases['the program\'s plan refused, kept'][1]();
 		$plan = pc_doc( pc_card( MANAGER, 'administrator' ) );
 		return array(
 			array_map( static function ( $node ) { return $node->getAttribute( 'id' ); }, iterator_to_array( $change->query( '//*[@data-wpcpm-open]' ) ) ),
 			$change->evaluate( 'string(//div[@id="wpcpm-decide-event-' . $pc_pp . '-change-panel"]//input[@name="wpcpm_sevent_title"]/@value)' ),
+			array_map( static function ( $id ) use ( $drawn ) { return strtok( pc_line( $drawn, $id ), ':' ); }, $pc_ids ),
 			$change->query( '//details[@open]' )->length,
 			$plan->query( '//*[@data-wpcpm-open]' )->length,
 			$plan->query( '//details[@open]//span[@class="wpcpm-ui-fold__title"][normalize-space(.)="Plan an event of the program\'s"]' )->length,
 		);
 	},
-	array( array( 'wpcpm-decide-event-' . $pc_pp . '-change-panel' ), '', 0, 0, 1 )
+	array( array( 'wpcpm-decide-event-' . $pc_pp . '-change-panel' ), '', array( 'open', 'closed', 'closed', 'closed', 'closed', 'open' ), 2, 0, 1 )
 );
 ck(
 	'every part the card draws sits inside the switch\'s root, and none is drawn but inside one',
@@ -4078,7 +4206,7 @@ ck(
 	array( false, false, false, false, false )
 );
 ck(
-	'on, a refused change and a refused plan come back in the field part\'s boxes with what was typed, as today\'s rows do, and no box is marked: the card hands the planner no refusal, as today',
+	'on, a refused change and a refused plan come back in the field part\'s boxes with what was typed, as today\'s rows do, the one box each was refused for marked and named in the summary over its form (1.123.145)',
 	static function () use ( $pc_cases, $pc_panel, $pc_pp ) {
 		$pc_cases['the program\'s change refused, kept'][1]();
 		$change = pc_doc( pc_card( MANAGER, 'administrator' ) );
@@ -4088,15 +4216,14 @@ ck(
 		return array(
 			$change->evaluate( 'string(' . $pc_panel( $pc_pp, 'change' ) . '//div[@class="wpcpm-ui-field"]/input[@name="wpcpm_sevent_date"]/@value)' ),
 			$change->evaluate( 'string(' . $pc_panel( $pc_pp, 'change' ) . '//div[@class="wpcpm-ui-field"]/input[@name="wpcpm_sevent_title"]/@value)' ),
-			$change->query( '//*[@aria-invalid]' )->length,
+			$change->evaluate( 'string(//*[@aria-invalid]/@name)' ) . ' ' . $change->query( '//*[@aria-invalid]' )->length . ' ' . $change->query( $pc_panel( $pc_pp, 'change' ) . '//div[contains(@class, "wpcpm-errors")]//a' )->length,
 			$plan->evaluate( 'string(' . $fold . '//div[@class="wpcpm-ui-field"]/input[@name="wpcpm_sevent_minutes"]/@value)' ),
 			$plan->evaluate( 'string(' . $fold . '//div[@class="wpcpm-ui-field"]/input[@name="wpcpm_sevent_title"]/@value)' ),
 			preg_replace( '/^\n/', '', (string) $plan->evaluate( 'string(' . $fold . '//div[@class="wpcpm-ui-field"]/textarea[@name="wpcpm_sevent_description"])' ) ),
-			$plan->query( '//*[@aria-invalid]' )->length,
-			$plan->query( '//div[contains(@class, "wpcpm-errors")]' )->length,
+			$plan->evaluate( 'string(//*[@aria-invalid]/@name)' ) . ' ' . $plan->query( '//*[@aria-invalid]' )->length . ' ' . $plan->query( $fold . '//div[contains(@class, "wpcpm-errors")]//a' )->length,
 		);
 	},
-	array( '2026-11-20', '', 0, '0', 'The partners session', "What the program plans with its partners.\nBring questions.", 0, 0 )
+	array( '2026-11-20', '', 'wpcpm_sevent_title 1 1', '0', 'The partners session', "What the program plans with its partners.\nBring questions.", 'wpcpm_sevent_minutes 1 1' )
 );
 
 // A refusal is tied only to the box it was for (Task 13x), through the plugin's own, memoized flash: an event whose

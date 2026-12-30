@@ -856,7 +856,7 @@ WPCPM_Institution_Agreement::rebuild( $rec_a, block( 'Not started' ) );
 $none = panel( $rec_a );
 
 ck( 'none: says nothing is recorded', false !== strpos( $none, 'no Collaboration Agreement recorded' ), true );
-ck( 'none: names both routes to a document in step one', false !== strpos( $none, 'or upload an agreement of your own' ), true );
+ck( 'none: names both routes to a document in step one', false !== strpos( $none, 'If you sign an agreement of your own instead, go to step 3' ), true );
 ck( 'none: offers both controls rather than promising them', array( false !== strpos( $none, 'value="wpcpm_agreement_generate"' ), false !== strpos( $none, 'value="wpcpm_agreement_upload"' ) ), array( true, true ) );
 ck( 'none: says a signed agreement can be recorded instead', false !== strpos( $none, 'does not need to sign again' ), true );
 ck( 'none: no on-file form for a member', false !== strpos( $none, 'wpcpm_agreement_drive' ), false );
@@ -1066,7 +1066,7 @@ ck( 'a member of another institution gets nothing from the card', $stranger_card
 $GLOBALS['tutor'] = true;
 ck( 'a tutor\'s card has no sentence offering an upload, since none is drawn', array( false !== strpos( card( $rec_a ), 'Replace it by uploading' ), false !== strpos( card( $rec_a ), 'type="file"' ) ), array( false, false ) );
 $GLOBALS['tutor'] = false;
-ck( 'a representative\'s card keeps the sentence, and the upload it offers', array( false !== strpos( card( $rec_a ), 'Replace it by uploading a newer signed copy.' ), false !== strpos( card( $rec_a ), 'type="file"' ) ), array( true, true ) );
+ck( 'a representative\'s card keeps the sentence, and the upload it offers', array( false !== strpos( card( $rec_a ), '>Replace it with a newer signed copy<' ), false !== strpos( card( $rec_a ), 'type="file"' ) ), array( true, true ) );
 
 // The card is the foot of the dashboard rather than the agreement panel, so it asks the
 // action the roster and the People card beside it ask: a viewer who may not see this
@@ -1997,7 +1997,8 @@ $GLOBALS['member_of'] = array();
 ob_start();
 WPCPM_Institution_Panel::render_review( $review_id, true, WPCPM_Return::DASHBOARD );
 $dashboard_review = (string) ob_get_clean();
-$back_to_card     = '<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_to" value="agreements" />';
+// The document as well (1.123.145): its line on the card is open when the press comes back.
+$back_to_card     = '<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_to" value="agreements" /><input type="hidden" name="wpcpm_return_item" value="' . $review_id . '" />';
 ck( 'drawn on the Administrator Dashboard, Accept and Return each carry the way back to its Collaboration Agreements card, after the post they decide; given no way back, neither carries one', array(
 	substr_count( $dashboard_review, 'name="wpcpm_agreement_post" value="' . $review_id . '" />' . $back_to_card ),
 	str_replace( $back_to_card, '', $dashboard_review ) === $template_review,
@@ -3053,7 +3054,7 @@ $agr_posted = static function ( $action, $busy, array $boxes, $asks ) use ( $agr
 		array(
 			'posts'   => 'post https://example.test/wp-admin/admin-post.php application/x-www-form-urlencoded',
 			'guard'   => 'once ' . $busy,
-			'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $agr_one, '_wp_http_referer=/administrator-dashboard/', 'action=' . $action, 'wpcpm_agreement_post=' . $agr_one, 'wpcpm_return=dashboard', 'wpcpm_return_to=agreements' ),
+			'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $agr_one, '_wp_http_referer=/administrator-dashboard/', 'action=' . $action, 'wpcpm_agreement_post=' . $agr_one, 'wpcpm_return=dashboard', 'wpcpm_return_to=agreements', 'wpcpm_return_item=' . $agr_one ),
 			'boxes'   => $boxes,
 			'submits' => array( '=' ),
 			'asks'    => $asks,
@@ -3865,11 +3866,32 @@ $t21_old_pins = array(
  */
 function t21_old_words( $name, $html ) {
 	$pin   = $GLOBALS['t21_old_pins'][ $name ];
-	$words = array_values( array_unique( array_merge( array_diff( t21_words( $html ), $pin[3] ), $pin[2] ) ) );
+	$words = array_values( array_unique( array_merge( array_diff( t21_words( t21_reworded( $html ) ), $pin[3] ), $pin[2] ) ) );
 	sort( $words );
 	return md5( serialize( $words ) ) === $pin[1] ? $words : array( '(not the old words)' );
 }
 $GLOBALS['t21_old_pins'] = $t21_old_pins;
+
+/**
+ * A drawing with the sentences 1.123.145 reworded put back as they were, and the words it added (the steps' numbers and
+ * Done, the heading over the steps) taken out, so the comparison with the old words holds the rest.
+ *
+ * @param string $html Markup.
+ * @return string
+ */
+function t21_reworded( $html ) {
+	$html = (string) preg_replace( '#<span class="wpcpm-ui-steps__mark" aria-hidden="true">\d</span>|<h3 class="wpcpm-ui-h">Or have a new agreement signed and uploaded here</h3>#', '', (string) $html );
+	$html = str_replace( WPCPM_UI::state_tag( 'done', 'Done' ), '', $html );
+	return strtr(
+		$html,
+		array(
+			'>Get the agreement<' => '><',
+			'Generate the program&#039;s template. If you sign an agreement of your own instead, go to step 3: an Administrator reads it in full, so it takes longer.' => 'Get the agreement: generate the program&#039;s template, or upload an agreement of your own. An Administrator reads an institution-specific agreement in full, so that path takes longer.',
+			'>Upload the signed PDF<' => '>Upload the signed PDF here.<',
+			'>Replace it with a newer signed copy<' => '>Replace it by uploading a newer signed copy.<',
+		)
+	);
+}
 
 /**
  * The manager's upload on an institution's Manage members view, drawn as wp-admin draws it.
@@ -3969,15 +3991,22 @@ ck( 'Task 21: button() and checklist() without the new arguments print the base\
 // taken out of the drawings below, whose pins hold every other byte.
 $t21_new     = array();
 $t21_emailed = array();
-$t21_mail_p  = '<p class="wpcpm-ui-intro">For a signed copy that reached the program by email. It lands in the review queue exactly as an institution&#039;s own upload does, and everybody at the institution is emailed that it arrived.</p>';
+$t21_mail_p  = '<p class="wpcpm-ui-intro">You can upload a signed copy that reached you by email. It waits for review like the school&#039;s own upload, and everybody at the school is emailed that it arrived.</p>';
 foreach ( $t21_cases as $t21_name => $t21_case ) {
 	$t21_html = t21_parts( $t21_case[0], $t21_case[1], $t21_case[2], $t21_case[3] );
 	$t21_upl  = substr_count( $t21_html, 'name="action" value="wpcpm_agreement_upload"' );
 	if ( substr_count( $t21_html, $t21_mail_p ) !== ( 'administrator' === $t21_case[1] ? $t21_upl : 0 ) || ( $t21_upl && 'administrator' === $t21_case[1] && ! preg_match( '#name="action" value="wpcpm_agreement_upload"(?:(?!</form>).)*?' . preg_quote( $t21_mail_p, '#' ) . '(?:(?!</form>).)*?type="file"#s', $t21_html ) ) ) {
 		$t21_emailed[] = $t21_name;
 	}
-	$t21_new[ $t21_name ] = str_replace( $t21_mail_p, '', $t21_html );
+	// 1.123.145: an Administrator is told whom the emails go to, on the step and after the upload; the drawings below pin the
+	// words a school reads.
+	$t21_new[ $t21_name ] = str_replace( array( $t21_mail_p, 'An Administrator reviews it, and the institution gets an email either way.', 'The signed agreement is uploaded and waits for review. Everybody at the institution has been emailed that it arrived.' ), array( '', 'An Administrator reviews it and you get an email either way.', 'The signed agreement is uploaded. An Administrator reviews it and you will get an email either way.' ), $t21_html );
 }
+$t21_whom = static function ( $reader ) {
+	$html = t21_parts( 'none', $reader, 'agreement-uploaded' );
+	return array( substr_count( $html, 'you get an email either way.' ), substr_count( $html, 'the institution gets an email either way.' ), substr_count( $html, 'you will get an email either way.' ), substr_count( $html, 'waits for review. Everybody at the institution has been emailed that it arrived.' ) );
+};
+ck( 'the upload step and its outcome name who is emailed: you, to a school; the institution, to an Administrator', array( $t21_whom( 'representative' ), $t21_whom( 'administrator' ) ), array( array( 1, 0, 1, 0 ), array( 0, 1, 0, 1 ) ) );
 ck( 'the upload tells an Administrator it is for a copy that came by email and that the whole institution is emailed, inside the form, over its boxes; nobody else reads it', $t21_emailed, array() );
 
 // The whole view on the real cards (Task 23, fix round 1): the panel and the agreement card as the Collaboration
@@ -4003,8 +4032,9 @@ foreach ( $t21_new as $t21_name => $t21_html ) {
 	$t21_shape[ $t21_name ]          = array(
 		'anchor'  => $t21_x->query( '/html/body/div/section[@id="wpcpm-agreement"][@class="wpcpm-ui-block"]' )->length . ' block, ' . substr_count( $t21_html, 'id="wpcpm-agreement"' ) . ' id',
 		// The block's own head: none (an in-view heading such as the on-file form's h3 sits inside its form).
-		'heads'   => $t21_x->query( '/html/body/div/section/*[self::h1 or self::h2 or self::h3]' )->length,
-		'folds'   => $t21_x->query( '//details' )->length,
+		'heads'   => $t21_x->query( '/html/body/div/section/*[self::h1 or self::h2 or self::h3][. != "Or have a new agreement signed and uploaded here"]' )->length,
+		// No card's fold: the steps and the forms somebody seldom needs are the block's own inner folds (1.123.145).
+		'folds'   => $t21_x->query( '//details[not(contains(@class, "wpcpm-ui-fold--inner"))]' )->length,
 		'repeats' => count( $t21_ids ) - count( array_unique( $t21_ids ) ),
 		'blocks'  => $t21_x->query( '/html/body/div/*' )->length,
 	);
@@ -4323,9 +4353,20 @@ $GLOBALS['faithful_nonces'] = true;
 $t21_posts_differ = array();
 $t21_links_differ = array();
 $t21_actions      = array();
+// 1.123.145 moved two forms and changed neither: the program's own record before the steps while there is no agreement, and
+// Open that document again from step 1 to step 2. They are compared in the order the old branch printed them.
+$t21_in_order = static function ( array $forms ) {
+	$again = array_filter( $forms, static function ( $form ) {
+		return false !== strpos( serialize( $form ), 'wpcpm_agreement_post=' ) && 'wpcpm_agreement_generate' === $form['what'];
+	} );
+	$last  = array_filter( $forms, static function ( $form ) {
+		return 'wpcpm_agreement_on_file' === $form['what'];
+	} );
+	return array_values( array_merge( $again, array_diff_key( $forms, $again, $last ), $last ) );
+};
 foreach ( $t21_cases as $t21_name => $t21_case ) {
 	$t21_now = t21_parts( $t21_case[0], $t21_case[1], $t21_case[2], $t21_case[3] );
-	if ( ! isset( $t21_old_posts[ $t21_name ] ) || md5( serialize( t21_forms( $t21_now ) ) ) !== $t21_old_posts[ $t21_name ][0] ) {
+	if ( ! isset( $t21_old_posts[ $t21_name ] ) || md5( serialize( $t21_in_order( t21_forms( $t21_now ) ) ) ) !== $t21_old_posts[ $t21_name ][0] ) {
 		$t21_posts_differ[ $t21_name ] = t21_forms( $t21_now );
 	}
 	if ( ! isset( $t21_old_posts[ $t21_name ] ) || md5( serialize( t21_links( $t21_now ) ) ) !== $t21_old_posts[ $t21_name ][1] ) {
@@ -4334,7 +4375,7 @@ foreach ( $t21_cases as $t21_name => $t21_case ) {
 	if ( '' === $t21_case[2] && '' === $t21_case[3] ) {
 		$t21_actions[ $t21_name ] = implode( ', ', array_merge( array_map( static function ( $form ) {
 			return $form['what'];
-		}, t21_forms( $t21_now ) ), array_map( static function ( $link ) {
+		}, $t21_in_order( t21_forms( $t21_now ) ) ), array_map( static function ( $link ) {
 			return false !== strpos( $link, 'drive.google.com' ) ? 'Drive' : 'download';
 		}, t21_links( $t21_now ) ) ) );
 	}
@@ -4417,7 +4458,7 @@ function t21_words( $html ) {
 $t21_word_diff = array();
 foreach ( $t21_cases as $t21_name => $t21_case ) {
 	$t21_a = t21_old_words( $t21_name, $t21_new[ $t21_name ] );
-	$t21_b = t21_words( $t21_new[ $t21_name ] );
+	$t21_b = t21_words( t21_reworded( $t21_new[ $t21_name ] ) );
 	$t21_d = array( 'gone' => array_values( array_diff( $t21_a, $t21_b ) ), 'new' => array_values( array_diff( $t21_b, $t21_a ) ) );
 	if ( array() !== $t21_d['gone'] || array() !== $t21_d['new'] ) {
 		$t21_word_diff[ $t21_name ] = implode( ' ', $t21_d['gone'] ) . ' | ' . implode( ' ', $t21_d['new'] );
@@ -4438,7 +4479,7 @@ $t21_may_add = array( 'Choose', 'Exactly', 'No', 'Optional', 'Required', 'Return
 $t21_beyond  = array();
 foreach ( $t21_cases as $t21_name => $t21_case ) {
 	$t21_a = t21_old_words( $t21_name, $t21_new[ $t21_name ] );
-	$t21_b = t21_words( (string) preg_replace( '#<p class="wpcpm-ui-note">This institution&\#039;s agreement is not settled.*?</p>#s', '', $t21_new[ $t21_name ] ) );
+	$t21_b = t21_words( (string) preg_replace( '#<p class="wpcpm-ui-note">This institution&\#039;s agreement is not settled.*?</p>#s', '', t21_reworded( $t21_new[ $t21_name ] ) ) );
 	$t21_g = array_values( array_diff( array_diff( $t21_a, $t21_b ), $t21_may_go ) );
 	$t21_n = array_values( array_diff( array_diff( $t21_b, $t21_a ), $t21_may_add ) );
 	if ( array() !== $t21_g || array() !== $t21_n ) {
@@ -4570,7 +4611,7 @@ foreach ( $t21_new as $t21_name => $t21_html ) {
 		$t21_one->getAttribute( 'class' ),
 		'form' === $t21_one->parentNode->nodeName ? 'form' : $t21_one->parentNode->getAttribute( 'id' ),
 		'form' === $t21_one->parentNode->nodeName
-			? ( $t21_next && 1 === preg_match( '/\bwpcpm-ui-(field|choices)\b/', $t21_next->getAttribute( 'class' ) ) )
+			? ( $t21_next && 1 === preg_match( '/\bwpcpm-ui-(field|choices|pair)\b/', $t21_next->getAttribute( 'class' ) ) )
 			: $t21_one === $t21_x->query( '//section/*' )->item( 0 ),
 		trim( $t21_one->textContent ) === $t21_msgs_on[ $t21_slug ][1],
 	) : 'no message';
@@ -4602,7 +4643,7 @@ foreach ( array( 'agreement-on-file-unlisted', 'agreement-on-file-revisit', 'agr
 		$t21_said->length,
 		$t21_one->getAttribute( 'class' ),
 		'form' === $t21_one->parentNode->nodeName && 1 === $t21_x->query( './/*[@name="wpcpm_agreement_drive"]', $t21_one->parentNode )->length,
-		$t21_next && 1 === preg_match( '/\bwpcpm-ui-(field|choices)\b/', $t21_next->getAttribute( 'class' ) ),
+		$t21_next && 1 === preg_match( '/\bwpcpm-ui-(field|choices|pair)\b/', $t21_next->getAttribute( 'class' ) ),
 		trim( $t21_one->textContent ) === $t21_msgs_on[ $t21_slug ][1],
 	) : 'no message';
 }
@@ -4817,13 +4858,26 @@ ck( 'fix 2.1: undated, the parts say the tag, then "The date was not recorded.",
 	substr_count( $t21_new['accepted, representative, undated'], 'Accepted. The date' ),
 ), array( 'Accepted The date was not recorded.', 'Signed and accepted through this site.', 0 ) );
 
-// Point 2: the on-file form's heading is an h3, under the view's h2.
-$t21_x = review_doc( $t21_new['none, administrator'] );
-ck( 'fix 2: the on-file form\'s heading is an h3, inside its form', array(
-	$t21_x->query( '//form//h3' )->length,
-	$t21_x->query( '//h4' )->length,
-	trim( (string) ( $t21_x->query( '//form//h3' )->item( 0 ) ? $t21_x->query( '//form//h3' )->item( 0 )->textContent : '' ) ),
-), array( 1, 0, 'Record an agreement the program already holds' ) );
+// Point 2, as redrawn in 1.123.145: the on-file form is a fold named for what it does. With no agreement at all it is what
+// an Administrator came for, so it stands first and open; in every other state it is closed, after the state's own controls.
+$t21_folds = array();
+foreach ( array( 'none, administrator', 'generated, administrator', 'submitted, administrator', 'returned, administrator', 'none, representative' ) as $t21_name ) {
+	$t21_x    = review_doc( $t21_new[ $t21_name ] );
+	$t21_fold = $t21_x->query( '//details[@id="wpcpm-agreement-record"]' )->item( 0 );
+	$t21_folds[ $t21_name ] = $t21_fold ? array(
+		trim( $t21_x->query( './/span[@class="wpcpm-ui-fold__title"]', $t21_fold )->item( 0 )->textContent ),
+		$t21_fold->hasAttribute( 'open' ),
+		$t21_x->query( './/input[@name="action"][@value="wpcpm_agreement_on_file"]', $t21_fold )->length,
+		$t21_x->query( 'following::input[@name="action"]', $t21_fold )->length > 0,
+	) : array();
+}
+ck( '1.123.145: Record an agreement the program already holds is a fold, first and open while there is no agreement, closed and last in every other state, and an Administrator\'s alone', $t21_folds, array(
+	'none, administrator'      => array( 'Record an agreement the program already holds', true, 1, true ),
+	'generated, administrator' => array( 'Record an agreement the program already holds', false, 1, false ),
+	'submitted, administrator' => array( 'Record an agreement the program already holds', false, 1, false ),
+	'returned, administrator'  => array( 'Record an agreement the program already holds', false, 1, false ),
+	'none, representative'     => array(),
+) );
 
 /**
  * What a step list holds: per step, its sentence and the actions of the forms inside it.
@@ -4834,23 +4888,29 @@ ck( 'fix 2: the on-file form\'s heading is an h3, inside its form', array(
 function t21_steps( $html ) {
 	$x   = review_doc( $html );
 	$out = array();
-	foreach ( $x->query( '//ol[@class="wpcpm-ui-checklist"]/li' ) as $li ) {
+	foreach ( $x->query( '//ol[@class="wpcpm-ui-steps"]/li' ) as $li ) {
 		$forms = array();
 		foreach ( $x->query( './/form//input[@name="action"]', $li ) as $in ) {
 			$forms[] = $in->getAttribute( 'value' ) . ( $x->query( 'ancestor::form[1]//input[@name="wpcpm_agreement_post"]', $in )->length ? ' (again)' : '' );
 		}
-		$out[] = substr( trim( (string) $li->firstChild->textContent ), 0, 20 ) . ' | ' . implode( ', ', $forms );
+		$title = $x->query( './/span[@class="wpcpm-ui-fold__title"] | .//h3', $li )->item( 0 );
+		$state = false !== strpos( $li->getAttribute( 'class' ), '--done' ) ? 'done' : ( $li->hasAttribute( 'aria-current' ) ? 'now' : 'later' );
+		$shown = 0 === $x->query( './details', $li )->length ? 'open' : ( $x->query( './details[@open]', $li )->length ? 'open' : 'closed' );
+		$out[] = trim( (string) $title->textContent ) . ' | ' . $state . ', ' . $shown . ' | ' . implode( ', ', $forms );
 	}
 	return $out;
 }
-// Point 4: each form sits inside the step it carries out.
-ck( 'fix 4: step 1 holds the generate form (and Open that document again once generated), step 2 is its sentence, step 3 holds the upload form', array(
+// Point 4, as redrawn in 1.123.145: each form sits inside the step it carries out, and only the step to take now is open.
+// Once the document is made, step 1 is done; Open that document again is beside signing it, and the upload stands open.
+ck( 'fix 4: step 1 holds the generate form, step 2 the document to sign once it is made, step 3 the upload form; one step is open while there is no agreement', array(
 	'none'      => t21_steps( $t21_new['none, representative'] ),
+	'admin'     => t21_steps( $t21_new['none, administrator'] ),
 	'generated' => t21_steps( $t21_new['generated, administrator'] ),
 	'outside'   => review_doc( $t21_new['generated, representative'] )->query( '//form[not(ancestor::ol)]//input[@name="action"][@value="wpcpm_agreement_generate" or @value="wpcpm_agreement_upload"]' )->length,
 ), array(
-	'none'      => array( 'Get the agreement: g | wpcpm_agreement_generate', 'Sign it. It needs so | ', 'Upload the signed PD | wpcpm_agreement_upload' ),
-	'generated' => array( 'Get the agreement: g | wpcpm_agreement_generate (again), wpcpm_agreement_generate', 'Sign it. It needs so | ', 'Upload the signed PD | wpcpm_agreement_upload' ),
+	'none'      => array( 'Get the agreement | now, open | wpcpm_agreement_generate', 'Sign it | later, open | ', 'Upload the signed PDF | later, closed | wpcpm_agreement_upload' ),
+	'admin'     => array( 'Get the agreement | later, closed | wpcpm_agreement_generate', 'Sign it | later, open | ', 'Upload the signed PDF | later, closed | wpcpm_agreement_upload' ),
+	'generated' => array( 'Get the agreement | done, closed | wpcpm_agreement_generate', 'Sign it | now, open | wpcpm_agreement_generate (again)', 'Upload the signed PDF | later, open | wpcpm_agreement_upload' ),
 	'outside'   => 0,
 ) );
 
@@ -5211,8 +5271,8 @@ ck( 'Accept, Record it and the on-file lede: the old words with the setting off,
 		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 3 people at the institution. You can revoke it later, in Agreements.',
 	),
 	array(
-		'For an institution that signed before this site existed. The account opens on the next page load.',
-		'Record a signed agreement on file for Uni A? This opens their account on the site and sets its agreement status to On file.',
+		'For an institution that signed before this site existed. The Institution Dashboard then opens for everyone there who has an account. No email is sent.',
+		'Record a signed agreement on file for Uni A? This opens their account on the site and sets its agreement status to On file. No email is sent.',
 		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 1 person at the institution. You can revoke it later, in Agreements.',
 		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 3 people at the institution. You can revoke it later, in Agreements.',
 	),

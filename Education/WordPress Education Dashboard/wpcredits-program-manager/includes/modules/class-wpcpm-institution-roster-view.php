@@ -199,19 +199,22 @@ class WPCPM_Institution_Roster_View {
 		// bucket of it. The search still narrows it, because a search is a search.
 		$unlinked = '' === $filters['status'] ? self::unlinked_people( WPCPM_Roster_Index::unlinked_for( $record_id ), $filters['search'] ) : array();
 
+		$found = array_sum( array_map( 'count', $drawn ) ) + count( $unlinked );
+
 		// What a search found, said before the cohort's own numbers, which no search changes.
 		if ( '' !== $filters['search'] ) {
-			$found = array_sum( array_map( 'count', $drawn ) ) + count( $unlinked );
-
 			/* translators: 1: how many students, 2: the words searched for. */
 			echo WPCPM_UI::intro( sprintf( _n( '%1$s student found for "%2$s".', '%1$s students found for "%2$s".', $found, 'wpcredits-program-manager' ), number_format_i18n( $found ), $filters['search'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 			echo self::other_cohorts( $record_id, array_diff( array_map( 'strval', array_keys( $cohorts ) ), array( (string) $cohort ) ), $filters, $here ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in other_cohorts().
 		}
 
-		self::render_summary( $rows, $cohort );
+		self::render_count_line( $record_id, $rows, $cohort );
+
+		// No student's row opens by itself, however few a group holds (1.123.145): only the one person a search found.
+		$one = '' !== $filters['search'] && 1 === $found;
 
 		foreach ( $drawn as $key => $group ) {
-			self::render_group_parts( $key, self::group_labels()[ $key ], self::ordered( $group, $state ), $columns, $here, $filters, $state );
+			self::render_group_parts( $key, self::group_labels()[ $key ], self::ordered( $group, $state ), $columns, $here, $filters, $state, $one );
 		}
 
 		self::render_unlinked_parts( $unlinked );
@@ -609,12 +612,11 @@ class WPCPM_Institution_Roster_View {
 	}
 
 	/**
-	 * The filter bar on the parts (design 6.1): today's GET form, today's names and values, and the view it belongs to;
-	 * one row of fields (Cohort, Group, Search, each its label above its box), then Show (secondary), Clear the filters
-	 * (quiet, while a filter is set) and the export (quiet, behind its own fence). Under 800px of main area the fields
-	 * stack at full width (parts.css).
+	 * The filter bar on the parts: a GET form with today's names and values, and the view it belongs to. Its fields and
+	 * Show are the Administrator's lists' own row (`WPCPM_UI::narrow()`, 1.123.145), the search first; what is chosen
+	 * stands under them, a group and a search alone: there is always a cohort, and always a sort.
 	 *
-	 * @param string $record_id  Institutions record ID, which the export control's own fence needs.
+	 * @param string $record_id  Institutions record ID.
 	 * @param array  $cohorts    Cohort key to the number who signed up.
 	 * @param string $cohort     The chosen cohort.
 	 * @param array  $filters    The chosen group and search term.
@@ -645,42 +647,28 @@ class WPCPM_Institution_Roster_View {
 			);
 		}
 
-		$group_options = array_merge( array( '' => __( 'All students', 'wpcredits-program-manager' ) ), self::group_labels() );
-
-		// The three fields, in one row of fields.
-		$fields  = WPCPM_UI::field(
-			array(
-				'id'      => 'wpcpm-roster-cohort',
-				'name'    => self::ARG_COHORT,
-				'label'   => __( 'Cohort', 'wpcredits-program-manager' ),
-				'type'    => 'select',
-				'options' => $cohort_options,
-				'value'   => (string) $cohort,
-			)
-		);
-		$fields .= WPCPM_UI::field(
-			array(
-				'id'      => 'wpcpm-roster-status',
-				'name'    => self::ARG_STATUS,
-				'label'   => __( 'Group', 'wpcredits-program-manager' ),
-				'type'    => 'select',
-				'options' => $group_options,
-				'value'   => (string) $filters['status'],
-			)
-		);
 		// Today's hint as the field's hint, and no placeholder: the parts print none that repeats a hint (design 2.4).
-		$fields .= WPCPM_UI::field(
-			array(
-				'id'    => 'wpcpm-roster-search',
-				'name'  => self::ARG_SEARCH,
-				'label' => __( 'Search', 'wpcredits-program-manager' ),
-				'type'  => 'search',
-				'value' => (string) $filters['search'],
-				'hint'  => self::search_hint( $can_manage ),
-			)
+		$search = array(
+			'id'    => 'wpcpm-roster-search',
+			'name'  => self::ARG_SEARCH,
+			'key'   => self::ARG_SEARCH,
+			'label' => __( 'Find a student', 'wpcredits-program-manager' ),
+			'type'  => 'search',
+			'value' => (string) $filters['search'],
+			'hint'  => self::search_hint( $can_manage ),
 		);
+		$group  = array(
+			'id'      => 'wpcpm-roster-status',
+			'name'    => self::ARG_STATUS,
+			'key'     => self::ARG_STATUS,
+			'label'   => __( 'Group', 'wpcredits-program-manager' ),
+			'type'    => 'select',
+			'options' => array_merge( array( '' => __( 'All students', 'wpcredits-program-manager' ) ), self::group_labels() ),
+			'value'   => (string) $filters['status'],
+		);
+
 		// Each student is a fold and not a row under headings, so the sort is a field at every width.
-		$fields .= WPCPM_UI::sort_field(
+		$sort = WPCPM_UI::sort_field(
 			array(
 				'id'      => 'wpcpm-roster-sort',
 				'name'    => self::PREFIX . '_sort',
@@ -690,58 +678,52 @@ class WPCPM_Institution_Roster_View {
 			)
 		);
 
-		echo '<div class="wpcpm-ui-fields">' . $fields . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field().
-
-		$buttons = array(
-			WPCPM_UI::button(
-				array(
-					'label' => __( 'Show', 'wpcredits-program-manager' ),
-					'kind'  => 'secondary',
-				)
+		$fields = array(
+			$search,
+			array(
+				'id'      => 'wpcpm-roster-cohort',
+				'name'    => self::ARG_COHORT,
+				'label'   => __( 'Cohort', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'options' => $cohort_options,
+				'value'   => (string) $cohort,
 			),
+			$group,
 		);
 
-		if ( '' !== $filters['status'] || '' !== $filters['search'] ) {
-			$buttons[] = WPCPM_UI::button(
-				array(
-					'label' => __( 'Clear the filters', 'wpcredits-program-manager' ),
-					'kind'  => 'quiet',
-					'href'  => remove_query_arg( array( self::ARG_STATUS, self::ARG_SEARCH, self::ARG_STUDENT ) ),
-				)
-			);
-		}
+		echo WPCPM_UI::narrow( $fields, $sort ) . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::narrow().
 
-		$export = self::export_url( $record_id, $cohort );
+		$chosen = WPCPM_UI::chosen(
+			array( $search, $group ),
+			static function ( string $key ): string {
+				return (string) remove_query_arg( array( $key, self::ARG_STUDENT ) );
+			},
+			(string) remove_query_arg( array( self::ARG_STATUS, self::ARG_SEARCH, self::ARG_STUDENT ) )
+		);
 
-		if ( '' !== $export ) {
-			$buttons[] = WPCPM_UI::button(
-				array(
-					'label' => __( 'Download this cohort (CSV)', 'wpcredits-program-manager' ),
-					'kind'  => 'quiet',
-					'href'  => $export,
-				)
-			);
-		}
-
-		echo WPCPM_UI::actions( $buttons ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::button() and WPCPM_UI::actions().
-		echo '</form>';
+		echo $chosen; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
 	}
 
 	/**
-	 * The cohort summary on the parts (design 6.1): a plain block, its heading the cohort's name, then today's two
-	 * sentences; no colored edge.
+	 * The count line (1.123.145), as over the Administrator's lists: the cohort's name, its numbers and the semester's
+	 * before it, and at its end the file of that cohort, behind the export's own fence. The numbers are the cohort's, and
+	 * so is the file, whatever the group or the search asks for.
 	 *
-	 * @param array  $rows   The institution's index rows.
-	 * @param string $cohort The chosen cohort.
+	 * @param string $record_id Institutions record ID, which the export's fence needs.
+	 * @param array  $rows      The institution's index rows.
+	 * @param string $cohort    The chosen cohort.
 	 */
-	private static function render_summary( array $rows, $cohort ) {
-		$sentences = self::strip_sentences( $rows, $cohort );
+	private static function render_count_line( $record_id, array $rows, $cohort ) {
+		$export = self::export_url( $record_id, $cohort );
+		$file   = '' === $export ? '' : WPCPM_UI::button(
+			array(
+				'label' => __( 'Download this cohort (CSV)', 'wpcredits-program-manager' ),
+				'kind'  => 'quiet',
+				'href'  => $export,
+			)
+		);
 
-		echo '<section class="wpcpm-roster__summary wpcpm-ui-block">'
-			. WPCPM_UI::heading( WPCPM_Cohort::label( $cohort ), 'h3' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
-			. WPCPM_UI::intro( $sentences[0] ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
-			. WPCPM_UI::intro( $sentences[1] ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
-			. '</section>';
+		echo WPCPM_UI::list_head( WPCPM_Cohort::label( $cohort ), $file, implode( ' ', self::strip_sentences( $rows, $cohort ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::button() and WPCPM_UI::list_head().
 	}
 
 	/**
@@ -756,14 +738,15 @@ class WPCPM_Institution_Roster_View {
 	 * @param string $here    The current URL, without the detail view's argument.
 	 * @param array  $filters The chosen group and search term.
 	 * @param array  $state   `list_state()`.
+	 * @param bool   $one     Whether the search found one person on the whole page, whose row is then open.
 	 */
-	private static function render_group_parts( $key, $label, array $rows, array $columns, $here, array $filters, array $state ) {
+	private static function render_group_parts( $key, $label, array $rows, array $columns, $here, array $filters, array $state, $one ) {
 		$count = count( $rows );
 		$whole = $filters['status'] === $key;
 		$found = '' !== $filters['search'] && $count > 0;
 		// The group asked for is open whatever its length, and so is one a search found somebody in: nobody should have
-		// to open what they have just asked to see.
-		$open = $whole || ( ( $found || ! in_array( $key, array( 'finished', 'not_started' ), true ) ) && $count <= self::OPEN_MAX );
+		// to open what they have just asked to see. A group of nobody stays closed: its head says the number (1.123.145).
+		$open = $whole || ( $count > 0 && ( $found || ! in_array( $key, array( 'finished', 'not_started' ), true ) ) && $count <= self::OPEN_MAX );
 		$page = $whole ? WPCPM_List_State::slice( $rows, $state ) : array( 'rows' => array_slice( $rows, 0, self::SHOWN ) );
 
 		self::fold_open( $key, $label, $count, $open );
@@ -783,7 +766,7 @@ class WPCPM_Institution_Roster_View {
 			foreach ( $page['rows'] as $row ) {
 				if ( is_array( $row ) ) {
 					echo WPCPM_UI::inner_item(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
-					self::render_student_parts( $row, $columns, $here, $count );
+					self::render_student_parts( $row, $columns, $here, $one );
 					echo WPCPM_UI::inner_item_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 				}
 			}
@@ -969,14 +952,14 @@ class WPCPM_Institution_Roster_View {
 	 * One student on the parts (design 6.1): an inner fold, its media the 44px photo or the name's first letter, its
 	 * title the name (a link to the student's card when there is an account) as it is, its second
 	 * piece the dates whole and the mentor, the program's status a tag at its end; its body a key and value table of the
-	 * permitted columns. Open when the group holds one student, as today.
+	 * permitted columns.
 	 *
 	 * @param array  $row     The index row.
 	 * @param array  $columns The columns the fence permits.
 	 * @param string $here    The current URL, without the detail view's argument.
-	 * @param int    $total   How many students are in this group.
+	 * @param bool   $open    Whether the row is open: it is the one person a search found.
 	 */
-	private static function render_student_parts( array $row, array $columns, $here, $total ) {
+	private static function render_student_parts( array $row, array $columns, $here, $open ) {
 		$values  = self::values( $row );
 		$cells   = self::cells_parts( $values );
 		$name    = isset( $row['name'] ) ? trim( (string) $row['name'] ) : '';
@@ -1029,7 +1012,7 @@ class WPCPM_Institution_Roster_View {
 				'portrait'    => $portrait,
 				'initials'    => WPCPM_UI::initials( $name ),
 				'tag'         => $tag,
-				'open'        => 1 === (int) $total,
+				'open'        => (bool) $open,
 			)
 		);
 
@@ -1058,6 +1041,7 @@ class WPCPM_Institution_Roster_View {
 			array( $label, $value ),
 			array(
 				'keyvalue' => true,
+				'two'      => true,
 				'caption'  => sprintf(
 					/* translators: %s: student name. */
 					__( 'Program details for %s', 'wpcredits-program-manager' ),
@@ -1283,7 +1267,7 @@ class WPCPM_Institution_Roster_View {
 
 		echo WPCPM_UI::intro( __( 'These students are reporting their progress, but the program records hold no enrollment for them yet, so they are not counted in the groups above. An Administrator needs to complete the record.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 
-		$list = WPCPM_UI::list_open();
+		$list = WPCPM_UI::list_open( array( 'titles' => 'names' ) );
 
 		foreach ( $people as $person ) {
 			$status = trim( (string) $person['status'] );

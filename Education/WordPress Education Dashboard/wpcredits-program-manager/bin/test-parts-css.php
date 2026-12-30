@@ -604,6 +604,29 @@ ck( 'design 2.7: inside a card the outer cells have no padding at the table\'s e
 ck( 'design 2.7: numbers are right-aligned in tabular figures and never wrap; dates and short cells never wrap', array( $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'text-align: end' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'font-variant-numeric: tabular-nums' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'white-space: nowrap' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--date', 'white-space: nowrap' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--short', 'white-space: nowrap' ), $has( '.wpcpm-ui-table code', 'white-space: nowrap' ) ), array( true, true, true, true, true, true ) );
 ck( 'design 2.7: the action cell is right-aligned, centered, 2px above and below', array( $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'text-align: end' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'vertical-align: middle' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'padding-top: 2px' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'padding-bottom: 2px' ) ), array( true, true, true, true ) );
 ck( 'design 2.7: key and value, a 320px label column, 600 muted labels; an empty value is muted', array( $has( '.wpcpm-ui-table--keyvalue th', 'width: 320px' ), $has( '.wpcpm-ui-table--keyvalue th', 'font: 600 14px/20px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-table--keyvalue th', 'color: var( --wpcpm-f-muted )' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--empty', 'color: var( --wpcpm-f-muted )' ) ), array( true, true, true, true ) );
+// A card alone on its page (1.123.145): the page is the card, so its body has no edge and no inset, its first block none
+// over it; the help link stands at the line's end at every width, outweighing the folds' own rule that hides it on a phone.
+$pc = '.wpcpm-frame .wpcpm-page-card > ';
+ck( 'a card alone on its page: no box, no inset, no room over its first block, the help link on a line of its own', array(
+	in_array( 'border: 0', $frame_map[ $pc . '.wpcpm-page-card__body' ] ?? array(), true ),
+	in_array( 'padding: 0', $frame_map[ $pc . '.wpcpm-page-card__body' ] ?? array(), true ),
+	in_array( 'margin-top: 0', $frame_map[ $pc . '.wpcpm-page-card__body > :first-child' ] ?? array(), true ),
+	in_array( 'padding-top: 0', $frame_map[ $pc . '.wpcpm-page-card__body > .wpcpm-ui-list__empty:first-child' ] ?? array(), true ),
+	in_array( 'display: flex', $frame_map[ $pc . '.wpcpm-page-card__top' ] ?? array(), true ),
+	in_array( 'margin-inline-start: auto', $frame_map[ $pc . '.wpcpm-page-card__top > a' ] ?? array(), true ),
+), array( true, true, true, true, true, true ) );
+// Short pages (1.123.145): the same table on two columns, where each has 400px; auto-fit does it by the room there is, so no
+// query asks. Each row is one line of the grid with its own hairline, and the last line's is clipped where the table
+// ends its block, one row in it or two.
+ck( 'a key and value table on two columns: a grid of rows of at least 400px, the label two parts and the value three, the hairline under the whole row', array(
+	$has( '.wpcpm-ui-table--two > tbody', 'display: grid' ),
+	$has( '.wpcpm-ui-table--two > tbody', 'grid-template-columns: repeat( auto-fit, minmax( min( 100%, max( 400px, 50% - 20px ) ), 1fr ) )' ),
+	$has( '.wpcpm-ui-table--two tr', 'grid-template-columns: minmax( 0, 2fr ) minmax( 0, 3fr )' ),
+	$has( '.wpcpm-ui-table--two tr', 'border-bottom: 1px solid var( --wpcpm-f-line-soft )' ),
+	$has( '.wpcpm-ui-table--two th', 'width: auto' ),
+	$has( '.wpcpm-ui-table--two:last-child', 'overflow: hidden' ),
+	$has( '.wpcpm-ui-table--two:last-child > tbody', 'margin-bottom: -1px' ),
+), array( true, true, true, true, true, true, true ) );
 ck( 'design 2.7: a table that is the last thing in a fold draws no hairline of its own at the end', $has( '.wpcpm-ui-fold__body > .wpcpm-ui-table:last-child tr:last-child td', 'border-bottom: 0' ), true );
 // Task 17: a table that ends its card from inside a form (Students gone quiet) says so by its modifier, and the sheet
 // gives it the same declaration by that class alone: no element in front of it, no :has().
@@ -1244,15 +1267,16 @@ ck( 'Task 18d: a row with a tag in a list with its facts under the name: name, t
 	count( array_filter( $parts, static function ( $r ) { return false === strpos( $r[0], '.wpcpm-ui-table' ) && ( false !== strpos( $r[0], '.wpcpm-status +' ) || false !== strpos( $r[0], '.wpcpm-status ~' ) ); } ) ),
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__name', 'grid-column: 1' ),
 ), array( true, true, true, 0, true ) );
-// On a phone a row of such a list reads name and tag, facts, the note, then the action last: the row is the grid, its
-// line giving up its box, so the note (printed after the line) comes before the action, which the grid places last.
+// On a phone a row of such a list reads name and tag, facts, the note, then the action last: the row is the run, its
+// line giving up its box, so the note (printed after the line) comes before the action, which the order places last.
 $t18d_row = '.wpcpm-ui-list--under .wpcpm-ui-list__row--note';
 ck( 'Task 18d: on a phone a row of a list with its facts under the name puts its note before its action, the action last', array(
-	$in( $m6, $t18d_row, 'display: grid' ) && $in( $m6, $t18d_row, 'grid-template-columns: minmax( 0, 1fr ) auto' ) && $in( $m6, $t18d_row, 'gap: 8px 16px' ) && $in( $m6, $t18d_row, 'padding: 8px 0' ),
+	// 1.123.145: a run that wraps, in place of a grid of two columns, so its tag goes under a name it would break.
+	$in( $m6, $t18d_row, 'display: flex' ) && $in( $m6, $t18d_row, 'flex-wrap: wrap' ) && $in( $m6, $t18d_row, 'gap: 8px 16px' ) && $in( $m6, $t18d_row, 'padding: 8px 0' ),
 	$in( $m6, $t18d_row . ' > .wpcpm-ui-list__line', 'display: contents' ),
-	$in( $m6, $t18d_row . ' > .wpcpm-ui-list__note', 'grid-column: 1 / -1' ) && $in( $m6, $t18d_row . ' > .wpcpm-ui-list__note', 'padding: 0' ),
+	$in( $m6, $t18d_row . ' > .wpcpm-ui-list__note', 'flex: 1 1 100%' ) && $in( $m6, $t18d_row . ' > .wpcpm-ui-list__note', 'padding: 0' ),
 	$in( $m6, $t18d_row . ' .wpcpm-ui-list__act', 'order: 1' ),
-	$in( $m6, $t18d_row . ' > .wpcpm-ui-list__form', 'order: 2' ) && $in( $m6, $t18d_row . ' > .wpcpm-ui-list__form', 'grid-column: 1 / -1' ),
+	$in( $m6, $t18d_row . ' > .wpcpm-ui-list__form', 'order: 2' ) && $in( $m6, $t18d_row . ' > .wpcpm-ui-list__form', 'flex: 1 1 100%' ),
 	$weight( $t18d_row . ' > .wpcpm-ui-list__note' ) > $weight( '.wpcpm-ui-list__note' ),
 	// Inside an inner fold the first and last rows keep taking no room at the body's ends (point 7c).
 	$sel_decls( '.wpcpm-ui-fold--inner > .wpcpm-ui-fold__body > .wpcpm-ui-list:first-child > .wpcpm-ui-list__row:first-child' ),
@@ -1910,6 +1934,57 @@ ck( 'short pages: the closed line of the bar over a list is drawn under 800px al
 	array_values( array_filter( $fold_css, static function ( $r ) use ( $fold_off ) { return 0 !== strpos( $r[0], $fold_off ) && false !== strpos( implode( ';', $r[1] ), 'none' ); } ) ),
 ), array( true, true, array( true, true, true ), array() ) );
 
+// 1.123.145: how many rows are selected, beside the press of the bar and in the heading of a folded group. Empty, as it is
+// without the script, neither takes room. Beside the press it is drawn where the bar's fields stand one under another, on a
+// phone and in a main area under 800px: on one line the number is in view beside them already.
+$beside_of = array();
+preg_match_all( '~(@media \(max-width: 600px\)|@container wpcpm-main \( max-width: 799\.98px \)) \{(.*?)\n\}~s', $raw, $beside_m, PREG_SET_ORDER );
+foreach ( $beside_m as $beside_one ) {
+	if ( false !== strpos( $beside_one[2], '.wpcpm-ui-pick-bar__group' ) ) {
+		$beside_css  = rules_of( $beside_one[2] );
+		$beside_of[] = array( $in( $beside_css, '.wpcpm-ui-pick-bar__send', 'display: flex' ), $in( $beside_css, '.wpcpm-ui-pick-bar__beside:not( :empty )', 'display: block' ) );
+	}
+}
+ck( 'how many rows are selected stands beside the press where the bar is stacked and nowhere else, and in a folded group\'s heading; empty, neither is drawn', array(
+	$has( '.wpcpm-ui-pick-bar__beside', 'display: none' ),
+	$beside_of,
+	$has( '.wpcpm-ui-fold__picked:empty', 'display: none' ),
+	$has( '.wpcpm-ui-fold__picked', 'white-space: nowrap' ),
+), array( true, array( array( true, true ), array( true, true ) ), true, true ) );
+
+// 1.123.145: on a phone a tag never breaks the name it stands beside. A list of names (its facts under the name, or
+// `titles` names) draws a row as a run that wraps: the name as wide as its words and growing into the room left, the tag
+// after it while both fit, under it when they do not. One rule for every such list, a row with a note too, in both narrow
+// forms. A list of sentences keeps the grid, its tags in one column.
+$names_wrong = array();
+preg_match_all( '~@container wpcpm-main \( max-width: 799\.98px \) \{(.*?)\n\}~s', $raw, $names_m );
+foreach ( array( 'the window' => $media( '(max-width: 600px)' ), 'the main area' => rules_of( implode( "\n", $names_m[1] ) ) ) as $names_form => $names_css ) {
+	foreach ( array( '.wpcpm-ui-list--under', '.wpcpm-ui-list--names' ) as $names_list ) {
+		foreach ( array( '.wpcpm-ui-list__line' => array( 'display: flex', 'flex-wrap: wrap' ), '.wpcpm-ui-list__name' => array( 'flex: 1 1 auto' ), '.wpcpm-ui-list__facts' => array( 'flex: 1 1 100%' ), '.wpcpm-ui-list__act' => array( 'flex: 1 1 100%' ) ) as $names_part => $names_wants ) {
+			foreach ( $names_wants as $names_want ) {
+				if ( ! $in( $names_css, $names_list . ' ' . $names_part, $names_want ) ) {
+					$names_wrong[] = "$names_form $names_list $names_part $names_want";
+				}
+			}
+		}
+	}
+	foreach ( array( '.wpcpm-ui-list__row--note', '.wpcpm-ui-list__row--more' ) as $names_row ) {
+		if ( ! $in( $names_css, '.wpcpm-ui-list--under ' . $names_row, 'display: flex' ) || ! $in( $names_css, '.wpcpm-ui-list--under ' . $names_row, 'flex-wrap: wrap' ) ) {
+			$names_wrong[] = "$names_form $names_row";
+		}
+	}
+}
+ck( 'on a phone a list of names draws its row as a run that wraps, so a tag that would break the name goes under it, a row with a note too', $names_wrong, array() );
+ck( 'the rule is the parts\' alone: no page has one of its own for the tag of a list row', array_values( array_filter( array_map( 'basename', glob( __DIR__ . '/../assets/css/*.css' ) ), static function ( $file ) { return 'parts.css' !== $file && 1 === preg_match( '~\.wpcpm-ui-list__line[^{},]*\.wpcpm-status~', (string) file_get_contents( __DIR__ . '/../assets/css/' . $file ) ); } ) ), array() );
+
+// 1.123.145: a phone's row under a heading keeps the 10px its other rows have over them (Follow-ups due), as a list's first
+// row does; a table that nothing names starts at its first line, as before.
+$t145_phone = rules_of( implode( "\n", preg_match_all( '~@container wpcpm-main \( max-width: 479\.98px \) \{(.*?)\n\}~s', $raw, $t145_m ) ? $t145_m[1] : array() ) );
+ck( 'on a phone the first row of a table right under its heading has the room every row has, and no other table\'s first row does', array(
+	$in( $t145_phone, '.wpcpm-ui-h + .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tbody tr:first-child', 'padding-top: 10px' ),
+	$in( $t145_phone, '.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr:first-child', 'padding-top: 0' ),
+	$in( $t145_phone, '.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr', 'padding: 10px 0' ),
+), array( true, true, true ) );
 // Lists, 1.123.137: a wide table stacks its rows sooner, so its headings that sort give way to Sort by at that same width.
 foreach ( array( '879.98px' => '--wide', '935.98px' => '--wide-936' ) as $sorts_max => $sorts_wide ) {
 	$sorts_cq = 1 === preg_match( '~@container wpcpm-main \( max-width: ' . preg_quote( $sorts_max, '~' ) . ' \) \{(.*?)\n\}~s', $raw_lists, $sorts_m ) ? rules_of( $sorts_m[1] ) : array();

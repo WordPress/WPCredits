@@ -2657,11 +2657,13 @@ final class WPCPM_Sponsor_Offers {
 
 		WPCPM_Dashboard_Card::open(
 			array(
-				'key'    => self::CARD,
-				'title'  => __( 'Offers and codes', 'wpcredits-program-manager' ),
-				'count'  => count( $offers ),
-				'open'   => true,
-				'state'  => 0 < $queued
+				'key'         => self::CARD,
+				'title'       => __( 'Offers and codes', 'wpcredits-program-manager' ),
+				'count'       => count( $offers ),
+				'open'        => true,
+				// The month's claims in all are said nowhere else for a sponsor whose page holds this card alone.
+				'state_stays' => true,
+				'state'       => 0 < $queued
 					? sprintf(
 						/* translators: 1: how many of the sponsor's offers are live today, 2: how many of its offers, or changes to them, wait for an Administrator's review, 3: how many times they were claimed this month. */
 						_n( '%1$s live, %2$s waiting for review, %3$s claim this month', '%1$s live, %2$s waiting for review, %3$s claims this month', $month, 'wpcredits-program-manager' ),
@@ -2675,7 +2677,7 @@ final class WPCPM_Sponsor_Offers {
 						number_format_i18n( self::live_count( $record ) ),
 						number_format_i18n( $month )
 					),
-				'action' => array(
+				'action'      => array(
 					'label'   => __( 'New offer', 'wpcredits-program-manager' ),
 					/* translators: read after "New offer" by a screen reader alone. */
 					'context' => __( 'for the program\'s students and mentors', 'wpcredits-program-manager' ),
@@ -2994,9 +2996,9 @@ final class WPCPM_Sponsor_Offers {
 		$i     = 0;
 
 		foreach ( $values as $key => $n ) {
-			$h      = 0 === $n ? 1 : max( 2, (int) round( 30 * $n / $top ) );
-			$bars  .= sprintf( '<rect class="%1$s" x="%2$d" y="%3$d" width="14" height="%4$d"/>', $i === $last ? 'is-now' : 'is-past', $x, 31 - $h, $h );
-			$x     += 20;
+			$h       = 0 === $n ? 1 : max( 2, (int) round( 30 * $n / $top ) );
+			$bars   .= sprintf( '<rect class="%1$s" x="%2$d" y="%3$d" width="14" height="%4$d"/>', $i === $last ? 'is-now' : 'is-past', $x, 31 - $h, $h );
+			$x      += 20;
 			$words[] = sprintf(
 				/* translators: 1: a month's name, 2: how many claims it had. */
 				__( '%1$s: %2$s', 'wpcredits-program-manager' ),

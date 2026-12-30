@@ -1656,6 +1656,20 @@ set_tier( $A, 'backer' );
 $draws_backer = $draws();
 set_tier( $A, 'champion' );
 $draws_champion = $draws();
+// The dashboard reads the view a page at a time (1.123.145) and names the one it draws: the card of that page and
+// no other, whole, and none for a page another card owns; with none named both, as before.
+$both_cards = card( $T, $A, $context );
+$one_card   = array_map( static function ( $page ) use ( $T, $A, $context ) { return card( $T, $A, array( 'page' => $page ) + $context ); }, array( 'none' => '', 'sponsorship' => 'sponsorship', 'events' => 'events', 'reports' => 'reports', 'badge' => 'badge' ) );
+$card_keys  = static function ( $html ) { preg_match_all( '#<details id="wpcpm-sponsor-([a-z]+)"#', $html, $keys ); return $keys[1]; };
+ck( 'the page the dashboard names draws its one card, as it is among the two, and a page of another card draws neither', array(
+	array_map( $card_keys, $one_card ),
+	$one_card['none'] === $both_cards,
+	$one_card['sponsorship'] . $one_card['events'] === $both_cards,
+), array(
+	array( 'none' => array( 'sponsorship', 'events' ), 'sponsorship' => array( 'sponsorship' ), 'events' => array( 'events' ), 'reports' => array(), 'badge' => array() ),
+	true,
+	true,
+) );
 set_tier( $A, 'champion', day_from_today( -1 ) );
 $draws_lapsed_none  = $draws();
 $sevent_draws       = seed_sevent( $A, 'approved', strtotime( '2026-11-04 15:00:00 UTC' ), 60, 'Mango drawn or not', array( 42 ) );
@@ -2231,6 +2245,11 @@ ck( 'one yearly report is one, and finals() is the card\'s list: the final repor
 	is_callable( array( 'WPCPM_Sponsor_Report_Card', 'finals' ) ) ? array_map( static function ( $post ) { return (int) $post->ID; }, WPCPM_Sponsor_Report_Card::finals( $A ) ) : 'finals() is not public',
 	is_callable( array( 'WPCPM_Sponsor_Report_Card', 'finals' ) ) ? WPCPM_Sponsor_Report_Card::finals( 'recNOREPORTS00001' ) : 'finals() is not public',
 ), array( '1 yearly report, the latest for October 2025 to September 2026', array( $r_new, $r_old, $r_marked ), array() ) );
+ck( 'and it is drawn on its own page of the view alone (1.123.145), whole, or where no page is named', array(
+	report_card( $A, array( 'page' => 'reports' ) + $context ) === report_card( $A, $context ),
+	report_card( $A, array( 'page' => 'sponsorship' ) + $context ),
+	report_card( $A, array( 'page' => 'badge' ) + $context ),
+), array( true, '', '' ) );
 // A report whose last day was lost is still listed, and its row counts it without naming a term it
 // cannot read, rather than a sentence with the months left blank.
 $RC      = 'spoAAAA0000000003';

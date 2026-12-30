@@ -536,11 +536,16 @@ final class WPCPM_Sponsor_Badge {
 	 * and no action after the fold, since the Copy button is inside.
 	 *
 	 * @param string $record  Sponsor key.
-	 * @param array  $context `can_manage`, `open`, `viewer`.
+	 * @param array  $context `can_manage`, `open`, `viewer` and `page`.
 	 * @param string $today   A `Y-m-d` date, or '' for today; the dashboard passes none.
 	 */
 	public static function render( $record, array $context, $today = '' ) {
 		if ( ! WPCPM_Sponsor_Tiers::live() ) {
+			return;
+		}
+
+		// The dashboard reads the view a page at a time (1.123.145): nothing on another card's page.
+		if ( ! empty( $context['page'] ) && self::CARD !== $context['page'] ) {
 			return;
 		}
 

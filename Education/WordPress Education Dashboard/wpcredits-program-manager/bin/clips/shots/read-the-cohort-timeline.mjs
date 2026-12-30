@@ -14,6 +14,8 @@ export default {
     { pointerTo: { text: 'Mentor places', exact: true }, hold: 0.9 },
     { pointerTo: { text: 'Mentors to recruit', exact: true }, hold: 1.4, poster: true },
     { caption: 'Read the sentence under them: it says from which month the mentors are short, or tight, or that they cover the next six months.', pointerTo: { text: /the confirmed students alone need more places|are tight|cover the next six months/ }, hold: 3.4 },
+    { caption: 'Press Month by month.', scrollToControl: { role: 'link', name: 'Month by month' }, offset: 120, hold: 0.3 },
+    { press: { role: 'link', name: 'Month by month', expectUrl: 'wpcpm_page=months' }, hold: 0.8 },
     { caption: 'In Month by month, find the first month whose Outlook is not Covered, and read its Balance.', scrollToControl: { role: 'heading', name: 'Month by month' }, offset: 48, hold: 0.6 },
     { pointerTo: { role: 'cell', name: 'SHORT', exact: false }, hold: 1.4 },
     { pointerTo: { role: 'cell', name: /short$/ }, hold: 2.4 },

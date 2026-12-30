@@ -233,7 +233,9 @@ foreach ( $cards as $card => $view ) {
 	ck( "card_url( $card ) ends at its anchor", substr( WPCPM_Institutions_Dashboard::card_url( $card ), -strlen( "#wpcpm-$card" ) ), "#wpcpm-$card" );
 }
 ck( 'a card no view lists is on the Overview', WPCPM_Institutions_Dashboard::view_of( 'nothing' ), 'overview' );
-ck( 'an item anchor replaces the card one', WPCPM_Institutions_Dashboard::card_url( 'import', '', 'wpcpm-import-file' ), $page . '?wpcpm_view=enroll#wpcpm-import-file' );
+ck( 'an item anchor replaces the card one', WPCPM_Institutions_Dashboard::card_url( 'import', '', 'wpcpm-import-file' ), $page . '?wpcpm_view=enroll&wpcpm_page=list#wpcpm-import-file' );
+ck( 'the form\'s own anchor is on both of its pages, so its address names neither', WPCPM_Institutions_Dashboard::card_url( 'import' ), $page . '?wpcpm_view=enroll#wpcpm-import' );
+ck( 'the box a note is typed in opens Notes', WPCPM_Institutions_Dashboard::card_url( 'talks', $rec, 'wpcpm-talks-note-text' ), $page . '?wpcpm_view=administrators&wpcpm_page=notes&wpcpm_institution_view=' . $rec . '#wpcpm-talks-note-text' );
 ck( 'args travel before the anchor', WPCPM_Institutions_Dashboard::card_url( 'report', $rec, '', array( 'wpcpm_report' => '2026-H1' ) ), $page . '?wpcpm_view=reports&wpcpm_report=2026-H1&wpcpm_institution_view=' . $rec . '#wpcpm-report' );
 
 // Review Focus 1: old addresses.

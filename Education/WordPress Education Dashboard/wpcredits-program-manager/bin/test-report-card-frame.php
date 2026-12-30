@@ -201,6 +201,19 @@ echo "--- the figures\n";
 $fig = $F::figures( array( array( 'value' => 3, 'label' => 'need a call' ), array( 'value' => 12, 'label' => 'are doing well' ) ), 'Students by what they need' );
 ck( 'the figures band', $fig, '<section class="wpcpm-figures wpcpm-figures--2" aria-label="Students by what they need"><div class="wpcpm-figure"><p class="wpcpm-figure__value">3</p><p class="wpcpm-figure__label">need a call</p></div><div class="wpcpm-figure"><p class="wpcpm-figure__value">12</p><p class="wpcpm-figure__label">are doing well</p></div></section>' );
 ck( 'no figure, no band', $F::figures( array(), 'x' ), '' );
+// Mentor impact's Figures (1.123.145): a figure under a title of its own, with what else is counted of the same people
+// under it, a line each; a line whose list the site has links to it, and one with no words is none.
+// 1.123.145: two figures stand side by side on a phone too, 16px each side of the line between them; more of them, and
+// figures with a title and lines of their own, stand under each other as before.
+$fig_css    = (string) preg_replace( array( '~/\*.*?\*/~s', '~\s+~' ), array( '', ' ' ), (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) );
+$fig_narrow = 1 === preg_match( '~@container wpcpm-main \( max-width: 760px \) \{ (?:[^{}]*\{[^{}]*\} )*?[^{}]*\.wpcpm-figures--5 \{.*?\} \}~', $fig_css, $fig_m ) ? $fig_m[0] : '';
+ck( 'on a phone two figures stand side by side, any other number under each other', array(
+	str_contains( $fig_narrow, '.wpcpm-figures, .wpcpm-figures--2.wpcpm-figures--parts, .wpcpm-figures--3, .wpcpm-figures--5 { grid-template-columns: minmax( 0, 1fr ); }' ),
+	str_contains( $fig_narrow, '.wpcpm-figures--2 { grid-template-columns: repeat( 2, minmax( 0, 1fr ) ); }' ),
+	str_contains( $fig_narrow, '.wpcpm-figures--2:not( .wpcpm-figures--parts ) > .wpcpm-figure:first-child { padding-inline-end: 16px; }' ),
+	str_contains( $fig_narrow, '.wpcpm-figures--2:not( .wpcpm-figures--parts ) > .wpcpm-figure + .wpcpm-figure { padding-inline-start: 16px; }' ),
+), array( true, true, true, true ) );
+ck( 'a figure with a title and lines under it', $F::figures( array( array( 'title' => 'Mentors & more', 'value' => 2, 'of' => 4, 'label' => 'have students now', 'rows' => array( array( 'label' => 'Without a <b>student', 'value' => 1234, 'href' => 'https://example.org/?a=1' ), array( 'label' => 'On a typical list', 'value' => '4.5' ), array( 'label' => ' ', 'value' => 3 ), 'x' ) ) ), 'Mentor impact' ), '<section class="wpcpm-figures wpcpm-figures--1 wpcpm-figures--parts" aria-label="Mentor impact"><div class="wpcpm-figure"><h3 class="wpcpm-ui-h">Mentors &amp; more</h3><p class="wpcpm-figure__value">2<small> / 4</small></p><p class="wpcpm-figure__label">have students now</p><p class="wpcpm-figure__bar" aria-hidden="true"><span style="width: 50%"></span></p><dl class="wpcpm-figure__rows"><div><dt><a href="https://example.org/?a=1">Without a &lt;b&gt;student</a></dt><dd>1,234</dd></div><div><dt>On a typical list</dt><dd>4.5</dd></div></dl></div></section>' );
 $warned = false;
 set_error_handler( function () use ( &$warned ) { $warned = true; return true; } );
 $odd_figures = $F::figures( array( 'x', array( 'label' => 'need a call' ) ), 'Students by what they need' );

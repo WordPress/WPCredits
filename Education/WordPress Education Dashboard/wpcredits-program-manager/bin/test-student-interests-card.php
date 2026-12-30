@@ -86,9 +86,9 @@ function here() {
 		'eli' => wants( 'Eli', 'spam', '2026-12-01' ),
 	);
 }
-/** The card, as a request of its own. */
+/** The card, as a request of its own, on a page that has read what the last press named. */
 function card( array $get = array() ) {
-	return drawn( static function () { Card::render( Card::read() ); }, $get );
+	return drawn( static function () { WPCPM_Dashboard_Card::forget(); WPCPM_Dashboard_Card::targeted(); Card::render( Card::read() ); }, $get );
 }
 /** Whether the fold of answered ones stands open. */
 function unfolded( $html ) {
@@ -100,10 +100,17 @@ function halves( $html ) {
 	$at = strpos( $html, 'id="' . Card::ANCHOR . '"' );
 	return false === $at ? array( $html, '' ) : array( substr( $html, 0, $at ), substr( $html, $at ) );
 }
+/** The students' lines on some markup, in its order: "open" or "closed" and the name, the second row, the state's tag. */
+function lines_in( $html ) {
+	preg_match_all( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary[^>]*>((?:(?!</summary>).)*)</summary><div class="wpcpm-ui-fold__body"><article id?#s', str_replace( '<article class="wpcpm-student-interest wpcpm-ui-item" id', '<article i', $html ), $m, PREG_SET_ORDER );
+	return array_map( static function ( $line ) {
+		$said = array_map( static function ( $class ) use ( $line ) { return preg_match( '#<span class="' . $class . '">(.*?)</span>(?=<|$)#s', $line[2], $one ) ? plain( $one[1] ) : ''; }, array( 'wpcpm-ui-fold__title', 'wpcpm-ui-fold__second', 'wpcpm-ui-fold__end' ) );
+		return ( '' !== $line[1] ? 'open: ' : 'closed: ' ) . rtrim( implode( ' | ', $said ), ' |' );
+	}, $m );
+}
 /** The students' names on some markup, in its order. */
 function names_in( $html ) {
-	preg_match_all( '#<article[^>]*>.*?Example (\w+)#s', $html, $m );
-	return $m[1];
+	return preg_replace( '#^\w+: Example (\w+).*$#', '$1', lines_in( $html ) );
 }
 /** One student's part of the card. */
 function item( $html, $id ) {
@@ -133,18 +140,37 @@ ck( 'what to do, in a sentence', says( $open, 'Write to the person each student 
 ck( 'what Put back does, in the fold that offers it', says( $answered, 'Put back to New returns one to the students waiting. The student is sent nothing.' ), true );
 ck( 'the fold says how many and is closed, with the way to it above', array( says( $answered, 'Contacted, closed or spam 3' ), unfolded( $all ), false !== strpos( $open, 'href="#' . Card::ANCHOR . '"' ) ), array( true, false, true ) );
 
+echo "\n=== Each student is a line (1.123.145) ===\n";
+
+// One printer for every card (`WPCPM_Dashboard_Card::waiting_item()`): the name, how long the student waits, the state.
+$days  = static function ( $day ) { return WPCPM_Dashboard_Card::waited( strtotime( $day . ' 10:00:00 UTC' ) ); };
+$lines = array( 'open: Example Ben | ' . $days( '2026-12-03' ) . ' | Held for you', 'closed: Example Ana | ' . $days( '2026-12-05' ) . ' | New' );
+$today = WPCPM_Dates::day( time() );
+$gone  = array( 'closed: Example Dee | Closed, ' . $today, 'closed: Example Cas | Contacted, ' . $today, 'closed: Example Eli | Spam, ' . WPCPM_Dates::day( strtotime( '2026-12-01 10:00:00 UTC' ) ) );
+ck( 'the ones that wait: the name, how long, the state; the first is open', lines_in( $open ), $lines );
+ck( 'the ones answered: the name, what became of it and the day, all closed', lines_in( $answered ), $gone );
+/** The card as it comes back from a press on one student. */
+$after = static function ( $id ) {
+	WPCPM_Dashboard_Card::target( 'wpcpm-student-interests', $id );
+	return card();
+};
+ck( 'the one the last press was made on is open too', lines_in( halves( $after( $ids['ana'] ) )[0] ), array( $lines[0], str_replace( 'closed: ', 'open: ', $lines[1] ) ) );
+$back = $after( $ids['cas'] );
+ck( 'an answered one is open in its fold, where it can be put back; the next page is as before', array( unfolded( $back ), lines_in( halves( $back )[1] )[1], lines_in( halves( card() )[1] ), unfolded( card() ) ), array( true, str_replace( 'closed: ', 'open: ', $gone[1] ), $gone, false ) );
+ck( 'every press names its student, for the page it comes back to', array( substr_count( $all, 'name="wpcpm_return_item" value="' . $ids['ana'] . '"' ), substr_count( $all, 'name="wpcpm_return_item"' ) === substr_count( $all, 'name="wpcpm_return_to"' ) ), array( 3, true ) );
+
 echo "\n=== One interest ===\n";
 
 $ana = item( $all, $ids['ana'] );
-ck( 'who, from where, since when', array( says( $ana, 'Example Ana' ), says( $ana, Interest::reference_of( get_post( $ids['ana'] ) ) ), says( $ana, 'New' ), says( $ana, 'Example College' ), says( $ana, 'December 5, 2026' ) ), array( true, true, true, true, true ) );
+ck( 'its reference, from where, since when; its line said who and the state', array( 1 === preg_match( '#<h4 class="wpcpm-ui-item__title">' . Interest::reference_of( get_post( $ids['ana'] ) ) . '</h4>#', $ana ), says( $ana, 'Example College' ), says( $ana, 'December 5, 2026' ), substr_count( $ana, 'wpcpm-status' ) ), array( true, true, true, 0 ) );
 ck( 'the person to write to, as a link that opens an email to that mailbox alone', false !== strpos( $ana, '<a href="mailto:rep%2Bcredits@example.test">rep+credits@example.test</a>' ), true );
 ck( 'and the rest of the answers, a stranger\'s markup as text', array( says( $ana, 'Porto, Portugal' ), false !== strpos( $ana, 'href="https://college.example.test"' ), says( $ana, 'Computer Science' ), says( $ana, 'Based on required hours, Optional' ), false !== strpos( $ana, 'Second &lt;b&gt;line&lt;/b&gt;' ), says( $ana, 'ana@example.test' ) ), array( true, true, true, true, true, true ) );
 ck( 'what they agreed to, folded', says( $ana, 'Agreed to: I have told them. I agree.' ), true );
 ck( 'its presses, the usual one first', buttons( $ana ), array( 'Mark as contacted Example Ana', 'Close Example Ana', 'Mark as spam Example Ana' ) );
 $ben = item( $all, $ids['ben'] );
-ck( 'a held one says why, and takes the same presses', array( says( $ben, 'Held for you' ), says( $ben, 'It holds several links.' ), says( $ben, 'More than 40 arrived that day.' ), buttons( $ben ) ), array( true, true, true, array( 'Mark as contacted Example Ben', 'Close Example Ben', 'Mark as spam Example Ben' ) ) );
+ck( 'a held one says why, and takes the same presses', array( says( $ben, 'It holds several links.' ), says( $ben, 'More than 40 arrived that day.' ), buttons( $ben ) ), array( true, true, array( 'Mark as contacted Example Ben', 'Close Example Ben', 'Mark as spam Example Ben' ) ) );
 $cas = item( $all, $ids['cas'] );
-ck( 'an answered one says who did and when, and can be put back', array( says( $cas, 'Contacted' ), 1 === preg_match( '#Changed on .* by Example Admin\.#', plain( $cas ) ), buttons( $cas ) ), array( true, true, array( 'Close Example Cas' ) ) );
+ck( 'an answered one says who did and when, and can be put back', array( 1 === preg_match( '#Changed on .* by Example Admin\.#', plain( $cas ) ), buttons( $cas ) ), array( true, array( 'Close Example Cas' ) ) );
 ck( 'a closed one and a spam one: back, or away for good', array( buttons( item( $all, $ids['dee'] ) ), buttons( item( $all, $ids['eli'] ) ) ), array( array( 'Put back to New Example Dee', 'Delete for good Example Dee' ), array( 'Put back to New Example Eli', 'Delete for good Example Eli' ) ) );
 $odd = wants( 'Odd', 'new', '2026-12-06', array(), array( 'website' => 'javascript:alert(1)', 'contact_email' => 'no address', 'department' => '', 'representative' => '' ) );
 $odd = item( card(), $odd );
@@ -157,7 +183,7 @@ $all  = card();
 $back = 'redirect: ' . CARD_AT;
 ck( 'Mark as contacted comes back to the card', array( press( $all, Tab::ACTION_CONTACTED, $ids['ana'] ), Interest::state_of( get_post( $ids['ana'] ) ) ), array( array( 'sint-contacted', $back ), 'contacted' ) );
 $flash = get_user_meta( 9, 'wpcpm_flash', true );
-ck( 'and names it, for the page to say the outcome on it', $flash[ WPCPM_Dashboard_Card::TARGET ] ?? null, 'wpcpm-student-interests' );
+ck( 'and names it, for the page to say the outcome on it, and the student\'s line', array( $flash[ WPCPM_Dashboard_Card::TARGET ] ?? null, $flash[ WPCPM_Dashboard_Card::ITEM ] ?? null ), array( 'wpcpm-student-interests', $ids['ana'] ) );
 ck( 'and whose it was', $flash[ Tab::FLASH_WHO ] ?? null, 'Example Ana' );
 ck( 'the words name the button, and the student', array( Tab::messages()['sint-contacted'][1], Tab::messages( 'Example Ana' )['sint-contacted'][1], Tab::messages( 'Example Ana' )['sint-restored'][1] ), array( 'The interest is marked as contacted.', 'The interest of Example Ana is marked as contacted.', 'The interest of Example Ana is put back to New.' ) );
 ck( 'the link above the fold names what is in it', says( $open, 'See the 3 contacted, closed or spam' ), true );

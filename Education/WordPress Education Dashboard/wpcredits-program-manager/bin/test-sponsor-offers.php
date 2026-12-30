@@ -2296,10 +2296,10 @@ ob_start();
 WPCPM_Sponsor_Offer_Review::render_item( WPCPM_Sponsor_Offer_Review::waiting_all()[0], 'dashboard' );
 $item = ob_get_clean();
 // The item as the parts draw it, since its old branch left (Task 18b).
-ck( 'an item reads the offer as students would, then Approve and Return with a note, in the posts\' own words', array(
+ck( 'an item reads the offer as students would, then Approve and Return with a note, in the posts\' own words; its line on the card says its title and that it is new', array(
 	false !== strpos( $item, '<article class="wpcpm-sponsor-offer wpcpm-ui-item" id="wpcpm-sponsor-offer-' . $rv4 . '">' ),
-	false !== strpos( $item, 'Drawn &amp; &quot;decided&quot;' ),
-	false !== strpos( $item, 'A new offer' ),
+	array( WPCPM_Sponsor_Offer_Review::waiting_all()[0]['title'], WPCPM_Sponsor_Offer_Review::waiting_all()[0]['change'] ) === array( 'Drawn &amp; "decided"', 'new' ),
+	false !== strpos( $item, 'Sent ' ) && false === strpos( $item, 'A new offer' ),
 	false !== strpos( $item, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text">What you get</th><td class="wpcpm-ui-cell--text" role="cell">A year of hosting.</td></tr>' ),
 	false !== strpos( $item, 'value="wpcpm_offer_approve"' ) && false !== strpos( $item, '>Approve</button>' ),
 	false !== strpos( $item, '>Return with a note</button>' ),
@@ -2407,8 +2407,8 @@ ck( 'students claim the two codes the pool had, and the third claimant meets an 
 // What the Administrator reads: the codes themselves, web addresses first, as text.
 $GLOBALS['uid'] = 1;
 $item = hc_item( $hc );
-ck( 'the review item says it is changes to a live offer and lists the codes added under Codes added: how many, how many are web addresses, and the codes, web addresses first, as text and never as a link', array(
-	false !== strpos( $item, 'Changes to a live offer' ),
+ck( 'the review item is changes to a live offer, which its line on the card says, and lists the codes added under Codes added: how many, how many are web addresses, and the codes, web addresses first, as text and never as a link', array(
+	in_array( array( $hc, 'changes' ), rv_waiting(), true ),
 	hc_codes_block( $item ),
 ), array( true, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text">Codes added</th><td class="wpcpm-ui-cell--text" role="cell">2 codes in all. Of these, 1 is a web address, listed first.<code class="wpcpm-ui-code">https://shop.example/checkout?c=HELD1</code><code class="wpcpm-ui-code">HC-3</code></td></tr>' ) );
 ck( 'the fold for a return says the codes added are taken out of the offer', false !== strpos( $item, 'The codes added are taken out of the offer.' ), true );
@@ -3172,13 +3172,13 @@ $of_details = static function ( $html ) { return preg_match( '#<table class="wpc
 // Check 1: posted fields. The old forms left with their branch (Task 18b), so what the forms post is pinned to what
 // the old forms posted, read at 76b5ecff, where this check compared the two: the address, the guard, the hidden
 // fields in order with the nonce keyed to the offer, its referer, the fingerprint of what the item shows (keyed with
-// the site's own key, made afresh each run, so read through `fp_now()`) and the way back to the card, the box and its
+// the site's own key, made afresh each run, so read through `fp_now()`) and the way back to the offer's line on the card, the box and its
 // bound, no question.
 $of_form = static function ( $action, $id, array $boxes ) {
 	return array(
 		'posts'   => 'post https://example.test/wp-admin/admin-post.php ',
 		'guard'   => 'once ',
-		'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $id, '_wp_http_referer=/administrator-dashboard/', 'action=' . $action, 'wpcpm_offer=' . $id, 'wpcpm_seen=' . fp_now( $id ), 'wpcpm_return=dashboard', 'wpcpm_return_to=sponsor-offers-review' ),
+		'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $id, '_wp_http_referer=/administrator-dashboard/', 'action=' . $action, 'wpcpm_offer=' . $id, 'wpcpm_seen=' . fp_now( $id ), 'wpcpm_return=dashboard', 'wpcpm_return_to=sponsor-offers-review', 'wpcpm_return_item=' . $id ),
 		'boxes'   => $boxes,
 		'submits' => array( '=' ),
 		'asks'    => '',
@@ -3190,18 +3190,19 @@ ck( 'on, Approve and Return post exactly what the handlers read, for a new offer
 	WPCPM_Sponsor_Offer_Review::ACTION_RETURN  => array( $of_form( 'wpcpm_offer_return', $of_one, $of_note ), $of_form( 'wpcpm_offer_return', $of_pool, $of_note ) ),
 ) );
 
-// The item header, and what the item prints of the offer, as today.
-ck( 'on, each item keeps its article and anchor, and opens with the item header: the title, then the company, new or changes, "Sent ..." and "By ..." as muted facts; none of today\'s heading or fact markup is left', array(
+// The item's facts, and what it prints of the offer, as today; its line on the card (bin/test-administrators-dashboard.php)
+// has said the title, the company and whether it is new.
+ck( 'on, each item keeps its article and anchor, and opens on "Sent ..." and "By ..." as muted facts; none of today\'s heading or fact markup is left', array(
 	array_keys( $of_items ),
-	0 === strpos( $of_items[ $of_one ] ?? '', '<h4 class="wpcpm-ui-item__title">Parts offer one &amp; &quot;two&quot;</h4><p class="wpcpm-ui-item__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Mango Example</span><span class="wpcpm-ui-item__fact">A new offer</span><span class="wpcpm-ui-item__fact">Sent ' ),
-	1 === preg_match( '#^<h4 class="wpcpm-ui-item__title">Parts pool</h4><p class="wpcpm-ui-item__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Mango Example</span><span class="wpcpm-ui-item__fact">Changes to a live offer</span><span class="wpcpm-ui-item__fact">Sent [^<]+ ago</span><span class="wpcpm-ui-item__fact">By Rep One</span></span></p><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table">#', $of_items[ $of_pool ] ?? '' ),
+	0 === strpos( $of_items[ $of_one ] ?? '', '<p class="wpcpm-ui-item__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Sent ' ),
+	1 === preg_match( '#^<p class="wpcpm-ui-item__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Sent [^<]+ ago</span><span class="wpcpm-ui-item__fact">By Rep One</span></span></p><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table">#', $of_items[ $of_pool ] ?? '' ),
 	strpos( $of_on, 'wpcpm-administrator__item-title' ),
 	strpos( $of_on, 'wpcpm-administrator__fact' ),
 	strpos( $of_on, 'wpcpm-administrator__kind' ),
 ), array( array( $of_one, $of_pool ), true, true, false, false, false ) );
 // The one printer of what students would read, `render_details()`, drew the old items too; its words are pinned in the
 // checks above, and here where it stands.
-ck( 'what students would read, and the codes it adds, are today\'s words in the key and value table part (task V1, ruling 8), between the header and the Decide area; none of the old definition list is left', array(
+ck( 'what students would read, and the codes it adds, are today\'s words in the key and value table part (task V1, ruling 8), between the facts and the Decide area; none of the old definition list is left', array(
 	substr_count( $of_on, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table">' ),
 	'' !== $of_details( $of_items[ $of_one ] ?? '' ),
 	'' !== $of_details( $of_items[ $of_pool ] ?? '' ),

@@ -22,7 +22,6 @@
 	--wpcpm-tl-ink-60: var( --wpc-ink-60, #656a71 );
 	--wpcpm-tl-line: var( --wpc-line, #e6e6e6 );
 	--wpcpm-tl-surface: var( --wpc-surface, #fff );
-	--wpcpm-tl-soft: var( --wpc-surface-soft, #fcfcfc );
 	--wpcpm-tl-band: var( --wpc-surface-band, #f4f4f4 );
 	--wpcpm-tl-continuing: #8c8f94;
 	--wpcpm-tl-starting: var( --wpc-brand, #3858e9 );
@@ -886,25 +885,16 @@
 }
 
 /* -------------------------------------------------------------------------------------------- */
-/* The notes                                                                                     */
+/* The notes, in the parts' closed fold at the end of each page: the fold is its own box           */
 /* -------------------------------------------------------------------------------------------- */
 
 .wpcpm-timeline-notes {
-	background: var( --wpcpm-tl-soft );
-	border: 1px solid var( --wpcpm-tl-line );
-	border-radius: var( --wpcpm-tl-radius );
-	color: var( --wpcpm-tl-ink-70 );
-	font-size: 14px;
 	margin-top: 32px;
-	padding: 16px 20px;
-}
-
-.wpcpm-timeline-notes .wpcpm-timeline-view__heading {
-	font-size: 1em;
-	margin-bottom: 8px;
 }
 
 .wpcpm-timeline-notes ul {
+	color: var( --wpcpm-tl-ink-70 );
+	font-size: 14px;
 	margin: 0;
 	padding-inline-start: 1.25em;
 }

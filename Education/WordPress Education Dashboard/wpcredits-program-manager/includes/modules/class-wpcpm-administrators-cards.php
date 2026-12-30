@@ -700,8 +700,8 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The Sponsor Collaboration Agreements card's body on the shared parts (design 2.10, 2.11, 4.1): each document waiting for review, then the line that says how many more
-	 * wait, then today's heading "Out of force" over the agreements out of force, a list of rows, each drawn by
+	 * The Sponsor Collaboration Agreements card's body on the shared parts (design 2.10, 2.11, 4.1): each document
+	 * waiting for review as a line (1.123.145), then the line that says how many more wait, then today's heading "Out of force" over the agreements out of force, a list of rows, each drawn by
 	 * `sponsor_agreement_row_parts()` with Reinstate at its end. The empty sentence before them and the way to the
 	 * Sponsors screen after them are the caller's, as today.
 	 *
@@ -710,8 +710,10 @@ final class WPCPM_Administrators_Cards {
 	 * @param int     $total   How many documents wait.
 	 */
 	private static function render_sponsor_agreements_parts( array $review, array $revoked, $total ) {
-		foreach ( $review as $row ) {
-			self::render_sponsor_agreement_parts( $row, __( 'Waiting for review', 'wpcredits-program-manager' ) );
+		$first = WPCPM_Sponsors_Index::first_real( $review, 'sponsor' );
+
+		foreach ( $review as $key => $row ) {
+			self::render_sponsor_agreement( $row, $key === $first );
 		}
 
 		self::render_sponsor_more_line( $total, count( $review ) );
@@ -734,29 +736,38 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * One sponsor agreement on the shared parts: the item header (the company, not a link, as today; its state as the
-	 * tag in today's words; today's facts; and for an uploaded copy the link "Download" as the last fact, since it
-	 * decides nothing, design 2.6), then the decision the agreement class draws: one Decide area for a document
-	 * waiting for review (an agreement out of force is a list row, `sponsor_agreement_row_parts()`). The item keeps its article and its anchor, which the
-	 * Sponsors screen's links point at. The tag is neutral: nothing on this card is overdue today.
+	 * One document waiting for review as a line (1.123.145), as on every card: the company, how long it waits and its
+	 * state, in a neutral tag, since nothing on this card is overdue. Open are the first of the card and the one the last
+	 * press was made on.
 	 *
-	 * @param array  $row  A `review_facts()` row.
-	 * @param string $kind The state word, the item's tag.
+	 * @param array $row   A `review_facts()` row.
+	 * @param bool  $first Whether it is the first of the card.
 	 */
-	private static function render_sponsor_agreement_parts( array $row, $kind ) {
-		$header = WPCPM_UI::item_header(
+	private static function render_sponsor_agreement( array $row, bool $first ): void {
+		WPCPM_Dashboard_Card::waiting_item(
 			array(
 				'name'  => (string) $row['sponsor_name'],
-				'tag'   => array(
-					'words' => $kind,
-					'tone'  => '',
-				),
-				'facts' => self::sponsor_agreement_facts( $row ),
-			)
+				'mark'  => WPCPM_Sponsors_Index::mark( (string) $row['sponsor'] ),
+				'since' => (int) strtotime( (string) $row['uploaded_at'] ),
+				'state' => __( 'Waiting for review', 'wpcredits-program-manager' ),
+				'open'  => $first || WPCPM_Dashboard_Card::names( 'wpcpm-sponsor-agreements', (int) $row['post_id'] ),
+			),
+			static function () use ( $row ): void {
+				self::render_sponsor_agreement_parts( $row );
+			}
 		);
+	}
 
-		echo WPCPM_UI::item_open( 'wpcpm-sponsor-agreement', 'wpcpm-sponsor-agreement-' . (int) $row['post_id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); the one html fact escapes its href and words.
+	/**
+	 * What a sponsor agreement's line opens on: today's facts, and for an uploaded copy the link "Download" as the last
+	 * of them, since it decides nothing (design 2.6), then the decision the agreement class draws, one Decide area (an
+	 * agreement out of force is a list row, `sponsor_agreement_row_parts()`). The item keeps its article and its anchor,
+	 * which the Sponsors screen's links point at.
+	 *
+	 * @param array $row A `review_facts()` row.
+	 */
+	private static function render_sponsor_agreement_parts( array $row ) {
+		echo WPCPM_UI::item_open( 'wpcpm-sponsor-agreement', 'wpcpm-sponsor-agreement-' . (int) $row['post_id'] ) . WPCPM_UI::facts_line( self::sponsor_agreement_facts( $row ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts; the one html fact escapes its href and words.
 
 		if ( class_exists( 'WPCPM_Sponsor_Agreement' ) ) {
 			WPCPM_Sponsor_Agreement::render_decision( (int) $row['post_id'], WPCPM_Return::DASHBOARD );
@@ -784,7 +795,7 @@ final class WPCPM_Administrators_Cards {
 					'words' => __( 'Revoked', 'wpcredits-program-manager' ),
 					'tone'  => '',
 				),
-				// A list row's date is kept whole (Task 18f); the waiting item's header keeps today's.
+				// A list row's date is kept whole (Task 18f); the waiting item's facts keep today's.
 				'facts'   => self::sponsor_agreement_facts( $row, true ),
 				'actions' => '' !== $form ? array( $form ) : array(),
 			)
@@ -886,8 +897,10 @@ final class WPCPM_Administrators_Cards {
 			self::empty_line( __( 'No sponsor post is waiting for review.', 'wpcredits-program-manager' ) );
 		}
 
-		foreach ( $rows as $row ) {
-			self::render_sponsor_post_parts( $row );
+		$first = WPCPM_Sponsors_Index::first_real( $rows, 'record' );
+
+		foreach ( $rows as $key => $row ) {
+			self::render_sponsor_post( $row, $key === $first );
 		}
 
 		self::render_sponsor_more_line( $total, count( $rows ) );
@@ -896,15 +909,36 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * One sponsor post on the shared parts (design 2.10, 2.6, 4.1): the item header (the title linked to its preview, as today; then the company, "Submitted ...", "By ..."
-	 * and the link "Preview the post" as muted facts, Preview having left the decision's row), then the decision the
-	 * posts class draws, one Decide area. The item keeps its article and its anchor, as today.
+	 * One sponsor post as a line (1.123.145), as on every card: its title, its company, how long it waits and its state
+	 * in the words the company reads. Open are the first of the card and the one the last press was made on.
+	 *
+	 * @param array $row   A `WPCPM_Sponsor_Posts::pending_all()` row.
+	 * @param bool  $first Whether it is the first of the card.
+	 */
+	private static function render_sponsor_post( array $row, bool $first ): void {
+		WPCPM_Dashboard_Card::waiting_item(
+			array(
+				'name'      => (string) $row['title'],
+				'kind_html' => esc_html( (string) $row['company'] ) . WPCPM_Sponsors_Index::mark( (string) $row['record'] ),
+				'since'     => (int) $row['at'],
+				'state'     => __( 'Waiting for review', 'wpcredits-program-manager' ),
+				'open'      => $first || WPCPM_Dashboard_Card::names( 'wpcpm-sponsor-posts', (int) $row['id'] ),
+			),
+			static function () use ( $row ): void {
+				self::render_sponsor_post_parts( $row );
+			}
+		);
+	}
+
+	/**
+	 * What a sponsor post's line opens on (design 2.10, 2.6, 4.1): "Submitted ...", "By ..." and the link "Preview the
+	 * post" as muted facts, its line having said the title and the company, then the decision the posts class draws, one
+	 * Decide area. The item keeps its article and its anchor, as today.
 	 *
 	 * @param array $row A `WPCPM_Sponsor_Posts::pending_all()` row.
 	 */
 	private static function render_sponsor_post_parts( array $row ) {
 		$facts = array(
-			(string) $row['company'],
 			/* translators: %s: how long ago. */
 			sprintf( __( 'Submitted %s ago', 'wpcredits-program-manager' ), human_time_diff( (int) $row['at'], time() ) ),
 		);
@@ -919,16 +953,7 @@ final class WPCPM_Administrators_Cards {
 			'html' => sprintf( '<a href="%1$s">%2$s</a>', esc_url( (string) $row['preview'] ), esc_html__( 'Preview the post', 'wpcredits-program-manager' ) ),
 		);
 
-		$header = WPCPM_UI::item_header(
-			array(
-				'name'  => (string) $row['title'],
-				'href'  => (string) $row['preview'],
-				'facts' => $facts,
-			)
-		);
-
-		echo WPCPM_UI::item_open( 'wpcpm-sponsor-post', 'wpcpm-sponsor-post-' . (int) $row['id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); the one html fact above escapes its href and words.
+		echo WPCPM_UI::item_open( 'wpcpm-sponsor-post', 'wpcpm-sponsor-post-' . (int) $row['id'] ) . WPCPM_UI::facts_line( $facts ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts; the one html fact above escapes its href and words.
 
 		if ( class_exists( 'WPCPM_Sponsor_Posts' ) ) {
 			WPCPM_Sponsor_Posts::render_decision( (int) $row['id'], WPCPM_Return::DASHBOARD );
@@ -972,14 +997,41 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		if ( class_exists( 'WPCPM_Sponsor_Offer_Review' ) ) {
-			foreach ( $rows as $row ) {
-				WPCPM_Sponsor_Offer_Review::render_item( $row, WPCPM_Return::DASHBOARD );
+			$first = WPCPM_Sponsors_Index::first_real( $rows, 'record' );
+
+			foreach ( $rows as $key => $row ) {
+				self::render_sponsor_offer( $row, $key === $first );
 			}
 		}
 
 		self::render_sponsor_more_line( $total, count( $rows ) );
 		self::render_screen_line( $screen );
 		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * One sponsor offer as a line (1.123.145), as on every card: its title, its company, whether it is new or changes a
+	 * live one, how long it waits and its state in the words the company reads. It opens on the review class's item.
+	 * Open are the first of the card and the one the last press was made on.
+	 *
+	 * @param array $row   A `WPCPM_Sponsor_Offer_Review::waiting_all()` row.
+	 * @param bool  $first Whether it is the first of the card.
+	 */
+	private static function render_sponsor_offer( array $row, bool $first ): void {
+		$change = 'new' === $row['change'] ? __( 'A new offer', 'wpcredits-program-manager' ) : __( 'Changes to a live offer', 'wpcredits-program-manager' );
+
+		WPCPM_Dashboard_Card::waiting_item(
+			array(
+				'name'      => (string) $row['title'],
+				'kind_html' => esc_html( (string) $row['company'] ) . WPCPM_Sponsors_Index::mark( (string) $row['record'] ) . ' · ' . esc_html( $change ),
+				'since'     => (int) $row['at'],
+				'state'     => __( 'Waiting for review', 'wpcredits-program-manager' ),
+				'open'      => $first || WPCPM_Dashboard_Card::names( 'wpcpm-sponsor-offers-review', (int) $row['id'] ),
+			),
+			static function () use ( $row ): void {
+				WPCPM_Sponsor_Offer_Review::render_item( $row, WPCPM_Return::DASHBOARD );
+			}
+		);
 	}
 
 	/**
@@ -1068,8 +1120,11 @@ final class WPCPM_Administrators_Cards {
 			self::render_decided_way( $lists, $closed_total );
 		}
 
-		foreach ( $rows as $row ) {
-			self::render_sponsor_application_parts( $row );
+		// Oldest first, so the first of the real companies' is the one that has waited longest.
+		$first = WPCPM_Sponsors_Index::first_real( $rows, 'company' );
+
+		foreach ( $rows as $key => $row ) {
+			self::render_sponsor_application( $row, $key === $first );
 		}
 
 		if ( isset( $lists['open'] ) ) {
@@ -1083,7 +1138,7 @@ final class WPCPM_Administrators_Cards {
 			$closed_total,
 			$narrowed,
 			static function ( WP_Post $post ): void {
-				self::render_sponsor_application_parts( WPCPM_Sponsor_Application::facts( $post ) );
+				self::render_sponsor_application( WPCPM_Sponsor_Application::facts( $post ) );
 			}
 		);
 
@@ -1092,15 +1147,52 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * One sponsor application on the shared parts (design 2.10, 2.3, 2.6, 4.1): the item header (the company linked to the
-	 * application on the Sponsors screen; its reference; the state as a neutral tag; then when it was applied, the website,
-	 * the contact and the tier answer as muted facts), the note on a half-done approval, what was noticed, "Read the
-	 * application" as an inner fold around the application class's details, and the class's decisions. No item is overdue:
-	 * the card has no rule for it, so no tag turns red.
+	 * One sponsor application as a line (1.123.145), as on every card: the company, then its state and how long it has
+	 * waited, or what became of it and the day. The one that waited longest is open, and the one whose approval is half
+	 * done, whose note says what to press; so is the one the address names, which is how an email's link and a press's
+	 * way back show it.
 	 *
-	 * A decided one is one closed line: the company, the decision and the day. The address that names it opens the line,
-	 * which is how an email's link and a press's way back show it. The line has said those three, so the header under it
-	 * says the reference, and an approved one leads to its company.
+	 * @param array $row   `WPCPM_Sponsor_Application::facts()`.
+	 * @param bool  $first Whether it waits and is the first of its list that is no test company's.
+	 */
+	private static function render_sponsor_application( array $row, bool $first = false ) {
+		$named = WPCPM_Request::id( WPCPM_Sponsor_Application::QUERY_QUEUE ) === (int) $row['id'];
+		$line  = array(
+			'name'  => (string) $row['company'],
+			'mark'  => WPCPM_Sponsors_Index::mark( (string) $row['company'] ),
+			'state' => (string) $row['state_label'],
+		);
+		$draw  = static function () use ( $row ): void {
+			self::render_sponsor_application_parts( $row );
+		};
+
+		if ( in_array( (string) $row['state'], WPCPM_Sponsor_Application::decided_states(), true ) ) {
+			WPCPM_Dashboard_Card::decided_item(
+				$line + array(
+					'at'   => (int) $row['decided'],
+					'open' => $named,
+				),
+				$draw
+			);
+
+			return;
+		}
+
+		WPCPM_Dashboard_Card::waiting_item(
+			$line + array(
+				'since' => (int) $row['at'],
+				'open'  => $first || $named || ! empty( $row['half_done'] ),
+			),
+			$draw
+		);
+	}
+
+	/**
+	 * What a sponsor application's line opens on, on the shared parts (design 2.10, 2.3, 2.6, 4.1): the item header (its
+	 * reference, linked to the application on the Sponsors screen, then when it was applied, the website, the contact and
+	 * the tier answer as muted facts; its line has said the company and the state), an approved one's company, the note
+	 * on a half-done approval, what was noticed, "Read the application" as an inner fold around the application class's
+	 * details, and the class's decisions. No item is overdue: the card has no rule for it, so no tag turns red.
 	 *
 	 * The item keeps its article and its anchor, which the opened application on the Sponsors screen and the emails link to.
 	 *
@@ -1108,9 +1200,8 @@ final class WPCPM_Administrators_Cards {
 	 */
 	private static function render_sponsor_application_parts( array $row ) {
 		/* translators: %s: how long ago. */
-		$facts   = array( sprintf( __( 'Applied %s ago', 'wpcredits-program-manager' ), human_time_diff( (int) $row['at'], time() ) ) );
-		$id      = (int) $row['id'];
-		$decided = in_array( (string) $row['state'], WPCPM_Sponsor_Application::decided_states(), true );
+		$facts = array( sprintf( __( 'Applied %s ago', 'wpcredits-program-manager' ), human_time_diff( (int) $row['at'], time() ) ) );
+		$id    = (int) $row['id'];
 
 		if ( '' !== (string) $row['website'] ) {
 			$facts[] = (string) $row['website'];
@@ -1133,31 +1224,11 @@ final class WPCPM_Administrators_Cards {
 
 		$header = WPCPM_UI::item_header(
 			array(
-				'name'  => $decided ? (string) $row['reference'] : (string) $row['company'],
+				'name'  => (string) $row['reference'],
 				'href'  => WPCPM_Sponsor_Application::queue_url( $id ),
-				'ref'   => $decided ? '' : (string) $row['reference'],
-				'tag'   => $decided ? null : array(
-					'words' => (string) $row['state_label'],
-					'tone'  => '',
-				),
 				'facts' => $facts,
 			)
 		);
-
-		if ( $decided ) {
-			$words = (string) $row['state_label'];
-			$words = function_exists( 'mb_substr' ) ? mb_strtoupper( mb_substr( $words, 0, 1 ) ) . mb_substr( $words, 1 ) : ucfirst( $words );
-			$line  = WPCPM_UI::inner_open(
-				array(
-					'title'  => (string) $row['company'],
-					// One decided before the site kept the day says the decision alone.
-					'second' => implode( ', ', array_filter( array( $words, WPCPM_Dates::day( (int) $row['decided'] ) ) ) ),
-					'open'   => WPCPM_Request::id( WPCPM_Sponsor_Application::QUERY_QUEUE ) === $id,
-				)
-			);
-
-			echo $line; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
-		}
 
 		echo WPCPM_UI::item_open( 'wpcpm-sponsor-application', 'wpcpm-sponsor-application-' . $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
 		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header().
@@ -1181,7 +1252,7 @@ final class WPCPM_Administrators_Cards {
 			WPCPM_Sponsor_Application::render_decision( $id, WPCPM_Return::DASHBOARD );
 		}
 
-		echo '</article>' . ( $decided ? WPCPM_UI::inner_close() : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+		echo '</article>';
 	}
 
 	/**
@@ -1679,12 +1750,14 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The Sponsor reports card's three parts on the shared parts (design 2.7, 2.11, 4.1): each part's heading through the heading part with its id kept, then its table through
-	 * the table part, named as today by the card's title and that heading (the table part replaces today's scroll
-	 * box), or today's empty sentence. The sponsor is each row's header, as today; the day a term ended is a date;
-	 * a report with no stamp keeps its words, "Not recorded", muted as an empty value. The action column holds the
-	 * quiet row action: Open, the link to the report's editor as today, and Draft now, the Sponsors screen's own form
-	 * (`WPCPM_Sponsor_Report_Screen::render_draft_form()`), which draws its button on the parts for this page.
+	 * The Sponsor reports card's three parts on the shared parts (design 2.7, 2.11, 4.1): each part's heading through the
+	 * heading part with its id kept, or today's empty sentence. The drafts to finish and the terms with no report are
+	 * lines (1.123.145), as on every card (`render_sponsor_report()`); the reports marked final, for which nothing waits,
+	 * stay a table through the table part, named by the card's title and its heading: the sponsor each row's header, and
+	 * a report with no stamp keeping its words, "Not recorded", muted as an empty value.
+	 *
+	 * Of the two lists that wait one line is open: the real company whose term ended first, a draft before a term with no
+	 * report when both ended on the same day.
 	 *
 	 * @param array[]  $queue    The drafts to finish.
 	 * @param array[]  $due      The terms that ended with no report.
@@ -1692,82 +1765,29 @@ final class WPCPM_Administrators_Cards {
 	 * @param string[] $titles   The three headings' ids: drafts, ended, final.
 	 */
 	private static function render_sponsor_reports_parts( array $queue, array $due, array $finished, array $titles ) {
-		$card    = self::title_id( 'sponsor-reports' );
-		$sponsor = array(
-			'key'    => 'sponsor',
-			'label'  => __( 'Sponsor', 'wpcredits-program-manager' ),
-			'kind'   => 'text',
-			'header' => 'row',
-		);
-		$report  = array(
-			'key'   => 'report',
-			'label' => __( 'Report', 'wpcredits-program-manager' ),
-			'kind'  => 'text',
-		);
-		$action  = array(
-			'key'   => 'action',
-			'label' => '',
-			'kind'  => 'action',
-		);
-		$ended   = array(
-			'key'   => 'ended',
-			'label' => __( 'Term ended on', 'wpcredits-program-manager' ),
-			'kind'  => 'date',
-		);
-		$marked  = array(
-			'key'   => 'marked',
-			'label' => __( 'Marked final', 'wpcredits-program-manager' ),
-			'kind'  => 'text',
-		);
-
-		// The three tables are one family (design 2.7; task V1, ruling 14): the sponsor, the second column and the action
-		// start at the same places in all three.
-		// The action column's 12% must hold "Draft now" (about 78px with its cell): the family needs about 650px, which a
-		// main area of 800px holds; under 800px every table stacks (Task 18f, fix round 2).
-		$family                   = array( 'fixed' => true );
-		$sponsor['width']         = '30%';
-		$action['width']          = '12%';
-		$report_in_three          = $report;
-		$report_in_three['width'] = '30%';
+		$waiting = array_merge( array_values( $queue ), array_values( $due ) );
+		$until   = array_map( 'strval', array_column( $waiting, 'until' ) );
+		asort( $until );
+		$first = WPCPM_Sponsors_Index::first_real( array_replace( $until, $waiting ), 'sponsor' );
 
 		echo WPCPM_UI::heading( __( 'Drafts to finish', 'wpcredits-program-manager' ), 'h4', $titles[0] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 
 		if ( empty( $queue ) ) {
 			self::empty_line( __( 'No draft to finish.', 'wpcredits-program-manager' ) );
-		} else {
-			$table = WPCPM_UI::table_open( array( $sponsor, $report, $action ), $family + array( 'labelledby' => $card . ' ' . $titles[0] ) );
+		}
 
-			foreach ( $queue as $row ) {
-				$table .= WPCPM_UI::row_open()
-					. WPCPM_UI::cell( $sponsor, esc_html( (string) $row['name'] ) )
-					. WPCPM_UI::cell( $report, esc_html( self::months_whole( (string) $row['title'] ) ) )
-					. WPCPM_UI::cell( $action, self::sponsor_report_open_parts( $row ) )
-					. WPCPM_UI::row_close();
-			}
-
-			echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; each value through esc_html() above, the action through WPCPM_UI::button().
+		foreach ( array_values( $queue ) as $at => $row ) {
+			self::render_sponsor_report( $row, $at === $first );
 		}
 
 		echo WPCPM_UI::heading( __( 'Terms ended with no report', 'wpcredits-program-manager' ), 'h4', $titles[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 
 		if ( empty( $due ) ) {
 			self::empty_line( __( 'No term is waiting for its report.', 'wpcredits-program-manager' ) );
-		} else {
-			$table = WPCPM_UI::table_open( array( $sponsor, $ended, $action ), $family + array( 'labelledby' => $card . ' ' . $titles[1] ) );
+		}
 
-			foreach ( $due as $row ) {
-				ob_start();
-				WPCPM_Sponsor_Report_Screen::render_draft_form( (string) $row['sponsor'], (string) $row['until'], WPCPM_Return::DASHBOARD );
-				$form = (string) ob_get_clean();
-
-				$table .= WPCPM_UI::row_open()
-					. WPCPM_UI::cell( $sponsor, esc_html( (string) $row['name'] ) )
-					. WPCPM_UI::cell( $ended, esc_html( self::whole_text( WPCPM_Sponsor_Tiers::format_day( (string) $row['until'] ) ) ) )
-					. WPCPM_UI::cell( $action, $form )
-					. WPCPM_UI::row_close();
-			}
-
-			echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; each value through esc_html() above, the form by its renderer.
+		foreach ( array_values( $due ) as $at => $row ) {
+			self::render_sponsor_report( $row, count( $queue ) + $at === $first );
 		}
 
 		echo WPCPM_UI::heading( __( 'Final this semester', 'wpcredits-program-manager' ), 'h4', $titles[2] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
@@ -1778,7 +1798,38 @@ final class WPCPM_Administrators_Cards {
 			return;
 		}
 
-		$table = WPCPM_UI::table_open( array( $sponsor, $report_in_three, $marked, $action ), $family + array( 'labelledby' => $card . ' ' . $titles[2] ) );
+		// The action column's 12% must hold "Open" with its cell; under 800px the table stacks (Task 18f, fix round 2).
+		$sponsor = array(
+			'key'    => 'sponsor',
+			'label'  => __( 'Sponsor', 'wpcredits-program-manager' ),
+			'kind'   => 'text',
+			'header' => 'row',
+			'width'  => '30%',
+		);
+		$report  = array(
+			'key'   => 'report',
+			'label' => __( 'Report', 'wpcredits-program-manager' ),
+			'kind'  => 'text',
+			'width' => '30%',
+		);
+		$marked  = array(
+			'key'   => 'marked',
+			'label' => __( 'Marked final', 'wpcredits-program-manager' ),
+			'kind'  => 'text',
+		);
+		$action  = array(
+			'key'   => 'action',
+			'label' => '',
+			'kind'  => 'action',
+			'width' => '12%',
+		);
+		$table   = WPCPM_UI::table_open(
+			array( $sponsor, $report, $marked, $action ),
+			array(
+				'fixed'      => true,
+				'labelledby' => self::title_id( 'sponsor-reports' ) . ' ' . $titles[2],
+			)
+		);
 
 		foreach ( $finished as $row ) {
 			$table .= WPCPM_UI::row_open()
@@ -1794,17 +1845,77 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * Open on the shared parts: the quiet row action, a link to the report's editor on the Sponsors screen as today,
-	 * carrying the report's title for a screen reader.
+	 * One sponsor report that waits as a line (1.123.145), as on every card: the company and how long it has waited,
+	 * counted from the day its term ended, so a term still running says no time. Its heading has said whether a draft is
+	 * there. It opens on the report's title, when there is one, and the day the term ended, then the one press: Open, or
+	 * Draft now, the Sponsors screen's own form (`WPCPM_Sponsor_Report_Screen::render_draft_form()`).
 	 *
-	 * @param array $row A `queue` or `final` row of sponsor_reports().
+	 * @param array $row   A `queue` or `due` row of sponsor_reports(): one of `queue` holds its report's ID and title.
+	 * @param bool  $first Whether it is the one of the card to open.
+	 */
+	private static function render_sponsor_report( array $row, bool $first ): void {
+		$record = (string) $row['sponsor'];
+		$until  = (string) $row['until'];
+		$ended  = (int) strtotime( $until );
+
+		WPCPM_Dashboard_Card::waiting_item(
+			array(
+				'name'  => (string) $row['name'],
+				'mark'  => WPCPM_Sponsors_Index::mark( $record ),
+				'since' => $ended <= time() ? $ended : 0,
+				'open'  => $first || ( empty( $row['post_id'] ) && WPCPM_Dashboard_Card::names( 'wpcpm-sponsor-reports', WPCPM_Sponsor_Report_Screen::term_item( $record, $until ) ) ),
+			),
+			static function () use ( $row, $record, $until ): void {
+				$label = array(
+					'key'    => 'label',
+					'label'  => '',
+					'kind'   => 'text',
+					'header' => true,
+				);
+				$value = array(
+					'key'   => 'value',
+					'label' => '',
+					'kind'  => 'text',
+				);
+				$facts = array( __( 'Term ended on', 'wpcredits-program-manager' ) => self::whole_text( WPCPM_Sponsor_Tiers::format_day( $until ) ) );
+
+				if ( ! empty( $row['post_id'] ) ) {
+					$facts = array( __( 'Report', 'wpcredits-program-manager' ) => self::months_whole( (string) $row['title'] ) ) + $facts;
+				}
+
+				$table = WPCPM_UI::table_open( array( $label, $value ), array( 'keyvalue' => true ) );
+
+				foreach ( $facts as $words => $said ) {
+					$table .= WPCPM_UI::row_open() . WPCPM_UI::cell( $label, esc_html( $words ) ) . WPCPM_UI::cell( $value, esc_html( $said ) ) . WPCPM_UI::row_close();
+				}
+
+				if ( ! empty( $row['post_id'] ) ) {
+					$press = self::sponsor_report_open_parts( $row, 'secondary' );
+				} else {
+					ob_start();
+					WPCPM_Sponsor_Report_Screen::render_draft_form( $record, $until, WPCPM_Return::DASHBOARD );
+					$press = (string) ob_get_clean();
+				}
+
+				echo WPCPM_UI::item_open( 'wpcpm-sponsor-report' ) . $table . WPCPM_UI::table_close() . WPCPM_UI::actions( array( $press ) ) . '</article>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and by the report's screen.
+			}
+		);
+	}
+
+	/**
+	 * Open on the shared parts: a link to the report's editor on the Sponsors screen as today, carrying the
+	 * report's title for a screen reader. The quiet row action in the table; at the end of a line, where it
+	 * stands alone, a button with a border.
+	 *
+	 * @param array  $row  A `queue` or `final` row of sponsor_reports().
+	 * @param string $kind How it looks, a kind of `WPCPM_UI::button()`.
 	 * @return string Escaped markup.
 	 */
-	private static function sponsor_report_open_parts( array $row ) {
+	private static function sponsor_report_open_parts( array $row, string $kind = 'quiet' ) {
 		return WPCPM_UI::button(
 			array(
 				'label'   => __( 'Open', 'wpcredits-program-manager' ),
-				'kind'    => 'quiet',
+				'kind'    => $kind,
 				'href'    => (string) $row['url'],
 				'context' => (string) $row['title'],
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
@@ -2977,7 +3088,9 @@ final class WPCPM_Administrators_Cards {
 
 	/**
 	 * Institution applications: the open ones with their decisions, then the decided ones, approved, rejected and spam,
-	 * folded, a page at a time, the last received first, and last the way to the Institutions screen's queue tab.
+	 * folded, a page at a time, the last received first, and last the way to the Institutions screen's queue tab. Each
+	 * is a line (1.123.145): the first that waits is open, and the one the last press was made on, in the fold of the
+	 * decided ones too, where it can be put back.
 	 *
 	 * @param array $data `WPCPM_Application_Lists::read()`.
 	 */
@@ -3012,10 +3125,11 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		$alike = WPCPM_Institutions::look_alikes( $open );
+		$first = WPCPM_Test_Institutions::first_real( $open, 'post_title' );
 
-		foreach ( $open as $post ) {
+		foreach ( $open as $key => $post ) {
 			if ( $post instanceof WP_Post ) {
-				self::render_application( $post, $module, $alike[ (int) $post->ID ] ?? array() );
+				self::render_application( $post, $module, $key === $first, $alike[ (int) $post->ID ] ?? array() );
 			}
 		}
 
@@ -3030,8 +3144,12 @@ final class WPCPM_Administrators_Cards {
 			self::render_more_line( $open_total - $open_real );
 		}
 
+		foreach ( $closed as $post ) {
+			$closed_open = $closed_open || ( $post instanceof WP_Post && WPCPM_Dashboard_Card::names( 'wpcpm-applications', (int) $post->ID ) );
+		}
+
 		self::render_decided_fold(
-			$data,
+			array( 'closed_open' => $closed_open ) + $data,
 			$closed_total,
 			self::narrowed(),
 			static function ( WP_Post $post ) use ( $module ): void {
@@ -3152,45 +3270,75 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * One application, on the shared parts (`render_application_parts()`): its title, linking to it in
-	 * the Institutions screen's queue as a sponsor application's links to its own, its facts with the
-	 * state in the Institutions screen's words, what the site noticed about it, its answers behind a
-	 * fold, and the module's decisions.
+	 * One application as a line (1.123.145): one that waits says its name, its state in the Institutions screen's words
+	 * and how long it waits; a decided one its name, the decision and the day. It opens on the application itself
+	 * (`render_application_parts()`).
+	 *
+	 * Open are the first that waits, the one a link names (`wpcpm_app_id`), the one the last press was made on, and one
+	 * whose approval stopped partway, whose warning stands inside.
 	 *
 	 * @param WP_Post     $post   The application.
 	 * @param object|null $module The Institutions module, which owns the answers and the forms.
+	 * @param bool        $first  Whether it is the first that waits.
 	 * @param int[]       $twins  The other open applications like it.
 	 */
-	private static function render_application( WP_Post $post, $module, array $twins = array() ) {
-		$state   = WPCPM_Institutions::application_state( $post );
-		$country = (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_COUNTRY, true );
-		$name    = trim( (string) $post->post_title );
-		$at      = (int) get_post_time( 'U', true, $post );
-		$manager = WPCPM_Institution_Assignment::application_label( (int) $post->ID );
+	private static function render_application( WP_Post $post, $module, bool $first = false, array $twins = array() ) {
+		$id    = (int) $post->ID;
+		$state = WPCPM_Institutions::application_state( $post );
+		$name  = trim( (string) $post->post_title );
+		$at    = (int) get_post_time( 'U', true, $post );
+		$named = WPCPM_Request::id( WPCPM_Institution_Application::QUERY_QUEUE ) === $id || WPCPM_Dashboard_Card::names( 'wpcpm-applications', $id );
+		$line  = array(
+			'name'  => '' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' ),
+			'mark'  => WPCPM_Test_Institutions::mark( $name, WPCPM_Test_Institutions::MARK_DASHBOARD ),
+			'state' => WPCPM_Institutions::application_state_label( $state ),
+		);
+		$draw  = static function () use ( $post, $module, $state, $at, $twins ): void {
+			self::render_application_parts( $post, $module, $state, $at, $twins );
+		};
 
-		self::render_application_parts( $post, $module, $state, $country, $name, $at, $manager, $twins );
+		if ( ! in_array( $state, WPCPM_Institutions::open_states(), true ) ) {
+			WPCPM_Dashboard_Card::decided_item(
+				$line + array(
+					'at'   => WPCPM_Institutions::decided_at( $post ),
+					'open' => $named,
+				),
+				$draw
+			);
+
+			return;
+		}
+
+		WPCPM_Dashboard_Card::waiting_item(
+			$line + array(
+				'since' => $at,
+				'open'  => $first || $named || WPCPM_Institution_Approval::is_half_done( $id ),
+			),
+			$draw
+		);
 	}
 
 	/**
-	 * One application on the shared parts (design 2.10, 2.3, 4.1): the item header (the name linked to the queue, the test mark, the reference, the state as a
-	 * neutral tag, then the country, the Administrator and the received date as facts), an approved
-	 * one's school, what is read before deciding (`WPCPM_Institutions::render_application_checks()`), "Read the
-	 * application" as an inner fold, and the module's one Decide area.
+	 * One application on the shared parts (design 2.10, 2.3, 4.1): the item header (its reference, linked to it at an
+	 * address of its own, then the country, the Administrator and the received date as facts; its line has said the name
+	 * and the state), an approved one's school, what is read before deciding
+	 * (`WPCPM_Institutions::render_application_checks()`), "Read the application" as an inner fold, and the module's one
+	 * Decide area.
 	 *
 	 * The item keeps its article and its anchor, which a mail, the queue and a decision's way back link to.
 	 * The Decide area follows the fold straight inside it, with no wrapper of its own: the card's body gives
 	 * the room around it.
 	 *
-	 * @param WP_Post     $post    The application.
-	 * @param object|null $module  The Institutions module.
-	 * @param string      $state   Its state.
-	 * @param string      $country Its country's record ID.
-	 * @param string      $name    Its name as filed.
-	 * @param int         $at      When it was received.
-	 * @param string      $manager The Administrator it is assigned to, or ''.
-	 * @param int[]       $twins   The other open applications like it.
+	 * @param WP_Post     $post   The application.
+	 * @param object|null $module The Institutions module.
+	 * @param string      $state  Its state.
+	 * @param int         $at     When it was received.
+	 * @param int[]       $twins  The other open applications like it.
 	 */
-	private static function render_application_parts( WP_Post $post, $module, $state, $country, $name, $at, $manager, array $twins ) {
+	private static function render_application_parts( WP_Post $post, $module, $state, $at, array $twins ) {
+		$country = (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_COUNTRY, true );
+		$manager = WPCPM_Institution_Assignment::application_label( (int) $post->ID );
+
 		$facts = array( WPCPM_Institutions::country_name( $country, (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_COUNTRY_NAME, true ) ) );
 
 		if ( '' !== $manager ) {
@@ -3202,20 +3350,14 @@ final class WPCPM_Administrators_Cards {
 
 		$header = WPCPM_UI::item_header(
 			array(
-				'name'  => '' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' ),
+				'name'  => WPCPM_Institutions::application_reference( $post ),
 				'href'  => WPCPM_Institution_Application::queue_url( (int) $post->ID ),
-				'mark'  => WPCPM_Test_Institutions::mark( $name, WPCPM_Test_Institutions::MARK_DASHBOARD ),
-				'ref'   => WPCPM_Institutions::application_reference( $post ),
-				'tag'   => array(
-					'words' => WPCPM_Institutions::application_state_label( $state ),
-					'tone'  => '',
-				),
 				'facts' => $facts,
 			)
 		);
 
 		echo WPCPM_UI::item_open( 'wpcpm-application', 'wpcpm-application-' . (int) $post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); mark() escapes its classes, title and word.
+		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header().
 
 		$join = self::join_of( $post, $state );
 
@@ -3363,12 +3505,11 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The Collaboration Agreements card's body on the shared parts (design 2.10, 2.8, 4.1): each agreement awaiting review is an item header (the name linked
-	 * to the institution, its test mark, the tag "Awaiting review", red while overdue, then the upload and Overdue as facts) with
-	 * no heading above the items, then the panel's review block, whose Decide area the panel draws; the
-	 * returned and the revoked are folded under today's summaries as list rows.
-	 *
-	 * Each item keeps its article, and the overdue one its mark, as today.
+	 * The Collaboration Agreements card's body on the shared parts (design 2.10, 2.8, 4.1): each agreement awaiting
+	 * review is a line (1.123.145) that says the institution, how long it waits and "Awaiting review", in red with
+	 * Overdue in words while it is overdue. It opens on the upload and the way to the institution's page, then the
+	 * panel's review block, whose Decide area the panel draws. Open are the first, the one the last press was made on
+	 * and one whose note was refused. The returned and the revoked are folded under their summaries as list rows.
 	 *
 	 * @param array $awaiting `id`, `record`, `at`, `overdue`.
 	 * @param array $returned `id`, `record`, `at`, `note`.
@@ -3379,33 +3520,30 @@ final class WPCPM_Administrators_Cards {
 			self::empty_line( __( 'No signed agreement is waiting.', 'wpcredits-program-manager' ) );
 		}
 
-		foreach ( $awaiting as $row ) {
-			$name  = self::institution_name( $row['record'] );
-			$facts = array( self::uploaded( (int) $row['at'] ) );
+		$first = WPCPM_Test_Institutions::first_real( $awaiting, 'record' );
 
-			if ( ! empty( $row['overdue'] ) ) {
-				$facts[] = __( 'Overdue', 'wpcredits-program-manager' );
-			}
+		foreach ( $awaiting as $key => $row ) {
+			$name = self::institution_name( $row['record'] );
+			$late = ! empty( $row['overdue'] );
 
-			$header = WPCPM_UI::item_header(
+			WPCPM_Dashboard_Card::waiting_item(
 				array(
 					'name'  => $name,
-					'href'  => self::institution_href( $row['record'] ),
 					'mark'  => WPCPM_Test_Institutions::mark( $name, WPCPM_Test_Institutions::MARK_DASHBOARD ),
-					// Red while it is overdue, which the facts also say in words.
-					'tag'   => array(
-						'words' => __( 'Awaiting review', 'wpcredits-program-manager' ),
-						'tone'  => ! empty( $row['overdue'] ) ? 'red' : '',
-					),
-					'facts' => $facts,
-				)
-			);
+					'kind'  => $late ? __( 'Overdue', 'wpcredits-program-manager' ) : '',
+					'since' => (int) $row['at'],
+					'state' => __( 'Awaiting review', 'wpcredits-program-manager' ),
+					'tone'  => $late ? 'red' : '',
+					'open'  => $key === $first || WPCPM_Dashboard_Card::names( 'wpcpm-agreements', (int) $row['id'] ),
+				),
+				static function () use ( $row, $name ): void {
+					$facts = WPCPM_UI::facts_line( array_filter( array( self::uploaded( (int) $row['at'] ), self::page_fact( $row['record'], $name ) ) ) );
 
-			// An overdue item says so by its red tag and its word; the parts draw no side stripe (Task 17b, ruling 7).
-			echo WPCPM_UI::item_open( 'wpcpm-agreement' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-			echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); mark() escapes its classes, title and word.
-			WPCPM_Institution_Panel::render_review( (int) $row['id'], true, WPCPM_Return::DASHBOARD );
-			echo '</article>';
+					echo WPCPM_UI::item_open( 'wpcpm-agreement' ) . $facts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in page_fact().
+					WPCPM_Institution_Panel::render_review( (int) $row['id'], true, WPCPM_Return::DASHBOARD );
+					echo '</article>';
+				}
+			);
 		}
 
 		self::render_agreement_rows(
@@ -3736,20 +3874,21 @@ final class WPCPM_Administrators_Cards {
 			self::empty_line( __( 'No request is open.', 'wpcredits-program-manager' ) );
 		}
 
-		foreach ( self::request_rows( $open ) as $facts ) {
+		$rows  = self::request_rows( $open );
+		$lead  = array_map(
+			static function ( array $facts ): array {
+				return $facts['group'][0] ?? $facts;
+			},
+			$rows
+		);
+		$first = WPCPM_Test_Institutions::first_real( $lead, 'institution' );
+
+		foreach ( $rows as $key => $facts ) {
 			if ( isset( $facts['group'] ) ) {
-				self::render_request_group( $facts['group'] );
-
-				continue;
+				self::render_request_group( $facts['group'], $key === $first );
+			} else {
+				self::render_request( $facts, $key === $first );
 			}
-
-			if ( WPCPM_Institution_Request::KIND_DETAILS === (string) $facts['kind'] ) {
-				self::render_details_request( $facts );
-
-				continue;
-			}
-
-			self::render_request_parts( $facts );
 		}
 
 		if ( ! empty( $closed ) ) {
@@ -3835,88 +3974,114 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * A school's add requests of one group as one row (close an import at once, 18 Dec 2026): an inner fold (design 2.3)
-	 * whose head is their count, "N students to add", then the school, who imported them and the day, in the fold's
-	 * second line, with the red tag "Overdue" while one of them is; opened, the request class's Mark all as handled
-	 * (`WPCPM_Institution_Request::render_group_decide()`), then each request as today's single row, with its own
-	 * Mark as handled and Decline. Drawn open when the reader's last press on it left something to read there.
+	 * A school's add requests of one group as one line (close an import at once, 18 Dec 2026; 1.123.145): their count,
+	 * "N students to add", then the school, who imported them, the day and how long they wait, with the red tag "Overdue"
+	 * while one of them is. It opens on the request class's Mark all as handled
+	 * (`WPCPM_Institution_Request::render_group_decide()`), then each request as a line of its own, by its student.
+	 * Open are the first of the card, one the reader's last press left something to read in, and one that holds the
+	 * request the last press was made on.
 	 *
 	 * @param array[] $members The group's requests' facts, oldest first.
+	 * @param bool    $first   Whether it is the first of the card.
 	 */
-	private static function render_request_group( array $members ) {
-		$first  = $members[0];
+	private static function render_request_group( array $members, bool $first ) {
+		$lead   = $members[0];
 		$count  = count( $members );
-		$name   = self::institution_name( $first['institution'] );
-		$raiser = '' !== (string) $first['actor_name'] ? (string) $first['actor_name'] : __( 'somebody whose account is gone', 'wpcredits-program-manager' );
+		$name   = self::institution_name( $lead['institution'] );
+		$raiser = '' !== (string) $lead['actor_name'] ? (string) $lead['actor_name'] : __( 'somebody whose account is gone', 'wpcredits-program-manager' );
 		$late   = false;
+		$open   = $first || (bool) WPCPM_Institution_Request::group_open( (int) $lead['id'] );
 
 		foreach ( $members as $facts ) {
 			$late = $late || ! empty( $facts['overdue'] );
+			$open = $open || WPCPM_Dashboard_Card::names( 'wpcpm-requests', (int) $facts['id'] );
 		}
 
-		$fold = WPCPM_UI::inner_open(
+		WPCPM_Dashboard_Card::waiting_item(
 			array(
-				'title'       => sprintf(
+				'name'      => sprintf(
 					/* translators: %d: how many students a school's list asks to add. */
 					_n( '%d student to add', '%d students to add', $count, 'wpcredits-program-manager' ),
 					$count
 				),
-				'second_html' => sprintf(
+				'kind_html' => sprintf(
 					/* translators: 1: the school's name, 2: who imported the students, 3: the day they were imported. */
 					esc_html__( '%1$s, imported by %2$s on %3$s', 'wpcredits-program-manager' ),
 					esc_html( $name ) . WPCPM_Test_Institutions::mark( $name, WPCPM_Test_Institutions::MARK_DASHBOARD ),
 					esc_html( $raiser ),
-					esc_html( WPCPM_Dates::day( (int) $first['at'] ) )
+					esc_html( WPCPM_Dates::day( (int) $lead['at'] ) )
 				),
-				'tag'         => $late ? WPCPM_UI::tag( __( 'Overdue', 'wpcredits-program-manager' ), 'red' ) : '',
-				'open'        => (bool) WPCPM_Institution_Request::group_open( (int) $first['id'] ),
-			)
+				'since'     => (int) $lead['at'],
+				'state'     => $late ? __( 'Overdue', 'wpcredits-program-manager' ) : '',
+				'tone'      => 'red',
+				'open'      => $open,
+			),
+			static function () use ( $members ): void {
+				WPCPM_Institution_Request::render_group_decide( array_map( 'intval', array_column( $members, 'id' ) ), WPCPM_Return::DASHBOARD );
+
+				foreach ( $members as $facts ) {
+					self::render_request( $facts, false, (string) ( $facts['student_name'] ?? '' ) );
+				}
+			}
 		);
-
-		echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open(); the second line is built escaped above.
-		WPCPM_Institution_Request::render_group_decide( array_map( 'intval', array_column( $members, 'id' ) ), WPCPM_Return::DASHBOARD );
-
-		foreach ( $members as $facts ) {
-			self::render_request_parts( $facts );
-		}
-
-		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_close().
 	}
 
 	/**
-	 * One open request on the shared parts (design 2.10, 4.1):
-	 * the item header (the institution linked, its test mark, the red tag "Overdue" while it is overdue and no tag
-	 * otherwise, then the request's kind and how long ago it was opened as facts), the school's note as today,
-	 * then the request class's decisions, whose Decide area that class draws.
+	 * One open request as a line (1.123.145): the institution, what it asks and how long it waits, with the red tag
+	 * "Overdue" while it is overdue. A request in time has no other state than open, so it carries no tag. It opens on
+	 * the request (`render_request_parts()`, `render_details_request()`). Open are the first of the card, the one the
+	 * last press was made on and one whose note was refused.
 	 *
-	 * The item keeps its article, and the overdue one its mark, as today. A school's details request is not drawn
-	 * here: it keeps `render_details_request()`.
-	 *
-	 * @param array $facts One open request's facts.
+	 * @param array  $facts One open request's facts.
+	 * @param bool   $first Whether it is the first of the card.
+	 * @param string $name  The name on the line in place of the institution's: in a school's import, the student's.
 	 */
-	private static function render_request_parts( array $facts ) {
-		$name   = self::institution_name( $facts['institution'] );
-		$header = WPCPM_UI::item_header(
+	private static function render_request( array $facts, bool $first, string $name = '' ): void {
+		$school = '' === $name ? self::institution_name( $facts['institution'] ) : '';
+		$late   = ! empty( $facts['overdue'] );
+
+		WPCPM_Dashboard_Card::waiting_item(
 			array(
-				'name'  => $name,
-				'href'  => self::institution_href( $facts['institution'] ),
-				'mark'  => WPCPM_Test_Institutions::mark( $name, WPCPM_Test_Institutions::MARK_DASHBOARD ),
-				// Today's word for a request past its days, now the item's tag; a request in time has none.
-				'tag'   => ! empty( $facts['overdue'] ) ? array(
-					'words' => __( 'Overdue', 'wpcredits-program-manager' ),
-					'tone'  => 'red',
-				) : null,
-				'facts' => array(
-					(string) $facts['kind_label'],
+				'name'  => '' === $name ? $school : $name,
+				'mark'  => '' === $name ? WPCPM_Test_Institutions::mark( $school, WPCPM_Test_Institutions::MARK_DASHBOARD ) : '',
+				'kind'  => (string) $facts['kind_label'],
+				'since' => (int) $facts['at'],
+				'state' => $late ? __( 'Overdue', 'wpcredits-program-manager' ) : '',
+				'tone'  => 'red',
+				'open'  => $first || WPCPM_Dashboard_Card::names( 'wpcpm-requests', (int) $facts['id'] ),
+			),
+			static function () use ( $facts, $school ): void {
+				if ( WPCPM_Institution_Request::KIND_DETAILS === (string) $facts['kind'] ) {
+					self::render_details_request( $facts );
+				} else {
+					self::render_request_parts( $facts, $school );
+				}
+			}
+		);
+	}
+
+	/**
+	 * What a request's line opens on (design 2.10, 4.1): how long ago the request was opened and the way to the
+	 * institution's page, the school's note, then the request class's decisions, whose Decide area that class draws. The
+	 * line has said what is asked, and Overdue. A school's details request is not drawn here: it keeps
+	 * `render_details_request()`.
+	 *
+	 * @param array  $facts  One open request's facts.
+	 * @param string $school The institution the line named; '' when it named a student, and the way to the page is then
+	 *                       the institution's name.
+	 */
+	private static function render_request_parts( array $facts, string $school ) {
+		$line = WPCPM_UI::facts_line(
+			array_filter(
+				array(
 					/* translators: %s: how long ago. */
 					sprintf( __( 'Opened %s ago', 'wpcredits-program-manager' ), human_time_diff( (int) $facts['at'], time() ) ),
-				),
+					'' !== $school ? self::page_fact( $facts['institution'], $school ) : array( 'html' => self::institution_link( $facts['institution'] ) ),
+				)
 			)
 		);
 
-		// An overdue item says so by its red tag and its word; the parts draw no side stripe (Task 17b, ruling 7).
-		echo WPCPM_UI::item_open( 'wpcpm-request' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); mark() escapes its classes, title and word.
+		echo WPCPM_UI::item_open( 'wpcpm-request' ) . $line; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, page_fact() and institution_link().
 
 		if ( '' !== (string) $facts['note'] ) {
 			echo WPCPM_UI::note( (string) $facts['note'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::note().
@@ -3939,7 +4104,7 @@ final class WPCPM_Administrators_Cards {
 	private static function render_closed_requests_parts( array $closed ) {
 		// The inner fold, today's summary its title, closed as today (Task 17b fix round).
 		echo WPCPM_UI::inner_open( array( 'title' => __( 'Recently closed', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
-		echo WPCPM_UI::list_open(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+		echo WPCPM_UI::list_open( array( 'titles' => 'names' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 
 		foreach ( $closed as $facts ) {
 			// Which date this is, said in the words, as render_requests() says it.
@@ -4018,9 +4183,9 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * One open details request on the shared parts (design 2.6, 2.7, 2.10): the item header holding today's sentence with the school's name linked (and its test mark), its
-	 * id kept for the table's label; the red tag "Overdue" while it is overdue; who asked and when, and how long it
-	 * has waited, as facts; the changes in the parts' table, Detail as the row header and what is asked kept strong,
+	 * One open details request on the shared parts (design 2.6, 2.7, 2.10): the item header holding the sentence with
+	 * the school's name linked (and its test mark), its id kept for the table's label; who asked and when, and how long
+	 * it has waited, as facts; the changes in the parts' table, Detail as the row header and what is asked kept strong,
 	 * labelled by the card's title and the request's, with no scroll box (the table stacks on a phone); then the
 	 * request class's own Decide area, Approve at once or Decline with the note the school reads
 	 * (`WPCPM_Institution_Request::render_details_decide()`), for an account that manages the program alone.
@@ -4043,10 +4208,6 @@ final class WPCPM_Administrators_Cards {
 				// The sentence and the linked name are escaped above.
 				'name_html' => $title,
 				'id'        => $heading,
-				'tag'       => ! empty( $facts['overdue'] ) ? array(
-					'words' => __( 'Overdue', 'wpcredits-program-manager' ),
-					'tone'  => 'red',
-				) : null,
 				'facts'     => array(
 					sprintf(
 						/* translators: 1: the name of the person who asked, or "a member of the institution" when their account is gone, 2: the day they asked. */
@@ -4060,7 +4221,6 @@ final class WPCPM_Administrators_Cards {
 			)
 		);
 
-		// An overdue item says so by its red tag and its word; the parts draw no side stripe (Task 17b, ruling 7).
 		echo WPCPM_UI::item_open( 'wpcpm-request wpcpm-request--details' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
 		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); the sentence and institution_link() are escaped above.
 
@@ -4443,7 +4603,8 @@ final class WPCPM_Administrators_Cards {
 
 	/**
 	 * One registration waiting for a decision, a list row on the shared parts: the name linked to the enrollment's card,
-	 * its facts under it, and the line that its address is not confirmed where that is so.
+	 * its facts under it, how long the student waits the last of them, and the line that its address is not confirmed
+	 * where that is so. It stays one row (1.123.145): it is decided on the enrollment's card, so there is nothing to open.
 	 *
 	 * @param array $row One of `enrollment_queue()`'s rows.
 	 * @return string Escaped markup.
@@ -4475,6 +4636,7 @@ final class WPCPM_Administrators_Cards {
 				__( 'Registered %s', 'wpcredits-program-manager' ),
 				self::whole_text( self::site_day( (int) $row['at'] ) )
 			);
+			$facts[] = WPCPM_Dashboard_Card::waited( (int) $row['at'] );
 		}
 
 		$page = (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_STUDENTS );
@@ -6356,6 +6518,20 @@ final class WPCPM_Administrators_Cards {
 		$name = is_array( $row ) && isset( $row['name'] ) ? trim( (string) $row['name'] ) : '';
 
 		return '' !== $name ? $name : (string) $record;
+	}
+
+	/**
+	 * The way to an institution's own page, for an item whose line has just named the institution: its words are "Open
+	 * its page", and the name is said to a screen reader.
+	 *
+	 * @param string $record Institutions record ID.
+	 * @param string $name   The institution's name.
+	 * @return array|null A fact for `WPCPM_UI::facts_line()`; null when the institution has no page here.
+	 */
+	private static function page_fact( $record, string $name ): ?array {
+		$href = self::institution_href( $record );
+
+		return '' === $href ? null : array( 'html' => sprintf( '<a href="%1$s">%2$s<span class="screen-reader-text"> %3$s</span></a>', esc_url( $href ), esc_html__( 'Open its page', 'wpcredits-program-manager' ), esc_html( $name ) ) );
 	}
 
 	/**

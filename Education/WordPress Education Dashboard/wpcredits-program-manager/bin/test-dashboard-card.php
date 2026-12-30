@@ -77,6 +77,14 @@
  *   asks for its own, every value escaped, and nothing at all for a group whose cards print nothing
  *   or nothing but white space; the Administrator Dashboard prints each of its three groups through
  *   it, and neither dashboard prints a group by hand.
+ * - **A page that holds one card draws no fold** (1.123.145): `view()` draws a view's cards open, and when one card is
+ *   all the view holds, that card is a plain section: its anchor on the section, its title for a screen reader alone,
+ *   its help link over its body and its outcome in it. With a second card, or anything beside the card, every card is
+ *   the fold it was, byte for byte.
+ * - **One waiting item, a closed line** (1.123.145): `waiting_item()` prints every card's waiting items alike, an
+ *   inner fold whose head says the name, its state as a tag and how long it waits; what a caller draws stands inside.
+ *   It is open when the card asks, and whatever the card asks when what is inside holds a refused field or kept typing.
+ *   `waited()` is the one wording of how long, in days, today's in words, and nothing for a time that is not known.
  * - **The plugin loads the class** among its shared classes, before any card drawn in it, and
  *   uninstall.php loads it too.
  *
@@ -126,6 +134,8 @@ function wp_enqueue_script( $handle ) { $GLOBALS['scripts'][] = $handle; }
 function is_admin() { return false; }
 function __( $s, $d = null ) { return $s; }
 function esc_html__( $s, $d = null ) { return esc_html( $s ); }
+function _n( $one, $many, $n, $d = null ) { return 1 === (int) $n ? $one : $many; }
+define( 'DAY_IN_SECONDS', 86400 );
 require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
 require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
 
@@ -685,6 +695,77 @@ WPCPM_UI::leave();
 WPCPM_UI::set_live( null );
 ck( 'and with the surface left and the switch put back, today\'s markup again', array( administrator_card( 'applications', 'Institution applications', 2 ), WPCPM_UI::surface() ), array( $administrator_today['open, with its count'], '' ) );
 
+echo "\n=== A page that holds one card (1.123.145) ===\n";
+// The owner, 30 December 2026: a fold whose heading repeats the page's name, and which empties the page when it closes,
+// is no fold. The shell knows only at the view's end how many cards it drew, so `view()` decides there.
+$one    = array( 'key' => 'details', 'title' => 'Your institution\'s <details>', 'state' => '3 people', 'count' => 3, 'prefix' => 'wpcpm-', 'section_class' => '', 'id_on' => 'section', 'help' => $help, 'body_class' => 'mine' );
+$two    = array( 'key' => 'offers', 'title' => 'Offers and codes', 'state' => 'Two live.', 'action' => array( 'label' => 'New offer' ) );
+$view   = static function ( callable $draw ) { return is_callable( array( 'WPCPM_Dashboard_Card', 'view' ) ) ? WPCPM_Dashboard_Card::view( $draw ) : 'NO VIEW'; };
+$prints = static function ( ...$pieces ) {
+	return static function () use ( $pieces ) {
+		foreach ( $pieces as $piece ) {
+			echo is_array( $piece ) ? shell( $piece ) : $piece; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A suite's own markup.
+		}
+	};
+};
+$opened = static function ( array $args ) { return shell( array( 'open' => true ) + $args ); };
+$plain  = '<section class="wpcpm-page-card" id="wpcpm-details"><h3 class="screen-reader-text" id="wpcpm-details-title">Your institution&#039;s &lt;details&gt;</h3>%1$s<div class="%2$s mine wpcpm-page-card__body">%3$s<p>Body.</p></div></section>';
+ck( 'off the parts: one card is a plain section, its anchor on it, its title for a screen reader, the help link over its body, and no fold, count, phrase or chevron',
+	$view( $prints( $one ) ),
+	sprintf( $plain, '<p class="wpcpm-page-card__top">' . $help . '</p>', 'wpcpm-group__body', '' )
+);
+ck( 'a card whose anchor stood on the disclosure has it on the section, and its action, a folded card\'s, is not drawn',
+	$view( $prints( $two ) ),
+	'<section class="wpcpm-sponsor__card wpcpm-page-card" id="wpcpm-sponsor-offers"><h3 class="screen-reader-text" id="wpcpm-sponsor-offers-title">Offers and codes</h3><div class="wpcpm-group__body wpcpm-page-card__body"><p>Body.</p></div></section>'
+);
+ck( 'a card whose phrase is said nowhere in its body keeps it, over the body',
+	$view( $prints( array( 'state_stays' => true ) + $two ) ),
+	'<section class="wpcpm-sponsor__card wpcpm-page-card" id="wpcpm-sponsor-offers"><h3 class="screen-reader-text" id="wpcpm-sponsor-offers-title">Offers and codes</h3><p class="wpcpm-page-card__top"><span class="wpcpm-sponsor__state">Two live.</span></p><div class="wpcpm-group__body wpcpm-page-card__body"><p>Body.</p></div></section>'
+);
+WPCPM_UI::set_live( array( 'administrator' ) );
+WPCPM_UI::enter( 'administrator' );
+ck( 'on the parts: the same section, the body the fold\'s own, so every rule for what stands in one holds; the help link once, with the part\'s look',
+	$view( $prints( $one ) ),
+	sprintf( $plain, '<p class="wpcpm-page-card__top wpcpm-ui-fold__help">' . $ui_help . '</p>', 'wpcpm-ui-fold__body', '' )
+);
+ck( 'a wrapper of the card\'s own changes nothing', $view( $prints( '<div id="wpcpm-for-administrators">', $one, '</div>' ) ),
+	'<div id="wpcpm-for-administrators">' . sprintf( $plain, '<p class="wpcpm-page-card__top wpcpm-ui-fold__help">' . $ui_help . '</p>', 'wpcpm-ui-fold__body', '' ) . '</div>'
+);
+ck( 'a state that holds, as a tag, is said over the body', false !== strpos( $view( $prints( array( 'help' => '', 'tag' => array( 'words' => 'Frozen', 'tone' => 'amber' ) ) + $one ) ), '<p class="wpcpm-page-card__top">' . WPCPM_UI::tag( 'Frozen', 'amber' ) . '</p><div ' ), true );
+ck( 'two cards are the two folds they were, both open, byte for byte', $view( $prints( $one, $two ) ), $opened( $one ) . $opened( $two ) );
+ck( 'one card with anything beside it, words or a field, is the fold it was', array( $view( $prints( '<p>Other.</p>', $one ) ), $view( $prints( $one, '<hr>' ) ) ), array( '<p>Other.</p>' . $opened( $one ), $opened( $one ) . '<hr>' ) );
+$shut = array( 'open' => false, 'stays_shut' => true ) + $two;
+$ajar = $view( $prints( $one, $shut ) );
+// Whether the second card's fold is open: null when it is not on the page.
+$tag_of = static function ( $html ) { return preg_match( '#<details(?=[^>]*\sid="wpcpm-sponsor-offers")[^>]*>#', (string) $html, $m ) ? 1 === preg_match( '#\sopen[\s>]#', $m[0] ) : null; };
+ck( 'a card whose press cannot be taken back stays shut in a view that opens the others, and opens with the outcome held for it', array(
+	substr_count( $ajar, ' open' ),
+	$tag_of( $ajar ),
+	( static function () use ( $view, $prints, $one, $shut, $tag_of ) {
+		WPCPM_Dashboard_Card::hold( 'wpcpm-sponsor-offers', 'success', 'Saved.' );
+		$html = $view( $prints( $one, $shut ) );
+		WPCPM_Dashboard_Card::forget();
+		return $tag_of( $html );
+	} )(),
+), array( 1, false, true ) );
+ck( 'no card: what was printed, trimmed', array( $view( $prints( " <p>Quiet.</p>\n" ) ), $view( $prints( '' ) ) ), array( '<p>Quiet.</p>', '' ) );
+WPCPM_Dashboard_Card::hold( 'wpcpm-details', 'success', 'Saved.' );
+$held_page = $view( $prints( $one ) );
+ck( 'the outcome held for the card opens its body', false !== strpos( $held_page, 'wpcpm-page-card__body"><p class="wpcpm-dashboard__message wpcpm-dashboard__message--success is-success" role="status" tabindex="-1" data-wpcpm-card-message>Saved.</p><p>Body.</p></div></section>' ), true );
+ck( 'and settles there: the page\'s slot stays empty', WPCPM_Dashboard_Card::settle( WPCPM_Dashboard_Card::SLOT ), '' );
+WPCPM_Dashboard_Card::forget();
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array() );
+WPCPM_Dashboard_Card::hold( 'wpcpm-details', 'error', 'Not saved.' );
+ck( 'off the parts too', false !== strpos( $view( $prints( $one ) ), 'wpcpm-page-card__body"><p class="wpcpm-dashboard__message wpcpm-dashboard__message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>Not saved.</p><p>Body.</p></div></section>' ), true );
+WPCPM_Dashboard_Card::forget();
+ck( 'and no card drawn outside a view is a plain section', strpos( shell( $two ), 'wpcpm-page-card' ), false );
+ck( 'both dashboards that draw a view\'s cards open draw it through view(), and neither turns the folds on by itself', array(
+	substr_count( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institutions-dashboard.php' ), 'WPCPM_Dashboard_Card::view(' ),
+	substr_count( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors-dashboard.php' ), 'WPCPM_Dashboard_Card::view(' ),
+	substr_count( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institutions-dashboard.php' ) . (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors-dashboard.php' ), 'WPCPM_Dashboard_Card::unfold(' ),
+), array( 1, 1, 0 ) );
+
 echo "\n=== Every card is drawn in the shell ===\n";
 // The Sponsor Dashboard's twelve cards and the Administrator Dashboard's twenty, by the file that
 // draws them and how many it draws: the tier card draws Sponsorship and Events, the mentors class its
@@ -1117,6 +1198,30 @@ ck( 'on, a group keeps its wrapper and its classes and adds the group\'s part; i
 	false,
 	'',
 ) );
+
+echo "\n=== One waiting item, a closed line (1.123.145) ===\n";
+$waited = static function ( $since ) { return method_exists( 'WPCPM_Dashboard_Card', 'waited' ) ? WPCPM_Dashboard_Card::waited( $since ) : '(not built)'; };
+$line   = static function ( array $item, $body = '<p>Inside</p>' ) {
+	if ( ! method_exists( 'WPCPM_Dashboard_Card', 'waiting_item' ) ) { return '(not built)'; }
+	ob_start();
+	WPCPM_Dashboard_Card::waiting_item( $item, static function () use ( $body ) { echo $body; } );
+	return (string) ob_get_clean();
+};
+$now = time();
+ck( 'how long, in whole days: today in words, one day, many with their separator, nothing for a time not known, and a time still ahead as today', array( $waited( $now - 60 ), $waited( $now - DAY_IN_SECONDS - 60 ), $waited( $now - 1200 * DAY_IN_SECONDS - 60 ), $waited( 0 ), $waited( $now + 60 ) ), array( 'Waiting since today', '1 day waiting', '1,200 days waiting', '', 'Waiting since today' ) );
+$nine = array( 'name' => 'Example <b>& Co</b>', 'since' => $now - 9 * DAY_IN_SECONDS - 60, 'state' => 'New' );
+ck( 'the line: the name escaped, how long it waits under it, its state as a tag at the end, closed, and what is inside', $line( $nine ),
+	'<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Example &lt;b&gt;&amp; Co&lt;/b&gt;</span><span class="wpcpm-ui-fold__second">9 days waiting</span></span><span class="wpcpm-ui-fold__end">' . WPCPM_UI::tag( 'New', '' ) . '</span><span class="wpcpm-ui-fold__chev" aria-hidden="true">' . WPCPM_Icons::ui( 'chevron', 20 ) . '</span></summary><div class="wpcpm-ui-fold__body"><p>Inside</p></div></details>' );
+$full = $line( array( 'mark' => ' <span class="t">Test</span>', 'kind' => 'A mentor is <wanted>', 'state' => 'Overdue', 'tone' => 'red', 'open' => true ) + $nine );
+ck( 'a card may add a mark after the name, what is asked before the waiting, and the tag\'s color, and ask for it open', array(
+	false !== strpos( $full, 'Co&lt;/b&gt; <span class="t">Test</span></span>' ),
+	false !== strpos( $full, '<span class="wpcpm-ui-fold__second">A mentor is &lt;wanted&gt; · 9 days waiting</span>' ),
+	false !== strpos( $full, WPCPM_UI::tag( 'Overdue', 'red' ) ),
+	0 === strpos( $full, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>' ),
+), array( true, true, true, true ) );
+$bare = $line( array( 'name' => 'Example', 'since' => 0 ) );
+ck( 'with no state there is no tag, and with no known time no second line', array( strpos( $bare, 'wpcpm-ui-fold__end' ), strpos( $bare, 'wpcpm-ui-fold__second' ) ), array( false, false ) );
+ck( 'a refused field or kept typing inside opens the line whatever the card asked', array( 1 === preg_match( '#^<details[^>]* open>#', $line( $nine, '<div class="wpcpm-ui-panel" data-wpcpm-panel data-wpcpm-open></div>' ) ), 1 === preg_match( '#^<details[^>]* open>#', $line( $nine, '<div class="wpcpm-ui-panel" data-wpcpm-panel></div>' ) ) ), array( true, false ) );
 
 echo "\n=== Wiring and house rules ===\n";
 $loader    = (string) file_get_contents( __DIR__ . '/../wpcredits-program-manager.php' );

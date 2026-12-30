@@ -104,11 +104,11 @@
 	// An argument of the address that names a view: `wpcpm_view`, with a value or none.
 	var VIEW_NAMED = /[?&]wpcpm_view(?:[=&]|$)/;
 
-	// An old link to the Institution Dashboard names only an anchor on the bare page, `#wpcpm-import`, and the
-	// bare page is now the Overview, which holds no card. The Overview prints a map, data and never run, from each
+	// An old link to a dashboard, such as the Institution Dashboard's `#wpcpm-import`, names only an anchor on the
+	// bare page, which is now the Overview and holds no card. The Overview prints a map, data and never run, from each
 	// anchor of the reader's views to the view's address: when the fragment names no element on the page and the
 	// map holds it as its own key, the address is replaced with the view's, the anchor kept. A page with no map
-	// (every other view, the other two dashboards), a map that does not parse, an address that already names a view
+	// (every other view, the Administrator Dashboard), a map that does not parse, an address that already names a view
 	// (a view that falls back to the Overview) and a map that names the page's own address move nothing, so a move
 	// can never loop. Answers whether the address was replaced.
 	function moveToView( location ) {
@@ -158,8 +158,45 @@
 		return true;
 	}
 
+	// A view can be split into pages of its own (`WPCPM_UI::pages()`), and a link to one of its parts, an email's or an
+	// older one's, names the view and the part and no page. When the part is not on this page, and a link of the row of
+	// pages says its page holds it, the address is replaced with that page's, the anchor kept. The page shown is never
+	// moved to: a part of it that is not drawn now would send a reader round in a circle. Answers whether it moved.
+	function moveToPage( location ) {
+		var id = String( location.hash || '' ).slice( 1 );
+		var links;
+		var link;
+		var i;
+
+		try {
+			id = decodeURIComponent( id );
+		} catch ( error ) {
+			return false;
+		}
+
+		if ( ! id || document.getElementById( id ) ) {
+			return false;
+		}
+
+		links = document.querySelectorAll( '.wpcpm-ui-pages a[data-wpcpm-anchors]' );
+
+		for ( i = 0; i < links.length; i++ ) {
+			link = links[ i ];
+
+			if ( 'page' !== link.getAttribute( 'aria-current' ) && -1 !== link.getAttribute( 'data-wpcpm-anchors' ).split( ' ' ).indexOf( id ) ) {
+				location.replace( String( link.href ).split( '#' )[ 0 ] + '#' + id );
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	function openTarget() {
-		openFragment( window.location.hash );
+		if ( ! moveToPage( window.location ) ) {
+			openFragment( window.location.hash );
+		}
 	}
 
 	// Once the page is parsed: an old link moves to the view that holds its card, and otherwise the card the

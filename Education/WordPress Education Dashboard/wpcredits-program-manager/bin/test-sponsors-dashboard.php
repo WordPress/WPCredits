@@ -424,7 +424,7 @@ class WPCPM_Students_Dashboard {
  */
 class WPCPM_Mentors_Sync { public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); } public static function sponsorship() { return isset( $GLOBALS['mentors_index'] ) ? (array) $GLOBALS['mentors_index'] : array(); } }
 class WPCPM_Students_Sync { const META_RECORD_ID = 'wpcpm_student_record_id'; }
-class WPCPM_Institution_Members { const META_RECORD_ID = 'wpcpm_institution_record_id'; const META_ACTIVE = 'wpcpm_institution_active'; public static function institution_of( $u = null ) { return ''; } }
+class WPCPM_Institution_Members { const META_RECORD_ID = 'wpcpm_institution_record_id'; const META_ACTIVE = 'wpcpm_institution_active'; public static function institution_of( $u = null ) { return ''; } public static function is_member( $u = null ) { return false; } }
 class WPCPM_Institution_Audit { const GROUND_MANAGER = 'manager'; const GROUND_MEMBER = 'member'; const GROUND_SYSTEM = 'system'; const EVIDENCE_INDEX = 'index'; const EVIDENCE_CACHE = 'cache'; public static function record_sponsor( array $e ) { return 1; } }
 class WPCPM_Ceiling { public static function claim( $k, $l, $w, $a = 1 ) { return true; } public static function count( $k, $w ) { return 0; } public static function key( ...$p ) { return implode( ':', $p ); } }
 class WPCPM_Flash {
@@ -500,6 +500,8 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tiers.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-manager-booking.php';
 // The shell every card is drawn in.
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
+// The one place that prints where an old link's anchor went (1.123.145); nothing else of it is asked here.
+require_once __DIR__ . '/../includes/modules/class-wpcpm-institutions-dashboard.php';
 // The frame of the version 3 concepts the page is drawn in since 1.123.78: the top bar, the menu and the
 // main area, with the few WordPress functions it asks that the page did not ask before.
 require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
@@ -507,6 +509,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-frame.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once __DIR__ . '/stubs/sponsor-card-url.php';
+function wp_json_encode( $data, $options = 0, $depth = 512 ) { return json_encode( $data, $options, $depth ); }
 function get_theme_support( $feature ) { return $GLOBALS['theme_support'][ $feature ] ?? false; }
 function get_avatar( $id, $size = 96, $default = '', $alt = '', $args = array() ) { return '<img class="' . ( $args['class'] ?? 'avatar' ) . '" alt="" width="' . (int) $size . '" height="' . (int) $size . '">'; }
 function wp_logout_url( $redirect = '' ) { return 'https://example.test/wp-login.php?action=logout'; }
@@ -685,12 +688,14 @@ echo "\n=== The views and their addresses (1.123.78) ===\n";
  *
  * @param string $view       A view's key; the Overview's sends no argument.
  * @param array  $attributes The block's attributes.
+ * @param string $page       A page of the view (1.123.145), or '' for the view's own address, which names none.
  * @return string
  */
-function in_view( $view, array $attributes = array() ) {
+function in_view( $view, array $attributes = array(), $page = '' ) {
 	$kept = $_GET;
-	unset( $_GET[ WPCPM_Sponsors_Dashboard::VIEW_ARG ] );
+	unset( $_GET[ WPCPM_Sponsors_Dashboard::VIEW_ARG ], $_GET['wpcpm_page'] );
 	if ( WPCPM_Sponsors_Dashboard::VIEW_OVERVIEW !== $view ) { $_GET[ WPCPM_Sponsors_Dashboard::VIEW_ARG ] = $view; }
+	if ( '' !== $page ) { $_GET['wpcpm_page'] = $page; }
 	$html = WPCPM_Sponsors_Dashboard::render( $attributes );
 	$_GET = $kept;
 	return $html;
@@ -702,14 +707,58 @@ function in_view( $view, array $attributes = array() ) {
  */
 function the_views() { return array_merge( array( WPCPM_Sponsors_Dashboard::VIEW_OVERVIEW ), array_keys( WPCPM_Sponsors_Dashboard::VIEW_CARDS ) ); }
 /**
- * Every view as the current viewer reads it, by its key. Your sponsorship, asked for while the tiers
- * are not launched, is the Overview.
+ * A view's row of links to its pages (1.123.145): the row's name, then each page's words, its count ('' for
+ * none), its address, whether it is the one shown and the parts it says it holds; an empty list for no row.
+ *
+ * @param string $html The page.
+ * @return array
+ */
+function pages_row( $html ) {
+	if ( 1 !== preg_match( '#<nav class="wpcpm-ui-pages" aria-label="([^"]*)"><ul role="list">(.*?)</ul></nav>#s', (string) $html, $nav ) ) { return array(); }
+	preg_match_all( '#<li><a href="([^"]*)"( aria-current="page")?(?: data-wpcpm-anchors="([^"]*)")?>([^<]*?)(?: <span class="wpcpm-ui-count">([^<]*)</span>)?</a></li>#', $nav[2], $links, PREG_SET_ORDER );
+	return array_merge( array( $nav[1] ), array_map( static function ( $one ) { return array( $one[4], $one[5] ?? '', html_entity_decode( $one[1] ), '' !== $one[2], explode( ' ', $one[3] ) ); }, $links ) );
+}
+/**
+ * Where the Overview sends an address with a card's anchor alone (1.123.145): each anchor's address, or null for no map.
+ *
+ * @param string $html The page.
+ * @return array|null
+ */
+function moved_to( $html ) { return 1 === preg_match( '#<script type="application/json" class="wpcpm-anchor-views">([^<]*)</script>#', (string) $html, $map ) ? json_decode( $map[1], true ) : null; }
+/**
+ * Your sponsorship's pages as the row links to them, by their key, the first alone where there is no row; the
+ * Overview alone while the tiers are not launched.
+ *
+ * @return array<string, string>
+ */
+function sponsorship_pages() {
+	$first = in_view( 'sponsorship' );
+	$pages = array( 'sponsorship' => $first );
+	foreach ( array_slice( pages_row( $first ), 1 ) as $link ) {
+		$asked = array();
+		parse_str( (string) parse_url( $link[2], PHP_URL_QUERY ), $asked );
+		if ( ! $link[3] ) { $pages[ (string) ( $asked['wpcpm_page'] ?? '' ) ] = in_view( 'sponsorship', array(), (string) ( $asked['wpcpm_page'] ?? '' ) ); }
+	}
+	return $pages;
+}
+/**
+ * The cards of Your sponsorship, those of each of its pages in the row's order.
+ *
+ * @return string[]
+ */
+function sponsorship_cards() { return array_merge( ...array_values( array_map( 'view_cards', sponsorship_pages() ) ) ); }
+/**
+ * Every view as the current viewer reads it, by its key, and each other page of Your sponsorship by the view's
+ * key and its own. Your sponsorship, asked for while the tiers are not launched, is the Overview.
  *
  * @return array<string, string>
  */
 function every_view() {
 	$pages = array();
-	foreach ( the_views() as $view ) { $pages[ $view ] = in_view( $view ); }
+	foreach ( the_views() as $view ) {
+		if ( 'sponsorship' !== $view ) { $pages[ $view ] = in_view( $view ); continue; }
+		foreach ( sponsorship_pages() as $page => $html ) { $pages[ 'sponsorship' === $page ? $view : $view . ' ' . $page ] = $html; }
+	}
 	return $pages;
 }
 /**
@@ -751,13 +800,24 @@ function view_head( $html ) {
  * @return string
  */
 function view_opening( $title, $lede ) { return '<header class="wpcpm-head"><div class="wpcpm-head__copy"><h2 class="wpcpm-head__title">' . $title . '</h2><p class="wpcpm-head__lede">' . $lede . '</p></div></header>'; }
+/** A card's own tag up to its anchor: the disclosure, or the section of a card alone on its page. */
+const CARD_TAG = '<(?:details|section class="wpcpm-sponsor__card wpcpm-page-card") id="';
 /**
  * The cards a page drew, by key, in order.
  *
  * @param string $html The page.
  * @return string[]
  */
-function view_cards( $html ) { preg_match_all( '#<details id="wpcpm-sponsor-([a-z]+)"#', main_of( $html ), $m ); return $m[1]; }
+function view_cards( $html ) { preg_match_all( '#' . CARD_TAG . 'wpcpm-sponsor-([a-z]+)"#', main_of( $html ), $m ); return $m[1]; }
+/**
+ * Where a card stands in a page, by its anchor: its disclosure, or the plain section it is when its page holds nothing
+ * else (`WPCPM_Dashboard_Card::view()`, 1.123.145).
+ *
+ * @param string $html   The page.
+ * @param string $anchor The card's anchor.
+ * @return int|false
+ */
+function card_at( $html, $anchor ) { return preg_match( '#' . CARD_TAG . preg_quote( $anchor, '#' ) . '"#', (string) $html, $m, PREG_OFFSET_CAPTURE ) ? $m[0][1] : false; }
 /**
  * Whether each of the needles is in the page, in the order given.
  *
@@ -839,6 +899,25 @@ ck( 'view_url() is the page for the Overview and the page with the view for the 
 	$page . '?wpcpm_sponsor_view=' . $A,
 	$page,
 ) );
+// A page of Your sponsorship (1.123.145) is named after the view and before the sponsor; a page the view has not, and
+// a page asked of a view that has none, are not named, so the address is the view's own.
+ck( 'view_url() names a page of Your sponsorship, the first as the others, after the view and before the sponsor; no page a view has not', array(
+	$D::view_url( 'sponsorship' ),
+	$D::view_url( 'sponsorship', '', 'sponsorship' ),
+	$D::view_url( 'sponsorship', $A, 'events' ),
+	$D::view_url( 'sponsorship', $A, 'offers' ),
+	$D::view_url( 'sponsorship', '', array( 'events' ) ),
+	$D::view_url( 'company', $A, 'events' ),
+	$D::view_url( 'overview', '', 'events' ),
+), array(
+	$page . '?wpcpm_view=sponsorship',
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=sponsorship',
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=events&wpcpm_sponsor_view=' . $A,
+	$page . '?wpcpm_view=sponsorship&wpcpm_sponsor_view=' . $A,
+	$page . '?wpcpm_view=sponsorship',
+	$page . '?wpcpm_view=company&wpcpm_sponsor_view=' . $A,
+	$page,
+) );
 // Every card's address, the real routine against the stand-in the other suites build their addresses
 // with (bin/stubs/sponsor-card-url.php): for every card a view lists and for a key none lists, a
 // member's link and an Administrator's, and an anchor inside the card in place of the card's own.
@@ -854,6 +933,12 @@ $card_urls['offers, at an offer'] = $D::card_url( 'offers', $A, 'wpcpm-offer-12'
 $stub_urls['offers, at an offer'] = wpcpm_test_sponsor_card_url( $page, 'offers', $A, 'wpcpm-offer-12' );
 ck( 'card_url() is the address of the view that draws the card, the sponsor\'s key after the view, and the card\'s anchor, or the anchor asked for inside it, exactly as the other suites\' stand-in builds it, for every card and for a key no view lists', array( count( $card_urls ), $card_urls ), array( 40, $stub_urls ) );
 ck( 'so a card on Your company is at the view, and a key no view lists at the Overview, with its own anchor', array( $D::card_url( 'profile' ), $D::card_url( 'no-such-card', $A ) ), array( $page . '?wpcpm_view=company#wpcpm-sponsor-profile', $page . '?wpcpm_sponsor_view=' . $A . '#wpcpm-sponsor-no-such-card' ) );
+ck( 'and a card of Your sponsorship at its page of the view: what a press, a mail and a waiting row link to', array_map( static function ( $card ) use ( $D ) { return $D::card_url( $card ); }, array( 'sponsorship', 'events', 'reports', 'badge' ) ), array(
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=sponsorship#wpcpm-sponsor-sponsorship',
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=events#wpcpm-sponsor-events',
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=reports#wpcpm-sponsor-reports',
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=badge#wpcpm-sponsor-badge',
+) );
 // With no published page there is no address to give: both say nothing, as the stand-in does.
 $GLOBALS['posts'][ $page_id ]->post_status = 'draft';
 $no_page = array( $D::view_url( 'company', $A ), $D::card_url( 'profile', $A ), wpcpm_test_sponsor_card_url( $D::page_url(), 'profile', $A ) );
@@ -888,7 +973,7 @@ ck( 'a member\'s Overview is drawn in the frame: the menu, then the page\'s box 
 	0 === strpos( $out, '<div class="wpcpm-frame wpcpm-frame--sponsor" data-wpcpm-frame>' ),
 	in_order( $out, array( '<nav class="wpcpm-frame__menu"', '<div class="wpcpm-frame__main"><div class="wpcpm-dashboard wpcpm-sponsor wpcpm-sponsor--overview"><div class="wpcpm-two-factor-marker"></div>', '<header class="wpcpm-head wpcpm-head--logo">', '<h2 class="wpcpm-head__title">Mango Example</h2>', '<p class="wpcpm-overview__quiet wpcpm-sponsor__nothing">Nothing waits for you.</p>' ) ),
 ), array( true, true ) );
-ck( 'the quiet line closes the page\'s box, and the box the main area, the body and the frame', substr( $out, -strlen( '</p></div></div></div></div>' ) ), '</p></div></div></div></div>' );
+ck( 'the quiet line is the last thing drawn in the page\'s box, only the data for old links after it (1.123.145), and the box closes the main area, the body and the frame', substr( (string) preg_replace( '#</p><script type="application/json" class="wpcpm-anchor-views">[^<]*</script>#', '</p>', $out ), -strlen( '</p></div></div></div></div>' ) ), '</p></div></div></div></div>' );
 // Each card is on the view that holds it (1.123.78), so the Overview draws none of them.
 ck( 'with the switch off the Overview draws no card: every card is on a view of its own', substr_count( $out, '<details id="wpcpm-sponsor-' ), 0 );
 $views_off = every_view();
@@ -921,8 +1006,9 @@ $lk_keep( 'a member, nothing waits, the tiers off', $views_off );
 ck( 'Offer more is on no view: no card, no Tell us, no title and no support choices', array( strpos( $all_off, 'wpcpm-sponsor-interests' ), strpos( $all_off, 'Tell us' ), strpos( $all_off, 'Offer more' ), strpos( $all_off, 'name="wpcpm_support[]"' ) ), array( false, false, false, false ) );
 // A card is the section the shell draws, so a view's first card follows its head and the box's opening
 // directly, and its last card closes the box, which closes the page's own.
-$first_card = static function ( $key ) {
-	return '<section class="wpcpm-sponsor__card"><details id="wpcpm-sponsor-' . $key . '"';
+// A card alone on its page is the section itself (1.123.145).
+$first_card = static function ( $key, $alone = false ) {
+	return ( $alone ? '<section class="wpcpm-sponsor__card wpcpm-page-card" id="wpcpm-sponsor-' : '<section class="wpcpm-sponsor__card"><details id="wpcpm-sponsor-' ) . $key . '"';
 };
 $mentors_view = $views_off['mentors'];
 $company_view = $views_off['company'];
@@ -953,6 +1039,8 @@ $blank_status = null;
 exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' --blank-view-child 2>&1', $blank_child, $blank_status );
 ck( 'a view whose cards print nothing but white space keeps its head and says it has nothing to show, and prints neither the white space nor a box of cards', array( $blank_status, $blank_child ), array( 0, array( 'view sponsorship', 'head printed', 'white space not printed', 'cards not printed', 'quiet right under the head, closing the view' ) ) );
 ck( 'with the switch off no card of Your sponsorship is drawn on any view, and asking for the view draws the Overview: no head, no sentence', array( view_drawn( $views_off['sponsorship'] ), strpos( $all_off, 'id="wpcpm-sponsor-sponsorship"' ), strpos( $all_off, 'id="wpcpm-sponsor-events"' ), strpos( $all_off, 'id="wpcpm-sponsor-reports"' ), strpos( $all_off, 'id="wpcpm-sponsor-badge"' ), strpos( $all_off, '<h2 class="wpcpm-head__title">Your sponsorship</h2>' ), strpos( $all_off, 'Your tier' ) ), array( 'overview', false, false, false, false, false, false ) );
+$off_page = in_view( 'sponsorship', array(), 'events' );
+ck( 'nor is a page of it: asked for one while the switch is off, the page is the Overview, with no row of pages', array( $off_page === $views_off['overview'], view_drawn( $off_page ), pages_row( $off_page ) ), array( true, 'overview', array() ) );
 // 1.111.0: the site is the record, so no sentence names program records a sponsor's words are written to.
 ck( 'no view\'s sentence names program records', strpos( $all_off, 'program records' ), false );
 // The Resources block went with the help under the strip (1.123.78): its links are the menu's.
@@ -1025,7 +1113,13 @@ $GLOBALS['settings']['sponsor_tiers_live'] = true;
 WPCPM_Sponsors_Index::patch( $A, array( 'tier' => 'champion' ) );
 $sponsorship_live = in_view( 'sponsorship' );
 $views_live       = every_view();
-ck( 'with the switch on, Your sponsorship is drawn: its head and its sentence, then the sponsorship card, Events and the badge, in that order, the first right after the head', array( view_drawn( $sponsorship_live ), view_head( $sponsorship_live ), view_cards( $sponsorship_live ), false !== strpos( $sponsorship_live, view_opening( 'Your sponsorship', 'Your tier, your events and your badge.' ) . '<div class="wpcpm-sponsor__cards">' . $first_card( 'sponsorship' ) ) ), array( 'sponsorship', array( 'title' => 'Your sponsorship', 'lede' => 'Your tier, your events and your badge.' ), array( 'sponsorship', 'events', 'badge' ), true ) );
+ck( 'with the switch on, Your sponsorship is drawn: its head and its sentence, the row of its pages right after the head, then the sponsorship card alone (1.123.145), the others each on a page of its own', array(
+	view_drawn( $sponsorship_live ),
+	view_head( $sponsorship_live ),
+	view_cards( $sponsorship_live ),
+	1 === preg_match( '#' . preg_quote( view_opening( 'Your sponsorship', 'Your tier, your events and your badge.' ), '#' ) . '<div><nav class="wpcpm-ui-pages".*?</nav>' . preg_quote( '<div class="wpcpm-sponsor__cards">' . $first_card( 'sponsorship', true ), '#' ) . '#s', $sponsorship_live ),
+	sponsorship_cards(),
+), array( 'sponsorship', array( 'title' => 'Your sponsorship', 'lede' => 'Your tier, your events and your badge.' ), array( 'sponsorship' ), true, array( 'sponsorship', 'events', 'badge' ) ) );
 ck( 'and the other views keep their cards, none of Your sponsorship\'s among them, and Offer more on none', array( view_cards( $views_live['overview'] ), view_cards( $views_live['mentors'] ), view_cards( $views_live['company'] ), strpos( implode( '', $views_live ), 'wpcpm-sponsor-interests' ) ), array( array(), array( 'mentors', 'looking' ), array( 'profile', 'people' ), false ) );
 // The Reports card (1.115.0): one final report of A's, stored as the store stores one, and the card
 // takes its place after Events and before the badge while the switch is on. The same report with
@@ -1034,11 +1128,13 @@ $final_report = wp_insert_post( array( 'post_type' => WPCPM_Sponsor_Report::POST
 update_post_meta( $final_report, WPCPM_Sponsor_Report::META_SPONSOR, $A );
 update_post_meta( $final_report, WPCPM_Sponsor_Report::META_UNTIL, '2026-09-30' );
 update_post_meta( $final_report, WPCPM_Sponsor_Report::META_STATE, WPCPM_Sponsor_Report::STATE_FINAL );
-$out_reports = in_view( 'sponsorship' );
+$out_reports       = implode( '', sponsorship_pages() );
+$out_reports_cards = sponsorship_cards();
+$out_reports_row   = array_slice( pages_row( in_view( 'sponsorship' ) ), 1 );
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );
 $out_reports_off = implode( '', every_view() );
 ck( 'the Reports card follows Events and comes before the badge on Your sponsorship while the switch is on, and is drawn on no view while it is off', array(
-	view_cards( $out_reports ),
+	$out_reports_cards,
 	false !== strpos( $out_reports, 'Mango Example, October 2025 to September 2026' ),
 	strpos( $out_reports_off, 'id="wpcpm-sponsor-reports"' ),
 	strpos( $out_reports_off, 'October 2025 to September 2026' ),
@@ -1052,7 +1148,10 @@ ck( 'the Reports card follows Events and comes before the badge on Your sponsors
 // one. The report is A's, written above, final where a case has one and a draft, the program's to
 // finish, where it has none: this suite's get_posts() does not read a query's sponsor clause.
 $GLOBALS['settings']['sponsor_tiers_live'] = true;
-$leads_seen = array();
+$leads_seen  = array();
+$pages_seen  = array();
+$pages_rows  = array();
+$pages_leads = array();
 foreach ( array(
 	'a Friend, no report'                    => array( 'mentor', 'Approved', false ),
 	'a Supporter, no report'                 => array( 'supporter', 'Approved', false ),
@@ -1065,8 +1164,19 @@ foreach ( array(
 ) as $who => $setup ) {
 	WPCPM_Sponsors_Index::patch( $A, array( 'tier' => $setup[0], 'status' => $setup[1] ) );
 	update_post_meta( $final_report, WPCPM_Sponsor_Report::META_STATE, $setup[2] ? WPCPM_Sponsor_Report::STATE_FINAL : WPCPM_Sponsor_Report::STATE_DRAFT );
-	$lead_view          = in_view( 'sponsorship' );
-	$leads_seen[ $who ] = array( 'lead' => view_head( $lead_view )['lede'] ?? null, 'cards' => view_cards( $lead_view ) );
+	$leads_seen[ $who ] = array( 'lead' => view_head( in_view( 'sponsorship' ) )['lede'] ?? null, 'cards' => sponsorship_cards() );
+	// Each page this sponsor has, and each it has not, asked for by name: the cards it draws, the sentence, the link
+	// the row marks and the row's links (1.123.145).
+	foreach ( array( 'sponsorship', 'events', 'reports', 'badge', 'bogus', 'Events', '' ) as $asked_page ) {
+		$asked_html = in_view( 'sponsorship', array(), $asked_page );
+		$asked_row  = array_slice( pages_row( $asked_html ), 1 );
+		$pages_seen[ $who ][ $asked_page ] = array(
+			view_cards( $asked_html ),
+			array_values( array_map( static function ( $link ) { return $link[0]; }, array_filter( $asked_row, static function ( $link ) { return $link[3]; } ) ) ),
+		);
+		$pages_rows[ $who ][]  = array_map( static function ( $link ) { return trim( $link[0] . ' ' . $link[1] ); }, $asked_row );
+		$pages_leads[ $who ][] = view_head( $asked_html )['lede'] ?? null;
+	}
 }
 WPCPM_Sponsors_Index::patch( $A, array( 'status' => 'Approved' ) );
 ck( 'Your sponsorship\'s sentence names exactly the cards the view draws, in the view\'s order, for each of the eight ways the tier\'s events, the reports and the badge can fall', $leads_seen, array(
@@ -1079,6 +1189,65 @@ ck( 'Your sponsorship\'s sentence names exactly the cards the view draws, in the
 	'a paused Champion with a report' => array( 'lead' => 'Your tier, your events and your reports.', 'cards' => array( 'sponsorship', 'events', 'reports' ) ),
 	'a Champion with a report'        => array( 'lead' => 'Your tier, your events, your reports and your badge.', 'cards' => array( 'sponsorship', 'events', 'reports', 'badge' ) ),
 ) );
+// The row holds exactly the pages this sponsor has, in the view's order, and is the same on each of them; a sponsor
+// with one page left reads no row. Reports says how many there are.
+ck( 'the row links to exactly the pages this sponsor has, the same on every page, and is not there for a sponsor with one page', array_map( static function ( $rows ) { return array( count( array_unique( $rows, SORT_REGULAR ) ), $rows[0] ); }, $pages_rows ), array(
+	'a Friend, no report'             => array( 1, array() ),
+	'a Supporter, no report'          => array( 1, array( 'Sponsorship', 'Badge' ) ),
+	'a Friend with a report'          => array( 1, array( 'Sponsorship', 'Reports 1' ) ),
+	'a Supporter with a report'       => array( 1, array( 'Sponsorship', 'Reports 1', 'Badge' ) ),
+	'a paused Champion, no report'    => array( 1, array( 'Sponsorship', 'Events' ) ),
+	'a Champion, no report'           => array( 1, array( 'Sponsorship', 'Events', 'Badge' ) ),
+	'a paused Champion with a report' => array( 1, array( 'Sponsorship', 'Events', 'Reports 1' ) ),
+	'a Champion with a report'        => array( 1, array( 'Sponsorship', 'Events', 'Reports 1', 'Badge' ) ),
+) );
+ck( 'the head says the same on every page of the view', array_map( static function ( $leads ) { return count( array_unique( $leads ) ); }, $pages_leads ), array_fill_keys( array_keys( $leads_seen ), 1 ) );
+// Every page asked for by name draws its one card and is the one the row marks; a page this sponsor has not, one no
+// view has and none at all draw the first. A name is read as the view's own is, in small letters.
+$pages_want = array();
+foreach ( $leads_seen as $who => $lead ) {
+	foreach ( array( 'sponsorship', 'events', 'reports', 'badge', 'bogus', 'Events', '' ) as $asked_page ) {
+		$drawn_page = in_array( strtolower( $asked_page ), $lead['cards'], true ) ? strtolower( $asked_page ) : 'sponsorship';
+		$pages_want[ $who ][ $asked_page ] = array( array( $drawn_page ), count( $lead['cards'] ) > 1 ? array( ucfirst( $drawn_page ) ) : array() );
+	}
+}
+ck( 'a page asked for by name draws its one card and is the one marked in the row; a page this sponsor has not, an unknown one and none at all are the first', $pages_seen, $pages_want );
+ck( 'each link of the row is the page\'s own address and names the part its page holds, so an address with the part alone is moved to it', $out_reports_row, array(
+	array( 'Sponsorship', '', $page . '?wpcpm_view=sponsorship&wpcpm_page=sponsorship', true, array( 'wpcpm-sponsor-sponsorship' ) ),
+	array( 'Events', '', $page . '?wpcpm_view=sponsorship&wpcpm_page=events', false, array( 'wpcpm-sponsor-events' ) ),
+	array( 'Reports', '1', $page . '?wpcpm_view=sponsorship&wpcpm_page=reports', false, array( 'wpcpm-sponsor-reports' ) ),
+	array( 'Badge', '', $page . '?wpcpm_view=sponsorship&wpcpm_page=badge', false, array( 'wpcpm-sponsor-badge' ) ),
+) );
+// An address with a card's anchor and no view, as every link to the page had before the frame, opens the Overview, which
+// holds no card and has no row. It says where each card is instead, as the other dashboards' Overviews do (1.123.145).
+WPCPM_Sponsors_Index::patch( $A, array( 'tier' => 'champion' ) );
+$moved_live = moved_to( in_view( 'overview' ) );
+WPCPM_Sponsors_Index::patch( $A, array( 'tier' => 'supporter' ) );
+$moved_supporter = moved_to( in_view( 'overview' ) );
+WPCPM_Sponsors_Index::patch( $A, array( 'tier' => 'champion' ) );
+$moved_views = array();
+foreach ( every_view() as $view => $html ) { $moved_views[ $view ] = substr_count( $html, 'wpcpm-anchor-views' ); }
+$GLOBALS['settings']['sponsor_tiers_live'] = false;
+$moved_off = moved_to( in_view( 'overview' ) );
+$GLOBALS['settings']['sponsor_tiers_live'] = true;
+$moved_rest = array(
+	'wpcpm-sponsor-offers'    => $page . '?wpcpm_view=offers',
+	'wpcpm-sponsor-posts'     => $page . '?wpcpm_view=offers',
+	'wpcpm-sponsor-usage'     => $page . '?wpcpm_view=reached',
+	'wpcpm-sponsor-mentors'   => $page . '?wpcpm_view=mentors',
+	'wpcpm-sponsor-looking'   => $page . '?wpcpm_view=mentors',
+	'wpcpm-sponsor-profile'   => $page . '?wpcpm_view=company',
+	'wpcpm-sponsor-people'    => $page . '?wpcpm_view=company',
+	'wpcpm-sponsor-agreement' => $page . '?wpcpm_view=agreement',
+);
+ck( 'the Overview says where each card is, so an old address with a card\'s anchor alone is moved to it: Events, Reports and the badge to their own pages', $moved_live, array(
+	'wpcpm-sponsor-sponsorship' => $page . '?wpcpm_view=sponsorship&wpcpm_page=sponsorship',
+	'wpcpm-sponsor-events'      => $page . '?wpcpm_view=sponsorship&wpcpm_page=events',
+	'wpcpm-sponsor-reports'     => $page . '?wpcpm_view=sponsorship&wpcpm_page=reports',
+	'wpcpm-sponsor-badge'       => $page . '?wpcpm_view=sponsorship&wpcpm_page=badge',
+) + $moved_rest );
+ck( 'a page this sponsor has not is not named, and none of Your sponsorship while the tiers are not launched', array( array_keys( array_diff_key( (array) $moved_supporter, $moved_rest ) ), $moved_off ), array( array( 'wpcpm-sponsor-sponsorship', 'wpcpm-sponsor-reports', 'wpcpm-sponsor-badge' ), $moved_rest ) );
+ck( 'and the Overview alone prints it, once: a view with pages has its row', array_filter( $moved_views ), array( 'overview' => 1 ) );
 // Each line is one whole sentence for the translator, never put together from pieces.
 $lead_strings = array();
 foreach ( array( 'Your tier and what it includes.', 'Your tier and your badge.', 'Your tier and your reports.', 'Your tier, your reports and your badge.', 'Your tier and your events.', 'Your tier, your events and your badge.', 'Your tier, your events and your reports.', 'Your tier, your events, your reports and your badge.' ) as $lead_sentence ) {
@@ -1107,6 +1276,32 @@ ck( 'the note names the Administrators', false !== strpos( $out, '<span class="w
 // hidden field (1.123.78), and a manager moving to another sponsor stays on the same view.
 $b_company = in_view( 'company' );
 ck( 'the switcher keeps the view a manager reads as a hidden field, and on the Overview carries none', array( false !== strpos( $b_company, '<form class="wpcpm-dashboard__switcher" method="get"><input type="hidden" name="wpcpm_view" value="company" /><div class="wpcpm-dashboard__switcher-fields">' ), false !== strpos( $out, '<form class="wpcpm-dashboard__switcher" method="get"><div class="wpcpm-dashboard__switcher-fields">' ), strpos( $out, 'name="wpcpm_view"' ) ), array( true, true, false ) );
+// So does the page of Your sponsorship being read (1.123.145); its first page, which the view's own address shows,
+// needs none, nor does a view with no pages asked for one. Every link of the row keeps the sponsor.
+$GLOBALS['settings']['sponsor_tiers_live'] = true;
+WPCPM_Sponsors_Index::patch( $B, array( 'tier' => 'champion' ) );
+$b_events  = in_view( 'sponsorship', array(), 'events' );
+$b_kept    = static function ( $html ) { return preg_match( '#<form class="wpcpm-dashboard__switcher" method="get">((?:<input type="hidden"[^>]*>)*)#', $html, $kept ) ? $kept[1] : null; };
+ck( 'the switcher keeps the page of Your sponsorship a manager reads, after the view, and names none for the first page, for a page this sponsor has not or on another view', array(
+	$b_kept( $b_events ),
+	$b_kept( in_view( 'sponsorship', array(), 'sponsorship' ) ),
+	$b_kept( in_view( 'sponsorship', array(), 'reports' ) ),
+	$b_kept( in_view( 'company', array(), 'events' ) ),
+), array(
+	'<input type="hidden" name="wpcpm_view" value="sponsorship" /><input type="hidden" name="wpcpm_page" value="events" />',
+	'<input type="hidden" name="wpcpm_view" value="sponsorship" />',
+	'<input type="hidden" name="wpcpm_view" value="sponsorship" />',
+	'<input type="hidden" name="wpcpm_view" value="company" />',
+) );
+ck( 'and every link of the row keeps the sponsor the manager looks at', array_map( static function ( $link ) { return $link[2]; }, array_slice( pages_row( $b_events ), 1 ) ), array(
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=sponsorship&wpcpm_sponsor_view=' . $B,
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=events&wpcpm_sponsor_view=' . $B,
+	$page . '?wpcpm_view=sponsorship&wpcpm_page=badge&wpcpm_sponsor_view=' . $B,
+) );
+$b_moved = moved_to( in_view( 'overview' ) );
+ck( 'and so does every address an old link is moved to from the Overview', array( count( (array) $b_moved ), array_filter( (array) $b_moved, static function ( $to ) use ( $B ) { return false === strpos( $to, '&wpcpm_sponsor_view=' . $B ); } ), $b_moved['wpcpm-sponsor-events'] ?? '' ), array( 11, array(), $page . '?wpcpm_view=sponsorship&wpcpm_page=events&wpcpm_sponsor_view=' . $B ) );
+WPCPM_Sponsors_Index::patch( $B, array( 'tier' => '' ) );
+unset( $GLOBALS['settings']['sponsor_tiers_live'] );
 // A third sponsor, added last as the index adds a new row, whose name opens on an accent: index
 // order leaves it last, and so does an order read byte by byte. A to Z puts it first. The index
 // holds each sponsor as a post of its own, so the third is inserted alone and its post taken out
@@ -1290,9 +1485,53 @@ foreach ( array( 'offers', 'events', 'looking', '' ) as $card ) {
 }
 ck( 'each card is sent back to its own view, and a press that names no card to the Overview, for the sponsor the manager was looking at', $ways_back, array(
 	'offers'  => get_permalink( $page_id ) . '?wpcpm_view=offers&' . WPCPM_Sponsor_Roster::ARG_VIEW . '=' . $A . '#wpcpm-sponsor-offers',
-	'events'  => get_permalink( $page_id ) . '?wpcpm_view=sponsorship&' . WPCPM_Sponsor_Roster::ARG_VIEW . '=' . $A . '#wpcpm-sponsor-events',
+	'events'  => get_permalink( $page_id ) . '?wpcpm_view=sponsorship&wpcpm_page=events&' . WPCPM_Sponsor_Roster::ARG_VIEW . '=' . $A . '#wpcpm-sponsor-events',
 	'looking' => get_permalink( $page_id ) . '?wpcpm_view=mentors&' . WPCPM_Sponsor_Roster::ARG_VIEW . '=' . $A . '#wpcpm-sponsor-looking',
 	'no card' => get_permalink( $page_id ) . '?' . WPCPM_Sponsor_Roster::ARG_VIEW . '=' . $A,
+) );
+// A press on Your sponsorship comes back to the page it was made on (1.123.145), with its outcome at the top of the
+// card there. One that leaves its sponsor without that page (a paused company cancels the last event it had) shows
+// the first page, and one made as the tiers were switched off the Overview, each with the outcome above the head.
+$came_back = static function ( $status, $card, array $change = array() ) use ( $D, $A ) {
+	$kept = WPCPM_Sponsors_Index::row( $A );
+	try { $D::leave( $status, $card, $A ); } catch ( WPCPM_Test_Redirect $e ) {}
+	WPCPM_Sponsors_Index::patch( $A, $change );
+	parse_str( (string) parse_url( $GLOBALS['redirected'], PHP_URL_QUERY ), $_GET );
+	$back = $D::render();
+	$_GET = array();
+	WPCPM_Sponsors_Index::patch( $A, array_intersect_key( $kept, $change ) );
+	$said = strpos( $back, 'data-wpcpm-card-message' );
+	return array(
+		'view'    => view_drawn( $back ),
+		'cards'   => view_cards( $back ),
+		'said'    => substr_count( $back, 'data-wpcpm-card-message' ) . ' ' . ( $said < strpos( $back, '<header class="wpcpm-head' ) ? 'above the head' : 'in the card' ),
+		'message' => preg_match( '#data-wpcpm-card-message>(.*?)</p>#s', $back, $words ) ? $words[1] : '',
+	);
+};
+$GLOBALS['settings']['sponsor_tiers_live'] = true;
+$GLOBALS['uid']                            = 1;
+WPCPM_Sponsors_Index::patch( $A, array( 'tier' => 'champion' ) );
+$came = array(
+	'talk'     => $came_back( 'tier-sent', 'sponsorship' ),
+	'plan'     => $came_back( 'sevent-sent', 'events' ),
+	'change'   => $came_back( 'sevent-changed', 'events' ),
+	'cancel'   => $came_back( 'sevent-canceled', 'events' ),
+	'no event' => $came_back( 'sevent-canceled', 'events', array( 'tier' => 'backer' ) ),
+);
+$GLOBALS['uid']       = 5;
+$came['as a member']  = $came_back( 'sevent-sent', 'events' );
+unset( $GLOBALS['settings']['sponsor_tiers_live'] );
+$came['switched off'] = $came_back( 'tier-off', 'sponsorship' );
+WPCPM_Sponsors_Index::patch( $A, array( 'tier' => '' ) );
+$GLOBALS['uid'] = 1;
+ck( 'a press on Your sponsorship comes back to its page, its outcome at the top of its card; where that page is gone, to the first page, and with the tiers off to the Overview, its outcome above the head', $came, array(
+	'talk'         => array( 'view' => 'sponsorship', 'cards' => array( 'sponsorship' ), 'said' => '1 in the card', 'message' => 'Sent. Your program contact will be in touch.' ),
+	'plan'         => array( 'view' => 'sponsorship', 'cards' => array( 'events' ), 'said' => '1 in the card', 'message' => 'Your event is planned. It waits for the program&#039;s OK, and nobody else sees it until then.' ),
+	'change'       => array( 'view' => 'sponsorship', 'cards' => array( 'events' ), 'said' => '1 in the card', 'message' => 'Your event is changed.' ),
+	'cancel'       => array( 'view' => 'sponsorship', 'cards' => array( 'events' ), 'said' => '1 in the card', 'message' => 'Your event is canceled.' ),
+	'no event'     => array( 'view' => 'sponsorship', 'cards' => array( 'sponsorship' ), 'said' => '1 above the head', 'message' => 'Your event is canceled.' ),
+	'as a member'  => array( 'view' => 'sponsorship', 'cards' => array( 'events' ), 'said' => '1 in the card', 'message' => 'Your event is planned. It waits for the program&#039;s OK, and nobody else sees it until then.' ),
+	'switched off' => array( 'view' => 'overview', 'cards' => array(), 'said' => '1 above the head', 'message' => 'That is not available for your company right now.' ),
 ) );
 // With no published page there is no view to go back to: home, with the card's anchor as before.
 $GLOBALS['posts'][ $page_id ]->post_status = 'draft';
@@ -1432,6 +1671,42 @@ ck( 'and the action shows only while its card is folded: one rule, outside every
 	array(),
 	array( '|' . $row_room, '( max-width: 600px )|' . $row_room ),
 ) );
+// 1.123.145: a fold here is drawn with the shared parts' chevron, though the page is not on the parts yet: their glyph,
+// their 20px and ink, pointing down while closed and up while open, on every card and on Change the event, whose summary
+// had the browser's triangle. On a phone it stands at the row's end, as theirs does, whatever the title's length.
+$fold_glyph  = (string) file_get_contents( __DIR__ . '/../includes/class-wpcpm-icons.php' );
+$fold_glyph  = 1 === preg_match( "/'chevron' => '([^']+)'/", $fold_glyph, $fold_m ) ? $fold_m[1] : 'no glyph';
+$fold_card   = '.wpcpm-frame .wpcpm-sponsor__card > .wpcpm-group__disclosure';
+$fold_event  = '.wpcpm-frame .wpcpm-sevent__change';
+$fold_closed = array( $fold_card . ' > .wpcpm-group__summary > .wpcpm-mentee__toggle', $fold_event . ' > .wpcpm-sevent__change-toggle::after' );
+$fold_open   = array( $fold_card . '[open] > .wpcpm-group__summary > .wpcpm-mentee__toggle', $fold_event . '[open] > .wpcpm-sevent__change-toggle::after' );
+$fold_wrong  = array();
+foreach ( $fold_closed as $fold_n => $fold_selector ) {
+	$fold_drawn = $sponsor_sheet[ '|' . $fold_selector ] ?? '';
+	foreach ( array( 'height: 20px;', 'width: 20px;', 'color: var( --wpcpm-f-ink-2 );', 'background: currentcolor;', 'opacity: 1;', 'transform: none;' ) as $fold_want ) {
+		if ( false === strpos( $fold_drawn, $fold_want ) ) {
+			$fold_wrong[] = $fold_selector . ' ' . $fold_want;
+		}
+	}
+	// The glyph and its box, for both spellings of the mask.
+	foreach ( array( "viewBox='3.43 3.43 17.14 17.14'", $fold_glyph ) as $fold_want ) {
+		if ( 2 !== substr_count( $fold_drawn, $fold_want ) ) {
+			$fold_wrong[] = $fold_selector . ' ' . $fold_want;
+		}
+	}
+	if ( false === strpos( $sponsor_sheet[ '|' . $fold_open[ $fold_n ] ] ?? '', 'transform: rotate( 180deg );' ) ) {
+		$fold_wrong[] = $fold_open[ $fold_n ] . ' transform: rotate( 180deg );';
+	}
+}
+ck( 'a card and Change the event fold with the parts\' chevron: the same glyph, 20px, ink, turned up while open', $fold_wrong, array() );
+ck( 'on a phone the chevron stands at the row\'s end, the title giving it room; Change the event keeps no triangle of the browser\'s', array(
+	$sponsor_sheet[ '( max-width: 900px )|' . $fold_closed[0] ] ?? null,
+	$sponsor_sheet[ '( max-width: 900px )|' . $fold_card . ' > .wpcpm-group__summary > .wpcpm-group__title' ] ?? null,
+	false !== strpos( $sponsor_sheet['|.wpcpm-frame .wpcpm-sevent__change > .wpcpm-sevent__change-toggle'] ?? '', 'list-style: none;' ),
+	$sponsor_sheet['|.wpcpm-frame .wpcpm-sevent__change > .wpcpm-sevent__change-toggle::-webkit-details-marker'] ?? null,
+), array( 'margin-inline-start: auto;', 'flex: 1 1 0; min-width: 0;', true, 'display: none;' ) );
+$noted = array_intersect_key( sheet_rules( 'sponsor.css' ), array_flip( array( '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsorship__funded', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-inline-form', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-reports__list', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__pair' ) ) );
+ck( 'on Your sponsorship, what follows a note has room above it: the line on what is funded, the button to the contact, the first report, the badges', array_values( $noted ), array_fill( 0, 4, 'margin-top: 1em;' ) );
 $student_raw = (string) file_get_contents( __DIR__ . '/../assets/css/student.css' );
 ck( 'and the resources in thirds, the theme\'s three tracks, stacked under 600px by the rule for halves that follows them, the program contact in a column of its own without the line and the room that set it apart under the guide\'s buttons', array(
 	$student_sheet['|.wpcpm-resources--split-3'] ?? null,
@@ -1562,7 +1837,7 @@ $light_badge = sprintf(
 $badge_views = every_view();
 ck( 'a Champion, switch on: the light badge is drawn once, by its card on Your sponsorship, with the Badge card\'s own alt at the address that names its tier and year, and no head carries a badge', array(
 	substr_count( implode( '', $badge_views ), $light_badge ),
-	false !== strpos( $badge_views['sponsorship'], $light_badge ),
+	false !== strpos( $badge_views['sponsorship badge'], $light_badge ),
 	false !== strpos( $light_badge, '?v=champion-' ),
 	strpos( heads_of( implode( '', $badge_views ) ), 'sponsor-badge' ),
 	strpos( implode( '', $badge_views ), 'wpcpm-sponsor__badge' ),
@@ -1573,7 +1848,7 @@ ck( 'the same Champion, switch off: no badge on any view', array( strpos( implod
 
 $GLOBALS['settings']['sponsor_tiers_live'] = true;
 WPCPM_Sponsors_Index::patch( $A, array( 'tier' => 'mentor' ) );
-$friend_badge = in_view( 'sponsorship' );
+$friend_badge = in_view( 'sponsorship', array(), 'badge' );
 ck( 'a Friend, switch on: no Badge card on Your sponsorship, since its tier carries none', array( view_drawn( $friend_badge ), strpos( $friend_badge, 'id="wpcpm-sponsor-badge"' ), strpos( $friend_badge, 'sponsor-badge' ) ), array( 'sponsorship', false, false ) );
 
 WPCPM_Sponsors_Index::patch( $A, array( 'tier' => '' ) );
@@ -1667,8 +1942,8 @@ function waits( $record ) {
 }
 /**
  * The cards the Overview's rows link to that the view their link opens does not draw: none, when every
- * row lands on its card. Each link is followed as a browser follows it, its view and, for an
- * Administrator, its sponsor read off the address.
+ * row lands on its card. Each link is followed as a browser follows it, its view, its page of the view
+ * and, for an Administrator, its sponsor read off the address.
  *
  * @param string $html The page.
  * @return string[]
@@ -1681,10 +1956,10 @@ function rows_without_card( $html ) {
 		parse_str( (string) parse_url( $href, PHP_URL_QUERY ), $query );
 		$kept = $GLOBALS['get'] ?? array();
 		if ( isset( $query[ WPCPM_Sponsor_Roster::ARG_VIEW ] ) ) { $GLOBALS['get'][ WPCPM_Sponsor_Roster::ARG_VIEW ] = $query[ WPCPM_Sponsor_Roster::ARG_VIEW ]; }
-		$landed         = in_view( isset( $query[ WPCPM_Sponsors_Dashboard::VIEW_ARG ] ) ? $query[ WPCPM_Sponsors_Dashboard::VIEW_ARG ] : WPCPM_Sponsors_Dashboard::VIEW_OVERVIEW );
+		$landed         = in_view( isset( $query[ WPCPM_Sponsors_Dashboard::VIEW_ARG ] ) ? $query[ WPCPM_Sponsors_Dashboard::VIEW_ARG ] : WPCPM_Sponsors_Dashboard::VIEW_OVERVIEW, array(), $query['wpcpm_page'] ?? '' );
 		$GLOBALS['get'] = $kept;
 		$anchor         = (string) parse_url( $href, PHP_URL_FRAGMENT );
-		if ( false === strpos( $landed, '<details id="' . $anchor . '"' ) ) { $missing[] = $anchor; }
+		if ( false === card_at( $landed, $anchor ) ) { $missing[] = $anchor; }
 	}
 	return $missing;
 }
@@ -1696,7 +1971,7 @@ function rows_without_card( $html ) {
  * @return string
  */
 function card_of( $html, $key ) {
-	$at = strpos( (string) $html, '<details id="wpcpm-sponsor-' . $key . '"' );
+	$at = card_at( $html, 'wpcpm-sponsor-' . $key );
 	if ( false === $at ) { return ''; }
 	return substr( (string) $html, $at, (int) strpos( (string) $html, '</section>', $at ) - $at );
 }
@@ -1709,7 +1984,7 @@ function card_of( $html, $key ) {
  * @return string|null
  */
 function page_row( $html, $key ) {
-	$at = strpos( $html, '<details id="wpcpm-sponsor-' . $key . '"' );
+	$at = card_at( $html, 'wpcpm-sponsor-' . $key );
 	if ( false === $at ) { return null; }
 	$summary = substr( $html, $at, (int) strpos( $html, '</summary>', $at ) - $at );
 	return preg_match( '#<span class="wpcpm-sponsor__state">(.*?)</span>#s', $summary, $m ) ? $m[1] : null;
@@ -1854,7 +2129,7 @@ $rowless_off                  = $D::render();
 $rowless_cards_off            = array( view_cards( in_view( 'offers' ) ), view_cards( in_view( 'mentors' ) ), view_cards( in_view( 'company' ) ) );
 $GLOBALS['settings']['sponsor_tiers_live'] = true;
 $rowless_on       = $D::render();
-$rowless_cards_on = view_cards( in_view( 'sponsorship' ) );
+$rowless_cards_on = sponsorship_cards();
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );
 $GLOBALS['offers_waiting']    = array();
 $GLOBALS['posts_drawn']       = array();
@@ -1923,7 +2198,7 @@ $with_posts             = in_view( 'offers' );
 $GLOBALS['posts_drawn'] = array();
 $offer_src              = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors-dashboard.php' );
 ck( 'Offers opens on its sentence and the Offers card, and holds no Offer more; with no Posts card its sentence says what the company gives alone, and with one what it wrote for them too, the Posts card after the Offers card', array(
-	false !== strpos( $plain_offers, view_opening( 'Offers', 'What your company gives the program&#039;s students and mentors.' ) . '<div class="wpcpm-sponsor__cards">' . $first_card( 'offers' ) ),
+	false !== strpos( $plain_offers, view_opening( 'Offers', 'What your company gives the program&#039;s students and mentors.' ) . '<div class="wpcpm-sponsor__cards">' . $first_card( 'offers', true ) ),
 	view_cards( $plain_offers ),
 	strpos( $plain_offers, 'wpcpm-sponsor-interests' ),
 	false !== strpos( $with_posts, view_opening( 'Offers', 'What your company gives the program&#039;s students and mentors, and what it wrote for them.' ) . '<div class="wpcpm-sponsor__cards">' . $first_card( 'offers' ) ),
@@ -2078,8 +2353,14 @@ ck( 'a Champion with an event coming up, a final report and three mentors, and n
 	waiting_of( $champion ),
 	array_map( static function ( $words ) use ( $champion_main ) { return false === stripos( $champion_main, $words ); }, array( 'live&quot; &amp; friends', 'Oct 20', 'October 20', 'joined', 'yearly report', 'no event planned', 'offers live' ) ),
 ), array( nothing_waits(), array( true, true, true, true, true, true, true ) ) );
-$champion_sponsorship = in_view( 'sponsorship' );
-ck( 'each figure the strip once showed stays on its card\'s line, on the view that draws the card: the event and the yearly reports on Your sponsorship, the mentors on Mentors to sponsor', array( page_row( $champion_sponsorship, 'events' ), page_row( $champion_sponsorship, 'reports' ), page_row( in_view( 'mentors' ), 'mentors' ) ), array( 'Mango &quot;live&quot; &amp; friends on October 20, 2026, 2 joined', '1 yearly report, the latest for October 2025 to September 2026', '3 mentors' ) );
+$champion_sponsorship = implode( '', sponsorship_pages() );
+// The event and the reports are each a card alone on its page, which has no row to say it in (1.123.145): the body does.
+$champion_says = static function ( $key ) use ( $champion_sponsorship ) { return trim( (string) preg_replace( '/\s+/', ' ', strip_tags( str_replace( '<', ' <', card_of( $champion_sponsorship, $key ) ) ) ) ); };
+ck( 'each figure the strip once showed is still said on the view that draws its card: the event and the yearly reports in their cards on Your sponsorship, the mentors on their card\'s line on Mentors to sponsor', array(
+	array_map( static function ( $words ) use ( $champion_says ) { return false !== strpos( $champion_says( 'events' ), $words ); }, array( 'Mango &quot;live&quot; &amp; friends', 'October 20, 2026', '2 people have joined.' ) ),
+	false !== strpos( $champion_says( 'reports' ), 'October 2025 to September 2026' ),
+	page_row( in_view( 'mentors' ), 'mentors' ),
+), array( array( true, true, true ), true, '3 mentors' ) );
 
 // The event row: one when the sponsor's latest event was returned with a note (the event store's
 // returned_note()) and the Events card can show it, which it does only inside the planner's plan form,
@@ -2093,7 +2374,7 @@ $past_event     = sponsor_event( $A, WPCPM_Sponsor_Event::STATE_CANCELLED, strto
 $returned_event = sponsor_event( $A, WPCPM_Sponsor_Event::STATE_CANCELLED, strtotime( '2026-11-02 15:00:00 UTC' ), 60, 'Mango after the term' );
 $GLOBALS['pmeta'][ $returned_event ][ WPCPM_Sponsor_Event::META_DECISION ] = array( 'by' => 1, 'at' => 0, 'note' => 'Please add an agenda.' );
 $event_page  = $D::render();
-$events_card = card_of( in_view( 'sponsorship' ), 'events' );
+$events_card = card_of( in_view( 'sponsorship', array(), 'events' ), 'events' );
 ck( 'the latest event returned with a note: one row that says so, linked to the Events card on Your sponsorship, which is drawn and says the same note, and counted beside Your sponsorship', array(
 	WPCPM_Sponsor_Event::returned_note( $A ),
 	waiting_of( $event_page ),
@@ -2112,14 +2393,14 @@ $returned_end   = $GLOBALS['pmeta'][ $returned_event ][ WPCPM_Sponsor_Event::MET
 $GLOBALS['pmeta'][ $returned_event ][ WPCPM_Sponsor_Event::META_START ] = (int) strtotime( '2026-09-25 15:00:00 UTC' );
 $GLOBALS['pmeta'][ $returned_event ][ WPCPM_Sponsor_Event::META_END ]   = (int) strtotime( '2026-09-25 16:00:00 UTC' );
 $renewed_page = $D::render();
-$renewed_card = card_of( in_view( 'sponsorship' ), 'events' );
+$renewed_card = card_of( in_view( 'sponsorship', array(), 'events' ), 'events' );
 $kept_ends    = array();
 foreach ( array( $glance_final ) as $end_id ) {
 	$kept_ends[ $end_id ] = $GLOBALS['pmeta'][ $end_id ][ WPCPM_Sponsor_Report::META_UNTIL ];
 	$GLOBALS['pmeta'][ $end_id ][ WPCPM_Sponsor_Report::META_UNTIL ] = '';
 }
 $first_term_page = $D::render();
-$first_term_card = card_of( in_view( 'sponsorship' ), 'events' );
+$first_term_card = card_of( in_view( 'sponsorship', array(), 'events' ), 'events' );
 foreach ( $kept_ends as $end_id => $end_day ) { $GLOBALS['pmeta'][ $end_id ][ WPCPM_Sponsor_Report::META_UNTIL ] = $end_day; }
 ck( 'renewed, a plan returned in the term before is no news of the term that runs: no note, no line above the plan form and no row, though the plan form is drawn', array(
 	WPCPM_Sponsor_Event::term_from( WPCPM_Sponsors_Index::row( $A ) ),
@@ -2145,7 +2426,7 @@ $backer = $D::render();
 ck( 'the event row is drawn only where the Events card shows the note: not for a Backer with nothing coming, though the note is held', array(
 	WPCPM_Sponsor_Event::returned_note( $A ),
 	waiting_of( $backer ),
-	strpos( in_view( 'sponsorship' ), '<details id="wpcpm-sponsor-events"' ),
+	card_at( in_view( 'sponsorship', array(), 'events' ), 'wpcpm-sponsor-events' ),
 	strpos( $backer, '#wpcpm-sponsor-events' ),
 ), array( 'Please add an agenda.', nothing_waits(), false, false ) );
 // An event of its own still to take place draws the Events card for any tier (the card is where the
@@ -2155,10 +2436,10 @@ ck( 'the event row is drawn only where the Events card shows the note: not for a
 // either, the note being held, since it would say a return the card does not.
 $GLOBALS['pmeta'][ $next_event ][ WPCPM_Sponsor_Event::META_STATE ] = WPCPM_Sponsor_Event::STATE_APPROVED;
 $backer_event = $D::render();
-$backer_card  = card_of( in_view( 'sponsorship' ), 'events' );
+$backer_card  = card_of( in_view( 'sponsorship', array(), 'events' ), 'events' );
 WPCPM_Sponsors_Index::patch( $A, array( 'tier' => 'champion' ) );
 $open_event = $D::render();
-$open_card  = card_of( in_view( 'sponsorship' ), 'events' );
+$open_card  = card_of( in_view( 'sponsorship', array(), 'events' ), 'events' );
 $open_row   = WPCPM_Sponsors_Index::row( $A );
 ck( 'an event still to take place draws the Events card but not the plan form, so no row: not for a Backer (no planner), nor for a Champion with one open, though the card\'s own test counts the event and the note is held', array(
 	WPCPM_Sponsor_Tier_Card::draws_events( $A, $open_row, 'backer' ),
@@ -2187,7 +2468,7 @@ ck( 'an event still to take place draws the Events card but not the plan form, s
 // counts the event still to take place: the row is not drawn either, and no link points at nothing.
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );
 $events_off      = $D::render();
-$events_off_view = in_view( 'sponsorship' );
+$events_off_view = in_view( 'sponsorship', array(), 'events' );
 $counts_anyway   = WPCPM_Sponsor_Tier_Card::draws_events( $A, WPCPM_Sponsors_Index::row( $A ), 'champion' );
 $GLOBALS['settings']['sponsor_tiers_live'] = true;
 ck( 'with the switch off the Events card is drawn on no view and the row is not, though the card\'s own test counts the event', array( $counts_anyway, waiting_of( $events_off ), view_drawn( $events_off_view ), strpos( $events_off . $events_off_view, '<details id="wpcpm-sponsor-events"' ) ), array( true, nothing_waits(), 'overview', false ) );
@@ -2196,7 +2477,7 @@ $GLOBALS['pmeta'][ $next_event ][ WPCPM_Sponsor_Event::META_STATE ] = WPCPM_Spon
 // is spent) without the plan form that carries the note: the term is used, and so no row.
 $GLOBALS['pmeta'][ $past_event ][ WPCPM_Sponsor_Event::META_STATE ] = WPCPM_Sponsor_Event::STATE_APPROVED;
 $used_page      = $D::render();
-$used_card      = card_of( in_view( 'sponsorship' ), 'events' );
+$used_card      = card_of( in_view( 'sponsorship', array(), 'events' ), 'events' );
 $used_allowance = WPCPM_Sponsor_Event_Planner::allowance( $A, WPCPM_Sponsors_Index::row( $A ), 'champion' );
 $used_note      = WPCPM_Sponsor_Event::returned_note( $A );
 $GLOBALS['pmeta'][ $past_event ][ WPCPM_Sponsor_Event::META_STATE ] = WPCPM_Sponsor_Event::STATE_CANCELLED;
@@ -2251,7 +2532,17 @@ ck( 'and the menu counts what waits in each view: eight beside Overview, the ter
 // card always lands where the card is: every card here, the Usage card's view aside, whose card this
 // suite does not load.
 $drawn_by_view = array();
-foreach ( the_views() as $view ) { $drawn_by_view[ $view ] = view_cards( in_view( $view ) ); }
+foreach ( the_views() as $view ) { $drawn_by_view[ $view ] = 'sponsorship' === $view ? sponsorship_cards() : view_cards( in_view( $view ) ); }
+// The same read the other way: the address card_url() gives each card, followed as a browser follows it, draws a card
+// with the anchor the address ends in, so nothing is left to the script that opens and moves (1.123.145).
+$cards_missed = array();
+foreach ( array_merge( ...array_values( $drawn_by_view ) ) as $card ) {
+	$followed = parse_url( $D::card_url( $card ) );
+	parse_str( (string) ( $followed['query'] ?? '' ), $_GET );
+	if ( false === card_at( main_of( $D::render() ), $followed['fragment'] ) ) { $cards_missed[] = $card; }
+	$_GET = array();
+}
+ck( 'every card\'s address, followed, draws the card at the anchor it ends in', array( count( array_merge( ...array_values( $drawn_by_view ) ) ), $cards_missed ), array( 11, array() ) );
 $lk_keep( 'all eight waits', every_view() );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	$lk_row = WPCPM_Sponsors_Index::row( $A );
@@ -2372,9 +2663,9 @@ $GLOBALS['settings']['sponsor_tiers_live'] = true;
 $framed = every_view();
 $frames = array();
 foreach ( $framed as $view => $html ) {
-	$frames[ $view ] = array( 0 === strpos( $html, '<div class="wpcpm-frame wpcpm-frame--sponsor" data-wpcpm-frame>' ), view_drawn( $html ), substr_count( $html, '<div class="wpcpm-frame__main"><div class="wpcpm-dashboard wpcpm-sponsor wpcpm-sponsor--' . $view . '">' ), substr( $html, -strlen( '</div></div></div></div>' ) ) );
+	$frames[ $view ] = array( 0 === strpos( $html, '<div class="wpcpm-frame wpcpm-frame--sponsor" data-wpcpm-frame>' ), view_drawn( $html ), substr_count( $html, '<div class="wpcpm-frame__main"><div class="wpcpm-dashboard wpcpm-sponsor wpcpm-sponsor--' . explode( ' ', $view )[0] . '">' ), substr( $html, -strlen( '</div></div></div></div>' ) ) );
 }
-ck( 'every view is drawn in the frame, the sponsor\'s, its own box once in the main area, named for the view, and closed with the main area, the body and the frame', $frames, array_map( static function ( $view ) { return array( true, $view, 1, '</div></div></div></div>' ); }, array_combine( the_views(), the_views() ) ) );
+ck( 'every view is drawn in the frame, the sponsor\'s, its own box once in the main area, named for the view, and closed with the main area, the body and the frame', $frames, array_map( static function ( $view ) { return array( true, explode( ' ', $view )[0], 1, '</div></div></div></div>' ); }, array_combine( array_keys( $framed ), array_keys( $framed ) ) ) );
 ck( 'the member\'s menu lists the views in the concept\'s order, then the help: Your sponsorship after Overview only while the tiers are launched, and Slack, how to join it and Write to the program under Help', array( array_keys( menu_items( $framed['overview'] ) ), array_keys( menu_items( $views_off['overview'] ) ), array_keys( help_items( $framed['overview'] ) ) ), array(
 	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
 	array( 'Overview', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
@@ -2679,8 +2970,9 @@ ck( 'an Administrator looking at a sponsor reaches Program updates with that spo
 $cards_of = static function ( array $pages ) {
 	$states = array();
 	foreach ( $pages as $view => $html ) {
-		preg_match_all( '#<details id="wpcpm-sponsor-([a-z-]+)" class="wpcpm-group wpcpm-group__disclosure"( open)?>#', (string) $html, $m, PREG_SET_ORDER );
-		foreach ( $m as $card ) { $states[ $view . ':' . $card[1] ] = isset( $card[2] ) && ' open' === $card[2]; }
+		preg_match_all( '#' . CARD_TAG . 'wpcpm-sponsor-([a-z-]+)"([^>]*)>#', (string) $html, $m, PREG_SET_ORDER );
+		// A card alone on its page has no fold to be closed.
+		foreach ( $m as $card ) { $states[ $view . ':' . $card[1] ] = 0 === strpos( $card[0], '<section' ) || ' class="wpcpm-group wpcpm-group__disclosure" open' === $card[2]; }
 	}
 	return $states;
 };
@@ -2849,6 +3141,61 @@ ck( 'card_url() keeps a plain item anchor (including underscores) and strips hos
 	$page . '?wpcpm_view=offers&wpcpm_sponsor_view=' . $A . '#wpcpm-sponsor-offers',
 	$page . '?wpcpm_view=offers#wpcpm-offer-12',
 ) );
+
+// ---------------------------------------------------------------------------------------------------------------------
+echo "\n=== The last event canceled by a sponsor whose tier no longer includes events: the return shows it and the result (1.123.145) ===\n";
+
+// A Friend with one approved event left from its earlier tier. It cancels the event, and with it goes the one reason the
+// Events page was there: the page the press goes back to is drawn once more, with the event and what became of it.
+$cx_kept = array( $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['flash'] ?? array(), $GLOBALS['uid'], $GLOBALS['settings']['sponsor_tiers_live'] ?? null, WPCPM_Sponsors_Index::row( $A ) );
+foreach ( $GLOBALS['posts'] as $cx_id => $cx_post ) {
+	if ( WPCPM_Sponsor_Event::POST_TYPE === $cx_post->post_type ) { unset( $GLOBALS['posts'][ $cx_id ], $GLOBALS['pmeta'][ $cx_id ] ); }
+}
+$GLOBALS['uid'] = 5;
+$GLOBALS['settings']['sponsor_tiers_live'] = true;
+WPCPM_Sponsors_Index::patch( $A, array( 'tier' => '', 'tier_until' => '' ) );
+$cx_event  = sponsor_event( $A, WPCPM_Sponsor_Event::STATE_CANCELLED, strtotime( $GLOBALS['today'] . ' 15:00:00 UTC' ) + 14 * DAY_IN_SECONDS, 60, 'Mango last one', array( 42 ) );
+$cx_other  = sponsor_event( 'recSPONSOR0000009', WPCPM_Sponsor_Event::STATE_CANCELLED, strtotime( $GLOBALS['today'] . ' 15:00:00 UTC' ) + 14 * DAY_IN_SECONDS, 60, 'Another company\'s event', array() );
+$cx_return = static function ( $item, $status = 'sevent-canceled' ) {
+	$GLOBALS['flash'] = array(
+		WPCPM_Sponsors_Dashboard::FLASH  => array( 'status' => $status, 'card' => 'events', 'detail' => '' ),
+		WPCPM_Dashboard_Card::TARGET     => 'wpcpm-sponsor-events',
+	);
+	if ( $item > 0 ) { $GLOBALS['flash'][ WPCPM_Dashboard_Card::ITEM ] = $item; }
+	return in_view( 'sponsorship', array(), 'events' );
+};
+$cx_page = $cx_return( $cx_event );
+$cx_card = card_of( $cx_page, 'events' );
+ck( 'the page is the Events page, named in the row of links as the one shown, and holds the Events card alone, open', array(
+	view_cards( $cx_page ),
+	array_column( array_filter( array_slice( pages_row( $cx_page ), 1 ), static function ( $link ) { return $link[3]; } ), 0 ),
+	1 === preg_match( '#<section class="wpcpm-sponsor__card wpcpm-page-card" id="wpcpm-sponsor-events">#', $cx_page ),
+), array( array( 'events' ), array( 'Events' ), true ) );
+ck( 'it says once that the event is canceled, then names the event, its day and its state, with neither Change nor Cancel left on it, nor a plan to make', array(
+	substr_count( $cx_page, 'Your event is canceled.' ),
+	in_order( $cx_card, array( 'Your event is canceled.', 'Your event</', 'Mango last one', 'October 20', '<p class="wpcpm-sevent__state">Canceled</p>' ) ),
+	substr_count( $cx_card, '<form' ),
+), array( 1, true, 0 ) );
+ck( 'read again, the page has nothing more to say of it: the first page is shown, with no Events page and so no row of links', array( view_cards( in_view( 'sponsorship', array(), 'events' ) ), pages_row( in_view( 'sponsorship' ) ) ), array( array( 'sponsorship' ), array() ) );
+ck( 'nor is it drawn for an event of another company, for no event, or for a press on another card', array(
+	view_cards( $cx_return( $cx_other ) ),
+	view_cards( $cx_return( 0 ) ),
+	false === strpos( $cx_return( $cx_other ), 'Another company' ),
+	( static function () use ( $cx_event ) {
+		$GLOBALS['flash'] = array( WPCPM_Dashboard_Card::TARGET => 'wpcpm-sponsor-offers', WPCPM_Dashboard_Card::ITEM => $cx_event );
+		return view_cards( in_view( 'sponsorship', array(), 'events' ) );
+	} )(),
+), array( array( 'sponsorship' ), array( 'sponsorship' ), true, array( 'sponsorship' ) ) );
+// A sponsor that still has events in its tier has the page whatever it canceled: the card is as it was.
+WPCPM_Sponsors_Index::patch( $A, array( 'tier' => 'champion', 'tier_until' => day_from_today( 100 ) ) );
+$cx_champion = card_of( $cx_return( $cx_event ), 'events' );
+ck( 'while the tier still includes events the card says the outcome and offers a new plan, and the canceled event is not listed, as before', array(
+	substr_count( $cx_champion, 'Your event is canceled.' ),
+	strpos( $cx_champion, 'Mango last one' ),
+	substr_count( $cx_champion, '<form' ),
+), array( 1, false, 1 ) );
+list( $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['flash'], $GLOBALS['uid'], $GLOBALS['settings']['sponsor_tiers_live'] ) = $cx_kept;
+WPCPM_Sponsors_Index::patch( $A, $cx_kept[5] );
 
 // Counted by ck() itself: a literal here read 45 while the file carried 49 (1.93.2), and a count
 // nobody maintains is a count nobody should trust.

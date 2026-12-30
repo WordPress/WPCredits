@@ -280,8 +280,20 @@ class WPCPM_Institution_Roster {
 require_once __DIR__ . '/stubs/institution-card-url.php';
 require_once __DIR__ . '/stubs/view-faults.php';
 class WPCPM_Institutions_Dashboard {
-	const VIEW_ARG = 'wpcpm_view';
+	const VIEW_ARG    = 'wpcpm_view';
+	const VIEW_ENROLL = 'enroll';
+	const PAGE_ARG    = 'wpcpm_page';
+	const PAGE_ONE    = 'one';
+	const PAGE_LIST   = 'list';
 	public static function page_url() { return 'https://example.test/institution-dashboard/'; }
+	// The page the address asks for while it is one of the form's, and the first otherwise; and the row of links, whose
+	// words and marked page this suite reads (its addresses and the parts they name are bin/test-institutions-dashboard.php's).
+	public static function page_shown( $view, $pages ) { $asked = isset( $_GET[ self::PAGE_ARG ] ) && is_scalar( $_GET[ self::PAGE_ARG ] ) ? (string) $_GET[ self::PAGE_ARG ] : ''; return isset( $pages[ $asked ] ) ? $asked : (string) key( $pages ); }
+	public static function pages_row( $view, $title, $pages, $shown, $managed, $args = array() ) {
+		$items = array();
+		foreach ( $pages as $page => $words ) { $items[] = $words + array( 'href' => self::view_url( $view, $managed, array( self::PAGE_ARG => $page ) + $args ), 'current' => $page === $shown ); }
+		return WPCPM_UI::pages( array( 'label' => $title, 'items' => $items ) );
+	}
 	// The page's addresses, as the real class builds them (bin/stubs/institution-card-url.php, checked against it
 	// in bin/test-institution-ways-back.php).
 	public static function view_url( $view = 'overview', $record = '', array $args = array() ) { return wpcpm_test_institution_view_url( self::page_url(), $view, $record, $args ); }
@@ -545,11 +557,12 @@ function post_check( array $fields ) {
 function batch_fields( array $over = array() ) {
 	return array_merge(
 		array(
-			'program' => 'In Sensei',
-			'start'   => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ),
-			'end'     => '',
-			'notified' => '1',
-			'paste'   => "Name,Email\nAnna Kowalska,anna@institution-3.example\n",
+			'wpcpm_page' => 'list',
+			'program'    => 'In Sensei',
+			'start'      => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ),
+			'end'        => '',
+			'notified'   => '1',
+			'paste'      => "Name,Email\nAnna Kowalska,anna@institution-3.example\n",
 		),
 		$over
 	);
@@ -636,6 +649,9 @@ function fresh_world() {
 	$GLOBALS['opts']  = array();
 	$GLOBALS['flash'] = array();
 
+	// Nobody has pressed anything: the next drawing is the address of the menu's link, which names no page.
+	$GLOBALS['redirect'] = '';
+
 	// The spent ceilings go; the site's four tracks stay, as they would on the site.
 	wpcpm_seed_compiled_options( $GLOBALS['opts'] );
 }
@@ -652,7 +668,8 @@ $cases = array(
 	array( 'and one more than a year after it', array( 'end' => gmdate( 'Y-m-d', time() + 800 * DAY_IN_SECONDS ) ), 'bad-end' ),
 	// The school's own statement, and the form does not proceed without it.
 	array( 'the list is refused until the school confirms it has notified them', array( 'notified' => '' ), 'not-notified' ),
-	array( 'a post with nothing in it at all is refused', array( 'paste' => '' ), 'nothing-sent' ),
+	array( 'a list with no file and no words is refused', array( 'paste' => '' ), 'no-list' ),
+	array( 'and one student with no name and no address', array( 'wpcpm_page' => 'one', 'paste' => '', 'name' => ' ', 'field_of_study' => 'Technology & Engineering' ), 'no-student' ),
 );
 
 foreach ( $cases as $case ) {
@@ -669,6 +686,7 @@ fresh_world();
 $status = post_check(
 	batch_fields(
 		array(
+			'wpcpm_page'     => 'one',
 			'paste'          => '',
 			'name'           => 'Bartek Zielinski',
 			'email'          => 'bartek@institution-3.example',
@@ -693,7 +711,7 @@ ck( 'and one posted anyway is not carried', $rows[0]['profile'], '' );
 fresh_world();
 $form = draw_section( $HERE );
 
-ck( 'the form is the form and not a preview', false !== strpos( $form, 'name="paste"' ), true );
+ck( 'the form is the form and not a preview', array( false !== strpos( $form, 'Check the details</button>' ), false !== strpos( $form, 'name="field_of_study"' ) ), array( true, true ) );
 // Getting a WordPress.org profile is the student's own first step of onboarding, after they
 // are enrolled, so at the moment a school fills this in nobody has one to give.
 ck( 'the form asks for no profile', false !== strpos( $form, 'name="profile"' ), false );
@@ -936,20 +954,111 @@ foreach ( array( 'parse-not_utf8', 'parse-no_columns', 'parse-too_many_rows', 'p
 
 echo "\n=== The section folds, and opens when it is asking for something ===\n";
 
-/** Draw the section as the reader would meet it, and hand back the markup. */
-function draw_section( $record ) {
+/**
+ * Draw the section as the reader would meet it, and hand back the markup: on the page named, or on the one the address the
+ * last press left to names, as the browser that follows it asks for it; the first when neither names one.
+ */
+function draw_section( $record, $page = null ) {
+	parse_str( (string) parse_url( (string) $GLOBALS['redirect'], PHP_URL_QUERY ), $at );
+	$get  = $_GET;
+	$page = null === $page ? ( isset( $at['wpcpm_page'] ) ? $at['wpcpm_page'] : '' ) : $page;
+	unset( $_GET['wpcpm_page'] );
+	if ( '' !== $page ) { $_GET['wpcpm_page'] = $page; }
 	ob_start();
 	WPCPM_Institution_Import_Form::render( $record, array( 'can_manage' => false ) );
-	return (string) ob_get_clean();
+	$html = (string) ob_get_clean();
+	$_GET = $get;
+	return $html;
 }
 
 fresh_world();
 $GLOBALS['sample_calls'] = array();
 $closed                  = draw_section( $HERE );
+$listed                  = draw_section( $HERE, 'list' );
 
 // The card is the Enroll students view's content, drawn on the parts (Institution Dashboard, Task 17): no fold, the
 // view's head names it, and its block carries the anchor every link and way back lands on.
 ck( 'the card is a block under its anchor, with no fold and no head of its own', array( 0 === strpos( $closed, '<section class="wpcpm-ui-block" id="wpcpm-import">' ), false !== strpos( $closed, '<details' ), false !== strpos( $closed, '<h2' ) ), array( true, false, false ) );
+
+echo "\n=== Two pages, each a whole form (short pages, 1.123.145) ===\n";
+
+/** The names of the controls and hidden fields a drawing holds, in their order. */
+function names_of( $html ) {
+	preg_match_all( '#<(?:input|select|textarea)\b[^>]*\bname="([^"]+)"#', (string) $html, $found );
+	return $found[1];
+}
+
+/** The words of the row of pages, the one being read in brackets. */
+function pages_of( $html ) {
+	preg_match( '#<nav class="wpcpm-ui-pages".*?</nav>#s', (string) $html, $nav );
+	preg_match_all( '#<a [^>]*?( aria-current="page")?>([^<]*)</a>#', isset( $nav[0] ) ? $nav[0] : '', $links, PREG_SET_ORDER );
+	return array_map( static function ( $link ) { return '' !== $link[1] ? '[' . $link[2] . ']' : $link[2]; }, $links );
+}
+
+$shared = array( '_wpnonce', '_wp_http_referer', 'action', 'wpcpm_page', 'program', 'start', 'end', 'notified' );
+ck( 'an address that names no page draws One student, the menu\'s link and an old one alike', pages_of( $closed ), array( '[One student]', 'A list' ) );
+ck( 'the list\'s address draws A list', pages_of( $listed ), array( 'One student', '[A list]' ) );
+ck( 'a page there is none of draws One student', pages_of( draw_section( $HERE, 'both' ) ), array( '[One student]', 'A list' ) );
+ck( 'One student is one form, with the batch\'s answers and the student\'s alone', array( substr_count( $closed, '<form' ), names_of( $closed ) ), array( 1, array_merge( $shared, array( 'name', 'email', 'field_of_study', 'tutor' ) ) ) );
+ck( 'A list is one form, with the batch\'s answers and the list\'s alone', array( substr_count( $listed, '<form' ), names_of( $listed ) ), array( 1, array_merge( $shared, array( 'list', 'paste' ) ) ) );
+ck( 'each form names its page', array( substr_count( $closed, '<input type="hidden" name="wpcpm_page" value="one" />' ), substr_count( $listed, '<input type="hidden" name="wpcpm_page" value="list" />' ) ), array( 1, 1 ) );
+ck( 'and has its own button', array( 1 === preg_match( '#<button type="submit" class="wpcpm-btn">Check the details</button></div></form></section>$#', $closed ), 1 === preg_match( '#<button type="submit" class="wpcpm-btn">Check the list</button></div></form></section>$#', $listed ) ), array( true, true ) );
+ck( 'Program, Start date and End date stand side by side on both, then the box to tick', array_map(
+	static function ( $html ) {
+		return 1 === preg_match( '#<div class="wpcpm-ui-cols wpcpm-ui-cols--3"><div class="wpcpm-ui-field"><label [^>]*for="wpcpm-import-program">.*?for="wpcpm-import-start">.*?for="wpcpm-import-end">.*?</p></div></div><div class="wpcpm-ui-choices wpcpm-ui-choices--alone">#s', $html );
+	},
+	array( $closed, $listed )
+), array( true, true ) );
+ck( 'the box to tick speaks of one student on the one page and of the students on the other', array( substr_count( $closed, 'This student has been notified that their name and email address are shared with the WordPress Foundation for the WordPress Credits Program.' ), substr_count( $closed, 'These students' ), substr_count( $listed, 'These students have been notified that their name and email address are shared with the WordPress Foundation for the WordPress Credits Program.' ), substr_count( $listed, 'This student has' ) ), array( 1, 0, 1, 0 ) );
+
+// A refused form comes back to the page it was sent from, with what was typed.
+$one_post = array(
+	'wpcpm_page'     => 'one',
+	'program'        => 'In Sensei',
+	'start'          => gmdate( 'Y-m-d', time() + 400 * DAY_IN_SECONDS ),
+	'end'            => '',
+	'notified'       => '1',
+	'name'           => 'Dora Example',
+	'email'          => 'dora@institution-3.example',
+	'field_of_study' => 'Technology & Engineering',
+);
+$sent_to = static function () { return (string) $GLOBALS['redirect']; };
+fresh_world();
+$status = post_check( $one_post );
+$again  = draw_section( $HERE );
+ck( 'one student refused for the date: back on One student, everything typed kept, the date marked', array( $status, $sent_to(), pages_of( $again ), false !== strpos( $again, 'value="Dora Example"' ), false !== strpos( $again, 'value="dora@institution-3.example"' ), false !== strpos( $again, '<option value="Technology &amp; Engineering" selected>' ), false !== strpos( $again, 'id="wpcpm-import-start-problem"' ) ), array( 'start-far', 'https://example.test/institution-dashboard/?wpcpm_view=enroll&wpcpm_page=one#wpcpm-import', array( '[One student]', 'A list' ), true, true, true, true ) );
+fresh_world();
+$status = post_check( array( 'name' => '', 'email' => '', 'start' => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ) ) + $one_post );
+$again  = draw_section( $HERE );
+ck( 'one student with neither a name nor an address is asked for them, at the name', array( $status, pages_of( $again ), false !== strpos( html_entity_decode( $again, ENT_QUOTES ), 'id="wpcpm-import-name-problem">Give the student\'s full name and email address.</p>' ), false !== strpos( $again, '<a href="#wpcpm-import-name">Full name</a>' ) ), array( 'no-student', array( '[One student]', 'A list' ), true, true ) );
+fresh_world();
+$status = post_check( batch_fields( array( 'paste' => "Name\nAnna Kowalska" ) ) );
+$again  = draw_section( $HERE );
+ck( 'a list refused: back on A list, the words kept, the box marked', array( $status, $sent_to(), pages_of( $again ), false !== strpos( $again, 'Anna Kowalska</textarea>' ), false !== strpos( $again, 'id="wpcpm-import-paste-problem"' ) ), array( 'parse-no_columns', 'https://example.test/institution-dashboard/?wpcpm_view=enroll&wpcpm_page=list#wpcpm-import', array( 'One student', '[A list]' ), true, true ) );
+ck( 'each page is read for its own fields alone: a pasted list sent with One student is not read, nor one student\'s name sent with A list', array(
+	( static function () use ( $one_post ) { fresh_world(); return post_check( array( 'name' => '', 'email' => '', 'start' => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ), 'paste' => "Name,Email\nAnna Kowalska,anna@institution-3.example" ) + $one_post ); } )(),
+	( static function () { fresh_world(); return post_check( batch_fields( array( 'paste' => '', 'name' => 'Dora Example', 'email' => 'dora@institution-3.example' ) ) ); } )(),
+), array( 'no-student', 'no-list' ) );
+fresh_world();
+$status = post_check( batch_fields( array( 'paste' => '' ) ) );
+ck( 'a list with neither a file nor words says so on A list', array( $status, false !== strpos( draw_section( $HERE ), 'Nothing was sent. Choose a file or paste a list.' ) ), array( 'no-list', true ) );
+// A form drawn before the pages, still open in a browser, posts every field and names no page: it comes back to the page
+// that holds what was filled in.
+$old_form = array( 'name' => '', 'email' => '', 'field_of_study' => '', 'tutor' => '' );
+fresh_world();
+post_check( array_diff_key( batch_fields( array( 'paste' => "Name\nAnna Kowalska" ) + $old_form ), array( 'wpcpm_page' => 1 ) ) );
+$old_list = $sent_to();
+fresh_world();
+post_check( array_diff_key( $one_post, array( 'wpcpm_page' => 1 ) ) + array( 'paste' => '' ) );
+$old_one = $sent_to();
+fresh_world();
+post_check( array( 'wpcpm_page' => 'https://example.org/' ) + $one_post );
+ck( 'a form from before the pages comes back to the page that holds what it filled in, and a page there is none of is never put in the address', array( $old_list, $old_one, $sent_to() ), array( 'https://example.test/institution-dashboard/?wpcpm_view=enroll&wpcpm_page=list#wpcpm-import', 'https://example.test/institution-dashboard/?wpcpm_view=enroll&wpcpm_page=one#wpcpm-import', 'https://example.test/institution-dashboard/?wpcpm_view=enroll&wpcpm_page=one#wpcpm-import' ) );
+fresh_world();
+$status = post_check( array( 'start' => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ) ) + $one_post );
+$staged = draw_section( $HERE );
+ck( 'one student checked: the list that waits, with no row of pages and no form to fill in', array( $status, pages_of( $staged ), false !== strpos( $staged, '1 of 1 rows can be created.' ), substr_count( $staged, 'name="program"' ) ), array( 'checked', array(), true, 0 ) );
+fresh_world();
 
 echo "\n=== The sample list's example row is refused in words ===\n";
 
@@ -993,11 +1102,11 @@ echo "\n=== A sample list is one link away ===\n";
 $sample_href = 'https://example.test/wp-admin/admin-post.php?action=wpcpm_import_sample&_wpnonce=nonce-wpcpm_import_sample_' . $HERE;
 
 ck( 'the file box\'s hint is followed by "Download a sample list", linking the nonced handler',
-	false !== strpos( $closed, 'The file is read and never stored.</p></div><p class="wpcpm-ui-intro"><a href="' . $sample_href . '">Download a sample list</a></p>' ), true );
-ck( 'it is drawn once', substr_count( $closed, 'Download a sample list' ), 1 );
+	false !== strpos( $listed, 'The file is read and never stored.</p></div><p class="wpcpm-ui-intro"><a href="' . $sample_href . '">Download a sample list</a></p>' ), true );
+ck( 'it is drawn once, on A list alone', array( substr_count( $listed, 'Download a sample list' ), substr_count( $closed, 'Download a sample list' ) ), array( 1, 0 ) );
 ck( 'and it is the file box\'s own: after the file input, before the paste box',
-	1 === preg_match( '#name="list" accept="\.csv,text/csv"[^>]*>.*Download a sample list.*<label class="wpcpm-ui-field__label" for="wpcpm-import-paste">#s', $closed ), true );
-ck( 'the link is made for the institution the form is for and for no other', $GLOBALS['sample_calls'], array( $HERE ) );
+	1 === preg_match( '#name="list" accept="\.csv,text/csv"[^>]*>.*Download a sample list.*<label class="wpcpm-ui-field__label" for="wpcpm-import-paste">#s', $listed ), true );
+ck( 'the link is made for the institution the form is for and for no other', array_unique( $GLOBALS['sample_calls'] ), array( $HERE ) );
 
 // A staged list, or an outcome, replaces the form; the link belongs to the form alone.
 post_check( batch_fields() );
@@ -1016,7 +1125,7 @@ fresh_world();
 post_check( batch_fields( array( 'notified' => '' ) ) );
 $with_message = draw_section( $HERE );
 // The message is taken once, when the card renders.
-ck( 'something left to say prints', false !== strpos( $with_message, 'Confirm that these students have been notified' ), true );
+ck( 'something left to say prints', false !== strpos( $with_message, 'Confirm that the students have been notified' ), true );
 
 fresh_world();
 $GLOBALS['settings'] = array( 'import_enabled' => false );
@@ -1171,9 +1280,13 @@ function said_now() {
  * @param int    $batch  The batch the address opens, or 0.
  * @return string
  */
-function went_to( $record = '', $batch = 0 ) {
-	// The Enroll students view, which holds the form (Task 9).
+function went_to( $record = '', $batch = 0, $page = '' ) {
+	// The Enroll students view, which holds the form (Task 9), and on it the page of a form that was refused.
 	$args = array( WPCPM_Institutions_Dashboard::VIEW_ARG . '=enroll' );
+
+	if ( '' !== $page ) {
+		$args[] = WPCPM_Institutions_Dashboard::PAGE_ARG . '=' . $page;
+	}
 
 	if ( $batch > 0 ) {
 		$args[] = WPCPM_Institution_Import_Form::ARG_BATCH . '=' . $batch;
@@ -1208,7 +1321,7 @@ foreach ( array( 'an administrator' => true, 'a member' => false ) as $who => $m
 	$went = press_to( 'handle_check', batch_fields() + $other_view, $other_view );
 
 	ck( $who . ': a second list is refused while one is waiting', said_now(), 'already-staged' );
-	ck( $who . ': and the refusal ' . ( $manager ? 'comes back to the same institution' : 'is the Enroll students view, with no school' ), $went, went_to( $named ) );
+	ck( $who . ': and the refusal ' . ( $manager ? 'comes back to the same institution' : 'is the Enroll students view, with no school' ), $went, went_to( $named, 0, 'list' ) );
 
 	// Every control on a staged list reads its institution off the batch, whoever is resolved.
 	$GLOBALS['resolved'] = $OTHER;
@@ -1514,7 +1627,7 @@ $GLOBALS['indexed']  = array();
 
 echo "\n=== A refused check keeps everything, and marks the answer at its field (1.123.58) ===\n";
 
-/** The one-student fields and a list of as many rows as asked, as a school would post them. */
+/** The page A list with a list of as many rows as asked, as a school would post it. */
 function full_post( array $over = array(), $rows = 300 ) {
 	$lines = array( 'Name,Email' );
 	for ( $i = 1; $i <= $rows; ++$i ) {
@@ -1524,14 +1637,11 @@ function full_post( array $over = array(), $rows = 300 ) {
 	return batch_fields(
 		array_merge(
 			array(
-				'program'        => 'In Sensei',
-				'start'          => gmdate( 'Y-m-d', time() + 400 * DAY_IN_SECONDS ),
-				'end'            => gmdate( 'Y-m-d', time() + 500 * DAY_IN_SECONDS ),
-				'notified'       => '1',
-				'paste'          => implode( "\n", $lines ),
-				'name'           => 'Dora Example',
-				'email'          => 'dora@institution-3.example',
-				'field_of_study' => 'Technology & Engineering',
+				'program'  => 'In Sensei',
+				'start'    => gmdate( 'Y-m-d', time() + 400 * DAY_IN_SECONDS ),
+				'end'      => gmdate( 'Y-m-d', time() + 500 * DAY_IN_SECONDS ),
+				'notified' => '1',
+				'paste'    => implode( "\n", $lines ),
 			),
 			$over
 		)
@@ -1551,7 +1661,7 @@ $again  = draw_section( $HERE );
 $paste  = preg_match( '#<textarea [^>]*id="wpcpm-import-paste"[^>]*>\n?(.*?)</textarea>#s', $again, $box ) ? html_entity_decode( $box[1], ENT_QUOTES ) : '';
 
 ck(
-	'a start date a year away keeps the program, the dates, the tick, a pasted list of 300 rows and the one-student fields, and marks the start date',
+	'a start date a year away keeps the program, the dates, the tick and a pasted list of 300 rows, and marks the start date',
 	array(
 		$status,
 		false !== strpos( $again, '<option value="In Sensei" selected>' ),
@@ -1560,15 +1670,12 @@ ck(
 		1 === preg_match( '/\schecked\b/', control_of( $again, 'wpcpm-import-notified' ) ),
 		count( explode( "\n", $paste ) ),
 		$paste === $posted['paste'],
-		false !== strpos( control_of( $again, 'wpcpm-import-name' ), 'value="Dora Example"' ),
-		false !== strpos( control_of( $again, 'wpcpm-import-email' ), 'value="dora@institution-3.example"' ),
-		false !== strpos( $again, '<option value="Technology &amp; Engineering" selected>' ),
 		false !== strpos( control_of( $again, 'wpcpm-import-start' ), 'aria-invalid="true"' ),
 		false !== strpos( $again, '<p class="wpcpm-field__problem" id="wpcpm-import-start-problem">That start date is more than a year away. Check the year.</p>' ),
 		false !== strpos( $again, 'One answer needs a change' ),
 		false !== strpos( control_of( $again, 'wpcpm-import-end' ), 'aria-invalid' ),
 	),
-	array( 'start-far', true, true, true, true, 301, true, true, true, true, true, true, true, false )
+	array( 'start-far', true, true, true, true, 301, true, true, true, true, false )
 );
 ck( 'the summary is inside the form, over its first field, linking the start date', 1 === preg_match( '#<form method="post" enctype="multipart/form-data".*<div class="wpcpm-errors" role="alert" tabindex="-1">.*<a href="\#wpcpm-import-start">Start date</a>.*<label class="wpcpm-ui-field__label" for="wpcpm-import-program">#s', $again ), true );
 ck( 'the refusal at the top is an error in its tone, as an alert, focusable', false !== strpos( $again, '<p class="wpcpm-import__message wpcpm-import__message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>That start date is more than a year away. Check the year.</p>' ), true );
@@ -1630,7 +1737,7 @@ for ( $i = 0; $i < 5; ++$i ) {
 }
 ck( 'five presses refused for a wrong date in one hour leave the sixth, correct press checked (not too_often)', array( $wrong, post_check( batch_fields() ) ), array( array_fill( 0, 5, 'start-far' ), 'checked' ) );
 
-ck( 'the file input\'s hint says the limit', false !== strpos( $closed, '<p class="wpcpm-ui-field__hint" id="wpcpm-import-file-hint">A CSV file of 256 KB at most. A header row,' ), true );
+ck( 'the file input\'s hint says the limit', false !== strpos( $listed, '<p class="wpcpm-ui-field__hint" id="wpcpm-import-file-hint">A CSV file of 256 KB at most. A header row,' ), true );
 
 $lines = array( 'Name,Email' );
 for ( $i = 1; strlen( implode( "\n", $lines ) ) <= WPCPM_Flash::KEPT_MAX; ++$i ) {
@@ -1645,7 +1752,7 @@ ck( 'a pasted list too long to keep is asked for again at the paste box', array(
 
 // The four forms the card draws in its three states: the form, a waiting list, a list part way through.
 fresh_world();
-$forms = draw_section( $HERE );
+$forms = draw_section( $HERE, 'list' );
 post_check( batch_fields() );
 $forms  .= draw_section( $HERE );
 $running = WPCPM_Institution_Import::active_for( $HERE );
@@ -1733,10 +1840,10 @@ function case_world() {
 }
 
 /** Draw the card as it is set up, keeping the policy's calls, the nonces asked for and the sample link's. */
-function draw_case( $record, array &$calls ) {
+function draw_case( $record, array &$calls, $page = null ) {
 	$GLOBALS['calls']        = array();
 	$GLOBALS['sample_calls'] = array();
-	$html                    = draw_section( $record );
+	$html                    = draw_section( $record, $page );
 	$calls                   = array( $GLOBALS['calls'], $GLOBALS['sample_calls'] );
 	return $html;
 }
@@ -1755,6 +1862,10 @@ function import_cases() {
 	case_world();
 	$html['form'] = draw_case( $HERE, $one );
 	$calls['form'] = $one;
+
+	case_world();
+	$html['form, a list'] = draw_case( $HERE, $one, 'list' );
+	$calls['form, a list'] = $one;
 
 	case_world();
 	$GLOBALS['manage']   = true;
@@ -1785,6 +1896,11 @@ function import_cases() {
 	post_check( full_post( array( 'start' => gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ), 'end' => '2020-01-01' ), 3 ) );
 	$html['refused at the end'] = draw_case( $HERE, $one );
 	$calls['refused at the end'] = $one;
+
+	case_world();
+	post_check( array( 'wpcpm_page' => 'one', 'program' => 'In Sensei', 'start' => gmdate( 'Y-m-d', time() + 400 * DAY_IN_SECONDS ), 'end' => gmdate( 'Y-m-d', time() + 500 * DAY_IN_SECONDS ), 'notified' => '1', 'name' => 'Dora Example', 'email' => 'dora@institution-3.example', 'field_of_study' => 'Technology & Engineering' ) );
+	$html['refused, one student'] = draw_case( $HERE, $one );
+	$calls['refused, one student'] = $one;
 
 	case_world();
 	post_check( batch_fields( array( 'paste' => long_list() ) ) );
@@ -2030,16 +2146,20 @@ function t23_pin( $value ) {
 }
 
 // What the old card posted, asked, refused, listed and said, read from the class at db850661 (the last commit that drew
-// it) before it was deleted (Task 23), each as `t23_pin()` digests it. The parts are held to them.
+// it) before it was deleted (Task 23), each as `t23_pin()` digests it. The parts are held to them. The form's own states
+// were read again when it became two pages (1.123.145): what each page posts is written out below, field by field, and the
+// policy is asked the same, the sample list's link apart, which is on A list alone.
 $t23_old = array(
 	'posts' => array(
-		'form' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'form, an Administrator' => 'c327c38ce7f1b48034a9d4b364fb502a',
-		'form, tutors listed' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'refused, typing kept' => '53daa316f3397f3c2b5718c810327df8',
-		'refused at the tick' => 'a6597a67570cf19e5d36a798b26d85e1',
-		'refused at the paste' => '4cc58f44533c5077c010156ffa5d0af5',
-		'refused at the end' => '53daa316f3397f3c2b5718c810327df8',
+		'form' => '02b30b49186aa7ededefe3709f6001ca',
+		'form, a list' => 'a88084b1887ac3646386b898e3a52022',
+		'form, an Administrator' => 'e29d4e5eaee43026950f1b20617547b4',
+		'form, tutors listed' => '02b30b49186aa7ededefe3709f6001ca',
+		'refused, typing kept' => 'ce66b90432d8bf261f8a418646c41826',
+		'refused at the tick' => 'f2efe29c96b6dd5ff3eb378f9c599cc3',
+		'refused at the paste' => '18f997d255430db6e0719b4f9b8c9693',
+		'refused at the end' => 'ce66b90432d8bf261f8a418646c41826',
+		'refused, one student' => 'bb524399355ebaa115cb2c7ad0d416eb',
 		'check, thirteen rows' => '375a0baa6968134549d05c14478e5574',
 		'check, ignored columns, an Administrator' => '7a7e96e2a0e5e6d78e17219d0f58165e',
 		'check, nothing to create' => '3d6ad23bd96772ef2572e4f670a7f726',
@@ -2047,59 +2167,62 @@ $t23_old = array(
 		'outcome, with exceptions' => '40cd750bba9870f18aada2478b24840a',
 		'check, hostile words' => 'b2f0bea2a96a37654e06cf0fe7a51714',
 		'outcome, hostile words' => '40cd750bba9870f18aada2478b24840a',
-		'message: checked' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: created' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: progress' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: not-staged-now' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: not-creating-now' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: locked' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: wrong-state' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: agreement' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: not-allowed' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: no-actor' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: no-institution' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: cancelled' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: not-cancelled' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: off' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: refused' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: no-batch' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: already-staged' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: too_often' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: rows_today' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: member_too_often' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: member_rows_today' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: rows_full' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: member_rows_full' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: bad-program' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: program-ungated' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: bad-start' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: start-far' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: bad-end' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: not-notified' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: nothing-sent' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: unreadable' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: not-staged' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: paste-too-long' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: parse-empty' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: parse-too_large' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: file-unreadable' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: parse-not_utf8' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: parse-no_header' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: parse-no_columns' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: parse-no_rows' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: parse-too_many_rows' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: parse-batch_mismatch' => '54b75d9e44c06bd0c885e4e6c0522dc4',
-		'message: unknown' => '54b75d9e44c06bd0c885e4e6c0522dc4',
+		'message: checked' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: created' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: progress' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: not-staged-now' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: not-creating-now' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: locked' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: wrong-state' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: agreement' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: not-allowed' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: no-actor' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: no-institution' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: cancelled' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: not-cancelled' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: off' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: refused' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: no-batch' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: already-staged' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: too_often' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: rows_today' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: member_too_often' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: member_rows_today' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: rows_full' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: member_rows_full' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: bad-program' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: program-ungated' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: bad-start' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: start-far' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: bad-end' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: not-notified' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: no-student' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: no-list' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: unreadable' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: not-staged' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: paste-too-long' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: parse-empty' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: parse-too_large' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: file-unreadable' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: parse-not_utf8' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: parse-no_header' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: parse-no_columns' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: parse-no_rows' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: parse-too_many_rows' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: parse-batch_mismatch' => '02b30b49186aa7ededefe3709f6001ca',
+		'message: unknown' => '02b30b49186aa7ededefe3709f6001ca',
 		'a tutor' => '40cd750bba9870f18aada2478b24840a',
 	),
 	'calls' => array(
-		'form' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'form, an Administrator' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'form, tutors listed' => '24d64e0735c4d52fcfd93c9679d34ad0',
+		'form' => '4497d180f2db9e3435b7a47838153281',
+		'form, a list' => '24d64e0735c4d52fcfd93c9679d34ad0',
+		'form, an Administrator' => '4497d180f2db9e3435b7a47838153281',
+		'form, tutors listed' => '4497d180f2db9e3435b7a47838153281',
 		'refused, typing kept' => '24d64e0735c4d52fcfd93c9679d34ad0',
 		'refused at the tick' => '24d64e0735c4d52fcfd93c9679d34ad0',
 		'refused at the paste' => '24d64e0735c4d52fcfd93c9679d34ad0',
 		'refused at the end' => '24d64e0735c4d52fcfd93c9679d34ad0',
+		'refused, one student' => '4497d180f2db9e3435b7a47838153281',
 		'check, thirteen rows' => '7d3d27c090b428a60d3d14699f98645c',
 		'check, ignored columns, an Administrator' => '7d3d27c090b428a60d3d14699f98645c',
 		'check, nothing to create' => '9a31b5d0739a0fc762460fd01d08b5f7',
@@ -2107,54 +2230,55 @@ $t23_old = array(
 		'outcome, with exceptions' => 'f0bd55fb6faf07113dcca93ed55eab58',
 		'check, hostile words' => '7d3d27c090b428a60d3d14699f98645c',
 		'outcome, hostile words' => 'f0bd55fb6faf07113dcca93ed55eab58',
-		'message: checked' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: created' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: progress' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: not-staged-now' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: not-creating-now' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: locked' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: wrong-state' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: agreement' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: not-allowed' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: no-actor' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: no-institution' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: cancelled' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: not-cancelled' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: off' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: refused' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: no-batch' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: already-staged' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: too_often' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: rows_today' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: member_too_often' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: member_rows_today' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: rows_full' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: member_rows_full' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: bad-program' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: program-ungated' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: bad-start' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: start-far' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: bad-end' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: not-notified' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: nothing-sent' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: unreadable' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: not-staged' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: paste-too-long' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: parse-empty' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: parse-too_large' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: file-unreadable' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: parse-not_utf8' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: parse-no_header' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: parse-no_columns' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: parse-no_rows' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: parse-too_many_rows' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: parse-batch_mismatch' => '24d64e0735c4d52fcfd93c9679d34ad0',
-		'message: unknown' => '24d64e0735c4d52fcfd93c9679d34ad0',
+		'message: checked' => '4497d180f2db9e3435b7a47838153281',
+		'message: created' => '4497d180f2db9e3435b7a47838153281',
+		'message: progress' => '4497d180f2db9e3435b7a47838153281',
+		'message: not-staged-now' => '4497d180f2db9e3435b7a47838153281',
+		'message: not-creating-now' => '4497d180f2db9e3435b7a47838153281',
+		'message: locked' => '4497d180f2db9e3435b7a47838153281',
+		'message: wrong-state' => '4497d180f2db9e3435b7a47838153281',
+		'message: agreement' => '4497d180f2db9e3435b7a47838153281',
+		'message: not-allowed' => '4497d180f2db9e3435b7a47838153281',
+		'message: no-actor' => '4497d180f2db9e3435b7a47838153281',
+		'message: no-institution' => '4497d180f2db9e3435b7a47838153281',
+		'message: cancelled' => '4497d180f2db9e3435b7a47838153281',
+		'message: not-cancelled' => '4497d180f2db9e3435b7a47838153281',
+		'message: off' => '4497d180f2db9e3435b7a47838153281',
+		'message: refused' => '4497d180f2db9e3435b7a47838153281',
+		'message: no-batch' => '4497d180f2db9e3435b7a47838153281',
+		'message: already-staged' => '4497d180f2db9e3435b7a47838153281',
+		'message: too_often' => '4497d180f2db9e3435b7a47838153281',
+		'message: rows_today' => '4497d180f2db9e3435b7a47838153281',
+		'message: member_too_often' => '4497d180f2db9e3435b7a47838153281',
+		'message: member_rows_today' => '4497d180f2db9e3435b7a47838153281',
+		'message: rows_full' => '4497d180f2db9e3435b7a47838153281',
+		'message: member_rows_full' => '4497d180f2db9e3435b7a47838153281',
+		'message: bad-program' => '4497d180f2db9e3435b7a47838153281',
+		'message: program-ungated' => '4497d180f2db9e3435b7a47838153281',
+		'message: bad-start' => '4497d180f2db9e3435b7a47838153281',
+		'message: start-far' => '4497d180f2db9e3435b7a47838153281',
+		'message: bad-end' => '4497d180f2db9e3435b7a47838153281',
+		'message: not-notified' => '4497d180f2db9e3435b7a47838153281',
+		'message: no-student' => '4497d180f2db9e3435b7a47838153281',
+		'message: no-list' => '4497d180f2db9e3435b7a47838153281',
+		'message: unreadable' => '4497d180f2db9e3435b7a47838153281',
+		'message: not-staged' => '4497d180f2db9e3435b7a47838153281',
+		'message: paste-too-long' => '4497d180f2db9e3435b7a47838153281',
+		'message: parse-empty' => '4497d180f2db9e3435b7a47838153281',
+		'message: parse-too_large' => '4497d180f2db9e3435b7a47838153281',
+		'message: file-unreadable' => '4497d180f2db9e3435b7a47838153281',
+		'message: parse-not_utf8' => '4497d180f2db9e3435b7a47838153281',
+		'message: parse-no_header' => '4497d180f2db9e3435b7a47838153281',
+		'message: parse-no_columns' => '4497d180f2db9e3435b7a47838153281',
+		'message: parse-no_rows' => '4497d180f2db9e3435b7a47838153281',
+		'message: parse-too_many_rows' => '4497d180f2db9e3435b7a47838153281',
+		'message: parse-batch_mismatch' => '4497d180f2db9e3435b7a47838153281',
+		'message: unknown' => '4497d180f2db9e3435b7a47838153281',
 		'a tutor' => 'f0bd55fb6faf07113dcca93ed55eab58',
 	),
 	'refused' => array(
 		'refused, typing kept' => 'b374ea85d46c71c1da6ea83009a11c39',
-		'refused at the tick' => '603158906a59a872aded8e42d4a2a16f',
+		'refused at the tick' => '4cc94842148baa8bb2888d2c71aa7c68',
 		'refused at the paste' => '2c5b0eb2837133bfa7baf5fe031ed7a6',
 		'refused at the end' => '6647455b21fde7185509b9e597e0503a',
 	),
@@ -2191,13 +2315,14 @@ $t23_old = array(
 		// The two days already full (added with them): neither says to send fewer.
 		'rows_full' => '985aae417ca6f07c1cff5715bdcd8e77',
 		'member_rows_full' => '5748270275da12079207d00c570f12c9',
-		'bad-program' => 'c4dd7cf7758018c4132cdf2622de96f3',
+		'bad-program' => '9706635cf267552aa7d51e3e1a6816d3',
 		'program-ungated' => 'ed6c2995e53d8c652f9a207196d4f40c',
-		'bad-start' => '106aedab4aaf236e03a8946113776877',
+		'bad-start' => 'ee16b8179168e64175bcb4f54e8b7ac7',
 		'start-far' => 'a6d1707d3bffd974e89a7854a559d1bf',
 		'bad-end' => '29c5c9a68492a0aaef3e335ae2d6b9ac',
-		'not-notified' => '889920302c95f7586fc913693f6d3094',
-		'nothing-sent' => '38f76229a6b3f1a2d9f1a900eb57461e',
+		'not-notified' => '6caf82b7f815fac5e7513f10c5051a16',
+		'no-student' => '89d4d89ac1551496a55d04a997dffedc',
+		'no-list' => '5e699a4ec0ebc369dda392ec9e2d5dc9',
 		'unreadable' => '50d7a70055f849c4f6061348124745c6',
 		'not-staged' => '51fba291bf12e9186db97e1e09f9c85f',
 		'paste-too-long' => 'e3ca6bb640e55ea58f3d9136033cf1b2',
@@ -2223,7 +2348,7 @@ foreach ( $nh as $name => $page ) {
 	if ( 'a tutor' === $name ) {
 		continue;
 	}
-	if ( function_exists( 'wpcpm_layout_keep' ) && in_array( $name, array( 'form', 'refused, typing kept', 'refused at the tick', 'check, thirteen rows', 'check, ignored columns, an Administrator', 'check, hostile words', 'progress', 'outcome, with exceptions' ), true ) ) {
+	if ( function_exists( 'wpcpm_layout_keep' ) && in_array( $name, array( 'form', 'form, a list', 'refused, typing kept', 'refused, one student', 'refused at the tick', 'check, thirteen rows', 'check, ignored columns, an Administrator', 'check, hostile words', 'progress', 'outcome, with exceptions' ), true ) ) {
 		wpcpm_layout_keep( 'Enroll students: ' . $name, $page );
 	}
 }
@@ -2233,44 +2358,47 @@ foreach ( $nh as $name => $page ) {
 ck( 'the whole Enroll students view on the real card, every case: one H1, the headings in order, no id twice, the lede once, no title again', wpcpm_view_faults_of( 'Enroll students', $nh ), array() );
 
 $nf = $nh['form'];
+$nl = $nh['form, a list'];
 ck( 'on the parts: one block that starts at the view\'s edge, its anchor kept, no fold, no head saying the view\'s title again, no class of the old card', array(
 	0 === strpos( $nf, '<section class="wpcpm-ui-block" id="wpcpm-import">' ),
 	substr( $nf, -strlen( '</section>' ) ),
 	has( $nf, '<details' ),
 	has( $nf, '<summary' ),
-	has( $nf, 'Enroll students' ),
+	substr_count( $nf, 'Enroll students' ) - substr_count( $nf, '<nav class="wpcpm-ui-pages" aria-label="Enroll students">' ),
 	has( $nf, 'wpcpm-institution__card' ),
 	has( $nf, 'class="wpcpm-import' ),
 	has( $nf, 'wpcpm-button' ),
 	has( $nf, 'wpcpm-field"' ),
-), array( true, '</section>', false, false, false, false, false, false, false ) );
-ck( 'the lede\'s fact alone as the intro (the view\'s head says the rest), then the one form, posting the file', array(
-	has( $nf, '<section class="wpcpm-ui-block" id="wpcpm-import"><p class="wpcpm-ui-intro">Nothing is created until you have seen what the list was understood to say.</p><form method="post" enctype="multipart/form-data" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Checking the list">' ),
-	substr_count( $nf, '<form' ),
-), array( true, 1 ) );
+), array( true, '</section>', false, false, 0, false, false, false, false ) );
+ck( 'the row of pages first, then what happens to what is sent as the intro (the view\'s head says the rest), then the one form, posting the file', array(
+	has( $nf, '</nav><p class="wpcpm-ui-intro">The details are checked first. Nothing is created until you confirm on the next page.</p><form method="post" enctype="multipart/form-data" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Checking the details">' ),
+	has( $nl, '</nav><p class="wpcpm-ui-intro">The list is checked first. Nothing is created until you confirm on the next page.</p><form method="post" enctype="multipart/form-data" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Checking the list">' ),
+	substr_count( $nf, '<form' ) + substr_count( $nl, '<form' ),
+), array( true, true, 2 ) );
 ck( 'Program a select of the parts, at most 320px, today\'s id, name and programs', array(
 	1 === preg_match( '#<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-program">Program</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-import-program" name="program">(<option value="[^"]*">[^<]*</option>)+</select></div>#', $nf ),
 	preg_match_all( '#<option value="([^"]*)"#', (string) ( preg_match( '#<select[^>]*id="wpcpm-import-program".*?</select>#s', $nf, $m ) ? $m[0] : '' ) ),
 	count( WPCPM_Institutions::offered_programs() ),
 ), array( true, count( WPCPM_Institutions::offered_programs() ), count( WPCPM_Institutions::offered_programs() ) ) );
-ck( 'Start date and End date 200px date boxes: Start Required with today\'s hint, End Optional with "If you know it." and today\'s hint', array(
-	has( $nf, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-start">Start date <span class="wpcpm-ui-field__need">Required</span></label><input type="date" class="wpcpm-ui-field__control wpcpm-ui-field__control--date" id="wpcpm-import-start" name="start" required aria-describedby="wpcpm-import-start-hint" value=""><p class="wpcpm-ui-field__hint" id="wpcpm-import-start-hint">The term these students begin. A date more than a year either side of today is refused as a typo.</p></div>' ),
+ck( 'Start date and End date date boxes: Start Required with its hint, End Optional with "If you know it." and today\'s hint', array(
+	has( $nf, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-start">Start date <span class="wpcpm-ui-field__need">Required</span></label><input type="date" class="wpcpm-ui-field__control wpcpm-ui-field__control--date" id="wpcpm-import-start" name="start" required aria-describedby="wpcpm-import-start-hint" value=""><p class="wpcpm-ui-field__hint" id="wpcpm-import-start-hint">The day the program begins for them, at most a year from today.</p></div>' ),
 	has( $nf, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-end">End date <span class="wpcpm-ui-field__need">Optional</span></label><input type="date" class="wpcpm-ui-field__control wpcpm-ui-field__control--date" id="wpcpm-import-end" name="end" aria-describedby="wpcpm-import-end-hint" value=""><p class="wpcpm-ui-field__hint" id="wpcpm-import-end-hint">If you know it. After the start date, and at most a year after it.</p></div>' ),
 ), array( true, true ) );
-ck( 'the notified tick is its own question, Required, today\'s words, id, name and value', has( $nf, '<div class="wpcpm-ui-choices wpcpm-ui-choices--alone"><label class="wpcpm-ui-choice" for="wpcpm-import-notified"><input type="checkbox" class="wpcpm-ui-choice__input" id="wpcpm-import-notified" name="notified" value="1" required><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="wpcpm-import-notified-words">These students have been notified that their name and email address are shared with the WordPress Foundation for the WordPress Credits Program. <span class="wpcpm-ui-field__need">Required</span></span></span></label></div>' ), true );
-ck( 'One student a field set: Full name, Email address, Field of study (Not recorded first) and Tutor (a picker, saying where tutors are added when none is listed: under Tutors on Your institution, Task 20)', array(
-	1 === preg_match( '#<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--set"><legend class="wpcpm-ui-h">One student</legend><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-name">Full name</label><input type="text" class="wpcpm-ui-field__control" id="wpcpm-import-name" name="name" value=""></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-email">Email address</label><input type="text" class="wpcpm-ui-field__control" id="wpcpm-import-email" name="email" value=""></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-field_of_study">Field of study</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-import-field_of_study" name="field_of_study"><option value="" selected>Not recorded</option><option value="Technology &amp; Engineering">Technology &amp; Engineering</option></select></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-tutor">Tutor</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-import-tutor" name="tutor" aria-describedby="wpcpm-import-tutor-hint"><option value="" selected>Not recorded</option></select><p class="wpcpm-ui-field__hint" id="wpcpm-import-tutor-hint">No tutors are listed for your institution yet. Add them under Tutors on Your institution, and they will appear here.</p></div></fieldset>#', $nf ),
+ck( 'the notified tick is its own question, Required, today\'s words, id, name and value', has( $nl, '<div class="wpcpm-ui-choices wpcpm-ui-choices--alone"><label class="wpcpm-ui-choice" for="wpcpm-import-notified"><input type="checkbox" class="wpcpm-ui-choice__input" id="wpcpm-import-notified" name="notified" value="1" required><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="wpcpm-import-notified-words">These students have been notified that their name and email address are shared with the WordPress Foundation for the WordPress Credits Program. <span class="wpcpm-ui-field__need">Required</span></span></span></label></div>' ), true );
+ck( 'One student\'s own fields side by side: Full name, Email address, Field of study (Not recorded first) and Tutor (a picker, saying where tutors are added when none is listed: under Tutors on Your institution, Task 20)', array(
+	1 === preg_match( '#<div class="wpcpm-ui-cols"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-name">Full name <span class="wpcpm-ui-field__need">Required</span></label><input type="text" class="wpcpm-ui-field__control" id="wpcpm-import-name" name="name" required value=""></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-email">Email address <span class="wpcpm-ui-field__need">Required</span></label><input type="email" class="wpcpm-ui-field__control" id="wpcpm-import-email" name="email" required value=""></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-field_of_study">Field of study</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-import-field_of_study" name="field_of_study"><option value="" selected>Not recorded</option><option value="Technology &amp; Engineering">Technology &amp; Engineering</option></select></div><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-tutor">Tutor</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-import-tutor" name="tutor" aria-describedby="wpcpm-import-tutor-hint"><option value="" selected>Not recorded</option></select><p class="wpcpm-ui-field__hint" id="wpcpm-import-tutor-hint">No tutors are listed for your institution yet. Add them under Tutors on Your institution, and they will appear here.</p></div></div>#', $nf ),
 ), array( true ) );
-ck( 'Or a list a field set: the file box with today\'s label, accept and hint, "Download a sample list" by it, then the paste box at the card\'s width', array(
-	has( $nf, '<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--set"><legend class="wpcpm-ui-h">Or a list</legend><div class="wpcpm-ui-field wpcpm-ui-file"><label class="wpcpm-ui-field__label" for="wpcpm-import-file">A CSV file</label><input class="wpcpm-ui-file__input" type="file" id="wpcpm-import-file" name="list" accept=".csv,text/csv" aria-describedby="wpcpm-import-file-hint">' ),
-	has( $nf, '<p class="wpcpm-ui-field__hint" id="wpcpm-import-file-hint">A CSV file of 256 KB at most. A header row, then one student per line. Name and email are needed; field of study and tutor are read when they are there. Up to 300 students. The file is read and never stored.</p></div><p class="wpcpm-ui-intro"><a href="https://example.test/wp-admin/admin-post.php?action=wpcpm_import_sample&_wpnonce=nonce-wpcpm_import_sample_' . $HERE . '">Download a sample list</a></p>' ),
-	has( $nf, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-paste">Or paste the same thing here</label><textarea class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea" id="wpcpm-import-paste" name="paste" aria-describedby="wpcpm-import-paste-hint" rows="6">' . "\n" . '</textarea><p class="wpcpm-ui-field__hint" id="wpcpm-import-paste-hint">Useful when the list is in a spreadsheet you would rather not download.</p></div></fieldset>' ),
+ck( 'The two ways to send a list side by side: the file box with today\'s label, accept and hint, "Download a sample list" by it, then the paste box', array(
+	has( $nl, '<div class="wpcpm-ui-cols"><div class="wpcpm-ui-block"><div class="wpcpm-ui-field wpcpm-ui-file"><label class="wpcpm-ui-field__label" for="wpcpm-import-file">A CSV file</label><input class="wpcpm-ui-file__input" type="file" id="wpcpm-import-file" name="list" accept=".csv,text/csv" aria-describedby="wpcpm-import-file-hint">' ),
+	has( $nl, '<p class="wpcpm-ui-field__hint" id="wpcpm-import-file-hint">A CSV file of 256 KB at most. A header row, then one student per line. Name and email are needed; field of study and tutor are read when they are there. Up to 300 students. The file is read and never stored.</p></div><p class="wpcpm-ui-intro"><a href="https://example.test/wp-admin/admin-post.php?action=wpcpm_import_sample&_wpnonce=nonce-wpcpm_import_sample_' . $HERE . '">Download a sample list</a></p>' ),
+	has( $nl, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-paste">Or paste the same thing here</label><textarea class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea" id="wpcpm-import-paste" name="paste" aria-describedby="wpcpm-import-paste-hint" rows="6">' . "\n" . '</textarea><p class="wpcpm-ui-field__hint" id="wpcpm-import-paste-hint">Useful when the list is in a spreadsheet you would rather not download. If you choose a file, this box is not read.</p></div></div>' ),
+	$new['calls']['form, a list'][1],
 	$new['calls']['form'][1],
-), array( true, true, true, array( $HERE ) ) );
-ck( 'Check the list, primary, ends the form', has( $nf, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Check the list</button></div></form></section>' ), true );
-ck( 'every id the old form carried is kept', array_map(
-	static function ( $id ) use ( $nf ) {
-		return substr_count( $nf, 'id="' . $id . '"' );
+), array( true, true, true, array( $HERE ), array() ) );
+ck( 'Check the list, primary, ends the form', has( $nl, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Check the list</button></div></form></section>' ), true );
+ck( 'every id the old form carried is kept, on one page or on both', array_map(
+	static function ( $id ) use ( $nf, $nl ) {
+		return max( substr_count( $nf, 'id="' . $id . '"' ), substr_count( $nl, 'id="' . $id . '"' ) );
 	},
 	array( 'wpcpm-import', 'wpcpm-import-program', 'wpcpm-import-start', 'wpcpm-import-end', 'wpcpm-import-notified', 'wpcpm-import-file', 'wpcpm-import-paste' )
 ), array( 1, 1, 1, 1, 1, 1, 1 ) );
@@ -2300,12 +2428,22 @@ ck( 'the check posts the action, the nonce keyed to the school, the referer and 
 	'email=',
 	'end=',
 	'field_of_study=',
-	'list=',
 	'name=',
-	'paste=',
 	'program=' . array_keys( WPCPM_Institutions::offered_programs() )[0],
 	'start=',
 	'tutor=',
+	'wpcpm_page=one',
+) ) );
+ck( 'and on A list the same, with the file and the pasted list', posted_forms( $nl )[0]['fields'], $sorted( array(
+	'_wp_http_referer=/institution-dashboard/?wpcpm_view=enroll',
+	'_wpnonce=nonce-wpcpm_import_check_' . $HERE,
+	'action=wpcpm_import_check',
+	'end=',
+	'list=',
+	'paste=',
+	'program=' . array_keys( WPCPM_Institutions::offered_programs() )[0],
+	'start=',
+	'wpcpm_page=list',
 ) ) );
 // The confirmation's nonce is keyed to the batch and to what it says (`confirm_action()`), so it is read off the old form.
 ck( 'the confirmation and the throwing away post the batch, their nonces and the referer', array( $check_post[0]['fields'], 1 === preg_match( '/^_wpnonce=nonce-wpcpm_import_confirm_901_[0-9a-f]{32}$/', $check_post[0]['fields'][1] ), $check_post[1]['fields'] ), array(
@@ -2314,10 +2452,10 @@ ck( 'the confirmation and the throwing away post the batch, their nonces and the
 	$sorted( array( '_wp_http_referer=/institution-dashboard/?wpcpm_view=enroll', '_wpnonce=nonce-wpcpm_import_cancel_901', 'action=wpcpm_import_cancel', 'batch=901' ) ),
 ) );
 $referers = array();
-foreach ( array( 'form', 'check, thirteen rows', 'progress' ) as $name ) {
+foreach ( array( 'form', 'form, a list', 'check, thirteen rows', 'progress' ) as $name ) {
 	$referers[ $name ] = array( substr_count( $nh[ $name ], '<form' ), substr_count( $nh[ $name ], 'name="_wp_http_referer"' ) );
 }
-ck( 'the referer is in the markup it draws, once a form, as the old card\'s was', $referers, array( 'form' => array( 1, 1 ), 'check, thirteen rows' => array( 2, 2 ), 'progress' => array( 1, 1 ) ) );
+ck( 'the referer is in the markup it draws, once a form, as the old card\'s was', $referers, array( 'form' => array( 1, 1 ), 'form, a list' => array( 1, 1 ), 'check, thirteen rows' => array( 2, 2 ), 'progress' => array( 1, 1 ) ) );
 ck( 'two forms side by side carry no repeated id', substr_count( $nh['check, thirteen rows'], 'id="_wpnonce"' ), 0 );
 ck( 'an Administrator\'s forms post to the school they view', array(
 	array_column( posted_forms( $nh['form, an Administrator'] ), 'action' ),
@@ -2340,25 +2478,26 @@ ck( 'a tutor is drawn no Enroll students', $nh['a tutor'], '' );
 $nr = $nh['refused, typing kept'];
 // Gate B round 2, F2: the refusal is said at the form it refused, after the form's own intro and directly over it.
 ck( 'a refused check: the refusal as the shared message, alerting, after the form\'s intro and directly over the form, the summary over the fields, each refusal under its box as the old card ties it', array(
-	1 === preg_match( '#<section class="wpcpm-ui-block" id="wpcpm-import"><p class="wpcpm-ui-intro">[^<]*</p><p class="wpcpm-import__message wpcpm-import__message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>That start date is more than a year away\. Check the year\.</p><form #', $nr ),
+	1 === preg_match( '#</nav><p class="wpcpm-ui-intro">[^<]*</p><p class="wpcpm-import__message wpcpm-import__message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>That start date is more than a year away\. Check the year\.</p><form #', $nr ),
 	1 === preg_match( '#<form [^>]*>.*<div class="wpcpm-errors" role="alert" tabindex="-1">.*<a href="\#wpcpm-import-start">Start date</a>.*<label class="wpcpm-ui-field__label" for="wpcpm-import-program">#s', $nr ),
 	t23_pin( refused_controls( $nr ) ),
 	array_keys( refused_controls( $nr ) ),
 ), array( true, true, $t23_old['refused']['refused, typing kept'], array( 'wpcpm-import-file', 'wpcpm-import-start' ) ) );
-ck( 'and keeps what was typed: the program, the dates, the tick, the one student and the pasted list', array(
+$ns = $nh['refused, one student'];
+ck( 'and keeps what was typed: the program, the dates, the tick, and the pasted list or the one student', array(
 	has( $nr, 'value="' . full_post()['start'] . '"' ),
 	has( $nr, 'value="' . full_post()['end'] . '"' ),
 	has( $nr, 'name="notified" value="1" checked required' ),
-	has( $nr, 'value="Dora Example"' ),
-	has( $nr, 'value="dora@institution-3.example"' ),
-	has( $nr, '<option value="Technology &amp; Engineering" selected>' ),
+	has( $ns, 'value="Dora Example"' ),
+	has( $ns, 'value="dora@institution-3.example"' ),
+	has( $ns, '<option value="Technology &amp; Engineering" selected>' ),
 	has( $nr, 'Student 3,student-3@institution-3.example</textarea>' ),
 ), array( true, true, true, true, true, true, true ) );
 ck( 'the tick refused: its sentence under it, tied to it, and the summary links to it', array(
 	refused_controls( $nh['refused at the tick'] ),
 	t23_pin( refused_controls( $nh['refused at the tick'] ) ) === $t23_old['refused']['refused at the tick'],
 	has( $nh['refused at the tick'], '<input type="checkbox" class="wpcpm-ui-choice__input" id="wpcpm-import-notified" name="notified" value="1" required aria-invalid="true" aria-describedby="wpcpm-import-notified-problem">' ),
-), array( array( 'wpcpm-import-notified' => array( true, 'Confirm that these students have been notified of what is shared, before sending the list.', true ) ), true, true ) );
+), array( array( 'wpcpm-import-notified' => array( true, 'Confirm that the students have been notified of what is shared.', true ) ), true, true ) );
 ck( 'the paste refused: its sentence under it, tied to it', array( refused_controls( $nh['refused at the paste'] ), t23_pin( refused_controls( $nh['refused at the paste'] ) ) === $t23_old['refused']['refused at the paste'] ), array( array( 'wpcpm-import-paste' => array( true, 'That list needs a name column and an email column.', true ) ), true ) );
 ck( 'tutors listed: each name once, as the old picker offers them, and no sentence', array(
 	has( $nh['form, tutors listed'], '<option value="Ola Example">Ola Example</option><option value="Tutor Exampleunbrokentutornamewithfortycharss">Tutor Exampleunbrokentutornamewithfortycharss</option></select></div>' ),
@@ -2426,11 +2565,11 @@ foreach ( card_message_keys() as $key ) {
 	// Gate B round 2, F2: a refusal drawn with the form is said at the form, after its intro and directly over it.
 	$at_form          = false !== strpos( $nh[ 'message: ' . $key ], 'role="alert"' ) && false !== strpos( $nh[ 'message: ' . $key ], '<form ' );
 	$place            = $at_form
-		? 1 === preg_match( '#<section class="wpcpm-ui-block" id="wpcpm-import"><p class="wpcpm-ui-intro">[^<]*</p>' . preg_quote( $found_new, '#' ) . '<form #', $nh[ 'message: ' . $key ] )
-		: 0 === strpos( $nh[ 'message: ' . $key ], '<section class="wpcpm-ui-block" id="wpcpm-import">' . $found_new );
+		? 1 === preg_match( '#</nav><p class="wpcpm-ui-intro">[^<]*</p>' . preg_quote( $found_new, '#' ) . '<form #', $nh[ 'message: ' . $key ] )
+		: 1 === preg_match( '#^<section class="wpcpm-ui-block" id="wpcpm-import"><nav class="wpcpm-ui-pages".*?</nav>' . preg_quote( $found_new, '#' ) . '#s', $nh[ 'message: ' . $key ] );
 	$messages[ $key ] = array( '' !== $found_new && t23_pin( $found_new ) === $t23_old['messages'][ $key ], $place );
 }
-ck( 'every message is the old card\'s paragraph, first in the block, or, a refusal drawn with the form, directly over the form after its intro', $messages, array_fill_keys( card_message_keys(), array( true, true ) ) );
+ck( 'every message is the card\'s paragraph, first under the row of pages, or, a refusal drawn with the form, directly over the form after its intro', $messages, array_fill_keys( card_message_keys(), array( true, true ) ) );
 ck( 'a refusal alerts and a success is polite', array(
 	has( $nh['message: bad-start'], 'is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' ),
 	has( $nh['message: checked'], 'is-success" role="status" tabindex="-1" data-wpcpm-card-message>' ),
@@ -2496,11 +2635,11 @@ ck( 'the tutor sentence and its rule are written once: one method, one wording',
 	substr_count( $source, 'the Tutors section of the People card' ),
 ), array( 1, 1, true, 0 ) );
 
-// Minor 4, as ruled in fix round 2: on the parts the form's first line is the lede's fact alone, the one the view's head
-// lacks; its first half repeats the head and is not printed.
-ck( 'the lede on the parts is its fact alone, once, first in the block', array(
-	substr_count( $nh['form'], 'Nothing is created until you have seen what the list was understood to say.' ),
-	has( $nh['form'], '<section class="wpcpm-ui-block" id="wpcpm-import"><p class="wpcpm-ui-intro">Nothing is created until you have seen what the list was understood to say.</p><form ' ),
+// Minor 4, as ruled in fix round 2: the form's first line is the one fact the view's head lacks, that nothing is created
+// before the reader confirms; what the head says is not printed again.
+ck( 'the lede is its fact alone, once, under the row of pages', array(
+	substr_count( $nh['form'], 'Nothing is created until you confirm on the next page.' ),
+	has( $nh['form'], '</nav><p class="wpcpm-ui-intro">The details are checked first. Nothing is created until you confirm on the next page.</p><form ' ),
 	has( $nh['form'], 'Add one student, or a list of them.' ),
 ), array( 1, true, false ) );
 
@@ -2549,7 +2688,7 @@ ck( 'while another member of the first school is checked', check_for( $HERE, 8 )
 fresh_world();
 $single = array();
 foreach ( array( $HERE, $HERE, $HERE, $THERE, $THERE, $THERE ) as $i => $school ) {
-	$single[] = check_for( $school, 7, array( 'paste' => '', 'name' => 'Invented Single ' . $i, 'email' => 'single' . $i . '@example.edu' ) );
+	$single[] = check_for( $school, 7, array( 'wpcpm_page' => 'one', 'paste' => '', 'name' => 'Invented Single ' . $i, 'email' => 'single' . $i . '@example.edu' ) );
 }
 ck( 'the one-student form goes through the same check and its ceilings: the sixth in the hour is refused', $single, array( 'checked', 'checked', 'checked', 'checked', 'checked', 'member_too_often' ) );
 
@@ -2616,7 +2755,7 @@ ck( 'a list whose twenty rows cannot be imported writes nothing to the school\'s
 $GLOBALS['uid']                                    = 8;
 $GLOBALS['site_accounts']['onemore@example.edu'] = true;
 unstage();
-post_check( batch_fields( array( 'paste' => '', 'name' => 'Invented Onemore', 'email' => 'onemore@example.edu' ) ) );
+post_check( batch_fields( array( 'wpcpm_page' => 'one', 'paste' => '', 'name' => 'Invented Onemore', 'email' => 'onemore@example.edu' ) ) );
 $noted = $GLOBALS['audit'][0] ?? array();
 ck( 'the twenty-first, from the one-student form, writes the one row, naming the member whose check passed twenty', array( count( $GLOBALS['audit'] ), $noted['kind'] ?? null, $noted['institution'] ?? null, $noted['actor'] ?? null, $noted['ground'] ?? null, $noted['data'] ?? null ), array( 1, WPCPM_Institution_Import::LOG_UNIMPORTABLE, $HERE, 8, 'member', array( 'rows' => 21, 'user' => 8 ) ) );
 ck( 'and it holds no student\'s address and no name', array( strpos( serialize( $noted ), '@' ), stripos( serialize( $noted ), 'Invented' ) ), array( false, false ) );
@@ -2797,7 +2936,7 @@ ck( 'the whole page is byte for byte the page the same list draws when the recor
 // The one-student boxes reach the same check.
 site_world();
 WPCPM_Mentor_Records::$rows[] = array( 'key' => 'mntFORM0000000001', 'email' => 'mentor@example.org', 'state' => 'active' );
-$single = post_check( batch_fields( array( 'paste' => '', 'name' => 'Invented Single', 'email' => 'Mentor@Example.org' ) ) );
+$single = post_check( batch_fields( array( 'wpcpm_page' => 'one', 'paste' => '', 'name' => 'Invented Single', 'email' => 'Mentor@Example.org' ) ) );
 $single_batch = WPCPM_Institution_Import::batch( WPCPM_Institution_Import::active_for( $HERE ) );
 $single_page  = draw_section( $HERE );
 ck( 'one student from the boxes is checked against the record, nothing asked of Airtable, held and drawn as a row nobody knows', array( $single, $GLOBALS['clients'], $GLOBALS['fetched'], $single_batch['rows'][0]['held'], $single_batch['rows'][0]['manager_reason'], array_map( static function ( $cells ) { return $cells[3]; }, new_rows( $single_page ) ) ), array( 'checked', array(), array(), true, 'mentor record', array( 'Ready to create.' ) ) );

@@ -1891,7 +1891,7 @@ class WPCPM_Sponsor_Posts {
 				printf( '<input type="hidden" name="wpcpm_post" value="%d" />', (int) $post_id );
 
 				if ( class_exists( 'WPCPM_Return' ) ) {
-					WPCPM_Return::field( $where, 'sponsor-posts' );
+					WPCPM_Return::field( $where, 'sponsor-posts', (int) $post_id );
 				}
 			};
 		};

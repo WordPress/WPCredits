@@ -500,7 +500,7 @@ export async function checkList(newContext, BASE, schoolName, students, { progra
   const record = recordOf(schoolName);
   const context = await newContext();
   const page = await context.newPage();
-  await page.goto(`${BASE}/institution-dashboard/?wpcpm_view=enroll&wpcpm_institution_view=${record}`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/institution-dashboard/?wpcpm_view=enroll&wpcpm_page=list&wpcpm_institution_view=${record}`, { waitUntil: 'networkidle' });
   // The form is the Enroll students view's card (#wpcpm-import); a build that folds it opens the fold first.
   const sum = page.locator('#wpcpm-import summary', { hasText: 'Enroll students' }).first();
   if (await sum.count()) { if (!(await sum.evaluate(s => s.parentElement.open))) await sum.click(); }
@@ -567,7 +567,7 @@ async function tutorForm(page) {
 export async function inviteAndTutor(newContext, BASE, login) {
   const context = await newContext({ login });
   const page = await context.newPage();
-  await page.goto(BASE + '/institution-dashboard/?wpcpm_view=institution', { waitUntil: 'networkidle' });
+  await page.goto(BASE + '/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people', { waitUntil: 'networkidle' });
   const invite = await inviteForm(page);
   await invite.locator('input[name="email"]').fill('pat.example@example.org');
   await Promise.all([page.waitForLoadState('networkidle'), invite.getByRole('button', { name: /^Send invitation/ }).first().click()]);
@@ -591,7 +591,7 @@ export async function addTutorAs(newContext, BASE, school, tutor) {
   if (php(`echo in_array( ${JSON.stringify(tutor.email)}, array_column( WPCPM_Institution_Tutors::list_for( ${JSON.stringify(record)} ), 'email' ), true ) ? 'yes' : 'no';`) === 'yes') return;
   const context = await newContext({ login });
   const page = await context.newPage();
-  await page.goto(`${BASE}/institution-dashboard/?wpcpm_view=institution`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people`, { waitUntil: 'networkidle' });
   const form = await tutorForm(page).catch(async e => { await context.close(); throw e; });
   await form.locator('input[name="name"]').fill(tutor.name);
   await form.locator('input[name="email"]').fill(tutor.email);
@@ -633,7 +633,7 @@ export async function addTutor(newContext, BASE) {
 async function acceptTutorInvitation(newContext, BASE, login) {
   const context = await newContext({ login });
   const page = await context.newPage();
-  await page.goto(`${BASE}/institution-dashboard/?wpcpm_view=institution`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people`, { waitUntil: 'networkidle' });
   const invite = await inviteForm(page).catch(async e => { await context.close(); throw e; });
   await invite.locator('input[name="email"]').fill(TUTOR.email);
   const tutorLevel = invite.locator('input[name="level"][value="tutor"]');

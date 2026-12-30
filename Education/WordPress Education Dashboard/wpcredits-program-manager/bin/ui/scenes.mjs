@@ -147,15 +147,23 @@ export const INSTITUTION_READERS = {
   // A locked school with no agreement at all (approved, nothing generated or uploaded): the Overview and the Agreement.
   'representative-no-agreement': { login: '{NOAGREEMENT_LOGIN}', views: ['overview', 'agreement'] },
 };
+// The pages of a view beyond its first (1.123.145, short pages; WPCPM_Institutions_Dashboard::VIEW_PAGES), for the readers
+// who have them: a tutor's Your institution is People alone, with no row of links.
+export const INSTITUTION_PAGES = { institution: ['people'], administrators: ['notes', 'application', 'history'] };
+/** The selector of the current link of a view's row of pages. */
+export function currentPage(page) {
+  return `nav.wpcpm-ui-pages a[aria-current="page"][href*="wpcpm_page=${page}"]`;
+}
 /** The selector of the frame's current menu item for a view (the Overview's link names no view). */
 export function currentItem(view) {
   return view === 'overview' ? 'a.wpcpm-frame__item.is-current[aria-current="page"]:not([href*="wpcpm_view="])' : `a.wpcpm-frame__item.is-current[aria-current="page"][href*="wpcpm_view=${view}"]`;
 }
 const INSTITUTION_PAGE = '/institution-dashboard/';
-/** A view's address on the Institution Dashboard; an Administrator's carries the school. */
-function institutionPath(view, school = false) {
+/** A view's address on the Institution Dashboard, and one of its pages; an Administrator's carries the school. */
+function institutionPath(view, school = false, page = '') {
   const q = [];
   if (view !== 'overview') q.push(`wpcpm_view=${view}`);
+  if (page) q.push(`wpcpm_page=${page}`);
   if (school) q.push('wpcpm_institution_view={DESIGN_RECORD}');
   return INSTITUTION_PAGE + (q.length ? '?' + q.join('&') : '');
 }
@@ -168,11 +176,11 @@ export const GATE_B_STATES = {
   'student-drew': 'students', 'student-sky': 'students', 'student-card': 'students', 'student-card-invited': 'students',
   'student-report-card': 'students', 'student-correct': 'students',
   'details-correct-now': 'institution', 'details-ask-checked': 'institution', 'details-correct-checked': 'institution', 'details-tracks': 'institution', 'details-assignment': 'institution',
-  'reports-index': 'reports', 'reports-read': 'reports', 'reports-editor': 'reports', 'report-revisions': 'reports',
+  'reports-index': 'reports', 'reports-read': 'reports', 'reports-editor': 'reports', 'reports-section': 'reports', 'reports-prints': 'reports', 'report-revisions': 'reports',
   'invite-refused': 'institution', 'tutor-add-refused': 'institution', 'details-refused': 'institution', 'student-correct-refused': 'students',
   'agreement-none': 'agreement', 'agreement-generated': 'agreement', 'agreement-submitted': 'agreement', 'agreement-returned': 'agreement',
   'agreement-revoked': 'agreement', 'agreement-accepted': 'agreement', 'agreement-newer-copy': 'agreement',
-  'enroll-check-13': 'enroll', 'enroll-file-chosen': 'enroll', 'agreement-file-chosen': 'agreement',
+  'enroll-check-13': 'enroll', 'enroll-list': 'enroll', 'enroll-file-chosen': 'enroll', 'agreement-file-chosen': 'agreement',
   'viewing-as': 'overview', 'long-words-overview': 'overview', 'long-words-students': 'students', 'long-words-institution': 'institution',
   'overview-contact': 'overview', 'overview-good-to-know': 'overview',
   // 1.123.98: the narrowed lists See them opens, a student's card opened from one, and the people card reading "0 people".
@@ -287,14 +295,18 @@ function gateScenes() {
   add('details-assignment', ['admin-viewing-school'], fold('Change who follows it up', '#wpcpm-details', '#wpcpm-details-assignment[open]'));
   // Semester reports (class-wpcpm-semester-report-screen.php): the approved report read, the draft in the editor, its earlier versions.
   add('reports-read', R3, { args: { wpcpm_report: '2025-H2' }, state: 'as-loaded', opens: ['#wpcpm-report'] });
-  add('reports-editor', ['admin-viewing-school'], { args: { wpcpm_report: '2026-H1' }, state: 'as-loaded', opens: ['#wpcpm-report form textarea'] });
+  // A draft's two pages (1.123.145): Write with its sections closed, and one opened; As it prints with the document.
+  add('reports-editor', ['admin-viewing-school'], { args: { wpcpm_report: '2026-H1' }, state: 'as-loaded', opens: [currentPage('write'), '#wpcpm-report form #wpcpm-report-field-overview'] });
+  add('reports-section', ['admin-viewing-school'], fold('Program Overview', '#wpcpm-report', '#wpcpm-report-field-overview[open] textarea', { wpcpm_report: '2026-H1' }));
+  add('reports-prints', ['admin-viewing-school'], { args: { wpcpm_page: 'prints', wpcpm_report: '2026-H1' }, state: 'as-loaded', opens: [currentPage('prints'), '#wpcpm-report .wpcpm-ui-doc'] });
   add('report-revisions', ['admin-viewing-school'], fold('Earlier versions of this report', '#wpcpm-report', '#wpcpm-report details.wpcpm-ui-fold--inner[open]', { wpcpm_report: '2026-H1' }));
   // Refused forms with their typing kept (WPCPM_Flash::keep): the scene posts the form itself at each width, as its reader,
   // and the picture is the page the refusal lands on, the problem under the box it refused (WPCPM_Form_Errors::problem()).
+  const PEOPLE = { wpcpm_page: 'people' };
   const refused = (key, args = {}) => ({ args, state: 'refused', act: { refuse: { form: REFUSALS[key].form, fill: REFUSALS[key].fill } }, opens: [REFUSALS[key].problem, REFUSALS[key].invalid] });
   // An address the browser takes (type=email allows a host with no dot) and is_email() refuses: "invite-bad-email".
-  add('invite-refused', RA, refused('invite-refused'));
-  add('tutor-add-refused', RA, refused('tutor-add-refused'));
+  add('invite-refused', RA, refused('invite-refused', PEOPLE));
+  add('tutor-add-refused', RA, refused('tutor-add-refused', PEOPLE));
   // The contact's name emptied: the application's own rule refuses a required answer ("refused-now").
   add('details-refused', RA, refused('details-refused'));
   // An end date before the start date: the form's own rule refuses both dates ("Check this date against the start date").
@@ -310,7 +322,8 @@ function gateScenes() {
   // The compact Viewing as in the head's first row, on an Administrator's Overview as it loads.
   add('viewing-as', ['admin-viewing-school'], { state: 'as-loaded', opens: [VIEWING] });
   // The file box after a file is chosen (WPCPM_UI::file()): its name shown, nothing posted.
-  add('enroll-file-chosen', RA, { state: 'chosen', act: { choose: { input: '#wpcpm-import-file', ...CSV } }, opens: ['#wpcpm-import .wpcpm-ui-file__name:not([hidden])'] });
+  add('enroll-list', RA, { args: { wpcpm_page: 'list' }, state: 'as-loaded', opens: [currentPage('list'), '#wpcpm-import-paste'] });
+  add('enroll-file-chosen', RA, { args: { wpcpm_page: 'list' }, state: 'chosen', act: { choose: { input: '#wpcpm-import-file', ...CSV } }, opens: ['#wpcpm-import .wpcpm-ui-file__name:not([hidden])'] });
   add('agreement-file-chosen', both('no-agreement'), { state: 'chosen', act: { choose: { input: 'input[name="wpcpm_agreement_file"]', ...PDF } }, opens: ['.wpcpm-ui-file__name:not([hidden])'] });
   // The enrollment check: the long-word school's list of thirteen lines, checked and waiting (Create these student records).
   add('enroll-check-13', both('long-words'), { args: { wpcpm_batch: '{LONG_BATCH}' }, state: 'as-loaded', opens: ['#wpcpm-import table.wpcpm-ui-table tbody tr:nth-child(13)'] });
@@ -318,7 +331,7 @@ function gateScenes() {
   // Its site icon is the one that does not load (1.123.97): the head keeps the logo's class with the copy alone in it.
   add('long-words-overview', both('long-words'), { state: 'as-loaded', opens: [SITE_ICON_GONE], texts: [['.wpcpm-head', LONGWORD.name]] });
   add('long-words-students', both('long-words'), { state: 'all-open', act: { open: 'main' }, opens: [], texts: [['#wpcpm-roster', word40(LONG_STUDENT.name)]] });
-  add('long-words-institution', both('long-words'), { state: 'all-open', act: { open: 'main' }, opens: [], texts: [['body', word40(LONG_TUTOR.name)], ['body', LONG_TUTOR.email]] });
+  add('long-words-institution', both('long-words'), { args: PEOPLE, state: 'all-open', act: { open: 'main' }, opens: [], texts: [['body', word40(LONG_TUTOR.name)], ['body', LONG_TUTOR.email]] });
   // The Overview's contact card, once an Administrator follows the school up, and "Good to know" with the decided request.
   // The design school's site icon is the one that loads (1.123.97): the head draws it beside the copy.
   add('overview-contact', R3, { state: 'as-loaded', opens: ['.wpcpm-institution__contact', SITE_ICON] });
@@ -334,8 +347,8 @@ function gateScenes() {
   }
   add('only-no-sign-in-student-card', ['representative'], { args: { wpcpm_only: 'no-sign-in', wpcpm_institution_student: '{DESIGN_STUDENT_INVITED}' }, state: 'as-loaded', opens: ['.wpcpm-ui-item__head', '#wpcpm-student-invite'] });
   // 1.123.99, S1: its contact row says the account is no longer among the school's people.
-  add('people-removed-contact', ['admin-viewing-removed-contact'], { state: 'all-open', act: { open: 'main' }, opens: ['#wpcpm-people'], texts: [['#wpcpm-people', "Their account is no longer among this institution's people."]] });
-  add('people-0', ['admin-viewing-people0'], { state: 'all-open', act: { open: 'main' }, opens: ['#wpcpm-people'], texts: [['#wpcpm-people', '0 people']] });
+  add('people-removed-contact', ['admin-viewing-removed-contact'], { args: PEOPLE, state: 'all-open', act: { open: 'main' }, opens: ['#wpcpm-people'], texts: [['#wpcpm-people', "Their account is no longer among this institution's people."]] });
+  add('people-0', ['admin-viewing-people0'], { args: PEOPLE, state: 'all-open', act: { open: 'main' }, opens: ['#wpcpm-people'], texts: [['.wpcpm-ui-pages a[aria-current="page"] .wpcpm-ui-count', '0']] });
   return out;
 }
 
@@ -783,6 +796,10 @@ export function scenes({ graduation = false } = {}) {
   add('admin-dashboard', 'cohort-timeline', 'closed', DASH + '?wpcpm_view=cohort-timeline');
   add('admin-dashboard', 'cohort-timeline', 'all-open', DASH + '?wpcpm_view=cohort-timeline', { act: { open: 'main' }, widths: STACK_WIDTHS });
   add('admin-dashboard', 'cohort-timeline', 'all-open-menu-folded', DASH + '?wpcpm_view=cohort-timeline', { act: { open: 'main' }, onlyWidths: FOLDED_WIDTHS, folded: true, note: 'the side menu folded (Collapse menu)' });
+  // The view's other pages (1.123.145): it opens on Chart.
+  for (const page of ['months', 'intakes']) {
+    add('admin-dashboard', `cohort-timeline-${page}`, 'closed', DASH + `?wpcpm_view=cohort-timeline&wpcpm_page=${page}`);
+  }
   // Settings: a page for each group of cards, as it opens and with every list and card open.
   for (const [name, at] of [['forms', ''], ['emails', '&wpcpm_settings=emails'], ['students', '&wpcpm_settings=students'], ['mentors', '&wpcpm_settings=mentors'], ['institutions', '&wpcpm_settings=institutions'], ['areas', '&wpcpm_settings=areas'], ['sponsors', '&wpcpm_settings=sponsors']]) {
     add('admin-dashboard', `settings-${name}`, 'closed', DASH + '?wpcpm_view=settings' + at);
@@ -829,6 +846,9 @@ export function scenes({ graduation = false } = {}) {
       if (view === 'overview') add('institution-dashboard', `${reader}-overview`, 'closed', institutionPath(view, school), { ...how, act: undefined, note: 'the Overview as it loads, nothing opened' });
       const gateB = B2_STATES[`${reader} ${view}`];
       add('institution-dashboard', `${reader}-${view}`, 'all-open', institutionPath(view, school), { ...how, ...(gateB ? { gateB, who: reader } : {}), note: `${reader}: the ${view} view, every fold and panel open` });
+      for (const page of (reader === 'tutor' ? [] : INSTITUTION_PAGES[view] || [])) {
+        add('institution-dashboard', `${reader}-${view}-${page}`, 'all-open', institutionPath(view, school, page), { ...how, expect: { selectors: [currentItem(view), currentPage(page)] }, note: `${reader}: the ${view} view's page ${page}, every fold and panel open` });
+      }
     }
   }
   // An Administrator whose address names no school: the choice, on the Overview and on a view that must be kept.
@@ -890,6 +910,10 @@ export function scenes({ graduation = false } = {}) {
   // C. Every Sponsor Dashboard view, as the copy holds it (the first sponsor, names replaced).
   for (const [v, label] of [['', 'overview'], ['sponsorship', 'your-sponsorship'], ['offers', 'offers'], ['reached', 'students-reached'], ['mentors', 'mentors-to-sponsor'], ['company', 'your-company'], ['agreement', 'agreement']]) {
     add('sponsor-dashboard', label, 'all-open', '/sponsor-dashboard/' + (v ? `?wpcpm_view=${v}` : ''), { act: { open: 'main' }, note: "the copy's first sponsor (scrubbed, names replaced)" });
+  }
+  // The other pages of Your sponsorship (1.123.145). A page the sponsor has not got shows the first.
+  for (const page of ['events', 'reports', 'badge']) {
+    add('sponsor-dashboard', `your-sponsorship-${page}`, 'all-open', `/sponsor-dashboard/?wpcpm_view=sponsorship&wpcpm_page=${page}`, { act: { open: 'main' }, note: "the copy's first sponsor (scrubbed, names replaced); its first page where it has no such page" });
   }
 
   // The Report Cards' available views are read again by fill() from the seed lookups.

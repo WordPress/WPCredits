@@ -134,8 +134,8 @@ final class WPCPM_Student_Interests_Card {
 
 		self::render_lead( $total, $answered );
 
-		foreach ( $data['open'] as $post ) {
-			self::render_item( $post, true );
+		foreach ( $data['open'] as $key => $post ) {
+			self::render_item( $post, true, 0 === $key );
 		}
 
 		$more = $total - count( $data['open'] );
@@ -177,25 +177,27 @@ final class WPCPM_Student_Interests_Card {
 	}
 
 	/**
-	 * The ones answered, folded, a page at a time.
+	 * The ones answered, folded, a page at a time. The fold is open when the page was asked for one of its pages, and
+	 * when it holds the one the last press was made on, which can be put back there.
 	 *
 	 * @param array $data `read()`.
 	 */
 	private static function render_answered( array $data ): void {
 		$total = (int) $data['answered_total'];
+		$named = array_filter( $data['answered'], array( __CLASS__, 'named' ) );
 		$fold  = WPCPM_UI::inner_open(
 			array(
 				'title'  => __( 'Contacted, closed or spam', 'wpcredits-program-manager' ),
 				'second' => number_format_i18n( $total ),
 				'id'     => self::ANCHOR,
-				'open'   => ! empty( $data['answered_open'] ),
+				'open'   => ! empty( $data['answered_open'] ) || array() !== $named,
 			)
 		);
 
 		echo $fold . WPCPM_UI::intro( __( 'Put back to New returns one to the students waiting. The student is sent nothing.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open() and intro().
 
 		foreach ( $data['answered'] as $post ) {
-			self::render_item( $post, false );
+			self::render_item( $post, false, false );
 		}
 
 		if ( $total > min( WPCPM_List_State::SIZES ) ) {
@@ -214,21 +216,64 @@ final class WPCPM_Student_Interests_Card {
 	}
 
 	/**
-	 * One student: who, from where and since when, what the site noticed, the answers, the consent and the presses.
+	 * Whether the last press was made on an interest.
 	 *
 	 * @param WP_Post $post The interest.
-	 * @param bool    $open Whether it waits: its answers are then in view, since they hold the person to write to.
+	 * @return bool
 	 */
-	private static function render_item( WP_Post $post, bool $open ): void {
+	private static function named( WP_Post $post ): bool {
+		return WPCPM_Dashboard_Card::names( 'wpcpm-' . self::CARD, (int) $post->ID );
+	}
+
+	/**
+	 * One student as a line (1.123.145): one who waits says the name, how long, and New or Held for you; one answered
+	 * the name, what became of it and the day. It opens on the interest (`render_body()`). Open are the first who waits
+	 * and the one the last press was made on.
+	 *
+	 * @param WP_Post $post  The interest.
+	 * @param bool    $waits Whether it waits for an answer.
+	 * @param bool    $first Whether it is the first of the card.
+	 */
+	private static function render_item( WP_Post $post, bool $waits, bool $first ): void {
 		$fields = WPCPM_Student_Interest::fields_of( $post );
 		$state  = WPCPM_Student_Interest::state_of( $post );
-		$name   = self::name( $fields );
-		$texts  = WPCPM_Student_Interests_Tab::signal_texts();
-		$notes  = array();
-		$tones  = array(
-			WPCPM_Student_Interest::STATE_HELD      => 'amber',
-			WPCPM_Student_Interest::STATE_CONTACTED => 'green',
+		$held   = WPCPM_Student_Interest::STATE_HELD === $state;
+		$line   = array(
+			'name'  => self::name( $fields ),
+			'state' => $held ? __( 'Held for you', 'wpcredits-program-manager' ) : WPCPM_Student_Interests_Tab::state_label( $state ),
+			'open'  => $first || self::named( $post ),
 		);
+		$draw   = static function () use ( $post, $fields, $state ): void {
+			self::render_body( $post, $fields, $state );
+		};
+
+		if ( ! $waits ) {
+			WPCPM_Dashboard_Card::decided_item( $line + array( 'at' => self::changed( $post )[0] ), $draw );
+
+			return;
+		}
+
+		WPCPM_Dashboard_Card::waiting_item(
+			$line + array(
+				'since' => (int) WPCPM_Student_Interest::created_of( $post ),
+				'tone'  => $held ? 'amber' : '',
+			),
+			$draw
+		);
+	}
+
+	/**
+	 * What a student's line opens on: the reference, from where and since when, what the site noticed, the answers, the
+	 * consent and the presses.
+	 *
+	 * @param WP_Post $post   The interest.
+	 * @param array   $fields The answers.
+	 * @param string  $state  Its state.
+	 */
+	private static function render_body( WP_Post $post, array $fields, string $state ): void {
+		$name  = self::name( $fields );
+		$texts = WPCPM_Student_Interests_Tab::signal_texts();
+		$notes = array();
 
 		foreach ( WPCPM_Student_Interest::signals_of( $post ) as $signal ) {
 			$notes[] = $texts[ $signal ] ?? $signal;
@@ -238,12 +283,7 @@ final class WPCPM_Student_Interests_Card {
 
 		$out = WPCPM_UI::item_open( 'wpcpm-student-interest', 'wpcpm-student-interest-' . (int) $post->ID ) . WPCPM_UI::item_header(
 			array(
-				'name'  => $name,
-				'ref'   => WPCPM_Student_Interest::reference_of( $post ),
-				'tag'   => array(
-					'words' => WPCPM_Student_Interest::STATE_HELD === $state ? __( 'Held for you', 'wpcredits-program-manager' ) : WPCPM_Student_Interests_Tab::state_label( $state ),
-					'tone'  => $tones[ $state ] ?? '',
-				),
+				'name'  => WPCPM_Student_Interest::reference_of( $post ),
 				'facts' => array_values(
 					array_filter(
 						array(
@@ -260,9 +300,7 @@ final class WPCPM_Student_Interests_Card {
 			$out .= WPCPM_UI::intro( $note, 'muted' );
 		}
 
-		$answers = self::answers( $fields, $name );
-
-		$out .= $open ? $answers : WPCPM_UI::inner_open( array( 'title' => __( 'Read the answers', 'wpcredits-program-manager' ) ) ) . $answers . WPCPM_UI::inner_close();
+		$out .= self::answers( $fields, $name );
 		$out .= WPCPM_UI::inner_open( array( 'title' => __( 'Consent', 'wpcredits-program-manager' ) ) ) . WPCPM_UI::intro( WPCPM_Student_Interests_Tab::consent_line( $post ) ) . WPCPM_UI::inner_close();
 
 		echo $out . self::decide( $post, $state, $name ) . '</article>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, answers() and decide().
@@ -375,7 +413,7 @@ final class WPCPM_Student_Interests_Card {
 					echo WPCPM_UI::nonce( $action . '_' . (int) $post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
 					printf( '<input type="hidden" name="action" value="%s" />', esc_attr( $action ) );
 					printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( WPCPM_Student_Interests_Tab::FIELD_INTEREST ), (int) $post->ID );
-					WPCPM_Return::field( WPCPM_Return::DASHBOARD, self::CARD );
+					WPCPM_Return::field( WPCPM_Return::DASHBOARD, self::CARD, (int) $post->ID );
 				},
 			);
 		}

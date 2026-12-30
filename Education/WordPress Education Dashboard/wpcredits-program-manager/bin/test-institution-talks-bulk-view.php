@@ -102,14 +102,38 @@ echo "\n=== A share handed over is whole: the schools at Student too ===\n";
 here();
 ck( 'the whole list holds them too, as every list does (1.123.139)', isset( boxes( page( array( 'wpcpm_talks_who' => 'all' ) ) )[ PUPIL ] ), true );
 $html = page( array( 'wpcpm_talks_admin' => '11' ) );
-ck( 'one Administrator\'s list ends with them, folded', array( isset( boxes( $html )[ PUPIL ] ), 1 === preg_match( '#<section class="wpcpm-ui-fold-card" id="wpcpm-talks-stage-student"><details class="wpcpm-ui-fold">#', $html ) ), array( true, true ) );
+ck( 'one Administrator\'s list ends with them, their stage open as every stage of a filtered list is', array( isset( boxes( $html )[ PUPIL ] ), 1 === preg_match( '#<section class="wpcpm-ui-fold-card" id="wpcpm-talks-stage-student"><details class="wpcpm-ui-fold" open>#', $html ) ), array( true, true ) );
 ck( 'and they count in Select all', has( plain( bar_of( $html ) ), 'Select all ' . count( boxes( $html ) ) . ' found' ), true );
+
+echo "\n=== The schools of a closed stage (1.123.145) ===\n";
+
+/** The boxes that stand in stages drawn closed: school => ticked. */
+function closed_boxes( $html ) {
+	preg_match_all( '#<section class="wpcpm-ui-fold-card" id="wpcpm-talks-stage-[a-z0-9-]+"><details class="wpcpm-ui-fold">.*?</details></section>#s', $html, $m );
+	return boxes( implode( '', $m[0] ) );
+}
+$lead = here();
+WPCPM_Institution_Leads::update( $lead, array( 'follow_up' => '2020-01-06' ), 7, false );
+$html = page( array( 'wpcpm_talks_who' => 'all' ) );
+$shut = closed_boxes( $html );
+ck( 'the list holds closed stages with schools in them; the stage with a follow-up due is open', array( count( $shut ) > 0, isset( $shut[ $lead ] ), isset( boxes( $html )[ $lead ] ) ), array( true, false, true ) );
+ck( 'the box that changes several stands over the stages, in none of them, and its count is of every school, the closed stages\' too', array( strpos( $html, 'id="wpcpm-talks-bulk"' ) < strpos( $html, 'id="wpcpm-talks-stage-' ), has( plain( bar_of( $html ) ), 'Select all ' . count( boxes( $html ) ) . ' found' ) ), array( true, true ) );
+$picked = array_keys( $shut );
+$end    = press( $html, Bulk_View::ACTION_REVIEW, array( Bulk_View::FIELD => $picked, 'follow_up' => '2026-12-15' ) );
+ck( 'the schools of a closed stage are changed as any other', has( land( $end ), 1 === count( $picked ) ? '>Change 1 school?</p>' : '>Change ' . count( $picked ) . ' schools?</p>' ), true );
+preg_match( '#<a [^>]*href="([^"]*)"[^>]*>Go back</a>#', land( $end ), $go );
+parse_str( (string) parse_url( html_entity_decode( $go[1] ?? '' ), PHP_URL_QUERY ), $get );
+$back = page( $get );
+ck( 'gone back from, the stage that holds one stands open, its box still ticked', array( ticked( $back ), array_intersect( $picked, array_keys( closed_boxes( $back ) ) ) ), array( $picked, array() ) );
+$end  = press( $html, Bulk_View::ACTION_REVIEW, array( Bulk_View::FIELD => $picked ) );
+$back = land( $end );
+ck( 'refused (no change was chosen), the bar says why and the stage that holds a school of it stands open, its box still ticked', array( has( bar_of( $back ), 'wpcpm-talks__message' ), ticked( $back ), array_intersect( $picked, array_keys( closed_boxes( $back ) ) ) ), array( true, $picked, array() ) );
 
 echo "\n=== Select all, without the script ===\n";
 
 here();
 $all = page( array( 'wpcpm_talks_admin' => '11', 'wpcpm_talks_all' => '1' ) );
-ck( 'every school the list found is ticked, a folded group with one is open, and the bar says how many', array( count( ticked( $all ) ) === count( boxes( $all ) ), has( $all, 'id="wpcpm-talks-stage-student"><details class="wpcpm-ui-fold" open>' ), has( plain( bar_of( $all ) ), count( boxes( $all ) ) . ' selected' ) ), array( true, true, true ) );
+ck( 'every school the list found is ticked, the stage that holds one is open, and the bar says how many', array( count( ticked( $all ) ) === count( boxes( $all ) ), has( $all, 'id="wpcpm-talks-stage-student"><details class="wpcpm-ui-fold" open>' ), has( plain( bar_of( $all ) ), count( boxes( $all ) ) . ' selected' ) ), array( true, true, true ) );
 for ( $i = 1; $i <= 134; $i++ ) { WPCPM_Institution_Leads::add( array( 'name' => sprintf( 'Example College %03d', $i ), 'country' => JP, 'assigned' => 12, 'source' => 'test' ), 7, false ); }
 $html = page( array( 'wpcpm_talks_admin' => '12' ) );
 ck( 'a stage draws its first 20 and the link says how many it found, the ones not drawn too; the list has no pages, so there is no second link', array( count( boxes( $html ) ), has( plain( bar_of( $html ) ), 'Select all 134 found' ), substr_count( bar_of( $html ), '<a ' ) ), array( 20, true, 2 ) );

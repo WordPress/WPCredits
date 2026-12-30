@@ -100,7 +100,36 @@ class WPCPM_Institution_People {
 	 */
 
 	/**
-	 * The People card at the foot of an institution's dashboard.
+	 * Whether the card is drawn at all for this reader: the first of `render()`'s two decisions, for the dashboard's row
+	 * of links, which names no page the reader would find empty.
+	 *
+	 * @param string $record_id Airtable institution record ID.
+	 * @return bool
+	 */
+	public static function draws( $record_id ) {
+		$record_id = trim( (string) $record_id );
+
+		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
+			return false;
+		}
+
+		$view = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_VIEW_ROSTER, WPCPM_Institution_Policy::subject_institution( $record_id ) );
+
+		return ! empty( $view['allowed'] );
+	}
+
+	/**
+	 * How many the card's head counts, for the link to its page.
+	 *
+	 * @param string $record_id Airtable institution record ID.
+	 * @return int
+	 */
+	public static function count_for( $record_id ) {
+		return self::head_count( WPCPM_Institution_Members::members_of( trim( (string) $record_id ) ) );
+	}
+
+	/**
+	 * The People card, the second page of an institution's Your institution view.
 	 *
 	 * Two decisions, both asked of the policy and neither re-implemented here: reading the
 	 * card is `ACT_VIEW_ROSTER`, which the agreement gate closes for a member whose agreement
@@ -114,17 +143,11 @@ class WPCPM_Institution_People {
 	public static function render( $record_id, array $context ) {
 		$record_id = trim( (string) $record_id );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
+		if ( ! self::draws( $record_id ) ) {
 			return;
 		}
 
-		$subject = WPCPM_Institution_Policy::subject_institution( $record_id );
-		$view    = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_VIEW_ROSTER, $subject );
-
-		if ( empty( $view['allowed'] ) ) {
-			return;
-		}
-
+		$subject    = WPCPM_Institution_Policy::subject_institution( $record_id );
 		$manage     = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_MANAGE_MEMBERS, $subject );
 		$can_change = ! empty( $manage['allowed'] );
 		$can_manage = ! empty( $context['can_manage'] );
@@ -2079,8 +2102,8 @@ class WPCPM_Institution_People {
 	}
 
 	/**
-	 * The institution dashboard a press made on the card comes back to, at the Your institution view: the
-	 * reader's own, or for an Administrator the institution they were viewing.
+	 * The institution dashboard a press made on the card comes back to, at the People page of the Your institution
+	 * view: the reader's own, or for an Administrator the institution they were viewing.
 	 *
 	 * Public, because the tutor list's two handlers (`WPCPM_Institution_Tutors`) land on the same card.
 	 *
@@ -2090,9 +2113,9 @@ class WPCPM_Institution_People {
 	public static function card_url( $record ) {
 		$manage = WPCPM_Mentors_Sync::is_record_id( $record ) && current_user_can( WPCPM_Roles::CAP_MANAGE );
 
-		// Your institution, the view that draws the card and the tutor list (`view_url()`); the callers add the anchor.
+		// The page that draws the card and the tutor list (`card_url()`), without its anchor: the callers add their own.
 		if ( class_exists( 'WPCPM_Institutions_Dashboard' ) ) {
-			$url = WPCPM_Institutions_Dashboard::view_url( 'institution', $manage ? trim( (string) $record ) : '' );
+			$url = (string) strtok( WPCPM_Institutions_Dashboard::card_url( 'people', $manage ? trim( (string) $record ) : '' ), '#' );
 
 			if ( '' !== $url ) {
 				return $url;

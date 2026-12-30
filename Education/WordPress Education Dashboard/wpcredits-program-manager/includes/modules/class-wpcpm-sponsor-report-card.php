@@ -57,10 +57,15 @@ final class WPCPM_Sponsor_Report_Card {
 	 * the report's title for a screen reader, since every row has the same two words.
 	 *
 	 * @param string $record  Sponsor key.
-	 * @param array  $context `can_manage`, `open`, `viewer`.
+	 * @param array  $context `can_manage`, `open`, `viewer` and `page`.
 	 */
 	public static function render( $record, array $context ) {
 		if ( ! WPCPM_Sponsor_Tiers::live() ) {
+			return;
+		}
+
+		// The dashboard reads the view a page at a time (1.123.145): nothing on another card's page.
+		if ( ! empty( $context['page'] ) && self::CARD !== $context['page'] ) {
 			return;
 		}
 

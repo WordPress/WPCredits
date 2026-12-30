@@ -293,6 +293,18 @@ $pages['bar'] = WPCPM_UI::pick_bar( array( 'id' => 'bar-one', 'action' => 'https
 foreach ( array( '201', '202' ) as $box ) {
 	$pages['bar'] .= WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => $box, 'label' => 'Select ' . $box, 'on' => false, 'off' => false ) );
 }
+// The same over folded groups of rows: one with both, one with none of its rows selected, one with no row that can be selected.
+$fold_of             = static function ( $id, $boxes ) {
+	$out = '<details class="wpcpm-ui-fold" id="' . $id . '"><summary class="wpcpm-ui-fold__head">' . WPCPM_UI::fold_head( array( 'title' => $id, 'phrase' => 'rows', 'picks' => true ) ) . '</summary><div class="wpcpm-ui-fold__body">';
+
+	foreach ( $boxes as $box ) {
+		$out .= WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => $box, 'label' => 'Select ' . $box, 'on' => false, 'off' => false ) );
+	}
+
+	return $out . '</div></details>';
+};
+$pages['bar-folds'] = WPCPM_UI::pick_bar( array( 'id' => 'bar-one', 'action' => 'https://example.org/', 'label' => 'Change several at once', 'hidden' => '', 'on' => 0, 'total' => 3, 'most' => 3, 'all' => 'https://example.org/?all=1', 'none' => 'https://example.org/', 'all_label' => 'Select all 3', 'button' => 'Send' ) )
+	. $fold_of( 'fold-lead', array( '301', '302' ) ) . $fold_of( 'fold-reply', array( '303' ) ) . $fold_of( 'fold-done', array() );
 // The same over one page of a list that has more, with fields that hold what was typed; the second with rows of other pages selected.
 foreach ( array( 'bar-pages' => 0, 'bar-rest' => 25 ) as $name => $rest ) {
 	$pages[ $name ] = WPCPM_UI::pick_bar( array( 'id' => 'bar-one', 'action' => 'https://example.org/', 'label' => 'Change several at once', 'hidden' => '', 'on' => 0, 'total' => 2, 'most' => 2, 'rest' => $rest, 'all' => 'https://example.org/?all=1#bar-one', 'none' => 'https://example.org/?who=all#bar-one', 'all_label' => 'Select page', 'every' => 'https://example.org/?all=every#bar-one', 'every_label' => 'Select every page', 'button' => 'Send', 'fields' => array( array( 'id' => 'f-day', 'name' => 'day', 'label' => 'Day', 'type' => 'date', 'data' => array( 'wpcpm-carry' => 'x_day' ) ), array( 'id' => 'f-who', 'name' => 'to', 'label' => 'To', 'type' => 'text', 'data' => array( 'wpcpm-carry' => 'x_to' ) ) ) ) )

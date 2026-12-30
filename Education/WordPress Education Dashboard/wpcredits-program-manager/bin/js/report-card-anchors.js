@@ -157,6 +157,8 @@ function load( source, at ) {
 			( listeners.document[ type ] = listeners.document[ type ] || [] ).push( listener );
 		},
 		getElementById: ( id ) => ( ( at.ids || [] ).includes( id ) ? { nodeName: 'SECTION', id, parentElement: null, firstElementChild: null } : null ),
+		// No row of pages on this page (bin/js/pages-anchors.js has one).
+		querySelectorAll: () => [],
 		querySelector: ( selector ) => {
 			if ( 'script.wpcpm-anchor-views' !== selector ) {
 				throw new Error( 'asked for ' + selector );

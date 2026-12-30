@@ -52,6 +52,7 @@ final class WPCPM_Institution_Import_Form {
 	const FIELD_START    = 'wpcpm-import-start';
 	const FIELD_END      = 'wpcpm-import-end';
 	const FIELD_NOTIFIED = 'wpcpm-import-notified';
+	const FIELD_NAME     = 'wpcpm-import-name';
 	const FIELD_FILE     = 'wpcpm-import-file';
 	const FIELD_PASTE    = 'wpcpm-import-paste';
 
@@ -146,6 +147,12 @@ final class WPCPM_Institution_Import_Form {
 		// the head's edge, with the anchor every link and way back lands on.
 		echo '<section class="wpcpm-ui-block" id="wpcpm-import">';
 
+		// The form's two pages, one student and a list; a list in hand and an outcome take the place of both.
+		$pages = 0 === $staged && 0 === $finished ? self::pages() : array();
+		$page  = WPCPM_Institutions_Dashboard::page_shown( WPCPM_Institutions_Dashboard::VIEW_ENROLL, $pages );
+
+		echo WPCPM_Institutions_Dashboard::pages_row( WPCPM_Institutions_Dashboard::VIEW_ENROLL, __( 'Enroll students', 'wpcredits-program-manager' ), $pages, $page, current_user_can( WPCPM_Roles::CAP_MANAGE ) ? (string) $record : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::pages().
+
 		// A refusal of the form is said at the form, after its intro and directly over it (Gate B round 2, F2); every
 		// other outcome, and a refusal while a list is in hand, at the block's top.
 		$at_form = 0 === $staged && 0 === $finished && '' !== $said && 'error' === self::tone( $said );
@@ -154,12 +161,27 @@ final class WPCPM_Institution_Import_Form {
 			self::render_message( $flash );
 		}
 
-		self::render_state( $staged, $finished, $record, $kept, $at_form ? $flash : array() );
+		self::render_state( $staged, $finished, $record, $page, $kept, $at_form ? $flash : array() );
 
 		echo '</section>';
 	}
 	// phpcs:enable Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
 	// phpcs:enable VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+
+	/**
+	 * The form's pages (short pages, 1.123.145): the two ways to enroll students, each a whole form with its own button.
+	 * A form that offered both at once was a page and a half long, and left a school to work out which of its boxes to
+	 * leave empty.
+	 *
+	 * @return array<string, array{label: string}> Page key to its words, as `WPCPM_Institutions_Dashboard::pages_row()`
+	 *                                             takes them.
+	 */
+	private static function pages() {
+		return array(
+			WPCPM_Institutions_Dashboard::PAGE_ONE  => array( 'label' => __( 'One student', 'wpcredits-program-manager' ) ),
+			WPCPM_Institutions_Dashboard::PAGE_LIST => array( 'label' => __( 'A list', 'wpcredits-program-manager' ) ),
+		);
+	}
 
 	/**
 	 * The card's one state: a list in hand (checked, or being created), the outcome of one just
@@ -168,16 +190,17 @@ final class WPCPM_Institution_Import_Form {
 	 * @param int    $staged   The batch in hand, or 0.
 	 * @param int    $finished The batch the last press finished, or 0.
 	 * @param string $record   Institutions record ID.
+	 * @param string $page     The form's page shown, a key of `pages()`.
 	 * @param array  $kept     What a refused check kept of the form.
 	 * @param array  $refusal  The flash of a refusal the form says over itself, or none.
 	 */
-	private static function render_state( $staged, $finished, $record, array $kept, array $refusal = array() ) {
+	private static function render_state( $staged, $finished, $record, $page, array $kept, array $refusal = array() ) {
 		if ( $staged > 0 ) {
 			self::render_preview( $staged, $record );
 		} elseif ( $finished > 0 ) {
 			self::render_outcome( $finished, $record );
 		} else {
-			self::render_form( $record, $kept, $refusal );
+			self::render_form( $record, $page, $kept, $refusal );
 		}
 	}
 
@@ -250,17 +273,18 @@ final class WPCPM_Institution_Import_Form {
 	 * nonce keyed to a different record. A member's own membership places them, and the
 	 * address stays what it was. See `post_url()`.
 	 *
-	 * A refused check comes back with every answer as it was posted (1.123.58): the program, both
-	 * dates, the tick, the one-student fields and the pasted list, and each refused answer marked at
-	 * its own control under a summary over the form. A chosen file is the one answer a browser never
-	 * hands back, so its input asks for it again; a pasted list too long to keep asks for the paste
-	 * again.
+	 * A refused check comes back to the page it was sent from, with every answer as it was posted
+	 * (1.123.58): the program, both dates, the tick, and the student's fields or the pasted list, each
+	 * refused answer marked at its own control under a summary over the form. A chosen file is the one
+	 * answer a browser never hands back, so its input asks for it again; a pasted list too long to keep
+	 * asks for the paste again.
 	 *
-	 * @param string $record Institutions record ID.
+	 * @param string $record  Institutions record ID.
+	 * @param string $page    The form's page shown, a key of `pages()`.
 	 * @param array  $kept    What `WPCPM_Flash::kept()` handed back for this form.
 	 * @param array  $refusal The flash of a refusal to say over the form, or none.
 	 */
-	private static function render_form( $record, array $kept = array(), array $refusal = array() ) {
+	private static function render_form( $record, $page, array $kept = array(), array $refusal = array() ) {
 		$typed    = isset( $kept['values'] ) && is_array( $kept['values'] ) ? $kept['values'] : array();
 		$problems = isset( $kept['problems'] ) && is_array( $kept['problems'] ) ? $kept['problems'] : array();
 		$value    = static function ( $field ) use ( $typed ) {
@@ -272,41 +296,45 @@ final class WPCPM_Institution_Import_Form {
 		// The programs a school may choose, asked once for either branch: the server's gated map (decision 10).
 		$programs = WPCPM_Institutions::offered_programs();
 
-		self::render_form_parts( $record, $problems, $programs, $value, $said, $refusal );
+		self::render_form_parts( $record, $page, $problems, $programs, $value, $said, $refusal );
 	}
 
 	/**
-	 * The form on the shared parts (design 6.2): the lede's fact, then one form posting what today's posts, under the same
-	 * ids. Program a select (at most 320px), Start date and End date 200px date boxes (End Optional, the rest of today's
-	 * label its hint), the notified tick its own question, then two field sets: One student, and Or a list (the file
-	 * box, the sample list's link, the paste box); Check the list. A refused answer keeps its typing and its sentence
-	 * under its box, as today.
+	 * One page's form on the shared parts (design 6.2; two pages since 1.123.145): what happens to what is sent, then the
+	 * answers that hold for everybody in it, Program, Start date and End date side by side (`WPCPM_UI::columns()`), then
+	 * the notified tick, a question of its own, then the page's own fields and its own button. The form posts its page, so
+	 * a refusal comes back to it. A refused answer keeps its typing and its sentence under its box.
 	 *
 	 * @param string   $record   Institutions record ID.
+	 * @param string   $page     The page, a key of `pages()`.
 	 * @param array    $problems The refused controls' sentences, by id.
 	 * @param array    $programs The programs offered, status to label.
 	 * @param callable $value    A kept answer by field name.
 	 * @param callable $said     A refusal by control id.
 	 * @param array    $refusal  The flash of a refusal to say over the form, after its intro, or none.
 	 */
-	private static function render_form_parts( $record, array $problems, array $programs, callable $value, callable $said, array $refusal = array() ) {
-		// The lede's fact alone: its first half ("Add one student, or a list of them.") repeats the view's head, which says
-		// what the view is; that nothing is created before the list is seen is said nowhere else (the controller's ruling).
-		echo WPCPM_UI::intro( __( 'Nothing is created until you have seen what the list was understood to say.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+	private static function render_form_parts( $record, $page, array $problems, array $programs, callable $value, callable $said, array $refusal = array() ) {
+		$list = WPCPM_Institutions_Dashboard::PAGE_LIST === $page;
+
+		// That nothing is created before the reader has seen it checked is said nowhere else (the controller's ruling).
+		echo WPCPM_UI::intro( $list ? __( 'The list is checked first. Nothing is created until you confirm on the next page.', 'wpcredits-program-manager' ) : __( 'The details are checked first. Nothing is created until you confirm on the next page.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 
 		self::render_message( $refusal );
 
 		printf(
 			'<form method="post" enctype="multipart/form-data" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
 			esc_url( self::post_url( $record ) ),
-			esc_attr__( 'Checking the list', 'wpcredits-program-manager' )
+			$list ? esc_attr__( 'Checking the list', 'wpcredits-program-manager' ) : esc_attr__( 'Checking the details', 'wpcredits-program-manager' )
 		);
 
 		self::render_hidden( self::ACTION_CHECK . '_' . $record, self::ACTION_CHECK );
 
-		echo WPCPM_Form_Errors::summary( $problems, self::field_map(), array( 'level' => 3 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Form_Errors::summary() escapes every value it prints.
+		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Institutions_Dashboard::PAGE_ARG ), esc_attr( $page ) );
 
-		$out = WPCPM_UI::field(
+		echo WPCPM_Form_Errors::summary( $problems, self::field_map( $page ), array( 'level' => 3 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Form_Errors::summary() escapes every value it prints.
+
+		$batch   = array();
+		$batch[] = WPCPM_UI::field(
 			array(
 				'id'      => self::FIELD_PROGRAM,
 				'name'    => 'program',
@@ -318,14 +346,14 @@ final class WPCPM_Institution_Import_Form {
 			)
 		);
 
-		$out .= WPCPM_UI::field(
+		$batch[] = WPCPM_UI::field(
 			array(
 				'id'      => self::FIELD_START,
 				'name'    => 'start',
 				'label'   => __( 'Start date', 'wpcredits-program-manager' ),
 				'type'    => 'date',
 				'need'    => 'required',
-				'hint'    => __( 'The term these students begin. A date more than a year either side of today is refused as a typo.', 'wpcredits-program-manager' ),
+				'hint'    => __( 'The day the program begins for them, at most a year from today.', 'wpcredits-program-manager' ),
 				'value'   => $value( 'start' ),
 				'problem' => $said( self::FIELD_START ),
 			)
@@ -333,7 +361,7 @@ final class WPCPM_Institution_Import_Form {
 
 		// Today's label "End date, if you know it" is split (parts design 2.4): its first clause the label, Optional in words,
 		// and the rest the hint, before today's hint.
-		$out .= WPCPM_UI::field(
+		$batch[] = WPCPM_UI::field(
 			array(
 				'id'      => self::FIELD_END,
 				'name'    => 'end',
@@ -346,27 +374,58 @@ final class WPCPM_Institution_Import_Form {
 			)
 		);
 
-		$out .= WPCPM_UI::choices(
+		$out = WPCPM_UI::columns( $batch, 3 ) . WPCPM_UI::choices(
 			array(
 				'id'      => self::FIELD_NOTIFIED,
 				'name'    => 'notified',
-				'options' => array( '1' => self::notified_label() ),
+				'options' => array( '1' => self::notified_label( $page ) ),
 				'checked' => $value( 'notified' ),
 				'need'    => 'required',
 				'problem' => $said( self::FIELD_NOTIFIED ),
 			)
 		);
 
-		$out .= self::set_open( __( 'One student', 'wpcredits-program-manager' ) );
+		$out .= WPCPM_UI::columns( $list ? self::list_fields( $record, $value, $said ) : self::student_fields( $record, $value, $said ) )
+			. WPCPM_UI::actions(
+				array(
+					WPCPM_UI::button(
+						array(
+							'label' => $list ? __( 'Check the list', 'wpcredits-program-manager' ) : __( 'Check the details', 'wpcredits-program-manager' ),
+							'side'  => 'front',
+						)
+					),
+				)
+			);
+
+		echo $out . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, each value through esc_html() or esc_attr() there.
+	}
+
+	/**
+	 * The fields of the page One student, each on the parts.
+	 *
+	 * @param string   $record Institutions record ID.
+	 * @param callable $value  A kept answer by field name.
+	 * @param callable $said   A refusal by control id.
+	 * @return string[] Escaped markup, a field each.
+	 */
+	private static function student_fields( $record, callable $value, callable $said ) {
+		$out = array();
 
 		foreach ( self::single_fields() as $name => $label ) {
 			$options = self::options_for( $name, $record );
 			$field   = array(
-				'id'    => 'wpcpm-import-' . $name,
-				'name'  => $name,
-				'label' => $label,
-				'value' => $value( $name ),
+				'id'      => 'wpcpm-import-' . $name,
+				'name'    => $name,
+				'label'   => $label,
+				'value'   => $value( $name ),
+				'problem' => $said( 'wpcpm-import-' . $name ),
 			);
+
+			if ( in_array( $name, array( 'name', 'email' ), true ) ) {
+				// Without either there is no student to check.
+				$field['need'] = 'required';
+				$field['type'] = 'email' === $name ? 'email' : 'text';
+			}
 
 			if ( null !== $options ) {
 				// Blank first, as today: neither is required, and a picker that opens on a real answer files a cohort under it.
@@ -381,12 +440,22 @@ final class WPCPM_Institution_Import_Form {
 				$field['hint']    = self::tutor_hint( $name, $options );
 			}
 
-			$out .= WPCPM_UI::field( $field );
+			$out[] = WPCPM_UI::field( $field );
 		}
 
-		$out .= '</fieldset>' . self::set_open( __( 'Or a list', 'wpcredits-program-manager' ) );
+		return $out;
+	}
 
-		$out .= WPCPM_UI::file(
+	/**
+	 * The two ways to send a list, on the page A list: the file, with the sample list's link under it, and the paste box.
+	 *
+	 * @param string   $record Institutions record ID.
+	 * @param callable $value  A kept answer by field name.
+	 * @param callable $said   A refusal by control id.
+	 * @return string[] Escaped markup, a way each.
+	 */
+	private static function list_fields( $record, callable $value, callable $said ) {
+		$file = WPCPM_UI::file(
 			array(
 				'id'      => self::FIELD_FILE,
 				'name'    => 'list',
@@ -399,45 +468,24 @@ final class WPCPM_Institution_Import_Form {
 
 		// The sample list's link, the export class's own (see render_form()), on its line under the file box.
 		if ( class_exists( 'WPCPM_Institution_Export' ) ) {
-			$out .= WPCPM_UI::intro( '', '', '', '<a href="' . esc_url( WPCPM_Institution_Export::sample_url( $record ) ) . '">' . esc_html__( 'Download a sample list', 'wpcredits-program-manager' ) . '</a>' );
+			$file .= WPCPM_UI::intro( '', '', '', '<a href="' . esc_url( WPCPM_Institution_Export::sample_url( $record ) ) . '">' . esc_html__( 'Download a sample list', 'wpcredits-program-manager' ) . '</a>' );
 		}
 
-		$out .= WPCPM_UI::field(
-			array(
-				'id'      => self::FIELD_PASTE,
-				'name'    => 'paste',
-				'label'   => __( 'Or paste the same thing here', 'wpcredits-program-manager' ),
-				'type'    => 'textarea',
-				'rows'    => 6,
-				'hint'    => __( 'Useful when the list is in a spreadsheet you would rather not download.', 'wpcredits-program-manager' ),
-				'value'   => $value( 'paste' ),
-				'problem' => $said( self::FIELD_PASTE ),
-			)
+		return array(
+			'<div class="wpcpm-ui-block">' . $file . '</div>',
+			WPCPM_UI::field(
+				array(
+					'id'      => self::FIELD_PASTE,
+					'name'    => 'paste',
+					'label'   => __( 'Or paste the same thing here', 'wpcredits-program-manager' ),
+					'type'    => 'textarea',
+					'rows'    => 6,
+					'hint'    => __( 'Useful when the list is in a spreadsheet you would rather not download. If you choose a file, this box is not read.', 'wpcredits-program-manager' ),
+					'value'   => $value( 'paste' ),
+					'problem' => $said( self::FIELD_PASTE ),
+				)
+			),
 		);
-
-		$out .= '</fieldset>' . WPCPM_UI::actions(
-			array(
-				WPCPM_UI::button(
-					array(
-						'label' => __( 'Check the list', 'wpcredits-program-manager' ),
-						'side'  => 'front',
-					)
-				),
-			)
-		);
-
-		echo $out . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, each value through esc_html() or esc_attr() there.
-	}
-
-	/**
-	 * The opening of a set of fields on the parts: the choice group's fieldset (no border), its legend an in-card
-	 * heading. No part prints a set of fields; the caller closes it.
-	 *
-	 * @param string $legend The set's name.
-	 * @return string
-	 */
-	private static function set_open( $legend ) {
-		return '<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--set"><legend class="wpcpm-ui-h">' . esc_html( $legend ) . '</legend>';
 	}
 
 	/**
@@ -482,9 +530,14 @@ final class WPCPM_Institution_Import_Form {
 	/**
 	 * The words of the tick, which is its own label.
 	 *
+	 * @param string $page The form's page, a key of `pages()`: one student's sentence, or the list's.
 	 * @return string
 	 */
-	private static function notified_label() {
+	private static function notified_label( $page ) {
+		if ( WPCPM_Institutions_Dashboard::PAGE_LIST !== $page ) {
+			return __( 'This student has been notified that their name and email address are shared with the WordPress Foundation for the WordPress Credits Program.', 'wpcredits-program-manager' );
+		}
+
 		return __( 'These students have been notified that their name and email address are shared with the WordPress Foundation for the WordPress Credits Program.', 'wpcredits-program-manager' );
 	}
 
@@ -495,18 +548,22 @@ final class WPCPM_Institution_Import_Form {
 	 * The end date's label is "End date", its rest the hint (Institution Dashboard, Task 17), so the summary names it by
 	 * that label.
 	 *
+	 * @param string $page The form's page, a key of `pages()`, whose controls alone it draws.
 	 * @return array<string, array{id: string, label: string}>
 	 */
-	private static function field_map() {
+	private static function field_map( $page ) {
 		$labels = array(
 			self::FIELD_PROGRAM  => __( 'Program', 'wpcredits-program-manager' ),
 			self::FIELD_START    => __( 'Start date', 'wpcredits-program-manager' ),
 			self::FIELD_END      => __( 'End date', 'wpcredits-program-manager' ),
-			self::FIELD_NOTIFIED => self::notified_label(),
+			self::FIELD_NOTIFIED => self::notified_label( $page ),
+			self::FIELD_NAME     => self::single_fields()['name'],
 			self::FIELD_FILE     => __( 'A CSV file', 'wpcredits-program-manager' ),
 			self::FIELD_PASTE    => __( 'Or paste the same thing here', 'wpcredits-program-manager' ),
 		);
 		$map    = array();
+
+		unset( $labels[ WPCPM_Institutions_Dashboard::PAGE_LIST === $page ? self::FIELD_NAME : self::FIELD_FILE ] );
 
 		foreach ( $labels as $id => $label ) {
 			$map[ $id ] = array(
@@ -1199,7 +1256,8 @@ final class WPCPM_Institution_Import_Form {
 			self::refuse( $allowed['problem'], array(), $institution );
 		}
 
-		$sent = self::submitted_text();
+		$page = self::posted_page();
+		$sent = self::submitted_text( $page );
 
 		if ( is_wp_error( $sent ) ) {
 			// A chosen file is the file's answer, too big or unreadable: never a fall through to
@@ -1209,7 +1267,11 @@ final class WPCPM_Institution_Import_Form {
 		}
 
 		if ( '' === $sent['text'] ) {
-			self::refuse( 'nothing-sent', array(), $institution );
+			if ( WPCPM_Institutions_Dashboard::PAGE_LIST === $page ) {
+				self::refuse( 'no-list', array(), $institution );
+			}
+
+			self::refuse( 'no-student', array(), $institution, self::FIELD_NAME );
 		}
 
 		$parsed = WPCPM_Institution_Import::parse( $sent['text'], $batch['values'] );
@@ -1561,12 +1623,21 @@ final class WPCPM_Institution_Import_Form {
 	 * other reason, a partial upload, no temporary directory, a failed write, an extension, or nothing
 	 * read from it, it is `file-unreadable` there. The paste box and the one-student fields are read
 	 * only when no file was chosen, so a paste kept from an earlier refusal is never checked in place
-	 * of the file the reader chose.
+	 * of the file the reader chose. The page the check was sent from decides which of them are read: One student its own
+	 * fields, A list the file and the box (1.123.145).
 	 *
+	 * @param string $page The page of the form, as `posted_page()` gives it.
 	 * @return array{text:string,field:string}|WP_Error The text and its control, or
 	 *                                                  `parse-too_large` or `file-unreadable`.
 	 */
-	private static function submitted_text() {
+	private static function submitted_text( $page ) {
+		if ( WPCPM_Institutions_Dashboard::PAGE_ONE === $page ) {
+			return array(
+				'text'  => self::single_row_text(),
+				'field' => '',
+			);
+		}
+
 		// The upload as PHP described it. The nonce is checked in `handle_check()`, several steps
 		// before this private method is reached, and it has no other caller; `uploaded_file()`
 		// reads the two pieces it needs from it and cleans the one that is a string.
@@ -1601,7 +1672,7 @@ final class WPCPM_Institution_Import_Form {
 		}
 
 		return array(
-			'text'  => self::single_row_text(),
+			'text'  => '',
 			'field' => '',
 		);
 	}
@@ -1720,8 +1791,9 @@ final class WPCPM_Institution_Import_Form {
 	 * @param string $status What happened.
 	 * @param array  $extra  Anything the message needs, such as the batch to open.
 	 * @param string $record Institutions record ID the press acted on, or ''.
+	 * @param string $page   The form's page to come back to, a key of `pages()`, or '' for none.
 	 */
-	private static function leave( $status, array $extra = array(), $record = '' ) {
+	private static function leave( $status, array $extra = array(), $record = '', $page = '' ) {
 		WPCPM_Flash::set(
 			self::FLASH,
 			array_merge( array( 'status' => (string) $status ), $extra )
@@ -1731,6 +1803,7 @@ final class WPCPM_Institution_Import_Form {
 		// school: the page draws one view at a time, and the form that prints the message is on this one.
 		$view = current_user_can( WPCPM_Roles::CAP_MANAGE ) ? self::return_record( $record ) : '';
 		$args = ! empty( $extra['batch'] ) ? array( self::ARG_BATCH => (string) (int) $extra['batch'] ) : array();
+		$args = '' !== $page ? array( WPCPM_Institutions_Dashboard::PAGE_ARG => $page ) + $args : $args;
 		$url  = WPCPM_Institutions_Dashboard::card_url( 'import', $view, '', $args );
 
 		wp_safe_redirect( '' !== $url ? $url : '#wpcpm-import' );
@@ -1769,7 +1842,7 @@ final class WPCPM_Institution_Import_Form {
 	}
 
 	/**
-	 * Refuse a check that got past the nonce: keep what was posted, then leave the refusal.
+	 * Refuse a check that got past the nonce: keep what was posted, then leave the refusal on the page it was sent from.
 	 *
 	 * @param string $status Why.
 	 * @param array  $detail Anything the sentence needs.
@@ -1778,7 +1851,26 @@ final class WPCPM_Institution_Import_Form {
 	 */
 	private static function refuse( $status, array $detail, $record, $field = '' ) {
 		self::keep_posted( $status, $record, $field );
-		self::bounce( $status, $detail, $record );
+		self::leave( $status, empty( $detail ) ? array() : array( 'detail' => $detail ), $record, self::posted_page() );
+	}
+
+	/**
+	 * The page of the form a check was sent from, always one of `pages()`. A form drawn before the pages, still open in a
+	 * browser, names none and posts every field: it is the list's when it carried a file or a pasted list, which
+	 * `submitted_text()` reads first too, and one student's otherwise. Read only after the nonce.
+	 *
+	 * @return string
+	 */
+	private static function posted_page() {
+		$page = WPCPM_Request::posted_text( WPCPM_Institutions_Dashboard::PAGE_ARG );
+
+		if ( array_key_exists( $page, self::pages() ) ) {
+			return $page;
+		}
+
+		return self::file_chosen() || '' !== trim( WPCPM_Request::posted_lines( 'paste' ) )
+			? WPCPM_Institutions_Dashboard::PAGE_LIST
+			: WPCPM_Institutions_Dashboard::PAGE_ONE;
 	}
 
 	/**
@@ -2033,17 +2125,19 @@ final class WPCPM_Institution_Import_Form {
 			// The same two days when they are already full: no list fits, so neither says to send fewer.
 			'rows_full'            => __( 'That is more students than this site checks for one institution in a day. Try again tomorrow.', 'wpcredits-program-manager' ),
 			'member_rows_full'     => __( 'That is more students than one person can check in a day. Try again tomorrow.', 'wpcredits-program-manager' ),
-			'bad-program'          => __( 'Choose the program these students are joining.', 'wpcredits-program-manager' ),
+			'bad-program'          => __( 'Choose the program they are joining.', 'wpcredits-program-manager' ),
 			// Once the site keeps the record no automation gates a program, so the sentence names none; chosen when the map
 			// is read, by the mode alone.
 			'program-ungated'      => class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
 				? __( 'The program you chose is no longer being offered. Choose another and try again.', 'wpcredits-program-manager' )
 				: __( 'The program you chose is no longer being offered, because the Reports and Feedback automation for it is not active. Ask an Administrator to tick it and try again.', 'wpcredits-program-manager' ),
-			'bad-start'            => __( 'Give the date these students start, as a date.', 'wpcredits-program-manager' ),
+			'bad-start'            => __( 'Give the start date, as a date.', 'wpcredits-program-manager' ),
 			'start-far'            => __( 'That start date is more than a year away. Check the year.', 'wpcredits-program-manager' ),
 			'bad-end'              => __( 'The end date has to be after the start date, and within a year of it.', 'wpcredits-program-manager' ),
-			'not-notified'         => __( 'Confirm that these students have been notified of what is shared, before sending the list.', 'wpcredits-program-manager' ),
-			'nothing-sent'         => __( 'Nothing was sent. Fill in one student, choose a file, or paste a list.', 'wpcredits-program-manager' ),
+			'not-notified'         => __( 'Confirm that the students have been notified of what is shared.', 'wpcredits-program-manager' ),
+			// One for each page of the form, at its first box or over the form.
+			'no-student'           => __( 'Give the student\'s full name and email address.', 'wpcredits-program-manager' ),
+			'no-list'              => __( 'Nothing was sent. Choose a file or paste a list.', 'wpcredits-program-manager' ),
 			'unreadable'           => __( 'The program records could not be reached just now, so the list was not checked. Nothing was created. Try again shortly.', 'wpcredits-program-manager' ),
 			'not-staged'           => __( 'The list was read but could not be kept. Nothing was created.', 'wpcredits-program-manager' ),
 			// Said at the paste box, never as an outcome: a list too long to keep is pasted again.

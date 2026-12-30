@@ -274,6 +274,45 @@ final class WPCPM_Sponsors_Index {
 	}
 
 	/**
+	 * Whether a company is a test one, by its key or, before it has one, by the name it applied under.
+	 *
+	 * @param string $company A key or a name; '' for no company, such as the program itself.
+	 * @return bool
+	 */
+	private static function is_test_company( string $company ): bool {
+		return self::is_key( $company ) ? self::is_test( $company ) : self::is_test_name( $company );
+	}
+
+	/**
+	 * The key of the first of some rows that is not a test company's (1.123.145): of a list that waits, the one a card
+	 * draws open. When every row is a test's, the first of them. `WPCPM_Test_Institutions::first_real()` for schools.
+	 *
+	 * @param array[] $rows  The rows, in their order.
+	 * @param string  $field The row's field holding a company's key or name.
+	 * @return int|string|null The key, or null when there is no row.
+	 */
+	public static function first_real( array $rows, string $field ) {
+		foreach ( $rows as $key => $row ) {
+			if ( ! self::is_test_company( (string) ( $row[ $field ] ?? '' ) ) ) {
+				return $key;
+			}
+		}
+
+		return array_key_first( $rows );
+	}
+
+	/**
+	 * The mark a waiting item's line carries after a test company's name (1.123.145), in the look of a test school's. It
+	 * says nothing of the counts: what waits is counted with the test companies' in it.
+	 *
+	 * @param string $company A key or a name.
+	 * @return string Escaped markup, or '' for a real company.
+	 */
+	public static function mark( string $company ): string {
+		return self::is_test_company( $company ) ? ' <span class="wpcpm-badge wpcpm-badge--test">' . esc_html( _x( 'Test', 'the mark beside a test company', 'wpcredits-program-manager' ) ) . '</span>' : '';
+	}
+
+	/**
 	 * The upgrade of 1.123.18, once per site, on `init` right after the move onto the site: every
 	 * sponsor the store holds whose name starts with the word "TEST" (`is_test_name()`) becomes a
 	 * test sponsor before anything public is drawn on the same request. Once it has run, a flag an

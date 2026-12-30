@@ -106,6 +106,34 @@ WPCPM_Dashboard_Card::hold( 'wpcpm-sponsor-profile', 'success', 'Saved.' );
 page_of( array( 'profile' ) );
 ck( 'an outcome is said once: a second render in the same request says nothing', substr_count( page_of( array( 'profile' ) ), 'data-wpcpm-card-message' ), 0 );
 
+// The one item a press was made on (1.123.145): its line is drawn open, on its own card, on the next page alone.
+$names  = static function ( $anchor, $item ) { return method_exists( 'WPCPM_Dashboard_Card', 'names' ) ? WPCPM_Dashboard_Card::names( $anchor, $item ) : '(not built)'; };
+$fresh  = static function () {
+	$taken = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+
+	if ( PHP_VERSION_ID < 80100 ) {
+		$taken->setAccessible( true );
+	}
+
+	$taken->setValue( null, array() );
+	WPCPM_Dashboard_Card::forget();
+};
+$before = $names( 'wpcpm-requests', 41 );
+$fresh();
+WPCPM_Dashboard_Card::target( 'wpcpm-requests', 41 );
+$anchor = WPCPM_Dashboard_Card::targeted();
+ck( 'a press names the card and its item; the item is named on that card and on no other', array( $before, $anchor, $names( 'wpcpm-requests', 41 ), $names( 'wpcpm-requests', 42 ), $names( 'wpcpm-agreements', 41 ), $names( 'wpcpm-requests', 0 ) ), array( false, 'wpcpm-requests', true, false, false, false ) );
+$fresh();
+WPCPM_Dashboard_Card::targeted();
+ck( 'on that page alone: the next one names none', array( $names( 'wpcpm-requests', 41 ), get_user_meta( 7, 'wpcpm_flash' ) ), array( false, '' ) );
+WPCPM_Dashboard_Card::target( 'wpcpm-requests', 41 );
+$fresh();
+WPCPM_Dashboard_Card::target( 'wpcpm-requests' );
+$fresh();
+WPCPM_Dashboard_Card::targeted();
+ck( 'a later press that names no item takes back the one whose page never came', $names( 'wpcpm-requests', 41 ), false );
+$fresh();
+
 ck( 'a page with no slot is handed back as it was', WPCPM_Dashboard_Card::settle( '<p>no slot</p>' ), '<p>no slot</p>' );
 
 echo $fail ? "\n$fail FAILED\n" : "\nALL PASS\n";

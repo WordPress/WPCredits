@@ -319,14 +319,13 @@
 /* What follows the head, at the frame's own room between its rows (`.wpcpm-frame__main`'s gap: 28px, 24px in a window
    of 782px or less), as the Administrator and Sponsor Dashboards' views stand under theirs: every view's first block
    (Gate B, B4: the Students, Enroll students, Semester reports and student card views touched the lede), and the
-   Overview's blocks under the head and under each other (1.123.98: What your students work on among them). One rule, so every view takes the head alike. */
+   Overview's blocks under the head and under each other. One rule, so every view takes the head alike. */
 .wpcpm-frame .wpcpm-institution > .wpcpm-head + *,
 .wpcpm-frame .wpcpm-institution > .wpcpm-figures,
 .wpcpm-frame .wpcpm-institution > .wpcpm-overview__quiet,
 .wpcpm-frame .wpcpm-institution > .wpcpm-institution__waiting,
 .wpcpm-frame .wpcpm-institution > .wpcpm-institution__news,
-.wpcpm-frame .wpcpm-institution > .wpcpm-institution__work,
-.wpcpm-frame .wpcpm-institution > .wpcpm-institution__contact {
+.wpcpm-frame .wpcpm-institution > .wpcpm-institution__pair {
 	margin-block-start: 28px;
 }
 
@@ -336,8 +335,7 @@
 	.wpcpm-frame .wpcpm-institution > .wpcpm-overview__quiet,
 	.wpcpm-frame .wpcpm-institution > .wpcpm-institution__waiting,
 	.wpcpm-frame .wpcpm-institution > .wpcpm-institution__news,
-	.wpcpm-frame .wpcpm-institution > .wpcpm-institution__work,
-	.wpcpm-frame .wpcpm-institution > .wpcpm-institution__contact {
+	.wpcpm-frame .wpcpm-institution > .wpcpm-institution__pair {
 		margin-block-start: 24px;
 	}
 }
@@ -391,6 +389,58 @@
 .wpcpm-frame .wpcpm-institution__contact {
 	min-width: 0;
 	overflow-wrap: break-word;
+}
+
+/* The Overview's last row (30 December 2026): What your students work on and Your contact at the program, side by side
+   where each has 400px (from a window of about 1100px) and one under the other where it has not, at the room the page
+   keeps between two blocks. As many columns as fit, so no query; one block alone takes the row. */
+.wpcpm-frame .wpcpm-institution__pair {
+	align-items: start;
+	display: grid;
+	gap: 28px 40px;
+	grid-template-columns: repeat( auto-fit, minmax( min( 100%, 400px ), 1fr ) );
+}
+
+/* A line for each team: its name in two fifths of the line, then its bar as long as the rest allows and its share at the
+   end, so the bars of all lines start and end at one place and can be compared. */
+.wpcpm-frame .wpcpm-institution__teams {
+	font-size: 14px;
+	line-height: 20px;
+	margin: 0;
+}
+
+.wpcpm-frame .wpcpm-institution__teams > div {
+	align-items: center;
+	display: grid;
+	gap: 16px;
+	grid-template-columns: minmax( 0, 2fr ) minmax( 0, 3fr );
+	padding: 8px 0;
+}
+
+.wpcpm-frame .wpcpm-institution__teams > div + div {
+	border-top: 1px solid var( --wpcpm-f-line );
+}
+
+.wpcpm-frame .wpcpm-institution__teams dt {
+	color: var( --wpcpm-f-ink );
+	min-width: 0;
+}
+
+.wpcpm-frame .wpcpm-institution__teams dd {
+	margin: 0;
+}
+
+.wpcpm-frame .wpcpm-institution__teams .wpcpm-bar {
+	display: flex;
+}
+
+.wpcpm-frame .wpcpm-institution__teams .wpcpm-bar__track {
+	flex: 1 1 auto;
+}
+
+.wpcpm-frame .wpcpm-institution__teams .wpcpm-bar__num {
+	min-width: 3.5em;
+	text-align: end;
 }
 
 /* The contact card: the name, the address and the booking link, the sentence under them (the parts' muted intro
@@ -509,6 +559,18 @@
 	margin-top: var( --wpcpm-f-block );
 }
 
+/* A list stands off the sentence that opens it as any block does (1.123.145: its first hairline touched the words of
+   People, Events and the school's reports), and a fold right after a list has the list's last hairline over it, so it
+   draws none of its own (two lines stood 16px apart over Invite a colleague and Add a tutor). A fold after a table
+   does the same in the parts. */
+.wpcpm-frame .wpcpm-institution .wpcpm-ui-intro + .wpcpm-ui-list {
+	margin-top: var( --wpcpm-f-block );
+}
+
+.wpcpm-frame .wpcpm-institution .wpcpm-ui-list + .wpcpm-ui-fold--inner {
+	border-top: 0;
+}
+
 .wpcpm-frame .wpcpm-institution .wpcpm-ui-list + .wpcpm-ui-list__empty,
 .wpcpm-frame .wpcpm-institution .wpcpm-ui-intro--muted + .wpcpm-ui-list__empty {
 	margin-top: var( --wpcpm-f-block );
@@ -544,17 +606,86 @@
 	word-spacing: calc( var( --wpcpm-f-tie ) - 3.5px );
 }
 
-/* What your students work on (1.123.98): its table stands on the page with no card around it, so its outer cells have
-   no padding at the table's edges, as a card's table has none (parts.css, "Inside a card the outer cells have no
-   padding"): the team names line up with the heading above them and the line under them (they stood 12px in). */
-.wpcpm-frame .wpcpm-institution__work .wpcpm-ui-table th:first-child,
-.wpcpm-frame .wpcpm-institution__work .wpcpm-ui-table td:first-child {
-	padding-inline-start: 0;
+/* The Students view's list (1.123.145). The search has a hint under it, so its row is set by its top and not by its
+   foot, and Show stands down by a label, level with the boxes. The search takes a line of its own and the three choices
+   and Show the next; from 1100px all five stand on one line that never wraps, the cohort's box wide enough for its
+   name, and beside the open menu the search is the one that gives way. On a phone, the parts' own form. */
+@media (min-width: 600px) {
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow {
+		align-items: flex-start;
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-field {
+		flex: 1 1 130px;
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-field:first-child {
+		flex-basis: 100%;
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-field:nth-child( 2 ) {
+		flex-basis: 200px;
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-narrow__send {
+		margin-top: calc( 20px + var( --wpcpm-f-tie ) );
+	}
 }
 
-.wpcpm-frame .wpcpm-institution__work .wpcpm-ui-table th:last-child,
-.wpcpm-frame .wpcpm-institution__work .wpcpm-ui-table td:last-child {
-	padding-inline-end: 0;
+@media (min-width: 1100px) {
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow {
+		flex-wrap: nowrap;
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-field {
+		flex: 1 0 140px;
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-field:first-child {
+		flex: 2 1 220px;
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-field:nth-child( 2 ) {
+		flex-basis: 230px;
+	}
+}
+
+/* On a phone the semester has a line of its own, as the search has, so its name and its number are never cut; the group
+   and the order share the next, and Show takes the last. */
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-field:nth-child( 2 ),
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-narrow__send {
+		flex-basis: 100%;
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar > .wpcpm-ui-narrow > .wpcpm-ui-narrow__send > * {
+		width: 100%;
+	}
+}
+
+/* What a search found, 12px under what is chosen, as that is under the fields. */
+.wpcpm-frame .wpcpm-institution .wpcpm-roster__view > .wpcpm-ui-chosen + .wpcpm-ui-intro {
+	margin-top: var( --wpcpm-f-gap );
+}
+
+/* The count line names the cohort, with the file of it at the line's end; the cohort's numbers take the line under. On a
+   phone the file's link takes a line of its own, so it stands last. The first group is 12px under them, as the rows of
+   the Administrator's lists are. */
+.wpcpm-frame .wpcpm-institution .wpcpm-roster__view > .wpcpm-ui-list-head {
+	margin-bottom: var( --wpcpm-f-gap );
+}
+
+.wpcpm-frame .wpcpm-institution .wpcpm-roster__view > .wpcpm-ui-list-head > .wpcpm-ui-list-head__note {
+	flex-basis: 100%;
+	order: 0;
+}
+
+@media (min-width: 600px) {
+	.wpcpm-frame .wpcpm-institution .wpcpm-roster__view > .wpcpm-ui-list-head > .wpcpm-ui-list-head__note {
+		order: 1;
+	}
 }
 
 /* The Students view's narrowed list (1.123.98): its sentence; the muted line that says which accounts the sentence
@@ -569,75 +700,6 @@
 	margin-block-start: 16px;
 }
 
-/* A list row's name keeps its line, and its tag goes under it, in the narrow form (Task 28 fix round 2, X12): the parts'
-   narrow line is a grid whose first column shrinks below the name, so a short name was broken beside a long tag. Here
-   the line is a wrapping row: the name as wide as its words and growing into the room left, the tag after it while
-   both fit (at the line's end, as the grid put it), on the next line when they do not, and only a name longer than the
-   row breaks. The facts take a line of their own and the action the next, at its own width, 8px apart, as in the grid: an empty
-   break of the line's whole width stands before the action, and the action's -8px takes back the second 8px gap. A row with a note or
-   more under it keeps the parts' own grid. Only rows whose title is a person's or an address's name: the people card
-   (`#wpcpm-people`: Representatives and tutors, Invitations waiting, Tutors), the Students view's unlinked rows
-   (`.wpcpm-roster__group--unlinked`) and its narrowed lists (`.wpcpm-roster__view--only`, 1.123.98); a row whose title is a sentence (the Overview's, the reports') keeps the grid, its
-   tag at the line's end, read down one column with its neighbors'. Owed by the parts at their next release (the list row is shared, and its
-   live rows elsewhere do not move); keyed on this page's root. */
-@media (max-width: 600px) {
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ) {
-		align-content: center;
-		align-items: center;
-		display: flex;
-		flex-wrap: wrap;
-	}
-
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ) > .wpcpm-ui-list__name {
-		flex: 1 1 auto;
-	}
-
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ) > .wpcpm-ui-list__facts {
-		flex: 1 1 100%;
-	}
-
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ):has( > .wpcpm-ui-list__act )::after {
-		content: "";
-		flex: 0 0 100%;
-		order: 1;
-	}
-
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ) > .wpcpm-ui-list__act {
-		flex: 0 1 auto;
-		margin-top: -8px;
-		order: 2;
-	}
-}
-
-@container wpcpm-main ( max-width: 799.98px ) {
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ) {
-		align-content: center;
-		align-items: center;
-		display: flex;
-		flex-wrap: wrap;
-	}
-
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ) > .wpcpm-ui-list__name {
-		flex: 1 1 auto;
-	}
-
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ) > .wpcpm-ui-list__facts {
-		flex: 1 1 100%;
-	}
-
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ):has( > .wpcpm-ui-list__act )::after {
-		content: "";
-		flex: 0 0 100%;
-		order: 1;
-	}
-
-	.wpcpm-frame .wpcpm-institution :is( #wpcpm-people, .wpcpm-roster__group--unlinked, .wpcpm-roster__view--only ) .wpcpm-ui-list__row:not( .wpcpm-ui-list__row--note, .wpcpm-ui-list__row--more ) > .wpcpm-ui-list__line:has( > .wpcpm-status ) > .wpcpm-ui-list__act {
-		flex: 0 1 auto;
-		margin-top: -8px;
-		order: 2;
-	}
-}
-
 /* The head when the school's site icon is gone (1.123.97). The icon removes itself when its file does not load
    (`onerror`), and the head still carries the frame's two columns for a logo: the copy, then the head's only child,
    fell into the logo's 88px column and broke the title word by word. Alone, the copy takes the whole head. */
@@ -650,4 +712,60 @@
    from the icon and not 64px from it (owner, 17 Nov 2026: "do it"). The gap is the frame's own. */
 .wpcpm-frame .wpcpm-institution .wpcpm-head--logo {
 	grid-template-columns: 48px minmax( 0, 1fr );
+}
+
+/* The Partnership form of a school in columns (short pages, 1.123.145): three where they fit, Next step and Part of on two
+   of them, Program details on the whole line. The fields of a row share their top line, and a hint stands under its own
+   field. The two wrappers hold one field each. */
+.wpcpm-frame .wpcpm-institution .wpcpm-talks__columns {
+	align-items: start;
+	display: grid;
+	gap: 16px 24px;
+	grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
+}
+
+.wpcpm-frame .wpcpm-institution .wpcpm-talks__columns > .wpcpm-talks__wide {
+	grid-column: span 2;
+}
+
+.wpcpm-frame .wpcpm-institution .wpcpm-talks__columns > .wpcpm-talks__whole {
+	grid-column: 1 / -1;
+}
+
+.wpcpm-frame .wpcpm-institution .wpcpm-talks__columns .wpcpm-ui-field {
+	margin-top: 0;
+}
+
+.wpcpm-frame .wpcpm-institution .wpcpm-talks__columns .wpcpm-ui-field__control {
+	max-width: none;
+	min-width: 0;
+	width: 100%;
+}
+
+/* The sentence under the facts on record is a block of its own. */
+.wpcpm-frame .wpcpm-institution #wpcpm-talks .wpcpm-ui-facts + .wpcpm-ui-intro {
+	margin-top: 16px;
+}
+
+/* A report being written, after a refused save: the sentence about the words kept, and the message under it, are blocks
+   of their own. */
+.wpcpm-frame .wpcpm-institution #wpcpm-report > .wpcpm-report-hint + .wpcpm-report-hint,
+.wpcpm-frame .wpcpm-institution #wpcpm-report > .wpcpm-report-hint + .wpcpm-report-card__message {
+	margin-top: 16px;
+}
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-frame .wpcpm-institution .wpcpm-talks__columns {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	}
+}
+
+@container wpcpm-main ( max-width: 519.98px ) {
+	.wpcpm-frame .wpcpm-institution .wpcpm-talks__columns {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+
+	.wpcpm-frame .wpcpm-institution .wpcpm-talks__columns > .wpcpm-talks__wide {
+		grid-column: auto;
+	}
 }

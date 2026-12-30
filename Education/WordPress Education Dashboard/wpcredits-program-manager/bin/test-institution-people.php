@@ -2561,8 +2561,8 @@ ck( 'the rules the card reads are one helper each (an outcome and the kept typin
 	substr_count( $t20_src['tutors'], 'self::message_for(' ) >= 2,
 	substr_count( $t20_src['tutors'], 'self::remove_fields(' ),
 	substr_count( $t20_src['tutors'], 'self::add_fields(' ),
-// 1.123.98, A9: the count is one helper the card and Manage members both call, two calls.
-), array( 1, 2, '2 and drawn by render_message() on both', 2, 2, 2, true, 1, 1, 2, '1, before the form', true, 1, 1 ) );
+// 1.123.98, A9: the count is one helper the card, the link to its page and Manage members all call, three calls.
+), array( 1, 3, '2 and drawn by render_message() on both', 2, 2, 2, true, 1, 1, 2, '1, before the form', true, 1, 1 ) );
 
 // ---- 11. The labels the Enroll students hint names (ruling 7) ----
 

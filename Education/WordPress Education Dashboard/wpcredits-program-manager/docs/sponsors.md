@@ -79,8 +79,8 @@ Open **Students reached**. To keep the numbers, press **Download as CSV**. The p
 
 You can do this when your sponsorship includes events. **Your sponsorship** says so.
 
-1. Open **Your sponsorship**, find **Events** and press **Plan an event**.
-2. Fill in the form. Only people who join, your company and the program see the **Call link**.
+1. Open **Your sponsorship**, then **Events**.
+2. Fill in the form there. Only people who join, your company and the program see the **Call link**.
 3. Press **Plan the event**.
 
 You get an email with the answer. To change it later, press **Change the event**. To call it off, press **Cancel the event**, which you cannot undo. Everybody who joined gets an email if you cancel, or change the time, length, title or link.

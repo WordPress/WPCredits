@@ -118,7 +118,12 @@ class WPCPM_Mentors_Sync {
  */
 /** The dashboard's address of a school's view, which the paging line's steps are. */
 class WPCPM_Institutions_Dashboard {
+	const PAGE_PARTNERSHIP = 'partnership';
+	const PAGE_NOTES       = 'notes';
+	const PAGE_APPLICATION = 'application';
+	const PAGE_HISTORY     = 'history';
 	const VIEW_ADMINISTRATORS = 'administrators';
+	public static function card_url( string $card, string $record = '', string $item = '', array $args = array() ): string { return self::view_url( self::VIEW_ADMINISTRATORS, $record, array( 'wpcpm_page' => self::PAGE_HISTORY ) + $args ) . '#wpcpm-' . $card; }
 	public static function view_url( string $view = '', string $record = '', array $args = array() ): string { return 'https://example.test/institution-dashboard/?' . http_build_query( array( 'wpcpm_view' => $view ) + $args + array( 'wpcpm_institution_view' => $record ) ); }
 }
 /** The switch of the institutions' record, as the people card's reason words ask it (T5). */
@@ -471,7 +476,7 @@ $quiet = WPCPM_Institution_History::render( $empty );
 audit_row( $escaping, 'member_added', 'Added.', 9 );
 audit_row( $escaping, 'member_added', 'Added again.', 8 );
 
-echo "\n=== Fifty a page, down to the oldest (1.123.137) ===\n";
+echo "\n=== Twenty a page, down to the oldest (1.123.137, 1.123.145) ===\n";
 
 for ( $n = 1; $n <= 101; $n++ ) {
 	audit_row( $crowded, 'invite_sent', sprintf( 'Entry %03d.', $n ), 7 );
@@ -487,8 +492,12 @@ foreach ( array( '', '2', '6', '99', 'nonsense' ) as $asked ) {
 $_GET = array();
 $page = WPCPM_Institution_History::render( $crowded );
 ck( 'the newest first, twenty a page, the oldest on the last; a page past the end is the last, and one that is no page the first', $pages, array( '101 to 082', '081 to 062', '001 to 001', '001 to 001', '101 to 082' ) );
+$_GET  = array( 'wpcpm_history_rows' => '50' );
+$fifty = WPCPM_Institution_History::render( $crowded );
+$_GET  = array();
+ck( 'a number of rows a reader chooses is drawn: twenty is only what the list opens with (bin/test-list-state.php has the one a person keeps)', preg_match_all( '~Entry \\d+\\.~', $fifty ), 50 );
 ck( 'the steps lead back to the History card of this school, and nothing says only the latest are shown', array(
-	1 === preg_match( '~href="[^"]*wpcpm_view=administrators[^"]*wpcpm_institution_view=' . $crowded . '[^"]*#wpcpm-admin-history"~', $page ),
+	1 === preg_match( '~href="[^"]*wpcpm_view=administrators&(?:amp;|\#038;)?wpcpm_page=history&[^"]*wpcpm_institution_view=' . $crowded . '[^"]*#wpcpm-admin-history"~', $page ),
 	false !== strpos( $page, 'wpcpm_history_page=2' ),
 	false !== strpos( $page, 'Showing the latest' ),
 ), array( true, true, false ) );
@@ -497,6 +506,16 @@ for ( $n = 1; $n <= 100; $n++ ) {
 }
 
 ck( 'a short history has no steps and no sizes', false !== strpos( WPCPM_Institution_History::render( $krakow ), 'wpcpm-ui-paging' ), false );
+
+echo "\n=== A page each (short pages, 1.123.145) ===\n";
+
+$one = WPCPM_Institution_History::render( $krakow, WPCPM_Institutions_Dashboard::PAGE_APPLICATION );
+$two = WPCPM_Institution_History::render( $krakow, WPCPM_Institutions_Dashboard::PAGE_HISTORY );
+ck( 'From the application alone, then History alone, each in the section\'s own wrapper; without a page both, in one', array_map( static function ( $h ) { return array( substr_count( $h, 'id="wpcpm-for-administrators"' ), substr_count( $h, 'id="wpcpm-admin-answers"' ), substr_count( $h, 'id="wpcpm-admin-history"' ) ); }, array( $one, $two, WPCPM_Institution_History::render( $krakow ) ) ), array( array( 1, 1, 0 ), array( 1, 0, 1 ), array( 1, 1, 1 ) ) );
+ck( 'the count beside the link to History is every row, not a page of them', array( WPCPM_Institution_History::count_for( $crowded ), WPCPM_Institution_History::count_for( $empty ) ), array( 101, 0 ) );
+$GLOBALS['can'] = false;
+ck( 'a reader who cannot manage the program is drawn neither', array( WPCPM_Institution_History::render( $krakow, 'application' ), WPCPM_Institution_History::render( $krakow, 'history' ) ), array( '', '' ) );
+$GLOBALS['can'] = true;
 
 echo "\n=== A sponsor's rows are not an institution's ===\n";
 
@@ -1484,7 +1503,7 @@ ck(
 ck(
 	'From the application is the key and value table: each question answered a row header in the label column, in the form\'s order, a blank answer skipped as the live version skips it (Task 28, W3)',
 	array(
-		substr_count( $t22_a, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" aria-labelledby="wpcpm-admin-answers-title">' ),
+		substr_count( $t22_a, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table" aria-labelledby="wpcpm-admin-answers-title">' ),
 		preg_match_all( '/<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">([^<]+)<\/th>/', $t22_a, $t22_labels ),
 		$t22_labels[1],
 	),

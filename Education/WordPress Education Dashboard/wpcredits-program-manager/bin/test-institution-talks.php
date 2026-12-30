@@ -301,7 +301,7 @@ echo "\n=== url() ===\n";
 
 $GLOBALS['card'] = array();
 // The card is the first of the For Administrators view since Task 15 (PROVISIONAL, owner question 1).
-ck( 'a school\'s Partnership card, through card_url(), on the For Administrators view', WPCPM_Institution_Talks::url( $deck ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . $deck . '#wpcpm-talks' );
+ck( 'a school\'s Partnership card, through card_url(), on the For Administrators view', WPCPM_Institution_Talks::url( $deck ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_page=partnership&wpcpm_institution_view=' . $deck . '#wpcpm-talks' );
 ck( 'asked of card_url() with the card and the school', $GLOBALS['card'], array( array( 'talks', $deck, '', array() ) ) );
 ck( 'a lead\'s page is the Partnerships view with the lead', WPCPM_Institution_Talks::url( 'lead-5' ), 'https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-5' );
 ck( 'anything else has no address', array( WPCPM_Institution_Talks::url( 'anything' ), WPCPM_Institution_Talks::url( 'lead-0' ), WPCPM_Institution_Talks::url( '' ) ), array( '', '', '' ) );

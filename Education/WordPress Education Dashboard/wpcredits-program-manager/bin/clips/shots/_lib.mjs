@@ -187,7 +187,7 @@ export async function enrollStudents(newContext, BASE, schoolName, students, { p
   const record = recordOf(schoolName);
   const context = await newContext();
   const page = await context.newPage();
-  await page.goto(`${BASE}/institution-dashboard/?wpcpm_view=enroll&wpcpm_institution_view=${record}`, { waitUntil: 'networkidle' });
+  await page.goto(`${BASE}/institution-dashboard/?wpcpm_view=enroll&wpcpm_page=list&wpcpm_institution_view=${record}`, { waitUntil: 'networkidle' });
   const form = page.locator('main form', { has: page.getByRole('button', { name: 'Check the list', exact: true }) }).first();
   if (!(await form.count())) throw new Error('the Enroll students view shows no form with Check the list');
   await form.getByLabel('Program', { exact: false }).first().selectOption({ label: program });
@@ -225,12 +225,12 @@ export async function draftReport(newContext, BASE, schoolName, semester) {
 
 /**
  * The school's own account invites a colleague and adds a tutor on its Institution Dashboard's view Your institution,
- * in the card Representatives and tutors: Invite a colleague and Add a tutor are folds there, each opened first.
+ * on its page People, in the card Representatives and tutors: Invite a colleague and Add a tutor are folds there, each opened first.
  */
 export async function inviteAndTutor(newContext, BASE, login) {
   const context = await newContext({ login });
   const page = await context.newPage();
-  const view = BASE + '/institution-dashboard/?wpcpm_view=institution';
+  const view = BASE + '/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people';
   const open = async title => {
     const fold = page.locator('details', { has: page.locator(':scope > summary', { hasText: title }) }).last();
     if (!(await fold.count())) throw new Error(`the view Your institution shows no ${title}`);
@@ -302,11 +302,12 @@ export function siteKeepsRecord() {
 }
 
 /**
- * The card's address of an invented school: its Institution Dashboard, For Administrators, whose first card is the Talks
- * card. No anchor: the page opens at its top, so no heading is half under the toolbar in the first frame.
+ * The card's address of an invented school: its Institution Dashboard, For Administrators, whose first page, Partnership,
+ * holds the Talks card's form and record, and whose page Notes (`page` 'notes') holds its notes. No anchor: the page
+ * opens at its top, so no heading is half under the toolbar in the first frame.
  */
-export function talksCardPath(name) {
-  return `/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=${recordOf(name)}`;
+export function talksCardPath(name, page = 'partnership') {
+  return `/institution-dashboard/?wpcpm_view=administrators&wpcpm_page=${page}&wpcpm_institution_view=${recordOf(name)}`;
 }
 
 /**
@@ -337,7 +338,7 @@ export async function saveTalksAt(newContext, BASE, record, f, name = record) {
   if (!ok) throw new Error(`the talks of ${name} were not saved`);
 }
 
-/** A note on a Talks card, through Add a note and Add the note. `path` is the card's address. */
+/** A note on a Talks card, through Add a note and Add the note. `path` is the address of the card's notes. */
 export async function addTalksNote(newContext, BASE, path, text) {
   const context = await newContext();
   const page = await context.newPage();
@@ -406,8 +407,8 @@ export async function talksWorld(newContext, BASE) {
   await saveTalks(newContext, BASE, TALKS_SCHOOLS.polytechnic.name, { stage: 'Call Scheduled', next: 'Call the dean about the semester dates', followUp: dayFrom(-7), lastContact: dayFrom(-21), assigned: me });
   await saveTalks(newContext, BASE, TALKS_SCHOOLS.lakeside.name, { stage: 'Info Sent', next: 'Ask whether the brochure arrived', followUp: dayFrom(-2), lastContact: dayFrom(-9), assigned: me });
   await saveTalks(newContext, BASE, TALKS_SCHOOLS.valley.name, { assigned: me });
-  await addTalksNote(newContext, BASE, talksCardPath(TALKS_SCHOOLS.lakeside.name), 'First call: they run a final-year internship course and want students to contribute to an open source project.');
-  await addTalksNote(newContext, BASE, talksCardPath(TALKS_SCHOOLS.lakeside.name), 'Sent the program brochure and the sample agreement to the internship coordinator.');
+  await addTalksNote(newContext, BASE, talksCardPath(TALKS_SCHOOLS.lakeside.name, 'notes'), 'First call: they run a final-year internship course and want students to contribute to an open source project.');
+  await addTalksNote(newContext, BASE, talksCardPath(TALKS_SCHOOLS.lakeside.name, 'notes'), 'Sent the program brochure and the sample agreement to the internship coordinator.');
   await addLead(newContext, BASE, TALKS_LEADS.hillside, dayFrom(1));
   await addLead(newContext, BASE, TALKS_LEADS.riverside, dayFrom(-3));
 }

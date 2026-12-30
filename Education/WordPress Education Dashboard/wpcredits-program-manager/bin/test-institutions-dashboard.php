@@ -501,6 +501,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 // The frame the page is drawn in (Task 5), its icons, and the flash its cards take their messages from.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 // The real helper and not a stand-in: it is where the empty-page wording lives now, and a
@@ -940,10 +941,29 @@ function cards_run() {
 function cards_by_view( $uid, array $get = array() ) {
 	$out = array();
 	foreach ( array( 'students', 'institution', 'agreement' ) as $view ) {
-		render_as( $uid, array_merge( $get, array( 'wpcpm_view' => $view ) ) );
-		if ( array() !== cards_run() ) {
-			$out[ $view ] = cards_run();
+		$ran = array();
+		foreach ( pages_of_view( $view ) as $page ) {
+			render_as( $uid, array_merge( $get, array( 'wpcpm_view' => $view ), $page ) );
+			$ran = array_merge( $ran, cards_run() );
 		}
+		if ( array() !== $ran ) {
+			$out[ $view ] = array_values( array_unique( $ran ) );
+		}
+	}
+	return $out;
+}
+
+/** The arguments of each page of a view that is split into short pages (1.123.145); of any other view, none, once. */
+function pages_of_view( $view ) {
+	$pages = 'reports' === $view ? array() : array_keys( WPCPM_Institutions_Dashboard::VIEW_PAGES[ $view ] ?? array() );
+	return array() === $pages ? array( array() ) : array_map( static function ( $page ) { return array( 'wpcpm_page' => $page ); }, $pages );
+}
+
+/** A view as one reader has it, every page of it one after another: what the view held before it was split. */
+function whole_view( $uid, $view, array $get = array() ) {
+	$out = '';
+	foreach ( pages_of_view( $view ) as $page ) {
+		$out .= render_as( $uid, array_merge( $get, array( 'wpcpm_view' => $view ), $page ) );
 	}
 	return $out;
 }
@@ -1110,17 +1130,31 @@ if ( ! class_exists( 'WPCPM_Institution_Roster_View' ) ) {
 }
 if ( ! class_exists( 'WPCPM_Institution_Details_Card' ) ) {
 	class WPCPM_Institution_Details_Card {
+		// As the real card: drawn for who may correct the details, never for a tutor (1.123.145).
+		public static function draws( $record_id ) {
+			return ! empty( WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, WPCPM_Institution_Policy::subject_institution( $record_id ) )['allowed'] );
+		}
 		public static function render( $record_id, array $context ) {
 			$GLOBALS['cards'][]      = array( 'details', $record_id, $context );
 			$GLOBALS['card_calls'][] = __CLASS__;
 			// As the real card: it takes the details request's message when it draws (Review Focus 5).
 			take_message( WPCPM_Institution_Request::FLASH_DETAILS );
+			// In the shell the real card draws in, for a case that asks what the page makes of it.
+			if ( ! empty( $GLOBALS['in_the_shell'] ) ) {
+				WPCPM_Dashboard_Card::open( array( 'key' => 'details', 'title' => 'Details', 'open' => true, 'prefix' => 'wpcpm-', 'id_on' => 'section', 'section_class' => '' ) );
+				echo '<p>what is on record</p>';
+				WPCPM_Dashboard_Card::close();
+				return;
+			}
 			echo '<div class="wpcpm-institution__card" data-card="details"></div>';
 		}
 	}
 }
 if ( ! class_exists( 'WPCPM_Institution_People' ) ) {
 	class WPCPM_Institution_People {
+		const ARG_ADD = 'wpcpm_people_add';
+		// As the real card: how many people act for the school, for the link to its page (1.123.145).
+		public static function count_for( $record_id ) { return count( WPCPM_Institution_Members::members_of( $record_id ) ); }
 		// The words the institution's history reads a member row with (`WPCPM_Institution_History`), which its own
 		// suite checks against the real card.
 		public static function how_label( $how ) { return 'How: ' . $how; }
@@ -1514,16 +1548,18 @@ $GLOBALS['opts'][ 'wpcpm_agreement_' . $krakow ] = array(
 $out = render_as( 2 );
 ck( 'a settled member gets every view\'s cards', cards_by_view( 2 ), array( 'students' => array( 'roster' ), 'institution' => array( 'details', 'people' ), 'agreement' => array( 'panel', 'agreement-card' ) ) );
 /** Every view a settled member's menu offers, drawn one after another: what the one page used to hold. */
-$out = $out . implode( '', array_map( function ( $v ) { return render_as( 2, array( 'wpcpm_view' => $v ) ); }, array( 'students', 'institution', 'agreement' ) ) );
+$out = $out . implode( '', array_map( function ( $v ) { return whole_view( 2, $v ); }, array( 'students', 'institution', 'agreement' ) ) );
 
-// The school's details card is the first card of the Your institution view, above the people, for a member and for an
+// The school's details card is the first page of the Your institution view, the people the second, for a member and for an
 // Administrator alike; the agreement card is the Agreement view's.
-$member_view = render_as( 2, array( 'wpcpm_view' => 'institution' ) );
-ck( 'the details card is drawn once, and first in Your institution, above the people', array( substr_count( $member_view, 'data-card="details"' ), 1 === preg_match( '/data-card="details".*?data-card="people"/s', $member_view ), false !== strpos( $member_view, 'data-card="agreement-card"' ) ), array( 1, true, false ) );
+$member_view = whole_view( 2, 'institution' );
+ck( 'the details card is drawn once, and first in Your institution, before the people', array( substr_count( $member_view, 'data-card="details"' ), 1 === preg_match( '/data-card="details".*?data-card="people"/s', $member_view ), false !== strpos( $member_view, 'data-card="agreement-card"' ) ), array( 1, true, false ) );
+render_as( 2, array( 'wpcpm_view' => 'institution' ) );
 ck( 'handed the record and the dashboard\'s context like every card', array( $GLOBALS['cards'][0][0], $GLOBALS['cards'][0][1], $GLOBALS['cards'][0][2]['can_manage'] ), array( 'details', $krakow, false ) );
 
-$manager_page = render_as( 4, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'institution' ) );
+$manager_page = whole_view( 4, 'institution', array( 'wpcpm_institution_view' => $krakow ) );
 ck( 'and an Administrator is handed the same card first in the same view', array( substr_count( $manager_page, 'data-card="details"' ), 1 === preg_match( '/data-card="details".*?data-card="people"/s', $manager_page ) ), array( 1, true ) );
+render_as( 4, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'institution' ) );
 ck( 'with the Administrator\'s own flag', array( $GLOBALS['cards'][0][0], $GLOBALS['cards'][0][2]['can_manage'] ), array( 'details', true ) );
 ck( 'and no banner, because there is nothing outstanding', false !== strpos( $out, 'wpcpm-institution__banner' ), false );
 ck( 'and no switcher: it is drawn under CAP_MANAGE and nowhere else', false !== strpos( $out, 'wpcpm-institution-switcher' ), false );
@@ -2045,7 +2081,9 @@ $GLOBALS['opts'][ 'wpcpm_agreement_' . $krakow ] = array( 'v' => 1, 'settled' =>
 $GLOBALS['sevents'] = array();
 $GLOBALS['scripts'] = array();
 $tutor_page         = render_as( 10 );
-ck( 'a tutor of a school whose agreement is settled is drawn the page: the same cards a representative is drawn, view by view', cards_by_view( 10 ), cards_by_view( 2 ) );
+// Your institution is its People alone for them: the details are a representative's to correct, and the real card draws a
+// tutor nothing.
+ck( 'a tutor of a school whose agreement is settled is drawn the page: the same cards a representative is drawn, view by view, but the details', cards_by_view( 10 ), array_replace( cards_by_view( 2 ), array( 'institution' => array( 'people' ) ) ) );
 ck( 'with the school\'s name in the head, from the index, as a member\'s is', false !== strpos( $tutor_page, '<h2 class="wpcpm-head__title">Politechnika Example</h2>' ), true );
 ck( 'and a menu without Enroll students and Events', menu_labels( $tutor_page ), array( 'Overview', 'Students', 'Semester reports', 'Your institution', 'Agreement' ) );
 $GLOBALS['sevents'] = array();
@@ -2168,11 +2206,13 @@ ck(
 // title and line: on the parts the section says neither again (Task 22).
 $GLOBALS['history_reads'] = array();
 $out                      = render_as( $manager, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'administrators' ) );
+$out_history              = render_as( $manager, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'history' ) );
 ck( 'an Administrator viewing an institution through the switcher gets the section, once, named once, by the view\'s head', array( substr_count( $out, 'For Administrators</h' ), substr_count( $out, '<h2 class="wpcpm-head__title">For Administrators</h2>' ), substr_count( $out, 'id="wpcpm-for-administrators"' ) ), array( 1, 1, 1 ) );
 ck( 'with the line that says who it is for, once, in the view\'s head', array( substr_count( $out, '<p class="wpcpm-head__lede">Only Administrators see this section.</p>' ), substr_count( $out, 'Only Administrators see this section.' ) ), array( 1, 1 ) );
 ck( 'the answers the application gave', array( false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">Internship coordinator</td>' ), false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">English, Polish</td>' ), false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">Example Signer</td>' ) ), array( true, true, true ) );
-ck( 'and the history, in plain sentences, newest first, the revoke row with its note', 1 === preg_match( '/invitee@example\.test was accepted\..*account closed\. Note: Ended with the partnership\..*A student was linked to this institution\./s', $out ), true );
-ck( 'read for the institution being viewed, the whole history', $GLOBALS['history_reads'], array( array( 'record', $krakow ), array( 'audit', $krakow, 0 ) ) );
+ck( 'and the history, in plain sentences, newest first, the revoke row with its note', 1 === preg_match( '/invitee@example\.test was accepted\..*account closed\. Note: Ended with the partnership\..*A student was linked to this institution\./s', $out_history ), true );
+// From the application: the count beside the link to History, then the record. History: the count, then the rows.
+ck( 'read for the institution being viewed, the whole history', $GLOBALS['history_reads'], array( array( 'audit', $krakow, 0 ), array( 'record', $krakow ), array( 'audit', $krakow, 0 ), array( 'audit', $krakow, 0 ) ) );
 ck( 'alone on its view: no card of another view, no read line', array( $GLOBALS['card_calls'], substr_count( $out, 'Read from the program records on' ) ), array( array(), 0 ) );
 ck( 'and no other view of the Administrator\'s draws it', array( substr_count( render_as( $manager, array( 'wpcpm_institution_view' => $krakow ) ), 'id="wpcpm-for-administrators"' ), substr_count( render_as( $manager, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'students' ) ), 'id="wpcpm-for-administrators"' ) ), array( 0, 0 ) );
 
@@ -2184,9 +2224,9 @@ ck( 'an Administrator on the page they land on is asked to choose, and no sectio
 
 // An institution with nothing kept and nothing recorded still has the section, and says so.
 $GLOBALS['history_reads'] = array();
-$out                      = render_as( $manager, array( 'wpcpm_institution_view' => $institute, 'wpcpm_view' => 'administrators' ) );
-ck( 'an institution with nothing kept and no history is still shown the section, with both empty states', array( substr_count( $out, 'id="wpcpm-for-administrators"' ), false !== strpos( $out, 'Nothing kept from the application.' ), false !== strpos( $out, 'Nothing has been recorded for this institution yet.' ) ), array( 1, true, true ) );
-ck( 'and asked about that institution, not Krakow', $GLOBALS['history_reads'], array( array( 'record', $institute ), array( 'audit', $institute, 0 ) ) );
+$out                      = render_as( $manager, array( 'wpcpm_institution_view' => $institute, 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'application' ) ) . render_as( $manager, array( 'wpcpm_institution_view' => $institute, 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'history' ) );
+ck( 'an institution with nothing kept and no history is still shown the section, with both empty states', array( substr_count( $out, 'id="wpcpm-admin-answers"' ) + substr_count( $out, 'id="wpcpm-admin-history"' ), false !== strpos( $out, 'Nothing kept from the application.' ), false !== strpos( $out, 'Nothing has been recorded for this institution yet.' ) ), array( 2, true, true ) );
+ck( 'and asked about that institution, not Krakow', array_unique( array_column( $GLOBALS['history_reads'], 1 ) ), array( $institute ) );
 
 // An Administrator on an institution whose agreement is not settled: the banner, and the section.
 $out = banner_for( WPCPM_Institution_Agreement::SUMMARY_SUBMITTED );
@@ -2483,7 +2523,19 @@ ck( 'on the parts, Students hands the roster the titled view, prints its name on
 	false !== strpos( $students_on, 'wpcpm-ui-on' ),
 ), array( true, array( 'Students' ), 1, true, true ) );
 page_as( $rep, array( 'wpcpm_view' => 'institution' ) );
-ck( 'Your institution', $GLOBALS['card_calls'], array( 'WPCPM_Institution_Details_Card', 'WPCPM_Institution_People' ) );
+ck( 'Your institution opens on the details', $GLOBALS['card_calls'], array( 'WPCPM_Institution_Details_Card' ) );
+page_as( $rep, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ) );
+ck( 'and its second page is the people', $GLOBALS['card_calls'], array( 'WPCPM_Institution_People' ) );
+// The page holds that one card, so its content stands open on the page, at the card's anchor, with no fold to close (1.123.145).
+$GLOBALS['in_the_shell'] = true;
+$one_card                = main_html( page_as( $rep, array( 'wpcpm_view' => 'institution' ) ) );
+unset( $GLOBALS['in_the_shell'] );
+ck( 'the details stand open on their page: a section at the anchor, its name for a screen reader, no fold and no mark left', array(
+	1 === preg_match( '#<section class="[^"]*wpcpm-page-card" id="wpcpm-details"><h3 class="screen-reader-text" id="wpcpm-details-title">Details</h3>#', $one_card ),
+	false !== strpos( $one_card, '<p>what is on record</p>' ),
+	substr_count( $one_card, '<details' ),
+	strpos( $one_card, '<!-- wpcpm-card' ),
+), array( true, true, 0, false ) );
 
 // Each view: its title and sentence (design 12), and its cards.
 $views_expected = array(
@@ -2550,9 +2602,9 @@ $student_view = array( 'wpcpm_view' => 'students', 'wpcpm_institution_student' =
 $channels     = array(
 	array( WPCPM_Institution_Import_Form::FLASH, array( 'wpcpm_view' => 'enroll' ) ),
 	array( WPCPM_Institution_Request::FLASH_DETAILS, array( 'wpcpm_view' => 'institution' ) ),
-	array( channel_of( 'class-wpcpm-institution-people.php' ), array( 'wpcpm_view' => 'institution' ) ),
-	array( channel_of( 'class-wpcpm-institution-invite.php' ), array( 'wpcpm_view' => 'institution' ) ),
-	array( channel_of( 'class-wpcpm-institution-tutors.php' ), array( 'wpcpm_view' => 'institution' ) ),
+	array( channel_of( 'class-wpcpm-institution-people.php' ), array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ) ),
+	array( channel_of( 'class-wpcpm-institution-invite.php' ), array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ) ),
+	array( channel_of( 'class-wpcpm-institution-tutors.php' ), array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ) ),
 	array( channel_of( 'class-wpcpm-semester-report-screen.php' ), array( 'wpcpm_view' => 'reports' ) ),
 	array( channel_of( 'class-wpcpm-institution-student-form.php' ), $student_view ),
 	array( channel_of( 'class-wpcpm-institution-students.php' ), $student_view ),
@@ -2569,7 +2621,7 @@ foreach ( $channels as $row ) {
 	$GLOBALS['flash_for'] = $reader;
 	set_flash( $channel, array( 'status' => 'done' ) );
 	$elsewhere = array();
-	foreach ( array( array(), array( 'wpcpm_view' => 'students' ), array( 'wpcpm_view' => 'enroll' ), array( 'wpcpm_view' => 'reports' ), array( 'wpcpm_view' => 'institution' ), array( 'wpcpm_view' => 'agreement' ), array( 'wpcpm_view' => 'events' ) ) as $other ) {
+	foreach ( array( array(), array( 'wpcpm_view' => 'students' ), array( 'wpcpm_view' => 'enroll' ), array( 'wpcpm_view' => 'reports' ), array( 'wpcpm_view' => 'institution' ), array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ), array( 'wpcpm_view' => 'agreement' ), array( 'wpcpm_view' => 'events' ) ) as $other ) {
 		if ( $other !== $home ) {
 			$drawn       = page_as( $reader, $other );
 			$elsewhere[] = array( isset( $other['wpcpm_view'] ) ? $other['wpcpm_view'] : 'overview', has_flash( $channel ), substr_count( $drawn, 'data-channel="' . $channel . '"' ) );
@@ -2615,7 +2667,7 @@ $GLOBALS['flash_for'] = 45;
 set_flash( channel_of( 'class-wpcpm-institution-people.php' ), array( 'status' => 'added' ) );
 $overview = page_as( 45, array( 'wpcpm_institution_view' => $rec ) );
 ck( 'an Administrator\'s People message waits on the Overview of the school they view', array( has_flash( channel_of( 'class-wpcpm-institution-people.php' ) ), substr_count( $overview, 'data-channel=' ) ), array( true, 0 ) );
-ck( 'and Your institution of that school prints it once', substr_count( page_as( 45, array( 'wpcpm_view' => 'institution', 'wpcpm_institution_view' => $rec ) ), 'data-channel="' . channel_of( 'class-wpcpm-institution-people.php' ) . '"' ), 1 );
+ck( 'and Your institution of that school prints it once', substr_count( page_as( 45, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people', 'wpcpm_institution_view' => $rec ) ), 'data-channel="' . channel_of( 'class-wpcpm-institution-people.php' ) . '"' ), 1 );
 $GLOBALS['manage']    = array_values( array_diff( $GLOBALS['manage'], array( 45 ) ) );
 $GLOBALS['flash_for'] = 23;
 
@@ -2915,6 +2967,11 @@ function figure_values( $html ) {
 	preg_match_all( '#<p class="wpcpm-figure__value">(.*?)</p>#s', (string) $html, $m );
 	return $m[1];
 }
+/** The figures drawn with a bar, by label, each with its bar's width. */
+function figure_bars( $html ) {
+	preg_match_all( '#<p class="wpcpm-figure__label">([^<]*)</p><p class="wpcpm-figure__bar" aria-hidden="true"><span style="width: (\d+)%"></span></p>#', (string) $html, $m );
+	return array_combine( $m[1], array_map( 'intval', $m[2] ) );
+}
 function figure_bases( $html ) {
 	preg_match_all( '#<p class="wpcpm-figure__base">(.*?)</p>#s', (string) $html, $m );
 	return $m[1];
@@ -3088,12 +3145,26 @@ ck( 'and for an Administrator it keeps the school', head_actions_html( overview_
 ck( 'a tutor\'s head has none', head_buttons( overview_as( $tutor, $school ) ), array() );
 ck( 'a locked head has none', head_buttons( overview_as( $locked, $school ) ), array() );
 ck( 'figures', figure_labels( $html ), array( 'signed up', 'graduated', 'on the program now', 'waiting for a mentor' ) );
-ck( 'their values', figure_values( $html ), array( '5', '1', '3', '1' ) );
-ck( 'the base names the cohort', figure_bases( $html )[0], 'in January to June 2026' );
+ck( 'their values', array_map( 'strip_tags', figure_values( $html ) ), array( '5', '1', '3 / 5', '1 / 5' ) );
+ck( 'on the program now and waiting for a mentor are shares of signed up, each with a bar; the rest are counts', figure_bars( $html ), array( 'on the program now' => 60, 'waiting for a mentor' => 20 ) );
+ck( 'the base names the cohort, and a share says of whom it is one', figure_bases( $html ), array( 'in January to June 2026', 'in January to June 2026', 'of those who signed up', 'of those who signed up' ) );
+ck( 'the band is the shared one, figure for figure', false !== strpos( $html, WPCPM_Report_Card_Frame::figures( array(
+	array( 'value' => 5, 'label' => 'signed up', 'sub' => 'in January to June 2026' ),
+	array( 'value' => 1, 'label' => 'graduated', 'sub' => 'in January to June 2026' ),
+	array( 'value' => 3, 'of' => 5, 'label' => 'on the program now', 'sub' => 'of those who signed up' ),
+	array( 'value' => 1, 'of' => 5, 'label' => 'waiting for a mentor', 'sub' => 'of those who signed up' ),
+), 'Your students at a glance' ) ), true );
 ck( 'the band is the Sponsor Dashboard\'s, with its own label', false !== strpos( $html, '<section class="wpcpm-figures wpcpm-figures--4" aria-label="Your students at a glance">' ), true );
 ck( 'a zero is left out', figure_labels( overview_with_counts( 3, 0, 2, 1 ) ), array( 'signed up', 'on the program now', 'waiting for a mentor' ) );
 ck( 'and the band counts its cells', false !== strpos( overview_with_counts( 3, 0, 2, 1 ), 'wpcpm-figures wpcpm-figures--3' ), true );
 ck( 'all zero: no band', strpos( overview_with_counts( 0, 0, 0, 0 ), 'wpcpm-figures' ), false );
+// A share counts the people it is a share of: a lead (Interested), which signing up does not count, is in neither number.
+hold_counts( 1, 0, 1, 0 );
+$GLOBALS['groups'][ $rec ]['2026-H1']['current'] = array( array( 'status' => 'In Sensei' ), array( 'status' => 'Interested' ) );
+$GLOBALS['groups'][ $rec ]['2026-H1']['waiting'] = array( array( 'status' => 'Interested' ) );
+$lead_html = overview_as( $rep, $school );
+ck( 'a lead is no part of a share: one student signed up, one of one on the program, nobody waiting', array( figure_labels( $lead_html ), array_map( 'strip_tags', figure_values( $lead_html ) ) ), array( array( 'signed up', 'on the program now' ), array( '1', '1 / 1' ) ) );
+hold_counts( 5, 1, 3, 1 );
 ck( 'and no read line without it', strpos( overview_with_counts( 0, 0, 0, 0 ), 'Read from the program records on' ), false );
 ck( 'no figures for a locked school', strpos( overview_as( $locked, $school ), 'wpcpm-figures' ), false );
 ck( 'a tutor reads them, as the Students view is theirs', figure_labels( overview_as( $tutor, $school ) ), array( 'signed up', 'graduated', 'on the program now', 'waiting for a mentor' ) );
@@ -3227,7 +3298,7 @@ function work_html( $html ) {
 hold_more();
 $more_rep = overview_as( $rep, $school );
 // Fix round 1, B3: the figures are disjoint: the student waiting to graduate is counted there alone, beside the graduates.
-ck( 'A1: the figures gain waiting to graduate, beside graduated, and add up to no more than signed up', array( figure_labels( $more_rep ), figure_values( $more_rep ) ), array( array( 'signed up', 'graduated', 'waiting to graduate', 'on the program now', 'waiting for a mentor' ), array( '6', '1', '1', '3', '1' ) ) );
+ck( 'A1: the figures gain waiting to graduate, beside graduated, and add up to no more than signed up', array( figure_labels( $more_rep ), figure_values( $more_rep ) ), array( array( 'signed up', 'graduated', 'waiting to graduate', 'on the program now', 'waiting for a mentor' ), array( '6', '1', '1', '3<small> / 6</small>', '1<small> / 6</small>' ) ) );
 // Fix round 1, B1: the four are facts of the school under Good to know, with no tag, counted nowhere.
 ck( 'A2 to A5: nothing waits; the four facts with no tag under Good to know, in the order a placement runs', groups_of( $more_rep ), array(
 	'Waiting for you' => array( 'Nothing waits for you.' ),
@@ -3240,15 +3311,40 @@ ck( 'each opens its narrowed list on the Students view', array_map( static funct
 	$page . '?wpcpm_view=students&wpcpm_only=pending-graduation#wpcpm-roster',
 ) );
 ck( 'the wait to graduate of one student says when it began, in the site\'s date format', false !== strpos( $more_rep, 'The program is checking their work. The wait began on ' . gmdate( 'F j, Y', 1792800000 ) . '.' ), true );
-ck( 'A6 and A7: What your students work on, under Good to know: the teams most first in the key and value table, then one muted line', array(
+ck( 'A6 and A7: What your students work on, under Good to know: whose teams they are, a line for each team, most first, with a bar and its share, then one muted line', array(
 	strpos( $more_rep, 'wpcpm-institution__work' ) > strpos( $more_rep, 'wpcpm-institution__news' ) && strpos( $more_rep, 'wpcpm-institution__work' ) < strpos( $more_rep, 'wpcpm-institution__contact' ),
 	work_html( $more_rep ),
 ), array( true, '<section class="wpcpm-institution__work" aria-labelledby="wpcpm-institution-overview-work"><h2 class="wpcpm-ui-h" id="wpcpm-institution-overview-work">What your students work on</h2>'
-	. '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" aria-labelledby="wpcpm-institution-overview-work"><tbody role="rowgroup">'
-	. '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text">Polyglots</th><td class="wpcpm-ui-cell--text" role="cell">3 students</td></tr>'
-	. '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text">Core</th><td class="wpcpm-ui-cell--text" role="cell">2 students</td></tr>'
-	. '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text">Training</th><td class="wpcpm-ui-cell--text" role="cell">1 student</td></tr>'
-	. '</tbody></table><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">2 mentors work with your students. Hours are on record for 3 of 6 students.</p></section>' ) );
+	. '<p class="wpcpm-ui-intro">Students on each contribution team, of the 6 who signed up in January to June 2026.</p>'
+	. '<dl class="wpcpm-institution__teams">'
+	. '<div><dt>Polyglots</dt><dd>' . WPCPM_Report_Card_Frame::bar( 3, 6 ) . '</dd></div>'
+	. '<div><dt>Core</dt><dd>' . WPCPM_Report_Card_Frame::bar( 2, 6 ) . '</dd></div>'
+	. '<div><dt>Training</dt><dd>' . WPCPM_Report_Card_Frame::bar( 1, 6 ) . '</dd></div>'
+	. '</dl><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">2 mentors work with your students. Hours are on record for 3 of 6 students.</p></section>' ) );
+// 30 December 2026: the two blocks at the page's foot stand side by side, in one row that holds them and nothing else.
+$pair_of = static function ( $html ) {
+	return preg_match( '#<div class="wpcpm-institution__pair">(.*?</section>)</div>#s', (string) $html, $m ) ? preg_match_all( '#<section class="wpcpm-institution__(\w+)"#', $m[1], $n ) ? $n[1] : array() : null;
+};
+ck( 'what the students work on and the contact stand in one row, or the one of them there is', array(
+	$pair_of( $more_rep ),
+	$pair_of( overview_as( $locked, $school ) ),
+	$pair_of( overview_no_contact( $rep ) ),
+), array( array( 'work', 'contact' ), array( 'contact' ), array( 'work' ) ) );
+// One student enrolled twice in the semester is one person on a team, so the team's share is of people too, and it says so.
+$twice_rows = &$GLOBALS['opts'][ 'wpcpm_roster_' . $rec ]['rows'];
+foreach ( array_keys( $twice_rows ) as $twice_key ) {
+	$twice_rows[ $twice_key ]['email_key'] = strtolower( str_replace( ' ', '.', $twice_rows[ $twice_key ]['name'] ) ) . '@example.org';
+}
+$twice_even = work_html( overview_as( $rep, $school ) );
+$twice_rows['recSTU00000000102']['email_key'] = $twice_rows['recSTU00000000101']['email_key'];
+unset( $twice_rows );
+$twice_html = work_html( overview_as( $rep, $school ) );
+ck( 'six people on six enrollments: the shares are of six, with nothing to explain', array( false !== strpos( $twice_even, 'of the 6 who signed up in January to June 2026.</p>' ), substr_count( $twice_even, WPCPM_Report_Card_Frame::bar( 3, 6 ) ) ), array( true, 1 ) );
+ck( 'five people on six enrollments: the shares are of five, the line says why, and the hours count people too', array(
+	false !== strpos( $twice_html, '<p class="wpcpm-ui-intro">Students on each contribution team, of the 5 who signed up in January to June 2026. A student enrolled twice counts once here.</p>' ),
+	substr_count( $twice_html, WPCPM_Report_Card_Frame::bar( 3, 5 ) ),
+	false !== strpos( $twice_html, 'Hours are on record for 2 of 5 students.' ),
+), array( true, 1, true ) );
 hold_more( false );
 ck( 'with no team, the line alone under the heading', work_html( overview_as( $rep, $school ) ), '<section class="wpcpm-institution__work" aria-labelledby="wpcpm-institution-overview-work"><h2 class="wpcpm-ui-h" id="wpcpm-institution-overview-work">What your students work on</h2><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">2 mentors work with your students. Hours are on record for 3 of 6 students.</p></section>' );
 hold_more();
@@ -3271,18 +3367,61 @@ foreach ( array( 'held' => $more_rep, 'tutor' => $more_tutor, 'admin' => $more_a
 }
 ck( 'B3: graduated, waiting to graduate, on the program now and waiting for a mentor never add up to more than signed up', array_values( array_unique( $more_sums ) ), array( true ) );
 
-// Fix round 4 (read off the pictures): the block's table stands on the page with no card around it, and its team names
-// stood 12px in from the heading above them and the line under them. The page's sheet sets the table's outer cells at
-// the table's edges, as the parts set a card's table.
+// 30 December 2026: a team's line is its name, its bar and its number, a hairline between two lines; the row of the two
+// blocks needs no query: as many columns of 400px as fit.
 $more_inst_css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/institution.css' );
+$more_bar_at = static function ( $from ) use ( $more_inst_css ) { return preg_match( '/@media \(min-width: ' . $from . 'px\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/', (string) strstr( (string) preg_replace( '~/\*.*?\*/~s', '', $more_inst_css ), '@media (min-width: ' . $from . 'px) {' . "\n\t.wpcpm-frame .wpcpm-institution .wpcpm-roster__bar" ), $m ) ? $m[1] : ''; };
+$more_bar_600 = $more_bar_at( 600 );
+$more_bar_1100 = $more_bar_at( 1100 );
 ck(
-	'What your students work on: the table\'s outer cells have no padding at its edges, so the team names line up with the heading',
+	'the Students page\'s fields: from 600px the search has a line of its own, for its hint, and the three choices and Show the next, Show level with the boxes; from 1100px all of them stand on one line, which never wraps, and the search alone gives way',
 	array(
-		preg_match( '/\.wpcpm-frame \.wpcpm-institution__work \.wpcpm-ui-table th:first-child,\s*\.wpcpm-frame \.wpcpm-institution__work \.wpcpm-ui-table td:first-child\s*\{\s*padding-inline-start:\s*0;/', $more_inst_css ),
-		preg_match( '/\.wpcpm-frame \.wpcpm-institution__work \.wpcpm-ui-table th:last-child,\s*\.wpcpm-frame \.wpcpm-institution__work \.wpcpm-ui-table td:last-child\s*\{\s*padding-inline-end:\s*0;/', $more_inst_css ),
-		false !== strpos( work_html( $more_rep ), '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue"' ),
+		preg_match( '/\.wpcpm-roster__bar > \.wpcpm-ui-narrow\s*\{\s*align-items:\s*flex-start;\s*display:\s*flex;\s*flex-wrap:\s*wrap;/', $more_bar_600 ),
+		preg_match( '/\.wpcpm-ui-narrow > \.wpcpm-ui-field\s*\{\s*flex:\s*1 1 130px;/', $more_bar_600 ),
+		preg_match( '/\.wpcpm-ui-field:first-child\s*\{\s*flex-basis:\s*100%;/', $more_bar_600 ),
+		preg_match( '/\.wpcpm-ui-field:nth-child\( 2 \)\s*\{\s*flex-basis:\s*200px;/', $more_bar_600 ),
+		preg_match( '/\.wpcpm-ui-narrow__send\s*\{\s*margin-top:\s*calc\( 20px \+ var\( --wpcpm-f-tie \) \);/', $more_bar_600 ),
+		preg_match( '/\.wpcpm-roster__bar > \.wpcpm-ui-narrow\s*\{\s*flex-wrap:\s*nowrap;/', $more_bar_1100 ),
+		preg_match( '/\.wpcpm-ui-narrow > \.wpcpm-ui-field\s*\{\s*flex:\s*1 0 140px;/', $more_bar_1100 ),
+		preg_match( '/\.wpcpm-ui-field:first-child\s*\{\s*flex:\s*2 1 220px;/', $more_bar_1100 ),
+		preg_match( '/\.wpcpm-ui-field:nth-child\( 2 \)\s*\{\s*flex-basis:\s*230px;/', $more_bar_1100 ),
 	),
-	array( 1, 1, true )
+	array( 1, 1, 1, 1, 1, 1, 1, 1, 1 )
+);
+ck(
+	'on a phone the semester has a line of its own, so its name and its number are never cut; the group and the order share the next, and Show takes the last',
+	array(
+		preg_match( '/@container wpcpm-main \( max-width: 479\.98px \) \{\s*\.wpcpm-frame \.wpcpm-institution \.wpcpm-roster__bar > \.wpcpm-ui-narrow > \.wpcpm-ui-field:nth-child\( 2 \),\s*\.wpcpm-frame \.wpcpm-institution \.wpcpm-roster__bar > \.wpcpm-ui-narrow > \.wpcpm-ui-narrow__send\s*\{\s*flex-basis:\s*100%;/', $more_inst_css ),
+		preg_match( '/\.wpcpm-roster__bar > \.wpcpm-ui-narrow > \.wpcpm-ui-narrow__send > \*\s*\{\s*width:\s*100%;/', $more_inst_css ),
+	),
+	array( 1, 1 )
+);
+ck(
+	'the cohort\'s numbers stand on a line under its name, the file of it after them on a phone, 12px over the first group; what a search found is 12px under what is chosen',
+	array(
+		preg_match( '/\.wpcpm-roster__view > \.wpcpm-ui-list-head\s*\{\s*margin-bottom:\s*var\( --wpcpm-f-gap \);/', $more_inst_css ),
+		preg_match( '/\n\.wpcpm-frame \.wpcpm-institution \.wpcpm-roster__view > \.wpcpm-ui-list-head > \.wpcpm-ui-list-head__note\s*\{\s*flex-basis:\s*100%;\s*order:\s*0;/', $more_inst_css ),
+		preg_match( '/@media \(min-width: 600px\) \{\s*\.wpcpm-frame \.wpcpm-institution \.wpcpm-roster__view > \.wpcpm-ui-list-head > \.wpcpm-ui-list-head__note\s*\{\s*order:\s*1;/', $more_inst_css ),
+		preg_match( '/\.wpcpm-roster__view > \.wpcpm-ui-chosen \+ \.wpcpm-ui-intro\s*\{\s*margin-top:\s*var\( --wpcpm-f-gap \);/', $more_inst_css ),
+	),
+	array( 1, 1, 1, 1 )
+);
+ck(
+	'a list stands 16px under the sentence that opens it, and a fold right after a list draws no second hairline over itself',
+	array(
+		preg_match( '/\.wpcpm-frame \.wpcpm-institution \.wpcpm-ui-intro \+ \.wpcpm-ui-list\s*\{\s*margin-top:\s*var\(\s*--wpcpm-f-block\s*\);\s*\}/', $more_inst_css ),
+		preg_match( '/\.wpcpm-frame \.wpcpm-institution \.wpcpm-ui-list \+ \.wpcpm-ui-fold--inner\s*\{\s*border-top:\s*0;\s*\}/', $more_inst_css ),
+	),
+	array( 1, 1 )
+);
+ck(
+	'the row of the two blocks: two columns where each has 400px, one where it has not, with no query of its own; the teams\' lines have hairlines between them',
+	array(
+		preg_match( '/\.wpcpm-frame \.wpcpm-institution__pair\s*\{[^}]*grid-template-columns:\s*repeat\(\s*auto-fit,\s*minmax\(\s*min\(\s*100%,\s*400px\s*\),\s*1fr\s*\)\s*\);/', $more_inst_css ),
+		preg_match( '/\.wpcpm-frame \.wpcpm-institution__teams > div \+ div\s*\{\s*border-top:\s*1px solid var\(\s*--wpcpm-f-line\s*\);/', $more_inst_css ),
+		preg_match( '/__work \.wpcpm-ui-table/', $more_inst_css ),
+	),
+	array( 1, 1, 0 )
 );
 
 // Fix round 2 (found in the pictures): with five figures the band kept its four columns, the fifth figure wrapped under
@@ -3332,13 +3471,13 @@ function anchor_maps( $html ) {
 $maps = anchor_maps( page_as( $rep, array() ) );
 ck( 'a representative\'s Overview prints one map, in the main area', array( count( $maps ), count( anchor_maps( main_html( page_as( $rep, array() ) ) ) ) ), array( 1, 1 ) );
 $map = isset( $maps[0] ) && is_array( $maps[0] ) ? $maps[0] : array();
-ck( 'it sends each old anchor to its view', array_intersect_key( $map, array_flip( array( 'wpcpm-import', 'wpcpm-report', 'wpcpm-details', 'wpcpm-people', 'wpcpm-tutors', 'wpcpm-student-form', 'wpcpm-agreement', 'wpcpm-sevents' ) ) ), array(
+ck( 'it sends each old anchor to its view, and to the page of it', array_intersect_key( $map, array_flip( array( 'wpcpm-import', 'wpcpm-report', 'wpcpm-details', 'wpcpm-people', 'wpcpm-tutors', 'wpcpm-student-form', 'wpcpm-agreement', 'wpcpm-sevents' ) ) ), array(
 	'wpcpm-student-form' => $page . '?wpcpm_view=students',
 	'wpcpm-import'       => $page . '?wpcpm_view=enroll',
 	'wpcpm-report'       => $page . '?wpcpm_view=reports',
-	'wpcpm-details'      => $page . '?wpcpm_view=institution',
-	'wpcpm-people'       => $page . '?wpcpm_view=institution',
-	'wpcpm-tutors'       => $page . '?wpcpm_view=institution',
+	'wpcpm-details'      => $page . '?wpcpm_view=institution&wpcpm_page=details',
+	'wpcpm-people'       => $page . '?wpcpm_view=institution&wpcpm_page=people',
+	'wpcpm-tutors'       => $page . '?wpcpm_view=institution&wpcpm_page=people',
 	'wpcpm-agreement'    => $page . '?wpcpm_view=agreement',
 	'wpcpm-sevents'      => $page . '?wpcpm_view=events',
 ) );
@@ -3348,7 +3487,7 @@ ck( 'a tutor\'s holds no Enroll students and no Events', array( count( $tmap ), 
 ck( 'a locked school\'s representative\'s holds the Agreement alone', anchor_maps( page_as( $locked, array() ) ), array( array( 'wpcpm-agreement' => $page . '?wpcpm_view=agreement' ) ) );
 $amap = anchor_maps( page_as( $admin, array( 'wpcpm_institution_view' => $rec ) ) );
 $aone = isset( $amap[0] ) && is_array( $amap[0] ) ? $amap[0] : array();
-ck( 'an Administrator\'s addresses hold the school, every one, the For Administrators cards among them', array( count( $amap ), count( $aone ) > 0 && count( array_filter( $aone, function ( $u ) use ( $rec ) { return false !== strpos( $u, 'wpcpm_institution_view=' . $rec ); } ) ) === count( $aone ), $aone['wpcpm-for-administrators'] ?? '' ), array( 1, true, $page . '?wpcpm_view=administrators&wpcpm_institution_view=' . $rec ) );
+ck( 'an Administrator\'s addresses hold the school, every one, the For Administrators cards among them', array( count( $amap ), count( $aone ) > 0 && count( array_filter( $aone, function ( $u ) use ( $rec ) { return false !== strpos( $u, 'wpcpm_institution_view=' . $rec ); } ) ) === count( $aone ), $aone['wpcpm-for-administrators'] ?? '' ), array( 1, true, $page . '?wpcpm_view=administrators&wpcpm_page=application&wpcpm_institution_view=' . $rec ) );
 ck( 'and nothing of the other school', false !== strpos( implode( ' ', $aone ), $rec2 ), false );
 $others = array();
 foreach ( array( 'students', 'enroll', 'reports', 'institution', 'agreement', 'events' ) as $view ) {
@@ -3374,6 +3513,12 @@ function t23_views_of( $html, array $base ) {
 		$query = (string) parse_url( html_entity_decode( $item['url'], ENT_QUOTES ), PHP_URL_QUERY );
 		parse_str( $query, $get );
 		$out[ $item['label'] ] = $get + $base;
+		// Every page of a view that is split (1.123.145).
+		foreach ( pages_of_view( $get['wpcpm_view'] ?? '' ) as $page ) {
+			if ( array() !== $page ) {
+				$out[ $item['label'] . ', ' . $page['wpcpm_page'] ] = $page + $get + $base;
+			}
+		}
 	}
 	return $out;
 }
@@ -3437,6 +3582,134 @@ $t23_want = array_fill_keys( array_keys( wpcpm_view_heads() ), 'same' );
 ksort( $t23_want );
 ck( 'and the head every card suite draws its real card under is the page\'s own, for each of the seven views', $t23_heads, $t23_want );
 unset( $GLOBALS['theme_support']['wpcpm-dashboard-frame'] );
+
+echo "\n=== Short pages (1.123.145) ===\n";
+
+// The Partnership card, stood in for to its contract from here on: it draws the part it is asked for, for an Administrator
+// and once the site keeps the record of institutions.
+if ( ! class_exists( 'WPCPM_Institution_Talks' ) ) {
+	class WPCPM_Institution_Talks {
+		public static function draws( $key ) { return ! empty( $GLOBALS['institutions_on_site'] ) && current_user_can( WPCPM_Roles::CAP_MANAGE ); }
+		public static function count_for( $key ) { return 3; }
+		public static function render( $key, array $context = array() ) {
+			$GLOBALS['card_calls'][] = __CLASS__ . ' ' . ( $context['part'] ?? 'whole' );
+			echo '<div data-card="talks"></div>';
+		}
+	}
+}
+/** The row of links a page prints: each link's words, its count, its address, whether it is the page shown, and the parts it names. */
+function pages_row( $html ) {
+	$main = main_html( $html );
+	if ( 1 !== preg_match( '#<nav class="wpcpm-ui-pages" aria-label="([^"]*)">(.*?)</nav>#s', $main, $nav ) ) {
+		return array();
+	}
+	preg_match_all( '#<li><a href="([^"]*)"( aria-current="page")?(?: data-wpcpm-anchors="([^"]*)")?>([^<]*?)(?: <span class="wpcpm-ui-count">([^<]*)</span>)?</a></li>#', $nav[2], $links, PREG_SET_ORDER );
+	return array(
+		'label' => html_entity_decode( $nav[1], ENT_QUOTES ),
+		'links' => array_map( static function ( $l ) { return array( 'words' => $l[4], 'count' => $l[5] ?? '', 'href' => html_entity_decode( $l[1], ENT_QUOTES ), 'shown' => '' !== $l[2], 'anchors' => '' === $l[3] ? array() : explode( ' ', $l[3] ) ); }, $links ),
+	);
+}
+/** The words of the row's links, the shown one between square brackets, each with its count. */
+function row_words( $html ) {
+	return array_map( static function ( $l ) { return ( $l['shown'] ? '[' . $l['words'] . ']' : $l['words'] ) . ( '' !== $l['count'] ? ' ' . $l['count'] : '' ); }, pages_row( $html )['links'] ?? array() );
+}
+$GLOBALS['institutions_on_site'] = true;
+$sp_school = array( 'wpcpm_institution_view' => $rec );
+$sp_people = count( WPCPM_Institution_Members::members_of( $rec ) );
+$GLOBALS['audit_rows'][ $rec ] = array_fill( 0, 27, array( 'id' => 1, 'kind' => 'student_linked', 'actor' => 0, 'message' => '', 'data' => array(), 'time' => 1756100000 ) );
+
+$sp_html = page_as( $rep, array( 'wpcpm_view' => 'institution' ) );
+ck( 'Your institution, a representative: Details and People with how many, Details shown', array( pages_row( $sp_html )['label'], row_words( $sp_html ), array_column( pages_row( $sp_html )['links'], 'href' ) ), array( 'Your institution', array( '[Details]', 'People ' . $sp_people ), array( $page . '?wpcpm_view=institution&wpcpm_page=details', $page . '?wpcpm_view=institution&wpcpm_page=people' ) ) );
+ck( 'the row stands under the view\'s title and lead', 1 === preg_match( '#</header><nav class="wpcpm-ui-pages"#', $sp_html ), true );
+$sp_html = page_as( $rep, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ) );
+ck( 'its second page: People shown, and only its card drawn', array( row_words( $sp_html ), $GLOBALS['card_calls'] ), array( array( 'Details', '[People] ' . $sp_people ), array( 'WPCPM_Institution_People' ) ) );
+$sp_html = page_as( $admin, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ) + $sp_school );
+ck( 'an Administrator viewing the school: the same two, every link with the school', array( row_words( $sp_html ), array_column( pages_row( $sp_html )['links'], 'href' ) ), array( array( 'Details', '[People] ' . $sp_people ), array( $page . '?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . $rec, $page . '?wpcpm_view=institution&wpcpm_page=people&wpcpm_institution_view=' . $rec ) ) );
+$sp_tutor = array();
+foreach ( array( '', 'details', 'people', 'history' ) as $asked ) {
+	$sp_html    = page_as( $tutor, array_filter( array( 'wpcpm_view' => 'institution', 'wpcpm_page' => $asked ) ) );
+	$sp_tutor[] = array( row_words( $sp_html ), $GLOBALS['card_calls'] );
+}
+ck( 'a tutor has one page, the People, whatever the address asks, and no row of one link', $sp_tutor, array_fill( 0, 4, array( array(), array( 'WPCPM_Institution_People' ) ) ) );
+
+$sp_admin = array();
+foreach ( array( '', 'partnership', 'notes', 'application', 'history' ) as $asked ) {
+	$sp_html    = page_as( $admin, array_filter( array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => $asked ) ) + $sp_school );
+	$sp_admin[] = array( row_words( $sp_html ), array_merge( $GLOBALS['card_calls'], array_values( array_filter( array( 'wpcpm-admin-answers', 'wpcpm-admin-history' ), static function ( $id ) use ( $sp_html ) { return false !== strpos( $sp_html, 'id="' . $id . '"' ); } ) ) ) );
+}
+ck( 'For Administrators: four pages, Notes and History with how many, each drawing its own card alone, Partnership first', $sp_admin, array(
+	array( array( '[Partnership]', 'Notes 3', 'From the application', 'History 27' ), array( 'WPCPM_Institution_Talks partnership' ) ),
+	array( array( '[Partnership]', 'Notes 3', 'From the application', 'History 27' ), array( 'WPCPM_Institution_Talks partnership' ) ),
+	array( array( 'Partnership', '[Notes] 3', 'From the application', 'History 27' ), array( 'WPCPM_Institution_Talks notes' ) ),
+	array( array( 'Partnership', 'Notes 3', '[From the application]', 'History 27' ), array( 'wpcpm-admin-answers' ) ),
+	array( array( 'Partnership', 'Notes 3', 'From the application', '[History] 27' ), array( 'wpcpm-admin-history' ) ),
+) );
+$sp_wrong = array();
+foreach ( array( 'no-such-page', 'people', 'write', '<b>', array( 'history' ) ) as $asked ) {
+	$sp_wrong[] = array( row_words( page_as( $admin, array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => $asked ) + $sp_school ) )[0] ?? '', row_words( page_as( $rep, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' === $asked ? 'notes' : $asked ) ) )[0] ?? '' );
+}
+ck( 'a page that is not one of the view\'s shows the first', $sp_wrong, array_fill( 0, 5, array( '[Partnership]', '[Details]' ) ) );
+$GLOBALS['institutions_on_site'] = false;
+ck( 'while the site keeps no record of institutions there is no Partnership and no Notes: the first page is From the application, asked for either', array( row_words( page_as( $admin, array( 'wpcpm_view' => 'administrators' ) + $sp_school ) ), row_words( page_as( $admin, array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'notes' ) + $sp_school ) ) ), array_fill( 0, 2, array( '[From the application]', 'History 27' ) ) );
+$GLOBALS['institutions_on_site'] = true;
+$sp_member = page_as( $rep, array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'notes' ) );
+ck( 'a member who asks for a page of For Administrators is drawn the Overview, with no row and no card', array( pages_row( $sp_member ), $GLOBALS['card_calls'], current_item( $sp_member ) ), array( array(), array(), 'Overview' ) );
+
+// An address with no page that asks for something of one, as links sent before the split do.
+ck( 'a page or a number of rows of the history opens History; a contact to add opens People', array(
+	row_words( page_as( $admin, array( 'wpcpm_view' => 'administrators', 'wpcpm_history_page' => '2' ) + $sp_school ) )[3],
+	row_words( page_as( $admin, array( 'wpcpm_view' => 'administrators', 'wpcpm_history_rows' => '50' ) + $sp_school ) )[3],
+	row_words( page_as( $admin, array( 'wpcpm_view' => 'institution', 'wpcpm_people_add' => 'contact' ) + $sp_school ) )[1],
+	row_words( page_as( $admin, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'details', 'wpcpm_people_add' => 'contact' ) + $sp_school ) )[0],
+), array( '[History] 27', '[History] 27', '[People] ' . $sp_people, '[Details]' ) );
+
+// Every part of the views that are split is named by the one link of the row whose page holds it, as the script reads it
+// (assets/js/dashboard-open.js), and that is the page its address names.
+$sp_named = array();
+foreach ( array( 'institution', 'administrators' ) as $sp_view ) {
+	foreach ( pages_row( page_as( $admin, array( 'wpcpm_view' => $sp_view ) + $sp_school ) )['links'] as $l ) {
+		foreach ( $l['anchors'] as $id ) {
+			$sp_named[ $id ][] = $l['href'];
+		}
+	}
+}
+$sp_want = array();
+foreach ( array( 'institution', 'administrators' ) as $sp_view ) {
+	foreach ( array_merge( WPCPM_Institutions_Dashboard::VIEW_CARDS[ $sp_view ], WPCPM_Institutions_Dashboard::MODULE_ANCHORS[ $sp_view ] ?? array(), ...array_values( WPCPM_Institutions_Dashboard::VIEW_PAGES[ $sp_view ] ) ) as $part ) {
+		$card                        = in_array( $part, WPCPM_Institutions_Dashboard::VIEW_CARDS[ $sp_view ], true ) ? $part : WPCPM_Institutions_Dashboard::VIEW_CARDS[ $sp_view ][0];
+		$sp_want[ 'wpcpm-' . $part ] = array( (string) strtok( WPCPM_Institutions_Dashboard::card_url( $card, $rec, 'wpcpm-' . $part ), '#' ) );
+	}
+}
+ksort( $sp_named );
+ksort( $sp_want );
+ck( 'every anchor of the two views, the cards\' and the ones inside them, is on one link of the row: its own page', $sp_named, $sp_want );
+ck( 'and they are the ones the handlers and the links come back to', count( $sp_want ) >= 19, true );
+
+// Enroll students' form draws its own row, in its place, while it is drawn (bin/test-institution-import-form.php): each link
+// names the boxes its page alone holds, and neither names the form, which is on both.
+$sp_enroll = pages_row( '<div class="wpcpm-frame__main">' . WPCPM_Institutions_Dashboard::pages_row( 'enroll', 'Enroll students', array( 'one' => array( 'label' => 'One student' ), 'list' => array( 'label' => 'A list' ) ), 'one', '' ) . '</div></div></div>' );
+ck( 'Enroll students: a link to a box of the list opens A list, one to a box of the student One student', array_map( static function ( $l ) { return array( $l['words'], $l['shown'], substr( $l['href'], (int) strpos( $l['href'], '?' ) ), $l['anchors'] ); }, $sp_enroll['links'] ?? array() ), array(
+	array( 'One student', true, '?wpcpm_view=enroll&wpcpm_page=one', array( 'wpcpm-import-name', 'wpcpm-import-email', 'wpcpm-import-field_of_study', 'wpcpm-import-tutor' ) ),
+	array( 'A list', false, '?wpcpm_view=enroll&wpcpm_page=list', array( 'wpcpm-import-file', 'wpcpm-import-paste' ) ),
+) );
+
+// The school is changed in place: the page asked for stays, the first one is not named, a wrong one is dropped.
+ck( 'Viewing as institution keeps the view and the page asked for', array_map( static function ( $get ) use ( $admin, $sp_school ) { return hidden_inputs( page_as( $admin, $get + $sp_school ), 'wpcpm-institution-switcher' ); }, array( array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'notes' ), array( 'wpcpm_view' => 'administrators' ), array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'x' ), array( 'wpcpm_view' => 'reports', 'wpcpm_page' => 'prints' ) ) ), array( array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'notes' ), array( 'wpcpm_view' => 'administrators' ), array( 'wpcpm_view' => 'institution' ), array( 'wpcpm_view' => 'reports' ) ) );
+ck( 'no other view prints a row, the report\'s own screen and the enrollment form apart', array_map( static function ( $view ) use ( $rep ) { return pages_row( page_as( $rep, array( 'wpcpm_view' => $view ) ) ); }, array( 'overview', 'students', 'enroll', 'reports', 'agreement', 'events' ) ), array_fill( 0, 6, array() ) );
+
+// Which page an unasked outcome is on is the card's own (bin/test-institution-talks-card.php): here, that a page draws its
+// own card and no other, so no other page's outcome is taken.
+// A reader of their own: what one took is remembered for the rest of the run.
+$GLOBALS['users'][70] = new WP_User( 70, 'Reader Example', 'reader70@example.edu', array( WPCPM_Roles::ROLE_INSTITUTION ) );
+$GLOBALS['umeta'][70][ WPCPM_Institution_Members::META_RECORD_ID ] = $rec;
+$GLOBALS['umeta'][70][ WPCPM_Institution_Members::META_ACTIVE ]    = '1';
+$GLOBALS['flash_for'] = 70;
+set_flash( channel_of( 'class-wpcpm-institution-people.php' ), array( 'status' => 'done' ) );
+page_as( 70, array( 'wpcpm_view' => 'institution' ) );
+$sp_waits = has_flash( channel_of( 'class-wpcpm-institution-people.php' ) );
+$sp_html  = page_as( 70, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ) );
+ck( 'an outcome of the People waits on Details and is said on People, once', array( $sp_waits, substr_count( $sp_html, 'data-channel="' . channel_of( 'class-wpcpm-institution-people.php' ) . '"' ), has_flash( channel_of( 'class-wpcpm-institution-people.php' ) ) ), array( true, 1, false ) );
+unset( $GLOBALS['institutions_on_site'], $GLOBALS['audit_rows'][ $rec ] );
 
 $GLOBALS['kept']   = array();
 $GLOBALS['manage'] = array( 4 );

@@ -275,9 +275,9 @@ final class WPCPM_Sponsor_Offer_Review {
 	}
 
 	/**
-	 * One item of the queue, as the Administrator Dashboard's card draws it: the title and the company,
-	 * whether it is a new offer or changes to a live one, who sent it and when, what students would
-	 * read, the codes it adds (1.123.20), and the decision, on the shared parts (`render_item_parts()`).
+	 * What an item's line opens on, on the Administrator Dashboard's card, whose line has said the title, the company
+	 * and whether it is a new offer: who sent it and when, what students would read, the codes it adds (1.123.20), and
+	 * the decision, on the shared parts (`render_item_parts()`).
 	 * Every value is the sponsor's or the member's and is escaped; a code is printed as text in `code`,
 	 * never as a link.
 	 *
@@ -289,19 +289,15 @@ final class WPCPM_Sponsor_Offer_Review {
 	}
 
 	/**
-	 * One item on the shared parts (design 2.10, 2.6, 4.1): the item
-	 * header (the offer's title; then the company, whether it is a new offer or changes to a live one, "Sent ..." and
-	 * "By ..." as muted facts), what students would read and the codes it adds, as today, then the decision as one
-	 * Decide area. The item keeps its article and its anchor, as today.
+	 * One item on the shared parts (design 2.10, 2.6, 4.1): "Sent ..." and "By ..." as muted facts, what students would
+	 * read and the codes it adds, as today, then the decision as one Decide area. The item keeps its article and its
+	 * anchor, as today.
 	 *
 	 * @param array  $row  One row of `waiting_all()`.
 	 * @param string $back `WPCPM_Return::DASHBOARD` to come back to the dashboard, else ''.
 	 */
 	private static function render_item_parts( array $row, $back ) {
-		$facts = array(
-			(string) $row['company'],
-			'new' === $row['change'] ? __( 'A new offer', 'wpcredits-program-manager' ) : __( 'Changes to a live offer', 'wpcredits-program-manager' ),
-		);
+		$facts = array();
 
 		if ( (int) $row['at'] > 0 ) {
 			/* translators: %s: how long ago. */
@@ -313,15 +309,7 @@ final class WPCPM_Sponsor_Offer_Review {
 			$facts[] = sprintf( __( 'By %s', 'wpcredits-program-manager' ), (string) $row['by'] );
 		}
 
-		$header = WPCPM_UI::item_header(
-			array(
-				'name'  => (string) $row['title'],
-				'facts' => $facts,
-			)
-		);
-
-		echo WPCPM_UI::item_open( 'wpcpm-sponsor-offer', 'wpcpm-sponsor-offer-' . (int) $row['id'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header().
+		echo WPCPM_UI::item_open( 'wpcpm-sponsor-offer', 'wpcpm-sponsor-offer-' . (int) $row['id'] ) . WPCPM_UI::facts_line( $facts ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 		self::render_details( $row );
 		self::render_decision( (int) $row['id'], $back );
 		echo '</article>';
@@ -500,7 +488,7 @@ final class WPCPM_Sponsor_Offer_Review {
 				printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD_SEEN ), esc_attr( $seen ) );
 
 				if ( class_exists( 'WPCPM_Return' ) ) {
-					WPCPM_Return::field( $back, self::CARD );
+					WPCPM_Return::field( $back, self::CARD, (int) $offer_id );
 				}
 			};
 		};

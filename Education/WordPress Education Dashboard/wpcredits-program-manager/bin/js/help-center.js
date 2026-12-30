@@ -203,6 +203,13 @@ function makePage() {
 		activeElement: null,
 		byId: {},
 		body: null,
+		heard: {},
+		// `toggle` does not bubble: heard on the document it has to be caught on its way down.
+		addEventListener( type, listener, capture ) {
+			if ( 'toggle' !== type || true === capture ) {
+				this.heard[ type ] = listener;
+			}
+		},
 		getElementById( id ) {
 			const found = this.byId[ id ];
 
@@ -687,6 +694,51 @@ scenario( 'F9: with nothing under the button, no room is added, so no empty stri
 	page.settle();
 
 	return [ page.doc.getElementById( 'site-footer' ).style.paddingBottom || '', page.doc.getElementById( 'wpcpm-hc-root' ).style.height || '' ];
+} );
+
+// In a closed fold a control keeps a box where it would stand, and nobody can press it.
+scenario( 'a link the browser does not show, in a closed fold, takes no room; shown, it takes it again; a browser that cannot say counts it', [ '', '74px', '74px' ], async () => {
+	const page = boot( { page: footerPage( { top: 2930, bottom: 2954, left: 1100, right: 1240 } ) } );
+	const link = page.doc.getElementById( 'last-link' );
+	const measured = () => {
+		page.store.callbacks.makeRoom();
+		page.settle();
+
+		return page.doc.getElementById( 'site-footer' ).style.paddingBottom || '';
+	};
+	const rooms = [];
+
+	link.checkVisibility = () => false;
+	rooms.push( measured() );
+	link.checkVisibility = () => true;
+	rooms.push( measured() );
+	delete link.checkVisibility;
+	rooms.push( measured() );
+
+	return rooms;
+} );
+
+scenario( 'a fold that opens or closes has the room measured again', [ '', '74px' ], async () => {
+	const page = boot( { page: footerPage( { top: 2930, bottom: 2954, left: 1100, right: 1240 } ) } );
+	const link = page.doc.getElementById( 'last-link' );
+	const footer = page.doc.getElementById( 'site-footer' );
+
+	link.checkVisibility = () => false;
+	page.store.callbacks.start();
+	page.settle();
+
+	const closed = footer.style.paddingBottom || '';
+
+	link.checkVisibility = () => true;
+
+	if ( ! page.doc.heard.toggle ) {
+		return 'the page does not hear a fold';
+	}
+
+	page.doc.heard.toggle( { type: 'toggle' } );
+	page.settle();
+
+	return [ closed, footer.style.paddingBottom || '' ];
 } );
 
 scenario( 'and once the link no longer sits there, the room added before goes', '', async () => {

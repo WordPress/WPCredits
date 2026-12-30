@@ -16,11 +16,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **The view:** its head says how many follow-ups are due, once, in words, for the schools shown (Mine, the default for
  * every viewer, or All: one subtle control at the head's top right), and the oldest, with one action, Add a lead; then
  * Find, directly over what it filters; the follow-ups due (a table, oldest first, never cut, the one place due is said)
- * and the schools by stage, Lead to Confirmed, each an h2 over its list with its count in words; "No stage" after them,
- * open; Revisit Later, Not Moving Forward, SPAM, any stage the site's lists do not hold and Student folded; last, the Add
- * a lead fold. A stage over `SHOWN` rows shows that many and one quiet "Show all N". Student is a group since 1.123.139:
- * the wp-admin Pipeline listed every school, and this is the list that took its place. A closed lead is in no group: Find
- * finds it, in all the talks.
+ * and the schools by stage, each stage one fold with its count in words (1.123.145): Lead to Confirmed, "No stage",
+ * Revisit Later, Not Moving Forward, SPAM, any stage the site's lists do not hold and Student; last, the Add a lead fold.
+ * A stage stands open while it holds a follow-up due, a school a filter found or one still selected (`stands_open()`).
+ * A stage over `SHOWN` rows shows that many and one quiet "Show all N". Student is a group since 1.123.139: the wp-admin
+ * Pipeline listed every school, and this is the list that took its place. A closed lead is in no group: Find finds it, in
+ * all the talks.
  *
  * **Narrow the list**, three fields under Find, always in view: an Administrator (the schools their own Mine shows, over Mine and All), a
  * country and a stage. Everything the view says of the schools shown is then of the ones left: the head's count, the
@@ -420,7 +421,7 @@ final class WPCPM_Institution_Talks_View {
 		if ( $words ) {
 			self::render_found( $shown, $narrow );
 		} else {
-			self::render_stages( $shown, $who, $narrow );
+			self::render_stages( $shown, $who, $narrow, $due );
 		}
 
 		WPCPM_Institution_Talks_Bulk_View::render_jump( $rows );
@@ -620,12 +621,12 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
-	 * The stages the lists draw, in their order, each with whether its list is folded: Lead to Confirmed and "No stage"
-	 * open, then folded Revisit Later, Not Moving Forward, SPAM, each stage the site's lists do not hold, A to Z, and last
-	 * Student, whose talks are over and whose schools are still the program's.
+	 * The stages the lists draw, in their order: Lead to Confirmed, "No stage", Revisit Later, Not Moving Forward, SPAM,
+	 * each stage the site's lists do not hold, A to Z, and last Student, whose talks are over and whose schools are still
+	 * the program's.
 	 *
 	 * @param string[] $held The stages the schools are at.
-	 * @return array<string, bool>
+	 * @return string[]
 	 */
 	private static function drawn_stages( array $held ) {
 		$revisit = array( WPCPM_Institution_Talks::STAGE_REVISIT );
@@ -633,9 +634,7 @@ final class WPCPM_Institution_Talks_View {
 		$unknown = array_values( array_diff( $held, WPCPM_Institution_Talks::stages(), array( '' ) ) );
 		usort( $unknown, 'strcasecmp' );
 
-		return array_fill_keys( self::open_stages(), false )
-			+ array( '' => false )
-			+ array_fill_keys( array_merge( $revisit, array_diff( WPCPM_Institution_Talks::closed(), $revisit ), $unknown, $student ), true );
+		return array_merge( self::talk_stages(), array( '' ), $revisit, array_diff( WPCPM_Institution_Talks::closed(), $revisit ), $unknown, $student );
 	}
 
 	/**
@@ -643,7 +642,7 @@ final class WPCPM_Institution_Talks_View {
 	 * order.
 	 *
 	 * @param array[] $shown The schools, in order.
-	 * @return array[] Each: `stage`, `folded` and `rows`.
+	 * @return array[] Each: `stage` and `rows`.
 	 */
 	private static function by_stage( array $shown ) {
 		$groups = array();
@@ -653,12 +652,11 @@ final class WPCPM_Institution_Talks_View {
 			$groups[ (string) $one['stage'] ][] = $one;
 		}
 
-		foreach ( self::drawn_stages( array_map( 'strval', array_keys( $groups ) ) ) as $stage => $folded ) {
+		foreach ( self::drawn_stages( array_map( 'strval', array_keys( $groups ) ) ) as $stage ) {
 			if ( isset( $groups[ $stage ] ) ) {
 				$out[] = array(
-					'stage'  => (string) $stage,
-					'folded' => $folded,
-					'rows'   => $groups[ $stage ],
+					'stage' => (string) $stage,
+					'rows'  => $groups[ $stage ],
 				);
 			}
 		}
@@ -681,7 +679,7 @@ final class WPCPM_Institution_Talks_View {
 			}
 		}
 
-		foreach ( self::drawn_stages( array_values( $held ) ) as $stage => $folded ) {
+		foreach ( self::drawn_stages( array_values( $held ) ) as $stage ) {
 			$out[ self::slug( $stage ) ] = '' !== (string) $stage ? (string) $stage : __( 'No stage', 'wpcredits-program-manager' );
 		}
 
@@ -1341,17 +1339,15 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
-	 * The schools by stage: Lead to Confirmed, each holding schools, an in-view heading over its list; "No stage" after
-	 * them; then folded, Revisit Later, Not Moving Forward, SPAM and each stage the site's lists do not hold, A to Z.
+	 * The schools by stage, in `drawn_stages()`'s order: each stage that holds one is a fold.
 	 *
 	 * @param array[]  $shown  The schools shown, in order.
 	 * @param string   $who    `mine` or `all`.
-	 * @param string[] $narrow `narrowed()`; a folded stage it names is drawn open.
+	 * @param string[] $narrow `narrowed()`.
+	 * @param array[]  $due    The follow-ups due of the schools shown (`WPCPM_Institution_Talks::due()`).
 	 */
-	private static function render_stages( array $shown, $who, array $narrow ) {
+	private static function render_stages( array $shown, $who, array $narrow, array $due ) {
 		$groups = self::by_stage( $shown );
-
-		echo '<section class="wpcpm-talks-view__stages">';
 
 		if ( array() === $groups ) {
 			if ( '' !== implode( '', $narrow ) ) {
@@ -1361,46 +1357,27 @@ final class WPCPM_Institution_Talks_View {
 			}
 
 			echo WPCPM_UI::list_empty( $none ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
-			echo '</section>';
 
 			return;
 		}
 
-		$whole  = self::asked( self::ARG_WHOLE );
-		$folded = array();
+		$due_keys = array_column( $due, 'key' );
+
+		echo '<div class="wpcpm-talks-view__stages">';
 
 		foreach ( $groups as $group ) {
-			if ( $group['folded'] ) {
-				$folded[] = $group;
-				continue;
-			}
-
-			self::render_group( $group, $who, $narrow, $whole );
-		}
-
-		// The open groups end their section; the folded ones follow it, together, as the view's next block (the page's
-		// 28px under it), each card fold the parts' fold apart from the next.
-		echo '</section>';
-
-		if ( array() === $folded ) {
-			return;
-		}
-
-		echo '<div class="wpcpm-talks-view__folded">';
-
-		foreach ( $folded as $group ) {
-			self::render_group( $group, $who, $narrow, $whole );
+			self::render_group( $group, $who, $narrow, $due_keys );
 		}
 
 		echo '</div>';
 	}
 
 	/**
-	 * The stages drawn open, in their order: Lead, then the agreement's order up to Confirmed.
+	 * The stages a school's talks go through, in their order: Lead, then the agreement's order up to Confirmed.
 	 *
 	 * @return string[]
 	 */
-	private static function open_stages() {
+	private static function talk_stages() {
 		$order = WPCPM_Institution_Agreement::STAGE_ORDER;
 		$at    = array_search( WPCPM_Institution_Talks::STAGE_CONFIRMED, $order, true );
 
@@ -1408,19 +1385,32 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
-	 * One stage's group: its heading with its count in words (a fold of the parts for a folded one), the first `SHOWN`
-	 * rows, and one quiet "Show all N" when it holds more, unless it is the group asked for whole.
+	 * Whether a stage's fold stands open: it holds a follow-up due; the list is narrowed, so every school left is one a
+	 * filter found; or it holds a school that is still selected, after a change that was refused or gone back from, so that
+	 * what is selected is seen.
 	 *
-	 * @param array    $group  An entry of `by_stage()`: the stage, whether it is drawn folded, and its schools in order.
-	 * @param string   $who    `mine` or `all`.
-	 * @param string[] $narrow `narrowed()`.
-	 * @param string   $whole  The group asked for whole, by its slug, or ''.
+	 * @param string[] $keys     The keys of the stage's schools.
+	 * @param string[] $narrow   `narrowed()`.
+	 * @param string[] $due_keys The keys of the schools with a follow-up due.
+	 * @return bool
 	 */
-	private static function render_group( array $group, $who, array $narrow, $whole ) {
+	private static function stands_open( array $keys, array $narrow, array $due_keys ) {
+		return '' !== implode( '', $narrow ) || array() !== array_intersect( $keys, $due_keys ) || array() !== array_intersect( $keys, self::$ticked );
+	}
+
+	/**
+	 * One stage's group: a fold of the parts with its count in words on its line, the first `SHOWN` rows in it, and one
+	 * quiet "Show all N" when it holds more, unless it is the group asked for whole (`ARG_WHOLE`), which stands open.
+	 *
+	 * @param array    $group    An entry of `by_stage()`: the stage and its schools in order.
+	 * @param string   $who      `mine` or `all`.
+	 * @param string[] $narrow   `narrowed()`.
+	 * @param string[] $due_keys The keys of the schools with a follow-up due.
+	 */
+	private static function render_group( array $group, $who, array $narrow, array $due_keys ) {
 		$rows   = $group['rows'];
-		$folded = $group['folded'];
+		$keys   = array_column( $rows, 'key' );
 		$slug   = self::slug( $group['stage'] );
-		$title  = '' !== $group['stage'] ? $group['stage'] : __( 'No stage', 'wpcredits-program-manager' );
 		$id     = 'wpcpm-talks-stage-' . $slug;
 		$n      = count( $rows );
 		$phrase = self::count_words( $rows );
@@ -1435,29 +1425,23 @@ final class WPCPM_Institution_Talks_View {
 			$phrase = sprintf( __( '%1$s, %2$s with students now', 'wpcredits-program-manager' ), $phrase, number_format_i18n( $active ) );
 		}
 
-		// A group holding a school that is selected is drawn so that it is seen: open, and past its first rows when it is there.
-		$held = array_keys( array_intersect( array_column( $rows, 'key' ), self::$ticked ) );
-		$all  = $whole === $slug || ( array() !== $held && max( $held ) >= self::SHOWN );
+		// Whole, when asked for, or when a school that is selected stands past the first rows.
+		$held = array_keys( array_intersect( $keys, self::$ticked ) );
+		$all  = self::asked( self::ARG_WHOLE ) === $slug || ( array() !== $held && max( $held ) >= self::SHOWN );
+		$cut  = ! $all && $n > self::SHOWN;
 
-		if ( $folded ) {
-			printf( '<section class="wpcpm-ui-fold-card" id="%1$s"><details class="wpcpm-ui-fold"%2$s><summary class="wpcpm-ui-fold__head">', esc_attr( $id ), $all || array() !== $held || $narrow['stage'] === $slug ? ' open' : '' );
-			$head = WPCPM_UI::fold_head(
-				array(
-					'size'   => 'card',
-					'title'  => $title,
-					'phrase' => $phrase,
-				)
-			);
+		printf( '<section class="wpcpm-ui-fold-card" id="%1$s"><details class="wpcpm-ui-fold"%2$s><summary class="wpcpm-ui-fold__head">', esc_attr( $id ), $all || self::stands_open( $keys, $narrow, $due_keys ) ? ' open' : '' );
 
-			echo $head . '</summary><div class="wpcpm-ui-fold__body">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::fold_head().
-		} else {
-			/* translators: 1: a stage of the talks, 2: how many schools are at it, as "3 schools". */
-			echo WPCPM_UI::heading( sprintf( __( '%1$s: %2$s', 'wpcredits-program-manager' ), $title, $phrase ), 'h2', $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
-		}
+		$head = WPCPM_UI::fold_head(
+			array(
+				'size'   => 'card',
+				'title'  => '' !== $group['stage'] ? $group['stage'] : __( 'No stage', 'wpcredits-program-manager' ),
+				'phrase' => $phrase,
+				'picks'  => true,
+			)
+		);
 
-		$cut = ! $all && $n > self::SHOWN;
-
-		echo WPCPM_UI::list_open(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+		echo $head . '</summary><div class="wpcpm-ui-fold__body">' . WPCPM_UI::list_open( array( 'titles' => 'names' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::fold_head().
 
 		foreach ( $cut ? array_slice( $rows, 0, self::SHOWN ) : $rows as $one ) {
 			echo self::row( $one, false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row().
@@ -1483,9 +1467,7 @@ final class WPCPM_Institution_Talks_View {
 			echo $more; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::button() and WPCPM_UI::actions().
 		}
 
-		if ( $folded ) {
-			echo '</div></details></section>';
-		}
+		echo '</div></details></section>';
 	}
 
 	/**
@@ -1508,7 +1490,7 @@ final class WPCPM_Institution_Talks_View {
 			return;
 		}
 
-		echo WPCPM_UI::list_open(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+		echo WPCPM_UI::list_open( array( 'titles' => 'names' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 
 		foreach ( $found as $one ) {
 			echo self::row( $one, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row().

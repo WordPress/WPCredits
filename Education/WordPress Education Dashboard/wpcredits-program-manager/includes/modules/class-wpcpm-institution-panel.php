@@ -45,6 +45,9 @@ class WPCPM_Institution_Panel {
 	/** The panel's element ID, so a link or a stylesheet can find it. */
 	const ANCHOR = 'wpcpm-agreement';
 
+	/** The fold an Administrator records an agreement in, for the links that lead to it (1.123.145). */
+	const RECORD_ANCHOR = 'wpcpm-agreement-record';
+
 	/**
 	 * The longest name the generate form offers to print, in characters.
 	 *
@@ -291,10 +294,6 @@ class WPCPM_Institution_Panel {
 
 				self::render_state_parts( $record_id, $summary, $row, $can_manage );
 
-				if ( $can_manage ) {
-					echo self::on_file_form_parts( $record_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-				}
-
 				echo WPCPM_UI::intro( '', 'muted', '', self::read_html( $record_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in read_html().
 			}
 		);
@@ -320,6 +319,11 @@ class WPCPM_Institution_Panel {
 
 		if ( ! isset( $messages[ $status ] ) ) {
 			return;
+		}
+
+		// The sentence is the institution's own; an Administrator who uploads for one is not who gets the email.
+		if ( 'agreement-uploaded' === $status && current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			$messages[ $status ][1] = __( 'The signed agreement is uploaded and waits for review. Everybody at the institution has been emailed that it arrived.', 'wpcredits-program-manager' );
 		}
 
 		// Toned, heard and focused as every card's outcome is (1.123.58, IDB-09): a refusal as an
@@ -660,7 +664,7 @@ class WPCPM_Institution_Panel {
 					printf( '<input type="hidden" name="wpcpm_agreement_post" value="%d" />', (int) $post_id );
 
 					if ( class_exists( 'WPCPM_Return' ) ) {
-						WPCPM_Return::field( (string) $where, 'agreements' );
+						WPCPM_Return::field( (string) $where, 'agreements', (int) $post_id );
 					}
 				},
 			)
@@ -1630,15 +1634,20 @@ class WPCPM_Institution_Panel {
 	}
 
 	/**
-	 * The three steps, in their order.
+	 * The three steps of a new agreement: what each is called, and the sentence under its name.
 	 *
-	 * @return string[]
+	 * @return array[] Each: the name, the sentence.
 	 */
 	private static function steps() {
 		return array(
-			__( 'Get the agreement: generate the program\'s template, or upload an agreement of your own. An Administrator reads an institution-specific agreement in full, so that path takes longer.', 'wpcredits-program-manager' ),
-			__( 'Sign it. It needs somebody who can commit the institution.', 'wpcredits-program-manager' ),
-			__( 'Upload the signed PDF here. An Administrator reviews it and you get an email either way.', 'wpcredits-program-manager' ),
+			array( __( 'Get the agreement', 'wpcredits-program-manager' ), __( 'Generate the program\'s template. If you sign an agreement of your own instead, go to step 3: an Administrator reads it in full, so it takes longer.', 'wpcredits-program-manager' ) ),
+			array( __( 'Sign it', 'wpcredits-program-manager' ), __( 'It needs somebody who can commit the institution.', 'wpcredits-program-manager' ) ),
+			array(
+				__( 'Upload the signed PDF', 'wpcredits-program-manager' ),
+				current_user_can( WPCPM_Roles::CAP_MANAGE )
+					? __( 'An Administrator reviews it, and the institution gets an email either way.', 'wpcredits-program-manager' )
+					: __( 'An Administrator reviews it and you get an email either way.', 'wpcredits-program-manager' ),
+			),
 		);
 	}
 
@@ -1811,7 +1820,7 @@ class WPCPM_Institution_Panel {
 	 */
 	private static function on_file_lede() {
 		return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-			? __( 'For an institution that signed before this site existed. The account opens on the next page load.', 'wpcredits-program-manager' )
+			? __( 'For an institution that signed before this site existed. The Institution Dashboard then opens for everyone there who has an account. No email is sent.', 'wpcredits-program-manager' )
 			: __( 'For an institution that signed before this site existed. Airtable is written first; the account opens on the next page load.', 'wpcredits-program-manager' );
 	}
 
@@ -1843,7 +1852,7 @@ class WPCPM_Institution_Panel {
 		return sprintf(
 			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
 				/* translators: %s: institution name. */
-				? __( 'Record a signed agreement on file for %s? This opens their account on the site and sets its agreement status to On file.', 'wpcredits-program-manager' )
+				? __( 'Record a signed agreement on file for %s? This opens their account on the site and sets its agreement status to On file. No email is sent.', 'wpcredits-program-manager' )
 				/* translators: %s: institution name. */
 				: __( 'Record a signed agreement on file for %s? This opens their account on the site and sets Agreement Status to On file in Airtable.', 'wpcredits-program-manager' ),
 			$name
@@ -2194,7 +2203,7 @@ class WPCPM_Institution_Panel {
 		}
 
 		if ( current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
-			$out .= WPCPM_UI::intro( self::emailed_copy_words() );
+			$out .= WPCPM_UI::intro( __( 'You can upload a signed copy that reached you by email. It waits for review like the school\'s own upload, and everybody at the school is emailed that it arrived.', 'wpcredits-program-manager' ) );
 		}
 
 		$out .= self::outcome_mark( 'upload' );
@@ -2205,7 +2214,7 @@ class WPCPM_Institution_Panel {
 			'hint'  => __( 'An Administrator reads this one in full, so it takes longer.', 'wpcredits-program-manager' ),
 		);
 
-		$out .= WPCPM_UI::choices(
+		$kind = WPCPM_UI::choices(
 			array(
 				'id'            => $base . '-kind',
 				'legend'        => self::kind_legend(),
@@ -2221,8 +2230,8 @@ class WPCPM_Institution_Panel {
 		);
 
 		// The companion first, as today: the ticked box overwrites it, an unticked one leaves `0` (render_upload_form()).
-		$out .= self::hidden( array( 'wpcpm_agreement_signed' => '0' ) );
-		$out .= WPCPM_UI::choices(
+		$file  = self::hidden( array( 'wpcpm_agreement_signed' => '0' ) );
+		$file .= WPCPM_UI::choices(
 			array(
 				'id'      => $base . '-signed',
 				'name'    => 'wpcpm_agreement_signed',
@@ -2232,7 +2241,7 @@ class WPCPM_Institution_Panel {
 				'problem' => self::problem_for( 'signed' ),
 			)
 		);
-		$out .= WPCPM_UI::file(
+		$file .= WPCPM_UI::file(
 			array(
 				'id'      => $base . '-file',
 				'name'    => 'wpcpm_agreement_file',
@@ -2243,7 +2252,7 @@ class WPCPM_Institution_Panel {
 			)
 		);
 
-		return $out . WPCPM_UI::actions(
+		return $out . WPCPM_UI::side_by_side( array( $kind, $file ) ) . WPCPM_UI::actions(
 			array(
 				WPCPM_UI::button(
 					array(
@@ -2353,14 +2362,15 @@ class WPCPM_Institution_Panel {
 	}
 
 	/**
-	 * Recording an agreement the program already holds, on the parts: its heading and what it is for, the Drive link
-	 * (Required), the day it was signed and where it is (Optional), Record it with today's question. It posts what today's
-	 * form posts.
+	 * Recording an agreement the program already holds, on the parts: a fold named for it (1.123.145), in it what it is for,
+	 * the Drive link (Required), the day it was signed and where it is (Optional), Record it with today's question. It posts
+	 * what today's form posts.
 	 *
 	 * @param string $record_id Institutions record ID.
+	 * @param bool   $open      Whether it is drawn open; a refused one always is.
 	 * @return string Escaped markup, or '' for anybody but an Administrator.
 	 */
-	private static function on_file_form_parts( $record_id ) {
+	private static function on_file_form_parts( $record_id, $open ) {
 		$record_id = trim( (string) $record_id );
 
 		if ( ! self::may_record( $record_id ) ) {
@@ -2369,7 +2379,13 @@ class WPCPM_Institution_Panel {
 
 		$base = self::on_file_base( $record_id );
 
-		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">'
+		$fold = array(
+			'id'    => self::RECORD_ANCHOR,
+			'title' => self::on_file_title(),
+			'open'  => $open || self::was_refused( 'on-file' ),
+		);
+
+		return WPCPM_UI::inner_open( $fold ) . '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">'
 			. WPCPM_UI::nonce( WPCPM_Institution_Agreement::ACTION_ON_FILE . '_' . $record_id )
 			. self::hidden(
 				array(
@@ -2377,42 +2393,44 @@ class WPCPM_Institution_Panel {
 					'wpcpm_agreement_record' => $record_id,
 				)
 			)
-			// An h3, under the view's h2: the block has no head of its own (as Semester reports' in-view headings).
-			. WPCPM_UI::heading( self::on_file_title(), 'h3' )
 			. WPCPM_UI::intro( self::on_file_lede() )
 			. self::outcome_mark( 'on-file' )
-			. WPCPM_UI::field(
+			. WPCPM_UI::side_by_side(
 				array(
-					'type'    => 'url',
-					'id'      => $base . '-drive',
-					'name'    => 'wpcpm_agreement_drive',
-					'label'   => __( 'Drive link to the folder or the file', 'wpcredits-program-manager' ),
-					'value'   => (string) self::kept_value( 'on-file', 'wpcpm_agreement_drive' ),
-					'need'    => 'required',
-					'attrs'   => array( 'placeholder' => self::drive_placeholder() ),
-					'problem' => self::problem_for( 'drive' ),
-				)
-			)
-			. WPCPM_UI::field(
-				array(
-					'type'  => 'date',
-					'id'    => $base . '-signed',
-					'name'  => 'wpcpm_agreement_signed_on',
-					'label' => __( 'Date signed', 'wpcredits-program-manager' ),
-					'value' => (string) self::kept_value( 'on-file', 'wpcpm_agreement_signed_on' ),
-					'need'  => 'optional',
-				)
-			)
-			. WPCPM_UI::field(
-				array(
-					'id'    => $base . '-where',
-					'name'  => 'wpcpm_agreement_where',
-					'label' => __( 'Where it is, in one line', 'wpcredits-program-manager' ),
-					'value' => (string) self::kept_value( 'on-file', 'wpcpm_agreement_where' ),
-					'need'  => 'optional',
-					'attrs' => array(
-						'maxlength'   => (string) (int) WPCPM_Institution_Agreement::MAX_LOCATION,
-						'placeholder' => self::where_placeholder(),
+					WPCPM_UI::field(
+						array(
+							'type'    => 'url',
+							'id'      => $base . '-drive',
+							'name'    => 'wpcpm_agreement_drive',
+							'label'   => __( 'Drive link to the folder or the file', 'wpcredits-program-manager' ),
+							'value'   => (string) self::kept_value( 'on-file', 'wpcpm_agreement_drive' ),
+							'need'    => 'required',
+							'attrs'   => array( 'placeholder' => self::drive_placeholder() ),
+							'problem' => self::problem_for( 'drive' ),
+						)
+					),
+					WPCPM_UI::field(
+						array(
+							'type'  => 'date',
+							'id'    => $base . '-signed',
+							'name'  => 'wpcpm_agreement_signed_on',
+							'label' => __( 'Date signed', 'wpcredits-program-manager' ),
+							'value' => (string) self::kept_value( 'on-file', 'wpcpm_agreement_signed_on' ),
+							'need'  => 'optional',
+						)
+					),
+					WPCPM_UI::field(
+						array(
+							'id'    => $base . '-where',
+							'name'  => 'wpcpm_agreement_where',
+							'label' => __( 'Where it is, in one line', 'wpcredits-program-manager' ),
+							'value' => (string) self::kept_value( 'on-file', 'wpcpm_agreement_where' ),
+							'need'  => 'optional',
+							'attrs' => array(
+								'maxlength'   => (string) (int) WPCPM_Institution_Agreement::MAX_LOCATION,
+								'placeholder' => self::where_placeholder(),
+							),
+						)
 					),
 				)
 			)
@@ -2427,7 +2445,7 @@ class WPCPM_Institution_Panel {
 					),
 				)
 			)
-			. '</form>';
+			. '</form>' . WPCPM_UI::inner_close();
 	}
 
 	/**
@@ -2513,31 +2531,53 @@ class WPCPM_Institution_Panel {
 	}
 
 	/**
-	 * The three steps, each form inside the step it carries out, as today's `render_steps()` draws them: step 1 the
-	 * generate form, step 2 its sentence alone, step 3 the upload form (Task 21, fix round 1).
+	 * The three steps, each form inside the step it carries out (Task 21, fix round 1), on the shared steps (1.123.145): the
+	 * one to take now is open and marked, the others are closed until somebody opens them, and a refused form opens its own.
+	 * With the document made, step 1 is done, the document stands beside signing it, and the upload is open. For an
+	 * Administrator with no agreement at all every step is closed: recording the copy the program holds comes first there.
 	 *
 	 * @param string $record_id Institutions record ID.
 	 * @param array  $row       The institution's index row.
-	 * @param string $again     Open that document again, escaped, or ''.
+	 * @param int    $generated The generated document's post ID, or 0.
+	 * @param bool   $aside     Whether another way stands open before the steps.
 	 * @return string Escaped markup.
 	 */
-	private static function steps_parts( $record_id, array $row, $again ) {
-		$steps = self::steps();
+	private static function steps_parts( $record_id, array $row, $generated, $aside ) {
+		$words = self::steps();
+		$made  = $generated > 0;
 
-		return WPCPM_UI::checklist(
+		return WPCPM_UI::steps(
 			array(
 				array(
-					'text' => $steps[0],
-					'body' => $again . self::generate_form_parts( $record_id, $row ),
+					'title'  => $words[0][0],
+					'state'  => $made ? 'done' : ( $aside ? '' : 'now' ),
+					'second' => $made ? self::post_date( $generated ) : '',
+					'open'   => ( ! $made && ! $aside ) || self::was_refused( 'generate' ),
+					'body'   => WPCPM_UI::intro( $words[0][1] ) . self::generate_form_parts( $record_id, $row ),
 				),
-				$steps[1],
 				array(
-					'text' => $steps[2],
-					'body' => self::upload_form_parts( $record_id, '' ),
+					'title' => $words[1][0],
+					'state' => $made ? 'now' : '',
+					'fold'  => false,
+					'body'  => WPCPM_UI::intro( $words[1][1] ) . ( $made ? self::regenerate_form_parts( $record_id, $generated ) : '' ),
 				),
-			),
-			true
+				array(
+					'title' => $words[2][0],
+					'open'  => $made || self::was_refused( 'upload' ),
+					'body'  => self::upload_form_parts( $record_id, $words[2][1] ),
+				),
+			)
 		);
+	}
+
+	/**
+	 * Whether the block is drawn after this form was refused, so the fold that holds it is open.
+	 *
+	 * @param string $form `upload`, `generate` or `on-file`.
+	 * @return bool
+	 */
+	public static function was_refused( $form ) {
+		return self::outcome_form( self::$said ) === (string) $form || ! empty( self::$kept[ (string) $form ] );
 	}
 
 	/**
@@ -2566,8 +2606,7 @@ class WPCPM_Institution_Panel {
 						)
 					)
 				)
-					// Step 1 holds Open that document again first, as today's page has it above the form, then the form.
-					. self::steps_parts( $record_id, $row, self::regenerate_form_parts( $record_id, $generated ) )
+					. self::steps_parts( $record_id, $row, $generated, false )
 					. self::school_lines( $row, $can_manage, true );
 				break;
 
@@ -2593,10 +2632,18 @@ class WPCPM_Institution_Panel {
 				break;
 
 			default:
-				$out = self::lede_parts( '', '', esc_html( self::state_sentence( WPCPM_Institution_Agreement::SUMMARY_NONE ) ) )
-					. self::steps_parts( $record_id, $row, '' )
+				$record = $can_manage ? self::on_file_form_parts( $record_id, ! self::was_refused( 'generate' ) && ! self::was_refused( 'upload' ) ) : '';
+				$out    = self::lede_parts( '', '', esc_html( self::state_sentence( WPCPM_Institution_Agreement::SUMMARY_NONE ) ) )
+					. $record
+					. ( '' !== $record ? WPCPM_UI::heading( __( 'Or have a new agreement signed and uploaded here', 'wpcredits-program-manager' ), 'h3' ) : '' )
+					. self::steps_parts( $record_id, $row, 0, '' !== $record )
 					. self::school_lines( $row, $can_manage, true );
 				break;
+		}
+
+		// With no agreement at all an Administrator reads the record's form first; in every other state it is the last way.
+		if ( $can_manage && WPCPM_Institution_Agreement::SUMMARY_NONE !== $state ) {
+			$out .= self::on_file_form_parts( $record_id, false );
 		}
 
 		echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in fill().
@@ -2848,7 +2895,7 @@ class WPCPM_Institution_Agreement_Card {
 	 * @return string
 	 */
 	private static function replace_sentence() {
-		return __( 'Replace it by uploading a newer signed copy. The agreement above stays in force until an Administrator accepts the new one.', 'wpcredits-program-manager' );
+		return __( 'The agreement above stays in force until an Administrator accepts the new one.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -2906,8 +2953,12 @@ class WPCPM_Institution_Agreement_Card {
 			$out .= WPCPM_UI::intro( self::waiting_sentence() )
 				. WPCPM_Institution_Panel::row_of( array( WPCPM_Institution_Panel::download_button( $pending, self::waiting_label() ), WPCPM_Institution_Panel::withdraw_form_parts( $pending ) ) );
 		} elseif ( WPCPM_Institution_Panel::may_act( $record_id ) ) {
-			// "Replace it ..." is the upload form's intro, so it is drawn for whoever the upload is drawn for.
-			$out .= WPCPM_Institution_Panel::upload_form_parts( $record_id, self::replace_sentence() );
+			// A standing agreement is replaced once in years, so the form is a fold (1.123.145), open after a refused upload.
+			$fold = array(
+				'title' => __( 'Replace it with a newer signed copy', 'wpcredits-program-manager' ),
+				'open'  => WPCPM_Institution_Panel::was_refused( 'upload' ),
+			);
+			$out .= WPCPM_UI::inner_open( $fold ) . WPCPM_Institution_Panel::upload_form_parts( $record_id, self::replace_sentence() ) . WPCPM_UI::inner_close();
 		}
 
 		echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in fill().

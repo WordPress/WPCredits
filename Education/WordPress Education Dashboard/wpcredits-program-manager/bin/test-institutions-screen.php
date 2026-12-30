@@ -5279,7 +5279,7 @@ foreach ( array( 501 => WPCPM_Institution_Application::STATE_NEW, 503 => WPCPM_I
 // Which decisions each state allows on the dashboard's Decide area is pinned with the area itself, in the
 // Task 10 checks below; the old forms' count by form left with their branch (Task 18b).
 ck( 'on the Administrator Dashboard the same method never points to the dashboard itself', strpos( implode( '', $on_dashboard ), 'Open on the Administrator Dashboard' ), false );
-ck( 'each with the fields that bring the press back to the dashboard\'s applications card', form_fields( $on_dashboard[501], 'wpcpm_app_approve' ), array( 'action' => 'wpcpm_app_approve', 'wpcpm_application' => '501', 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'applications' ) );
+ck( 'each with the fields that bring the press back to the dashboard\'s applications card', form_fields( $on_dashboard[501], 'wpcpm_app_approve' ), array( 'action' => 'wpcpm_app_approve', 'wpcpm_application' => '501', 'wpcpm_return' => 'dashboard', 'wpcpm_return_item' => '501', 'wpcpm_return_to' => 'applications' ) );
 
 // The dashboard's return alone gets an open application's decisions: anything else is this
 // screen, the way `WPCPM_Return::field()` reads it, the wp-admin return among them.
@@ -6374,7 +6374,7 @@ ck( 'on the Administrator Dashboard it is offered on an open application whose a
 	strpos( $unconfirmed_drawn, 'wpcpm_app_resend_link' ) < strpos( $unconfirmed_drawn, 'wpcpm_app_approve' ),
 	false !== strpos( $unconfirmed_drawn, '>Send the confirmation link again</button>' ),
 	false !== strpos( $unconfirmed_drawn, esc_attr( 'Email the acknowledgement to pendiente@example.test again, with the link that confirms the address?' ) ),
-), array( array( 'action' => 'wpcpm_app_resend_link', 'wpcpm_application' => '540', 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'applications' ), true, true, true ) );
+), array( array( 'action' => 'wpcpm_app_resend_link', 'wpcpm_application' => '540', 'wpcpm_return' => 'dashboard', 'wpcpm_return_item' => '540', 'wpcpm_return_to' => 'applications' ), true, true, true ) );
 ck( 'and not on one whose address is confirmed, nor on one with no address', array( strpos( $confirmed_drawn, 'wpcpm_app_resend_link' ), strpos( $no_address_drawn, 'wpcpm_app_resend_link' ) ), array( false, false ) );
 ck( 'on this screen it is drawn with the four decisions of an application past the card\'s window', array(
 	substr_count( $held_past, 'nonce-wpcpm_app_resend_link_502' ),
@@ -7864,12 +7864,12 @@ ck( 'ruling 1 (Task 17b): on the parts the half-done note is the note part in to
 // with them. What each form of the Decide area posts is pinned to what the old forms posted, read at 76b5ecff,
 // where this check compared the two: the address, the guard, the hidden fields in order with the nonce keyed to
 // the application and its referer, the way back to the applications card, the box under its name and bound, and
-// the question asked.
+// the question asked. Since 1.123.145 a form names its application too, so its line is open when the press comes back.
 $decide_form = static function ( $id, $action, array $boxes = array(), $asks = '' ) {
 	return array(
 		'posts'   => 'post https://example.test/wp-admin/admin-post.php',
 		'guarded' => true,
-		'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $id, '_wp_http_referer=/wp-admin/admin.php?page=wpcpm-institutions', 'action=' . $action, 'wpcpm_application=' . $id, 'wpcpm_return=dashboard', 'wpcpm_return_to=applications' ),
+		'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $id, '_wp_http_referer=/wp-admin/admin.php?page=wpcpm-institutions', 'action=' . $action, 'wpcpm_application=' . $id, 'wpcpm_return=dashboard', 'wpcpm_return_to=applications', 'wpcpm_return_item=' . $id ),
 		'boxes'   => $boxes,
 		'submits' => array(),
 		'asks'    => $asks,

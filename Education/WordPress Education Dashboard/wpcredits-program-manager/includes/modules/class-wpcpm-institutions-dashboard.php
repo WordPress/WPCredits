@@ -120,6 +120,49 @@ class WPCPM_Institutions_Dashboard {
 		'institution' => array( 'module-people' ),
 	);
 
+	/** The page of a view the address names (short pages, 1.123.145): a key of the view's entry in `VIEW_PAGES`. */
+	const PAGE_ARG = 'wpcpm_page';
+
+	const PAGE_ONE         = 'one';
+	const PAGE_LIST        = 'list';
+	const PAGE_WRITE       = 'write';
+	const PAGE_PRINTS      = 'prints';
+	const PAGE_DETAILS     = 'details';
+	const PAGE_PEOPLE      = 'people';
+	const PAGE_PARTNERSHIP = 'partnership';
+	const PAGE_NOTES       = 'notes';
+	const PAGE_APPLICATION = 'application';
+	const PAGE_HISTORY     = 'history';
+
+	/**
+	 * The views that are split into short pages (1.123.145), each page with the parts that stand on it, as their anchors
+	 * without `wpcpm-`: the first page is the one an address that names none shows. The one list `page_of()`, the links to
+	 * a part and the row of links read, so a link to a part names the page it is on, and a link sent before the split,
+	 * which names the view and the part, is moved to it (assets/js/dashboard-open.js). A part of the report being written
+	 * is on Write and an address with no page shows Write, so none is listed there, and the report's own anchor is on
+	 * both of its pages, as the form's own, `import`, is on both ways of enrolling students.
+	 */
+	const VIEW_PAGES = array(
+		self::VIEW_ENROLL         => array(
+			self::PAGE_ONE  => array( 'import-name', 'import-email', 'import-field_of_study', 'import-tutor' ),
+			self::PAGE_LIST => array( 'import-file', 'import-paste' ),
+		),
+		self::VIEW_REPORTS        => array(
+			self::PAGE_WRITE  => array(),
+			self::PAGE_PRINTS => array(),
+		),
+		self::VIEW_INSTITUTION    => array(
+			self::PAGE_DETAILS => array( 'details', 'details-now', 'details-checked', 'details-tracks', 'details-tracks-outcome', 'details-assignment', 'details-assignment-outcome' ),
+			self::PAGE_PEOPLE  => array( 'people', 'people-invite', 'people-add', 'people-former', 'tutors', 'tutors-add', 'module-people' ),
+		),
+		self::VIEW_ADMINISTRATORS => array(
+			self::PAGE_PARTNERSHIP => array( 'talks' ),
+			self::PAGE_NOTES       => array( 'talks-note', 'talks-note-text' ),
+			self::PAGE_APPLICATION => array( 'for-administrators', 'admin-answers' ),
+			self::PAGE_HISTORY     => array( 'admin-history' ),
+		),
+	);
+
 	/**
 	 * Records which title revision this site has been brought up to.
 	 *
@@ -479,11 +522,194 @@ class WPCPM_Institutions_Dashboard {
 	}
 
 	/**
-	 * A link to a card at the view that draws it: the mails, the guide, the wp-admin screens and every card's
-	 * way back after a press land there, and the dashboards' opener opens the card. The Sponsor Dashboard's
-	 * twin is `WPCPM_Sponsors_Dashboard::card_url()`. `$item` is an anchor id: only its letters, digits, hyphens
-	 * and underscores are kept, and an item left with none is the card's own anchor. The address is not escaped:
-	 * a caller uses `esc_url()` in markup and `wp_safe_redirect()` for a redirect.
+	 * The page of its view that holds a part (`VIEW_PAGES`).
+	 *
+	 * @param string $part The part's anchor without `wpcpm-`: a card's, or one inside a card.
+	 * @return string A `PAGE_*` key; '' for a part of a view that is one page, or one on every page of its view.
+	 */
+	public static function page_of( string $part ): string {
+		foreach ( self::VIEW_PAGES as $pages ) {
+			foreach ( $pages as $page => $parts ) {
+				if ( in_array( $part, $parts, true ) ) {
+					return $page;
+				}
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * The arguments that name a page in an address, for `view_url()`.
+	 *
+	 * @param string $page A `PAGE_*` key, or ''.
+	 * @return array<string, string>
+	 */
+	private static function page_args( string $page ): array {
+		return '' === $page ? array() : array( self::PAGE_ARG => $page );
+	}
+
+	/**
+	 * The page of a view the address asks for, one of the view's in `VIEW_PAGES`. Never gated: which pages the reader is
+	 * shown is `pages_for()`'s question, and `page_shown()` asks both. An address that names a view and no page, as every
+	 * link sent before the split does, is read for what else it asks: a contact to add is People's, and a page or a number
+	 * of rows of the history is History's.
+	 *
+	 * @param string $view A `VIEW_*` key.
+	 * @return string A `PAGE_*` key; '' when the address asks for none, or for one the view does not have.
+	 */
+	public static function asked_page( string $view ): string {
+		$pages = self::VIEW_PAGES[ $view ] ?? array();
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A page to read, which changes nothing.
+		if ( isset( $_GET[ self::PAGE_ARG ] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- As above.
+			$asked = is_scalar( $_GET[ self::PAGE_ARG ] ) ? sanitize_key( wp_unslash( $_GET[ self::PAGE_ARG ] ) ) : '';
+
+			return isset( $pages[ $asked ] ) ? $asked : '';
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- As above.
+		if ( self::VIEW_INSTITUTION === $view && class_exists( 'WPCPM_Institution_People' ) && isset( $_GET[ WPCPM_Institution_People::ARG_ADD ] ) ) {
+			return self::PAGE_PEOPLE;
+		}
+
+		if ( self::VIEW_ADMINISTRATORS === $view && class_exists( 'WPCPM_Institution_History' ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- As above.
+			foreach ( array_keys( $_GET ) as $name ) {
+				if ( 0 === strpos( (string) $name, WPCPM_Institution_History::PREFIX . '_' ) ) {
+					return self::PAGE_HISTORY;
+				}
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * The pages of a view this reader is shown, in their order, each with its words and, for a page with a list, how many
+	 * the list holds. A page whose card would draw this reader nothing is not one of theirs: a tutor reads Your
+	 * institution as its People alone. Empty for a view that is one page, for the report, whose own screen knows whether it
+	 * is being written, and for Enroll students, whose form knows whether it is drawn or a list waits in its place.
+	 *
+	 * @param string $view       A `VIEW_*` key.
+	 * @param string $record     The school's Institutions record ID.
+	 * @param bool   $can_manage Whether the viewer can manage the program.
+	 * @return array<string, array{label: string, count?: int}> `PAGE_*` key to its words and its count.
+	 */
+	private static function pages_for( string $view, string $record, bool $can_manage ): array {
+		$pages = array();
+
+		if ( self::VIEW_INSTITUTION === $view ) {
+			if ( self::draws( 'WPCPM_Institution_Details_Card', $record ) ) {
+				$pages[ self::PAGE_DETAILS ] = array( 'label' => __( 'Details', 'wpcredits-program-manager' ) );
+			}
+
+			if ( self::draws( 'WPCPM_Institution_People', $record ) ) {
+				$pages[ self::PAGE_PEOPLE ] = array( 'label' => __( 'People', 'wpcredits-program-manager' ) ) + self::count_of( 'WPCPM_Institution_People', $record );
+			}
+		}
+
+		if ( self::VIEW_ADMINISTRATORS === $view && $can_manage ) {
+			if ( self::draws( 'WPCPM_Institution_Talks', $record ) ) {
+				$pages[ self::PAGE_PARTNERSHIP ] = array( 'label' => __( 'Partnership', 'wpcredits-program-manager' ) );
+				$pages[ self::PAGE_NOTES ]       = array( 'label' => __( 'Notes', 'wpcredits-program-manager' ) ) + self::count_of( 'WPCPM_Institution_Talks', $record );
+			}
+
+			if ( self::draws( 'WPCPM_Institution_History', $record ) ) {
+				$pages[ self::PAGE_APPLICATION ] = array( 'label' => __( 'From the application', 'wpcredits-program-manager' ) );
+				$pages[ self::PAGE_HISTORY ]     = array( 'label' => __( 'History', 'wpcredits-program-manager' ) ) + self::count_of( 'WPCPM_Institution_History', $record );
+			}
+		}
+
+		return $pages;
+	}
+
+	/**
+	 * Whether a card would draw this reader anything of a school, asked of the card itself (`draws()`), which reads nothing
+	 * it takes when it draws. A card that has no such question always draws, and one that is not loaded never does
+	 * (`card()` says why it may not be).
+	 *
+	 * @param string $owner  Class that owns the card.
+	 * @param string $record The school's Institutions record ID.
+	 * @return bool
+	 */
+	private static function draws( string $owner, string $record ): bool {
+		if ( ! class_exists( $owner ) || ! method_exists( $owner, 'render' ) ) {
+			return false;
+		}
+
+		return ! method_exists( $owner, 'draws' ) || (bool) call_user_func( array( $owner, 'draws' ), $record );
+	}
+
+	/**
+	 * How many a page's list holds, asked of the card that lists them (`count_for()`).
+	 *
+	 * @param string $owner  Class that owns the card.
+	 * @param string $record The school's Institutions record ID.
+	 * @return array{count?: int} Empty for a card that counts nothing.
+	 */
+	private static function count_of( string $owner, string $record ): array {
+		return method_exists( $owner, 'count_for' ) ? array( 'count' => (int) call_user_func( array( $owner, 'count_for' ), $record ) ) : array();
+	}
+
+	/**
+	 * The page the reader is shown: the one the address asks for while it is one of theirs, and the first otherwise.
+	 *
+	 * @param string $view  A `VIEW_*` key.
+	 * @param array  $pages The reader's pages, `PAGE_*` key first (`pages_for()`).
+	 * @return string A `PAGE_*` key; '' for a view that is one page.
+	 */
+	public static function page_shown( string $view, array $pages ): string {
+		$asked = self::asked_page( $view );
+
+		return isset( $pages[ $asked ] ) ? $asked : (string) key( $pages );
+	}
+
+	/**
+	 * The row of links to a view's pages (`WPCPM_UI::pages()`), the shown one marked: each link with the parts its page
+	 * holds, so a link sent before the split is moved to the page its part is on, and with the school an Administrator is
+	 * looking at. The report's screen and the enrollment form call it too.
+	 *
+	 * @param string $view    A `VIEW_*` key.
+	 * @param string $title   The row's name for a screen reader: the view's title, or the record's.
+	 * @param array  $pages   `pages_for()`.
+	 * @param string $shown   `page_shown()`.
+	 * @param string $managed The school an Administrator is looking at, or '' for a member's own page.
+	 * @param array  $args    More query arguments every link keeps, as `view_url()` takes them.
+	 * @return string Escaped markup; '' for a reader of fewer than two pages.
+	 */
+	public static function pages_row( string $view, string $title, array $pages, string $shown, string $managed, array $args = array() ): string {
+		$items = array();
+
+		foreach ( $pages as $page => $words ) {
+			$items[] = $words + array(
+				'href'    => self::view_url( $view, $managed, self::page_args( $page ) + $args ),
+				'current' => $page === $shown,
+				'anchors' => array_map(
+					static function ( string $part ): string {
+						return 'wpcpm-' . $part;
+					},
+					self::VIEW_PAGES[ $view ][ $page ] ?? array()
+				),
+			);
+		}
+
+		return WPCPM_UI::pages(
+			array(
+				'label' => $title,
+				'items' => $items,
+			)
+		);
+	}
+
+	/**
+	 * A link to a card at the view that draws it, and at the page of that view the card, or the part of it `$item` names,
+	 * stands on (`page_of()`): the mails, the guide, the wp-admin screens and every card's way back after a press land
+	 * there, and the dashboards' opener opens the card. The Sponsor Dashboard's twin is
+	 * `WPCPM_Sponsors_Dashboard::card_url()`. `$item` is an anchor id: only its letters, digits, hyphens and underscores
+	 * are kept, and an item left with none is the card's own anchor. The address is not escaped: a caller uses `esc_url()`
+	 * in markup and `wp_safe_redirect()` for a redirect.
 	 *
 	 * @param string $card   The card's anchor without `wpcpm-`.
 	 * @param string $record The school's record ID, for an Administrator's link, or ''.
@@ -492,19 +718,20 @@ class WPCPM_Institutions_Dashboard {
 	 * @return string '' while the page has no address.
 	 */
 	public static function card_url( string $card, string $record = '', string $item = '', array $args = array() ): string {
-		$url = self::view_url( self::view_of( $card ), $record, $args );
+		$item = (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', $item );
+		$page = 0 === strpos( $item, 'wpcpm-' ) ? self::page_of( substr( $item, strlen( 'wpcpm-' ) ) ) : '';
+		$page = '' !== $page ? $page : self::page_of( $card );
+		$url  = self::view_url( self::view_of( $card ), $record, self::page_args( $page ) + $args );
 
 		if ( '' === $url ) {
 			return '';
 		}
 
-		$item = (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', $item );
-
 		return $url . '#' . ( '' !== $item ? $item : 'wpcpm-' . sanitize_key( $card ) );
 	}
 
 	/**
-	 * The address of the view that holds a card, with the school an Administrator's request names
+	 * The address of the view, and of its page, that holds a card, with the school an Administrator's request names
 	 * (`requested_record()`), and no anchor: a way back that has no referer to return to, for a handler that adds
 	 * its own anchor. Not escaped: `wp_safe_redirect()` for a redirect.
 	 *
@@ -512,7 +739,7 @@ class WPCPM_Institutions_Dashboard {
 	 * @return string '' while the page has no address.
 	 */
 	public static function way_back( string $card ): string {
-		return self::view_url( self::view_of( $card ), self::requested_record() );
+		return self::view_url( self::view_of( $card ), self::requested_record(), self::page_args( self::page_of( $card ) ) );
 	}
 
 	/**
@@ -1141,6 +1368,22 @@ class WPCPM_Institutions_Dashboard {
 			$rows,
 			static function ( $row ): bool {
 				return ! is_array( $row ) || WPCPM_Program::STATUS_PENDING !== trim( (string) ( $row['status'] ?? '' ) );
+			}
+		);
+	}
+
+	/**
+	 * A roster group without the rows `WPCPM_Cohort::participation()` does not count as signed up, so a share of those who
+	 * signed up never holds anybody who did not.
+	 *
+	 * @param array $rows Roster rows by record ID.
+	 * @return array The rest, by record ID.
+	 */
+	private static function signed_up( array $rows ): array {
+		return array_filter(
+			$rows,
+			static function ( $row ): bool {
+				return ! is_array( $row ) || ! in_array( trim( (string) ( $row['status'] ?? '' ) ), WPCPM_Cohort::NOT_SIGNED_UP, true );
 			}
 		);
 	}
@@ -1795,11 +2038,13 @@ class WPCPM_Institutions_Dashboard {
 
 		// What the students work on is the roster's, so it is drawn only for a reader who may open it, as the facts above
 		// (1.123.98): never for a school whose agreement is not settled.
-		if ( self::only_offered( self::ONLY_PENDING, $record, $viewer, $can_manage ) ) {
-			self::render_work( $record );
-		}
+		$blocks  = self::only_offered( self::ONLY_PENDING, $record, $viewer, $can_manage ) ? self::work_block( $record ) : '';
+		$blocks .= self::contact_block( $record );
 
-		echo self::contact_block( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by contact_block(), which escapes what it interpolates.
+		// Side by side where the page has room for both (institution.css).
+		if ( '' !== $blocks ) {
+			echo '<div class="wpcpm-institution__pair">' . $blocks . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by work_block() and contact_block(), which escape what they interpolate.
+		}
 
 		// An old link names only an anchor on the bare page, which is now this view: the map sends it on.
 		echo self::anchor_views_script( $views, $managed ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded with JSON_HEX_TAG and JSON_HEX_AMP by anchor_views_script().
@@ -1807,7 +2052,7 @@ class WPCPM_Institutions_Dashboard {
 
 	/**
 	 * Where an old link that names only an anchor goes: each anchor of each card of each view the reader may open,
-	 * the Overview's left out, to the address of the view that holds it. Links sent before the page had views (in
+	 * the Overview's left out, to the address of the view, and of its page, that holds it. Links sent before the page had views (in
 	 * mails, bookmarks, other pages) name an anchor on the bare page, `#wpcpm-import`, and the bare page is now the
 	 * Overview, which holds no card; the dashboards' opener follows this map. Built from the reader's own views, so
 	 * it never names a card the reader would not be drawn, and from the one school an Administrator is looking at. The
@@ -1815,7 +2060,7 @@ class WPCPM_Institutions_Dashboard {
 	 *
 	 * @param string[] $views   The reader's views, `views_for()`.
 	 * @param string   $managed The school an Administrator is looking at, or '' for a member's own page.
-	 * @return array<string, string> Anchor to the view's address, not escaped, in the order of `VIEW_CARDS`.
+	 * @return array<string, string> Anchor to its page's address, not escaped, in the order of `VIEW_CARDS`.
 	 */
 	public static function anchor_views( array $views, string $managed ): array {
 		$map = array();
@@ -1825,14 +2070,12 @@ class WPCPM_Institutions_Dashboard {
 				continue;
 			}
 
-			$url = self::view_url( $view, $managed );
-
-			if ( '' === $url ) {
-				continue;
-			}
-
 			foreach ( array_merge( $cards, self::MODULE_ANCHORS[ $view ] ?? array() ) as $card ) {
-				$map[ 'wpcpm-' . $card ] = $url;
+				$url = self::view_url( $view, $managed, self::page_args( self::page_of( $card ) ) );
+
+				if ( '' !== $url ) {
+					$map[ 'wpcpm-' . $card ] = $url;
+				}
 			}
 		}
 
@@ -1840,10 +2083,10 @@ class WPCPM_Institutions_Dashboard {
 	}
 
 	/**
-	 * The map `anchor_views()` builds, or one a caller hands in (the Report Cards' Overviews), as data for the
-	 * dashboards' opener: a `<script type="application/json">` no browser runs, its text encoded with
-	 * `JSON_HEX_TAG | JSON_HEX_AMP`, so no address in it can close the tag or start an entity. Nothing when the
-	 * map is empty.
+	 * The map `anchor_views()` builds, or one a caller hands in (the Overviews of the Report Cards
+	 * and the Sponsor Dashboard), as data for the dashboards' opener: a `<script type="application/json">` no
+	 * browser runs, its text encoded with `JSON_HEX_TAG | JSON_HEX_AMP`, so no address in it can close the tag or
+	 * start an entity. Nothing when the map is empty.
 	 *
 	 * @param string[]                   $views   The reader's views, `views_for()`.
 	 * @param string                     $managed The school an Administrator is looking at, or ''.
@@ -1942,8 +2185,8 @@ class WPCPM_Institutions_Dashboard {
 	/**
 	 * The figures, as the Sponsor Dashboard draws them, for the cohort the Students view opens on: who signed up, who
 	 * graduated, who is waiting to graduate, who is on the program now and who waits for a mentor (1.123.98: five, each
-	 * student counted under one of the last four at most). A figure at zero is left out; with none, there is no band.
-	 * Under it, the roster's read line, once.
+	 * student counted under one of the last four at most). The last two are shares of who signed up. A figure at zero is
+	 * left out; with none, there is no band. Under it, the roster's read line, once.
 	 *
 	 * @param string $record  The school's Institutions record ID.
 	 * @param array  $context What every card is handed (`context()`).
@@ -1952,43 +2195,56 @@ class WPCPM_Institutions_Dashboard {
 		$cohort = WPCPM_Institution_Roster_View::opening_cohort( $record );
 		$counts = WPCPM_Cohort::participation( WPCPM_Roster_Index::rows( $record ), $cohort );
 		$groups = WPCPM_Roster_Index::groups( $record, $cohort );
+		$signed = (int) $counts['signed_up'];
 		/* translators: %s: the cohort, e.g. "January to June 2026". */
-		$base = sprintf( __( 'in %s', 'wpcredits-program-manager' ), WPCPM_Cohort::label( $cohort ) );
+		$cohort_line = sprintf( __( 'in %s', 'wpcredits-program-manager' ), WPCPM_Cohort::label( $cohort ) );
+		$share_line  = __( 'of those who signed up', 'wpcredits-program-manager' );
 		// The figures are disjoint (1.123.98, fix round 1, B3): a student waiting to graduate is counted under the
 		// participation bucket the semester report calls "Waiting to graduate" alone, beside the graduates, and not as on
-		// the program now or waiting for a mentor, whichever group the roster keeps them in.
-		$cells = array(
-			array( (int) $counts['signed_up'], __( 'signed up', 'wpcredits-program-manager' ) ),
-			array( (int) $counts['graduated'], __( 'graduated', 'wpcredits-program-manager' ) ),
-			array( (int) $counts['pending'], __( 'waiting to graduate', 'wpcredits-program-manager' ) ),
-			array( count( self::not_pending( (array) ( $groups['current'] ?? array() ) ) ), __( 'on the program now', 'wpcredits-program-manager' ) ),
-			array( count( self::not_pending( (array) ( $groups['waiting'] ?? array() ) ) ), __( 'waiting for a mentor', 'wpcredits-program-manager' ) ),
+		// the program now or waiting for a mentor, whichever group the roster keeps them in. Those last two are shares of
+		// the cohort, `6 / 9` with a bar (30 December 2026): together they say how much of it is under way. The groups keep
+		// a lead the sign-up count leaves out, so the shares leave it out too.
+		$figures = array(
+			array(
+				'value' => $signed,
+				'label' => __( 'signed up', 'wpcredits-program-manager' ),
+				'sub'   => $cohort_line,
+			),
+			array(
+				'value' => (int) $counts['graduated'],
+				'label' => __( 'graduated', 'wpcredits-program-manager' ),
+				'sub'   => $cohort_line,
+			),
+			array(
+				'value' => (int) $counts['pending'],
+				'label' => __( 'waiting to graduate', 'wpcredits-program-manager' ),
+				'sub'   => $cohort_line,
+			),
+			array(
+				'value' => count( self::not_pending( self::signed_up( (array) ( $groups['current'] ?? array() ) ) ) ),
+				'of'    => $signed,
+				'label' => __( 'on the program now', 'wpcredits-program-manager' ),
+				'sub'   => $signed > 0 ? $share_line : $cohort_line,
+			),
+			array(
+				'value' => count( self::not_pending( self::signed_up( (array) ( $groups['waiting'] ?? array() ) ) ) ),
+				'of'    => $signed,
+				'label' => __( 'waiting for a mentor', 'wpcredits-program-manager' ),
+				'sub'   => $signed > 0 ? $share_line : $cohort_line,
+			),
 		);
-		$cells = array_values(
-			array_filter(
-				$cells,
-				static function ( array $cell ): bool {
-					return $cell[0] > 0;
-				}
-			)
+		$figures = array_filter(
+			$figures,
+			static function ( array $figure ): bool {
+				return $figure['value'] > 0;
+			}
 		);
 
-		if ( array() === $cells ) {
+		if ( array() === $figures ) {
 			return;
 		}
 
-		printf( '<section class="wpcpm-figures wpcpm-figures--%1$d" aria-label="%2$s">', count( $cells ), esc_attr__( 'Your students at a glance', 'wpcredits-program-manager' ) );
-
-		foreach ( $cells as $cell ) {
-			printf(
-				'<div class="wpcpm-figure"><p class="wpcpm-figure__value">%1$s</p><p class="wpcpm-figure__label">%2$s</p><p class="wpcpm-figure__base">%3$s</p></div>',
-				esc_html( number_format_i18n( $cell[0] ) ),
-				esc_html( $cell[1] ),
-				esc_html( $base )
-			);
-		}
-
-		echo '</section>';
+		echo WPCPM_Report_Card_Frame::figures( $figures, __( 'Your students at a glance', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part.
 
 		$read = isset( $context['read'] ) ? (int) $context['read'] : (int) WPCPM_Roster_Index::read( $record )['read'];
 		WPCPM_Institution_Roster_View::read_line( $read, 'wpcpm-dashboard__updated' );
@@ -2036,16 +2292,18 @@ class WPCPM_Institutions_Dashboard {
 	}
 
 	/**
-	 * What the school's students work on (1.123.98), under Good to know: the teams of the opening cohort's students with
-	 * how many students are on each, most first, in the parts' key and value table, counted as the semester report counts
-	 * its Contribution Teams (`WPCPM_Semester_Report::team_counts()`), from the roster's rows; then one muted line: how
+	 * What the school's students work on (1.123.98), under Good to know: whose teams they are, then a line for each team
+	 * of the opening cohort's students, most first: its name, a bar and how many of the cohort are on it, counted as the
+	 * semester report counts its Contribution Teams (`WPCPM_Semester_Report::team_counts()`), from the roster's rows; then
+	 * one muted line: how
 	 * many mentors work with the students on the program now (the roster's `current` group without the students waiting
 	 * to graduate), and of the opening cohort's students, how many have hours above zero on record. Each piece only when it has something to say; the heading only when one does. Nothing is said about why
 	 * hours are missing: the cause is not known.
 	 *
 	 * @param string $record The school's Institutions record ID.
+	 * @return string Escaped markup, or '' with nothing to say.
 	 */
-	private static function render_work( string $record ): void {
+	private static function work_block( string $record ): string {
 		$rows   = WPCPM_Roster_Index::rows( $record );
 		$cohort = WPCPM_Institution_Roster_View::opening_cohort( $record );
 		$teams  = WPCPM_Semester_Report::team_counts( $rows, $cohort );
@@ -2061,23 +2319,29 @@ class WPCPM_Institutions_Dashboard {
 			}
 		}
 
-		$signed = 0;
-		$hours  = 0;
+		// People, not enrollments: `team_counts()` counts a student once however many rows they have, so what its teams are a
+		// share of, and the hours beside them, count a student once too. A row with no address is a person of its own.
+		$enrolled = 0;
+		$people   = array();
 
-		foreach ( $rows as $row ) {
+		foreach ( $rows as $key => $row ) {
 			if ( ! is_array( $row ) || WPCPM_Cohort::key( $row['start'] ?? '' ) !== $cohort || in_array( trim( (string) ( $row['status'] ?? '' ) ), WPCPM_Cohort::NOT_SIGNED_UP, true ) ) {
 				continue;
 			}
 
-			++$signed;
+			++$enrolled;
+
+			$address = strtolower( trim( (string) ( $row['email_key'] ?? '' ) ) );
+			$person  = '' !== $address ? $address : 'row ' . $key;
 
 			// Hours above zero (fix round 1, B4): a zero is no hours to show.
 			$logged = trim( (string) ( $row['hours'] ?? '' ) );
 
-			if ( is_numeric( $logged ) && (float) $logged > 0 ) {
-				++$hours;
-			}
+			$people[ $person ] = ! empty( $people[ $person ] ) || ( is_numeric( $logged ) && (float) $logged > 0 );
 		}
+
+		$signed = count( $people );
+		$hours  = count( array_filter( $people ) );
 
 		$lines = array();
 
@@ -2092,50 +2356,38 @@ class WPCPM_Institutions_Dashboard {
 		}
 
 		if ( array() === $teams && array() === $lines ) {
-			return;
+			return '';
 		}
 
-		$id = 'wpcpm-institution-overview-work';
-
-		printf( '<section class="wpcpm-institution__work" aria-labelledby="%s">', esc_attr( $id ) );
-		echo WPCPM_UI::heading( __( 'What your students work on', 'wpcredits-program-manager' ), 'h2', $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part.
+		$id  = 'wpcpm-institution-overview-work';
+		$out = '<section class="wpcpm-institution__work" aria-labelledby="' . esc_attr( $id ) . '">' . WPCPM_UI::heading( __( 'What your students work on', 'wpcredits-program-manager' ), 'h2', $id );
 
 		if ( array() !== $teams ) {
-			$label = array(
-				'key'    => 'label',
-				'label'  => '',
-				'kind'   => 'text',
-				'header' => true,
-			);
-			$value = array(
-				'key'   => 'value',
-				'label' => '',
-				'kind'  => 'text',
-			);
-			$out   = WPCPM_UI::table_open(
-				array( $label, $value ),
-				array(
-					'keyvalue'   => true,
-					'labelledby' => $id,
-				)
+			$of = sprintf(
+				/* translators: 1: how many students the cohort has, 2: the cohort, e.g. "January to June 2026". */
+				__( 'Students on each contribution team, of the %1$s who signed up in %2$s.', 'wpcredits-program-manager' ),
+				number_format_i18n( $signed ),
+				WPCPM_Cohort::label( $cohort )
 			);
 
-			foreach ( $teams as $team ) {
-				$out .= WPCPM_UI::row_open()
-					. WPCPM_UI::cell( $label, esc_html( (string) $team['team'] ) )
-					/* translators: %s: a number of students. */
-					. WPCPM_UI::cell( $value, esc_html( sprintf( _n( '%s student', '%s students', (int) $team['count'], 'wpcredits-program-manager' ), number_format_i18n( (int) $team['count'] ) ) ) )
-					. WPCPM_UI::row_close();
+			if ( $signed < $enrolled ) {
+				$of .= ' ' . __( 'A student enrolled twice counts once here.', 'wpcredits-program-manager' );
 			}
 
-			echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and above.
+			$out .= WPCPM_UI::intro( $of ) . '<dl class="wpcpm-institution__teams">';
+
+			foreach ( $teams as $team ) {
+				$out .= '<div><dt>' . esc_html( (string) $team['team'] ) . '</dt><dd>' . WPCPM_Report_Card_Frame::bar( (int) $team['count'], $signed ) . '</dd></div>';
+			}
+
+			$out .= '</dl>';
 		}
 
 		if ( array() !== $lines ) {
-			echo WPCPM_UI::intro( implode( ' ', $lines ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part.
+			$out .= WPCPM_UI::intro( implode( ' ', $lines ), 'muted' );
 		}
 
-		echo '</section>';
+		return $out . '</section>';
 	}
 
 	/**
@@ -2193,7 +2445,8 @@ class WPCPM_Institutions_Dashboard {
 	 * A view other than the Overview: its head, then its cards in their order, each drawn open as on the other
 	 * dashboards (1.123.80; the roster's groups keep their own rule). A view whose cards print nothing says so in
 	 * one line rather than standing empty. A card takes its own message when it draws, so a view draws only its
-	 * own cards and leaves every other card's message for the view that holds it.
+	 * own cards and leaves every other card's message for the view that holds it. A view split into short pages
+	 * (`VIEW_PAGES`) prints the row of links to them under its head and draws the cards of the page shown alone.
 	 *
 	 * @param string  $view    A `VIEW_*` key other than the Overview.
 	 * @param string  $record  The school's Institutions record ID.
@@ -2216,10 +2469,38 @@ class WPCPM_Institutions_Dashboard {
 
 		self::render_head( esc_html( $head[0] ), $head[1] );
 
-		ob_start();
+		$can_manage = ! empty( $context['can_manage'] );
+		$pages      = self::pages_for( $view, $record, $can_manage );
+		$page       = self::page_shown( $view, $pages );
 
-		WPCPM_Dashboard_Card::unfold( true );
+		echo self::pages_row( $view, $head[0], $pages, $page, $can_manage ? $record : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::pages().
 
+		// Every card of a view is drawn open, and one that is all its page holds without a fold (the shell decides).
+		$cards = WPCPM_Dashboard_Card::view(
+			static function () use ( $view, $page, $record, $context, $viewer ): void {
+				self::draw_cards( $view, $page, $record, $context, $viewer );
+			}
+		);
+
+		if ( '' === $cards ) {
+			printf( '<p class="wpcpm-overview__quiet">%s</p>', esc_html__( 'Nothing to show here yet.', 'wpcredits-program-manager' ) );
+
+			return;
+		}
+
+		echo $cards; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each card escapes what it prints.
+	}
+
+	/**
+	 * Print the cards of a view, or of the page of it being read.
+	 *
+	 * @param string  $view    The view shown.
+	 * @param string  $page    Its page, or '' for a view with none.
+	 * @param string  $record  Institutions record ID.
+	 * @param array   $context What every card is handed (`context()`).
+	 * @param WP_User $viewer  The person looking.
+	 */
+	private static function draw_cards( string $view, string $page, string $record, array $context, WP_User $viewer ): void {
 		switch ( $view ) {
 			case self::VIEW_STUDENTS:
 				// The roster, told that the view titles it, so it prints neither a title nor a read line of its own;
@@ -2243,9 +2524,14 @@ class WPCPM_Institutions_Dashboard {
 				break;
 
 			case self::VIEW_INSTITUTION:
-				// The school's own details first, above the people who act for it (Institutions release 2).
-				self::card( 'WPCPM_Institution_Details_Card', $record, $context );
-				self::card( 'WPCPM_Institution_People', $record, $context );
+				// The school's own details first, then the people who act for it (Institutions release 2), a page each.
+				if ( self::PAGE_DETAILS === $page ) {
+					self::card( 'WPCPM_Institution_Details_Card', $record, $context );
+				}
+
+				if ( self::PAGE_PEOPLE === $page ) {
+					self::card( 'WPCPM_Institution_People', $record, $context );
+				}
 				break;
 
 			case self::VIEW_AGREEMENT:
@@ -2265,30 +2551,19 @@ class WPCPM_Institutions_Dashboard {
 
 			case self::VIEW_ADMINISTRATORS:
 				// The talks with the school first, once the site keeps the record of institutions (Institutions off Airtable,
-				// release 2; PROVISIONAL, owner question 1): the card asks the policy and the setting itself.
-				if ( ! empty( $context['can_manage'] ) ) {
-					self::card( 'WPCPM_Institution_Talks', $record, $context );
+				// release 2; PROVISIONAL, owner question 1): the card asks the policy and the setting itself, and draws the
+				// part of it the page is for.
+				if ( in_array( $page, array( self::PAGE_PARTNERSHIP, self::PAGE_NOTES ), true ) ) {
+					self::card( 'WPCPM_Institution_Talks', $record, array_merge( $context, array( 'part' => $page ) ) );
 				}
 
 				// What the program keeps about the school that its own people are not shown, for an Administrator
 				// alone, so a member's page never builds it and never reads the history it holds.
-				if ( ! empty( $context['can_manage'] ) && class_exists( 'WPCPM_Institution_History' ) ) {
-					echo WPCPM_Institution_History::render( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the class, which escapes what it interpolates.
+				if ( in_array( $page, array( self::PAGE_APPLICATION, self::PAGE_HISTORY ), true ) ) {
+					echo WPCPM_Institution_History::render( $record, $page ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the class, which escapes what it interpolates.
 				}
 				break;
 		}
-
-		WPCPM_Dashboard_Card::unfold( false );
-
-		$cards = trim( (string) ob_get_clean() );
-
-		if ( '' === $cards ) {
-			printf( '<p class="wpcpm-overview__quiet">%s</p>', esc_html__( 'Nothing to show here yet.', 'wpcredits-program-manager' ) );
-
-			return;
-		}
-
-		echo $cards; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each card escapes what it prints.
 	}
 
 	/**
@@ -2939,11 +3214,27 @@ class WPCPM_Institutions_Dashboard {
 				'label'   => __( 'Viewing as institution', 'wpcredits-program-manager' ),
 				'find'    => __( 'Find an institution', 'wpcredits-program-manager' ),
 				'none'    => __( 'No institutions match that search.', 'wpcredits-program-manager' ),
-				'keep'    => self::VIEW_OVERVIEW !== $view ? array( self::VIEW_ARG => $view ) : array(),
+				'keep'    => self::kept_by_switcher( $view ),
 				// The compact control's empty first option while no school is chosen (Task 14); today's switcher prints none.
 				'blank'   => __( 'Choose an institution', 'wpcredits-program-manager' ),
 			)
 		);
+	}
+
+	/**
+	 * What changing the school keeps of the address: the view, and the page of it the address asks for, so an
+	 * Administrator who reads one school's notes reads the next one's. Not a report's page: which one another school's
+	 * report has depends on that report.
+	 *
+	 * @param string $view The view being read, a `VIEW_*` key.
+	 * @return array<string, string> Argument name to value.
+	 */
+	private static function kept_by_switcher( string $view ): array {
+		if ( self::VIEW_OVERVIEW === $view ) {
+			return array();
+		}
+
+		return array( self::VIEW_ARG => $view ) + ( self::VIEW_REPORTS === $view ? array() : self::page_args( self::asked_page( $view ) ) );
 	}
 
 	/**

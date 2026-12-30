@@ -2114,7 +2114,7 @@ $return_request = det_raise( $return_school );
 ck( 'a withdrawal posted with the card it came from lands back on that card, on the page it was pressed on', det_withdraw( 31, $return_request, array( 'wpcpm_details_return' => 'wpcpm-details' ) ), 'redirect:' . $GLOBALS['back'] . '#wpcpm-details' );
 $return_second = det_raise( det_school( 61 ), array(), 30 );
 $GLOBALS['back'] = '';
-ck( 'with no page to return to it lands on the Institution Dashboard\'s card', det_withdraw( 31, $return_second, array( 'wpcpm_details_return' => 'wpcpm-details' ) ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-details' );
+ck( 'with no page to return to it lands on the Institution Dashboard\'s card', det_withdraw( 31, $return_second, array( 'wpcpm_details_return' => 'wpcpm-details' ) ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details#wpcpm-details' );
 $GLOBALS['back'] = 'https://example.test/institution-dashboard/?wpcpm_institution_student=21';
 $return_third = det_raise( det_school( 62 ) );
 ck( 'a press that finds the request already decided lands on the card too', array( det_withdraw( 30, $return_third, array( 'wpcpm_details_return' => 'wpcpm-details' ) ), WPCPM_Institution_Request::STATE_WITHDRAWN === det_state( $return_third ) ), array( 'redirect:' . $GLOBALS['back'] . '#wpcpm-details', true ) );
@@ -2640,7 +2640,7 @@ ck( 'on, the one form posts exactly what the handler reads: admin-post.php, the 
 	array(
 		'posts'   => 'post https://example.test/wp-admin/admin-post.php ',
 		'guard'   => 'once Saving',
-		'hidden'  => array( '_wpnonce=nonce-wpcpm_resolve_request_' . $req_one, '_wp_http_referer=/administrator-dashboard/', 'action=wpcpm_resolve_request', 'request=' . $req_one, 'wpcpm_return=dashboard', 'wpcpm_return_to=requests' ),
+		'hidden'  => array( '_wpnonce=nonce-wpcpm_resolve_request_' . $req_one, '_wp_http_referer=/administrator-dashboard/', 'action=wpcpm_resolve_request', 'request=' . $req_one, 'wpcpm_return=dashboard', 'wpcpm_return_to=requests', 'wpcpm_return_item=' . $req_one ),
 		'boxes'   => array( 'wpcpm_request_note maxlength=2000' ),
 		'submits' => array( 'state=done', 'state=declined' ),
 		'asks'    => '',
@@ -2936,7 +2936,7 @@ function det_today( $id, $note, $decision ) {
 	return array(
 		'posts'   => 'post https://example.test/wp-admin/admin-post.php ',
 		'guard'   => 'once Saving',
-		'hidden'  => array( '_wpnonce=nonce-wpcpm_decide_details_' . $id, '_wp_http_referer=/administrator-dashboard/', 'action=wpcpm_decide_details', 'request=' . $id, 'wpcpm_return=dashboard', 'wpcpm_return_to=requests' ),
+		'hidden'  => array( '_wpnonce=nonce-wpcpm_decide_details_' . $id, '_wp_http_referer=/administrator-dashboard/', 'action=wpcpm_decide_details', 'request=' . $id, 'wpcpm_return=dashboard', 'wpcpm_return_to=requests', 'wpcpm_return_item=' . $id ),
 		'boxes'   => $note ? array( 'wpcpm_request_note maxlength=2000 required' ) : array(),
 		'submits' => array( 'decision=' . $decision ),
 		'asks'    => '',
@@ -3923,7 +3923,8 @@ ck( 'its one form posts what the handler reads: admin-post.php, the once guard, 
 		'hidden'  => array_merge(
 			array( '_wpnonce=nonce-wpcpm_resolve_requests_' . $l61[0], '_wp_http_referer=/administrator-dashboard/', 'action=wpcpm_resolve_requests', 'request=' . $l61[0] ),
 			array_map( static function ( $id ) { return 'requests[]=' . $id; }, $l61 ),
-			array( 'wpcpm_return=dashboard', 'wpcpm_return_to=requests' )
+			// The request whose line is open when the press comes back (1.123.145).
+			array( 'wpcpm_return=dashboard', 'wpcpm_return_to=requests', 'wpcpm_return_item=' . $l61[0] )
 		),
 		'boxes'   => array( 'wpcpm_request_note maxlength=2000' ),
 		'submits' => array( '=' ),

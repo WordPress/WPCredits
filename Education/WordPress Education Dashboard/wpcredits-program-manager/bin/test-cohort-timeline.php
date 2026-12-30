@@ -224,6 +224,8 @@ class WPCPM_Administrators_Dashboard {
 	const STYLE = 'wpcpm-administrator-dashboard';
 	public static $url = 'https://example.test/administrator-dashboard/';
 	public static function page_url() { return self::$url; }
+	// As the class's own: the page's address and the view's argument, the page's permalink while the site knows no address.
+	public static function view_url( $view = 'overview' ) { return ( '' === self::$url ? 'https://example.test/?page_id=9' : self::$url ) . ( '' === self::$url ? '&' : '?' ) . 'wpcpm_view=' . $view; }
 }
 class WPCPM_Administrators_Cards {
 	const SHELL = array( 'prefix' => 'wpcpm-', 'section_class' => 'wpcpm-administrator__card', 'details_class' => 'wpcpm-administrator__disclosure', 'id_on' => 'section', 'title_id' => true );
@@ -244,6 +246,26 @@ function draw( $fn ) {
 	ob_start();
 	$fn();
 	return (string) ob_get_clean();
+}
+
+// One page of the view, as its address asks for it ('' for the view's own address, with no page named).
+function draw_page( array $report, $page = '', $eyebrow = '' ) {
+	$had  = $_GET;
+	$_GET = array( 'wpcpm_view' => 'cohort-timeline' ) + ( '' === $page ? array() : array( 'wpcpm_page' => $page ) );
+	$out  = draw( static function () use ( $report, $eyebrow ) { WPCPM_Cohort_Timeline_View::render_view( $report, $eyebrow ); } );
+	$_GET = $had;
+	return $out;
+}
+
+// The view's row of pages: each its words, its count ('' for none), its address, whether it is the one shown and its places.
+function pages_row( $html ) {
+	if ( ! preg_match( '#<nav class="wpcpm-ui-pages" aria-label="([^"]*)"><ul role="list">(.*?)</ul></nav>#s', (string) $html, $nav ) ) {
+		return array();
+	}
+
+	preg_match_all( '#<li><a href="([^"]*)"( aria-current="page")?(?: data-wpcpm-anchors="([^"]*)")?>([^<]*?)(?: <span class="wpcpm-ui-count">([^<]*)</span>)?</a></li>#', $nav[2], $links, PREG_SET_ORDER );
+
+	return array_merge( array( $nav[1] ), array_map( static function ( $one ) { return array( $one[4], $one[5] ?? '', html_entity_decode( $one[1] ), '' !== $one[2], explode( ' ', $one[3] ) ); }, $links ) );
 }
 
 ck( 'scale: a peak of 9 gets ticks of 5 to 10', WPCPM_Cohort_Timeline_View::scale( 9 ), array( 'top' => 10, 'ticks' => array( 0, 5, 10 ) ) );
@@ -272,6 +294,7 @@ $report['read'] = 0;
 // not drawn, rather than twelve empty months read as covered (the release's review, 1.123.69).
 $unread_view = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report ); } );
 $unread_card = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_card( $report ); } );
+ck( 'with no roster read yet the view has no page to choose, whatever page is asked for', array( pages_row( $unread_view ), draw_page( $report, 'months' ) === $unread_view ), array( array(), true ) );
 ck( 'with no roster read yet the view draws no chart, no table and no outlook but the sentence that says the sync has not read the Students table, and the card is not drawn',
 	array( substr_count( $unread_view, '<figure class="wpcpm-timeline"' ), substr_count( $unread_view, '<table>' ), false !== strpos( $unread_view, 'the students sync has not read the Students table' ), '' === trim( $unread_card ) ),
 	array( 0, 0, true, true ) );
@@ -279,7 +302,37 @@ ck( 'with no roster read yet the view draws no chart, no table and no outlook bu
 $report['read'] = strtotime( $today . ' 06:00:00 UTC' );
 
 $view = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report ); } );
-ck( 'the view has its title, chart, table and intakes', array( substr_count( $view, 'Cohort timeline</h2>' ), substr_count( $view, '<figure class="wpcpm-timeline"' ), substr_count( $view, '<table class="wpcpm-ui-table' ), substr_count( $view, 'wpcpm-timeline-intakes__item' ) ), array( 1, 1, 1, 2 ) );
+
+// Three pages (1.123.145): Chart, Month by month and Intakes, each at an address of its own, under one head. The four
+// figures and how the numbers are made are on every one; the outlook is with the chart that shows it.
+$view_months  = draw_page( $report, 'months' );
+$view_intakes = draw_page( $report, 'intakes' );
+$ct_counts    = static function ( $html ) {
+	return array( substr_count( $html, 'Cohort timeline</h2>' ), substr_count( $html, '<ul class="wpcpm-timeline-stats">' ), substr_count( $html, '<div role="status">' ), substr_count( $html, '<figure class="wpcpm-timeline"' ), substr_count( $html, '<table class="wpcpm-ui-table' ), substr_count( $html, 'wpcpm-timeline-intakes__item' ), substr_count( $html, 'How these numbers are made' ) );
+};
+ck( 'the view\'s pages: Chart, the first, has the outlook and the chart, Month by month the table, Intakes the intakes; each has the title, the four figures and how the numbers are made', array( $ct_counts( $view ), $ct_counts( $view_months ), $ct_counts( $view_intakes ) ), array( array( 1, 1, 1, 1, 0, 0, 1 ), array( 1, 1, 0, 0, 1, 0, 1 ), array( 1, 1, 0, 0, 0, 2, 1 ) ) );
+$ct_at  = 'https://example.test/administrator-dashboard/?wpcpm_view=cohort-timeline&wpcpm_page=';
+$ct_row = static function ( $current ) use ( $ct_at ) {
+	return array(
+		'Cohort timeline',
+		array( 'Chart', '', $ct_at . 'chart', 'Chart' === $current, array( 'wpcpm-timeline-chart-title', 'wpcpm-timeline-chart-caption' ) ),
+		array( 'Month by month', '', $ct_at . 'months', 'Month by month' === $current, array( 'wpcpm-timeline-table-title' ) ),
+		array( 'Intakes', '2', $ct_at . 'intakes', 'Intakes' === $current, array( 'wpcpm-timeline-intakes-title' ) ),
+	);
+};
+ck( 'the row of pages stands under the head and over the four figures: each page its words and its address, how many intakes, the page shown marked, the places it holds', array( pages_row( $view ), pages_row( $view_months ), pages_row( $view_intakes ), array_map( static function ( $html ) { return 1 === preg_match( '#</header><nav class="wpcpm-ui-pages".*?</nav><ul class="wpcpm-timeline-stats">#s', $html ); }, array( $view, $view_months, $view_intakes ) ) ), array( $ct_row( 'Chart' ), $ct_row( 'Month by month' ), $ct_row( 'Intakes' ), array( true, true, true ) ) );
+ck( 'every place a link of the row names is on its page, and no other id of the view is left out of the row', array_map(
+	static function ( $html, $i ) {
+		preg_match_all( '# id="([^"]+)"#', $html, $ids );
+		return array_diff( $ids[1], pages_row( $html )[ $i ][4] ) === array() && array_diff( pages_row( $html )[ $i ][4], $ids[1] ) === array();
+	},
+	array( $view, $view_months, $view_intakes ),
+	array( 1, 2, 3 )
+), array( true, true, true ) );
+ck( 'a page named by its own address is that page, whatever its case; one that is not there, or a list of them, is Chart', array( draw_page( $report, 'chart' ) === $view, draw_page( $report, 'Months' ) === $view_months, draw_page( $report, 'nonsense' ) === $view, draw_page( $report, array( 'months' ) ) === $view ), array( true, true, true, true ) );
+WPCPM_Administrators_Dashboard::$url = '';
+ck( 'while the site knows no address for the dashboard the row still leads somewhere, as the menu does', pages_row( draw_page( $report ) )[2][2], 'https://example.test/?page_id=9&wpcpm_view=cohort-timeline&wpcpm_page=months' );
+WPCPM_Administrators_Dashboard::$url = 'https://example.test/administrator-dashboard/';
 // The note on what a registration in review is, in the words of each mode. The class of the mode is the suite's only
 // for these two drawings' sake: off, the view is what it was without it.
 if ( ! class_exists( 'WPCPM_People' ) ) {
@@ -334,8 +387,8 @@ ck( 'the view opens with the frame\'s head, the page\'s name in it once when the
 	),
 	array( true, true, array( 1, 0 ), array( 0, 0 ) ) );
 ck( 'twelve columns, each a tab stop with a name', array( substr_count( $view, 'class="wpcpm-timeline__month ' ), substr_count( $view, 'tabindex="0" aria-label="' ) ), array( 12, 12 ) );
-ck( 'an institution\'s name is escaped', array( false !== strpos( $view, '<b>Evil</b>' ), false !== strpos( $view, '&lt;b&gt;Evil&lt;/b&gt; &amp; Co' ) ), array( false, true ) );
-ck( 'the tracks are named, the unplaced under their own words', array( false !== strpos( $view, 'Developer Track <span>' ), false !== strpos( $view, 'Track not assigned yet <span>' ) ), array( true, true ) );
+ck( 'an institution\'s name is escaped', array( false !== strpos( $view . $view_months . $view_intakes, '<b>Evil</b>' ), false !== strpos( $view_intakes, '&lt;b&gt;Evil&lt;/b&gt; &amp; Co' ) ), array( false, true ) );
+ck( 'the tracks are named, the unplaced under their own words', array( false !== strpos( $view_intakes, 'Developer Track <span>' ), false !== strpos( $view_intakes, 'Track not assigned yet <span>' ) ), array( true, true ) );
 ck( 'a tight month carries its flag', substr_count( $view, 'wpcpm-timeline__flag' ) > 0, true );
 ck( 'the notes link the setting', false !== strpos( $view, '<a href="https://example.test/administrator-dashboard/?view=settings#mentors-on-program">Change students per mentor</a>' ), true );
 ck( 'the estimated end date is owned up to', false !== strpos( $view, 'have no end date and are counted for 4 months' ) || false !== strpos( $view, 'has no end date and is counted for 4 months' ), true );
@@ -377,7 +430,7 @@ ck( 'an empty report draws no card', draw( static function () { WPCPM_Cohort_Tim
 $none = WPCPM_Cohort_Timeline::compute( array(), 4, 3, $today );
 $none['read'] = $report['read'];
 ck( 'nothing ahead: the phrase says the mentors cover it', WPCPM_Cohort_Timeline_View::phrase( $none['summary'] ), 'The mentors cover the next six months' );
-ck( 'nothing ahead: the view says no intakes yet', false !== strpos( draw( static function () use ( $none ) { WPCPM_Cohort_Timeline_View::render_view( $none ); } ), 'No students start in the next twelve months yet.' ), true );
+ck( 'nothing ahead: Intakes says no intakes yet, and the row says 0', array( false !== strpos( draw_page( $none, 'intakes' ), 'No students start in the next twelve months yet.' ), pages_row( draw_page( $none ) )[3][1] ), array( true, '0' ) );
 
 function ct_has( $h, $n ) { return false !== strpos( (string) $h, (string) $n ); }
 
@@ -395,7 +448,9 @@ $ct_draw = static function () use ( $report, $short_report ) {
 	WPCPM_Administrators_Dashboard::$url = '';
 	$out['card no view'] = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_card( $report ); } );
 	WPCPM_Administrators_Dashboard::$url = 'https://example.test/administrator-dashboard/';
-	$out['view'] = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report, '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' ); } );
+	foreach ( array( '' => '', ' months' => 'months', ' intakes' => 'intakes' ) as $name => $page ) {
+		$out[ 'view' . $name ] = draw_page( $report, $page, '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' );
+	}
 	return $out;
 };
 // The card and the view are drawn on the parts alone since their old branches left (Task 18b), and their off digests
@@ -438,13 +493,15 @@ ck( 'on, the four figures and the small chart are drawn, in every state', array_
 // roster read yet (the sentence alone).
 $ct_unread         = $report;
 $ct_unread['read'] = 0;
+// Each state's three pages: Chart under the state's name, the other two with their page's after it.
 $ct_views          = static function () use ( $short_report, $none, $ct_unread ) {
-	$eyebrow = '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>';
-	return array(
-		'view short'  => draw( static function () use ( $short_report, $eyebrow ) { WPCPM_Cohort_Timeline_View::render_view( $short_report, $eyebrow ); } ),
-		'view none'   => draw( static function () use ( $none, $eyebrow ) { WPCPM_Cohort_Timeline_View::render_view( $none, $eyebrow ); } ),
-		'view unread' => draw( static function () use ( $ct_unread, $eyebrow ) { WPCPM_Cohort_Timeline_View::render_view( $ct_unread, $eyebrow ); } ),
-	);
+	$out = array();
+	foreach ( array( 'view short' => $short_report, 'view none' => $none ) as $state => $of ) {
+		foreach ( array( '' => '', ' months' => 'months', ' intakes' => 'intakes' ) as $name => $page ) {
+			$out[ $state . $name ] = draw_page( $of, $page, '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' );
+		}
+	}
+	return $out + array( 'view unread' => draw_page( $ct_unread, '', '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' ) );
 };
 WPCPM_UI::set_live( array( 'administrator' ) );
 WPCPM_UI::enter( 'administrator' );
@@ -452,11 +509,13 @@ $cv_on = $ct_views();
 parts_inventory_add( $cv_on );
 WPCPM_UI::leave();
 WPCPM_UI::set_live( null );
-$cv_on['view tight'] = $ct_on['view'];
+foreach ( array( '', ' months', ' intakes' ) as $name ) {
+	$cv_on[ 'view tight' . $name ] = $ct_on[ 'view' . $name ];
+}
 // The layout harness's cases (bin/ui/layout/, the census of 19 Nov 2026): the view in each state on the Administrator
 // Dashboard's parts, and the card as Watch draws it (outside its group, which the dashboard's suite draws without it).
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
-	foreach ( array( 'view tight' => 'tight', 'view short' => 'short', 'view none' => 'nothing ahead', 'view unread' => 'no roster read yet' ) as $lk_key => $lk_name ) {
+	foreach ( array( 'view tight' => 'tight', 'view tight months' => 'tight, Month by month', 'view tight intakes' => 'tight, Intakes', 'view short' => 'short', 'view short months' => 'short, Month by month', 'view short intakes' => 'short, Intakes', 'view none' => 'nothing ahead', 'view none intakes' => 'nothing ahead, Intakes', 'view unread' => 'no roster read yet' ) as $lk_key => $lk_name ) {
 		wpcpm_layout_keep( 'Administrator Dashboard, Cohort timeline: ' . $lk_name, $cv_on[ $lk_key ], 'administrator/cohort-timeline' );
 	}
 	wpcpm_layout_keep( 'Administrator Dashboard, Watch: the Upcoming cohorts card, tight', $ct_on['card tight'], 'administrator/watch' );
@@ -475,9 +534,16 @@ ck( 'on, the frame\'s head, the four figures, the chart, the intakes and the not
 	array_map( static function ( $s ) use ( $cv_today ) { return $cv_today( $s, '#^<div class="wpcpm-timeline-view"><header .*?</header>#s' ); }, array( 'view tight', 'view short', 'view none', 'view unread' ) ),
 	array_map( static function ( $s ) use ( $cv_today ) { return $cv_today( $s, '#<ul class="wpcpm-timeline-stats">.*?</ul>#s' ); }, array( 'view tight', 'view short', 'view none' ) ),
 	array_map( static function ( $s ) use ( $cv_today ) { return $cv_today( $s, '#<figure .*?</figure>#s' ); }, array( 'view tight', 'view short', 'view none' ) ),
-	array_map( static function ( $s ) use ( $cv_today ) { return $cv_today( $s, '#<ol class="wpcpm-timeline-intakes">.*?</ol>#s' ); }, array( 'view tight', 'view short' ) ),
-	array_map( static function ( $s ) use ( $cv_today ) { return $cv_today( $s, '#</h3><ul><li>.*?</ul></aside></div>$#s' ); }, array( 'view tight', 'view short', 'view none' ) ),
+	array_map( static function ( $s ) use ( $cv_today ) { return $cv_today( $s, '#<ol class="wpcpm-timeline-intakes">.*?</ol>#s' ); }, array( 'view tight intakes', 'view short intakes' ) ),
+	array_map( static function ( $s ) use ( $cv_today ) { return $cv_today( $s, '#<ul><li>.*?</ul></div></details></aside></div>$#s' ); }, array( 'view tight', 'view short', 'view none' ) ),
 ), array( array_fill( 0, 4, true ), array_fill( 0, 3, true ), array_fill( 0, 3, true ), array_fill( 0, 2, true ), array_fill( 0, 3, true ) ) );
+ck( 'on, the head, the four figures and how the numbers are made are the same on the three pages of a state', array_map( static function ( $s ) use ( $cv_on, $cv_cut ) {
+	$same = array();
+	foreach ( array( '#^<div class="wpcpm-timeline-view"><header .*?</header>#s', '#<ul class="wpcpm-timeline-stats">.*?</ul>#s', '#<aside .*</aside></div>$#s' ) as $pattern ) {
+		$same[] = 1 === count( array_unique( array( (string) $cv_cut( $cv_on[ $s ], $pattern ), (string) $cv_cut( $cv_on[ $s . ' months' ], $pattern ), (string) $cv_cut( $cv_on[ $s . ' intakes' ], $pattern ) ) ) ) && null !== $cv_cut( $cv_on[ $s ], $pattern );
+	}
+	return $same;
+}, array( 'view tight', 'view short', 'view none' ) ), array_fill( 0, 3, array( true, true, true ) ) );
 // Pinned where they stand (Task 18c: the review of Task 18b found these sections pinned for presence only once the old
 // view left): each section's bytes, in every state that draws it. Nothing in them comes from the real clock: the
 // fixture's day is this suite's constant, read through the wp_date( 'Y-m-d' ) stand-in; every month is a key counted
@@ -489,13 +555,13 @@ $cv_sections = array(
 	'stats'   => '#<ul class="wpcpm-timeline-stats">.*?</ul>#s',
 	'chart'   => '#<figure .*?</figure>#s',
 	'intakes' => '#<ol class="wpcpm-timeline-intakes">.*?</ol>#s',
-	'notes'   => '#</h3><ul><li>.*?</ul></aside></div>$#s',
+	'notes'   => '#<ul><li>(?:(?!<ul>).)*</ul>(?=</div></details></aside></div>$)#s',
 );
 $cv_digest = static function ( array $views ) use ( $cv_sections, $cv_cut ) {
 	$out = array();
 	foreach ( $cv_sections as $name => $pattern ) {
 		foreach ( array( 'view tight', 'view short', 'view none', 'view unread' ) as $state ) {
-			$cut = $cv_cut( $views[ $state ], $pattern );
+			$cut = $cv_cut( $views[ 'intakes' === $name && 'view unread' !== $state ? $state . ' intakes' : $state ], $pattern );
 			if ( null !== $cut ) {
 				$out[ $name . ' ' . $state ] = md5( $cut );
 			}
@@ -516,9 +582,9 @@ $cv_pins = array(
 	'chart view none'     => 'e999e39314f6945b5b0deb0cd4b28893',
 	'intakes view tight'  => '95dff237cab11185712df66934ad76d3',
 	'intakes view short'  => '95dff237cab11185712df66934ad76d3',
-	'notes view tight'    => 'f1277ee58dca2f70d090451bdbb53f4c',
-	'notes view short'    => 'f2216324ac9f0d291f67935ed9d154d6',
-	'notes view none'     => '9e051fa45eb1a723d43ccb77686afb2d',
+	'notes view tight'    => '2a6dc8e8c18bdbeba50bb79664eaade1',
+	'notes view short'    => '836c7adbcf69bba0938adeaf03beb84f',
+	'notes view none'     => '2187c186b83026693850b4ef4ccf77c5',
 );
 $cv_moved = array();
 foreach ( array( -86400, 86400, -400 * 86400 ) as $shift ) {
@@ -526,7 +592,8 @@ foreach ( array( -86400, 86400, -400 * 86400 ) as $shift ) {
 	WPCPM_UI::set_live( array( 'administrator' ) );
 	WPCPM_UI::enter( 'administrator' );
 	$moved              = $ct_views();
-	$moved['view tight'] = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report, '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' ); } );
+	$moved['view tight']         = draw_page( $report, '', '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' );
+	$moved['view tight intakes'] = draw_page( $report, 'intakes', '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' );
 	WPCPM_UI::leave();
 	WPCPM_UI::set_live( null );
 	$cv_moved[] = $cv_digest( $moved );
@@ -553,11 +620,11 @@ ck( 'on, the outlook is the state as the parts\' tag, its tone the state\'s (Sho
 	// Today's outlook put its word in bold; the chart's tooltips keep their own bold month names.
 	strpos( implode( '', $cv_on ), '<p><strong>' ),
 ), array( true, true, true, false, false ) );
-ck( 'on, each section is today\'s named region, its heading through the heading part at today\'s level with today\'s id; the notes\' heading too, with no id as today', array(
+ck( 'on, each section is today\'s named region, its heading through the heading part at today\'s level with today\'s id; how the numbers are made is a closed fold of the parts at the end of the page', array(
 	ct_has( $cv_t, '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-chart-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-chart-title">Students on the program each month</h3><figure ' ),
-	ct_has( $cv_t, '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-table-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><table ' ),
-	ct_has( $cv_t, '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-intakes-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-intakes-title">Intakes</h3><ol class="wpcpm-timeline-intakes">' ),
-	ct_has( $cv_t, '<aside class="wpcpm-timeline-notes"><h3 class="wpcpm-ui-h">How these numbers are made</h3><ul><li>' ),
+	ct_has( $cv_on['view tight months'], '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-table-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><table ' ),
+	ct_has( $cv_on['view tight intakes'], '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-intakes-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-intakes-title">Intakes</h3><ol class="wpcpm-timeline-intakes">' ),
+	ct_has( $cv_t, '</section><aside class="wpcpm-timeline-notes">' . WPCPM_UI::inner_open( array( 'title' => 'How these numbers are made' ) ) . '<ul><li>' ),
 	strpos( implode( '', $cv_on ), 'wpcpm-timeline-view__heading' ),
 ), array( true, true, true, true, false ) );
 
@@ -569,10 +636,11 @@ $cv_doc = static function ( $html ) {
 	libxml_clear_errors();
 	return new DOMXPath( $doc );
 };
-$cv_x = $cv_doc( $cv_t );
+$cv_m = $cv_on['view tight months'];
+$cv_x = $cv_doc( $cv_m );
 ck( 'on, the month table is the table part, named by its heading as today\'s box was, with no box that scrolls (the part stacks on a phone): the month as each row\'s header, the counts as numbers, the outlook as a short cell; every value under its column\'s name for the phone', array(
-	ct_has( $cv_t, '<h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--pairs-6 wpcpm-ui-table--joins" role="table" aria-labelledby="wpcpm-timeline-table-title"><thead role="rowgroup">' ),
-	strpos( $cv_t, 'class="wpcpm-timeline-table"' ),
+	ct_has( $cv_m, '<h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--pairs-6 wpcpm-ui-table--joins" role="table" aria-labelledby="wpcpm-timeline-table-title"><thead role="rowgroup">' ),
+	strpos( $cv_m, 'class="wpcpm-timeline-table"' ),
 	array_map( static function ( $th ) { return $th->getAttribute( 'class' ) . ' ' . $th->textContent; }, iterator_to_array( $cv_x->query( '//table/thead//th' ) ) ),
 	$cv_x->query( '//table/tbody/tr' )->length,
 	array_map( static function ( $th ) { return $th->getAttribute( 'scope' ) . ' ' . $th->getAttribute( 'role' ) . ' ' . $th->getAttribute( 'class' ) . ' ' . $th->textContent; }, iterator_to_array( $cv_x->query( '//table/tbody/tr/th' ) ) ),
@@ -588,15 +656,15 @@ ck( 'on, the month table is the table part, named by its heading as today\'s box
 	0,
 ) );
 ck( 'on, a row: today\'s numbers, the registrations in review as the starting cell\'s second line, the balance in today\'s words with no colour, the outlook as the state\'s tag in its tone; no chip, no icon, no colour class of today\'s', array(
-	ct_has( $cv_t, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--date wpcpm-ui-cell--rowhead">February 2027</th><td class="wpcpm-ui-cell--num" role="cell" data-label="Starting">4 <span class="wpcpm-ui-cell__sub">+3 in review</span></td><td class="wpcpm-ui-cell--num" role="cell" data-label="Finishing">0</td><td class="wpcpm-ui-cell--num" role="cell" data-label="On the program">8</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Without a mentor">7</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Places">6</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Balance">2 short</td><td class="wpcpm-ui-cell--short wpcpm-ui-cell--joins" role="cell" data-label="Outlook"><span class="wpcpm-status wpcpm-status--amber">Tight</span></td></tr>' ),
-	ct_has( $cv_t, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--date wpcpm-ui-cell--rowhead">November 2026</th><td class="wpcpm-ui-cell--num" role="cell" data-label="Starting">0</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Finishing">0</td><td class="wpcpm-ui-cell--num" role="cell" data-label="On the program">3</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Without a mentor">1</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Places">6</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Balance">3 free</td><td class="wpcpm-ui-cell--short wpcpm-ui-cell--joins" role="cell" data-label="Outlook"><span class="wpcpm-status wpcpm-status--green">Covered</span></td></tr>' ),
-	ct_has( $cv_on['view short'], '<td class="wpcpm-ui-cell--short wpcpm-ui-cell--joins" role="cell" data-label="Outlook"><span class="wpcpm-status wpcpm-status--red">Short</span></td>' ),
-	array_map( static function ( $s ) use ( $cv_doc ) { $x = $cv_doc( $s ); return array( $x->query( '//table/tbody/tr' )->length, $x->query( '//table//svg' )->length ); }, array( $cv_on['view short'], $cv_on['view none'] ) ),
+	ct_has( $cv_m, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--date wpcpm-ui-cell--rowhead">February 2027</th><td class="wpcpm-ui-cell--num" role="cell" data-label="Starting">4 <span class="wpcpm-ui-cell__sub">+3 in review</span></td><td class="wpcpm-ui-cell--num" role="cell" data-label="Finishing">0</td><td class="wpcpm-ui-cell--num" role="cell" data-label="On the program">8</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Without a mentor">7</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Places">6</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Balance">2 short</td><td class="wpcpm-ui-cell--short wpcpm-ui-cell--joins" role="cell" data-label="Outlook"><span class="wpcpm-status wpcpm-status--amber">Tight</span></td></tr>' ),
+	ct_has( $cv_m, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--date wpcpm-ui-cell--rowhead">November 2026</th><td class="wpcpm-ui-cell--num" role="cell" data-label="Starting">0</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Finishing">0</td><td class="wpcpm-ui-cell--num" role="cell" data-label="On the program">3</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Without a mentor">1</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Places">6</td><td class="wpcpm-ui-cell--num" role="cell" data-label="Balance">3 free</td><td class="wpcpm-ui-cell--short wpcpm-ui-cell--joins" role="cell" data-label="Outlook"><span class="wpcpm-status wpcpm-status--green">Covered</span></td></tr>' ),
+	ct_has( $cv_on['view short months'], '<td class="wpcpm-ui-cell--short wpcpm-ui-cell--joins" role="cell" data-label="Outlook"><span class="wpcpm-status wpcpm-status--red">Short</span></td>' ),
+	array_map( static function ( $s ) use ( $cv_doc ) { $x = $cv_doc( $s ); return array( $x->query( '//table/tbody/tr' )->length, $x->query( '//table//svg' )->length ); }, array( $cv_on['view short months'], $cv_on['view none months'] ) ),
 	array( strpos( implode( '', $cv_on ), 'wpcpm-timeline-chip' ), strpos( implode( '', $cv_on ), 'wpcpm-timeline-table__' ), strpos( implode( '', $cv_on ), 'is-num' ) ),
 ), array( true, true, true, array( array( 12, 0 ), array( 12, 0 ) ), array( false, false, false ) ) );
 ck( 'on, with nothing ahead the intakes say so in today\'s words as the parts\' muted note (design call 25), with no empty list before it; with no roster read the one sentence is the parts\' muted note too (there is no list), nothing else after the head', array(
-	ct_has( $cv_on['view none'], '<h3 class="wpcpm-ui-h" id="wpcpm-timeline-intakes-title">Intakes</h3><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">No students start in the next twelve months yet.</p></section>' ),
-	strpos( $cv_on['view none'], 'class="wpcpm-timeline-intakes' ),
+	ct_has( $cv_on['view none intakes'], '<h3 class="wpcpm-ui-h" id="wpcpm-timeline-intakes-title">Intakes</h3><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">No students start in the next twelve months yet.</p></section>' ),
+	strpos( $cv_on['view none intakes'], 'class="wpcpm-timeline-intakes' ),
 	strpos( implode( '', $cv_on ), 'wpcpm-administrator__quiet' ),
 	substr( $cv_on['view unread'], (int) strpos( $cv_on['view unread'], '</header>' ) ),
 ), array( true, false, false, '</header><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Nothing to show yet: the students sync has not read the Students table.</p></div>' ) );

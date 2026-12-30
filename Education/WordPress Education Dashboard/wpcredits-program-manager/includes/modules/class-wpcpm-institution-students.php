@@ -666,6 +666,12 @@ final class WPCPM_Institution_Students {
 	 *                            and `mentor` as `copies()` answers them. Empty with the setting off.
 	 */
 	private static function render_card_parts( $record, array $offered, array $outcomes, $status, $name, array $drawn_for = array() ) {
+		$labels  = self::labels();
+		$message = self::message_html( $record );
+		// Closed over its buttons, which email the student and cannot be undone from here, and its row names them (owner, 30
+		// December 2026); open where it holds something to read: why nothing is offered, or what the last press came to.
+		$shut = ! empty( $offered ) && '' === $message;
+
 		WPCPM_Dashboard_Card::open(
 			array(
 				'key'           => 'student-status',
@@ -673,11 +679,13 @@ final class WPCPM_Institution_Students {
 				'prefix'        => 'wpcpm-',
 				'id_on'         => 'section',
 				'section_class' => '',
-				'open'          => true,
+				'open'          => ! $shut,
+				'stays_shut'    => $shut,
+				'state'         => implode( ', ', array_intersect_key( $labels, array_flip( $offered ) ) ),
 			)
 		);
 
-		self::render_message( $record );
+		echo $message; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message().
 
 		if ( empty( $offered ) ) {
 			$note = self::note_text( self::blocked_by( $outcomes, $status ), $status );
@@ -691,7 +699,6 @@ final class WPCPM_Institution_Students {
 			return;
 		}
 
-		$labels    = self::labels();
 		$decisions = array();
 		$drawn     = self::on_site() ? (string) $status : null;
 		$drawn_key = isset( $drawn_for['key'] ) ? (string) $drawn_for['key'] : '';
@@ -902,13 +909,14 @@ final class WPCPM_Institution_Students {
 	}
 
 	/**
-	 * The outcome of the last press, on the card it happened on: the dashboards' shared outcome (`WPCPM_Dashboard_Card::message()`) in today's class: a success
-	 * is heard politely, a refusal alerts, and either is the focus target assets/js/forms.js moves to on load, as the
+	 * The outcome of the last press, on the card it happened on, taken once: the dashboards' shared outcome
+	 * (`WPCPM_Dashboard_Card::message()`) in today's class: a success is heard politely, a refusal alerts, and either is the focus target assets/js/forms.js moves to on load, as the
 	 * Administrator Dashboard draws its outcomes.
 	 *
 	 * @param string $record The Students record this card is about.
+	 * @return string Escaped markup, or '' with nothing to say here.
 	 */
-	private static function render_message( $record ) {
+	private static function message_html( $record ) {
 		$flash   = WPCPM_Flash::take( self::FLASH );
 		$outcome = is_array( $flash ) && isset( $flash['outcome'] ) ? sanitize_key( (string) $flash['outcome'] ) : '';
 		$detail  = is_array( $flash ) && isset( $flash['detail'] ) ? (string) $flash['detail'] : '';
@@ -916,17 +924,17 @@ final class WPCPM_Institution_Students {
 
 		// Routing, not authorization: which card prints a sentence, never who may read one.
 		if ( '' === $outcome || 0 !== strcmp( trim( (string) $record ), $about ) ) {
-			return;
+			return '';
 		}
 
 		$messages = self::messages();
 
 		// A sentence worded by the freeze is empty once the freeze is lifted, and is then not printed at all.
 		if ( ! isset( $messages[ $outcome ] ) || '' === $messages[ $outcome ][1] ) {
-			return;
+			return '';
 		}
 
-		echo WPCPM_Dashboard_Card::message( $messages[ $outcome ][0], $messages[ $outcome ][1] . self::says( $outcome, $detail ), 'wpcpm-institution__status-message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message().
+		return WPCPM_Dashboard_Card::message( $messages[ $outcome ][0], $messages[ $outcome ][1] . self::says( $outcome, $detail ), 'wpcpm-institution__status-message' );
 	}
 
 	/*

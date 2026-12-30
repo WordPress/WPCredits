@@ -187,6 +187,8 @@ function build( source, fill, from ) {
 	fill( body, make );
 
 	document.getElementById = ( id ) => body.all().filter( ( node ) => node.id === id )[ 0 ] || null;
+	// No row of pages on this page (bin/js/pages-anchors.js has one).
+	document.querySelectorAll = () => [];
 	document.addEventListener = ( type, listener, capture ) => {
 		// An `invalid` event does not bubble: the document hears of it on its way down, or not at all.
 		if ( 'invalid' !== type || true === capture ) {

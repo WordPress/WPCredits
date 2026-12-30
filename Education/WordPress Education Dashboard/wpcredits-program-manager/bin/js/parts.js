@@ -1342,6 +1342,34 @@ scenario(
 	}
 );
 
+scenario(
+	'a folded group says in its heading how many of its rows are selected, and the press says how many in all; both say nothing with none',
+	{
+		loaded: [ '', '', '', '' ],
+		two: [ '2 selected', '1 selected', '1 selected', '' ],
+		all: [ '3 selected', '2 selected', '1 selected', '' ],
+		none: [ '', '', '', '' ],
+	},
+	() => {
+		const world = build( source, ( body, make ) => parseInto( FIXTURE[ 'bar-folds' ], body, make ) );
+		const words = ( node ) => node && node.textContent;
+		const now = () => [ words( world.body.querySelector( '.wpcpm-ui-pick-bar__beside' ) ) ].concat( [ 'fold-lead', 'fold-reply', 'fold-done' ].map( ( id ) => words( world.byId( id ).querySelector( '.wpcpm-ui-fold__picked' ) ) ) );
+		const got = {};
+
+		world.page.listeners.window.pageshow.forEach( ( listener ) => listener( {} ) );
+		got.loaded = now();
+		world.tick( '302', true );
+		world.tick( '303', true );
+		got.two = now();
+		world.press( 'Select all 3' );
+		got.all = now();
+		world.press( 'Clear selection' );
+		got.none = now();
+
+		return got;
+	}
+);
+
 /** The bar's boxes ticked one after the other and cleared, where the bar is 570px higher with a row selected: how far the page moved. */
 const barMoves = ( narrow ) => {
 	const world = build( source, ( body, make ) => parseInto( FIXTURE.bar, body, make ), { narrow } );

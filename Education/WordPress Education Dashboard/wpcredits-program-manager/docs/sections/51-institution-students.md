@@ -4,9 +4,9 @@
 
 First tell the students that you share their names and email addresses with the WordPress Foundation for this program.
 
-1. Open **Enroll students** and choose the **Program** and the **Start date**.
-2. Fill in **One student**, choose **A CSV file** or paste a list. **Download a sample list** shows the columns.
-3. Tick the box that says the students know, and press **Check the list**.
+1. Open **Enroll students** and choose **One student** or **A list**.
+2. Choose the **Program** and the **Start date**, and tick the box that says the students know.
+3. Type the student's details and press **Check the details**. For a list, choose **A CSV file** or paste it, and press **Check the list**. **Download a sample list** shows the columns.
 4. If the rows are right, press **Create these student records**.
 
 Each student gets an email when their place is ready. Do not send them to the registration form as well. That makes a second record.
@@ -15,7 +15,7 @@ Each student gets an email when their place is ready. Do not send them to the re
 
 ### See how a student is doing
 
-1. Open **Students**. Choose a **Cohort** or a **Group**, or type a name in **Search**. Choose the order under **Sort by** and press **Show**. Each row shows the student's team and hours.
+1. Open **Students**. Choose a **Cohort** or a **Group**, or type a name in **Find a student**. Choose the order under **Sort by** and press **Show**. Each row shows the student's team and hours.
 2. Press the student's name to see their dates, mentor and progress.
 3. Open **Student Report Card** to read their report.
 

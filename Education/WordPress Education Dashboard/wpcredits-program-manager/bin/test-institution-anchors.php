@@ -14,10 +14,13 @@
  *   Agreement alone, and only an Administrator's holds the For Administrators cards. An Administrator's addresses keep
  *   the school they are looking at, and nothing of any other school is in it. A map with a card the reader may not
  *   open would send them to a view that falls back to the Overview.
+ * - **An address names the page of the view its card stands on** (short pages, 1.123.145), so an old link takes one step.
  * - **The tag is data, not markup**: `type="application/json"`, encoded with `JSON_HEX_TAG | JSON_HEX_AMP`, so no
  *   address can close the tag: its text holds no `<`, `>` or `&`.
- * - **Only the Overview prints it**, and the Sponsor Dashboard and the Administrator Dashboard print none:
- *   bin/test-institutions-dashboard.php draws every view and the choice; here, the sources.
+ * - **Only the Overview prints it**, and the Administrator Dashboard prints none; the Overviews of the Report Cards and
+ *   the Sponsor Dashboard hand this one place their own map (bin/test-report-card-anchors.php,
+ *   bin/test-sponsors-dashboard.php): bin/test-institutions-dashboard.php draws every view and the choice; here, the
+ *   sources.
  * - **The opener's move is guarded**: assets/js/dashboard-open.js reads the map as JSON, never runs it, and asks it for
  *   its own key. bin/js/institution-anchors.js runs the script in node on a stand-in for the page (its scenarios,
  *   their mutation proofs included, are this suite's own lines) with the map this suite draws.
@@ -264,15 +267,15 @@ ck( 'a representative: every card of every view of theirs, the Overview\'s left 
 	'wpcpm-import'         => $page . '?wpcpm_view=enroll',
 	'wpcpm-report'         => $page . '?wpcpm_view=reports',
 	'wpcpm-module-report'  => $page . '?wpcpm_view=reports',
-	'wpcpm-details'        => $page . '?wpcpm_view=institution',
-	'wpcpm-people'         => $page . '?wpcpm_view=institution',
-	'wpcpm-tutors'         => $page . '?wpcpm_view=institution',
-	'wpcpm-module-people'  => $page . '?wpcpm_view=institution',
+	'wpcpm-details'        => $page . '?wpcpm_view=institution&wpcpm_page=details',
+	'wpcpm-people'         => $page . '?wpcpm_view=institution&wpcpm_page=people',
+	'wpcpm-tutors'         => $page . '?wpcpm_view=institution&wpcpm_page=people',
+	'wpcpm-module-people'  => $page . '?wpcpm_view=institution&wpcpm_page=people',
 	'wpcpm-agreement'      => $page . '?wpcpm_view=agreement',
 	'wpcpm-sevents'        => $page . '?wpcpm_view=events',
 ) );
 $wanted = array( 'wpcpm-import', 'wpcpm-report', 'wpcpm-details', 'wpcpm-people', 'wpcpm-tutors', 'wpcpm-student-form', 'wpcpm-agreement', 'wpcpm-sevents' );
-ck( 'the brief\'s eight anchors are there, each at the view view_of() names for its card', array_map( function ( $a ) use ( $rep_map, $page ) { return isset( $rep_map[ $a ] ) ? $rep_map[ $a ] : null; }, $wanted ), array_map( function ( $a ) use ( $page ) { return WPCPM_Institutions_Dashboard::view_url( WPCPM_Institutions_Dashboard::view_of( substr( $a, 6 ) ) ); }, $wanted ) );
+ck( 'the brief\'s eight anchors are there, each at the address card_url() gives its card: the view view_of() names, and the page of it page_of() names', array_map( function ( $a ) use ( $rep_map, $page ) { return isset( $rep_map[ $a ] ) ? $rep_map[ $a ] . '#' . $a : null; }, $wanted ), array_map( function ( $a ) { return WPCPM_Institutions_Dashboard::card_url( substr( $a, 6 ) ); }, $wanted ) );
 ck( 'and no For Administrators card, the Partnership card among them, and nothing names a school', array( isset( $rep_map['wpcpm-for-administrators'] ), isset( $rep_map['wpcpm-admin-answers'] ), isset( $rep_map['wpcpm-admin-history'] ), isset( $rep_map['wpcpm-talks'] ), false !== strpos( implode( ' ', $rep_map ), 'wpcpm_institution_view' ) ), array( false, false, false, false, false ) );
 
 $tutor_map = map_of( $rec, $tutor, false );
@@ -281,11 +284,17 @@ ck( 'a locked school\'s representative: the Agreement alone, as their views_for(
 
 $admin_map = map_of( $rec, $admin, true );
 ck( 'an Administrator viewing a school: every address holds the school', array( count( $admin_map ) > 0, count( array_filter( $admin_map, function ( $u ) use ( $rec ) { return false !== strpos( $u, '&wpcpm_institution_view=' . $rec ); } ) ) === count( $admin_map ) ), array( true, true ) );
-ck( 'and the For Administrators cards are in it, the Partnership card first, at their view, with Enroll students at the school', array( isset( $admin_map['wpcpm-for-administrators'], $admin_map['wpcpm-admin-answers'], $admin_map['wpcpm-admin-history'] ), $admin_map['wpcpm-for-administrators'] ?? '', $admin_map['wpcpm-talks'] ?? '', $admin_map['wpcpm-import'] ?? '' ), array( true, $page . '?wpcpm_view=administrators&wpcpm_institution_view=' . $rec, $page . '?wpcpm_view=administrators&wpcpm_institution_view=' . $rec, $page . '?wpcpm_view=enroll&wpcpm_institution_view=' . $rec ) );
+ck( 'and the For Administrators cards are in it, each at its page of the view, with Enroll students at the school', array( $admin_map['wpcpm-for-administrators'] ?? '', $admin_map['wpcpm-admin-answers'] ?? '', $admin_map['wpcpm-admin-history'] ?? '', $admin_map['wpcpm-talks'] ?? '', $admin_map['wpcpm-import'] ?? '' ), array(
+	$page . '?wpcpm_view=administrators&wpcpm_page=application&wpcpm_institution_view=' . $rec,
+	$page . '?wpcpm_view=administrators&wpcpm_page=application&wpcpm_institution_view=' . $rec,
+	$page . '?wpcpm_view=administrators&wpcpm_page=history&wpcpm_institution_view=' . $rec,
+	$page . '?wpcpm_view=administrators&wpcpm_page=partnership&wpcpm_institution_view=' . $rec,
+	$page . '?wpcpm_view=enroll&wpcpm_institution_view=' . $rec,
+) );
 ck( 'and no Events, which an Administrator\'s views never hold', isset( $admin_map['wpcpm-sevents'] ), false );
 // The live page's module anchors (`handle_move()` sent the reader back to `#wpcpm-module-<module>`, for its three modules
 // alone): each opens the view that holds the module's content now, for a reader who may open it, the school kept.
-ck( 'the live page\'s three module anchors open Students, Semester reports and Your institution, at the Administrator\'s school', array( $admin_map['wpcpm-module-students'] ?? '', $admin_map['wpcpm-module-report'] ?? '', $admin_map['wpcpm-module-people'] ?? '' ), array( $page . '?wpcpm_view=students&wpcpm_institution_view=' . $rec, $page . '?wpcpm_view=reports&wpcpm_institution_view=' . $rec, $page . '?wpcpm_view=institution&wpcpm_institution_view=' . $rec ) );
+ck( 'the live page\'s three module anchors open Students, Semester reports and Your institution, at the Administrator\'s school', array( $admin_map['wpcpm-module-students'] ?? '', $admin_map['wpcpm-module-report'] ?? '', $admin_map['wpcpm-module-people'] ?? '' ), array( $page . '?wpcpm_view=students&wpcpm_institution_view=' . $rec, $page . '?wpcpm_view=reports&wpcpm_institution_view=' . $rec, $page . '?wpcpm_view=institution&wpcpm_page=people&wpcpm_institution_view=' . $rec ) );
 ck( 'and nothing of any other school', array( false !== strpos( implode( ' ', $admin_map ), $other ), false !== strpos( implode( ' ', $admin_map ), $rec_locked ) ), array( false, false ) );
 $locked_admin = map_of( $rec_locked, $admin, true );
 ck( 'an Administrator viewing a locked school: that school in every address, and only it', array( count( array_filter( $locked_admin, function ( $u ) use ( $rec_locked ) { return false !== strpos( $u, '&wpcpm_institution_view=' . $rec_locked ); } ) ) === count( $locked_admin ), false !== strpos( implode( ' ', $locked_admin ), $rec ) ), array( true, false ) );
@@ -331,7 +340,7 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_P
 		$printers[] = $file->getFilename();
 	}
 }
-ck( 'the map\'s class is in one file of the plugin\'s code, the Institution Dashboard\'s: the Sponsor Dashboard and the Administrator Dashboard print none', $printers, array( 'class-wpcpm-institutions-dashboard.php' ) );
+ck( 'the map\'s class is in one file of the plugin\'s code, the Institution Dashboard\'s: whoever prints a map asks it, and the Administrator Dashboard asks for none', array( $printers, substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-dashboard.php' ), 'anchor_views_script' ) ), array( array( 'class-wpcpm-institutions-dashboard.php' ), 0 ) );
 $overview_at = strpos( $class, 'private static function render_overview(' );
 $overview    = false === $overview_at ? '' : substr( $class, $overview_at, (int) strpos( $class, "\n\t}\n", $overview_at ) - $overview_at );
 ck( 'and the tag is printed from one place, the Overview\'s own drawing', array( substr_count( $class, 'self::anchor_views_script(' ), substr_count( $overview, 'self::anchor_views_script( $views, $managed )' ) ), array( 1, 1 ) );

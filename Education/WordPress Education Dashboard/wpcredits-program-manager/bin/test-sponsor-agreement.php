@@ -1203,7 +1203,7 @@ if ( ! class_exists( 'WPCPM_Return' ) ) {
 	class WPCPM_Return {
 		const FIELD     = 'wpcpm_return';
 		const DASHBOARD = 'dashboard';
-		public static function field( $return, $anchor ) { echo '<input type="hidden" name="wpcpm_return" value="' . esc_attr( $return ) . '" data-anchor="' . esc_attr( $anchor ) . '" />'; }
+		public static function field( $return, $anchor, $item = 0 ) { echo '<input type="hidden" name="wpcpm_return" value="' . esc_attr( $return ) . '" data-anchor="' . esc_attr( $anchor ) . '" />' . ( $item > 0 ? '<input type="hidden" name="wpcpm_return_item" value="' . (int) $item . '" />' : '' ); }
 		public static function url( $fallback ) { return 'https://example.test/administrator-dashboard/#wpcpm-sponsor-agreements'; }
 		public static function part() { return ''; } // Pressed on the card; a company's page has a suite of its own.
 	}
@@ -1541,7 +1541,7 @@ $sa_form = static function ( $action, $id, array $boxes, $asks ) {
 		array(
 			'posts'   => 'post https://example.test/wp-admin/admin-post.php ',
 			'guard'   => 'once ',
-			'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $id, '_wp_http_referer=/administrator-dashboard/', 'action=' . $action, 'wpcpm_sponsor_agr_post=' . $id, 'wpcpm_return=dashboard' ),
+			'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $id, '_wp_http_referer=/administrator-dashboard/', 'action=' . $action, 'wpcpm_sponsor_agr_post=' . $id, 'wpcpm_return=dashboard', 'wpcpm_return_item=' . $id ),
 			'boxes'   => $boxes,
 			'submits' => array( '=' ),
 			'asks'    => $asks,

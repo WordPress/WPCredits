@@ -572,7 +572,7 @@ echo "=== A member invites a colleague ===\n";
 $end = invite_as( 7, $A, 'Colleague@Example.test' );
 $one = newest_invite();
 
-ck( 'the member is sent back to the People card', $end, 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-people' );
+ck( 'the member is sent back to the People card', $end, 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-people' );
 ck( 'and told the invitation is on its way', flash_status( 7 ), 'invite-sent' );
 ck( 'the nonce was keyed to the institution', end( $GLOBALS['referer'] ), 'wpcpm_invite_member_' . $A );
 ck( 'one invitation exists, pending, for this institution', array(
@@ -789,7 +789,7 @@ ck( 'and the invitation is untouched by either', array(
 // Task 28, W1: an accepted invitation lands on Your institution's people card, which says the welcome, for a reader the
 // welcome is stored for (signed in). Fix round 2, X5: a signed-out visitor, who has no welcome stored, lands on the bare
 // page as before.
-$joined_back = 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-people';
+$joined_back = 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-people';
 $bare_back   = 'redirect:https://example.test/institution-dashboard/';
 $end         = accept_as( 0, $token );
 
@@ -995,23 +995,23 @@ $GLOBALS['uid'] = 1;
 $_POST          = array( 'record' => $A, 'email' => 'viewed@example.test' ) + $posted;
 $_GET           = $posted;
 
-ck( 'an administrator inviting someone comes back to the institution the invitation is for', run( 'handle_invite' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&' . $VIEW . '=' . $A . '#wpcpm-people' );
+ck( 'an administrator inviting someone comes back to the institution the invitation is for', run( 'handle_invite' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people&' . $VIEW . '=' . $A . '#wpcpm-people' );
 ck( 'having sent it', flash_status( 1 ), 'invite-sent' );
 
 $_POST = array( 'record' => $A, 'email' => 'not an address' ) + $posted;
 // Gate B round 2, F3: a refusal of the form lands on Invite a colleague, where it is drawn, so the page opens at the
 // form with no script; a success keeps the card.
-ck( 'and so does the refusal, on the Invite a colleague fold, where the refusal is drawn', run( 'handle_invite' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&' . $VIEW . '=' . $A . '#wpcpm-people-invite' );
+ck( 'and so does the refusal, on the Invite a colleague fold, where the refusal is drawn', run( 'handle_invite' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people&' . $VIEW . '=' . $A . '#wpcpm-people-invite' );
 
 $viewed = newest_invite();
 $_POST  = array( 'invite' => $viewed ) + $posted;
-ck( 'Resend comes back to the invitation\'s own institution', run( 'handle_resend' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&' . $VIEW . '=' . $A . '#wpcpm-people' );
+ck( 'Resend comes back to the invitation\'s own institution', run( 'handle_resend' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people&' . $VIEW . '=' . $A . '#wpcpm-people' );
 
 $_POST = array( 'invite' => $viewed ) + $posted;
-ck( 'and Cancel', run( 'handle_cancel' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&' . $VIEW . '=' . $A . '#wpcpm-people' );
+ck( 'and Cancel', run( 'handle_cancel' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people&' . $VIEW . '=' . $A . '#wpcpm-people' );
 
 $_POST = array( 'invite' => $viewed ) + $posted;
-ck( 'and the press that finds the invitation gone', run( 'handle_cancel' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&' . $VIEW . '=' . $A . '#wpcpm-people' );
+ck( 'and the press that finds the invitation gone', run( 'handle_cancel' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people&' . $VIEW . '=' . $A . '#wpcpm-people' );
 ck( 'saying so', flash_status( 1 ), 'invite-gone' );
 
 // A member's address is what it always was, whatever they post.
@@ -1021,15 +1021,15 @@ $GLOBALS['uid'] = 7;
 $_POST          = array( 'record' => $A, 'email' => 'sidekick@example.test' ) + $posted;
 $_GET           = $posted;
 
-ck( 'a member inviting someone comes back to the card, with no switcher argument', run( 'handle_invite' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-people' );
+ck( 'a member inviting someone comes back to the card, with no switcher argument', run( 'handle_invite' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-people' );
 ck( 'having sent it', flash_status( 7 ), 'invite-sent' );
 
 $mine  = newest_invite();
 $_POST = array( 'invite' => $mine ) + $posted;
-ck( 'and so do Resend', run( 'handle_resend' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-people' );
+ck( 'and so do Resend', run( 'handle_resend' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-people' );
 
 $_POST = array( 'invite' => $mine ) + $posted;
-ck( 'and Cancel', run( 'handle_cancel' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-people' );
+ck( 'and Cancel', run( 'handle_cancel' ), 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-people' );
 
 // Task 28, W2: Resend's two refusals (the day's sends spent, a mail the site could not hand over) are a row's outcome, said
 // over the rows: the press lands on the card, not on Invite a colleague, and the flash says a row's press left it.
@@ -1047,7 +1047,7 @@ for ( $w2 = 0; $w2 < 6; $w2++ ) {
 $_POST = array( 'invite' => $w2_row ) + $posted;
 $w2_ceiling = run( 'handle_resend' );
 $w2_ceiling_flash = flash( 7 );
-ck( 'Resend refused, by a mail not handed over and by the day\'s sends, lands on the card, not on the invite form', array( $w2_unsent, $w2_ceiling ), array_fill( 0, 2, 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-people' ) );
+ck( 'Resend refused, by a mail not handed over and by the day\'s sends, lands on the card, not on the invite form', array( $w2_unsent, $w2_ceiling ), array_fill( 0, 2, 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-people' ) );
 ck( 'and each flash says a row\'s press left it', array( $w2_unsent_flash['status'] ?? '', $w2_unsent_flash['from'] ?? '', $w2_ceiling_flash['status'] ?? '', $w2_ceiling_flash['from'] ?? '' ), array( 'invite-unsent', 'row', 'invite-ceiling', 'row' ) );
 
 $_POST = array();
@@ -1268,7 +1268,7 @@ ck( 'Send again on an invitation whose sender no longer vouches sends nothing an
 	$resent_end,
 	flash_status( 7 ),
 	count( $GLOBALS['sent'] ),
-), array( 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-people', 'invite-gone', 0 ) );
+), array( 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-people', 'invite-gone', 0 ) );
 ck( 'and the invitation is cancelled, its token forgotten, as the site\'s own act', array(
 	pmeta( $unvouched, '_wpcpm_inv_state' ),
 	pmeta( $unvouched, '_wpcpm_inv_token' ),

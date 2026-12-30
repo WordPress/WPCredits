@@ -306,6 +306,8 @@ $posts = array(
 	(object) array( 'ID' => 23, 'post_title' => 'Test College' ),
 );
 ck( 'count_real_rows() over objects, by a name', WPCPM_Test_Institutions::count_real_rows( $posts, 'post_title' ), 2 );
+$first = static function ( array $rows, $field ) { return method_exists( 'WPCPM_Test_Institutions', 'first_real' ) ? WPCPM_Test_Institutions::first_real( $rows, $field ) : '(not built)'; };
+ck( 'first_real() is the key of the first row that is no test, by a record ID or a name; of rows that are all tests, the first; of none, null', array( $first( $rows, 'record' ), $first( $posts, 'post_title' ), $first( array( 4 => array( 'record' => $TEST ), 5 => array( 'record' => $TEST ) ), 'record' ), $first( array(), 'record' ) ), array( 1, 1, 4, null ) );
 
 $GLOBALS['meta'] = array(
 	11 => array( '_wpcpm_agr_institution' => $TEST ),
@@ -426,9 +428,10 @@ ck( 'and tells a body that differs by one character', rule_body( str_replace( "'
 // Every file under bin/ that defines the rule must be one listed here, and every one listed must
 // define it: a copy nobody listed, a listed copy that is gone, and a copy that drifted from the real
 // body each fail. A task that copies the rule into a stand-in adds the file to this list
-// (Task 3 landed bin/test-administrators-dashboard.php, Task 4 bin/test-institutions-sponsors-text.php, Task 6
-// bin/stubs/ability-readers.php: the answers' count of the Programs card's rows asks the helper, which asks the rule).
-$landed = array( 'bin/stubs/ability-readers.php', 'bin/test-administrators-dashboard.php', 'bin/test-institutions-sponsors-text.php' );
+// (Task 4 landed bin/test-institutions-sponsors-text.php, Task 6 bin/stubs/ability-readers.php: the answers' count of the
+// Programs card's rows asks the helper, which asks the rule; bin/stubs/sponsor-test-marks.php is the copy of the suites that
+// draw the sponsor cards of the Administrator Dashboard, Task 3's among them).
+$landed = array( 'bin/stubs/ability-readers.php', 'bin/stubs/sponsor-test-marks.php', 'bin/test-institutions-sponsors-text.php' );
 $found    = array();
 
 foreach ( array_merge( glob( WPCPM_PLUGIN_DIR . 'bin/*.php' ), glob( WPCPM_PLUGIN_DIR . 'bin/stubs/*.php' ) ) as $path ) {

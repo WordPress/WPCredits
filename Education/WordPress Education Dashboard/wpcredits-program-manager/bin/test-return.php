@@ -75,7 +75,7 @@ function ck( $label, $actual, $expected ) {
 	echo ( $ok ? 'ok   ' : 'FAIL ' ) . $label . "\n";
 	if ( ! $ok ) { echo '       exp: ' . var_export( $expected, true ) . '  got: ' . var_export( $actual, true ) . "\n"; }
 }
-function printed( $where, $anchor = '' ) { ob_start(); WPCPM_Return::field( $where, $anchor ); return (string) ob_get_clean(); }
+function printed( $where, $anchor = '', $item = 0 ) { ob_start(); WPCPM_Return::field( $where, $anchor, $item ); return (string) ob_get_clean(); }
 function link_printed( $card, $item = '', $class = '', $context = null ) {
 	if ( ! method_exists( 'WPCPM_Return', 'render_dashboard_link' ) ) {
 		return '(no printer)';
@@ -122,6 +122,31 @@ WPCPM_Return::url( $default );
 $_POST = array( 'wpcpm_return' => 'admin', 'wpcpm_return_to' => 'reports' );
 WPCPM_Return::url( $default );
 ck( 'a dashboard return with no anchor, an unknown one, or a return to the handler\'s own screen names no card', array( $none, WPCPM_Flash::take( WPCPM_Dashboard_Card::TARGET ) ), array( '', '' ) );
+// The item the press was made on travels beside its card (1.123.145), so its line is open when the page comes back.
+ck( 'a form names its item beside its card: a number, on a card, on the dashboard alone', array(
+	printed( 'dashboard', 'requests', 41 ),
+	printed( 'dashboard', 'requests' ),
+	printed( 'dashboard', 'evil', 41 ),
+	printed( 'admin', 'requests', 41 ),
+), array(
+	'<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_to" value="requests" /><input type="hidden" name="wpcpm_return_item" value="41" />',
+	'<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_to" value="requests" />',
+	'<input type="hidden" name="wpcpm_return" value="dashboard" />',
+	'',
+) );
+$item_of = static function ( array $posted ) use ( $default ) {
+	unset( $GLOBALS['flash']['card-item'] );
+	$_POST = array( 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'requests' ) + $posted;
+	$url   = WPCPM_Return::url( $default );
+	return array( $url, $GLOBALS['flash']['card-item'] ?? null );
+};
+ck( 'the press comes back to the card as before, and leaves the item for the page; what is no item leaves none', array( $item_of( array( 'wpcpm_return_item' => '41' ) ), $item_of( array() ), $item_of( array( 'wpcpm_return_item' => 'x' ) ), $item_of( array( 'wpcpm_return_item' => array( '41' ) ) ) ), array(
+	array( 'https://example.test/administrator-dashboard/#wpcpm-requests', 41 ),
+	array( 'https://example.test/administrator-dashboard/#wpcpm-requests', null ),
+	array( 'https://example.test/administrator-dashboard/#wpcpm-requests', null ),
+	array( 'https://example.test/administrator-dashboard/#wpcpm-requests', null ),
+) );
+WPCPM_Flash::take( WPCPM_Dashboard_Card::TARGET );
 $GLOBALS['admin_page'] = '';
 $_POST = array( 'wpcpm_return' => 'dashboard' );
 ck( 'no page is the default', WPCPM_Return::url( $default ), $default );

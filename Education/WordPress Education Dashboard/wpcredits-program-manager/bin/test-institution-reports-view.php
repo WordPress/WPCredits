@@ -243,6 +243,7 @@ echo "\n=== Draft any semester ===\n";
 $form = form_with( $due, 'Draft another semester' );
 $form = null === $form ? form_with( $due, 'Draft this semester' ) : $form;
 ck( 'offered under the list of what is due, and on no other list', array( has( plain( $due ), 'Draft another semester' ), has( plain( $html ), 'Draft another semester' ) ), array( true, false ) );
+ck( 'its button stands in the row of its two fields', preg_match( '#<div class="wpcpm-ui-fields wpcpm-ui-fields--act">(?:(?!</form>).)*Draft this semester</button></div></form>#s', $due ), 1 );
 ck( 'it names a school and a semester, and comes back here', array_diff_key( (array) $form, array( 'institution' => 1, 'cohort' => 1 ) ), array(
 	'_wpnonce'          => 'nonce-' . WPCPM_Semester_Report_Screen::ACTION_DRAFT,
 	'_wp_http_referer'  => '/institution-dashboard/',

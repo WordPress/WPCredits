@@ -144,7 +144,7 @@ check( 'row message', 'Ana Admin is now the assigned Administrator.' === $row['m
 check( 'one email, to 11, with the page link', 1 === count( $GLOBALS['sent'] ) && 11 === $GLOBALS['sent'][0]['to'] && 'institution-assigned' === $GLOBALS['sent'][0]['context'] );
 $values = $GLOBALS['sent'][0]['mail']['values'];
 check( 'its values', array( 'Site', 'Universidad Example', ', in Costa Rica,', WPCPM_Institution_Assignment::page_url( A ) ) === array( $values['site_name'], $values['institution_name'], $values['country_phrase'], $values['institution_link'] ) );
-check( 'the page link, at the details card\'s own anchor', 'https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_institution_view=' . A . '#the-details-card' === WPCPM_Institution_Assignment::page_url( A ) );
+check( 'the page link, at the details card\'s own anchor', 'https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . A . '#the-details-card' === WPCPM_Institution_Assignment::page_url( A ) );
 
 // The same call again.
 check( 'again: false', false === WPCPM_Institution_Assignment::assign( A, 11, 7 ) );

@@ -331,7 +331,7 @@ class WPCPM_Flash {
 }
 class WPCPM_Return {
 	const FIELD = 'wpcpm_return'; const DASHBOARD = 'dashboard';
-	public static function field( $where, $anchor = '' ) { if ( self::DASHBOARD === $where ) { echo '<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_to" value="' . $anchor . '" />'; } }
+	public static function field( $where, $anchor = '', $item = 0 ) { if ( self::DASHBOARD === $where ) { echo '<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_to" value="' . $anchor . '" />' . ( $item > 0 ? '<input type="hidden" name="wpcpm_return_item" value="' . (int) $item . '" />' : '' ); } }
 	public static function url( $default ) { return ( isset( $_POST['wpcpm_return'] ) && 'dashboard' === $_POST['wpcpm_return'] ) ? 'https://example.test/administrator-dashboard/#wpcpm-sponsor-posts' : $default; }
 }
 /**
@@ -1903,7 +1903,7 @@ $pp_form = static function ( $action, array $boxes ) use ( $pp_one ) {
 		array(
 			'posts'   => 'post https://example.test/wp-admin/admin-post.php ',
 			'guard'   => 'once ',
-			'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $pp_one, '_wp_http_referer=/administrator-dashboard/', 'action=' . $action, 'wpcpm_post=' . $pp_one, 'wpcpm_return=dashboard', 'wpcpm_return_to=sponsor-posts' ),
+			'hidden'  => array( '_wpnonce=nonce-' . $action . '_' . $pp_one, '_wp_http_referer=/administrator-dashboard/', 'action=' . $action, 'wpcpm_post=' . $pp_one, 'wpcpm_return=dashboard', 'wpcpm_return_to=sponsor-posts', 'wpcpm_return_item=' . $pp_one ),
 			'boxes'   => $boxes,
 			'submits' => array( '=' ),
 			'asks'    => '',

@@ -1729,11 +1729,7 @@ final class WPCPM_Administrators_Dashboard {
 			$age = '';
 
 			if ( $queue['since'] > 0 ) {
-				$days = self::days_since( (int) $queue['since'] );
-				$age  = 0 === $days
-					? __( 'Waiting since today', 'wpcredits-program-manager' )
-					/* translators: %s: a number of days. */
-					: sprintf( _n( '%s day waiting', '%s days waiting', $days, 'wpcredits-program-manager' ), number_format_i18n( $days ) );
+				$age = WPCPM_Dashboard_Card::waited( (int) $queue['since'] );
 
 				WPCPM_Dashboard_Card::age( $queue['anchor'], $age );
 			}
@@ -2007,6 +2003,7 @@ final class WPCPM_Administrators_Dashboard {
 		}
 
 		self::render_student_message( $card );
+		self::render_event_message( $card );
 		self::render_report_message( $card, $held );
 	}
 
@@ -2032,6 +2029,25 @@ final class WPCPM_Administrators_Dashboard {
 
 		if ( isset( $messages[ $status ] ) ) {
 			WPCPM_Dashboard_Card::hold( $card, (string) $messages[ $status ][0], (string) $messages[ $status ][1] );
+		}
+	}
+
+	/**
+	 * What the manager's own Join or Leave did (1.123.145), read on the channel of the list the four dashboards share and
+	 * in its words. Held for the Events card the press was made on, so the card comes back open with the sentence on top
+	 * in the page the server sends; before, only the page's script opened it.
+	 *
+	 * @param string $card The card the handler named, or ''.
+	 */
+	private static function render_event_message( $card ) {
+		if ( ! class_exists( 'WPCPM_Sponsor_Event_List' ) || WPCPM_Sponsor_Event_List::ADMIN_ANCHOR !== $card ) {
+			return;
+		}
+
+		$said = WPCPM_Sponsor_Event_List::outcome();
+
+		if ( is_array( $said ) ) {
+			WPCPM_Dashboard_Card::also( $card, (string) $said[0], (string) $said[1] );
 		}
 	}
 

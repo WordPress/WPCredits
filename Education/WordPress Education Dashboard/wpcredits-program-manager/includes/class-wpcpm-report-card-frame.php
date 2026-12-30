@@ -142,7 +142,10 @@ final class WPCPM_Report_Card_Frame {
 	 * The figures band, as the concepts of 10 November 2026 draw it.
 	 *
 	 * @param array[] $figures Each `value` (int) and `label` (words); optional `of` (int: a target, printed small after
-	 *                         the value with a bar under the label) and `sub` (a muted line under the label).
+	 *                         the value with a bar under the label), `sub` (a muted line under the label), `title` (a
+	 *                         heading over the value, 1.123.145) and `rows` (what else is counted of the same people, a
+	 *                         line each under the bar: `label`; `value`, a number, or words as they are; `href`, the
+	 *                         list the number is of).
 	 * @param string  $label   The band's name for a screen reader.
 	 * @param string  $source  A line under the band that says where the figures come from, or ''.
 	 * @return string Markup, or '' for no figure.
@@ -155,19 +158,22 @@ final class WPCPM_Report_Card_Frame {
 			return '';
 		}
 
-		$out = sprintf( '<section class="wpcpm-figures wpcpm-figures--%1$d" aria-label="%2$s">', count( $figures ), esc_attr( $label ) );
+		$parts = array() !== array_filter( array_column( $figures, 'title' ) ) ? ' wpcpm-figures--parts' : '';
+		$out   = sprintf( '<section class="wpcpm-figures wpcpm-figures--%1$d%3$s" aria-label="%2$s">', count( $figures ), esc_attr( $label ), $parts );
 
 		foreach ( $figures as $figure ) {
 			$value = isset( $figure['value'] ) ? (int) $figure['value'] : 0;
 			$of    = isset( $figure['of'] ) ? (int) $figure['of'] : 0;
 			$sub   = isset( $figure['sub'] ) ? trim( (string) $figure['sub'] ) : '';
+			$title = isset( $figure['title'] ) ? trim( (string) $figure['title'] ) : '';
 			$small = $of > 0 ? '<small> / ' . esc_html( number_format_i18n( $of ) ) . '</small>' : '';
 
 			$out .= sprintf(
-				'<div class="wpcpm-figure"><p class="wpcpm-figure__value">%1$s%2$s</p><p class="wpcpm-figure__label">%3$s</p>',
+				'<div class="wpcpm-figure">%4$s<p class="wpcpm-figure__value">%1$s%2$s</p><p class="wpcpm-figure__label">%3$s</p>',
 				esc_html( number_format_i18n( $value ) ),
 				$small,
-				esc_html( isset( $figure['label'] ) ? (string) $figure['label'] : '' )
+				esc_html( isset( $figure['label'] ) ? (string) $figure['label'] : '' ),
+				'' !== $title ? WPCPM_UI::heading( $title, 'h3' ) : ''
 			);
 
 			// The value says the share in words; the bar only draws it.
@@ -179,7 +185,7 @@ final class WPCPM_Report_Card_Frame {
 				$out .= sprintf( '<p class="wpcpm-figure__base">%s</p>', esc_html( $sub ) );
 			}
 
-			$out .= '</div>';
+			$out .= self::figure_rows( isset( $figure['rows'] ) && is_array( $figure['rows'] ) ? $figure['rows'] : array() ) . '</div>';
 		}
 
 		if ( '' !== trim( $source ) ) {
@@ -187,6 +193,34 @@ final class WPCPM_Report_Card_Frame {
 		}
 
 		return $out . '</section>';
+	}
+
+	/**
+	 * The lines under a figure: its words, and at the line's end its number.
+	 *
+	 * @param array $rows See `figures()`; an entry that is not a list, or has no words, is left out.
+	 * @return string Markup, or '' for no line.
+	 */
+	private static function figure_rows( array $rows ): string {
+		$out = '';
+
+		foreach ( $rows as $row ) {
+			$words = is_array( $row ) ? trim( (string) ( $row['label'] ?? '' ) ) : '';
+
+			if ( '' === $words ) {
+				continue;
+			}
+
+			$value = $row['value'] ?? 0;
+			$href  = (string) ( $row['href'] ?? '' );
+			$out  .= sprintf(
+				'<div><dt>%1$s</dt><dd>%2$s</dd></div>',
+				'' !== $href ? '<a href="' . esc_url( $href ) . '">' . esc_html( $words ) . '</a>' : esc_html( $words ),
+				esc_html( is_int( $value ) ? number_format_i18n( $value ) : (string) $value )
+			);
+		}
+
+		return '' !== $out ? '<dl class="wpcpm-figure__rows">' . $out . '</dl>' : '';
 	}
 
 	/**

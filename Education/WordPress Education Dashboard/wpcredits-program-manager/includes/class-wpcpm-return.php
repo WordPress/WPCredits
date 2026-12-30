@@ -23,6 +23,8 @@ final class WPCPM_Return {
 	const FIELD = 'wpcpm_return';
 	/** The posted field naming the card to land on. */
 	const ANCHOR_FIELD = 'wpcpm_return_to';
+	/** The posted field naming the item of that card a press was made on, by its post ID (1.123.145). */
+	const ITEM_FIELD = 'wpcpm_return_item';
 	/** The posted field naming the dashboard's view a press was made on, when that view is its own page (1.123.139). */
 	const VIEW_FIELD = 'wpcpm_return_view';
 	/** The posted field naming the one school that view showed, by its record, or the one company, by its key. */
@@ -65,8 +67,10 @@ final class WPCPM_Return {
 	 *
 	 * @param string $where  ADMIN or DASHBOARD.
 	 * @param string $anchor One of ANCHORS, or '' for the top of the page.
+	 * @param int    $item   The item of that card the form decides, by its post ID, whose line is open when the page
+	 *                       comes back; 0 for none.
 	 */
-	public static function field( $where, $anchor = '' ) {
+	public static function field( $where, $anchor = '', $item = 0 ) {
 		if ( self::DASHBOARD !== $where ) {
 			return;
 		}
@@ -75,6 +79,10 @@ final class WPCPM_Return {
 
 		if ( in_array( (string) $anchor, self::ANCHORS, true ) ) {
 			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ANCHOR_FIELD ), esc_attr( $anchor ) );
+
+			if ( (int) $item > 0 ) {
+				printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::ITEM_FIELD ), (int) $item );
+			}
 		}
 
 		// Whose work the page showed: a decision comes back to the same page, not to everybody's.
@@ -281,8 +289,8 @@ final class WPCPM_Return {
 		}
 
 		// The decision's outcome is printed inside the card it comes back to (SDB-02, 1.123.58), at the view
-		// that draws the card (1.123.71).
-		WPCPM_Dashboard_Card::target( 'wpcpm-' . $anchor );
+		// that draws the card (1.123.71), with the line of the item it was made on open (1.123.145).
+		WPCPM_Dashboard_Card::target( 'wpcpm-' . $anchor, WPCPM_Request::posted_id( self::ITEM_FIELD ) );
 
 		return self::showing( WPCPM_Administrators_Dashboard::card_url( $anchor ), $shown );
 	}

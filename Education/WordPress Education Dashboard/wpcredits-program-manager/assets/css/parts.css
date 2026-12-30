@@ -623,6 +623,35 @@
 	font-size: 13px;
 }
 
+/* Fields side by side (WPCPM_UI::columns(), short pages, 1.123.145): two to a line where each has 400px, or three where
+   each has 240px, and one under another where they have not; auto-fit does it by the room there is, so it takes no query.
+   Each box is as wide as its column, and the fields' own 14px is between two lines and under the last. */
+
+.wpcpm-ui-cols {
+	align-items: start;
+	display: grid;
+	gap: var( --wpcpm-f-field ) var( --wpcpm-f-apart );
+	grid-template-columns: repeat( auto-fit, minmax( min( 100%, max( 400px, 50% - var( --wpcpm-f-apart ) / 2 ) ), 1fr ) );
+}
+
+.wpcpm-ui-cols--3 {
+	grid-template-columns: repeat( auto-fit, minmax( min( 100%, max( 240px, ( 100% - 2 * var( --wpcpm-f-apart ) ) / 3 ) ), 1fr ) );
+}
+
+.wpcpm-ui-cols > *,
+.wpcpm-ui-cols > .wpcpm-ui-block,
+.wpcpm-ui-cols > .wpcpm-ui-field + .wpcpm-ui-field {
+	margin-bottom: 0;
+	margin-top: 0;
+	min-width: 0;
+}
+
+.wpcpm-ui-cols .wpcpm-ui-field__control {
+	max-width: none;
+	min-width: 0;
+	width: 100%;
+}
+
 /* ---------- The choice group, and a checkbox that is its own question (design 2.4): a fieldset with no border, its
    legend the field's label 6px over the first option; each option a label holding a 16px box and its words beside
    it, a second line of words starting under the first word, line 20px, a target at least 24px high, 8px between
@@ -641,7 +670,12 @@
 
 .wpcpm-ui-field + .wpcpm-ui-choices,
 .wpcpm-ui-choices + .wpcpm-ui-field,
-.wpcpm-ui-choices + .wpcpm-ui-choices {
+.wpcpm-ui-choices + .wpcpm-ui-choices,
+.wpcpm-ui-cols + .wpcpm-ui-choices,
+.wpcpm-ui-cols + .wpcpm-ui-field,
+.wpcpm-ui-cols + .wpcpm-ui-cols,
+.wpcpm-ui-choices + .wpcpm-ui-cols,
+.wpcpm-ui-field + .wpcpm-ui-cols {
 	margin-top: var( --wpcpm-f-field );
 }
 
@@ -907,6 +941,19 @@
 .wpcpm-ui-fold__head > :not( .wpcpm-ui-fold__end ) + .wpcpm-ui-fold__chev,
 .wpcpm-ui-fold__head > :not( .wpcpm-ui-fold__end ) + .wpcpm-ui-fold__ext {
 	margin-inline-start: auto;
+}
+
+/* How many of the rows in the fold are selected for the bar over the list: written by the script, so empty without it. */
+
+.wpcpm-ui-fold__picked {
+	color: var( --wpcpm-f-ink );
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.wpcpm-ui-fold__picked:empty {
+	display: none;
 }
 
 /* The cue is drawn as the secondary button and shown while the card is folded; open, it keeps its place. */
@@ -1621,6 +1668,121 @@
 	margin-top: var( --wpcpm-f-tie );
 }
 
+/* Fields that belong together (1.123.145): as many beside each other as have 260px, and one under another where they have
+   not, with no width named, so a narrow main area and a phone need no rule of their own. */
+
+.wpcpm-ui-pair {
+	display: grid;
+	gap: var( --wpcpm-f-field ) 24px;
+	grid-template-columns: repeat( auto-fit, minmax( min( 100%, 260px ), 1fr ) );
+	margin-top: var( --wpcpm-f-field );
+}
+
+.wpcpm-ui-pair__item {
+	min-width: 0;
+}
+
+.wpcpm-ui-pair__item > :first-child {
+	margin-top: 0;
+}
+
+.wpcpm-ui-pair__item > .wpcpm-ui-field > .wpcpm-ui-field__control {
+	max-width: 100%;
+}
+
+/* Words quoted from a person (an Administrator's note, a student's answer) stand on the band, so they are not read as
+   the page's own (1.123.145). */
+
+blockquote.wpcpm-ui-note {
+	background: var( --wpcpm-f-band );
+	border-radius: 2px;
+	padding: 12px 16px;
+}
+
+/* The steps of a task (1.123.145): a number in a square before each step and a hairline from one number to the next. The
+   number is 28px in the middle of a fold's 44px head; the step to take now is filled, a done one green beside its tag. A
+   step's fold draws no hairline of its own, the one beside it being enough. */
+
+.wpcpm-ui-steps {
+	list-style: none;
+	margin: var( --wpcpm-f-block ) 0 0;
+	padding: 0;
+}
+
+.wpcpm-ui-steps__item {
+	column-gap: 14px;
+	display: grid;
+	grid-template-columns: 28px minmax( 0, 1fr );
+	margin: 0;
+	position: relative;
+}
+
+.wpcpm-ui-steps__item:not( :last-child )::before {
+	background: var( --wpcpm-f-line );
+	bottom: -4px;
+	content: "";
+	inset-inline-start: 14px;
+	position: absolute;
+	top: 40px;
+	width: 1px;
+}
+
+.wpcpm-ui-steps__mark {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-control );
+	border-radius: 2px;
+	color: var( --wpcpm-f-ink-2 );
+	font: 600 14px/26px var( --wpcpm-f-sans );
+	height: 28px;
+	margin-top: 8px;
+	text-align: center;
+	width: 28px;
+}
+
+.wpcpm-ui-steps__item--now > .wpcpm-ui-steps__mark {
+	background: var( --wpcpm-f-brand );
+	border-color: var( --wpcpm-f-brand );
+	color: #fff;
+}
+
+.wpcpm-ui-steps__item--done > .wpcpm-ui-steps__mark {
+	background: var( --wpcpm-f-green-tint );
+	border-color: var( --wpcpm-f-green-border );
+	color: var( --wpcpm-f-green );
+}
+
+.wpcpm-ui-steps__item > .wpcpm-ui-fold--inner {
+	border: 0;
+	margin: 0;
+}
+
+.wpcpm-ui-steps__item > .wpcpm-ui-fold--inner > .wpcpm-ui-fold__head .wpcpm-ui-fold__title,
+.wpcpm-ui-steps__open > .wpcpm-ui-h {
+	font: 600 16px/20px var( --wpcpm-f-sans );
+}
+
+.wpcpm-ui-steps__item > .wpcpm-ui-fold--inner > .wpcpm-ui-fold__body {
+	padding: 0 0 24px;
+}
+
+.wpcpm-ui-steps__open {
+	min-width: 0;
+	padding: 12px 0 24px;
+}
+
+.wpcpm-ui-steps__open > .wpcpm-ui-h {
+	margin: 0 0 8px;
+}
+
+.wpcpm-ui-steps + :not( .wpcpm-ui-steps ) {
+	margin-top: var( --wpcpm-f-apart );
+}
+
+.wpcpm-ui-steps__item:last-child > .wpcpm-ui-steps__open,
+.wpcpm-ui-steps__item:last-child > .wpcpm-ui-fold--inner > .wpcpm-ui-fold__body {
+	padding-bottom: 0;
+}
+
 /* ---------- The item header (design 2.10) ---------- */
 
 /* One item of a card from the next (an application, an agreement, a request, a post, an event): the sheet's soft
@@ -1666,6 +1828,11 @@
 	display: flex;
 	font: 400 14px/20px var( --wpcpm-f-sans );
 	margin: 4px 0 0;
+}
+
+/* Under one record's name and facts the row is the record's, and stands a block from them (1.123.145). */
+.wpcpm-ui-item__facts + .wpcpm-ui-pages {
+	margin-top: 20px;
 }
 
 .wpcpm-ui-item__facts > :not( .wpcpm-ui-item__run ) {
@@ -2039,6 +2206,42 @@
 	vertical-align: top;
 	white-space: normal;
 	width: 320px;
+}
+
+/* Its rows on two columns, where each has 400px (short pages, 1.123.145): a page's facts, or an opened row's, take the
+   width there is and half the height. Read across and then down. auto-fit does it by the room there is, so it takes no
+   query; each row is one line of the grid with the hairline under the whole of it, level with the row beside it. */
+
+.wpcpm-ui-table--two {
+	display: block;
+}
+
+.wpcpm-ui-table--two > tbody {
+	column-gap: 40px;
+	display: grid;
+	grid-template-columns: repeat( auto-fit, minmax( min( 100%, max( 400px, 50% - 20px ) ), 1fr ) );
+}
+
+.wpcpm-ui-table--two tr {
+	border-bottom: 1px solid var( --wpcpm-f-line-soft );
+	display: grid;
+	grid-template-columns: minmax( 0, 2fr ) minmax( 0, 3fr );
+}
+
+.wpcpm-ui-table--two th,
+.wpcpm-ui-table--two td {
+	border-bottom: 0;
+	width: auto;
+}
+
+/* Where the table ends its block its last line draws no hairline, one row in that line or two. */
+
+.wpcpm-ui-table--two:last-child {
+	overflow: hidden;
+}
+
+.wpcpm-ui-table--two:last-child > tbody {
+	margin-bottom: -1px;
 }
 
 @media (max-width: 600px) {
@@ -2724,6 +2927,11 @@
 		padding-top: 0;
 	}
 
+	/* Right under its heading the first row keeps the room every row has, as a list's first row does (Follow-ups due). */
+	.wpcpm-ui-h + .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tbody tr:first-child {
+		padding-top: 10px;
+	}
+
 	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr::after {
 		content: "";
 		flex: 0 0 100%;
@@ -3175,10 +3383,15 @@
 	}
 }
 
-/* On a phone a row of such a list reads its name and tag, its facts, its note, then its action last (Task 18d): the row
-   is the grid and its line gives up its box, so the note, printed after the line, comes before the action, which the
-   grid places after it, and the row's form after that. The row takes the line's room (8px over and under) and gaps. No
-   such list passes media today; a row with media keeps its own grid by the rules above at desktop widths only. */
+/* On a phone a tag never breaks the name it stands beside (1.123.145): in a list of names the row is a run that wraps, the
+   name as wide as its words and growing into the room left, the tag after it while both fit, at the line's end, and under
+   it when they do not. Only a name longer than the row breaks. The facts and the action take a line each. A list with its
+   facts under the name is one of names; one in four columns says so (list_open()'s titles 'names'). A list whose titles
+   are sentences keeps the grid further down, its tags read down one column.
+   A row of a list with its facts under reads its name and tag, its facts, its note, then its action last (Task 18d): the
+   row with a note is the run itself and its line gives up its box, so the note, printed after the line, comes before the
+   action, and the row's form after that. The row takes the line's room (8px over and under) and gaps. No such list passes
+   media today; a row with media keeps its own grid by the rules above at desktop widths only. */
 @media (max-width: 600px) {
 	/* The tag beside the name's first line, as from 601px up (Task 18f). */
 	.wpcpm-ui-list--under .wpcpm-ui-list__name,
@@ -3186,13 +3399,31 @@
 		align-self: baseline;
 	}
 
+	.wpcpm-ui-list--under .wpcpm-ui-list__line,
+	.wpcpm-ui-list--names .wpcpm-ui-list__line {
+		align-content: center;
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.wpcpm-ui-list--under .wpcpm-ui-list__name,
+	.wpcpm-ui-list--names .wpcpm-ui-list__name {
+		flex: 1 1 auto;
+	}
+
+	.wpcpm-ui-list--under .wpcpm-ui-list__facts,
+	.wpcpm-ui-list--names .wpcpm-ui-list__facts,
+	.wpcpm-ui-list--under .wpcpm-ui-list__act,
+	.wpcpm-ui-list--names .wpcpm-ui-list__act {
+		flex: 1 1 100%;
+	}
+
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--note,
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--more {
 		align-items: center;
-		display: grid;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 8px 16px;
-		grid-template-columns: minmax( 0, 1fr ) auto;
-		justify-items: start;
 		padding: 8px 0;
 	}
 
@@ -3202,8 +3433,8 @@
 	}
 
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--note > .wpcpm-ui-list__note {
-		grid-column: 1 / -1;
-		justify-self: stretch;
+		flex: 1 1 100%;
+		min-width: 0;
 		padding: 0;
 	}
 
@@ -3213,14 +3444,14 @@
 	}
 
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--note > .wpcpm-ui-list__form {
-		grid-column: 1 / -1;
-		justify-self: stretch;
+		flex: 1 1 100%;
+		min-width: 0;
 		order: 2;
 	}
 
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--more > .wpcpm-ui-list__more {
-		grid-column: 1 / -1;
-		justify-self: stretch;
+		flex: 1 1 100%;
+		min-width: 0;
 	}
 
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--more > .wpcpm-ui-list__more > .wpcpm-ui-note {
@@ -3238,13 +3469,31 @@
 		align-self: baseline;
 	}
 
+	.wpcpm-ui-list--under .wpcpm-ui-list__line,
+	.wpcpm-ui-list--names .wpcpm-ui-list__line {
+		align-content: center;
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.wpcpm-ui-list--under .wpcpm-ui-list__name,
+	.wpcpm-ui-list--names .wpcpm-ui-list__name {
+		flex: 1 1 auto;
+	}
+
+	.wpcpm-ui-list--under .wpcpm-ui-list__facts,
+	.wpcpm-ui-list--names .wpcpm-ui-list__facts,
+	.wpcpm-ui-list--under .wpcpm-ui-list__act,
+	.wpcpm-ui-list--names .wpcpm-ui-list__act {
+		flex: 1 1 100%;
+	}
+
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--note,
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--more {
 		align-items: center;
-		display: grid;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 8px 16px;
-		grid-template-columns: minmax( 0, 1fr ) auto;
-		justify-items: start;
 		padding: 8px 0;
 	}
 
@@ -3254,8 +3503,8 @@
 	}
 
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--note > .wpcpm-ui-list__note {
-		grid-column: 1 / -1;
-		justify-self: stretch;
+		flex: 1 1 100%;
+		min-width: 0;
 		padding: 0;
 	}
 
@@ -3265,14 +3514,14 @@
 	}
 
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--note > .wpcpm-ui-list__form {
-		grid-column: 1 / -1;
-		justify-self: stretch;
+		flex: 1 1 100%;
+		min-width: 0;
 		order: 2;
 	}
 
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--more > .wpcpm-ui-list__more {
-		grid-column: 1 / -1;
-		justify-self: stretch;
+		flex: 1 1 100%;
+		min-width: 0;
 	}
 
 	.wpcpm-ui-list--under .wpcpm-ui-list__row--more > .wpcpm-ui-list__more > .wpcpm-ui-note {
@@ -3640,6 +3889,11 @@
 	overflow-wrap: break-word;
 }
 
+/* After the buttons that act on it (1.123.145). */
+.wpcpm-ui-actions + .wpcpm-ui-doc {
+	margin-top: var( --wpcpm-f-apart );
+}
+
 /* Under an in-card heading the document is what the heading names, 8px under it (design 2.11; Gate B, B2). */
 .wpcpm-ui-h + .wpcpm-ui-doc {
 	margin-top: 0;
@@ -3656,6 +3910,11 @@
 /* A row of fields that begins a form under its sentence stands as far from it as one field does. */
 .wpcpm-ui-intro + form > .wpcpm-ui-fields {
 	margin-top: var( --wpcpm-f-field );
+}
+
+/* A short form on one line (1.123.145): its button stands level with the boxes, under them where they stack. */
+.wpcpm-ui-fields--act {
+	align-items: flex-end;
 }
 
 .wpcpm-ui-fields > .wpcpm-ui-field {
@@ -3745,6 +4004,10 @@
 		margin-top: var( --wpcpm-f-field );
 	}
 
+	.wpcpm-ui-fields--act > :not( .wpcpm-ui-field ) {
+		margin-top: var( --wpcpm-f-block );
+	}
+
 	.wpcpm-ui-fields .wpcpm-ui-field__control,
 	.wpcpm-ui-fields .wpcpm-ui-field__control--select,
 	.wpcpm-ui-fields .wpcpm-ui-field__control[type="search"] {
@@ -3795,6 +4058,10 @@
 
 	.wpcpm-ui-fields > .wpcpm-ui-field + .wpcpm-ui-field {
 		margin-top: var( --wpcpm-f-field );
+	}
+
+	.wpcpm-ui-fields--act > :not( .wpcpm-ui-field ) {
+		margin-top: var( --wpcpm-f-block );
 	}
 
 	.wpcpm-ui-fields .wpcpm-ui-field__control,
@@ -4526,6 +4793,12 @@
 		flex-basis: 100%;
 	}
 
+	/* With no search and an even number of fields the first takes the line, so the last has Show beside it (the Overview's
+	   Administrator, then Country and Show). Show is the last child, so an even number of fields makes the count odd. */
+	.wpcpm-ui-narrow--even > .wpcpm-ui-field:first-child:nth-last-child( odd ) {
+		flex-basis: 100%;
+	}
+
 	.wpcpm-ui-narrow .wpcpm-ui-sort-by > .wpcpm-ui-field {
 		flex: 1 1 200px;
 	}
@@ -4769,6 +5042,16 @@
 
 .wpcpm-ui-pick-bar__words {
 	color: var( --wpcpm-f-ink );
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	font-variant-numeric: tabular-nums;
+	margin: 0;
+}
+
+/* The same number beside the press, where the fields stand between the press and the bar's first line: a phone's bar. */
+
+.wpcpm-ui-pick-bar__beside {
+	color: var( --wpcpm-f-ink );
+	display: none;
 	font: 600 14px/20px var( --wpcpm-f-sans );
 	font-variant-numeric: tabular-nums;
 	margin: 0;
@@ -5039,6 +5322,17 @@
 		grid-template-columns: minmax( 0, 1fr );
 	}
 
+	.wpcpm-ui-pick-bar__send {
+		align-items: center;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px var( --wpcpm-f-gap );
+	}
+
+	.wpcpm-ui-pick-bar__beside:not( :empty ) {
+		display: block;
+	}
+
 	.wpcpm-ui-pick-bar__fields,
 	.wpcpm-ui-pick-bar__fields > .wpcpm-ui-field,
 	.wpcpm-ui-pick-bar__fields .wpcpm-ui-field__control--select,
@@ -5109,6 +5403,17 @@
 
 	.wpcpm-ui-pick-bar__group {
 		grid-template-columns: minmax( 0, 1fr );
+	}
+
+	.wpcpm-ui-pick-bar__send {
+		align-items: center;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px var( --wpcpm-f-gap );
+	}
+
+	.wpcpm-ui-pick-bar__beside:not( :empty ) {
+		display: block;
 	}
 
 	.wpcpm-ui-pick-bar__fields,

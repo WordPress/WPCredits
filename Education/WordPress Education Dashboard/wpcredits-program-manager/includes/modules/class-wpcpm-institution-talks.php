@@ -130,6 +130,9 @@ class WPCPM_Institution_Talks {
 	/** The id of the note form's block, where a note's way back lands. */
 	const NOTE_ID = 'wpcpm-talks-note';
 
+	/** The key of the card that holds a school's notes, on the Notes page of the For Administrators view (1.123.145). */
+	const KEY_NOTES = 'talks-notes';
+
 	/** The stage a move into proposes the follow-up, and the one the agreement path sets. */
 	const STAGE_REVISIT   = 'Revisit Later';
 	const STAGE_CONFIRMED = 'Confirmed';
@@ -2232,47 +2235,91 @@ class WPCPM_Institution_Talks {
 	 */
 
 	/**
-	 * Draw the Partnership card for one school: the first card of the For Administrators view of the Institution Dashboard
-	 * (PROVISIONAL, owner question 1), and the card of a lead's page.
+	 * Whether the card is drawn at all for this reader and this school: never outside site mode, for a reader the policy
+	 * refuses (`ACT_TALKS`, the Administrators alone) or for a school the index does not hold. Asked by `render()`, and
+	 * for the dashboard's row of links, which names no page the reader would find empty.
 	 *
-	 * Nothing at all outside site mode, and for a reader the policy refuses (`ACT_TALKS`, the Administrators alone): a
-	 * member never sees it. The flash and the typing a refused form kept are taken here whether or not they are printed.
-	 *
-	 * @param string $key     A record ID or a lead key.
-	 * @param array  $context The dashboard's context, the signature every card shares; the card asks the policy itself.
-	 *                        `named` => false draws it without the school's name (a lead's page, Task 16 fix round 1).
-	 *
-	 * phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
-	 * phpcs:disable VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+	 * @param string $key A record ID or a lead key.
+	 * @return bool
 	 */
-	public static function render( $key, array $context = array() ) {
+	public static function draws( $key ) {
 		$key = self::clean_key( $key );
 
 		if ( '' === $key || ! WPCPM_Institutions_Index::on_site() ) {
-			return;
+			return false;
 		}
 
 		$decision = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_TALKS, WPCPM_Institution_Policy::subject_institution( $key ) );
 
 		if ( empty( $decision['allowed'] ) ) {
-			return;
+			return false;
 		}
 
-		$facts = self::facts( $key );
+		return self::is_lead_key( $key ) ? null !== WPCPM_Institution_Leads::get( $key ) : is_array( WPCPM_Institutions_Index::row( $key ) );
+	}
+
+	/**
+	 * How many notes the school has, for the link to their page.
+	 *
+	 * @param string $key A record ID or a lead key.
+	 * @return int
+	 */
+	public static function count_for( $key ) {
+		return count( WPCPM_Institution_Talk_Notes::for_key( self::clean_key( $key ) ) );
+	}
+
+	/**
+	 * Draw the Partnership card for one school: the Partnership and the Notes page of the For Administrators view of the
+	 * Institution Dashboard (PROVISIONAL, owner question 1), and the card of a lead's page, which holds both.
+	 *
+	 * Nothing at all where `draws()` says no: a member never sees it. The flash and the typing a refused form kept are
+	 * taken here whether or not they are printed, those of the part drawn alone: what the other page's form left waits
+	 * for that page.
+	 *
+	 * @param string $key     A record ID or a lead key.
+	 * @param array  $context The dashboard's context, the signature every card shares; the card asks the policy itself.
+	 *                        `named` => false draws it without the school's name (a lead's page, Task 16 fix round 1);
+	 *                        `part`, the page of the view drawn, `WPCPM_Institutions_Dashboard::PAGE_PARTNERSHIP` or
+	 *                        `PAGE_NOTES`, none for the whole card.
+	 */
+	public static function render( $key, array $context = array() ) {
+		$key   = self::clean_key( $key );
+		$facts = self::draws( $key ) ? self::facts( $key ) : null;
 
 		if ( null === $facts ) {
 			return;
 		}
 
-		$flash = self::take_flash( $key );
-		$kept  = WPCPM_Typed_Text::kept( self::typed_form( $key ) );
-		$note  = WPCPM_Typed_Text::kept( self::note_form( $key ) );
+		$part   = isset( $context['part'] ) ? (string) $context['part'] : '';
+		$fields = WPCPM_Institutions_Dashboard::PAGE_NOTES !== $part;
+		$notes  = WPCPM_Institutions_Dashboard::PAGE_PARTNERSHIP !== $part;
+		$flash  = self::waits_for( $fields, $notes ) ? self::take_flash( $key ) : null;
+		$kept   = $fields ? WPCPM_Typed_Text::kept( self::typed_form( $key ) ) : array();
+		$note   = $notes ? WPCPM_Typed_Text::kept( self::note_form( $key ) ) : array();
+
+		if ( ! $fields ) {
+			self::render_notes( $facts, $flash, $note );
+
+			return;
+		}
 
 		// A lead's page names the lead in its head, so the card does not say the name again (Task 16 fix round 1, V7).
-		self::render_parts( $facts, $flash, $kept, $note, ! isset( $context['named'] ) || false !== $context['named'] );
+		self::render_parts( $facts, $flash, $kept, $note, ! isset( $context['named'] ) || false !== $context['named'], $notes );
 	}
-	// phpcs:enable Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
-	// phpcs:enable VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable
+
+	/**
+	 * Whether the outcome that waits is one a drawing shows: the note form's where the notes are drawn, every other where
+	 * the fields are. Read and left where it is (`WPCPM_Flash::peek()`).
+	 *
+	 * @param bool $fields Whether the fields form is drawn.
+	 * @param bool $notes  Whether the notes are drawn.
+	 * @return bool
+	 */
+	private static function waits_for( $fields, $notes ) {
+		$waiting = WPCPM_Flash::peek( self::FLASH );
+
+		return is_array( $waiting ) && isset( $waiting['section'] ) && 'note' === $waiting['section'] ? $notes : $fields;
+	}
 
 	/**
 	 * The card on the parts: the shell's card fold, open, its anchor on the section; the school's name with a status tag
@@ -2280,15 +2327,16 @@ class WPCPM_Institution_Talks {
 	 * before today); the fields form, its outcome its first block, directly over its fields, the stage's last change the
 	 * Stage field's hint, and its one Save (a lead's action row also holds Close this lead or Reopen this lead, quiet);
 	 * what is on record and not edited here; the notes, newest first; and Add a note, a form of its own with its outcome
-	 * directly over it.
+	 * directly over it. A school's card leaves the notes to their own page (`render_notes()`).
 	 *
 	 * @param array      $facts `facts()`.
 	 * @param array|null $flash `take_flash()`.
 	 * @param array      $kept  What a refused fields post kept.
 	 * @param array      $note  What a refused note kept.
 	 * @param bool       $named Whether the card says the school's name (false on a lead's page, whose head says it).
+	 * @param bool       $with  Whether the card holds the notes too.
 	 */
-	private static function render_parts( array $facts, $flash, array $kept, array $note, $named = true ) {
+	private static function render_parts( array $facts, $flash, array $kept, array $note, $named = true, $with = true ) {
 		$facts = self::with_agreement( $facts );
 		$title = __( 'Partnership', 'wpcredits-program-manager' );
 
@@ -2317,7 +2365,35 @@ class WPCPM_Institution_Talks {
 
 		// The standing warning of a lead whose move did not finish is drawn only while the card has no outcome to show, so
 		// the outcome is the card's first message, the one the script focuses (round 2 of the whole-branch wave, point 1).
-		echo self::form_html( $facts, $fields, $kept, null === $flash ) . self::record_html( $facts ) . self::notes_html( $facts, $notes, $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in WPCPM_Dashboard_Card::message().
+		echo self::form_html( $facts, $fields, $kept, null === $flash ) . self::record_html( $facts ) . ( $with ? self::notes_html( $facts, $notes, $note ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in WPCPM_Dashboard_Card::message().
+
+		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * The notes of a school as a card of their own, on their own page of the For Administrators view: the notes, newest
+	 * first, and Add a note under them. The card's title says Notes, so the list carries no heading.
+	 *
+	 * @param array      $facts `facts()`.
+	 * @param array|null $flash `take_flash()`, the note form's.
+	 * @param array      $note  What a refused note kept.
+	 */
+	private static function render_notes( array $facts, $flash, array $note ) {
+		$title = __( 'Notes', 'wpcredits-program-manager' );
+
+		WPCPM_Dashboard_Card::open(
+			array(
+				'key'           => self::KEY_NOTES,
+				'title'         => $title,
+				'help'          => WPCPM_Guide_Jobs::link( 'talks-change', $title ),
+				'open'          => true,
+				'prefix'        => 'wpcpm-',
+				'id_on'         => 'section',
+				'section_class' => '',
+			)
+		);
+
+		echo self::notes_html( $facts, $flash, $note, false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in WPCPM_Dashboard_Card::message().
 
 		WPCPM_Dashboard_Card::close();
 	}
@@ -2660,9 +2736,7 @@ class WPCPM_Institution_Talks {
 			. self::outcome_html( $flash, $first )
 			. $unfinished;
 
-		foreach ( self::editable( $facts ) as $field ) {
-			$out .= isset( $parts[ $field ] ) ? $parts[ $field ] : '';
-		}
+		$out .= self::fields_html( $facts, $parts );
 
 		$buttons = array(
 			WPCPM_UI::button(
@@ -2724,6 +2798,32 @@ class WPCPM_Institution_Talks {
 		}
 
 		return $out . WPCPM_UI::actions( $buttons ) . '</form>' . $delete;
+	}
+
+	/**
+	 * The form's fields in `editable()`'s order. A school's stand in columns, as many as fit the page (short pages,
+	 * 1.123.145): Next step and Part of, a long line and a long hint, take two, and Program details, the one long text,
+	 * the whole line. A lead's, on a page of its own on the Administrator Dashboard, stand one under another as before.
+	 *
+	 * @param array $facts `facts()`.
+	 * @param array $parts Field to its markup.
+	 * @return string Escaped markup.
+	 */
+	private static function fields_html( array $facts, array $parts ) {
+		$columns = empty( $facts['lead'] );
+		$spans   = array(
+			'next_step'       => 'wide',
+			'part_of'         => 'wide',
+			'program_details' => 'whole',
+		);
+		$out     = '';
+
+		foreach ( self::editable( $facts ) as $field ) {
+			$part = isset( $parts[ $field ] ) ? $parts[ $field ] : '';
+			$out .= $columns && isset( $spans[ $field ] ) && '' !== $part ? '<div class="wpcpm-talks__' . $spans[ $field ] . '">' . $part . '</div>' : $part;
+		}
+
+		return $columns ? '<div class="wpcpm-talks__columns">' . $out . '</div>' : $out;
 	}
 
 	/**
@@ -2824,39 +2924,69 @@ class WPCPM_Institution_Talks {
 	 * What the card shows and does not edit, under its heading: an institution's contact person and their email, which
 	 * the details card changes (and the sentence that says where); the lead owner when the import gave one. "Not
 	 * recorded" in words, of the empty kind, for none. Nothing at all for a lead with no lead owner. Last contact and the
-	 * help desk link are the form's since round 2 of 1.123.104.
+	 * help desk link are the form's since round 2 of 1.123.104. A school's stand side by side as facts to read (short
+	 * pages, 1.123.145); a lead's one row is the key and value table it was.
 	 *
 	 * @param array $facts `facts()`.
 	 * @return string Escaped markup.
 	 */
 	private static function record_html( array $facts ) {
-		$lead  = ! empty( $facts['lead'] );
-		$rows  = array();
-		$label = array(
-			'key'    => 'label',
-			'label'  => '',
-			'kind'   => 'text',
-			'header' => true,
-		);
-		$text  = array(
-			'key'   => 'value',
-			'label' => '',
-			'kind'  => 'text',
-		);
-		$token = array(
-			'key'   => 'value',
-			'label' => '',
-			'kind'  => 'token',
-		);
+		$heading = 'wpcpm-talks-record-heading';
+		$title   = WPCPM_UI::heading( __( 'On record', 'wpcredits-program-manager' ), 'h4', $heading );
+		$owner   = trim( (string) $facts['lead_owner'] );
 
-		if ( ! $lead ) {
-			$rows[] = array( __( 'Contact person', 'wpcredits-program-manager' ), (string) $facts['contact_person'], 'text' );
-			$rows[] = array( __( 'Contact\'s email', 'wpcredits-program-manager' ), (string) $facts['contact_email'], 'token' );
-			$rows[] = array( __( 'Privacy consent', 'wpcredits-program-manager' ), self::consent_words( $facts ), 'text' );
+		if ( ! empty( $facts['lead'] ) ) {
+			if ( '' === $owner ) {
+				return '';
+			}
+
+			$label = array(
+				'key'    => 'label',
+				'label'  => '',
+				'kind'   => 'text',
+				'header' => true,
+			);
+			$text  = array(
+				'key'   => 'value',
+				'label' => '',
+				'kind'  => 'text',
+			);
+
+			return $title
+				. WPCPM_UI::table_open(
+					array( $label, $text ),
+					array(
+						'keyvalue'   => true,
+						'labelledby' => $heading,
+					)
+				)
+				. WPCPM_UI::row_open()
+				. WPCPM_UI::cell( $label, esc_html__( 'Lead owner', 'wpcredits-program-manager' ) )
+				. WPCPM_UI::cell( $text, esc_html( (string) $facts['lead_owner'] ) )
+				. WPCPM_UI::row_close()
+				. WPCPM_UI::table_close();
 		}
 
-		if ( '' !== trim( (string) $facts['lead_owner'] ) ) {
-			$rows[] = array( __( 'Lead owner', 'wpcredits-program-manager' ), (string) $facts['lead_owner'], 'text' );
+		$read = array(
+			array(
+				'label' => __( 'Contact person', 'wpcredits-program-manager' ),
+				'value' => (string) $facts['contact_person'],
+			),
+			array(
+				'label' => __( 'Contact\'s email', 'wpcredits-program-manager' ),
+				'value' => (string) $facts['contact_email'],
+			),
+			array(
+				'label' => __( 'Privacy consent', 'wpcredits-program-manager' ),
+				'value' => self::consent_words( $facts ),
+			),
+		);
+
+		if ( '' !== $owner ) {
+			$read[] = array(
+				'label' => __( 'Lead owner', 'wpcredits-program-manager' ),
+				'value' => $owner,
+			);
 		}
 
 		// The records that are part of this one, each by its own name, a link to its Partnership card.
@@ -2871,57 +3001,27 @@ class WPCPM_Institution_Talks {
 		}
 
 		if ( array() !== $departments ) {
-			$rows[] = array( __( 'Departments', 'wpcredits-program-manager' ), implode( '<br>', $departments ), 'links' );
-		}
-
-		if ( array() === $rows ) {
-			return '';
-		}
-
-		$heading = 'wpcpm-talks-record-heading';
-		$out     = WPCPM_UI::heading( __( 'On record', 'wpcredits-program-manager' ), 'h4', $heading )
-			. WPCPM_UI::table_open(
-				array( $label, $text ),
-				array(
-					'keyvalue'   => true,
-					'labelledby' => $heading,
-				)
-			);
-
-		foreach ( $rows as $row ) {
-			list( $words, $shown, $kind ) = $row;
-
-			if ( '' === trim( $shown ) ) {
-				$cell = WPCPM_UI::cell( $text, esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' );
-			} elseif ( 'links' === $kind ) {
-				// Built above, each name escaped and each address through esc_url().
-				$cell = WPCPM_UI::cell( $text, $shown );
-			} else {
-				$cell = WPCPM_UI::cell( 'text' === $kind ? $text : $token, esc_html( $shown ) );
-			}
-
-			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $label, esc_html( $words ) ) . $cell . WPCPM_UI::row_close();
-		}
-
-		$out .= WPCPM_UI::table_close();
-
-		if ( ! $lead ) {
-			$details = WPCPM_Institutions_Dashboard::card_url( 'details', (string) $facts['key'] );
-			$out    .= WPCPM_UI::intro(
-				'',
-				'',
-				'',
-				sprintf(
-					/* translators: 1: the opening link tag to the card that holds the school's details, 2: the closing link tag. */
-					esc_html__( 'Change the contact person and their email in %1$sYour institution\'s details%2$s, on the Your institution view.', 'wpcredits-program-manager' ),
-					'' !== $details ? '<a href="' . esc_url( $details ) . '">' : '',
-					'' !== $details ? '</a>' : ''
-				)
+			$read[] = array(
+				'label' => __( 'Departments', 'wpcredits-program-manager' ),
+				'html'  => implode( '<br>', $departments ),
 			);
 		}
 
-		return $out;
+		$details = WPCPM_Institutions_Dashboard::card_url( 'details', (string) $facts['key'] );
+
+		return $title . WPCPM_UI::facts( $read ) . WPCPM_UI::intro(
+			'',
+			'',
+			'',
+			sprintf(
+				/* translators: 1: the opening link tag to the card that holds the school's details, 2: the closing link tag. */
+				esc_html__( 'Change the contact person and their email in %1$sYour institution\'s details%2$s, on the Your institution view.', 'wpcredits-program-manager' ),
+				'' !== $details ? '<a href="' . esc_url( $details ) . '">' : '',
+				'' !== $details ? '</a>' : ''
+			)
+		);
 	}
+
 
 	/**
 	 * The notes, newest first, never edited, only added: a list of rows, each its author as the name, its moment whole as
@@ -2931,12 +3031,13 @@ class WPCPM_Institution_Talks {
 	 * @param array      $facts `facts()`.
 	 * @param array|null $flash The note form's outcome, or null.
 	 * @param array      $kept  What a refused note kept.
+	 * @param bool       $head  Whether the notes carry their heading: false in a card whose title says it.
 	 * @return string Escaped markup.
 	 */
-	private static function notes_html( array $facts, $flash, array $kept ) {
+	private static function notes_html( array $facts, $flash, array $kept, $head = true ) {
 		$key   = (string) $facts['key'];
 		$notes = WPCPM_Institution_Talk_Notes::for_key( $key );
-		$out   = WPCPM_UI::heading( __( 'Notes', 'wpcredits-program-manager' ), 'h4' );
+		$out   = $head ? WPCPM_UI::heading( __( 'Notes', 'wpcredits-program-manager' ), 'h4' ) : '';
 
 		if ( array() === $notes ) {
 			$out .= WPCPM_UI::list_empty( __( 'No notes yet.', 'wpcredits-program-manager' ) );

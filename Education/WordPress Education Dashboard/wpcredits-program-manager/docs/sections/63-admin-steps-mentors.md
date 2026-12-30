@@ -93,11 +93,12 @@ If a mentor does not answer, give their students another mentor.
 
 ### Read Mentor impact: what the mentoring adds up to
 
-1. On the Administrator Dashboard, choose **Mentor impact**.
-2. Read the totals at the top, for example **With students now**, **The longest list** and **Students with no active mentor**.
-3. In the table, read a mentor's row: **In the program** counts their students now, then **To date**, **Graduated**, **Left** and **Schools**. **Calls**, **Group sessions** and **Notes** are counted from the mentor's account.
-4. To see fewer rows, choose a filter such as **Without a student** or **More than five students**, or type a name under **Find a mentor by name** and press **Show**.
-5. To sort the table, press a column's heading. To save it, press **Download as CSV**.
+1. On the Administrator Dashboard, choose **Mentor impact**. It opens on **Mentors**, the list.
+2. Read a mentor's row: **In the program** counts their students now, then **To date**, **Graduated**, **Left** and **Schools**. **Calls**, **Group sessions** and **Notes** are counted from the mentor's account.
+3. To see fewer rows, choose a filter such as **Without a student** or **More than five students**, or type a name under **Find a mentor by name** and press **Show**.
+4. To sort the list, press a column's heading. To save it, press **Download as CSV**.
+5. For the totals, open **Figures**. It shows how many students have a mentor, how many mentors have students, and how many of their students have graduated.
+6. To see how many mentors each area has, open **Areas**. It also says which areas are on the public page.
 
 A student counts once, from their start day. **To date** also counts students who have not started yet.
 
@@ -107,6 +108,7 @@ The public Mentor impact page shows totals only. Nobody is named there.
 
 1. On the Administrator Dashboard, choose **Cohort timeline**.
 2. Read **Mentors to recruit**: how many more the next six months need.
-3. Under **Month by month**, read **Outlook**. **Short** means too few places for confirmed students. **Tight** means places for them, but not for everybody in review.
+3. Open **Month by month** and read **Outlook**. **Short** means too few places for confirmed students. **Tight** means places for them, but not for everybody in review.
+4. To see which institutions and tracks the new students come from, open **Intakes**.
 
 The number of places counts every active mentor, so make mentors who have stopped inactive.

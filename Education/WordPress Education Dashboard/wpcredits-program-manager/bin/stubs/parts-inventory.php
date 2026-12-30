@@ -45,6 +45,7 @@ function parts_inventory_expected( $c ) {
 			'wpcpm-sponsor-event',
 			'wpcpm-sponsor-offer',
 			'wpcpm-sponsor-post',
+			'wpcpm-sponsor-report',
 		),
 		true
 	);
@@ -209,6 +210,10 @@ function parts_inventory_pinned( $suite ) {
 		'sponsor-event-queue' => array(
 			// The tone of the manager's own Join or Leave outcome, with `wpcpm-sevent__message`.
 			'is-success',
+			// The summary over the program's own plan or change that was refused (`WPCPM_Form_Errors::summary()`, 1.123.145): dashboard.css `.wpcpm-errors`, as on every form of a dashboard.
+			'wpcpm-errors',
+			'wpcpm-errors__list',
+			'wpcpm-errors__title',
 			// A field's refusal, printed by `WPCPM_Form_Errors::problem()` through `WPCPM_UI::field()`: dashboard.css `.wpcpm-field__problem`, parts.css `.wpcpm-ui-field .wpcpm-field__problem`. Kept by the controller's ruling (Task 17b fix round).
 			'wpcpm-field__problem',
 			// The manager's own Join or Leave outcome under Coming up (`WPCPM_Sponsor_Event_List::render_message()`): theme `.wpc-dashboard-page .wpcpm-sevent__message` and its tones. Kept by the controller's ruling (Task 17b fix round).

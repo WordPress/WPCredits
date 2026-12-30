@@ -889,7 +889,7 @@ final class WPCPM_Student_Registrations_View {
 	}
 
 	/**
-	 * The way to the answers of a registration held for an Administrator, who reads them before the student is added.
+	 * The way to the answers of a registration, which an Administrator reads before a student held for them is added.
 	 *
 	 * @param array  $row  A row of `read()`.
 	 * @param string $href The registration's own page.
@@ -1029,7 +1029,7 @@ final class WPCPM_Student_Registrations_View {
 
 	/**
 	 * Registrations to check, a queue of Overview's Waiting for you: the ones that could not be added and the ones held,
-	 * the one that waited longest first, each with why and its press. Overview draws it only when there is one.
+	 * the one that waited longest first, each with why and its press (`card_rows()`). Overview draws it only when there is one.
 	 *
 	 * @param array[] $rows `needing()`.
 	 */
@@ -1073,13 +1073,14 @@ final class WPCPM_Student_Registrations_View {
 		if ( 0 === $total ) {
 			echo WPCPM_UI::list_empty( __( 'No registration needs you.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
 		} else {
-			$list = $lead . WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+			$shown = self::card_rows( $rows );
+			$first = WPCPM_Test_Institutions::first_real( $shown, 'institution' );
 
-			foreach ( array_slice( $rows, 0, self::CARD_MAX ) as $row ) {
-				$list .= self::card_row( $row );
+			echo $lead; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+			foreach ( $shown as $key => $row ) {
+				self::card_item( $row, $key === $first );
 			}
-
-			echo $list . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in card_row() and the parts.
 		}
 
 		echo WPCPM_UI::fold_foot( $screen['href'], $screen['label'], $screen['context'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::fold_foot().
@@ -1087,54 +1088,71 @@ final class WPCPM_Student_Registrations_View {
 	}
 
 	/**
-	 * One registration on the card: who, from where and when, why it needs somebody, and its press, which comes back to
-	 * the card.
+	 * The registrations the card draws: all of them while they fit, in the order they waited. A longer list is cut, and
+	 * then a real registration never gives its place to one of a test school, which the card's number leaves out: the real
+	 * ones first, then as many of the test ones as there is room for.
 	 *
-	 * @param array $row One of `needing()`.
-	 * @return string Escaped markup.
+	 * @param array[] $rows `needing()`.
+	 * @return array[]
 	 */
-	private static function card_row( array $row ): string {
+	private static function card_rows( array $rows ): array {
+		if ( count( $rows ) <= self::CARD_MAX ) {
+			return $rows;
+		}
+
+		$tests = array_filter( $rows, static fn( array $row ): bool => ! empty( $row['test'] ) );
+
+		return array_slice( array_merge( array_diff_key( $rows, $tests ), $tests ), 0, self::CARD_MAX );
+	}
+
+	/**
+	 * One registration on the card as a line (1.123.145): who, how long the student waits, and where it got to. It opens
+	 * on from where and when it came, why it needs somebody, its press, which comes back to the card, and the way to its
+	 * own page. Open are the first of the card and the one the last press was made on.
+	 *
+	 * @param array $row   One of `needing()`.
+	 * @param bool  $first Whether it is the first of the card.
+	 */
+	private static function card_item( array $row, bool $first ): void {
 		list( $words, $tone, $sentence ) = self::got_to( $row, null );
-		$sent                            = WPCPM_Dates::day( $row['at'] );
-		$facts                           = array();
-		$presses                         = array();
 
-		if ( '' !== $row['school'] ) {
-			$facts[] = array( 'html' => WPCPM_UI::breakable( $row['school'] ) . WPCPM_Test_Institutions::mark( $row['institution'], WPCPM_Test_Institutions::MARK_DASHBOARD ) );
-		}
-
-		if ( '' !== $sent ) {
-			/* translators: %s: the day a registration form was sent. */
-			$facts[] = sprintf( __( 'Sent %s', 'wpcredits-program-manager' ), $sent );
-		}
-
-		if ( $row['held'] ) {
-			$presses[] = self::form_button( $row, self::one_url( $row['id'] ), 'secondary' );
-		}
-
-		foreach ( self::presses( $row ) as $one ) {
-			$presses[] = self::press(
-				$row,
-				$one,
-				'secondary',
-				static function (): void {
-					WPCPM_Return::field( WPCPM_Return::DASHBOARD, self::CARD );
-				}
-			);
-		}
-
-		return WPCPM_UI::row(
+		WPCPM_Dashboard_Card::waiting_item(
 			array(
-				'name_html' => WPCPM_UI::breakable( self::name( $row ) ),
-				'href'      => self::one_url( $row['id'] ),
-				'tag'       => array(
-					'words' => $words,
-					'tone'  => $tone,
-				),
-				'facts'     => $facts,
-				'note'      => $sentence,
-				'actions'   => $presses,
-			)
+				'name'  => self::name( $row ),
+				'since' => $row['at'],
+				'state' => $words,
+				'tone'  => $tone,
+				'open'  => $first || WPCPM_Dashboard_Card::names( 'wpcpm-' . self::CARD, $row['id'] ),
+			),
+			static function () use ( $row, $sentence ): void {
+				$sent    = WPCPM_Dates::day( $row['at'] );
+				$facts   = array();
+				$presses = array();
+
+				if ( '' !== $row['school'] ) {
+					$facts[] = array( 'html' => WPCPM_UI::breakable( $row['school'] ) . WPCPM_Test_Institutions::mark( $row['institution'], WPCPM_Test_Institutions::MARK_DASHBOARD ) );
+				}
+
+				if ( '' !== $sent ) {
+					/* translators: %s: the day a registration form was sent. */
+					$facts[] = sprintf( __( 'Sent %s', 'wpcredits-program-manager' ), $sent );
+				}
+
+				foreach ( self::presses( $row ) as $one ) {
+					$presses[] = self::press(
+						$row,
+						$one,
+						'secondary',
+						static function () use ( $row ): void {
+							WPCPM_Return::field( WPCPM_Return::DASHBOARD, self::CARD, $row['id'] );
+						}
+					);
+				}
+
+				$presses[] = self::form_button( $row, self::one_url( $row['id'] ), 'secondary' );
+
+				echo WPCPM_UI::item_open( 'wpcpm-registration' ) . WPCPM_UI::facts_line( $facts ) . ( '' !== $sentence ? WPCPM_UI::intro( $sentence ) : '' ) . WPCPM_UI::actions( $presses ) . '</article>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, press() and form_button().
+			}
 		);
 	}
 

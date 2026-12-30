@@ -214,6 +214,12 @@ function add_option( $k, $v, $x = '', $a = null ) {
 	$GLOBALS['opts'][ $k ] = $v;
 	return true;
 }
+// What a colleague's request does between this one's first look at a report and its second, once (`$GLOBALS['meanwhile']`).
+function clean_post_cache( $post ) {
+	$do = $GLOBALS['meanwhile'] ?? null;
+	unset( $GLOBALS['meanwhile'] );
+	if ( $do ) { $do( (int) $post ); }
+}
 function delete_option( $k ) {
 	if ( ! array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; }
 	unset( $GLOBALS['opts'][ $k ] );
@@ -233,6 +239,11 @@ class WPCPM_Fake_WPDB {
 	public $options = 'wp_options';
 	public function esc_like( $s ) { return addcslashes( (string) $s, '_%\\' ); }
 	public function prepare( $sql, ...$args ) { return array( 'sql' => $sql, 'args' => $args ); }
+	public $rows = null;
+	public function query( $query ) {
+		$this->rows = $this->rows ? $this->rows : new WPCPM_Test_Options_Wpdb();
+		return $this->rows->query( $this->rows->prepare( $query['sql'], ...$query['args'] ) );
+	}
 	public function get_col( $query ) {
 		$found = array();
 
@@ -262,6 +273,9 @@ class WPCPM_Fake_WPDB {
 	}
 }
 $GLOBALS['wpdb'] = new WPCPM_Fake_WPDB();
+// The lock a save holds (1.123.145) is WPCPM_Lock's: its statements go to the stand-in every suite of that lock uses.
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+require_once __DIR__ . '/../includes/class-wpcpm-lock.php';
 function get_transient( $k ) { return array_key_exists( $k, $GLOBALS['transients'] ) ? $GLOBALS['transients'][ $k ] : false; }
 function set_transient( $k, $v, $ttl = 0 ) { $GLOBALS['transients'][ $k ] = $v; return true; }
 function delete_transient( $k ) { unset( $GLOBALS['transients'][ $k ] ); return true; }
@@ -405,7 +419,7 @@ function wp_list_pluck( $list, $field ) { return array_column( (array) $list, $f
 function get_permalink( $id = 0 ) { return 'https://example.test/?p=' . (int) $id; }
 function wp_delete_post( $id, $force = false ) { unset( $GLOBALS['posts'][ (int) $id ] ); return true; }
 // As core writes it, the same as user meta above: every string unslashed, at any depth.
-function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ (int) $id ][ $k ] = stripslashes_deep( $v ); return true; }
+function update_post_meta( $id, $k, $v ) { if ( isset( $GLOBALS['on_meta'] ) ) { $GLOBALS['on_meta']( $k ); } $GLOBALS['pmeta'][ (int) $id ][ $k ] = stripslashes_deep( $v ); return true; }
 function add_post_meta( $id, $k, $v, $unique = false ) { return update_post_meta( $id, $k, $v ); }
 function delete_post_meta( $id, $k ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $k ] ); return true; }
 function get_post_meta( $id, $k = '', $single = false ) {
@@ -865,6 +879,17 @@ class WPCPM_Institution_Roster {
 
 require_once __DIR__ . '/stubs/institution-card-url.php';
 class WPCPM_Institutions_Dashboard {
+	const VIEW_REPORTS = 'reports';
+	const PAGE_ARG = 'wpcpm_page';
+	const PAGE_WRITE   = 'write';
+	const PAGE_PRINTS  = 'prints';
+	// The page of the view asked for, and its row of links, as the real class answers (bin/test-institutions-dashboard.php).
+	public static function page_shown( $view, array $pages ) { $asked = isset( $_GET['wpcpm_page'] ) && is_scalar( $_GET['wpcpm_page'] ) ? (string) $_GET['wpcpm_page'] : ''; return isset( $pages[ $asked ] ) ? $asked : (string) key( $pages ); }
+	public static function pages_row( $view, $title, array $pages, $shown, $managed, array $args = array() ) {
+		$items = array();
+		foreach ( $pages as $page => $words ) { $items[] = $words + array( 'href' => self::view_url( $view, $managed, array( 'wpcpm_page' => $page ) + $args ), 'current' => $page === $shown, 'anchors' => array() ); }
+		return WPCPM_UI::pages( array( 'label' => $title, 'items' => $items ) );
+	}
 	public static function page_url() { return 'https://example.test/institution-dashboard/'; }
 	// The page's addresses, as the real class builds them (bin/stubs/institution-card-url.php, checked against it
 	// in bin/test-institution-ways-back.php).
@@ -1888,10 +1913,11 @@ function run_handler_with( $action, array $post ) {
  *
  * @param string $record Institutions record ID.
  * @param string $cohort Cohort key for the `?wpcpm_report=` argument.
+ * @param string $page   The page of a draft being written (1.123.145), or ''.
  * @return string
  */
-function screen_html( $record, $cohort ) {
-	$_GET  = array( WPCPM_Semester_Report_Screen::ARG => $cohort );
+function page_html( $record, $cohort, $page = '' ) {
+	$_GET  = array( WPCPM_Semester_Report_Screen::ARG => $cohort ) + ( '' !== $page ? array( 'wpcpm_page' => $page ) : array() );
 	$_POST = array();
 
 	ob_start();
@@ -1907,6 +1933,20 @@ function screen_html( $record, $cohort ) {
 	);
 
 	return (string) ob_get_clean();
+}
+
+/**
+ * All an address of a report leads to, in one piece: a draft's two pages put back on one (`t18_one_page()`), since the
+ * checks written before the split ask what the screen holds and not on which page. Any other drawing as it is.
+ *
+ * @param string $record Institutions record ID.
+ * @param string $cohort Cohort key.
+ * @return string
+ */
+function screen_html( $record, $cohort ) {
+	$write = page_html( $record, $cohort );
+
+	return t18_one_page( $write, has( $write, '<nav class="wpcpm-ui-pages"' ) ? page_html( $record, $cohort, 'prints' ) : '' );
 }
 
 /** The chunk of markup holding the form that posts one action. */
@@ -2007,7 +2047,7 @@ ck( 'the read date of the roster behind it is shown', has( $screen, wp_date( 'Y-
 // The bucket the table counts as not started is `Not moving forward` alone, which the roster prints
 // "Not continuing": a student may have started before stopping, so the row does not say they did not.
 ck( 'the participation table names that bucket Not continuing, with the fixture\'s one student',
-	array( has( $screen, '<th scope="row">Not continuing</th><td>1</td>' ), has( $screen, 'Did not start' ) ), array( true, false ) );
+	array( has( $screen, '<th scope="row">Not continuing</th><td><span class="wpcpm-report-doc__number">1</span>' ), has( $screen, 'Did not start' ) ), array( true, false ) );
 
 $save_form = form_for( $screen, WPCPM_Semester_Report_Screen::ACTION_SAVE );
 
@@ -2689,6 +2729,19 @@ ck( 'and an unticked box on a form that drew the quote does exclude it', empty( 
 echo "\n=== What was typed is what is kept, backslashes and all ===\n";
 
 /**
+ * An Approve that is not the editor's comes from As it prints, whose form says which saving of the report was read
+ * (1.123.145). A press that names one, or that is the editor's (`modified`), is left as it is.
+ *
+ * @param string $action The action.
+ * @param array  $post   What is posted.
+ * @return array
+ */
+function as_read( $action, array $post ) {
+	$report = WPCPM_Semester_Report_Screen::ACTION_APPROVE === $action && ! isset( $post['read'] ) && ! isset( $post['modified'] ) ? get_post( (int) ( $post['report'] ?? 0 ) ) : null;
+	return $report ? array( 'read' => (string) $report->post_modified_gmt ) + $post : $post;
+}
+
+/**
  * The newest revision of a post, or 0.
  *
  * @param int $parent Post ID.
@@ -2774,6 +2827,7 @@ $GLOBALS['acting']         = $prev_acting;
 
 // One answer for "not yours" and "not here", on every POST handler, not only print.
 function flash_status_after( $action, array $post ) {
+	$post             = as_read( $action, $post );
 	$GLOBALS['flash'] = array();
 	// A press with the script on: a question it asked was answered yes (Scan release 2). The server's own question,
 	// asked when the script did not run, is `run_handler_with()`'s to show.
@@ -3702,6 +3756,7 @@ echo "\n=== An administrator's press returns to the institution they were viewin
  * @return string The redirect, or '' when the handler did not leave.
  */
 function leaves_to( $action, array $post, array $get = array() ) {
+	$post             = as_read( $action, $post );
 	$GLOBALS['flash'] = array();
 	// A press with the script on, as `flash_status_after()` makes it.
 	$_POST            = $post + array( WPCPM_Request::CONFIRMED => '1' );
@@ -4408,13 +4463,79 @@ function t18_as_task_18( $html ) {
 }
 
 /**
+ * Write put back as it was before its numbered steps (1.123.145): the students' answers under their heading, the form with
+ * Approve beside Save, no line that says what a step or a records part is, and the sentences of today's card where new ones
+ * stand for them. What the steps hold is pinned in "The steps of Write" below.
+ *
+ * @param string $html A drawing.
+ * @return string
+ */
+function t18_without_steps( $html ) {
+	$asking = 'Ask the students sends one email to each student who wrote feedback and has not said whether the report may use it. Nobody is asked twice in thirty days. Once they have answered, check the students&#039; answers again to bring the new ones in.';
+	$html   = strtr(
+		(string) $html,
+		array(
+			'Someone else saved this report after you opened it.' => 'Someone at your institution saved this report after you opened it.',
+			'Check the students&#039; answers again brings in what they changed since, in this report and in its PDF.' => $asking,
+			'Check the answers again before you approve the report. An answer given after the draft was made comes in only then.' => $asking . ' Do that before you approve the report.',
+			'<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">The quotes you keep in the next section are printed under your words.</p>' => '',
+			' id="' . WPCPM_Semester_Report_Screen::WRITE_FORM . '"' => '',
+		)
+	);
+	$html   = (string) preg_replace( '#<div class="wpcpm-report-part">.*?</div>#s', '', $html );
+	if ( ! has( $html, '<ol class="wpcpm-ui-steps">' ) ) {
+		return $html;
+	}
+	$step = '(?:</div></li>)?(?:<ol class="wpcpm-ui-steps">)?<li class="wpcpm-ui-steps__item"><span class="wpcpm-ui-steps__mark" aria-hidden="true">\d</span><div class="wpcpm-ui-steps__open">';
+	$last = preg_match( '#' . $step . '<h3 class="wpcpm-ui-h">Approve the report</h3><p [^>]*>[^<]*</p><div class="wpcpm-ui-actions">(<button [^>]*>Approve this report</button>)(?:<a [^>]*>Read it as it prints</a>)?</div></div></li></ol>#s', $html, $m ) ? $m : array( '', '' );
+	$html = str_replace( $last[0], '', $html );
+	$html = (string) preg_replace( array( '#' . $step . '<h3 class="wpcpm-ui-h">Write the report</h3><p [^>]*>[^<]*</p>#', '#' . $step . '#' ), '', $html );
+	return str_replace( '>Save the report</button></div></form>', '>Save the report</button>' . str_replace( ' form="' . WPCPM_Semester_Report_Screen::WRITE_FORM . '"', '', $last[1] ) . '</div></form>', $html );
+}
+
+/**
+ * A draft being written, put back on one page as it was until 1.123.145: the document, its heading and Print this report
+ * after the form, each section and the quotes under a heading of its own in place of a fold, and the two sentences that
+ * said "above" and "below". So every check older than the split still holds the two pages to what the one page held, no part
+ * lost and none twice; the split itself is pinned in "Write, and As it prints" below. A drawing with no row of pages is
+ * returned as it is, but for those sentences.
+ *
+ * @param string $write  The drawing of Write.
+ * @param string $prints The drawing of As it prints.
+ * @return string
+ */
+function t18_one_page( $write, $prints ) {
+	$write = t18_without_steps( $write );
+	$write = str_replace(
+		array( 'Read what they wrote on As it prints, then save again to keep yours.', 'your words are in the boxes on Write, and the version that was saved is on As it prints.' ),
+		array( 'Read what they wrote, above, then save again to keep yours.', 'your words are in the boxes below, above the version that was saved.' ),
+		$write
+	);
+	if ( ! has( $write, '<nav class="wpcpm-ui-pages"' ) ) {
+		return $write;
+	}
+	$html = (string) preg_replace( array( '#<nav class="wpcpm-ui-pages".*?</nav>#s', '# data-wpcpm-(?:leave|unsaved-now)="[^"]*"#' ), '', $write );
+	$html = (string) preg_replace_callback(
+		'#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: open)? id="(wpcpm-report-(?:field-[a-z]+|quotes))"[^>]*><summary.*?<span class="wpcpm-ui-fold__title">(.*?)</span>.*?</summary><div class="wpcpm-ui-fold__body">(.*?)</div></details>#s',
+		static function ( $m ) { return '<h3 class="wpcpm-ui-h"' . ( 'wpcpm-report-quotes' === $m[1] ? '' : ' id="' . $m[1] . '"' ) . '>' . $m[2] . '</h3>' . $m[3]; },
+		$html
+	);
+	// Approve beside it on As it prints is new in 1.123.145, and pinned with the steps.
+	$print = preg_match( '#<div class="wpcpm-ui-actions"><a [^>]*>Print this report</a>#', $prints, $m ) ? $m[0] . '</div>' : '';
+	$doc   = preg_match( '#<div class="wpcpm-ui-doc">.*$#s', $prints, $m ) ? $m[0] : '</section>';
+	$html  = (string) preg_replace( '#</form>(?=(?:<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">.*?</details>)?</section>$)#s', '</form>' . str_replace( '$', '\\$', $print ), $html, 1 );
+	return (string) preg_replace( '#</section>$#', '', $html ) . '<h3 class="wpcpm-ui-h">The report as it prints</h3>' . $doc;
+}
+
+/**
  * Draw the card as the dashboard draws it, under a surface, with a list of surfaces on.
  *
  * @param array       $state  What the reader is: manage, acting, uid, record, cohort, flash, stash, locked, ground,
  *                            fail.
  * @param string|null $surface The surface drawing it, null for none.
  * @param array|null  $live    The surfaces on, null for the constant.
- * @return array{html: string, decisions: array}
+ * @return array{html: string, decisions: array, pages: string[]} `html` a draft's two pages put back on one
+ *                (`t18_one_page()`), `pages` each as it is drawn.
  */
 function t18_draw( array $state, $surface, $live ) {
 	$GLOBALS['manage']        = $state['manage'];
@@ -4435,13 +4556,21 @@ function t18_draw( array $state, $surface, $live ) {
 	if ( null !== $surface ) {
 		WPCPM_UI::enter( $surface );
 	}
-	$html = screen_html( $state['record'], $state['cohort'] );
+	$html      = page_html( $state['record'], $state['cohort'] );
+	$decisions = $GLOBALS['decisions'];
+	$prints    = '';
+	if ( has( $html, '<nav class="wpcpm-ui-pages"' ) ) {
+		$GLOBALS['decisions'] = array();
+		$prints               = page_html( $state['record'], $state['cohort'], 'prints' );
+		// The one page asked last, for its row of buttons, whether the reader may change the report: As it prints does.
+		$decisions[] = end( $GLOBALS['decisions'] );
+	}
 	if ( null !== $surface ) {
 		WPCPM_UI::leave();
 	}
 	WPCPM_UI::set_live( null );
 
-	$out = array( 'html' => $html, 'decisions' => $GLOBALS['decisions'] );
+	$out = array( 'html' => t18_one_page( $html, $prints ), 'decisions' => $decisions, 'pages' => array_filter( array( 'write' => $html, 'prints' => $prints ) ) );
 
 	$GLOBALS['flash']         = array();
 	$GLOBALS['policy_locked'] = false;
@@ -4502,11 +4631,17 @@ $t18_pins = json_decode( (string) file_get_contents( __DIR__ . '/fixtures/semest
 // The outcomes the old branch never drew, so it has no pin to hold them to: Approve pressed in the editor saving and
 // then not approving, and a second yes to Ask the students while the first is still asking (Scan release 2). Their
 // words and tones are held by the checks of those sections and of the outcomes.
-$t18_after = array( 'message saved-not-approved', 'message ask-busy' );
+// Since 1.123.145 also an Approve pressed over a report that changed since it was read.
+$t18_after = array( 'message saved-not-approved', 'message ask-busy', 'message read-again' );
 ck( 'Task 23: the old branch\'s pins cover every state this section draws, and nothing else', array_keys( (array) $t18_pins ), array_values( array_diff( array_keys( $t18_states ), $t18_after ) ) );
 // The whole view on the real card (Task 23, fix round 1): every state of every reader, each fold open, under the
 // Semester reports view's own head (`bin/stubs/view-faults.php`).
-$t18_views = array_map( static function ( $drawn ) { return str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', (string) $drawn['html'] ); }, $t18_new );
+$t18_views = array();
+foreach ( $t18_new as $t18_name => $t18_drawn ) {
+	foreach ( $t18_drawn['pages'] as $t18_page => $t18_html ) {
+		$t18_views[ $t18_name . ( 'write' === $t18_page ? '' : ', ' . $t18_page ) ] = (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?! open)#', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open', $t18_html );
+	}
+}
 ck( 'the whole Semester reports view on the real card, every state: one H1, the headings in order, no id twice, the lede once, no title again', array( wpcpm_view_faults_of( 'Semester reports', $t18_views ), count( array_filter( array_map( 'trim', $t18_views ) ) ) >= 5 ), array( array(), true ) );
 
 /* ---- the old branch's other callers, and the print document ---- */
@@ -4556,7 +4691,9 @@ ck( 'Task 18: the wp-admin tab\'s three renderers print today\'s markup under ev
 // The print document is untouched: the standalone document the PDF and the browser's print draw, and the copy the
 // screen draws under the editor.
 $t18_doc = array( t18_mask( WPCPM_Semester_Report_Screen::render_document( get_post( $t18_editing ), true ) ), t18_mask( WPCPM_Semester_Report_Screen::render_document( get_post( $t18_reports['2026-H1'] ), true ) ) );
-ck( 'Task 18: render_document( $post, true ) is today\'s, byte for byte (digests)', array( md5( $t18_doc[0] ), md5( $t18_doc[1] ) ), array( 'd3e3c39b25f8e6fa687b52d07c9e59c4', '426ef32c4bbf2e3acfa2bd76febb0c9f' ) );
+// Retaken for 1.123.145, on purpose: the semester is not repeated under the title, participation opens with its total and its
+// parts and the teams carry a bar, and each section's words stand in a body of their own (pinned with the steps below).
+ck( 'Task 18: render_document( $post, true ) is today\'s, byte for byte (digests)', array( md5( $t18_doc[0] ), md5( $t18_doc[1] ) ), array( 'd74e8f689eb661bf9be3bfd0c151e0bb', '3d4d164ec6e473d923df5cf7c8d9e321' ) );
 // Fix round 1: on the parts the document's title is an h2 (the view's H1 is the page's one name); every other caller,
 // the print route and the PDF among them, names no tag and prints today's h1. The two differ by that tag alone.
 $t18_h2_doc = static function ( $id ) {
@@ -4652,8 +4789,9 @@ foreach ( array_merge( t18_forms( $t18_new['Administrator, a draft in the editor
 }
 ksort( $t18_actions );
 // Draft now (wpcpm_report_draft) is the Administrator Dashboard's and the tab's, asserted above and in its own section;
-// the ask form is on a report since 1.123.139. The seven the view draws are here.
-ck( 'Task 18: the checks cover the seven forms the view draws: generate, save, refresh consent, ask, approve, reopen, restore', array_keys( $t18_actions ), array( 'wpcpm_report_approve', 'wpcpm_report_ask', 'wpcpm_report_generate', 'wpcpm_report_refresh_consent', 'wpcpm_report_reopen', 'wpcpm_report_restore', 'wpcpm_semester_report_save' ) );
+// the ask form is on a report since 1.123.139, and since 1.123.145 only while somebody is left to ask, which nobody is in
+// these states: it is held with the steps below. The six others the view draws are here.
+ck( 'Task 18: the checks cover the six other forms the view draws: generate, save, refresh consent, approve, reopen, restore', array_keys( $t18_actions ), array( 'wpcpm_report_approve', 'wpcpm_report_generate', 'wpcpm_report_refresh_consent', 'wpcpm_report_reopen', 'wpcpm_report_restore', 'wpcpm_semester_report_save' ) );
 ck( 'Task 18: no form asks a question today, and none does on the parts: Approve and Reopen act at once; since Scan release 2 Approve asks, on its button (INS-16)', array( array_values( array_unique( array_merge( array_column( t18_forms( t18_as_task_18( $t18_new['Administrator, a draft in the editor, every fold']['html'] ) ), 'data-wpcpm-confirm' ), array_merge( ...array_column( t18_forms( $t18_new['Administrator, an approved report']['html'] ), 'asks' ) ) ) ) ), count( array_merge( ...array_column( t18_forms( $t18_new['Administrator, a draft in the editor, every fold']['html'] ), 'asks' ) ) ) ), array( array( null ), 1 ) );
 $t18_ed_new = $t18_new['Administrator, a draft in the editor, every fold']['html'];
 ck(
@@ -4710,7 +4848,9 @@ function t18_offers( $html ) {
 
 // The words today's card says that the parts no longer print, each by design: the card's own head (M22: the view's H1
 // "Semester reports" names the page). The words the parts add, each by design: the Decide row's heading.
-$t18_dropped = array( 'Semester report' );
+// Since 1.123.145 a section shows what the records add to it, in place of a sentence that said they do (and that it is
+// printed over the words, which it is not) and of how many entries there are.
+$t18_dropped = array( 'Semester report', 'This section is read from the program records. What you write below is printed underneath it.' );
 $t18_added   = array( 'Decide' );
 $t18_lost    = array();
 $t18_gained  = array();
@@ -4725,7 +4865,7 @@ foreach ( $t18_states as $t18_name => $t18_state ) {
 	$t18_was_all = $t18_pins[ $t18_name ]['flat'];
 	$t18_is_all  = t18_flat( t18_mask( t18_as_task_18( $t18_new[ $t18_name ]['html'] ) ) );
 	foreach ( $t18_was as $t18_w ) {
-		if ( ! in_array( $t18_w, $t18_dropped, true ) && ! has( $t18_is_all, preg_replace( '/\s+/', '', $t18_w ) ) ) {
+		if ( ! in_array( $t18_w, $t18_dropped, true ) && ! preg_match( '/^\d+ entr(?:y is|ies are) generated here\.$/', $t18_w ) && ! has( $t18_is_all, preg_replace( '/\s+/', '', $t18_w ) ) ) {
 			$t18_lost[] = $t18_name . ': ' . $t18_w;
 		}
 	}
@@ -4850,9 +4990,9 @@ ck(
 	array( true, true, true, true, true, 1 )
 );
 ck(
-	'Task 18: the students\' answers first, before the boxes (since 1.123.139): Ask the students, then Check the students\' answers again; under the form Print this report alone, then the Decide row: Approve this report (primary), at once; since Scan release 2 a draft has no Decide row, its Approve being the editor\'s',
+	'Task 18: the students\' answers first, before the boxes (since 1.123.139): with nobody left to ask, Check the students\' answers again alone; under the form Print this report alone, then the Decide row: Approve this report (primary), at once; since Scan release 2 a draft has no Decide row, its Approve being the editor\'s',
 	array(
-		1 === preg_match( '~<h3 class="wpcpm-ui-h">The students&#039; answers</h3><p class="wpcpm-ui-intro wpcpm-report-hint">[^<]*</p><div class="wpcpm-ui-actions"><form [^>]*data-wpcpm-busy="Sending">.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Ask the students</button></form><form [^>]*>.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Check the students&#039; answers again</button></form></div><p [^>]*>.*?</p><form [^>]*data-wpcpm-busy="Saving">.*?</form><div class="wpcpm-ui-actions"><a class="wpcpm-btn wpcpm-btn--secondary" href="[^"]*">Print this report</a></div>~s', $t18_ed_new ),
+		1 === preg_match( '~<h3 class="wpcpm-ui-h">The students&#039; answers</h3><p class="wpcpm-ui-intro wpcpm-report-hint">[^<]*</p><div class="wpcpm-ui-actions"><form [^>]*data-wpcpm-busy="Checking with the program records">.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Check the students&#039; answers again</button></form></div><p [^>]*>.*?</p><form [^>]*data-wpcpm-busy="Saving">.*?</form><div class="wpcpm-ui-actions"><a class="wpcpm-btn wpcpm-btn--secondary" href="[^"]*">Print this report</a></div>~s', $t18_ed_new ),
 		1 === preg_match( '#<div class="wpcpm-ui-decide" id="wpcpm-decide-report-\d+"><h3 class="wpcpm-ui-h">Decide</h3><div class="wpcpm-ui-actions"><form [^>]*>.*?<button type="submit" class="wpcpm-btn">Approve this report</button></form></div></div>#s', t18_as_task_18( $t18_ed_new ) ) && ! has( $t18_ed_new, 'wpcpm-ui-decide' ),
 		1 === preg_match( '#<h3 class="wpcpm-ui-h">Decide</h3><div class="wpcpm-ui-actions"><form [^>]*>.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Reopen for editing</button></form></div></div>#s', $t18_ap ),
 		has( $t18_ap, 'Approve this report' ),
@@ -5114,7 +5254,7 @@ foreach ( $t18_rules[1] as $t18_list ) {
 	}
 }
 ck(
-	'Task 18: the print sheet\'s document rules are the ones it held at 982486be, rule for rule, the old card\'s two kept rules are too, and the additions hide the parts\' controls of this view alone and, with a report open, the frame and the view\'s head around it (Task 28, W8)',
+	'Task 18: the print sheet\'s document rules are the ones pinned, rule for rule, the old card\'s two kept rules are too, and the additions hide the parts\' controls of this view alone and, with a report open, the frame and the view\'s head around it (Task 28, W8)',
 	array(
 		md5( serialize( t23_doc_rules( $t18_sheet ) ) ),
 		t23_rules_naming( $t18_sheet, array( 'wpcpm-report-card' ) ),
@@ -5122,7 +5262,8 @@ ck(
 		0 === strpos( trim( (string) preg_replace( '#/\*.*?\*/#s', '', $t18_added ) ), '@media print {' ),
 	),
 	array(
-		'4c2d00399d9b5f8e7e912ac7f882b397',
+		// Retaken for 1.123.145, on purpose: the total, the bars, a section's name beside its words, the names in columns.
+		'9c160a0e49d508900750481dbb7dfb77',
 		// The old card's rules the sheet keeps, as the sheet held them at 982486be: the outcome's shape on the screen, and
 		// the outcome hidden when the page is printed (Ctrl-P prints the report, not the message about it). The two the
 		// sheet also held there for wp-admin's forms (`__action`, `__generate`) dressed a page that never loads it, and
@@ -5134,10 +5275,14 @@ ck(
 		array(
 			'#wpcpm-report.wpcpm-ui-block form',
 			'#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-actions',
+			// 1.123.145: and the three steps of a report being written.
+			'#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-steps',
 			'#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-decide',
 			'#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-fold',
 			'#wpcpm-report.wpcpm-ui-block > .wpcpm-report-hint',
 			'#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-h',
+			// 1.123.145: and the row of links to a draft's two pages.
+			'#wpcpm-report.wpcpm-ui-block > .wpcpm-ui-pages',
 			// Task 28, W8: and with the report's document on the page, the page around it: the frame's bar, its menu and
 			// the view's head (bin/test-ui-layout.php draws it in print media).
 			'.wpcpm-frame:has( #wpcpm-report.wpcpm-ui-block .wpcpm-ui-doc ) > .wpcpm-frame__bar',
@@ -5149,6 +5294,333 @@ ck(
 		true,
 	)
 );
+
+/* ==== Write, and As it prints: a draft being written, on two pages (1.123.145) ==== */
+
+echo "\n=== Write, and As it prints (1.123.145) ===\n";
+
+$GLOBALS['members']    = array();
+$GLOBALS['fail_table'] = '';
+$GLOBALS['transients'] = array();
+$GLOBALS['manage']     = true;
+$GLOBALS['acting']     = '';
+$GLOBALS['uid']        = 3;
+$sp_uid  = 3;
+$sp_post = $t18_editing;
+$sp_url  = 'https://example.test/institution-dashboard/?wpcpm_view=reports&wpcpm_page=';
+delete_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH );
+/** The row of links: each one's words, whether it is the page shown, its address. */
+$sp_row = static function ( $html ) {
+	return preg_match( '#<nav class="wpcpm-ui-pages" aria-label="([^"]*)">(.*?)</nav>#s', $html, $nav ) && preg_match_all( '#<a href="([^"]*)"( aria-current="page")?[^>]*>([^<]*)#', $nav[2], $l, PREG_SET_ORDER )
+		? array( $nav[1], array_map( static function ( $a ) { return array( $a[3], '' !== $a[2], html_entity_decode( $a[1], ENT_QUOTES ) ); }, $l ) ) : array();
+};
+/** The parts a page holds: the students' answers, the save form, Print this report, the earlier versions, the document, the report's name. */
+$sp_parts = static function ( $html ) {
+	return array_map( static function ( $needle ) use ( $html ) { return substr_count( $html, $needle ); }, array( 'answers</h3>', '>Save the report</button>', '>Print this report</a>', '>Earlier versions of this report<', '<article class="wpcpm-report-doc">', '<h2 class="wpcpm-ui-item__title">' ) );
+};
+/** The folds of Write: id to its title, the closed line's words, its tag when it shows one, whether it is open. */
+$sp_folds = static function ( $html ) {
+	preg_match_all( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)? id="wpcpm-report-([a-z-]+)"[^>]*><summary[^>]*>(.*?)</summary>#s', $html, $m, PREG_SET_ORDER );
+	$out = array();
+	foreach ( $m as $f ) {
+		$out[ $f[2] ] = array(
+			preg_match( '#<span class="wpcpm-ui-fold__title">(.*?)</span>#s', $f[3], $t ) ? html_entity_decode( $t[1], ENT_QUOTES ) : '',
+			preg_match( '#<span class="wpcpm-ui-fold__second">(.*?)</span>#s', $f[3], $s ) ? html_entity_decode( $s[1], ENT_QUOTES ) : '',
+			(bool) preg_match( '#<span class="wpcpm-report-left-out">#', $f[3] ),
+			'' !== $f[1],
+		);
+	}
+	return $out;
+};
+$sp_write  = page_html( $A, $COHORT );
+$sp_prints = page_html( $A, $COHORT, 'prints' );
+$sp_links  = static function ( $shown ) use ( $sp_url, $COHORT, $A ) {
+	return array( array( 'Write', 'write' === $shown, $sp_url . 'write&wpcpm_report=' . $COHORT . '&wpcpm_institution_view=' . $A ), array( 'As it prints', 'prints' === $shown, $sp_url . 'prints&wpcpm_report=' . $COHORT . '&wpcpm_institution_view=' . $A ) );
+};
+ck( 'a draft an Administrator writes has a row of two links, named for the report, each with the semester and the school; Write is shown when the address names no page', array( $sp_row( $sp_write ), $sp_row( $sp_prints ) ), array( array( 'January to June 2026', $sp_links( 'write' ) ), array( 'January to June 2026', $sp_links( 'prints' ) ) ) );
+ck( 'a page that does not exist is Write', array( page_html( $A, $COHORT, 'nonsense' ) === $sp_write, page_html( $A, $COHORT, 'write' ) === $sp_write ), array( true, true ) );
+ck( 'the row stands under the report\'s name and state, on both', array( preg_match( '#^<section class="wpcpm-ui-block" id="wpcpm-report"><h2 .*?</h2><p class="wpcpm-ui-item__facts">.*?</p><nav class="wpcpm-ui-pages"#s', $sp_write ), preg_match( '#^<section class="wpcpm-ui-block" id="wpcpm-report"><h2 .*?</h2><p class="wpcpm-ui-item__facts">.*?</p><nav class="wpcpm-ui-pages"#s', $sp_prints ) ), array( 1, 1 ) );
+ck( 'Write holds the students\' answers, the form and the earlier versions; As it prints the document and Print this report', array( $sp_parts( $sp_write ), $sp_parts( $sp_prints ) ), array( array( 1, 1, 0, 1, 0, 1 ), array( 0, 0, 1, 0, 1, 1 ) ) );
+ck( 'As it prints says that it is what was saved, in a line the paper leaves out, and draws the document the print link draws', array(
+	has( $sp_prints, '<p class="wpcpm-ui-intro wpcpm-report-hint">This is the report as it was last saved. What you type on Write and have not saved is not in it.</p>' ),
+	has( $sp_prints, $t18_h2_doc( $sp_post ) ),
+	has( $sp_write, 'as it was last saved' ),
+), array( true, true, false ) );
+
+// Who has one page: an approved report's readers, all of them, whatever the address asks.
+$sp_one = array();
+foreach ( array( '', 'write', 'prints' ) as $sp_page ) {
+	$sp_html  = page_html( $R18, '2026-H1', $sp_page );
+	$sp_one[] = array( $sp_row( $sp_html ), $sp_parts( $sp_html )[4] );
+}
+ck( 'an approved report is one page, with the document on it', $sp_one, array_fill( 0, 3, array( array(), 1 ) ) );
+$GLOBALS['manage'] = false;
+$GLOBALS['acting'] = $A;
+$GLOBALS['uid']    = 21;
+$sp_school = array( page_html( $A, $COHORT ), page_html( $A, $COHORT, 'write' ), page_html( $A, $COHORT, 'prints' ) );
+$GLOBALS['manage'] = true;
+$GLOBALS['acting'] = '';
+$GLOBALS['uid']    = 3;
+ck( 'a representative who asks for either page of a draft is drawn neither, nor told that there are two', array( array_filter( array_map( $sp_row, $sp_school ) ), array_filter( $sp_school, static function ( $h ) { return has( $h, '<textarea' ) || has( $h, 'wpcpm-report-doc' ); } ), count( array_unique( $sp_school ) ) ), array( array(), array(), 1 ) );
+
+// Each section a fold, with its first words on the closed line.
+$sp_sections = get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true );
+$sp_long     = "  Zażółć   gęślą\njaźń, " . str_repeat( 'example ', 20 ) . 'end.';
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, array(
+	'overview'      => array( 'text' => $sp_long, 'hidden' => false ),
+	'participation' => array( 'text' => 'Ten students <b>took part</b>.', 'hidden' => true ),
+	'continuing'    => array( 'text' => '', 'hidden' => false ),
+	'ahead'         => array( 'text' => str_repeat( 'x', 200 ), 'hidden' => false ),
+	'feedback'      => array( 'text' => str_repeat( 'example ', 9 ) . 'end. Another sentence after it.', 'hidden' => false ),
+) );
+$sp_html  = page_html( $A, $COHORT );
+$sp_drawn = $sp_folds( $sp_html );
+$sp_want  = array();
+foreach ( WPCPM_Semester_Report::sections() as $sp_key => $sp_section ) {
+	$sp_want[] = 'field-' . $sp_key;
+	if ( 'feedback' === $sp_key ) {
+		$sp_want[] = 'quotes';
+	}
+}
+ck( 'every section is a fold of its own at its old anchor, in the report\'s order, the quotes after the feedback, none open', array( array_keys( $sp_drawn ), array_filter( array_column( $sp_drawn, 3 ) ), array_column( $sp_drawn, 0 ) ), array( $sp_want, array(), array( 'Program Overview', 'Participation', 'Contribution Teams', 'Student Projects and Blogs', 'Recognition and Events', 'Continuing Engagement', 'Student Feedback', 'The quotes your students released', 'Looking Ahead' ) ) );
+ck( 'the closed line: the first words, in whole words, on one line, cut in no letter; a word longer than the line is cut; a sentence that ends at the cut has one mark after it, not two; nothing written is said; a section left out says it', array( $sp_drawn['field-overview'], $sp_drawn['field-participation'], $sp_drawn['field-continuing'], $sp_drawn['field-ahead'], $sp_drawn['field-feedback'] ), array(
+	array( 'Program Overview', 'Zażółć gęślą jaźń, example example example example example example example…', false, false ),
+	array( 'Participation', 'Ten students <b>took part</b>.', true, false ),
+	array( 'Continuing Engagement', 'Empty, so it stays out of the report', false, false ),
+	array( 'Looking Ahead', str_repeat( 'x', 80 ) . '…', false, false ),
+	array( 'Student Feedback', str_repeat( 'example ', 9 ) . 'end…', false, false ),
+) );
+ck( 'a section nobody has saved shows the words its box opens with', $sp_drawn['field-projects'][1] ?? $sp_drawn, 'Every student listed below asked to appear here. The links go to work they…' );
+ck( 'the quotes\' closed line says how many there are', $sp_drawn['quotes'][1], '1 quote' );
+ck( 'the words and the tag hold what the script changes them to', array( substr_count( $sp_html, 'data-wpcpm-nothing="Filled from the program records. You can add to it"' ) + substr_count( $sp_html, 'data-wpcpm-nothing="Empty, so it stays out of the report"' ), substr_count( $sp_html, '<span class="wpcpm-report-left-out" hidden>' ), substr_count( $sp_html, '<span class="wpcpm-report-left-out">' ) ), array( 8, 7, 1 ) );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, $sp_sections );
+
+// A refused save: what was typed is in the box, and its fold is open. The others stay closed.
+$sp_fields                          = form_fields( form_for( page_html( $A, $COHORT ), WPCPM_Semester_Report_Screen::ACTION_SAVE ) )['fields'];
+$sp_fields['section_text_ahead']    = 'Typed while a colleague saved.';
+$sp_fields['section_hidden_recognition'] = '1';
+$sp_stale             = $sp_fields;
+$sp_stale['modified'] = '2001-01-01 00:00:00';
+$sp_to = static function ( $action, array $fields ) { $GLOBALS['flash'] = array(); $_POST = $fields; $_GET = array(); $GLOBALS['redirect'] = null; run_handler( $action ); return array( $GLOBALS['flash'][ WPCPM_Semester_Report_Screen::FLASH ]['status'] ?? null, (string) ( $GLOBALS['redirect'] ?? $GLOBALS['redirected'] ?? '' ) ); };
+$sp_home  = 'https://example.test/institution-dashboard/?wpcpm_view=reports&wpcpm_report=' . $COHORT . '&wpcpm_institution_view=' . $A . '#wpcpm-report';
+$sp_went  = $sp_to( WPCPM_Semester_Report_Screen::ACTION_SAVE, $sp_stale );
+ck( 'a save a colleague\'s overtook comes back to the report, which opens on Write', $sp_went, array( 'stale', $sp_home ) );
+$sp_html = page_html( $A, $COHORT );
+$sp_open = array_keys( array_filter( $sp_folds( $sp_html ), static function ( $f ) { return $f[3]; } ) );
+ck( 'the error is over the boxes, and says where to read what the colleague wrote', array( has( $sp_html, 'your words are in the boxes on Write, and the version that was saved is on As it prints.' ), has( $sp_html, 'Read what they wrote on As it prints, then save again to keep yours.' ), strpos( $sp_html, 'your words are in the boxes' ) < strpos( $sp_html, 'id="wpcpm-report-field-overview"' ) ), array( true, true, true ) );
+ck( 'the folds that hold what was typed or ticked are open, the others closed', array( $sp_open, has( $sp_html, 'Typed while a colleague saved.</textarea>' ) ), array( array( 'field-recognition', 'field-ahead' ), true ) );
+ck( 'the closed line of one reads as its box does', array( $sp_folds( $sp_html )['field-ahead'][1], $sp_folds( $sp_html )['field-recognition'][2] ), array( 'Typed while a colleague saved.', true ) );
+$sp_html = page_html( $A, $COHORT, 'prints' );
+ck( 'As it prints, read before saving again, shows what the colleague saved, and the words still wait on Write', array( has( $sp_html, 'Typed while a colleague saved.' ), has( page_html( $A, $COHORT ), 'Typed while a colleague saved.</textarea>' ) ), array( false, true ) );
+$GLOBALS['flash'] = array( WPCPM_Semester_Report_Screen::FLASH => array( 'status' => 'stale' ) );
+ck( 'and the refusal is not lost when As it prints is the page opened next', has( page_html( $A, $COHORT, 'prints' ), 'Nothing you sent was lost' ), true );
+$GLOBALS['flash'] = array();
+delete_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH );
+
+// Every press of the two pages comes back to Write: its address names no page.
+$sp_saved = $sp_to( WPCPM_Semester_Report_Screen::ACTION_SAVE, form_fields( form_for( page_html( $A, $COHORT ), WPCPM_Semester_Report_Screen::ACTION_SAVE ) )['fields'] );
+ck( 'a save comes back to Write, which says so', array( $sp_saved, has( page_html( $A, $COHORT ), 'Saved.' ) ), array( array( 'saved', $sp_home ), true ) );
+$GLOBALS['flash'] = array();
+
+// What the script asks with: the question, on the form that holds the typing; typing handed back once counts as unsaved.
+$sp_form = static function ( $html ) { return preg_match( '#<form [^>]*data-wpcpm-busy="Saving"[^>]*>#', $html, $m ) ? $m[0] : ''; };
+$sp_ask  = 'data-wpcpm-leave="You have words here that are not saved. Leave without saving them?"';
+ck( 'the save form carries the question asked on leaving with unsaved words, and no other form does', array( has( $sp_form( $sp_write ), $sp_ask ), substr_count( $sp_write, 'data-wpcpm-leave=' ), has( $sp_form( $sp_write ), 'data-wpcpm-unsaved-now' ), has( $sp_prints, 'data-wpcpm-leave' ) ), array( true, 1, false, false ) );
+update_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH, array( 'report' => $sp_post, 'at' => time(), 'why' => 'asked', 'modified' => '', 'sections' => array( 'ahead' => array( 'text' => 'Typed before the question.', 'hidden' => false ) ), 'choices' => array() ) );
+$sp_html  = page_html( $A, $COHORT, 'prints' );
+$sp_kept  = get_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH, true )['why'] ?? null;
+$sp_html2 = page_html( $A, $COHORT );
+ck( 'typing kept for the question page\'s link back is not spent by As it prints; Write takes it, in an open fold, and counts it as unsaved', array( has( $sp_html, 'Typed before the question.' ), $sp_kept, has( $sp_html2, 'Typed before the question.</textarea>' ), $sp_folds( $sp_html2 )['field-ahead'][3], has( $sp_form( $sp_html2 ), 'data-wpcpm-unsaved-now' ) ), array( false, 'asked', true, true, true ) );
+$GLOBALS['enqueued_scripts'] = array();
+page_html( $A, $COHORT, 'prints' );
+$sp_quiet = $GLOBALS['enqueued_scripts'];
+page_html( $A, $COHORT );
+ck( 'the script is on Write alone, from its file', array( $sp_quiet, $GLOBALS['enqueued_scripts'], substr( (string) ( $GLOBALS['registered_scripts']['wpcpm-report-editor'] ?? '' ), -27 ), is_readable( WPCPM_PLUGIN_DIR . 'assets/js/report-editor.js' ) ), array( array(), array( 'wpcpm-report-editor' ), '/assets/js/report-editor.js', true ) );
+
+// The quotes' fold: open when a kept choice is not the saved one.
+$sp_quote = array_key_first( (array) get_post_meta( $sp_post, WPCPM_Semester_Report::META_CHOICES, true ) );
+ck( 'a kept choice about a quote opens the quotes', array( is_string( $sp_quote ) && '' !== $sp_quote, ( static function () use ( $sp_uid, $sp_post, $sp_quote, $A, $COHORT, $sp_folds ) {
+	update_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH, array( 'report' => $sp_post, 'at' => 1, 'why' => '', 'sections' => array(), 'choices' => array( $sp_quote => array( 'include' => false, 'translation' => '', 'show_name' => false ) ) ) );
+	$open = array_keys( array_filter( $sp_folds( page_html( $A, $COHORT ) ), static function ( $f ) { return $f[3]; } ) );
+	delete_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH );
+	return $open;
+} )() ), array( true, array( 'quotes' ) ) );
+
+/* ==== Writing a report in numbered steps, and the report with its shares drawn (1.123.145) ==== */
+
+echo "\n=== The steps of Write, and the report as it reads (1.123.145) ===\n";
+
+/** The steps of Write: each one's title, the words of its buttons, the forms standing in it. */
+$st_steps = static function ( $html ) {
+	$doc = new DOMDocument();
+	libxml_use_internal_errors( true );
+	$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+	libxml_clear_errors();
+	$x   = new DOMXPath( $doc );
+	$out = array();
+	foreach ( $x->query( '//ol[@class="wpcpm-ui-steps"]/li' ) as $li ) {
+		$title  = $x->query( './/h3[1]', $li )->item( 0 );
+		$button = array();
+		foreach ( $x->query( './/button[@type="submit"]', $li ) as $node ) {
+			$button[] = trim( $node->textContent );
+		}
+		$out[] = array( $title ? trim( $title->textContent ) : '', $button, $x->query( './/form', $li )->length );
+	}
+	return $out;
+};
+$st_ask   = array( array( 'The students\' answers', array( 'Ask the students', 'Check the students\' answers again' ), 2 ), array( 'Write the report', array( 'Save the report' ), 1 ), array( 'Approve the report', array( 'Approve this report' ), 0 ) );
+// A student who wrote and has not said whether they may be quoted, and two teams in the draft.
+$st_rows = array( $GLOBALS['index'][ $A ]['rows'], $GLOBALS['rows']['tblFeedback'], get_post_meta( $sp_post, WPCPM_Semester_Report::META_DATA, true ) );
+$GLOBALS['index'][ $A ]['rows']['recSTUA0000000031'] = row( 'recSTUA0000000031', 'Silent Example', 'In Sensei', '2026-02-16', array( 'user_id' => 31 ) );
+$GLOBALS['rows']['tblFeedback'][] = feedback_row( 'recFDBA0000000031', 'silent.example@example.test', 'Silent Example', array( $A ), '', '', 'Words nobody was told about.' );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_DATA, array( 'teams' => array( array( 'team' => 'Polyglots', 'count' => 2 ), array( 'team' => 'Core', 'count' => 1 ) ) ) + $st_rows[2] );
+$GLOBALS['transients'] = array();
+$st_write = page_html( $A, $COHORT );
+ck( 'Write is three steps: the students\' answers, the report, its approval', $st_steps( $st_write ), $st_ask );
+ck( 'Approve stands in its own step and is the save form\'s button still: it names that form, whose nonce for it is inside', array(
+	1 === preg_match( '#<button type="submit" class="wpcpm-btn wpcpm-btn--secondary" name="action" value="' . WPCPM_Semester_Report_Screen::ACTION_APPROVE . '" form="wpcpm-report-write" data-wpcpm-confirm="[^"]+">Approve this report</button>#', $st_write ),
+	1 === preg_match( '#<form [^>]*data-wpcpm-busy="Saving" id="wpcpm-report-write"#', $st_write ),
+	has( form_for( $st_write, WPCPM_Semester_Report_Screen::ACTION_SAVE ), 'name="wpcpm_approve_nonce"' ),
+), array( true, true, true ) );
+ck( 'the step says what approving does, and leads to the page the report is read on first', array(
+	has( $st_write, 'Approving saves what you wrote. The institution can then read and download the report.' ),
+	1 === preg_match( '#<a [^>]*href="[^"]*wpcpm_page=prints[^"]*"[^>]*>Read it as it prints</a>#', $st_write ),
+), array( true, true ) );
+
+// Nobody left to ask: no button that would send nothing.
+$st_feedback = $GLOBALS['rows']['tblFeedback'] ?? array();
+$GLOBALS['rows']['tblFeedback'] = array();
+$GLOBALS['transients']          = array();
+$st_none = page_html( $A, $COHORT );
+$GLOBALS['rows']['tblFeedback'] = $st_feedback;
+$GLOBALS['transients']          = array();
+ck( 'with nobody left to ask, only the check is offered, and why it is due', array( $st_steps( $st_none )[0][1] ?? null, has( html_entity_decode( $st_none, ENT_QUOTES ), 'Check the answers again before you approve the report. An answer given after the draft was made comes in only then.' ), has( $st_none, 'sends one email to each student' ) ), array( array( 'Check the students\' answers again' ), true, false ) );
+
+// A section's closed line says what the report will hold, written or not; opened, it shows what the records add.
+$st_sections = get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, array(
+	'participation' => array( 'text' => '', 'hidden' => false ),
+	'teams'         => array( 'text' => '', 'hidden' => false ),
+	'continuing'    => array( 'text' => '', 'hidden' => false ),
+	'ahead'         => array( 'text' => 'Written.', 'hidden' => false ),
+) );
+$st_html  = page_html( $A, $COHORT );
+$st_folds = $sp_folds( $st_html );
+$st_empty = 'Empty, so it stays out of the report';
+$st_filled = 'Filled from the program records. You can add to it';
+ck( 'the closed line of a section with no words: filled from the records, or empty and left out', array( $st_folds['field-participation'][1], $st_folds['field-teams'][1], $st_folds['field-continuing'][1], $st_folds['field-ahead'][1] ), array( $st_filled, $st_filled, $st_empty, 'Written.' ) );
+ck( 'and the feedback section is given what its line says once a quote is ticked', array( preg_match_all( '#data-wpcpm-quoted="Filled from the program records. You can add to it"#', $st_write ), preg_match( '#id="wpcpm-report-field-feedback"[^>]*data-wpcpm-quoted=#', $st_write ) ), array( 1, 1 ) );
+ck( 'and the script is given the same words for each', array( preg_match( '#id="wpcpm-report-field-participation"[^>]*data-wpcpm-nothing="Filled from the program records. You can add to it"#', $st_html ), preg_match( '#id="wpcpm-report-field-ahead"[^>]*data-wpcpm-nothing="' . $st_empty . '"#', $st_html ) ), array( 1, 1 ) );
+$st_in = static function ( $key ) use ( $st_html ) {
+	return preg_match( '#<details [^>]*id="wpcpm-report-field-' . $key . '"[^>]*>.*?</details>#s', $st_html, $m ) ? $m[0] : '';
+};
+ck( 'opened, a section filled from the records shows them under the box, as the report prints them; one of words alone shows nothing more', array(
+	strpos( $st_in( 'participation' ), '<textarea' ) < strpos( $st_in( 'participation' ), 'wpcpm-report-doc__table' ),
+	has( $st_in( 'participation' ), 'From the program records. The report prints this under your words.' ),
+	has( $st_in( 'teams' ), 'wpcpm-report-doc__table' ),
+	has( $st_in( 'continuing' ), 'From the program records' ),
+	has( $st_html, 'entries are generated here' ) || has( $st_html, 'is printed underneath it' ),
+), array( true, true, true, false, false ) );
+ck( 'the quotes are not drawn twice: the feedback section names the fold they are chosen in', array( has( $st_in( 'feedback' ), 'wpcpm-report-doc__quote' ), has( $st_in( 'feedback' ), 'The quotes you keep in the next section are printed under your words.' ) ), array( false, true ) );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, $st_sections );
+
+// The report itself: the semester said once, the total, then its parts with their share drawn.
+$st_snap = WPCPM_Semester_Report::snapshot( get_post( $sp_post ) );
+$st_all  = (int) $st_snap['participation']['signed_up'];
+$st_live = (int) $st_snap['participation']['active'];
+$st_doc  = WPCPM_Semester_Report_Screen::render_document( get_post( $sp_post ), true );
+$st_part = static function ( $words, $count, $all, $said = '' ) {
+	return '<tr><th scope="row">' . $words . '</th><td><span class="wpcpm-report-doc__number">' . ( '' !== $said ? $said : $count ) . '</span><span class="wpcpm-report-doc__bar" aria-hidden="true"><span style="width: ' . (int) round( 100 * $count / max( 1, $all ) ) . '%"></span></span></td></tr>';
+};
+ck( 'the semester is in the title and is not repeated under it', array( has( $st_doc, 'January to June 2026</h1>' ), has( $st_doc, 'wpcpm-report-doc__cohort' ) ), array( true, false ) );
+ck( 'participation opens with the number of students, then its parts, each a number and its share of them', array( $st_all > 0, has( $st_doc, '<p class="wpcpm-report-doc__total"><span class="wpcpm-report-doc__total-number">' . $st_all . '</span> Students on the program</p><table class="wpcpm-report-doc__table wpcpm-report-doc__table--shares"><tbody>' . $st_part( 'Taking part now', $st_live, $st_all ) ) ), array( true, true ) );
+$st_team = $st_snap['teams'][0] ?? array( 'team' => '', 'count' => 0 );
+ck( 'a team says how many students, with its share of them drawn', has( $st_doc, $st_part( esc_html( $st_team['team'] ), $st_team['count'], $st_all, $st_team['count'] . ( 1 === $st_team['count'] ? ' student' : ' students' ) ) ), true );
+ck( 'each section holds its name and, beside it, everything under it', array( preg_match_all( '#<section class="wpcpm-report-doc__section wpcpm-report-doc__section--beside wpcpm-report-doc__section--[a-z]+"><h2 class="wpcpm-report-doc__heading">[^<]*</h2><div class="wpcpm-report-doc__body">#', $st_doc ), substr_count( $st_doc, '<section ' ) ), array( substr_count( $st_doc, '<section ' ), substr_count( $st_doc, '<section ' ) ) );
+
+// As it prints: whoever has read it can approve it there, what was saved and nothing typed.
+$st_prints = page_html( $A, $COHORT, 'prints' );
+$st_form   = form_for( $st_prints, WPCPM_Semester_Report_Screen::ACTION_APPROVE );
+$st_fields = form_fields( $st_form )['fields'];
+ck( 'As it prints offers Approve too, a form of its own with the same question and no field of the editor', array( has( $st_form, '>Approve this report</button>' ), has( $st_form, 'data-wpcpm-confirm="Approve the report for ' ), has( $st_form, '<textarea' ), isset( $st_fields['modified'] ), $st_fields['read'] ?? null ), array( true, true, false, false, (string) get_post( $sp_post )->post_modified_gmt ) );
+ck( 'and says beside the button what it does and who is emailed, as Write does', array( has( $st_prints, 'Approving lets the institution read and download the report. ' . ( preg_match( '#Its [\d,]+ accounts? (?:is|are) emailed\.|It has no account to email, so send the PDF by hand\.#', $st_write, $st_who ) ? $st_who[0] : 'NOBODY' ) ), has( $st_prints, 'Approving saves what you wrote.' ) ), array( true, false ) );
+$st_text  = get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true );
+$st_yes   = array( WPCPM_Request::CONFIRMED => '1' ) + $st_fields;
+$st_older = array( 'read' => '2001-01-01 00:00:00' ) + $st_yes;
+ck( 'a report a colleague saved since it was read there is not approved: it is read again first', array( $sp_to( WPCPM_Semester_Report_Screen::ACTION_APPROVE, $st_older )[0], WPCPM_Semester_Report::state( get_post( $sp_post ) ), WPCPM_Semester_Report_Screen::tone_for( 'read-again' ), WPCPM_Semester_Report_Screen::messages()['read-again'] ?? null ), array( 'read-again', 'draft', 'error', 'The report was not approved: it changed after you opened it. Read it again, then approve it.' ) );
+ck( 'and approving there approves what was saved, word for word', array( $sp_to( WPCPM_Semester_Report_Screen::ACTION_APPROVE, $st_yes )[0], WPCPM_Semester_Report::state( get_post( $sp_post ) ), get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true ) === $st_text ), array( 'approved', 'approved', true ) );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_STATE, WPCPM_Semester_Report::STATE_DRAFT );
+$GLOBALS['flash'] = array();
+
+// Two saves of one report at the same moment (Codex, 30 Dec 2026): both read the same time the report was last saved, so
+// the comparison let both through and the second wrote over the first. One of them writes at a time now.
+$st_fields = form_fields( form_for( page_html( $A, $COHORT ), WPCPM_Semester_Report_Screen::ACTION_SAVE ) )['fields'];
+$st_fields['section_text_ahead'] = 'Typed at the same moment.';
+$st_lock = WPCPM_Semester_Report_Screen::LOCK_PREFIX . md5( 'save|' . $sp_post );
+$GLOBALS['opts'][ $st_lock ] = (string) ( time() + 20 );
+$st_went = $sp_to( WPCPM_Semester_Report_Screen::ACTION_SAVE, $st_fields )[0];
+$st_kept = get_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH, true );
+ck( 'a save that arrives while another is being written is refused, writes nothing and keeps the words', array( $st_went, get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true ) === $st_text, $st_kept['sections']['ahead']['text'] ?? null, isset( $GLOBALS['opts'][ $st_lock ] ) ), array( 'stale', true, 'Typed at the same moment.', true ) );
+unset( $GLOBALS['opts'][ $st_lock ] );
+delete_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH );
+$st_went = $sp_to( WPCPM_Semester_Report_Screen::ACTION_SAVE, $st_fields )[0];
+ck( 'the next one is saved, and lets the lock go', array( $st_went, get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true )['ahead']['text'], isset( $GLOBALS['opts'][ $st_lock ] ) ), array( 'saved', 'Typed at the same moment.', false ) );
+$st_went = $sp_to( WPCPM_Semester_Report_Screen::ACTION_SAVE, array( 'modified' => '2001-01-01 00:00:00' ) + $st_fields )[0];
+ck( 'and so does a save refused because a colleague saved', array( $st_went, isset( $GLOBALS['opts'][ $st_lock ] ) ), array( 'stale', false ) );
+$GLOBALS['opts'][ $st_lock ] = (string) ( time() - 1 );
+delete_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH );
+$st_fields = form_fields( form_for( page_html( $A, $COHORT ), WPCPM_Semester_Report_Screen::ACTION_SAVE ) )['fields'];
+ck( 'a save that died is not in the way after half a minute', $sp_to( WPCPM_Semester_Report_Screen::ACTION_SAVE, $st_fields )[0], 'saved' );
+// A colleague's press that lands between the first look at the report and the write.
+$st_approves = static function ( $id ) { update_post_meta( $id, WPCPM_Semester_Report::META_STATE, WPCPM_Semester_Report::STATE_APPROVED ); };
+$st_saves    = static function ( $id ) { get_post( $id )->post_modified_gmt = '2026-12-30 10:00:01'; };
+$st_state    = static function () use ( $sp_post, $st_lock ) { return array( WPCPM_Semester_Report::state( get_post( $sp_post ) ), isset( $GLOBALS['opts'][ $st_lock ] ) ); };
+$st_fields   = form_fields( form_for( page_html( $A, $COHORT ), WPCPM_Semester_Report_Screen::ACTION_SAVE ) )['fields'];
+$st_text     = get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true );
+$GLOBALS['meanwhile'] = $st_approves;
+$st_went = $sp_to( WPCPM_Semester_Report_Screen::ACTION_SAVE, array( 'section_text_ahead' => 'Typed while a colleague approved.' ) + $st_fields )[0];
+$st_kept = get_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH, true );
+ck( 'a save does not write into a report a colleague approved in the meantime, and keeps the words', array( $st_went, get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true ) === $st_text, $st_kept['sections']['ahead']['text'] ?? null, $st_state() ), array( 'is-approved', true, 'Typed while a colleague approved.', array( 'approved', false ) ) );
+delete_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_STATE, WPCPM_Semester_Report::STATE_DRAFT );
+$st_yes = array( WPCPM_Request::CONFIRMED => '1' ) + form_fields( form_for( page_html( $A, $COHORT, 'prints' ), WPCPM_Semester_Report_Screen::ACTION_APPROVE ) )['fields'];
+$GLOBALS['meanwhile'] = $st_saves;
+ck( 'a report a colleague saves while it is being approved is not approved', array( $sp_to( WPCPM_Semester_Report_Screen::ACTION_APPROVE, $st_yes )[0], $st_state() ), array( 'read-again', array( 'draft', false ) ) );
+$st_yes = array( WPCPM_Request::CONFIRMED => '1' ) + form_fields( form_for( page_html( $A, $COHORT, 'prints' ), WPCPM_Semester_Report_Screen::ACTION_APPROVE ) )['fields'];
+$st_log = count( (array) WPCPM_Semester_Report::log_entries() );
+$GLOBALS['meanwhile'] = $st_approves;
+ck( 'two presses of Approve at once approve it once: the second changes nothing and emails nobody', array( $sp_to( WPCPM_Semester_Report_Screen::ACTION_APPROVE, $st_yes )[0], $st_state(), count( (array) WPCPM_Semester_Report::log_entries() ) - $st_log ), array( 'is-approved', array( 'approved', false ), 0 ) );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_STATE, WPCPM_Semester_Report::STATE_DRAFT );
+$GLOBALS['opts'][ $st_lock ] = (string) ( time() + 20 );
+ck( 'and a report being saved at that moment is not approved', array( $sp_to( WPCPM_Semester_Report_Screen::ACTION_APPROVE, $st_yes )[0], WPCPM_Semester_Report::state( get_post( $sp_post ) ) ), array( 'read-again', 'draft' ) );
+unset( $GLOBALS['opts'][ $st_lock ], $GLOBALS['meanwhile'] );
+// An approval so slow that its half minute ran out, and somebody else holds the report by now.
+$GLOBALS['meanwhile'] = static function () use ( $st_lock ) { $GLOBALS['opts'][ $st_lock ] = '9999999999'; };
+ck( 'an approval that lost its hold approves nothing, and leaves the other one its own', array( $sp_to( WPCPM_Semester_Report_Screen::ACTION_APPROVE, $st_yes )[0], WPCPM_Semester_Report::state( get_post( $sp_post ) ), $GLOBALS['opts'][ $st_lock ] ?? null ), array( 'read-again', 'draft', '9999999999' ) );
+unset( $GLOBALS['opts'][ $st_lock ], $GLOBALS['meanwhile'] );
+// Write's Approve holds the report from its save to its approval: nothing can be saved in between.
+$st_held   = array();
+$st_fields = array( WPCPM_Request::CONFIRMED => '1' ) + form_fields( form_for( page_html( $A, $COHORT ), WPCPM_Semester_Report_Screen::ACTION_SAVE ) )['fields'];
+$GLOBALS['on_meta'] = static function ( $key ) use ( $st_lock, &$st_held ) { $st_held[ $key ] = isset( $GLOBALS['opts'][ $st_lock ] ); };
+$GLOBALS['wpdb']->rows->statements = array();
+$st_went = $sp_to( WPCPM_Semester_Report_Screen::ACTION_APPROVE, array( 'action' => WPCPM_Semester_Report_Screen::ACTION_APPROVE ) + $st_fields )[0];
+unset( $GLOBALS['on_meta'] );
+ck( 'Approve on Write holds the report while it saves and while it approves, taking it once', array( $st_went, $st_held[ WPCPM_Semester_Report::META_SECTIONS ] ?? null, $st_held[ WPCPM_Semester_Report::META_STATE ] ?? null, count( preg_grep( '/INSERT IGNORE/', $GLOBALS['wpdb']->rows->statements ) ), $st_state() ), array( 'approved', true, true, 1, array( 'approved', false ) ) );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_STATE, WPCPM_Semester_Report::STATE_DRAFT );
+ck( 'an Approve that does not say what was read approves nothing', array_map( static function ( $read ) use ( $sp_to, $sp_post ) { return array( $sp_to( WPCPM_Semester_Report_Screen::ACTION_APPROVE, array( 'report' => $sp_post, WPCPM_Request::CONFIRMED => '1' ) + $read )[0], WPCPM_Semester_Report::state( get_post( $sp_post ) ) ); }, array( array( 'read' => '' ), array( 'read' => array( 'x' ) ) ) ), array( array( 'read-again', 'draft' ), array( 'read-again', 'draft' ) ) );
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, $st_sections );
+delete_user_meta( $sp_uid, WPCPM_Semester_Report_Screen::META_STASH );
+$GLOBALS['flash'] = array();
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	// As a reader meets them: Write with its sections closed and with every one open, and the report read on its page.
+	$st_html = page_html( $A, $COHORT );
+	wpcpm_layout_keep( 'Semester reports: Write, somebody left to ask', $st_html );
+	wpcpm_layout_keep( 'Semester reports: Write, somebody left to ask, every fold open', (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?! open)#', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open', $st_html ) );
+	wpcpm_layout_keep( 'Semester reports: As it prints, two teams', page_html( $A, $COHORT, 'prints' ) );
+}
+list( $GLOBALS['index'][ $A ]['rows'], $GLOBALS['rows']['tblFeedback'], $st_snap ) = $st_rows;
+update_post_meta( $sp_post, WPCPM_Semester_Report::META_DATA, $st_snap );
+$GLOBALS['transients'] = array();
 
 /* ---- the layout harness ---- */
 
@@ -5165,7 +5637,9 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 		'Administrator, an approved report',
 	) as $t18_name ) {
 		// Every fold open: the earlier versions too.
-		wpcpm_layout_keep( 'Semester reports: ' . $t18_name, str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', $t18_new[ $t18_name ]['html'] ) );
+		foreach ( $t18_new[ $t18_name ]['pages'] as $t18_page => $t18_html ) {
+			wpcpm_layout_keep( 'Semester reports: ' . $t18_name . ( 'write' === $t18_page ? '' : ', as it prints' ), (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?! open)#', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open', $t18_html ) );
+		}
 	}
 }
 
@@ -5415,8 +5889,8 @@ ck( 'a yes saves what the editor held at the press, then approves it, and tells 
 // An Approve from a page drawn before this release posts no editor: it still asks first.
 flash_status_after( WPCPM_Semester_Report_Screen::ACTION_REOPEN, array( 'report' => $s2_post ) );
 $GLOBALS['mail'] = array();
-run_handler_with( WPCPM_Semester_Report_Screen::ACTION_APPROVE, array( 'report' => $s2_post, '_wpnonce' => 'nonce-' . WPCPM_Semester_Report_Screen::ACTION_APPROVE . '_' . $s2_post ) );
-ck( 'an Approve from a page drawn before this release asks first too', array( has( $GLOBALS['died'], '<p>' . esc_html( $s2_question ) . '</p>' ), WPCPM_Semester_Report::state( get_post( $s2_post ) ) ), array( true, 'draft' ) );
+run_handler_with( WPCPM_Semester_Report_Screen::ACTION_APPROVE, array( 'report' => $s2_post, 'read' => (string) get_post( $s2_post )->post_modified_gmt, '_wpnonce' => 'nonce-' . WPCPM_Semester_Report_Screen::ACTION_APPROVE . '_' . $s2_post ) );
+ck( 'an Approve from As it prints asks first too', array( has( $GLOBALS['died'], '<p>' . esc_html( $s2_question ) . '</p>' ), WPCPM_Semester_Report::state( get_post( $s2_post ) ) ), array( true, 'draft' ) );
 
 $GLOBALS['members'] = array();
 ck( 'with no account to email, the question says so', has( screen_html( $E, $COHORT ), esc_attr( 'Approve the report for ' . $s2_name . ', ' . $s2_semester . '? The institution can then read and download it. It has no account to email, so send the PDF by hand.' ) ), true );

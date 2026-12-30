@@ -610,6 +610,35 @@ if (!browser) {
 			await r.close();
 		}
 		out(JSON.stringify(legends) === JSON.stringify({ 358: [0, 0], 960: [0, 0] }), 'a set\'s legend and a choice group\'s legend start where the labels under them start, at 960 and 358', legends);
+		// Fields side by side (short pages, 1.123.145): the fields of a line share their top edge and their width, three to a
+		// line where asked and two otherwise, one under another where there is no room; a tick 14px under them, as under any field, and the button 16px. In
+		// main areas of 960, 700 and 358.
+		const col = (id, hint) => `<div class="wpcpm-ui-field" id="${ id }"><label class="wpcpm-ui-field__label" for="${ id }-f">${ id }</label><input type="date" class="wpcpm-ui-field__control wpcpm-ui-field__control--date" id="${ id }-f">${ hint ? '<p class="wpcpm-ui-field__hint">A hint that takes two lines of a narrow column, since it goes on for quite some time.</p>' : '' }</div>`;
+		const colsHtml = '<div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on"><section class="wpcpm-ui-block" id="c-host"><p class="wpcpm-ui-intro">x</p><form><div class="wpcpm-ui-cols wpcpm-ui-cols--3">' + col('c1', false) + col('c2', true) + col('c3', true) + '</div>'
+			+ '<div class="wpcpm-ui-choices wpcpm-ui-choices--alone" id="c-tick"><label class="wpcpm-ui-choice"><input type="checkbox" class="wpcpm-ui-choice__input"><span class="wpcpm-ui-choice__text">Told</span></label></div>'
+			+ '<div class="wpcpm-ui-cols">' + col('d1', true) + col('d2', false) + '</div><div class="wpcpm-ui-actions" id="c-act"><button type="submit" class="wpcpm-btn">Check</button></div></form></section></div>';
+		const cols = {};
+		for (const [w, win] of [[960, 1280], [700, 828], [358, 390]]) {
+			const f = join(tmp, `cols-${w}.html`);
+			writeFileSync(f, mod.page([{ name: 'cols', html: colsHtml }], [w], fresh));
+			const r = await browser.newPage({ viewport: { width: win, height: 900 } });
+			await r.goto(pathToFileURL(f).href, { waitUntil: 'load' });
+			cols[w] = await r.evaluate(() => {
+				const b = id => document.getElementById(id).getBoundingClientRect();
+				const lines = ids => new Set(ids.map(id => Math.round(b(id).top))).size;
+				const low = ids => Math.max(...ids.map(id => b(id).bottom));
+				const whole = document.querySelector('.wpcpm-ui-cols').getBoundingClientRect().width;
+				return {
+					three: lines(['c1', 'c2', 'c3']),
+					two: lines(['d1', 'd2']),
+					filled: ['c1', 'd1'].every(id => Math.abs(document.getElementById(id + '-f').getBoundingClientRect().width - b(id).width) < 1) && b('c3').right <= document.querySelector('.wpcpm-ui-cols').getBoundingClientRect().left + whole + 1,
+					under: Math.round(b('c-tick').top - low(['c1', 'c2', 'c3'])),
+					button: Math.round(b('c-act').top - low(['d1', 'd2'])),
+				};
+			});
+			await r.close();
+		}
+		out(JSON.stringify(cols) === JSON.stringify({ 358: { three: 3, two: 2, filled: true, under: 14, button: 16 }, 700: { three: 2, two: 2, filled: true, under: 14, button: 16 }, 960: { three: 1, two: 1, filled: true, under: 14, button: 16 } }), 'fields side by side share their top edge and fill their columns: three to a line and two to a line at 960, one under another at 358, a tick 14px and a button 16px under them', cols);
 		// The Agreement view's upload form and its kind (Gate B round 2, F10): a block under an action row 16px under it; a
 		// form's intro 8px over its first field (design 2.5), a muted one too (the report editor's sections); a field after
 		// a choice group 14px under it, a hidden field between them or not. On the Institution Dashboard's root.
@@ -779,19 +808,24 @@ if (!browser) {
 		const x14 = await x14t.evaluate(() => { const words = id => { const e = document.getElementById(id); const c = getComputedStyle(e); const r = e.getBoundingClientRect(); return { top: r.top + parseFloat(c.paddingTop) + parseFloat(c.borderTopWidth), bottom: r.bottom - parseFloat(c.paddingBottom) - parseFloat(c.borderBottomWidth) }; }; return { note: Math.round(words('x14-note').top - words('x14-empty').bottom), heading: Math.round(words('x14-h').top - words('x14-empty2').bottom) }; });
 		await x14t.close();
 		out(16 === x14.note && 24 === x14.heading, 'None listed yet. stands 16px over the sentence after it, word to word, and 24px over a heading', x14);
-		// Task 28 fix round 2, X12: on this page's root at main 358, a name that fits the row on one line keeps it and its tag
-		// goes under it (the tag at the row's start, 8px under the name); a 60-character name is longer than the row and
-		// breaks, its tag under it too; the facts and the action keep their lines.
+		// Task 28 fix round 2, X12; the parts' own since 1.123.145: in a list of names at main 358, a name that fits the row on
+		// one line keeps it and its tag goes under it (the tag at the row's start, 8px under the name); a 60-character name is
+		// longer than the row and breaks, its tag under it too; the facts and the action keep their lines. The same in a row
+		// with a note, whose action stands under it, and in a list in four columns whose rows are selected; a short tag that
+		// leaves the name whole stays beside it, at the line's end.
 		const x12row = (id, name) => `<li class="wpcpm-ui-list__row" id="${ id }"><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">${ name }</span><span class="wpcpm-status" title="The program writes to this address about the institution.">the institution&#039;s contact</span><span class="wpcpm-ui-list__facts"><span class="wpcpm-ui-item__fact">person@example.org</span><span class="wpcpm-ui-item__fact">Representative</span></span><div class="wpcpm-ui-list__act"><button type="button" class="wpcpm-btn wpcpm-btn--quiet">Remove</button></div></div></li>`;
+		const x12note = x12row('x12-note', 'Robin Example').replace('wpcpm-ui-list__row"', 'wpcpm-ui-list__row wpcpm-ui-list__row--note"').replace('</div></div></li>', '</div></div><p class="wpcpm-ui-list__note">Not signed in yet.</p></li>');
+		const x12pick = x12row('x12-pick', 'Westgate Example University').replace('wpcpm-ui-list__row"', 'wpcpm-ui-list__row wpcpm-ui-list__row--pick"').replace('><div class="wpcpm-ui-list__line">', '><label class="wpcpm-ui-pick"><input type="checkbox" class="wpcpm-ui-pick__box"></label><div class="wpcpm-ui-list__line">').replace('the institution&#039;s contact', 'Not assigned');
+		const x12beside = x12row('x12-beside', 'Quinn Example').replace('the institution&#039;s contact', 'Held');
 		const x12f = join(tmp, 'x12.html');
-		writeFileSync(x12f, mod.page([{ name: 'x12', html: fold.replace('<section class="wpcpm-ui-fold-card">', '<section class="wpcpm-ui-fold-card" id="wpcpm-people">') + '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' + x12row('x12-short', 'Quinn Example') + x12row('x12-long', 'Exampleinstitutionmemberwithaverylongname Example Personname') + '</ul></div></details></section><section class="wpcpm-institution__waiting"><h2 class="wpcpm-ui-h">Waiting for you</h2><ul class="wpcpm-ui-list">' + x12row('x12-sentence', 'Your semester report for January to June 2026 is ready') + '</ul></section>' }], [358], fresh));
+		writeFileSync(x12f, mod.page([{ name: 'x12', html: fold + '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' + x12row('x12-short', 'Quinn Example') + x12row('x12-long', 'Exampleinstitutionmemberwithaverylongname Example Personname') + x12note + x12beside + '</ul><ul class="wpcpm-ui-list wpcpm-ui-list--names">' + x12pick + '</ul></div></details></section><section class="wpcpm-institution__waiting"><h2 class="wpcpm-ui-h">Waiting for you</h2><ul class="wpcpm-ui-list">' + x12row('x12-sentence', 'Your semester report for January to June 2026 is ready') + '</ul></section>' }], [358], fresh));
 		const x12t = await browser.newPage({ viewport: { width: 390, height: 900 } });
 		await x12t.goto(pathToFileURL(x12f).href, { waitUntil: 'load' });
-		const x12 = await x12t.evaluate(() => { const o = {}; for (const id of ['x12-short', 'x12-long', 'x12-sentence']) { const row = document.getElementById(id); const b = s => row.querySelector(s).getBoundingClientRect(); const n = b('.wpcpm-ui-list__name'), t = b('.wpcpm-status'), f = b('.wpcpm-ui-list__facts'), a = b('.wpcpm-ui-list__act .wpcpm-btn'); o[id] = { nameLines: Math.round(n.height / 20), tagUnder: Math.round(t.top - n.bottom) >= 0, tagAtStart: Math.round(t.left - n.left), factsUnder: f.top >= t.bottom - 0.5, actUnder: a.top >= f.bottom - 0.5, tagAtEnd: Math.round(row.getBoundingClientRect().right - t.right) }; } return o; });
+		const x12 = await x12t.evaluate(() => { const o = {}; for (const id of ['x12-short', 'x12-long', 'x12-note', 'x12-beside', 'x12-pick', 'x12-sentence']) { const row = document.getElementById(id); const b = s => row.querySelector(s).getBoundingClientRect(); const n = b('.wpcpm-ui-list__name'), t = b('.wpcpm-status'), f = b('.wpcpm-ui-list__facts'), a = b('.wpcpm-ui-list__act .wpcpm-btn'), m = row.querySelector('.wpcpm-ui-list__note'); o[id] = { actUnderNote: ! m || (m.getBoundingClientRect().top >= f.bottom - 0.5 && a.top >= m.getBoundingClientRect().bottom - 0.5), nameLines: Math.round(n.height / 20), tagUnder: Math.round(t.top - n.bottom) >= 0, tagAtStart: Math.round(t.left - n.left), factsUnder: f.top >= t.bottom - 0.5, actUnder: a.top >= f.bottom - 0.5, tagAtEnd: Math.round(row.getBoundingClientRect().right - t.right) }; } return o; });
 		await x12t.close();
-		// Fix round 2's ruling on X12: only rows of people (the people card, the Students view's unlinked rows); an Overview row,
-		// whose title is a sentence, keeps the parts' grid, its tag beside the title at the line's end.
-		out(x12['x12-short'].nameLines === 1 && x12['x12-short'].tagUnder && 0 === x12['x12-short'].tagAtStart && x12['x12-long'].nameLines === 2 && x12['x12-long'].tagUnder && 0 === x12['x12-long'].tagAtStart && ['x12-short', 'x12-long'].every(k => x12[k].factsUnder && x12[k].actUnder) && !x12['x12-sentence'].tagUnder && 0 === x12['x12-sentence'].tagAtEnd, 'on the people card a name that fits the row keeps its line and its tag goes under it at main 358, a 60-character name breaks with its tag under it; an Overview row keeps its tag beside its sentence at the line\'s end', x12);
+		// Fix round 2's ruling on X12: a row whose title is a sentence, an Overview row, keeps the parts' grid, its tag beside
+		// the title at the line's end.
+		out(x12['x12-short'].nameLines === 1 && x12['x12-short'].tagUnder && 0 === x12['x12-short'].tagAtStart && x12['x12-long'].nameLines === 2 && x12['x12-long'].tagUnder && 0 === x12['x12-long'].tagAtStart && ['x12-note', 'x12-pick'].every(k => x12[k].nameLines === 1 && x12[k].tagUnder && 0 === x12[k].tagAtStart) && x12['x12-beside'].nameLines === 1 && !x12['x12-beside'].tagUnder && 0 === x12['x12-beside'].tagAtEnd && ['x12-short', 'x12-long', 'x12-note', 'x12-beside', 'x12-pick'].every(k => x12[k].factsUnder && x12[k].actUnder && x12[k].actUnderNote) && !x12['x12-sentence'].tagUnder && 0 === x12['x12-sentence'].tagAtEnd, 'in a list of names a name that fits the row keeps its line and a tag that would break it goes under it at main 358, in a row with a note and in one that is selected too, a short tag stays beside it, a 60-character name breaks with its tag under it; an Overview row keeps its tag beside its sentence at the line\'s end', x12);
 		// Task 28 fix round 2, X10: a label that carries a need word is as tall as its words: a one-line label with "Required"
 		// is 20px, the same label without it 20px, at 1280 (main 960); a label whose need word wraps is 40px, its two lines
 		// 20px apart, at 390 (main 358): a field, a choice group's legend, a tick and a file box.
@@ -927,13 +961,13 @@ if ( '' === $node_run ) {
 	}
 	file_put_contents( $census_dir . 'all.json', json_encode( (object) $all_cases ) );
 	// Gate B round 3, R2: F10's tick rule on the real markup. The signer's tick in the Agreement's upload form, as the
-	// panel's own renderer draws it (the panel suite's kept cases): 14px under the kind's choice group, a hidden field
-	// between them, at main 960 and 358.
-	// And round 3, B2: two of the Agreement's steps stand 16px apart where either holds a form, 6px where both are plain
-	// sentences (the census does not read a list's items), in every kept panel case that draws the steps.
+	// panel's own renderer draws it (the panel suite's kept cases). Since 1.123.145 it opens the second of two columns: its
+	// top is level with the kind's choice group at main 960, and it stands 14px under that group at 358.
+	// And the numbered steps (the census does not read a list's items): the next step's number stands 8px or more under
+	// the last thing of the step before it, and every number is 28px square, in every kept panel case that draws them.
 	$tick_cases = array();
 	foreach ( $all_cases as $case_name => $case ) {
-		if ( 0 === strpos( $case_name, 'institution-panel | ' ) && ( false !== strpos( (string) $case['html'], 'wpcpm-ui-choices--alone' ) || false !== strpos( (string) $case['html'], 'wpcpm-ui-checklist__item' ) ) ) {
+		if ( 0 === strpos( $case_name, 'institution-panel | ' ) && ( false !== strpos( (string) $case['html'], 'wpcpm-ui-choices--alone' ) || false !== strpos( (string) $case['html'], 'wpcpm-ui-steps__item' ) ) ) {
 			$tick_cases[ $case_name ] = $case;
 		}
 	}
@@ -955,18 +989,21 @@ for (const [w, win] of [[960, 1280], [358, 390]]) {
 	writeFileSync(f, mod.page(cases, [w], { pluginDir: plugin }));
 	const r = await browser.newPage({ viewport: { width: win, height: 1000 } });
 	await r.goto(pathToFileURL(f).href, { waitUntil: 'load' });
-	const got = await r.evaluate(() => [...document.querySelectorAll('.wpcpm-ui-choices--alone')].filter(t => t.getClientRects().length).map(t => {
-		let p = t.previousElementSibling;
-		while (p && 'INPUT' === p.tagName && 'hidden' === p.type) { p = p.previousElementSibling; }
-		return p && p.matches('.wpcpm-ui-choices') ? Math.round(t.getBoundingClientRect().top - p.getBoundingClientRect().bottom) : null;
-	}).filter(x => null !== x));
-	for (const g of got) { gaps[g] = (gaps[g] || 0) + 1; }
-	const steps = await r.evaluate(() => [...document.querySelectorAll('ol.wpcpm-ui-checklist > .wpcpm-ui-checklist__item + .wpcpm-ui-checklist__item')].filter(li => li.getClientRects().length).map(li => {
-		const prev = li.previousElementSibling;
-		const form = !!(li.querySelector(':scope > form') || prev.querySelector(':scope > form'));
-		return (form ? 'with a form ' : 'two sentences ') + Math.round(li.getBoundingClientRect().top - prev.getBoundingClientRect().bottom);
+	const got = await r.evaluate(() => [...document.querySelectorAll('.wpcpm-ui-pair__item > .wpcpm-ui-choices--alone')].filter(t => t.getClientRects().length).map(t => {
+		const kind = t.closest('.wpcpm-ui-pair').querySelector('.wpcpm-ui-choices:not(.wpcpm-ui-choices--alone)');
+		if (!kind) { return 'no kind'; }
+		const a = kind.getBoundingClientRect(), b = t.getBoundingClientRect();
+		return b.left > a.right ? 'beside, ' + Math.round(b.top - a.top) : 'under, ' + Math.round(b.top - a.bottom);
 	}));
-	for (const g of steps) { gaps[g] = (gaps[g] || 0) + 1; }
+	for (const g of got) { gaps[`tick at ${w}: ${g}`] = (gaps[`tick at ${w}: ${g}`] || 0) + 1; }
+	const steps = await r.evaluate(() => [...document.querySelectorAll('.wpcpm-ui-steps__item')].filter(li => li.getClientRects().length).map(li => {
+		const mark = li.querySelector('.wpcpm-ui-steps__mark').getBoundingClientRect(), prev = li.previousElementSibling;
+		if (28 !== Math.round(mark.width) || 28 !== Math.round(mark.height)) { return `number ${mark.width} by ${mark.height}`; }
+		if (!prev) { return 'right'; }
+		const last = Math.max(...[...prev.querySelectorAll('*')].filter(e => e.getClientRects().length && (!e.closest('details:not([open])') || e.closest('summary'))).map(e => { const s = getComputedStyle(e); return e.getBoundingClientRect().bottom - parseFloat(s.paddingBottom); }));
+		return mark.top - last >= 8 ? 'right' : 'close ' + Math.round(mark.top - last);
+	}));
+	for (const g of steps) { gaps['step ' + g] = (gaps['step ' + g] || 0) + 1; }
 	await r.close();
 }
 await browser.close();
@@ -978,10 +1015,9 @@ JS;
 	if ( ! is_array( $tick_gaps ) ) {
 		echo 'skip the panel\'s ticks were not drawn: ' . $tick_out . "\n";
 	} else {
-		$step_gaps = array_values( array_filter( array_keys( $tick_gaps ), 'is_string' ) );
-		sort( $step_gaps );
-		ck( 'the Agreement\'s signer tick, drawn by the panel, stands 14px under the kind\'s choice group in every kept case at 960 and 358 (' . count( $tick_cases ) . ' cases)', array_values( array_filter( array_keys( $tick_gaps ), 'is_int' ) ), array( 14 ) );
-		ck( 'two of the Agreement\'s steps stand 16px apart where either holds a form', $step_gaps, array( 'with a form 16' ) );
+		$tick_said = array_keys( $tick_gaps );
+		sort( $tick_said );
+		ck( 'the Agreement\'s signer tick, drawn by the panel, is level with the kind\'s choice group beside it at 960 and 14px under it at 358, and every step keeps its number square and clear of the step before (' . count( $tick_cases ) . ' cases)', $tick_said, array( 'step right', 'tick at 358: under, 14', 'tick at 960: beside, 0' ) );
 	}
 	// 1.123.104, round 5: Open the help desk link reads as its field's hint line, on the Partnership card's own markup as the
 	// card suite keeps it (a school with a long address, a lead's page): the link's first letter on the box's start
@@ -1360,11 +1396,12 @@ JS;
 		$ruled  = array(
 			array( 'institution-panel', 'note', 'paragraph', '/agreement is not settled/', 8 ),
 			array( 'institution-panel', 'muted line', 'paragraph', '/^Upload (the corrected|a new signed) agreement/', 8 ),
-			array( 'institution-panel', 'line of text', 'message', '/^(Get the agreement|Upload the signed PDF)/', 16.5 ),
-			array( 'institution-panel', 'line of text', 'field', '/^Get the agreement/', 8.5 ),
-			array( 'institution-panel', 'line of text', 'choice group', '/^Upload the signed PDF/', 8.5 ),
+			// The numbered steps (1.123.145): each step's sentence over its form, or over the refusal said in that form.
+			array( 'institution-panel', 'paragraph', 'message', '/^Generate the program/', 8 ),
+			array( 'institution-panel', 'paragraph', 'field', '/^Generate the program/', 8 ),
+			array( 'institution-panel', 'paragraph', 'choice group', '/^An Administrator reviews it/', 14 ),
+			array( 'institution-panel', 'list', 'inner fold', '/^Record an agreement/', 24 ),
 			array( 'institution-panel', 'action row', 'paragraph', '/^Your program contact/', 16 ),
-			array( 'institution-panel', 'action row', 'field', '/^Open that document again/', 16 ),
 			array( 'institution-import-form', 'muted line', 'table', '/^Columns this import does not read/', 8 ),
 			array( 'institution-import-form', 'file box', 'paragraph', '/^Download a sample list/', 6 ),
 			array( 'institution-import-form', 'error summary', 'field', '/need(s)? a change/', 16 ),
@@ -1380,7 +1417,7 @@ JS;
 			// Overview's "Nothing waits for you." at the root's 28px under the head or the figures' source line (40px), and
 			// the mentor tiles' photo, name and counts 8px apart (7px).
 			array( 'institution-request', 'heading', 'panel', '/^Decide$/', 12 ),
-			array( 'sponsor-event-queue', 'heading', 'panel', '/^Decide$/', 12 ),
+			array( 'sponsor-event-queue', 'in-card heading', 'panel', '/^Decide$/', 12 ),
 			array( 'administrators-dashboard', 'in-card heading', 'panel', '/^Decide$/', 12 ),
 			array( 'sponsor-cards', 'error summary', 'paragraph', '/need(s)? a change/', 16 ),
 			array( 'sponsor-offers', 'error summary', 'paragraph', '/need(s)? a change/', 16 ),

@@ -46,6 +46,40 @@
 	.wpcpm-sponsor__card:has( > .wpcpm-sponsor__row-action ) > .wpcpm-group__disclosure:not([open]) > .wpcpm-group__summary { padding-inline-end: 1.25em; }
 }
 
+/* A fold's chevron is the shared parts' own (1.123.145; WPCPM_Icons::ui( 'chevron', 20 ), .wpcpm-ui-fold__chev): their
+   glyph, as a mask because the shell prints an empty box until this page is on the parts, their 20px and ink, pointing
+   down while the fold is closed and up while it is open. The theme draws the box as a smaller arrow that points right,
+   then down. The same on Change the event, after its words, where the browser drew its triangle. */
+.wpcpm-frame .wpcpm-sponsor__card > .wpcpm-group__disclosure > .wpcpm-group__summary > .wpcpm-mentee__toggle,
+.wpcpm-frame .wpcpm-sevent__change > .wpcpm-sevent__change-toggle::after {
+	background: currentcolor;
+	border: 0;
+	color: var( --wpcpm-f-ink-2 );
+	content: "";
+	flex: none;
+	height: 20px;
+	-webkit-mask: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.43 3.43 17.14 17.14'%3E%3Cpath d='M17.5 11.6 12 16l-5.5-4.4.9-1.2L12 14l4.5-3.6 1 1.2z'/%3E%3C/svg%3E" ) no-repeat center / contain;
+	mask: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.43 3.43 17.14 17.14'%3E%3Cpath d='M17.5 11.6 12 16l-5.5-4.4.9-1.2L12 14l4.5-3.6 1 1.2z'/%3E%3C/svg%3E" ) no-repeat center / contain;
+	opacity: 1;
+	transform: none;
+	transition: transform 150ms;
+	width: 20px;
+}
+.wpcpm-frame .wpcpm-sponsor__card > .wpcpm-group__disclosure[open] > .wpcpm-group__summary > .wpcpm-mentee__toggle,
+.wpcpm-frame .wpcpm-sevent__change[open] > .wpcpm-sevent__change-toggle::after { transform: rotate( 180deg ); }
+.wpcpm-frame .wpcpm-sevent__change > .wpcpm-sevent__change-toggle { align-items: center; display: inline-flex; gap: 4px; list-style: none; }
+.wpcpm-frame .wpcpm-sevent__change > .wpcpm-sevent__change-toggle::-webkit-details-marker { display: none; }
+@media ( prefers-reduced-motion: reduce ) {
+	.wpcpm-frame .wpcpm-sponsor__card > .wpcpm-group__disclosure > .wpcpm-group__summary > .wpcpm-mentee__toggle,
+	.wpcpm-frame .wpcpm-sevent__change > .wpcpm-sevent__change-toggle::after { transition: none; }
+}
+/* Where the theme puts the row's phrase on a line of its own, the title takes the room beside the chevron, so the
+   chevron stands at the row's end and a long title breaks in its own column. */
+@media ( max-width: 900px ) {
+	.wpcpm-frame .wpcpm-sponsor__card > .wpcpm-group__disclosure > .wpcpm-group__summary > .wpcpm-group__title { flex: 1 1 0; min-width: 0; }
+	.wpcpm-frame .wpcpm-sponsor__card > .wpcpm-group__disclosure > .wpcpm-group__summary > .wpcpm-mentee__toggle { margin-inline-start: auto; }
+}
+
 /* The forms. The text controls take the agreement panel's width (.wpcpm-agreement-panel__input),
    the Events card's start time box among them: the theme stretches every control it dresses to
    this cap, so a type left off the list runs the card's whole width. */
@@ -68,6 +102,14 @@
 /* The Sponsorship card's lead over what a tier includes (1.123.18), "Everything in Backer, plus:":
    a line of its own, tight over the list it leads, which keeps its own margin under it. */
 .wpcpm-sponsorship__lead { margin: 0 0 0.25em; }
+
+/* What follows a note on Your sponsorship: the line on what the sponsorship funds, the button to the program contact,
+   the first report, the badges. The note has no margin under it, so each stood right on its last line.
+   The card in front, so the theme's own `margin: 0` on these does not win. */
+.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsorship__funded,
+.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-inline-form,
+.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-reports__list,
+.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__pair { margin-top: 1em; }
 
 /* The Usage card's chart (1.96.8): a group of bars per month, one bar per offer, laid out with
    boxes so it takes the card's width at every size, the scale column on the left and the month

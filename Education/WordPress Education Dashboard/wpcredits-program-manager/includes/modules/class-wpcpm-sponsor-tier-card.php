@@ -102,9 +102,11 @@ final class WPCPM_Sponsor_Tier_Card {
 	 *
 	 * Nothing at all while the launch switch is off. Today is read once, so the tier, the term
 	 * and the note all speak of the same day. Sponsorship is drawn open, whatever a flash says.
+	 * The dashboard reads the view a page at a time (1.123.145), a card to a page, and names the page:
+	 * only its card is drawn, and neither for another card's. With none named both are.
 	 *
 	 * @param string $record  Sponsor key.
-	 * @param array  $context `can_manage`, `open`, `viewer`.
+	 * @param array  $context `can_manage`, `open`, `viewer` and `page`.
 	 */
 	public static function render( $record, array $context ) {
 		if ( ! WPCPM_Sponsor_Tiers::live() ) {
@@ -117,8 +119,15 @@ final class WPCPM_Sponsor_Tier_Card {
 		$tier   = WPCPM_Sponsor_Tiers::effective( $row, $today );
 		$open   = isset( $context['open'] ) ? (string) $context['open'] : '';
 		$viewer = isset( $context['viewer'] ) && $context['viewer'] instanceof WP_User ? $context['viewer'] : wp_get_current_user();
+		$page   = isset( $context['page'] ) ? (string) $context['page'] : '';
 
-		self::render_sponsorship( $record, $row, $tier, $today );
+		if ( '' === $page || self::CARD === $page ) {
+			self::render_sponsorship( $record, $row, $tier, $today );
+		}
+
+		if ( '' !== $page && self::CARD_EVENTS !== $page ) {
+			return;
+		}
 
 		// What the Events card is drawn from, read once, since the card reads it again for whether it
 		// is open, for its row and for its action. An event is offered only while its sponsor holds the
@@ -133,8 +142,9 @@ final class WPCPM_Sponsor_Tier_Card {
 	}
 
 	/**
-	 * Whether the Events card is drawn for a sponsor: while it holds the planner, or while an event of
-	 * its own is still to take place. The one test for it: the Your sponsorship group's line asks it
+	 * Whether the Events card is drawn for a sponsor: while it holds the planner, while an event of
+	 * its own is still to take place, or once more after the press that canceled the last of them
+	 * (1.123.145), so the sponsor reads what became of it where it pressed. The one test for it: the Your sponsorship group's line asks it
 	 * here, and `render()` asks the same rule of the same facts (`drawn()`, `events_facts()`), so the
 	 * line never names a card the page did not draw. It does not read the launch switch: `render()`
 	 * draws nothing while the switch is off, before it asks, so a caller asks it only with the switch
@@ -151,14 +161,14 @@ final class WPCPM_Sponsor_Tier_Card {
 	}
 
 	/**
-	 * The Events card's draw rule, of the facts `events_facts()` read: the planner held, or an event
-	 * still to take place.
+	 * The Events card's draw rule, of the facts `events_facts()` read: the planner held, an event
+	 * still to take place, or one just canceled.
 	 *
 	 * @param array $events As `events_facts()` answers.
 	 * @return bool
 	 */
 	private static function drawn( array $events ) {
-		return $events['offered'] || array() !== $events['upcoming'];
+		return $events['offered'] || array() !== $events['upcoming'] || $events['canceled'];
 	}
 
 	/**
@@ -173,7 +183,8 @@ final class WPCPM_Sponsor_Tier_Card {
 	 * @param string $record Sponsor key.
 	 * @param array  $row    The sponsor's row.
 	 * @param string $tier   The effective tier.
-	 * @return array `offered` and `plans`, bools, and `upcoming`, the events still to take place.
+	 * @return array `offered` and `plans`, bools, `upcoming`, the events still to take place, and `canceled`, whether the
+	 *               last press left the sponsor with a canceled event to show (`WPCPM_Sponsor_Event_Planner::just_canceled()`).
 	 */
 	private static function events_facts( $record, array $row, $tier ) {
 		$planner   = class_exists( 'WPCPM_Sponsor_Event_Planner' ) && class_exists( 'WPCPM_Sponsor_Event' );
@@ -184,6 +195,7 @@ final class WPCPM_Sponsor_Tier_Card {
 			'offered'  => $planner ? WPCPM_Sponsor_Event_Planner::holds( $allowance ) : WPCPM_Sponsor_Tiers::includes( $tier, 'events' ),
 			'plans'    => '' === $allowance,
 			'upcoming' => $upcoming,
+			'canceled' => $planner && null !== WPCPM_Sponsor_Event_Planner::just_canceled( $record ),
 		);
 	}
 

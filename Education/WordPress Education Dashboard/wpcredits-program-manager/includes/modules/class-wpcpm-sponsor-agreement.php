@@ -757,7 +757,7 @@ final class WPCPM_Sponsor_Agreement {
 		printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::FIELD_POST ), (int) $post_id );
 
 		if ( class_exists( 'WPCPM_Return' ) ) {
-			WPCPM_Return::field( (string) $where, 'sponsor-agreements' );
+			WPCPM_Return::field( (string) $where, 'sponsor-agreements', (int) $post_id );
 		}
 	}
 

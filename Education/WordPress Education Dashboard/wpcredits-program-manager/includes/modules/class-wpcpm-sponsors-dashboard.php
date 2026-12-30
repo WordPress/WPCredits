@@ -66,6 +66,8 @@ final class WPCPM_Sponsors_Dashboard {
 
 	/** The query argument that names a view (1.123.78), the Administrator Dashboard's own. */
 	const VIEW_ARG = 'wpcpm_view';
+	/** The query argument that names a page of a view (1.123.145): Your sponsorship's, one for each of its cards. */
+	const ARG_PAGE = 'wpcpm_page';
 	/** The views, each a menu item with its own address (1.123.78). The Overview is the page with no argument. */
 	const VIEW_OVERVIEW    = 'overview';
 	const VIEW_SPONSORSHIP = 'sponsorship';
@@ -302,11 +304,15 @@ final class WPCPM_Sponsors_Dashboard {
 	 * puts new ones in as given. The returned address is not escaped: a caller uses `esc_url()` in markup and
 	 * `wp_safe_redirect()` for a redirect.
 	 *
+	 * Your sponsorship is read a page at a time (1.123.145), one for each of its cards: `$page` names one, and
+	 * without it the address shows the first.
+	 *
 	 * @param string $view   A `VIEW_*` key.
 	 * @param string $record The sponsor's key, for an Administrator's link, or '' for a member's own page.
+	 * @param string $page   A page of Your sponsorship, the anchor key of its card, or '' for none.
 	 * @return string '' while the page has no address.
 	 */
-	public static function view_url( $view = self::VIEW_OVERVIEW, $record = '' ) {
+	public static function view_url( $view = self::VIEW_OVERVIEW, $record = '', $page = '' ) {
 		$url = self::page_url();
 
 		if ( '' === $url ) {
@@ -317,6 +323,10 @@ final class WPCPM_Sponsors_Dashboard {
 
 		if ( self::VIEW_OVERVIEW !== $view && array_key_exists( (string) $view, self::VIEW_CARDS ) ) {
 			$args[ rawurlencode( self::VIEW_ARG ) ] = rawurlencode( sanitize_key( (string) $view ) );
+		}
+
+		if ( self::VIEW_SPONSORSHIP === $view && in_array( $page, self::VIEW_CARDS[ self::VIEW_SPONSORSHIP ], true ) ) {
+			$args[ rawurlencode( self::ARG_PAGE ) ] = rawurlencode( $page );
 		}
 
 		$record = is_scalar( $record ) ? trim( (string) $record ) : '';
@@ -345,8 +355,9 @@ final class WPCPM_Sponsors_Dashboard {
 	}
 
 	/**
-	 * A link to a card at the view that draws it (1.123.78): the mails, the wp-admin screens, the assistant's
-	 * answers and every card's way back after a press land there, and the dashboards' opener opens the card.
+	 * A link to a card at the view that draws it (1.123.78), and at its page of the view where the view has
+	 * pages (1.123.145): the mails, the wp-admin screens, the assistant's answers and every card's way back
+	 * after a press land there, and the dashboards' opener opens the card.
 	 * `$item` is an anchor id: only its letters, digits, hyphens and underscores are kept, and an item left with
 	 * none is the card's own anchor. The returned address is not escaped: a caller uses `esc_url()` in markup
 	 * and `wp_safe_redirect()` for a redirect.
@@ -357,7 +368,7 @@ final class WPCPM_Sponsors_Dashboard {
 	 * @return string '' while the page has no address.
 	 */
 	public static function card_url( $card, $record = '', $item = '' ) {
-		$url = self::view_url( self::view_of( $card ), $record );
+		$url = self::view_url( self::view_of( $card ), $record, (string) $card );
 
 		if ( '' === $url ) {
 			return '';
@@ -504,8 +515,10 @@ final class WPCPM_Sponsors_Dashboard {
 	 *                         none for a sentence that names none. Kept beside the status rather
 	 *                         than joined to it here, so a sentence that names a day stays one
 	 *                         sentence, a card's own words, filled in where the flash is read.
+	 * @param int      $item   The post the press was made on, or 0: a card that would not draw it
+	 *                         anymore draws it once more beside its outcome (1.123.145).
 	 */
-	public static function leave( $status, $card, $record = '', $detail = '', array $args = array() ) {
+	public static function leave( $status, $card, $record = '', $detail = '', array $args = array(), $item = 0 ) {
 		$flash = array(
 			'status' => sanitize_key( (string) $status ),
 			'card'   => sanitize_key( (string) $card ),
@@ -520,7 +533,7 @@ final class WPCPM_Sponsors_Dashboard {
 
 		// The page prints the outcome inside the card this goes back to (SDB-01, SDB-02, 1.123.58).
 		if ( '' !== $flash['card'] ) {
-			WPCPM_Dashboard_Card::target( 'wpcpm-sponsor-' . $flash['card'] );
+			WPCPM_Dashboard_Card::target( 'wpcpm-sponsor-' . $flash['card'], (int) $item );
 		}
 
 		// Back to the view that draws the card (1.123.78), with the sponsor an Administrator was looking at; a
@@ -613,9 +626,16 @@ final class WPCPM_Sponsors_Dashboard {
 			'viewer'     => $viewer,
 		);
 
-		$view = self::view();
-
+		// The card the last press named, and the post it was made on, before the pages of the view are read: a card may be
+		// there for that post alone (`WPCPM_Sponsor_Tier_Card::draws_events()`).
 		WPCPM_Dashboard_Card::forget();
+
+		$anchor = WPCPM_Dashboard_Card::targeted();
+		$view   = self::view();
+		$pages  = self::VIEW_SPONSORSHIP === $view ? self::sponsorship_pages( $record, $row, is_array( $stored ) ? $stored : null ) : array();
+
+		// The page of the view being read (1.123.145), '' in a view that has none.
+		$context['page'] = self::page_shown( $pages );
 
 		// The page names itself to the switch of the shared parts while it draws (design 3.5): off until its release.
 		WPCPM_UI::enter( 'sponsor' );
@@ -640,20 +660,20 @@ final class WPCPM_Sponsors_Dashboard {
 			}
 
 			if ( $can_manage ) {
-				self::render_switcher( $record, $view );
+				self::render_switcher( $record, $view, array_key_first( $pages ) === $context['page'] ? '' : $context['page'] );
 			}
 
 			// The outcome is held for the card the handler named, which prints it at the top of its body; the
 			// slot says it here only when no card did (1.123.58), such as a card on another view.
 			list( $tone, $text ) = self::message_of( $flash );
 
-			WPCPM_Dashboard_Card::hold( WPCPM_Dashboard_Card::targeted(), $tone, $text );
+			WPCPM_Dashboard_Card::hold( $anchor, $tone, $text );
 			echo WPCPM_Dashboard_Card::SLOT; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed comment.
 
 			if ( self::VIEW_OVERVIEW === $view ) {
 				self::render_overview( $record, $row, is_array( $stored ) ? $stored : null, $context );
 			} else {
-				self::render_view( $view, $record, $row, is_array( $stored ) ? $stored : null, $context );
+				self::render_view( $view, $record, $row, $pages, $context );
 			}
 
 			echo '</div>';
@@ -879,15 +899,19 @@ final class WPCPM_Sponsors_Dashboard {
 	 * A view other than the Overview: its head, then its cards. A view whose cards print nothing says so in
 	 * one line rather than standing empty.
 	 *
-	 * @param string     $view    A `VIEW_*` key.
-	 * @param string     $record  Sponsor key.
-	 * @param array      $row     The sponsor's row, or the empty row.
-	 * @param array|null $stored  The row the store holds, or null.
-	 * @param array      $context What every card is handed.
+	 * Your sponsorship is read a page at a time (1.123.145): the row of links to its pages stands under the
+	 * head, and the one card of the page being read follows it. The row and the page share a box, so the row's
+	 * own room is the room between them, as on the Administrator Dashboard.
+	 *
+	 * @param string $view    A `VIEW_*` key.
+	 * @param string $record  Sponsor key.
+	 * @param array  $row     The sponsor's row, or the empty row.
+	 * @param array  $pages   From `sponsorship_pages()`, or none in a view that has none.
+	 * @param array  $context What every card is handed; `page` is the page being read.
 	 */
-	private static function render_view( $view, $record, array $row, $stored, array $context ) {
+	private static function render_view( $view, $record, array $row, array $pages, array $context ) {
 		$heads = array(
-			self::VIEW_SPONSORSHIP => array( __( 'Your sponsorship', 'wpcredits-program-manager' ), self::sponsorship_lead( $record, $row, $stored ) ),
+			self::VIEW_SPONSORSHIP => array( __( 'Your sponsorship', 'wpcredits-program-manager' ), self::sponsorship_lead( $pages ) ),
 			self::VIEW_OFFERS      => array( __( 'Offers', 'wpcredits-program-manager' ), self::offers_lead( $record ) ),
 			self::VIEW_REACHED     => array( __( 'Students reached', 'wpcredits-program-manager' ), __( 'How many people claimed each of your offers, this month and in all. The program shows you numbers, never names.', 'wpcredits-program-manager' ) ),
 			self::VIEW_MENTORS     => array( __( 'Mentors to sponsor', 'wpcredits-program-manager' ), __( 'The mentors your company sponsors, and the ones looking for a sponsor.', 'wpcredits-program-manager' ) ),
@@ -899,35 +923,69 @@ final class WPCPM_Sponsors_Dashboard {
 
 		self::render_head( $row, $head[0], $head[1] );
 
-		ob_start();
+		$links = self::page_links( $pages, $context['page'], ! empty( $context['can_manage'] ) ? $record : '' );
 
-		// Every card of a view is drawn open (1.123.80, the owner's ask): the view is the card's own page.
-		WPCPM_Dashboard_Card::unfold( true );
+		// Every card of a view is drawn open (1.123.80, the owner's ask): the view is the card's own page. One that is
+		// all its page holds is drawn without a fold (the shell decides).
+		$cards = WPCPM_Dashboard_Card::view(
+			static function () use ( $view, $record, $context ): void {
+				foreach ( self::view_owners( $view ) as $owner ) {
+					if ( 'people' === $owner ) {
+						self::render_people( $record, $context );
+						continue;
+					}
 
-		foreach ( self::view_owners( $view ) as $owner ) {
-			if ( 'people' === $owner ) {
-				self::render_people( $record, $context );
-				continue;
+					self::card( $owner, $record, $context );
+				}
 			}
+		);
+		$cards = '' === $cards
+			? '<p class="wpcpm-overview__quiet">' . esc_html__( 'Nothing to show here yet.', 'wpcredits-program-manager' ) . '</p>'
+			: '<div class="wpcpm-sponsor__cards">' . $cards . '</div>';
 
-			self::card( $owner, $record, $context );
-		}
-
-		WPCPM_Dashboard_Card::unfold( false );
-
-		$cards = trim( (string) ob_get_clean() );
-
-		if ( '' === $cards ) {
-			printf( '<p class="wpcpm-overview__quiet">%s</p>', esc_html__( 'Nothing to show here yet.', 'wpcredits-program-manager' ) );
-
-			return;
-		}
-
-		printf( '<div class="wpcpm-sponsor__cards">%s</div>', $cards ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each card escapes what it prints.
+		echo '' === $links ? $cards : '<div>' . $links . $cards . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each card escapes what it prints, and WPCPM_UI::pages() the row.
 	}
 
 	/**
-	 * The classes that draw each view's cards, in the order they are drawn; `people` is this class's own.
+	 * The row of links to a view's pages (1.123.145): each page by its card's title, the one being read marked,
+	 * and how many reports there are. Each link names the part its page holds, so an address with a card's anchor
+	 * and no page, as mails sent before the pages have, is moved to the page that draws the card.
+	 *
+	 * @param array  $pages  From `sponsorship_pages()`.
+	 * @param string $shown  The page being read.
+	 * @param string $record The sponsor an Administrator is looking at, or '' for a member's own page.
+	 * @return string Escaped markup; '' with fewer than two pages.
+	 */
+	private static function page_links( array $pages, $shown, $record ) {
+		$titles = array(
+			'sponsorship' => __( 'Sponsorship', 'wpcredits-program-manager' ),
+			'events'      => __( 'Events', 'wpcredits-program-manager' ),
+			'reports'     => __( 'Reports', 'wpcredits-program-manager' ),
+			'badge'       => __( 'Badge', 'wpcredits-program-manager' ),
+		);
+		$items  = array();
+
+		foreach ( $pages as $page => $count ) {
+			$items[] = array(
+				'label'   => $titles[ $page ],
+				'count'   => $count,
+				'href'    => self::view_url( self::VIEW_SPONSORSHIP, $record, $page ),
+				'current' => $shown === $page,
+				'anchors' => array( 'wpcpm-sponsor-' . $page ),
+			);
+		}
+
+		return WPCPM_UI::pages(
+			array(
+				'label' => __( 'Your sponsorship', 'wpcredits-program-manager' ),
+				'items' => $items,
+			)
+		);
+	}
+
+	/**
+	 * The classes that draw each view's cards, in the order they are drawn; `people` is this class's own. Your
+	 * sponsorship's draw only the card the page being read names (`$context['page']`, 1.123.145).
 	 *
 	 * @param string $view A `VIEW_*` key.
 	 * @return string[]
@@ -1169,6 +1227,42 @@ final class WPCPM_Sponsors_Dashboard {
 		}
 		self::render_offer_cards( $record, $stats, $managed );
 		self::render_door( $managed );
+
+		// An old link names only an anchor on the bare page, which is now this view: the map sends it on.
+		if ( class_exists( 'WPCPM_Institutions_Dashboard' ) ) {
+			echo WPCPM_Institutions_Dashboard::anchor_views_script( array(), '', self::anchor_views( $record, $row, $stored, $managed ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded with JSON_HEX_TAG and JSON_HEX_AMP by anchor_views_script().
+		}
+	}
+
+	/**
+	 * Where an old anchor-only link goes on the Sponsor Dashboard (1.123.145): every card of `VIEW_CARDS` to its
+	 * view's address, keeping the sponsor an Administrator is looking at. A card of Your sponsorship goes to its
+	 * own page, and only while this sponsor has that page; on the view itself the row of links does the same
+	 * (`page_links()`).
+	 *
+	 * @param string     $record  Sponsor key.
+	 * @param array      $row     The sponsor's row, or the empty row.
+	 * @param array|null $stored  The row the store holds, or null.
+	 * @param string     $managed The sponsor an Administrator is looking at, or '' for a member's own page.
+	 * @return array<string, string> Anchor to view address, unescaped, in `VIEW_CARDS` order.
+	 */
+	private static function anchor_views( $record, array $row, $stored, $managed ) {
+		$map = array();
+
+		foreach ( self::VIEW_CARDS as $view => $cards ) {
+			$pages = self::VIEW_SPONSORSHIP === $view;
+			$cards = $pages ? array_keys( self::sponsorship_pages( $record, $row, $stored ) ) : $cards;
+
+			foreach ( $cards as $card ) {
+				$url = self::view_url( $view, $managed, $pages ? $card : '' );
+
+				if ( '' !== $url ) {
+					$map[ 'wpcpm-sponsor-' . $card ] = $url;
+				}
+			}
+		}
+
+		return $map;
 	}
 
 	/**
@@ -1490,33 +1584,86 @@ final class WPCPM_Sponsors_Dashboard {
 	}
 
 	/**
-	 * The Your sponsorship section's line: the cards the section draws for this sponsor, named in the
-	 * section's order (1.123.22), where every sponsor read "Your tier, your events, your reports and
-	 * your badge." though a Friend has none of the three and a Supporter or a Backer no events.
+	 * The pages of Your sponsorship this sponsor has (1.123.145), one for each card the view draws for them, in
+	 * the order `VIEW_CARDS` lists the cards: what the row of links, the page being read and the view's sentence
+	 * are all read from, so none of them names a card that is not there.
 	 *
 	 * Each card is asked the test that decides whether it draws: the Events card, the tier card's
 	 * second, the tier card's own `draws_events()` (the card the Overview's row for a returned event
 	 * asks about, through the planner's allowance, which implies that test); the Reports card
 	 * whether the sponsor has a final report (`WPCPM_Sponsor_Report_Card::finals()`); the badge
 	 * whether the store holds the sponsor's row and the row is eligible for one
-	 * (`WPCPM_Sponsor_Badge::eligible()`). The tier card always draws while
-	 * the launch switch is on, so every line names the tier first. Each of the eight lines is one whole
-	 * sentence, so a translator meets each as it reads. While the switch is off the section draws
-	 * nothing and is not printed, so nothing is asked and the line is empty.
+	 * (`WPCPM_Sponsor_Badge::eligible()`). The tier card always draws while the launch switch is on. While
+	 * the switch is off the view draws nothing, so nothing is asked and there is no page.
 	 *
 	 * @param string     $record Sponsor key.
 	 * @param array      $row    The sponsor's row, or the empty row, as the tier card reads it.
 	 * @param array|null $stored The row the store holds, as the badge card reads it, or null.
+	 * @return array<string, int|null> Page key to the number its link shows, or null for none.
+	 */
+	private static function sponsorship_pages( $record, array $row, $stored ) {
+		$pages = array();
+
+		if ( ! WPCPM_Sponsor_Tiers::live() ) {
+			return $pages;
+		}
+
+		if ( self::installed( 'WPCPM_Sponsor_Tier_Card' ) ) {
+			$pages['sponsorship'] = null;
+
+			if ( WPCPM_Sponsor_Tier_Card::draws_events( $record, $row, WPCPM_Sponsor_Tiers::effective( $row, WPCPM_Sponsor_Tiers::today() ) ) ) {
+				$pages['events'] = null;
+			}
+		}
+
+		$reports = self::installed( 'WPCPM_Sponsor_Report_Card' ) && class_exists( 'WPCPM_Sponsor_Report' ) ? count( WPCPM_Sponsor_Report_Card::finals( $record ) ) : 0;
+
+		if ( $reports > 0 ) {
+			$pages['reports'] = $reports;
+		}
+
+		if ( self::installed( 'WPCPM_Sponsor_Badge' ) && is_array( $stored ) && WPCPM_Sponsor_Badge::eligible( $stored ) ) {
+			$pages['badge'] = null;
+		}
+
+		return $pages;
+	}
+
+	/**
+	 * The page being asked for (1.123.145): one of the pages this sponsor has, or the first of them for a page
+	 * it has not, for an unknown one and for none.
+	 *
+	 * @param array $pages From `sponsorship_pages()`.
+	 * @return string A page's key, or '' where there is none.
+	 */
+	private static function page_shown( array $pages ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A page to read, which changes nothing.
+		$asked = isset( $_GET[ self::ARG_PAGE ] ) ? sanitize_key( wp_unslash( $_GET[ self::ARG_PAGE ] ) ) : '';
+
+		return array_key_exists( $asked, $pages ) ? $asked : (string) array_key_first( $pages );
+	}
+
+	/**
+	 * Your sponsorship's sentence: the cards the view draws for this sponsor, in the view's order, and no
+	 * others (1.123.22). One sentence for every sponsor said "Your tier, your events, your reports and
+	 * your badge." though a Friend has none of the three and a Supporter or a Backer no events.
+	 *
+	 * The same on every page of the view (1.123.145), since it says what the pages hold between them. The tier
+	 * card always draws while the launch switch is on, so every line names the tier first. Each of the eight
+	 * lines is one whole sentence, so a translator meets each as it reads. While the switch is off the view is
+	 * not drawn, and the line is empty.
+	 *
+	 * @param array $pages From `sponsorship_pages()`.
 	 * @return string
 	 */
-	private static function sponsorship_lead( $record, array $row, $stored ) {
+	private static function sponsorship_lead( array $pages ) {
 		if ( ! WPCPM_Sponsor_Tiers::live() ) {
 			return '';
 		}
 
-		$events  = self::installed( 'WPCPM_Sponsor_Tier_Card' ) && WPCPM_Sponsor_Tier_Card::draws_events( $record, $row, WPCPM_Sponsor_Tiers::effective( $row, WPCPM_Sponsor_Tiers::today() ) );
-		$reports = self::installed( 'WPCPM_Sponsor_Report_Card' ) && class_exists( 'WPCPM_Sponsor_Report' ) && array() !== WPCPM_Sponsor_Report_Card::finals( $record );
-		$badge   = self::installed( 'WPCPM_Sponsor_Badge' ) && is_array( $stored ) && WPCPM_Sponsor_Badge::eligible( $stored );
+		$events  = array_key_exists( 'events', $pages );
+		$reports = array_key_exists( 'reports', $pages );
+		$badge   = array_key_exists( 'badge', $pages );
 
 		if ( $events ) {
 			if ( $reports ) {
@@ -1626,12 +1773,13 @@ final class WPCPM_Sponsors_Dashboard {
 	 * dashboards share, as the Institution Dashboard draws its own.
 	 *
 	 * In the frame (1.123.78) the form keeps the view being read, so an Administrator moving to another
-	 * sponsor stays on the same view.
+	 * sponsor stays on the same view, and on the same page of it (1.123.145) while that sponsor has one.
 	 *
 	 * @param string $current Sponsor key currently being viewed.
 	 * @param string $view    The view being read, a `VIEW_*` key.
+	 * @param string $page    The page of the view being read, or '' for the first, which needs no name.
 	 */
-	private static function render_switcher( $current, $view = self::VIEW_OVERVIEW ) {
+	private static function render_switcher( $current, $view = self::VIEW_OVERVIEW, $page = '' ) {
 		WPCPM_Dashboards::render_switcher(
 			array(
 				'id'      => 'wpcpm-sponsor-switcher',
@@ -1641,7 +1789,12 @@ final class WPCPM_Sponsors_Dashboard {
 				'label'   => __( 'Viewing as sponsor', 'wpcredits-program-manager' ),
 				'find'    => __( 'Find a sponsor', 'wpcredits-program-manager' ),
 				'none'    => __( 'No sponsors match that search.', 'wpcredits-program-manager' ),
-				'keep'    => self::VIEW_OVERVIEW !== $view ? array( self::VIEW_ARG => $view ) : array(),
+				'keep'    => array_filter(
+					array(
+						self::VIEW_ARG => self::VIEW_OVERVIEW !== $view ? $view : '',
+						self::ARG_PAGE => $page,
+					)
+				),
 			)
 		);
 	}

@@ -568,6 +568,7 @@ class WPCPM_Institution_Student_View {
 			array( $label, $text ),
 			array(
 				'keyvalue' => true,
+				'two'      => true,
 				'caption'  => $caption,
 			)
 		);

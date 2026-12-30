@@ -57,7 +57,7 @@ $module = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class
 $talks  = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php' );
 ck( 'init() hooks the four handlers, and the module boots it', array( 4 === preg_match_all( "/add_action\\( 'admin_post_' \\. self::ACTION_(SAVE|NOTE|CLOSE|REOPEN), array\\( __CLASS__, 'handle_(save|note|close|reopen)' \\) \\);/", $talks ), 1 === preg_match( '/public function boot\\(\\) \\{.*?WPCPM_Institution_Talks::init\\(\\);/s', $module ) ), array( true, true ) );
 $dashboard = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-dashboard.php' );
-ck( 'the card is the first of the For Administrators view, before the History, and card_url() routes there', array( 1 === preg_match( "/case self::VIEW_ADMINISTRATORS:.*?self::card\( 'WPCPM_Institution_Talks'.*?WPCPM_Institution_History::render/s", $dashboard ), has( $dashboard, "'administrators' => array( 'talks', 'for-administrators'" ), WPCPM_Institution_Talks::url( S ) ), array( true, true, 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . S . '#wpcpm-talks' ) );
+ck( 'the card is the first of the For Administrators view, before the History, and card_url() routes there', array( 1 === preg_match( "/case self::VIEW_ADMINISTRATORS:.*?self::card\( 'WPCPM_Institution_Talks'.*?WPCPM_Institution_History::render/s", $dashboard ), has( $dashboard, "'administrators' => array( 'talks', 'for-administrators'" ), WPCPM_Institution_Talks::url( S ) ), array( true, true, 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_page=partnership&wpcpm_institution_view=' . S . '#wpcpm-talks' ) );
 
 /* ---- who ------------------------------------------------------------------ */
 
@@ -338,7 +338,7 @@ $saved_rows = rows_of( S, 'talks_saved' );
 ck( 'one talks_stage row, from and to', array( count( $stage_rows ), $stage_rows[0]['data'] ?? null, $stage_rows[0]['actor'] ?? null ), array( 1, array( 'from' => 'Confirmed', 'to' => 'Student' ), 7 ) );
 ck( 'one talks_saved row naming the fields as the lead\'s save does', array( count( $saved_rows ), $saved_rows[0]['message'] ?? null, $saved_rows[0]['data'] ?? null ), array( 1, 'The partnership was updated: Next step and Follow up on.', array( 'changed' => array( 'next_step', 'follow_up' ) ) ) );
 ck( 'its History sentence', has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-history.php' ), "'talks_saved'           => __( 'The partnership with the institution was updated.'" ), true );
-ck( 'one assignment_changed row, and the email to the new assignee with the Partnership card\'s address', array( count( rows_of( S, 'assignment_changed' ) ), count( $GLOBALS['mails'] ), $GLOBALS['mails'][0][0] ?? null, $GLOBALS['mails'][0][2]['institution_link'] ?? null ), array( 1, 1, 12, 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . S . '#wpcpm-talks' ) );
+ck( 'one assignment_changed row, and the email to the new assignee with the Partnership card\'s address', array( count( rows_of( S, 'assignment_changed' ) ), count( $GLOBALS['mails'] ), $GLOBALS['mails'][0][0] ?? null, $GLOBALS['mails'][0][2]['institution_link'] ?? null ), array( 1, 1, 12, 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_page=partnership&wpcpm_institution_view=' . S . '#wpcpm-talks' ) );
 ck( 'the outcome says the assignee was emailed', has( plain( draw( 7 ) ), 'Your changes are saved, and the assigned Administrator has been emailed.' ), true );
 $count = count( WPCPM_Institution_Audit::entries_for( S, 0 ) );
 ck( 'an unchanged save writes nothing and says Nothing was changed.', array( save_as( 7, array() ), count( WPCPM_Institution_Audit::entries_for( S, 0 ) ), $GLOBALS['remote'], has( plain( draw( 7 ) ), 'Nothing was changed.' ) ), array( back(), $count, array(), true ) );
@@ -625,7 +625,7 @@ echo "\n=== Program details ===\n";
 $details_text = "Hours: 120 a semester.\nReports: monthly, to the dean.\n" . str_repeat( 'Ł', 40 ) . ' one long word';
 fresh();
 $pd_page = draw( 7 );
-ck( 'Program details is the last field before the action row, a textarea of four rows with its label and hint, for an institution', array( 1 === preg_match( '#<label class="wpcpm-ui-field__label" for="wpcpm-talks-program-details">Program details</label><textarea class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea" id="wpcpm-talks-program-details" name="program_details" maxlength="5000" aria-describedby="wpcpm-talks-program-details-hint" rows="4">#', $pd_page ), 1 === preg_match( '#id="wpcpm-talks-program-details-hint">What this school asks for: hours, dates, reports\. Only Administrators see it\.</p></div><div class="wpcpm-ui-actions">#', $pd_page ), 1 === preg_match( '#<textarea[^>]*placeholder#', $pd_page ) ), array( true, true, false ) );
+ck( 'Program details is the last field before the action row, a textarea of four rows with its label and hint, for an institution', array( 1 === preg_match( '#<label class="wpcpm-ui-field__label" for="wpcpm-talks-program-details">Program details</label><textarea class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea" id="wpcpm-talks-program-details" name="program_details" maxlength="5000" aria-describedby="wpcpm-talks-program-details-hint" rows="4">#', $pd_page ), 1 === preg_match( '#id="wpcpm-talks-program-details-hint">What this school asks for: hours, dates, reports\. Only Administrators see it\.</p></div></div></div><div class="wpcpm-ui-actions">#', $pd_page ), 1 === preg_match( '#<textarea[^>]*placeholder#', $pd_page ) ), array( true, true, false ) );
 $pd_lead      = WPCPM_Institution_Leads::add( array( 'name' => 'Wyższa Szkoła Programowa', 'country' => PL, 'assigned' => 7, 'source' => 'test' ), 7, false );
 $pd_lead_page = draw( 7, $pd_lead );
 ck( 'and for a lead, after its own fields and the two that follow them', array( array_slice( field_order( $pd_lead_page ), -3 ), 1 === preg_match( '#id="wpcpm-talks-program-details-hint">[^<]*</p></div>(?:<input type="hidden"[^>]*>)*<div class="wpcpm-ui-actions">#', $pd_lead_page ) ), array( array( 'estimated-students', 'first-students', 'program-details' ), true ) );
@@ -907,7 +907,7 @@ ck( 'the card is drawn with the institution chosen', as_drawn( draw( 7 ) )['wpcp
 ck( 'facts() of both sides', array( WPCPM_Institution_Talks::facts( S )['part_of'], WPCPM_Institution_Talks::facts( DONE )['departments'], WPCPM_Institution_Talks::facts( DONE )['part_of'] ), array( DONE, array( S ), '' ) );
 $top_page = draw( 7, DONE );
 ck( 'the institution\'s own card draws no Part of field: one level only', array( has( $top_page, 'wpcpm_talks_part_of' ), has( $top_page, 'wpcpm-talks-part-of' ) ), array( false, false ) );
-ck( 'and names its departments on record, each a link to its Partnership card', array( has( $top_page, '>Departments</' ), 1 === preg_match( '#<a href="https://example\.test/institution-dashboard/\?wpcpm_view=administrators&amp;wpcpm_institution_view=' . S . '\#wpcpm-talks">Wyższa Szkoła Górnołąćka</a>#', $top_page ) ), array( true, true ) );
+ck( 'and names its departments on record, each a link to its Partnership card', array( has( $top_page, '>Departments</' ), 1 === preg_match( '#<a href="https://example\.test/institution-dashboard/\?wpcpm_view=administrators&amp;wpcpm_page=partnership&amp;wpcpm_institution_view=' . S . '\#wpcpm-talks">Wyższa Szkoła Górnołąćka</a>#', $top_page ) ), array( true, true ) );
 ck( 'a third school is not offered the department, and is offered the institution', options_of( draw( 7, LONG ), 'wpcpm_talks_part_of' ), array( '', DONE ) );
 $part_count = count( WPCPM_Institution_Audit::entries_for( S, 0 ) );
 keep_figures();
@@ -1131,10 +1131,60 @@ ck( 'o10_lead_untrashed_brings_notes: the lead alone untrashed is in the talks a
 	array( lead_post( $o10 )->post_status, WPCPM_Institution_Talks::facts( $o10 )['closed'] ?? null, count( WPCPM_Institution_Talk_Notes::for_key( $o10 ) ), array_map( static function ( $id ) { return $GLOBALS['posts'][ $id ]->post_status; }, $o10_notes ) ),
 	array( 'private', true, 2, array( 'private', 'private' ) ) );
 ck( 'L4: the filter is hooked by the leads\' init', has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.php' ), "add_filter( 'wp_untrash_post_status', array( __CLASS__, 'untrash_status' ), 10, 3 );" ), true );
-// L5, last of the suite: the constant stays defined for the rest of the run.
+// L5, last of the leads' checks: the constant stays defined for the rest of the run.
 define( 'EMPTY_TRASH_DAYS', 0 );
 $r2_before = array( $GLOBALS['posts'], $GLOBALS['pmeta'] );
 ck( 'L5: on a site that keeps no Trash the first press is refused, nothing written', array( post_as( 7, 'handle_delete', delete_form( draw( 7, $r2 ) ) ), flash_of( 7 )['text'] ?? null, array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) === $r2_before ), array( $r2_back, 'This site keeps no Trash, so a lead cannot be deleted here.', true ) );
+
+echo "\n--- short pages (1.123.145) ---\n";
+
+/** The card as one page of the For Administrators view draws it. */
+function draw_part( $uid, $part, $key = S ) {
+	$GLOBALS['uid'] = (int) $uid;
+	WPCPM_UI::enter( 'institution' );
+	ob_start();
+	WPCPM_Institution_Talks::render( $key, array( 'can_manage' => true, 'part' => $part ) );
+	$html = (string) ob_get_clean();
+	WPCPM_UI::leave();
+	return $html;
+}
+/** Which of the card's parts a drawing holds: the Partnership card, the fields form, the record, the Notes card, Add a note, the Notes heading. */
+function parts_in( $html ) {
+	return array_map( static function ( $needle ) use ( $html ) { return substr_count( $html, $needle ); }, array( 'id="wpcpm-talks"', 'value="wpcpm_talks_save"', 'id="wpcpm-talks-record-heading"', 'id="wpcpm-talks-notes"', 'id="wpcpm-talks-note"', '>Notes</h4>' ) );
+}
+fresh();
+ck( 'Partnership is the form and the record, Notes the notes and Add a note under a card of its own; the whole card is both, as a lead\'s page draws it', array( parts_in( draw_part( 7, 'partnership' ) ), parts_in( draw_part( 7, 'notes' ) ), parts_in( draw( 7 ) ) ), array( array( 1, 1, 1, 0, 0, 0 ), array( 0, 0, 0, 1, 1, 0 ), array( 1, 1, 1, 0, 1, 1 ) ) );
+ck( 'nobody but an Administrator is drawn either, and draws() says so', array( draw_part( 40, 'partnership' ), draw_part( 40, 'notes' ), WPCPM_Institution_Talks::draws( S ) ), array( '', '', false ) );
+$GLOBALS['uid'] = 7;
+ck( 'draws(): a school of the index, no other record, no ID that is none, nothing outside site mode', array( WPCPM_Institution_Talks::draws( S ), WPCPM_Institution_Talks::draws( 'recEXA00000000099' ), WPCPM_Institution_Talks::draws( 'x' ) ), array( true, false, false ) );
+$GLOBALS['on_site'] = false;
+ck( 'draws() outside site mode', WPCPM_Institution_Talks::draws( S ), false );
+$GLOBALS['on_site'] = true;
+
+// Each page takes its own form's outcome and typing, and leaves the other's where it is.
+$sp_page = draw_part( 7, 'partnership' );
+ck( 'a save comes back to Partnership', save_as( 7, array( 'next_step' => 'Call the Example dean' ) ), back() );
+draw_part( 7, 'notes' );
+ck( 'Notes, opened first, neither says it nor uses it up', array( has( draw_part( 7, 'notes' ), 'Your changes are saved.' ), has( draw_part( 7, 'partnership' ), 'Your changes are saved.' ), has( draw_part( 7, 'partnership' ), 'Your changes are saved.' ) ), array( false, true, false ) );
+$sp_long = str_repeat( 'Word ', 200 );
+ck( 'a refused save comes back to Partnership', save_as( 7, array( 'next_step' => $sp_long ) ), back() );
+draw_part( 7, 'notes' );
+$sp_refused = draw_part( 7, 'partnership' );
+ck( 'with its error in view and what was typed, Notes opened in between', array( has( $sp_refused, 'is-error' ), has( $sp_refused, 'aria-invalid="true"' ), has( $sp_refused, trim( substr( $sp_long, 0, 60 ) ) ) ), array( true, true, true ) );
+$sp_note = static function ( $text ) { return post_as( 7, 'handle_note', array( 'action' => 'wpcpm_talks_note', 'key' => S, '_wpnonce' => 'nonce-wpcpm_talks_note_' . S, 'note' => $text ) ); };
+$sp_count = WPCPM_Institution_Talks::count_for( S );
+ck( 'a note comes back to Notes, and the link\'s count is one more', array( $sp_note( 'Spoke with the Example dean.' ), WPCPM_Institution_Talks::count_for( S ) - $sp_count ), array( back( S, 'wpcpm-talks-note' ), 1 ) );
+ck( 'Partnership, opened first, neither says it nor uses it up', array( has( draw_part( 7, 'partnership' ), 'data-wpcpm-card-message' ), has( draw_part( 7, 'notes' ), 'data-wpcpm-card-message' ) ), array( false, true ) );
+$sp_much = str_repeat( 'Example words. ', 800 );
+ck( 'a refused note comes back to Notes', $sp_note( $sp_much ), back( S, 'wpcpm-talks-note' ) );
+draw_part( 7, 'partnership' );
+$sp_refused = draw_part( 7, 'notes' );
+ck( 'with its error over the box and the note as typed, Partnership opened in between', array( has( $sp_refused, 'is-error' ), has( $sp_refused, 'href="#wpcpm-talks-note-text"' ) || has( $sp_refused, 'aria-invalid="true"' ), substr_count( $sp_refused, 'Example words.' ) > 100 ), array( true, true, true ) );
+
+// The record to read as facts, and the form in columns, for a school; a lead's page is as it was.
+ck( 'a school\'s record is facts side by side, not a table, and its form stands in columns: Next step and Part of on two, Program details on the whole line', array( substr_count( $sp_page, '<dl class="wpcpm-ui-facts">' ), substr_count( $sp_page, 'wpcpm-ui-table--keyvalue' ), substr_count( $sp_page, 'class="wpcpm-talks__columns"' ), preg_match_all( '#<div class="wpcpm-talks__(wide|whole)"><div class="wpcpm-ui-field[^>]*>.*?for="wpcpm-talks-([a-z-]+)"#s', $sp_page, $sp_spans, PREG_SET_ORDER ), array_map( static function ( $m ) { return $m[1] . ' ' . $m[2]; }, $sp_spans ) ), array( 1, 0, 1, 3, array( 'wide next-step', 'wide part-of', 'whole program-details' ) ) );
+$sp_lead = draw( 7, WPCPM_Institution_Leads::add( array( 'name' => 'Example Lead School', 'country' => PL, 'assigned' => 7, 'source' => 'test' ), 7, false ) );
+ck( 'a lead\'s stands in none', array( substr_count( $sp_lead, 'wpcpm-talks__' ), substr_count( $sp_lead, 'wpcpm-ui-facts"' ) ), array( substr_count( $sp_lead, 'wpcpm-talks__message' ), 0 ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

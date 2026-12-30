@@ -2736,7 +2736,7 @@ class WPCPM_Institution_Request {
 							}
 
 							if ( class_exists( 'WPCPM_Return' ) ) {
-								WPCPM_Return::field( (string) $where, 'requests' );
+								WPCPM_Return::field( (string) $where, 'requests', (int) $post_id );
 							}
 						},
 						'fields'        => WPCPM_UI::field(
@@ -2875,7 +2875,7 @@ class WPCPM_Institution_Request {
 							}
 
 							if ( class_exists( 'WPCPM_Return' ) ) {
-								WPCPM_Return::field( (string) $where, 'requests' );
+								WPCPM_Return::field( (string) $where, 'requests', (int) $first );
 							}
 						},
 						'fields'        => WPCPM_UI::field(
@@ -2963,7 +2963,7 @@ class WPCPM_Institution_Request {
 			printf( '<input type="hidden" name="request" value="%d" />', (int) $post_id );
 
 			if ( class_exists( 'WPCPM_Return' ) ) {
-				WPCPM_Return::field( (string) $where, 'requests' );
+				WPCPM_Return::field( (string) $where, 'requests', (int) $post_id );
 			}
 		};
 

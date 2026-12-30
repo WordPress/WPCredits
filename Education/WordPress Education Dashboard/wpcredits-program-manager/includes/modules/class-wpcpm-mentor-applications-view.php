@@ -1049,7 +1049,8 @@ final class WPCPM_Mentor_Applications_View {
 	}
 
 	/**
-	 * One application on the card: who, since when, what stands in the way, and Review.
+	 * One application on the card: who, since when and how long, what stands in the way, and Review. It stays one row
+	 * (1.123.145): it is decided on its own page, so there is nothing to open here.
 	 *
 	 * @param array $row A row of `read()`.
 	 * @return string Escaped markup.
@@ -1058,7 +1059,7 @@ final class WPCPM_Mentor_Applications_View {
 		list( $words, $tone ) = self::tag( $row['state'] );
 		$page                 = self::one_url( $row['id'] );
 		/* translators: %s: the day a mentor application was sent. */
-		$facts = array( sprintf( __( 'Applied %s', 'wpcredits-program-manager' ), WPCPM_Dates::day( $row['at'] ) ) );
+		$facts = array( sprintf( __( 'Applied %s', 'wpcredits-program-manager' ), WPCPM_Dates::day( $row['at'] ) ), WPCPM_Dashboard_Card::waited( $row['at'] ) );
 
 		return WPCPM_UI::row(
 			array(

@@ -13,7 +13,7 @@ The pages for schools are under **Institutions** in the menu. To open a school's
 
 You get the email "New institution application from {school}" or "{school} is assigned to you".
 
-1. On **Overview**, press **Review** on **Institution applications**.
+1. On **Overview**, press **Review** on **Institution applications**. The one that has waited longest is open. For another, press its name.
 2. Read **Before you decide**. It says if the email address is confirmed and if the school is already on the site.
 3. Open **Read the application**, then press the button that fits:
 
@@ -33,7 +33,7 @@ Once you approve, you cannot remove the school's record.
 The card lists the 50 oldest applications that wait for you. Below them, **decided applications** holds every approved, rejected and spam one, newest first.
 
 1. For one that waits, open the link in the email about it. It opens with the same buttons.
-2. For a rejected or spam one, press **Put back in the queue** to decide again.
+2. For a rejected or spam one, press its name, then **Put back in the queue** to decide again.
 
 **Delete for good** removes every answer. You cannot undo it.
 
@@ -50,7 +50,7 @@ For several schools, select them in the list and press **Create accounts**. If t
 
 ### Add a person to a school, or bring one back
 
-1. Open the school's page and choose **Your institution**.
+1. Open the school's page, choose **Your institution** and open **People**.
 2. Open **Add a representative now**, type the **Name** and the **Email address** and press **Add account**.
 3. To bring back somebody who left, press **Re-add** beside their name under **Former members**.
 
@@ -68,7 +68,7 @@ For several people, select them in the list and press the button above it. When 
 
 You get the email "Signed agreement from {school} is waiting for review".
 
-1. On **Overview**, press **Review** on **Collaboration Agreements**.
+1. On **Overview**, press **Review** on **Collaboration Agreements**. The one that has waited longest is open. For another, press its name.
 2. Press **Download the signed agreement** and check it against the list above the link.
 3. If it is right, press **Accept it**. If not, press **Return with a note**, write what has to change and press **Return it with this note**.
 
@@ -97,8 +97,8 @@ The school is emailed either way. After a revoke, representatives see only the *
 You get an email on Mondays when you have follow-ups due.
 
 1. On the Administrator Dashboard, choose **Partnerships** and read **Follow-ups due**.
-2. Open a school, read **Next step** and **Notes**, and get in touch.
-3. Set a later date in **Follow up on** and press **Save**.
+2. Open a school, read **Next step**, then open **Notes**, and get in touch.
+3. On **Partnership**, set a later date in **Follow up on** and press **Save**.
 
 To look up any school, type its name in **Find a school**.
 
@@ -109,7 +109,7 @@ To look up any school, type its name in **Find a school**.
 1. Open the school from **Partnerships**.
 2. Change the **Stage**, the **Next step**, the **Follow up on** date or the **Assigned Administrator**.
 3. Press **Save**.
-4. To keep a record of a conversation, open **Add a note**.
+4. To keep a record of a conversation, open **Notes** and write it under **Add a note**.
 
 The school is not emailed. A newly assigned Administrator is.
 
@@ -119,7 +119,7 @@ You cannot choose **Confirmed**. The site sets it when you accept or record the 
 
 ### Change several schools at once
 
-1. In **Partnerships**, select the schools in the list.
+1. In **Partnerships**, press a stage to open it, and select the schools in the list.
 2. In the bar above the list, choose a **New Administrator**, a **New follow-up date**, or both.
 3. Press **Change selected schools**. The next page shows each school as it is now and as it will be.
 4. Press **Save the change**.
@@ -156,10 +156,10 @@ The school is not emailed.
 
 ### Handle a school's request
 
-1. On **Overview**, press **Review** on **Requests from institutions**.
+1. On **Overview**, press **Review** on **Requests from institutions**. The one that has waited longest is open. For another, press its name.
 2. For a change of details, press **Approve and update the records**, or **Decline** with a note. The school is emailed.
 3. For any other request, do what it asks, then press **Mark as handled**. The school is not emailed, so write to it yourself.
-4. A school's import is one row, such as *127 students to add*. Once every student in it has a mentor, press **Mark all 127 as handled**.
+4. A school's import is one line, such as *127 students to add*. Once every student in it has a mentor, press **Mark all 127 as handled**.
 
 ### Correct a school's details and its tracks
 
@@ -173,7 +173,7 @@ The school is not emailed.
 
 {{clip:invite-a-representative}}
 
-1. Open the school's page and choose **Your institution**.
+1. Open the school's page, choose **Your institution** and open **People**.
 2. Under **Invite a colleague**, type the **Email address** and choose the **Level**. A **Representative** adds and changes students. A **Tutor** only reads.
 3. Press **Send invitation**.
 
@@ -181,10 +181,10 @@ The invitation works for 14 days. To send it again, press **Resend**. To end som
 
 ### Enroll students for a school
 
-1. Open the school's page and choose **Enroll students**.
-2. Choose the **Program** and the **Start date**.
-3. Fill in **One student**, upload **A CSV file** or paste the list.
-4. Tick the box that says the students have been notified, and press **Check the list**.
+1. Open the school's page, choose **Enroll students**, then **One student** or **A list**.
+2. Choose the **Program** and the **Start date**, and tick the box that says the students have been notified.
+3. For one student, type the details and press **Check the details**.
+4. For a list, choose **A CSV file** or paste it, and press **Check the list**.
 5. Press **Create these student records** and confirm.
 
 Then choose a mentor for each student, which sends the student the welcome email. **A student to add**, under **Requests from institutions**, reminds you.
@@ -195,10 +195,11 @@ Do not send these students to the registration form as well. That makes a second
 
 You get the email "Semester report drafted".
 
-1. On **Overview**, press **Review** on **Semester reports**, then **Review** beside the draft.
-2. To print what the students wrote, press **Ask the students**. The line above the button says how many have not answered yet. Once they have answered, press **Check the students' answers again**.
-3. Edit the text, tick the quotes to print and press **Save the report**.
-4. Press **Approve this report**.
+1. On **Overview**, press **Review** on **Semester reports**, then **Review** beside the draft. It opens on **Write**, which has three steps.
+2. In **The students' answers**, press **Ask the students** if the page says that some have not answered yet. Before you approve, press **Check the students' answers again** to bring in the new answers.
+3. In **Write the report**, each line says what the report will print there. Open one to write in it. Open **The quotes your students released** and tick the ones to print. Press **Save the report**.
+4. Open **As it prints** to read the report as it was last saved.
+5. Press **Approve this report**, there or on **Write**.
 
 The school is emailed and can read the report. To change it later, press **Reopen for editing**, which hides it from the school until you approve it again.
 

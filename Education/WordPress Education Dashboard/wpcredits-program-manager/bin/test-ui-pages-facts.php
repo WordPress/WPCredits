@@ -10,6 +10,8 @@
  *   shows how many, 0 too; one that does not shows nothing.
  * - **The facts are a description list**: a name and its value in a group each, in the order given. A value that is not
  *   there is said in words, never left blank, so nobody reads a gap as a fault of the page.
+ * - **A link to a part of another page goes there**: emails sent before a page was split name the view and the part, never
+ *   the page. The row names the parts each page holds, and dashboard-open.js moves to the right one (run in node).
  * - **Everything printed is escaped**: only a fact's `html` is printed as given, which its caller escaped.
  * - **The sheet**: both parts between their own marker comments, on the parts' own colors; the page shown is told by its
  *   underline and its ink, not by a color alone; a link is 44px high, for a thumb; two facts stand side by side on a
@@ -90,7 +92,21 @@ ck(
 $none = $pages;
 unset( $none['items'][0]['current'] );
 ck( 'with no page marked as shown, none is', array( '' !== part( 'pages', $none ), substr_count( part( 'pages', $none ), 'aria-current' ) ), array( true, 0 ) );
+$held                          = $pages;
+$held['items'][1]['anchors'] = array( 'wpcpm-people', 'wpcpm-"x' );
+ck( 'a link names the parts its page holds, for a link to one of them that names no page', false !== strpos( part( 'pages', $held ), '<a href="https://example.org/?p=accounts" data-wpcpm-anchors="wpcpm-people wpcpm-&quot;x">' ), true );
 ck( 'one page alone needs no row', part( 'pages', array( 'label' => 'X', 'items' => array( $pages['items'][0] ) ) ), '' );
+
+// ------------------------------------------------------------------ a link to a part of another page
+echo "--- a link to a part that stands on another page (bin/js/pages-anchors.js)\n";
+$node = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
+if ( '' === $node ) {
+	echo "skip the script was not run: node is not on the path\n";
+} else {
+	exec( escapeshellarg( $node ) . ' ' . escapeshellarg( __DIR__ . '/js/pages-anchors.js' ) . ' ' . escapeshellarg( __DIR__ . '/../assets/js/dashboard-open.js' ) . ' 2>&1', $said, $ended );
+	echo implode( "\n", $said ) . "\n";
+	ck( 'every scenario of the script holds', array( $ended, count( preg_grep( '/^ok   /', $said ) ) ), array( 0, 7 ) );
+}
 
 // ------------------------------------------------------------------ the facts
 echo "--- facts(): a description list, in the order given\n";

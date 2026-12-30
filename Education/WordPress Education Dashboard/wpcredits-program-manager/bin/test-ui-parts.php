@@ -528,6 +528,12 @@ ck( 'list_open(): facts under prints the list\'s modifier; no option, or any oth
 	WPCPM_UI::list_open( array( 'facts' => 'beside' ) ),
 	WPCPM_UI::list_open( array( 'facts' => '' ) ),
 ), array( '<ul class="wpcpm-ui-list wpcpm-ui-list--under">', '<ul class="wpcpm-ui-list">', '<ul class="wpcpm-ui-list">', '<ul class="wpcpm-ui-list">' ) );
+// 1.123.145: a list with its facts beside the name says that its titles are names, so on a phone a tag that would break one goes under it.
+ck( 'list_open(): titles names prints the modifier; with the facts under the name both are printed; any other value prints the list as before', array(
+	WPCPM_UI::list_open( array( 'titles' => 'names' ) ),
+	WPCPM_UI::list_open( array( 'titles' => 'names', 'facts' => 'under' ) ),
+	WPCPM_UI::list_open( array( 'titles' => 'sentences' ) ),
+), array( '<ul class="wpcpm-ui-list wpcpm-ui-list--names">', '<ul class="wpcpm-ui-list wpcpm-ui-list--under wpcpm-ui-list--names">', '<ul class="wpcpm-ui-list">' ) );
 // Task 18c, point 10: the fold's chevron is WordPress's filled chevron the approved prototype drew, at its scale (a
 // 24-unit glyph 28px wide centered in a 20px box), in the second ink through currentColor.
 ck( 'the fold\'s chevron: the prototype\'s filled glyph, at its 28/24 scale in the 20px box, in currentColor', WPCPM_Icons::ui( 'chevron', 20 ), '<svg class="wpcpm-icon wpcpm-icon--chevron" width="20" height="20" viewBox="3.43 3.43 17.14 17.14" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.5 11.6 12 16l-5.5-4.4.9-1.2L12 14l4.5-3.6 1 1.2z" /></svg>' );
@@ -940,6 +946,34 @@ ck( 'an item\'s article: the names it is known by first, as given, then the part
 	'<article class="a&quot; b wpcpm-ui-item" id="x&quot;1">',
 ) );
 
+// 1.123.145: the steps of a task a person works through in order. A step is a fold, or stands open with a heading; its
+// number leads it, a done one says so, and the step to take now is marked for a screen reader too.
+$steps_made = WPCPM_UI::steps(
+	array(
+		array( 'title' => 'Get <it>', 'state' => 'done', 'second' => 'May 9', 'body' => '<p>a</p>' ),
+		array( 'title' => 'Sign it', 'state' => 'now', 'body' => '<p>b</p>', 'fold' => false, 'id' => 'st-2' ),
+		array( 'title' => 'Send it', 'body' => '<p>c</p>', 'open' => true, 'id' => 'st-3' ),
+	)
+);
+ck( 'steps: one ordered list, a number each, a fold for a step unless it stands open', array(
+	substr_count( $steps_made, '<ol class="wpcpm-ui-steps">' ),
+	substr_count( $steps_made, '<li class="wpcpm-ui-steps__item' ),
+	(int) preg_match_all( '#<span class="wpcpm-ui-steps__mark" aria-hidden="true">(\d)</span>#', $steps_made, $steps_marks ),
+	$steps_marks[1],
+	substr_count( $steps_made, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"' ),
+	false !== strpos( $steps_made, '<div class="wpcpm-ui-steps__open" id="st-2"><h3 class="wpcpm-ui-h">Sign it</h3><p>b</p></div>' ),
+	false !== strpos( $steps_made, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="st-3">' ),
+), array( 1, 3, 3, array( '1', '2', '3' ), 2, true, true ) );
+ck( 'steps: a done one has the green tag, the one to take now says so, and a title is escaped', array(
+	substr_count( $steps_made, WPCPM_UI::state_tag( 'done', 'Done' ) ),
+	substr_count( $steps_made, 'wpcpm-ui-steps__item--done' ),
+	substr_count( $steps_made, '<li class="wpcpm-ui-steps__item wpcpm-ui-steps__item--now" aria-current="step">' ),
+	false !== strpos( $steps_made, 'Get &lt;it&gt;' ),
+	WPCPM_UI::steps( array() ),
+), array( 1, 1, 1, true, '' ) );
+
+ck( 'fields side by side: one box each, an empty one left out, no box for none', array( WPCPM_UI::side_by_side( array( '<i>a</i>', '', '<i>b</i>' ) ), WPCPM_UI::side_by_side( array( '' ) ) ), array( '<div class="wpcpm-ui-pair"><div class="wpcpm-ui-pair__item"><i>a</i></div><div class="wpcpm-ui-pair__item"><i>b</i></div></div>', '' ) );
+
 // Task 18a, point 1: the agreement review's checklist is a plain list the helper prints from plain sentences, each
 // line with a class of its own (the sheet keys the room between lines on it, never on an element); none for no lines.
 ck( 'a checklist: one list, each sentence a line with the line\'s own class, escaped; no lines print nothing', array(
@@ -984,9 +1018,7 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-administrators-dashboard.php' => array( 'wpcpm-ui-fold', 'wpcpm-ui-fold--row', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__head', 'wpcpm-ui-fold__help', 'wpcpm-ui-group__note' ),
 	// Task V1: an agreement's review is a block of its item (ruling 12); a code in a cell (ruling 8). The Tools section draws
 	// today's offers on the parts (ruling 5), so it builds no row media by hand any more.
-	// Institution Dashboard, Task 17: Enroll students is the view's content, a block with no head (M22); its two field sets
-	// are the choice group's fieldset with an in-card heading as their legend, 24px under the field above (no part prints
-	// a set of fields).
+	// Institution Dashboard, Task 17: Enroll students is the view's content, a block with no head (M22).
 	// The planner's disclosure shell stays closed until chosen or refused. Its More dates is one field of eight date boxes
 	// under a legend with one hint (Gate B, 18 Dec): no part prints a group of boxes, so the field's own classes are
 	// written by hand on the fieldset, the legend, the boxes and the hint.
@@ -994,13 +1026,13 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-group-sessions.php' => array( 'wpcpm-ui-block', 'wpcpm-ui-choices__legend', 'wpcpm-ui-field', 'wpcpm-ui-field__control', 'wpcpm-ui-field__control--date', 'wpcpm-ui-field__hint', 'wpcpm-ui-fold', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	'includes/modules/class-wpcpm-institution-accounts-view.php' => array( 'wpcpm-ui-bar' ),
 	'includes/modules/class-wpcpm-institution-agreements-view.php' => array( 'wpcpm-ui-bar', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
-	'includes/modules/class-wpcpm-institution-import-form.php'  => array( 'wpcpm-ui-block', 'wpcpm-ui-choices', 'wpcpm-ui-choices--set', 'wpcpm-ui-h' ),
+	'includes/modules/class-wpcpm-institution-import-form.php'  => array( 'wpcpm-ui-block' ),
 	'includes/modules/class-wpcpm-institution-panel.php'        => array( 'wpcpm-ui-block', 'wpcpm-ui-item__part' ),
-	'includes/modules/class-wpcpm-institution-reports-view.php' => array( 'wpcpm-ui-bar', 'wpcpm-ui-fields', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
+	'includes/modules/class-wpcpm-institution-reports-view.php' => array( 'wpcpm-ui-bar', 'wpcpm-ui-fields', 'wpcpm-ui-fields--act', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	// Institution Dashboard, Task 16: the sign-in line is a block of the student's card, and so is the card itself.
 	'includes/modules/class-wpcpm-institution-resend.php'       => array( 'wpcpm-ui-block' ),
 	// Institution Dashboard, Task 15: the roster's groups print the card fold's section, disclosure, head and body by hand (planner's P7: a card shell would be drawn open); the filter bar's row of fields; a view's blocks. Each student is inner_open().
-	'includes/modules/class-wpcpm-institution-roster-view.php'  => array( 'wpcpm-ui-block', 'wpcpm-ui-fields', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
+	'includes/modules/class-wpcpm-institution-roster-view.php'  => array( 'wpcpm-ui-block', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	'includes/modules/class-wpcpm-institution-student-view.php' => array( 'wpcpm-ui-block' ),
 	// Institutions off Airtable, release 2, Task 16: the Partnerships view's folded stage groups print the card fold's section,
 	// disclosure, head and body by hand, as the roster's groups do (a stage name is data, so no card shell); Mine or All is
@@ -1011,8 +1043,9 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-mentor-applications-view.php' => array( 'wpcpm-ui-bar' ),
 	// The editor's disclosure shell and field sets are containers for shared fields.
 	'includes/modules/class-wpcpm-mentor-availability.php'      => array( 'wpcpm-ui-choices', 'wpcpm-ui-choices--set', 'wpcpm-ui-fold', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-h' ),
-	// The Mentor impact view: the one div its filter and its search sit in, as the Mentors view's (the part prints neither).
-	'includes/modules/class-wpcpm-mentor-impact-view.php'       => array( 'wpcpm-ui-bar' ),
+	// The Mentor impact view: the one div its filter and its search sit in, as the Mentors view's (the part prints neither),
+	// and the block that gives its figures their margin (1.123.145).
+	'includes/modules/class-wpcpm-mentor-impact-view.php'       => array( 'wpcpm-ui-bar', 'wpcpm-ui-block' ),
 	// The filter and search helpers do not print their surrounding bar.
 	'includes/modules/class-wpcpm-mentors-dashboard.php'        => array( 'wpcpm-ui-bar' ),
 	// The Mentors view (task B11): the one div its filter sits in (the part prints none).
@@ -1043,6 +1076,21 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-tutor-card.php'               => array( 'wpcpm-ui-block', 'wpcpm-ui-field', 'wpcpm-ui-field__control', 'wpcpm-ui-field__control--textarea', 'wpcpm-ui-field__label' ),
 ) );
 
+
+// A key and value table on two columns (short pages, 1.123.145): its own modifier, and only on a key and value table.
+ck( 'table_open( two ): a key and value table says it may stand on two columns; no other table does, and none says so unasked', array(
+	WPCPM_UI::table_open( array(), array( 'keyvalue' => true, 'two' => true ) ),
+	WPCPM_UI::table_open( $cols, array( 'two' => true ) ) === $t,
+	WPCPM_UI::table_open( $cols, array( 'keyvalue' => true, 'two' => false ) ) === WPCPM_UI::table_open( $cols, array( 'keyvalue' => true ) ),
+), array( '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table"><tbody role="rowgroup">', true, true ) );
+
+// Fields side by side (short pages, 1.123.145): the fields as given, two to a line or three, and nothing for none.
+ck( 'columns(): the fields in one grid, two to a line, or three where asked, and nothing for no fields', array(
+	WPCPM_UI::columns( array( '<div>a</div>', '<div>b</div>' ) ),
+	WPCPM_UI::columns( array( '<div>a</div>' ), 3 ),
+	WPCPM_UI::columns( array( '<div>a</div>' ), 7 ),
+	WPCPM_UI::columns( array() ),
+), array( '<div class="wpcpm-ui-cols"><div>a</div><div>b</div></div>', '<div class="wpcpm-ui-cols wpcpm-ui-cols--3"><div>a</div></div>', '<div class="wpcpm-ui-cols"><div>a</div></div>', '' ) );
 
 // 1.123.93, fix round 2: a long unbroken run in typed words gets a break opportunity after every 10 characters; every
 // shorter word is exactly what esc_html() gives. Characters are grapheme clusters; an entity counts as one.

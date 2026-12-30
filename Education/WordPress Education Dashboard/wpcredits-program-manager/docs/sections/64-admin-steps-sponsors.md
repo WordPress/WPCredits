@@ -15,7 +15,7 @@ Under the company's name are its pages: **Overview**, **Record**, **Accounts**, 
 
 You get the email "New sponsor application from {company}".
 
-1. On **Overview**, press **Review** on **Sponsor applications**.
+1. On **Overview**, press **Review** on **Sponsor applications**. The one that has waited longest is open. For another, press its name.
 2. Read the lines under the company's name. They say if the company is already on the site, and why the anti-spam checks held an application. No lines means that nothing was noticed.
 3. Open **Read the application**, then press the button that fits:
 
@@ -50,7 +50,7 @@ The company's contact gets an email with a link to set a password. To send it ag
 
 You get the email "{company} uploaded a signed Collaboration Agreement".
 
-1. On **Overview**, press **Review** on **Sponsor Collaboration Agreements**.
+1. On **Overview**, press **Review** on **Sponsor Collaboration Agreements**. The one that has waited longest is open. For another, press its name.
 2. Press **Download** and read the whole document. Check the names, and that it promises nothing the program has not agreed to.
 3. If it is right, press **Accept it**. If not, press **Return with a note**, write what has to change and press **Return it with this note**.
 
@@ -67,7 +67,7 @@ The company is emailed either way.
 
 No email tells you. Look for **Sponsor offers to review** and **Sponsor posts to review** on **Overview**.
 
-1. Press **Review** and read the offer, or press **Preview the post**.
+1. Press **Review**. The one that has waited longest is open. For another, press its name. Read the offer, or press **Preview the post**.
 2. If it is right, press **Approve** for an offer or **Publish** for a post. It is live at once.
 3. If not, press **Return with a note**, write what should change and press **Return it with this note**. The sponsor is emailed.
 
@@ -78,9 +78,9 @@ An offer with no code or link left cannot be approved. Return it.
 You get the email "{company} planned an event".
 Sponsors can plan events once **Use the sponsor tiers** is ticked in Settings.
 
-1. On **Overview**, press **Review** on **Events**.
+1. On **Overview**, press **Review** on **Events**. The one that has waited longest is open. For another, press its name.
 2. Press **Approve**, or **Return with a note**.
-3. To call off an approved event, press **Cancel with a note**. You cannot undo it.
+3. To call off an approved event, press its name, then **Cancel with a note**. You cannot undo it.
 
 The company is emailed. When you cancel an approved event, everyone who joined is emailed too.
 
@@ -88,11 +88,11 @@ The company is emailed. When you cancel an approved event, everyone who joined i
 
 1. On **Overview**, open **Events**, then **Plan an event of the program's**.
 2. Fill in the form and press **Plan the event**. People can join at once.
-3. To change it later, press **Change the event** or **Cancel the event**. Everyone who joined is emailed when you cancel, or change the time, length, title or link. You cannot undo a cancellation.
+3. To change it later, press its name, then **Change the event** or **Cancel the event**. Everyone who joined is emailed when you cancel, or change the time, length, title or link. You cannot undo a cancellation.
 
 ### Make a sponsor's annual report
 
-1. On **Overview**, press **Review** on **Sponsor reports**, then **Open** beside the draft.
+1. On **Overview**, press **Review** on **Sponsor reports**. The one that has waited longest is open. For another, press its name. Then press **Open**.
 2. Write each section and press **Save the text**.
 3. Press **Preview** to check it.
 4. Press **Mark final**.

@@ -791,6 +791,10 @@ if ( ! class_exists( 'WPCPM_Institution_Roster_View' ) ) {
 }
 if ( ! class_exists( 'WPCPM_Institution_Details_Card' ) ) {
 	class WPCPM_Institution_Details_Card {
+		// As the real card: drawn for who may correct the details, never for a tutor (1.123.145).
+		public static function draws( $record_id ) {
+			return ! empty( WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, WPCPM_Institution_Policy::subject_institution( $record_id ) )['allowed'] );
+		}
 		public static function render( $record_id, array $context ) {
 			$GLOBALS['cards'][]      = array( 'details', $record_id, $context );
 			$GLOBALS['card_calls'][] = __CLASS__;
@@ -802,6 +806,9 @@ if ( ! class_exists( 'WPCPM_Institution_Details_Card' ) ) {
 }
 if ( ! class_exists( 'WPCPM_Institution_People' ) ) {
 	class WPCPM_Institution_People {
+		const ARG_ADD = 'wpcpm_people_add';
+		// As the real card: how many people act for the school, for the link to its page (1.123.145).
+		public static function count_for( $record_id ) { return count( WPCPM_Institution_Members::members_of( $record_id ) ); }
 		// The words the institution's history reads a member row with (`WPCPM_Institution_History`), which its own
 		// suite checks against the real card.
 		public static function how_label( $how ) { return 'How: ' . $how; }

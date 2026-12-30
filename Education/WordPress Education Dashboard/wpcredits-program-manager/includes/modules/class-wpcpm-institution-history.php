@@ -68,7 +68,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class WPCPM_Institution_History {
 
 	/** The History card's prefix for its page and rows in the address (`WPCPM_List_State`). */
-	private const PREFIX = 'wpcpm_history';
+	const PREFIX = 'wpcpm_history';
 
 	/** The kind of the row a stopped import leaves, which is worded from its facts and not from its message. */
 	const KIND_IMPORT_STOPPED = 'import_stopped';
@@ -89,13 +89,15 @@ class WPCPM_Institution_History {
 	const KEY_HISTORY = 'admin-history';
 
 	/**
-	 * The For Administrators section for one institution.
+	 * The For Administrators section for one institution: one of its two cards, for the page of the view that holds it, or
+	 * both.
 	 *
 	 * @param string $record_id The institution's Airtable record ID.
+	 * @param string $page      `WPCPM_Institutions_Dashboard::PAGE_APPLICATION`, `PAGE_HISTORY`, or '' for both cards.
 	 * @return string Escaped markup, or '' for a viewer who cannot manage the program and for an ID
 	 *                that is no record.
 	 */
-	public static function render( $record_id ) {
+	public static function render( $record_id, $page = '' ) {
 		$record_id = trim( (string) $record_id );
 
 		// The one question asked before anything of the section is read.
@@ -103,7 +105,17 @@ class WPCPM_Institution_History {
 			return '';
 		}
 
-		return self::render_parts( $record_id );
+		return self::render_parts( $record_id, (string) $page );
+	}
+
+	/**
+	 * How many rows the history holds, for the link to its page.
+	 *
+	 * @param string $record_id The institution's record ID.
+	 * @return int
+	 */
+	public static function count_for( $record_id ) {
+		return count( WPCPM_Institution_Audit::entries_for( $record_id, 0 ) );
 	}
 
 	/**
@@ -114,39 +126,44 @@ class WPCPM_Institution_History {
 	 * sentence, then the moment whole and who, a long name broken, so no line runs past the card.
 	 *
 	 * @param string $record_id The institution's record ID, already checked.
+	 * @param string $page      The page drawn, as `render()` takes it.
 	 * @return string Escaped markup.
 	 */
-	private static function render_parts( $record_id ) {
+	private static function render_parts( $record_id, $page ) {
 		ob_start();
 
 		printf( '<div id="%s">', esc_attr( self::ANCHOR ) );
 
-		WPCPM_Dashboard_Card::open(
-			array(
-				'key'           => self::KEY_ANSWERS,
-				'title'         => self::answers_title(),
-				'open'          => true,
-				'prefix'        => 'wpcpm-',
-				'id_on'         => 'section',
-				'section_class' => '',
-				'title_id'      => true,
-			)
-		);
-		echo self::answers_parts( $record_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-		WPCPM_Dashboard_Card::close();
+		if ( WPCPM_Institutions_Dashboard::PAGE_HISTORY !== $page ) {
+			WPCPM_Dashboard_Card::open(
+				array(
+					'key'           => self::KEY_ANSWERS,
+					'title'         => self::answers_title(),
+					'open'          => true,
+					'prefix'        => 'wpcpm-',
+					'id_on'         => 'section',
+					'section_class' => '',
+					'title_id'      => true,
+				)
+			);
+			echo self::answers_parts( $record_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+			WPCPM_Dashboard_Card::close();
+		}
 
-		WPCPM_Dashboard_Card::open(
-			array(
-				'key'           => self::KEY_HISTORY,
-				'title'         => self::history_title(),
-				'open'          => true,
-				'prefix'        => 'wpcpm-',
-				'id_on'         => 'section',
-				'section_class' => '',
-			)
-		);
-		echo self::history_parts( $record_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-		WPCPM_Dashboard_Card::close();
+		if ( WPCPM_Institutions_Dashboard::PAGE_APPLICATION !== $page ) {
+			WPCPM_Dashboard_Card::open(
+				array(
+					'key'           => self::KEY_HISTORY,
+					'title'         => self::history_title(),
+					'open'          => true,
+					'prefix'        => 'wpcpm-',
+					'id_on'         => 'section',
+					'section_class' => '',
+				)
+			);
+			echo self::history_parts( $record_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+			WPCPM_Dashboard_Card::close();
+		}
 
 		echo '</div>';
 
@@ -196,6 +213,7 @@ class WPCPM_Institution_History {
 			array( $label, $text ),
 			array(
 				'keyvalue'   => true,
+				'two'        => true,
 				'labelledby' => WPCPM_Dashboard_Card::title_id( 'wpcpm-' . self::KEY_ANSWERS ),
 			)
 		);
@@ -278,7 +296,7 @@ class WPCPM_Institution_History {
 		}
 
 		$to    = static function ( array $change ) use ( $record_id, $state ): string {
-			return WPCPM_Institutions_Dashboard::view_url( WPCPM_Institutions_Dashboard::VIEW_ADMINISTRATORS, $record_id, WPCPM_List_State::args( $state, $change ) ) . '#wpcpm-' . self::KEY_HISTORY;
+			return WPCPM_Institutions_Dashboard::card_url( self::KEY_HISTORY, $record_id, '', WPCPM_List_State::args( $state, $change ) );
 		};
 		$sizes = array();
 

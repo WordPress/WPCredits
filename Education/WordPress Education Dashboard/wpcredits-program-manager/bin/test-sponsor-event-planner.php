@@ -642,7 +642,8 @@ class WPCPM_Sponsors_Dashboard {
 	 * outcome goes on the dashboard's own channel, as the real one puts it, beside whatever the
 	 * planner kept, and the page the press goes back to takes it first (`draw()`).
 	 */
-	public static function leave( $status, $card, $record = '', $detail = '', $args = array() ) {
+	public static function leave( $status, $card, $record = '', $detail = '', $args = array(), $item = 0 ) {
+		$GLOBALS['left_item'] = $item;
 		$GLOBALS['left'] = array_merge( array( $status, $card, $record, $detail ), array() === $args ? array() : array( $args ) );
 		WPCPM_Flash::set( self::FLASH, array( 'status' => (string) $status, 'card' => (string) $card, 'detail' => (string) $detail ) );
 		throw new Planner_Test_Left( (string) $status );
@@ -789,6 +790,8 @@ require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
 // The template registry, which every event and term email is filled from since 1.123.9.
 require_once __DIR__ . '/../includes/mail/class-wpcpm-mail-catalog.php';
 require_once __DIR__ . '/../includes/mail/class-wpcpm-mail-templates.php';
+// The dashboards' shell, which says what the last press was made on.
+require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-event.php';
 
 // Loaded only when it is there, so that before it exists every check below fails on its own.
@@ -1605,6 +1608,7 @@ $cancel_left = attempt(
 );
 
 ck( 'the member cancels it: sevent-canceled, on the Events card, and everyone who joined has been told', $cancel_left, array( 'sevent-canceled', 'events', PARTNER, 'Everyone who joined has been told.' ) );
+ck( 'and it names the event it was made on, so the page it goes back to can show it (1.123.145)', static function () { return $GLOBALS['left_item'] ?? null; }, $e1 );
 ck( 'the store canceled it and wrote its row, on the member ground', static function () use ( $e1 ) { $last = last_row(); return array( meta( $e1, '_wpcpm_sevent_state' ), $last['kind'], $last['ground'], $last['actor'] ); }, array( 'cancelled', 'sponsor_event_cancelled', 'member', PARTNER_REP ) );
 ck(
 	'the people on it, the member and the program contact are told, in that order',
@@ -1639,9 +1643,9 @@ ck(
 	'a second press on a page drawn before the cancel is told it was canceled, and nothing is written or mailed',
 	static function () use ( $e1 ) {
 		$before = store_state();
-		return array( press( 'handle_cancel', array( 'wpcpm_sponsor' => PARTNER, 'wpcpm_sevent_id' => (string) $e1 ), PARTNER_REP ), press( 'handle_change', form( PARTNER, array( 'wpcpm_sevent_id' => (string) $e1 ) ), PARTNER_REP ), store_state() === $before );
+		return array( press( 'handle_cancel', array( 'wpcpm_sponsor' => PARTNER, 'wpcpm_sevent_id' => (string) $e1 ), PARTNER_REP ), $GLOBALS['left_item'], press( 'handle_change', form( PARTNER, array( 'wpcpm_sevent_id' => (string) $e1 ) ), PARTNER_REP ), store_state() === $before );
 	},
-	array( array( 'sevent-was-canceled', 'events', PARTNER, '' ), array( 'sevent-was-canceled', 'events', PARTNER, '' ), true )
+	array( array( 'sevent-was-canceled', 'events', PARTNER, '' ), $e1, array( 'sevent-was-canceled', 'events', PARTNER, '' ), true )
 );
 ck(
 	'with the event canceled the Partner may plan again, and the form is drawn in its place, on the member\'s clock',

@@ -323,8 +323,16 @@ final class WPCPM_Sponsor_Event_Planner {
 		$until    = self::until_of( $row );
 		$extra    = WPCPM_Sponsor_Event::extra_events( $row, $until );
 
-		if ( array() !== $upcoming ) {
+		// Once more after its last press, the event a sponsor that no longer holds the planner canceled (1.123.145): with
+		// it gone nothing else on the page would say which event the outcome is about.
+		$canceled = $offered ? null : self::just_canceled( $record );
+
+		if ( array() !== $upcoming || null !== $canceled ) {
 			self::subheading( __( 'Your event', 'wpcredits-program-manager' ) );
+		}
+
+		if ( null !== $canceled ) {
+			self::render_canceled( $canceled, $zone );
 		}
 
 		foreach ( $upcoming as $event ) {
@@ -347,6 +355,60 @@ final class WPCPM_Sponsor_Event_Planner {
 	}
 
 	/**
+	 * The sponsor's own event that the last press was made on, when it is canceled (1.123.145): what `leave()` named, read
+	 * from the page's one-time outcome, so the answer is null again on the next page.
+	 *
+	 * @param string $record Sponsor key.
+	 * @return WP_Post|null
+	 */
+	public static function just_canceled( $record ) {
+		$event_id = WPCPM_Dashboard_Card::named_item( 'wpcpm-sponsor-' . self::CARD );
+		$event    = $event_id > 0 ? get_post( $event_id ) : null;
+
+		if ( ! WPCPM_Sponsor_Event::is_event( $event ) || WPCPM_Sponsor_Event::is_program( $event ) || trim( (string) $record ) !== WPCPM_Sponsor_Event::sponsor_of( $event ) ) {
+			return null;
+		}
+
+		return WPCPM_Sponsor_Event::STATE_CANCELLED === WPCPM_Sponsor_Event::facts( $event )['state'] ? $event : null;
+	}
+
+	/**
+	 * A canceled event, to read: its title, when it was to run and its state, with nothing to press.
+	 *
+	 * @param WP_Post      $event The event.
+	 * @param DateTimeZone $zone  The viewer's clock.
+	 */
+	private static function render_canceled( WP_Post $event, DateTimeZone $zone ) {
+		echo '<div class="wpcpm-sevent__own">';
+		self::render_facts( WPCPM_Sponsor_Event::facts( $event ), $zone, __( 'Canceled', 'wpcredits-program-manager' ) );
+		echo '</div>';
+	}
+
+	/**
+	 * An event's title, when it runs on the viewer's clock with the clock named, and its state.
+	 *
+	 * @param array        $facts The event's facts.
+	 * @param DateTimeZone $zone  The viewer's clock.
+	 * @param string       $state Its state, in words.
+	 */
+	private static function render_facts( array $facts, DateTimeZone $zone, $state ) {
+		printf( '<p class="wpcpm-sevent__title">%s</p>', esc_html( $facts['title'] ) );
+		printf(
+			'<p class="wpcpm-sevent__meta">%s</p>',
+			esc_html(
+				sprintf(
+					/* translators: 1: the day and the start and end times, 2: how long it runs, e.g. 60 minutes, 3: the time zone's name. */
+					__( '%1$s, %2$s, in your time zone (%3$s).', 'wpcredits-program-manager' ),
+					WPCPM_Mentor_Calls::format_range( $facts['start'], $facts['end'], $zone ),
+					WPCPM_Sponsor_Event::length_line( $facts['minutes'] ),
+					WPCPM_Mentor_Availability::zone_label( $zone->getName() )
+				)
+			)
+		);
+		printf( '<p class="wpcpm-sevent__state">%s</p>', esc_html( $state ) );
+	}
+
+	/**
 	 * The sponsor's event still to take place: its title, when it runs on the viewer's clock with
 	 * the clock named, its state and how many joined, then Change while the sponsor holds the
 	 * planner, and Cancel.
@@ -362,20 +424,7 @@ final class WPCPM_Sponsor_Event_Planner {
 		$facts = WPCPM_Sponsor_Event::facts( $event );
 
 		echo '<div class="wpcpm-sevent__own">';
-		printf( '<p class="wpcpm-sevent__title">%s</p>', esc_html( $facts['title'] ) );
-		printf(
-			'<p class="wpcpm-sevent__meta">%s</p>',
-			esc_html(
-				sprintf(
-					/* translators: 1: the day and the start and end times, 2: how long it runs, e.g. 60 minutes, 3: the time zone's name. */
-					__( '%1$s, %2$s, in your time zone (%3$s).', 'wpcredits-program-manager' ),
-					WPCPM_Mentor_Calls::format_range( $facts['start'], $facts['end'], $zone ),
-					WPCPM_Sponsor_Event::length_line( $facts['minutes'] ),
-					WPCPM_Mentor_Availability::zone_label( $zone->getName() )
-				)
-			)
-		);
-		printf( '<p class="wpcpm-sevent__state">%s</p>', esc_html( self::state( $facts, $offered ) ) );
+		self::render_facts( $facts, $zone, self::state( $facts, $offered ) );
 
 		if ( $offered ) {
 			self::render_change( $record, $event, $facts, $zone, $row );
@@ -1181,12 +1230,12 @@ final class WPCPM_Sponsor_Event_Planner {
 		$canceled = WPCPM_Sponsor_Event::cancel( $event, get_current_user_id() );
 
 		if ( is_wp_error( $canceled ) ) {
-			self::leave( self::status_of( $canceled ), $record );
+			self::leave( self::status_of( $canceled ), $record, '', array(), (int) $event->ID );
 		}
 
 		self::mail_members( $record, $event->ID, self::MAIL_CANCELED, $claim['decision']['ground'] );
 		self::mail_contact( $record, $event->ID, self::MAIL_CANCELED, $claim['decision']['ground'] );
-		self::leave( 'sevent-canceled', $record, self::told( $canceled, $event ) );
+		self::leave( 'sevent-canceled', $record, self::told( $canceled, $event ), array(), (int) $event->ID );
 	}
 
 	/**
@@ -2023,9 +2072,10 @@ final class WPCPM_Sponsor_Event_Planner {
 	 * @param string   $record The sponsor, for the manager switcher; '' to land on the page as is.
 	 * @param string   $detail A sentence after the status's own, or ''.
 	 * @param string[] $args   The values the status's sentence names, in its order, or none.
+	 * @param int      $item   The event a cancel was for, which the card may have to show once more (`just_canceled()`), or 0.
 	 */
-	private static function leave( $status, $record, $detail = '', array $args = array() ) {
-		call_user_func( array( 'WPCPM_Sponsors_Dashboard', 'leave' ), $status, self::CARD, $record, $detail, $args );
+	private static function leave( $status, $record, $detail = '', array $args = array(), $item = 0 ) {
+		call_user_func( array( 'WPCPM_Sponsors_Dashboard', 'leave' ), $status, self::CARD, $record, $detail, $args, (int) $item );
 		exit;
 	}
 

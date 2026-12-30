@@ -45,7 +45,8 @@
  *
  * The bar over a list whose rows are selected (`.wpcpm-ui-pick-bar`, `WPCPM_UI::pick_bar()`) counts its boxes as they are
  * ticked, and says what to do next, in the words the server printed: with none ticked what it is for, with some how
- * many. On a phone, where the bar scrolls away, the way back to it (`WPCPM_UI::pick_jump()`) shows while a box is ticked
+ * many: at its start, beside its press, and in the heading of a folded group of the rows for the group's own
+ * (`data-wpcpm-picked-here`, `WPCPM_UI::fold_head()`), so a closed group does not hide a tick. On a phone, where the bar scrolls away, the way back to it (`WPCPM_UI::pick_jump()`) shows while a box is ticked
  * and the bar is out of sight. Its Select all ticks them where they are, up to the most one change takes,
  * and opens a folded group that holds one; where the page draws only some of the rows the link is followed, with the
  * bar's fields as they are, and the server draws them all. Its Clear takes every tick off.
@@ -568,6 +569,8 @@
 			}
 		} );
 
+		countFolds( bar );
+
 		// The question starts with how many, as the server's own does. With no row selected the server says to select one
 		// first, so the press has no question to ask before it.
 		if ( bar.wpcpmPartsAsk && on ) {
@@ -582,6 +585,37 @@
 		if ( jump ) {
 			jump.hidden = ! on || bar.wpcpmPartsSeen;
 		}
+	}
+
+	/**
+	 * Say in the heading of each folded group of a bar's rows how many of its own are selected; nothing with none.
+	 *
+	 * @param {Element} bar The bar's form.
+	 */
+	function countFolds( bar ) {
+		var places = [];
+		var picked = [];
+
+		each( boxesOf( bar ), function ( box ) {
+			var fold = box.closest( '.wpcpm-ui-fold' );
+			var place = fold ? fold.querySelector( '[data-wpcpm-picked-here]' ) : null;
+			var at = place ? places.indexOf( place ) : -1;
+
+			if ( ! place ) {
+				return;
+			}
+
+			if ( -1 === at ) {
+				at = places.push( place ) - 1;
+				picked[ at ] = 0;
+			}
+
+			picked[ at ] += box.checked ? 1 : 0;
+		} );
+
+		each( places, function ( place, i ) {
+			place.textContent = picked[ i ] ? place.getAttribute( 'data-wpcpm-picked-here' ).replace( '%s', String( picked[ i ] ) ) : '';
+		} );
 	}
 
 	/**

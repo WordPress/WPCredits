@@ -18,11 +18,15 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `WPCPM_Administrators_Dashboard::render()` before this class is asked for anything), and there is
  * no second page to create, adopt or lose.
  *
+ * **The view is three pages** (1.123.145), a row of links under its head, each at the view's address with `ARG_PAGE`: Chart,
+ * the first and the one shown when none is named, Month by month and Intakes. The four figures are on every page, since
+ * they answer the question the view is for, and so is how the numbers are made, a closed fold at the end.
+ *
  * **The chart is HTML and CSS**: one column per month, stacked from the baseline in the three kinds
  * (already on the program, confirmed and starting, in review), with the mentors' places as one line
  * across. No script and no library: the heights are percentages printed on each segment. Identity is
  * never color alone: the legend names the three, the review layer carries a diagonal hatch, and the
- * month table under the chart holds every number the chart draws. Each column is a tab stop whose
+ * month table, on its own page, holds every number the chart draws. Each column is a tab stop whose
  * accessible name says its numbers, and whose tooltip shows them on hover and focus.
  */
 final class WPCPM_Cohort_Timeline_View {
@@ -30,6 +34,10 @@ final class WPCPM_Cohort_Timeline_View {
 	/** The query argument the view is asked for by, and its one value. */
 	const ARG  = 'wpcpm_view';
 	const VIEW = 'cohort-timeline';
+
+	/** Which of the view's pages is shown, and their keys, the first shown for anything else. */
+	const ARG_PAGE      = 'wpcpm_page';
+	private const PAGES = array( 'chart', 'months', 'intakes' );
 
 	/** The card's key: its anchor is `wpcpm-cohort-timeline`. */
 	const CARD = 'cohort-timeline';
@@ -164,8 +172,8 @@ final class WPCPM_Cohort_Timeline_View {
 	 */
 
 	/**
-	 * The whole timeline: the head, the figures, the outlook, the chart, the month table, the intakes and
-	 * the notes on how the numbers are made.
+	 * One page of the timeline: the head, the row of pages, the four figures, the page's own part (the outlook and the
+	 * chart, the month table, or the intakes) and the notes on how the numbers are made.
 	 *
 	 * The head is the frame's, the one the Reference view opens with: the page's name, then the view's
 	 * in the serif. It has no way back of its own (1.123.70): the menu beside it is the way back, and a
@@ -174,8 +182,8 @@ final class WPCPM_Cohort_Timeline_View {
 	 *
 	 * Called from `WPCPM_Administrators_Dashboard::render()` alone, as the dashboard's cohort timeline view. The body
 	 * after the four figures is drawn on the shared parts (`render_view_parts()`) and a roster not read yet is said by
-	 * the parts' muted note (there is no list to be empty); the head, the four figures, the chart, the intakes and the
-	 * notes' lines are today's.
+	 * the parts' muted note (there is no list to be empty, and no page to choose); the head, the four figures, the chart,
+	 * the intakes and the notes' lines are today's.
 	 *
 	 * @param array  $report  What `WPCPM_Cohort_Timeline::report()` returned.
 	 * @param string $eyebrow The page's name, as the dashboard prints it, or '' for none. Markup.
@@ -216,64 +224,148 @@ final class WPCPM_Cohort_Timeline_View {
 			return;
 		}
 
-		$summary = $report['summary'];
+		// The months some students start in: the intakes, and how many of them the row says.
+		$starts = array_filter(
+			$report['months'],
+			static function ( $month ) {
+				return (int) $month['starts']['confirmed'] + (int) $month['starts']['review'] > 0;
+			}
+		);
+		$page   = self::page();
 
-		self::render_stats( $summary, false );
-
-		self::render_view_parts( $report );
+		self::render_pages( $page, count( $starts ) );
+		self::render_stats( $report['summary'], false );
+		self::render_view_parts( $report, $page, array() !== $starts );
 	}
 
 	/**
-	 * The view's body after the four figures on the shared parts (design 2.2, 2.7, 2.11, 4.1; builder's call 25), and
-	 * the view's end.
+	 * The page the address asks for.
+	 *
+	 * @return string `chart`, `months` or `intakes`; the first for one that is not there.
+	 */
+	private static function page() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view to read, which changes nothing.
+		$asked = isset( $_GET[ self::ARG_PAGE ] ) && is_scalar( $_GET[ self::ARG_PAGE ] ) ? sanitize_key( wp_unslash( $_GET[ self::ARG_PAGE ] ) ) : '';
+
+		return in_array( $asked, self::PAGES, true ) ? $asked : self::PAGES[0];
+	}
+
+	/**
+	 * The row of the view's pages, under its head. Each names the places its page holds, so an address with one of them
+	 * and no page moves to it (assets/js/dashboard-open.js).
+	 *
+	 * @param string $shown   The page shown.
+	 * @param int    $intakes How many months some students start in.
+	 */
+	private static function render_pages( $shown, $intakes ) {
+		$items = array(
+			'chart'   => array(
+				'label'   => __( 'Chart', 'wpcredits-program-manager' ),
+				'anchors' => array( 'wpcpm-timeline-chart-title', 'wpcpm-timeline-chart-caption' ),
+			),
+			'months'  => array(
+				'label'   => __( 'Month by month', 'wpcredits-program-manager' ),
+				'anchors' => array( 'wpcpm-timeline-table-title' ),
+			),
+			'intakes' => array(
+				'label'   => __( 'Intakes', 'wpcredits-program-manager' ),
+				'count'   => $intakes,
+				'anchors' => array( 'wpcpm-timeline-intakes-title' ),
+			),
+		);
+		$home  = WPCPM_Administrators_Dashboard::view_url( self::VIEW );
+
+		foreach ( $items as $key => $item ) {
+			$items[ $key ] = array(
+				'href'    => add_query_arg( self::ARG_PAGE, $key, $home ),
+				'current' => $shown === $key,
+			) + $item;
+		}
+
+		$row = array(
+			'label' => __( 'Cohort timeline', 'wpcredits-program-manager' ),
+			'items' => array_values( $items ),
+		);
+
+		echo WPCPM_UI::pages( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::pages().
+	}
+
+	/**
+	 * The page's own part after the four figures on the shared parts (design 2.2, 2.7, 2.11, 4.1; builder's call 25),
+	 * then how the numbers are made, and the view's end.
 	 *
 	 * The outlook's state is the parts' tag in its tone and today's sentence, word for word, the parts' plain line,
 	 * still a status for a screen reader: the box and its icon were the state's colour, which the tag carries now. Each
 	 * section keeps today's named region and its spacing (no part draws a view's section), its heading through the
 	 * heading part at today's level with today's id. The chart is today's. The month table is the table part (see
 	 * `render_table_parts()`). The intakes are today's tiles (no part draws an intake's tile, its split bar or a chip
-	 * with a count); with none, today's sentence is the parts' muted note, with no empty list before it. The notes keep
-	 * today's box and lines (sentences, one with a link inside it, which no part draws) under the heading part.
+	 * with a count); with none, today's sentence is the parts' muted note, with no empty list before it. The notes are
+	 * today's lines (sentences, one with a link inside it, which no part draws) in a closed inner fold.
 	 *
-	 * @param array $report The report, read and with its months.
+	 * @param array  $report  The report, read and with its months.
+	 * @param string $page    `chart`, `months` or `intakes`.
+	 * @param bool   $intakes Whether some students start in one of the months.
 	 */
-	private static function render_view_parts( array $report ) {
-		$summary = $report['summary'];
-		$state   = (string) $summary['state'];
-		$starts  = array_filter(
-			$report['months'],
-			static function ( $month ) {
-				return (int) $month['starts']['confirmed'] + (int) $month['starts']['review'] > 0;
-			}
-		);
+	private static function render_view_parts( array $report, $page, $intakes ) {
+		if ( 'months' === $page ) {
+			self::render_months( $report );
+		} elseif ( 'intakes' === $page ) {
+			self::render_starts( $report, $intakes );
+		} else {
+			self::render_outlook( $report );
+		}
+
+		echo '<aside class="wpcpm-timeline-notes">' . WPCPM_UI::inner_open( array( 'title' => __( 'How these numbers are made', 'wpcredits-program-manager' ) ) ) . '<ul>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
+		self::render_note_lines( $report['summary'] );
+		echo '</ul>' . WPCPM_UI::inner_close() . '</aside></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+	}
+
+	/**
+	 * Chart: the outlook, then the chart.
+	 *
+	 * @param array $report The report.
+	 */
+	private static function render_outlook( array $report ) {
+		$state = (string) $report['summary']['state'];
 
 		printf(
 			'<div role="status">%1$s%2$s</div>',
 			WPCPM_UI::tag( self::state_word( $state ), self::tone( $state ) ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::tag().
-			WPCPM_UI::intro( self::outlook_text( $summary ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			WPCPM_UI::intro( self::outlook_text( $report['summary'] ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		);
 
 		echo '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-chart-title">' . WPCPM_UI::heading( __( 'Students on the program each month', 'wpcredits-program-manager' ), 'h3', 'wpcpm-timeline-chart-title' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 		self::render_chart( $report, count( $report['months'] ), false );
 		echo '</section>';
+	}
 
+	/**
+	 * Month by month: the month table.
+	 *
+	 * @param array $report The report.
+	 */
+	private static function render_months( array $report ) {
 		echo '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-table-title">' . WPCPM_UI::heading( __( 'Month by month', 'wpcredits-program-manager' ), 'h3', 'wpcpm-timeline-table-title' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 		self::render_table_parts( $report );
 		echo '</section>';
+	}
 
+	/**
+	 * Intakes: the months some students start in, or the one line that says none does.
+	 *
+	 * @param array $report  The report.
+	 * @param bool  $intakes Whether some students start in one of the months.
+	 */
+	private static function render_starts( array $report, $intakes ) {
 		echo '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-intakes-title">' . WPCPM_UI::heading( __( 'Intakes', 'wpcredits-program-manager' ), 'h3', 'wpcpm-timeline-intakes-title' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 
-		if ( empty( $starts ) ) {
+		if ( ! $intakes ) {
 			echo WPCPM_UI::intro( __( 'No students start in the next twelve months yet.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		} else {
 			self::render_intakes( $report );
 		}
 
 		echo '</section>';
-
-		echo '<aside class="wpcpm-timeline-notes">' . WPCPM_UI::heading( __( 'How these numbers are made', 'wpcredits-program-manager' ), 'h3' ) . '<ul>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
-		self::render_note_lines( $summary );
-		echo '</ul></aside></div>';
 	}
 
 	/**

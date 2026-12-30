@@ -511,7 +511,7 @@ echo "\n=== A representative adds and removes through the handlers ===\n";
 $GLOBALS['locks'] = array();
 $GLOBALS['released'] = array();
 $lock_name        = WPCPM_Institution_Request::school_lock_name( $A );
-$ret              = 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-tutors';
+$ret              = 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-tutors';
 ck( 'an add ends on the card', press( 7, 'handle_add', array( 'record' => $A, 'name' => 'Ewa Nowak', 'email' => 'Ewa@example.test' ) ), $ret );
 ck( 'the tutor is listed and the add ran under the school\'s lock', array( in_array( 'ewa@example.test', array_column( WPCPM_Institution_Tutors::list_for( $A ), 'email' ), true ), $GLOBALS['locks'], $GLOBALS['released'] ), array( true, array( $lock_name ), array( $lock_name ) ) );
 ck( 'and the card says so', flash_status(), 'added' );
@@ -523,7 +523,7 @@ WPCPM_Institution_Tutors::remove( $A, 'robtutor@example.test', 8, 'member' );
 ck( 'the row\'s ground is the one the policy gave', row_for( $A, 'tutor_added', 'ewa@example.test' )['ground'], 'member' );
 ck( 'an add of a listed address is told so, and writes nothing', array( press( 7, 'handle_add', array( 'record' => $A, 'name' => 'Ewa Again', 'email' => 'ewa@example.test' ) ), flash_status(), count( rows_of( $A, 'tutor_added' ) ) ), array( $ret, 'already', 7 ) );
 // Gate B round 2, F3: Add's own refusals land on its fold, where they are drawn; the list's outcomes on Tutors.
-$ret_add          = 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-tutors-add';
+$ret_add          = 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people#wpcpm-tutors-add';
 ck( 'an empty name is told so, on Add a tutor', array( press( 7, 'handle_add', array( 'record' => $A, 'name' => '', 'email' => 'e2@example.test' ) ), flash_status() ), array( $ret_add, 'name' ) );
 ck( 'a bad address is told so, on Add a tutor', array( press( 7, 'handle_add', array( 'record' => $A, 'name' => 'E Two', 'email' => 'nope' ) ), flash_status() ), array( $ret_add, 'email' ) );
 clear_flash();
@@ -540,7 +540,7 @@ clear_flash();
 ck( 'an Administrator adds too, on the manager ground, and returns to the school\'s view', array(
 	press( 1, 'handle_add', array( 'record' => $A, 'name' => 'Ola Admin', 'email' => 'ola@example.test' ) ),
 	row_for( $A, 'tutor_added', 'ola@example.test' )['ground'],
-), array( 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_institution_view=' . $A . '#wpcpm-tutors', 'manager' ) );
+), array( 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=people&wpcpm_institution_view=' . $A . '#wpcpm-tutors', 'manager' ) );
 WPCPM_Institution_Tutors::remove( $A, 'ola@example.test', 1, 'manager' );
 
 echo "\n=== Hand-made posts are refused, and nothing is written ===\n";

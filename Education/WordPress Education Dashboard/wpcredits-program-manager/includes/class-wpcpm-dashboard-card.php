@@ -51,7 +51,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the markup described above, byte for byte.
  *
  * A card calls `open()`, prints its body, then calls `close()`, which prints the action of the
- * card it closes. A page draws its cards in groups through `group()`, one shape for both pages,
+ * card it closes. A page that is split into pages of its own draws through `view()`, which leaves the
+ * fold out of a page that holds one card (1.123.145): the card's content stands open under the page's
+ * name, at the card's anchor. A page draws its cards in groups through `group()`, one shape for both pages,
  * and asks `enqueue_opener()` for the script that opens a card a link lands on.
  */
 final class WPCPM_Dashboard_Card {
@@ -64,6 +66,11 @@ final class WPCPM_Dashboard_Card {
 	 * outcome it flashes on its own channel (`target()`, 1.123.58).
 	 */
 	const TARGET = 'card-target';
+
+	/**
+	 * The flash channel beside `TARGET` for the one item of that card a press was made on, by its post ID (1.123.145).
+	 */
+	const ITEM = 'card-item';
 
 	/** What a page prints where its outcome used to go, until `settle()` fills or clears it. */
 	const SLOT = '<!-- wpcpm-card-message -->';
@@ -83,6 +90,13 @@ final class WPCPM_Dashboard_Card {
 	 * @var array|null
 	 */
 	private static $held = null;
+
+	/**
+	 * The card and the item the last press was made on, as `targeted()` took them: `names()` answers from it.
+	 *
+	 * @var array{0: string, 1: int}
+	 */
+	private static $named = array( '', 0 );
 
 	/**
 	 * What each card opened and not yet closed asked for, the innermost last, so `close()` prints
@@ -124,6 +138,14 @@ final class WPCPM_Dashboard_Card {
 	private static $unfolded = false;
 
 	/**
+	 * While a view is being drawn (`view()`): each card of it, in order, with its opening and its closing markup drawn
+	 * twice, as the fold (`fold`) and as the plain section a card alone on its page is (`page`). Null outside a view.
+	 *
+	 * @var array[]|null
+	 */
+	private static $drawn = null;
+
+	/**
 	 * The opener, for a page that draws its cards in this shell: a browser that follows a link to a
 	 * closed card leaves it closed, and the opener opens the card a tile, a row's action, a link in a
 	 * mail or a decision's way back lands on, on either page. The Institution Dashboard asks for it
@@ -147,9 +169,20 @@ final class WPCPM_Dashboard_Card {
 	 * and the Sponsor Dashboard's `leave()` for every card.
 	 *
 	 * @param string $anchor The card's anchor, such as `wpcpm-sponsor-offers` or `wpcpm-reports`.
+	 * @param int    $item   The item of the card the press was made on, by its post ID, whose line the page then draws
+	 *                       open (`names()`); 0 for none.
 	 */
-	public static function target( $anchor ) {
+	public static function target( $anchor, $item = 0 ) {
 		WPCPM_Flash::set( self::TARGET, sanitize_html_class( (string) $anchor ) );
+
+		if ( (int) $item > 0 ) {
+			WPCPM_Flash::set( self::ITEM, (int) $item );
+
+			return;
+		}
+
+		// One left by a press whose page never came would open a line this press has nothing to do with.
+		WPCPM_Flash::take( self::ITEM );
 	}
 
 	/**
@@ -168,7 +201,145 @@ final class WPCPM_Dashboard_Card {
 	 * @return string
 	 */
 	public static function targeted() {
-		return sanitize_html_class( (string) WPCPM_Flash::take( self::TARGET ) );
+		$anchor = sanitize_html_class( (string) WPCPM_Flash::take( self::TARGET ) );
+		$item   = WPCPM_Flash::take( self::ITEM );
+
+		self::$named = array( $anchor, is_scalar( $item ) ? (int) $item : 0 );
+
+		return $anchor;
+	}
+
+	/**
+	 * Whether the last press was made on this item of this card (1.123.145): its line is then drawn open, so what the
+	 * card says at its top is about something in sight.
+	 *
+	 * @param string $anchor The card's anchor, such as `wpcpm-requests`.
+	 * @param int    $item   The item's post ID.
+	 * @return bool
+	 */
+	public static function names( $anchor, $item ): bool {
+		return (int) $item > 0 && array( (string) $anchor, (int) $item ) === self::$named;
+	}
+
+	/**
+	 * The item of this card the last press was made on (1.123.145), for a card that draws one it would not list anymore.
+	 *
+	 * @param string $anchor The card's anchor, such as `wpcpm-sponsor-events`.
+	 * @return int The item's post ID, or 0 for none and for a press on another card.
+	 */
+	public static function named_item( $anchor ): int {
+		return self::names_card( $anchor ) ? max( 0, (int) self::$named[1] ) : 0;
+	}
+
+	/**
+	 * Whether the last press was made on this card, whichever of its items it was made on (1.123.145).
+	 *
+	 * @param string $anchor The card's anchor, such as `wpcpm-sponsor-events`.
+	 * @return bool
+	 */
+	public static function names_card( $anchor ): bool {
+		return '' !== (string) $anchor && (string) $anchor === self::$named[0];
+	}
+
+	/**
+	 * How long something has waited, in whole days: "Waiting since today", "9 days waiting". The one wording of it, on
+	 * a card's row (`age()`) and on an item's line (`waiting_item()`).
+	 *
+	 * @param int $since When it came in, a Unix time.
+	 * @return string Plain text; '' for a time that is not known.
+	 */
+	public static function waited( $since ): string {
+		if ( (int) $since <= 0 ) {
+			return '';
+		}
+
+		$days = max( 0, (int) floor( ( time() - (int) $since ) / DAY_IN_SECONDS ) );
+
+		return 0 === $days
+			? __( 'Waiting since today', 'wpcredits-program-manager' )
+			/* translators: %s: a number of days. */
+			: sprintf( _n( '%s day waiting', '%s days waiting', $days, 'wpcredits-program-manager' ), number_format_i18n( $days ) );
+	}
+
+	/**
+	 * One waiting item of a card as a closed line (1.123.145), the one shape on every card: an inner fold whose head
+	 * says the name, its state and how long it has waited, and which opens on what the card draws of it.
+	 *
+	 * The card asks for the line open when the item is the first of its list, or the one a link or the last press names.
+	 *
+	 * @param array    $item {
+	 *     The line.
+	 *
+	 *     @type string $name      The name, as text.
+	 *     @type string $mark      Markup after the name, already escaped, such as the Test mark.
+	 *     @type string $kind      What is asked, as text, before how long it has waited; '' for a card of one kind.
+	 *     @type string $kind_html The same as markup, already escaped, in its place.
+	 *     @type int    $since     When it came in, a Unix time; 0 when that is not known.
+	 *     @type string $state     Its state, as text, drawn as a tag; '' for none.
+	 *     @type string $tone      The tag's color, as `WPCPM_UI::tag()` takes it.
+	 *     @type bool   $open      Whether the card asks for it open.
+	 * }
+	 * @param callable $draw Prints what the line opens on.
+	 */
+	public static function waiting_item( array $item, callable $draw ): void {
+		$state = (string) ( $item['state'] ?? '' );
+		$kind  = (string) ( $item['kind_html'] ?? esc_html( (string) ( $item['kind'] ?? '' ) ) );
+
+		self::item_line(
+			$item,
+			implode( ' · ', array_filter( array( $kind, esc_html( self::waited( (int) ( $item['since'] ?? 0 ) ) ) ) ) ),
+			'' !== $state ? WPCPM_UI::tag( $state, (string) ( $item['tone'] ?? '' ) ) : '',
+			$draw
+		);
+	}
+
+	/**
+	 * One decided item of a card as a closed line (1.123.145): the name, then what became of it and the day.
+	 *
+	 * @param array    $item {
+	 *     The line.
+	 *
+	 *     @type string $name  The name, as text.
+	 *     @type string $mark  Markup after the name, already escaped, such as the Test mark.
+	 *     @type string $state What became of it, as text, its first letter made a capital.
+	 *     @type int    $at    When, a Unix time; 0 when that is not known, and the line then says the state alone.
+	 *     @type bool   $open  Whether the card asks for it open.
+	 * }
+	 * @param callable $draw Prints what the line opens on.
+	 */
+	public static function decided_item( array $item, callable $draw ): void {
+		$state = (string) ( $item['state'] ?? '' );
+		$state = function_exists( 'mb_substr' ) ? mb_strtoupper( mb_substr( $state, 0, 1 ) ) . mb_substr( $state, 1 ) : ucfirst( $state );
+
+		self::item_line( $item, esc_html( implode( ', ', array_filter( array( $state, WPCPM_Dates::day( (int) ( $item['at'] ?? 0 ) ) ) ) ) ), '', $draw );
+	}
+
+	/**
+	 * An item's line and what it opens on.
+	 *
+	 * An item whose decision holds a refused field, or typing the page kept, is open whatever the card asks
+	 * (`WPCPM_UI::decide()` prints `data-wpcpm-open` on that decision's panel): with JavaScript off nothing else would
+	 * open it. The item keeps its own id inside the line, so a link to it opens the line in the browser.
+	 *
+	 * @param array    $item   `name`, `mark` and `open`, as `waiting_item()` takes them.
+	 * @param string   $second The line's second row, escaped.
+	 * @param string   $tag    `WPCPM_UI::tag()`'s markup, or ''.
+	 * @param callable $draw   Prints what the line opens on.
+	 */
+	private static function item_line( array $item, string $second, string $tag, callable $draw ): void {
+		ob_start();
+		call_user_func( $draw );
+		$body = (string) ob_get_clean();
+		$line = WPCPM_UI::inner_open(
+			array(
+				'title_html'  => esc_html( (string) $item['name'] ) . (string) ( $item['mark'] ?? '' ),
+				'second_html' => $second,
+				'tag'         => $tag,
+				'open'        => ! empty( $item['open'] ) || false !== strpos( $body, ' data-wpcpm-open' ),
+			)
+		);
+
+		echo $line . $body . WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and in WPCPM_UI::inner_open(); the body is what the card's own printer escaped.
 	}
 
 	/**
@@ -238,11 +409,13 @@ final class WPCPM_Dashboard_Card {
 	 * Forget the outcome held, printed or not: for a page that renders twice in one request.
 	 */
 	public static function forget() {
-		self::$held   = null;
-		self::$ages   = array();
+		self::$held     = null;
+		self::$named    = array( '', 0 );
+		self::$ages     = array();
 		self::$folded   = false;
 		self::$cue      = '';
 		self::$unfolded = false;
+		self::$drawn    = null;
 	}
 
 	/**
@@ -276,6 +449,106 @@ final class WPCPM_Dashboard_Card {
 			self::$folded = false;
 			self::$cue    = '';
 		}
+	}
+
+	/**
+	 * Draw a view of a dashboard: its cards open (`unfold()`), and a card that is all the view holds with no fold at all
+	 * (1.123.145). A fold there repeats the page's name in its row, and closing it empties the page. Such a card is a
+	 * plain section: its anchor on the section, so a link to it still lands there, its title for a screen reader alone,
+	 * its help link and its state's tag on a line over its body, and its outcome in the body as ever. Its phrase and its
+	 * count are its row's, and go with it: each is said in the body or beside the page's link. A card whose phrase is said
+	 * nowhere else asks for it to stay (`state_stays`), on that line.
+	 *
+	 * How many cards a view holds is known only once it is drawn, so each card prints a mark where its opening and its
+	 * closing go, and the marks are filled at the end. A second card, or anything drawn beside the card but wrappers,
+	 * keeps every card the fold it was.
+	 *
+	 * @param callable $draw Prints the view's cards.
+	 * @return string Their markup, trimmed.
+	 */
+	public static function view( callable $draw ): string {
+		self::$drawn = array();
+		self::unfold( true );
+		ob_start();
+
+		call_user_func( $draw );
+
+		$html  = trim( (string) ob_get_clean() );
+		$drawn = self::take();
+		$form  = 'fold';
+
+		self::unfold( false );
+
+		if ( 1 === count( $drawn ) ) {
+			$from = strpos( $html, self::mark( 0, 'open' ) );
+			$to   = strpos( $html, self::mark( 0, 'close' ) );
+
+			if ( false !== $from && false !== $to && 1 === preg_match( '#^(?:\s|<div[^>]*>|</div>)*$#', substr( $html, 0, $from ) . substr( $html, $to + strlen( self::mark( 0, 'close' ) ) ) ) ) {
+				$form = 'page';
+			}
+		}
+
+		$fill = array();
+
+		foreach ( $drawn as $at => $card ) {
+			$fill[ self::mark( $at, 'open' ) ]  = $card['open'][ $form ];
+			$fill[ self::mark( $at, 'close' ) ] = $card['close'][ $form ] ?? '';
+		}
+
+		return array() === $fill ? $html : strtr( $html, $fill );
+	}
+
+	/**
+	 * The cards the view drew, in order, and the end of their gathering.
+	 *
+	 * @return array<int, array> Each card's `open` and `close`, by form.
+	 */
+	private static function take(): array {
+		$drawn       = (array) self::$drawn;
+		self::$drawn = null;
+
+		return $drawn;
+	}
+
+	/**
+	 * What stands for a card's opening or closing until its view is drawn whole.
+	 *
+	 * @param int    $at   The card's place in the view.
+	 * @param string $edge `open` or `close`.
+	 * @return string
+	 */
+	private static function mark( int $at, string $edge ): string {
+		return '<!-- wpcpm-card-' . $at . '-' . $edge . ' -->';
+	}
+
+	/**
+	 * The opening of a card that is all its page holds (`view()`): the section with the card's anchor, the title for a
+	 * screen reader alone, a line with the phrase that stays, the state's tag and the help link when it has any, and the body's opening tag,
+	 * whose first class is the fold's own, so the rules for what stands in a card's body hold here too.
+	 *
+	 * @param array  $args   What the card asked of the shell, merged with the defaults.
+	 * @param string $anchor The card's anchor.
+	 * @param bool   $parts  Whether the surface takes the shared parts.
+	 * @return string Escaped markup.
+	 */
+	private static function page_open( array $args, $anchor, $parts ): string {
+		$tag  = is_array( $args['tag'] ) && '' !== (string) ( $args['tag']['words'] ?? '' ) ? WPCPM_UI::tag( (string) $args['tag']['words'], (string) ( $args['tag']['tone'] ?? '' ) ) : '';
+		$help = (string) $args['help'];
+		$top  = 'wpcpm-page-card__top';
+
+		if ( ! empty( $args['state_stays'] ) && '' !== (string) $args['state'] ) {
+			$tag = '<span class="wpcpm-sponsor__state">' . esc_html( (string) $args['state'] ) . '</span>' . $tag;
+		}
+
+		if ( $parts && '' !== $help ) {
+			$help = WPCPM_UI::help_link( $help );
+			$top .= ' wpcpm-ui-fold__help';
+		}
+
+		return sprintf( '<section class="%1$s" id="%2$s">', esc_attr( trim( (string) $args['section_class'] . ' wpcpm-page-card' ) ), esc_attr( $anchor ) )
+			. sprintf( '<h3 class="screen-reader-text" id="%1$s">%2$s</h3>', esc_attr( self::title_id( $anchor ) ), esc_html( (string) $args['title'] ) )
+			. ( '' !== $tag . $help ? '<p class="' . esc_attr( $top ) . '">' . $tag . $help . '</p>' : '' )
+			. sprintf( '<div class="%s">', esc_attr( ( $parts ? 'wpcpm-ui-fold__body ' : 'wpcpm-group__body ' ) . trim( (string) $args['body_class'] . ' wpcpm-page-card__body' ) ) );
 	}
 
 	/**
@@ -510,7 +783,11 @@ final class WPCPM_Dashboard_Card {
 	 *                                     the ceiling with a plus sign; '' for the number. Printed
 	 *                                     only where there is a count.
 	 *     @type bool       $open          Whether the card is drawn open.
+	 *     @type bool       $stays_shut    Whether a card not open stays so in a view, which opens the others (`unfold()`):
+	 *                                     one that holds a press nobody can take back. An outcome held for it opens it.
 	 *     @type string     $state         One phrase for the summary, after the title; '' for none.
+	 *     @type bool       $state_stays   Whether a card alone on its page (`view()`) keeps the phrase, over its
+	 *                                     body, because nothing in the body says it.
 	 *     @type array|null $tag           A state tag for the row, after the phrase: `words` (text) and
 	 *                                     `tone` (as `WPCPM_UI::tag()` takes it), so a folded card still
 	 *                                     says a state that holds, such as the record frozen for the
@@ -561,7 +838,9 @@ final class WPCPM_Dashboard_Card {
 				'count'         => null,
 				'shown'         => '',
 				'open'          => false,
+				'stays_shut'    => false,
 				'state'         => '',
+				'state_stays'   => false,
 				'tag'           => null,
 				'action'        => null,
 				'help'          => '',
@@ -584,81 +863,113 @@ final class WPCPM_Dashboard_Card {
 			$args['open'] = false;
 		}
 
-		if ( self::$unfolded || $holds ) {
+		if ( ( self::$unfolded && empty( $args['stays_shut'] ) ) || $holds ) {
 			$args['open'] = true;
 		}
 
 		$parts = self::parts();
+		$fold  = $parts ? self::open_parts( $args, $anchor ) : self::open_today( $args, $anchor );
+		$at    = null;
+
+		// A view's own card, not one drawn inside another: its opening is printed when the view is whole (`view()`).
+		if ( is_array( self::$drawn ) && array() === self::$opened ) {
+			$at = count( self::$drawn );
+
+			self::$drawn[ $at ] = array(
+				'open' => array(
+					'fold' => $fold,
+					'page' => self::page_open( $args, $anchor, $parts ),
+				),
+			);
+
+			$fold = self::mark( $at, 'open' );
+		}
 
 		self::$opened[] = array(
 			'anchor' => $anchor,
 			'action' => is_array( $args['action'] ) ? $args['action'] : null,
 			'help'   => (string) $args['help'],
 			'parts'  => $parts,
+			'at'     => $at,
 			// On the parts, a card holding the outcome prints it when it closes, so a box drawn in its body
 			// can lead it to itself (`lead_to()`).
 			'holds'  => $parts && $holds,
 		);
 
-		if ( $parts ) {
-			self::open_parts( $args, $anchor, $holds );
+		echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in open_parts() and open_today().
+
+		if ( ! $holds ) {
+			return;
+		}
+
+		self::$held['printed'] = true;
+
+		// The outcome a handler left for this card opens its body, where the person is (SDB-01, SDB-02).
+		if ( ! $parts ) {
+			echo self::held_markup(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in message().
 
 			return;
 		}
 
+		// On the parts it opens the body too, but it is printed when the card closes (`close()`), in front of the body
+		// held until then: a refused box drawn in the body names itself first (`lead_to()`).
+		self::$held['drawing'] = true;
+		self::$held['lead']    = '';
+
+		ob_start();
+	}
+
+	/**
+	 * The opening of a card in today's markup: the section, the disclosure, the summary row and the body's opening tag.
+	 *
+	 * @param array  $args   What the card asked of the shell, merged with the defaults.
+	 * @param string $anchor The card's anchor.
+	 * @return string Escaped markup.
+	 */
+	private static function open_today( array $args, $anchor ): string {
 		// The anchor stays on the element each page has always put it on, so every link, mail and
 		// redirect that lands on a card still lands where it did.
-		if ( 'section' === $args['id_on'] ) {
-			printf( '<section class="%1$s" id="%2$s"><details', esc_attr( (string) $args['section_class'] ), esc_attr( $anchor ) );
-		} else {
-			printf( '<section class="%1$s"><details id="%2$s"', esc_attr( (string) $args['section_class'] ), esc_attr( $anchor ) );
-		}
+		$out = 'section' === $args['id_on']
+			? sprintf( '<section class="%1$s" id="%2$s"><details', esc_attr( (string) $args['section_class'] ), esc_attr( $anchor ) )
+			: sprintf( '<section class="%1$s"><details id="%2$s"', esc_attr( (string) $args['section_class'] ), esc_attr( $anchor ) );
 
-		printf(
+		$out .= sprintf(
 			' class="%1$s"%2$s>',
 			esc_attr( trim( (string) $args['details_class'] . ' wpcpm-group wpcpm-group__disclosure' ) ),
 			$args['open'] ? ' open' : ''
 		);
-		if ( $args['title_id'] ) {
-			printf( '<summary class="wpcpm-group__summary"><h3 class="wpcpm-group__title"><span id="%1$s">%2$s</span>', esc_attr( self::title_id( $anchor ) ), esc_html( (string) $args['title'] ) );
-		} else {
-			echo '<summary class="wpcpm-group__summary"><h3 class="wpcpm-group__title">' . esc_html( (string) $args['title'] );
-		}
+		$out .= '<summary class="wpcpm-group__summary"><h3 class="wpcpm-group__title">';
+		$out .= $args['title_id']
+			? sprintf( '<span id="%1$s">%2$s</span>', esc_attr( self::title_id( $anchor ) ), esc_html( (string) $args['title'] ) )
+			: esc_html( (string) $args['title'] );
 
 		if ( null !== $args['count'] ) {
-			printf( ' <span class="wpcpm-group__count">%s</span>', esc_html( '' !== (string) $args['shown'] ? (string) $args['shown'] : number_format_i18n( (int) $args['count'] ) ) );
+			$out .= sprintf( ' <span class="wpcpm-group__count">%s</span>', esc_html( '' !== (string) $args['shown'] ? (string) $args['shown'] : number_format_i18n( (int) $args['count'] ) ) );
 		}
 
-		echo '</h3>';
+		$out .= '</h3>';
 
 		// A phrase, not a paragraph: the summary holds phrasing content only, as an offer's line of
 		// counts sits in its own summary on the Offers card.
 		if ( '' !== (string) $args['state'] ) {
-			printf( '<span class="wpcpm-sponsor__state">%s</span>', esc_html( (string) $args['state'] ) );
+			$out .= sprintf( '<span class="wpcpm-sponsor__state">%s</span>', esc_html( (string) $args['state'] ) );
 		}
 
 		if ( isset( self::$ages[ $anchor ] ) ) {
 			// The homepage's status tag, in red: what waits says so in words on a plain card, never by a colored
 			// edge (the owner's choice, 10 November 2026).
-			printf( '<span class="wpcpm-card__age wpcpm-status wpcpm-status--red">%s</span>', esc_html( self::$ages[ $anchor ] ) );
+			$out .= sprintf( '<span class="wpcpm-card__age wpcpm-status wpcpm-status--red">%s</span>', esc_html( self::$ages[ $anchor ] ) );
 		} elseif ( is_array( $args['tag'] ) && '' !== (string) ( $args['tag']['words'] ?? '' ) ) {
-			echo WPCPM_UI::tag( (string) $args['tag']['words'], (string) ( $args['tag']['tone'] ?? '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::tag().
+			$out .= WPCPM_UI::tag( (string) $args['tag']['words'], (string) ( $args['tag']['tone'] ?? '' ) );
 		}
 
 		// The cue is words in the toggle, not a second control inside it: pressing the row opens the card.
 		if ( '' !== self::$cue ) {
-			printf( '<span class="wpcpm-card__cue" aria-hidden="true">%s</span>', esc_html( self::$cue ) );
+			$out .= sprintf( '<span class="wpcpm-card__cue" aria-hidden="true">%s</span>', esc_html( self::$cue ) );
 		}
 
-		echo '<span class="wpcpm-mentee__toggle" aria-hidden="true"></span></summary>';
-		printf( '<div class="%s">', esc_attr( trim( 'wpcpm-group__body ' . (string) $args['body_class'] ) ) );
-
-		// The outcome a handler left for this card opens its body, where the person is (SDB-01, SDB-02).
-		if ( $holds ) {
-			echo self::held_markup(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in message().
-
-			self::$held['printed'] = true;
-		}
+		return $out . '<span class="wpcpm-mentee__toggle" aria-hidden="true"></span></summary>'
+			. sprintf( '<div class="%s">', esc_attr( trim( 'wpcpm-group__body ' . (string) $args['body_class'] ) ) );
 	}
 
 	/**
@@ -677,20 +988,20 @@ final class WPCPM_Dashboard_Card {
 	 * The parts' card fold (design 2.3, 4.1): the section with the page's class and `wpcpm-ui-fold-card`, the
 	 * disclosure with the anchor where the page puts it, the head through `WPCPM_UI::fold_head()` (the title, the
 	 * phrase or the count, the age tag, the cue, the help slot, the chevron) and the body's opening tag. The body
-	 * opens with the help link's phone copy, then the outcome the card holds. The disclosure carries none of
-	 * today's classes, so no rule written for today's card reaches it.
+	 * opens with the help link's phone copy, then the outcome the card holds (`open()`, `close()`). The disclosure
+	 * carries none of today's classes, so no rule written for today's card reaches it.
 	 *
 	 * @param array  $args   What the card asked of the shell, merged with the defaults.
 	 * @param string $anchor The card's anchor.
-	 * @param bool   $holds  Whether the card holds the page's outcome.
+	 * @return string Escaped markup.
 	 */
-	private static function open_parts( array $args, $anchor, $holds ) {
+	private static function open_parts( array $args, $anchor ): string {
 		$section = trim( (string) $args['section_class'] . ' wpcpm-ui-fold-card' );
 
 		if ( 'section' === $args['id_on'] ) {
-			printf( '<section class="%1$s" id="%2$s"><details class="wpcpm-ui-fold"%3$s>', esc_attr( $section ), esc_attr( $anchor ), $args['open'] ? ' open' : '' );
+			$out = sprintf( '<section class="%1$s" id="%2$s"><details class="wpcpm-ui-fold"%3$s>', esc_attr( $section ), esc_attr( $anchor ), $args['open'] ? ' open' : '' );
 		} else {
-			printf( '<section class="%1$s"><details class="wpcpm-ui-fold" id="%2$s"%3$s>', esc_attr( $section ), esc_attr( $anchor ), $args['open'] ? ' open' : '' );
+			$out = sprintf( '<section class="%1$s"><details class="wpcpm-ui-fold" id="%2$s"%3$s>', esc_attr( $section ), esc_attr( $anchor ), $args['open'] ? ' open' : '' );
 		}
 
 		$count = '';
@@ -715,23 +1026,15 @@ final class WPCPM_Dashboard_Card {
 			)
 		);
 
-		echo '<summary class="wpcpm-ui-fold__head">' . $head . '</summary>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::fold_head().
-		printf( '<div class="%s">', esc_attr( trim( 'wpcpm-ui-fold__body ' . (string) $args['body_class'] ) ) );
+		$out .= '<summary class="wpcpm-ui-fold__head">' . $head . '</summary>';
+		$out .= sprintf( '<div class="%s">', esc_attr( trim( 'wpcpm-ui-fold__body ' . (string) $args['body_class'] ) ) );
 
 		// The help link's copy for the phone, where the head has no room for it: the body's first line.
 		if ( '' !== (string) $args['help'] ) {
-			echo '<p class="wpcpm-ui-fold__help wpcpm-ui-fold__help--phone">' . WPCPM_UI::help_link( (string) $args['help'] ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Guide_Jobs::link().
+			$out .= '<p class="wpcpm-ui-fold__help wpcpm-ui-fold__help--phone">' . WPCPM_UI::help_link( (string) $args['help'] ) . '</p>';
 		}
 
-		// The outcome opens the body as today, but it is printed when the card closes (`close()`), in front of
-		// the body held until then: a refused box drawn in the body names itself first (`lead_to()`).
-		if ( $holds ) {
-			self::$held['printed'] = true;
-			self::$held['drawing'] = true;
-			self::$held['lead']    = '';
-
-			ob_start();
-		}
+		return $out;
 	}
 
 	/**
@@ -740,15 +1043,12 @@ final class WPCPM_Dashboard_Card {
 	 * inside the card's body is its one way out (task V1, ruling 2), so a card's `action` is today's alone.
 	 *
 	 * @param array $card What `open()` kept for the card.
+	 * @return string Escaped markup.
 	 */
-	private static function close_parts( array $card ) {
-		echo '</div></details>';
-
-		if ( '' !== $card['help'] ) {
-			echo '<p class="wpcpm-ui-fold__help">' . WPCPM_UI::help_link( (string) $card['help'] ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Guide_Jobs::link().
-		}
-
-		echo '</section>';
+	private static function close_parts( array $card ): string {
+		return '</div></details>'
+			. ( '' !== $card['help'] ? '<p class="wpcpm-ui-fold__help">' . WPCPM_UI::help_link( (string) $card['help'] ) . '</p>' : '' )
+			. '</section>';
 	}
 
 	/**
@@ -772,34 +1072,49 @@ final class WPCPM_Dashboard_Card {
 	 */
 	public static function close() {
 		$card = array_pop( self::$opened );
+		$card = is_array( $card ) ? $card : array();
 
-		if ( is_array( $card ) && ! empty( $card['parts'] ) ) {
-			if ( ! empty( $card['holds'] ) ) {
-				$body = (string) ob_get_clean();
+		if ( ! empty( $card['holds'] ) ) {
+			$body = (string) ob_get_clean();
 
-				if ( is_array( self::$held ) ) {
-					self::$held['drawing'] = false;
+			if ( is_array( self::$held ) ) {
+				self::$held['drawing'] = false;
 
-					echo self::held_markup(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in message().
-				}
-
-				echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The card's body, escaped as it was drawn.
+				echo self::held_markup(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in message().
 			}
 
-			self::close_parts( $card );
-
-			return;
+			echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The card's body, escaped as it was drawn.
 		}
 
-		$action = is_array( $card ) && is_array( $card['action'] ) ? $card['action'] : array();
-		$label  = isset( $action['label'] ) ? (string) $action['label'] : '';
+		$foot = ! empty( $card['parts'] ) ? self::close_parts( $card ) : self::close_today( $card );
 
-		echo '</div></details>';
+		if ( isset( $card['at'], self::$drawn[ $card['at'] ] ) ) {
+			self::$drawn[ $card['at'] ]['close'] = array(
+				'fold' => $foot,
+				'page' => '</div></section>',
+			);
+
+			$foot = self::mark( $card['at'], 'close' );
+		}
+
+		echo $foot; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in close_parts() and close_today().
+	}
+
+	/**
+	 * The end of a card in today's markup.
+	 *
+	 * @param array $card What `open()` kept for the card, or none.
+	 * @return string Escaped markup.
+	 */
+	private static function close_today( array $card ): string {
+		$action = isset( $card['action'] ) && is_array( $card['action'] ) ? $card['action'] : array();
+		$label  = isset( $action['label'] ) ? (string) $action['label'] : '';
+		$out    = '</div></details>';
 
 		// The help link: one small link to the card's job in the guide, a sibling of the disclosure so it
 		// is never a second control inside the toggle.
-		if ( is_array( $card ) && '' !== $card['help'] ) {
-			echo '<p class="wpcpm-job-link-row">' . $card['help'] . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Guide_Jobs::link().
+		if ( '' !== (string) ( $card['help'] ?? '' ) ) {
+			$out .= '<p class="wpcpm-job-link-row">' . $card['help'] . '</p>';
 		}
 
 		if ( '' !== $label ) {
@@ -809,7 +1124,7 @@ final class WPCPM_Dashboard_Card {
 			// The words that say what the link does are the link's own, inside it, so a screen reader
 			// reads the label and them as one name; the space before them is inside the hidden span, as
 			// the Reports card's buttons carry the report's title.
-			printf(
+			$out .= sprintf(
 				'<p class="wpcpm-sponsor__row-action"><a class="wpcpm-button wpcpm-button--secondary" href="%1$s">%2$s%3$s</a></p>',
 				esc_url( $href ),
 				esc_html( $label ),
@@ -817,6 +1132,6 @@ final class WPCPM_Dashboard_Card {
 			);
 		}
 
-		echo '</section>';
+		return $out . '</section>';
 	}
 }

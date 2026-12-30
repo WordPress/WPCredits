@@ -727,11 +727,11 @@ function post_as( $uid, $group, array $edits = array(), $record = A, array $extr
 	return run( 'now' === $group ? 'handle_save' : 'handle_ask' );
 }
 // Your institution, the view that holds the card (Task 9).
-function member_back() { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-details'; }
+function member_back() { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details#wpcpm-details'; }
 /** A refusal that kept a group's typing lands on that group's fold, where it is drawn (Gate B round 2, F3). */
-function fold_back( $group ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution#wpcpm-details-' . $group; }
-function tracks_back( $record = A ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_institution_view=' . $record . '#wpcpm-details-tracks-outcome'; }
-function manager_back( $record = A ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_institution_view=' . $record . '#wpcpm-details'; }
+function fold_back( $group ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details#wpcpm-details-' . $group; }
+function tracks_back( $record = A ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . $record . '#wpcpm-details-tracks-outcome'; }
+function manager_back( $record = A ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . $record . '#wpcpm-details'; }
 /** Whether one call comes before another in a method body, with both present (absence is not "before"). */
 function before( $body, $first, $second ) {
 	$one = strpos( (string) $body, $first );
@@ -1517,7 +1517,7 @@ function assign_part( $html ) {
 	$at = section_at( $html, 'Assigned Administrator' );
 	return false === $at ? '' : substr( $html, $at );
 }
-function assign_back( $record = A ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_institution_view=' . $record . '#wpcpm-details-assignment-outcome'; }
+function assign_back( $record = A ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . $record . '#wpcpm-details-assignment-outcome'; }
 /** Post the assignment form as one account. */
 function post_assign( $uid, $value, $record = A, array $extra = array() ) {
 	$GLOBALS['uid'] = (int) $uid;
@@ -1554,9 +1554,9 @@ $GLOBALS['manage'] = array( 1, 12, 13 );
 $GLOBALS['on_site'] = true;
 $on_site_page       = draw( 1 );
 ck( 'in site mode the details card draws no Assigned Administrator section, and the rest of the card as before', array( has( $on_site_page, 'Assigned Administrator' ), has( $on_site_page, 'wpcpm_institution_assign' ), has( $on_site_page, 'Tracks offered' ), has( $on_site_page, 'Contact and agreement' ) ), array( false, false, true, true ) );
-ck( 'and the assignment\'s page link is the Partnership card on the For Administrators view', WPCPM_Institution_Assignment::page_url( A ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . A . '#wpcpm-talks' );
+ck( 'and the assignment\'s page link is the Partnership card on the For Administrators view', WPCPM_Institution_Assignment::page_url( A ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_page=partnership&wpcpm_institution_view=' . A . '#wpcpm-talks' );
 $GLOBALS['on_site'] = false;
-ck( 'while the setting is off the section is drawn and the link is the details card, as before', array( has( draw( 1 ), 'Assigned Administrator' ), WPCPM_Institution_Assignment::page_url( A ) ), array( true, 'https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_institution_view=' . A . '#wpcpm-details' ) );
+ck( 'while the setting is off the section is drawn and the link is the details card, as before', array( has( draw( 1 ), 'Assigned Administrator' ), WPCPM_Institution_Assignment::page_url( A ) ), array( true, 'https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . A . '#wpcpm-details' ) );
 
 echo "\n-- the handler --\n";
 
@@ -2052,7 +2052,9 @@ ck( 'a tutor, a locked school\'s representative and another school\'s member are
 ), array( '', '', '' ) );
 $t19_card_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-details-card.php' );
 $t19_render   = (string) method_body( $t19_card_src, 'render' );
-ck( 'the policy is asked once, before the card is drawn, and the data is read before it too', array( substr_count( $t19_render, 'WPCPM_Institution_Policy::decide(' ), before( $t19_render, 'WPCPM_Institution_Policy::decide(', 'self::render_parts(' ), before( $t19_render, 'self::take_flash(', 'self::render_parts(' ), before( $t19_render, 'WPCPM_Institution_Request::open_details_for(', 'self::render_parts(' ) ), array( 1, true, true, true ) );
+// 1.123.145: the question is decision()'s, which draws() asks too, for the row of links to the view's pages.
+ck( 'the policy is asked once, before the card is drawn, and the data is read before it too', array( substr_count( $t19_render, 'self::decision(' ), substr_count( $t19_card_src, 'WPCPM_Mentors_Sync::is_record_id( $record )
+			? WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS,' ), before( $t19_render, 'self::decision(', 'self::render_parts(' ), before( $t19_render, 'self::take_flash(', 'self::render_parts(' ), before( $t19_render, 'WPCPM_Institution_Request::open_details_for(', 'self::render_parts(' ) ), array( 1, 1, true, true, true ) );
 
 // Fix round 1: which outcome goes to Tracks offered or to Assigned Administrator, and who reads the decide line, are one
 // helper each.
@@ -2081,11 +2083,11 @@ ck( 'an Administrator\'s, then Assigned Administrator', $t19_h[1], array( 'Conta
 
 // ---- 4. The two tables ----
 
-ck( 'two key and value tables for a representative, each named by its heading; a third, the assignment, for an Administrator', array(
-	substr_count( $t19_filled, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table"' ),
-	has( $t19_filled, '<h4 class="wpcpm-ui-h" id="wpcpm-details-now-heading">Contact and agreement</h4><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" aria-labelledby="wpcpm-details-now-heading">' ),
-	has( $t19_filled, '<h4 class="wpcpm-ui-h" id="wpcpm-details-checked-heading">Name and address</h4><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" aria-labelledby="wpcpm-details-checked-heading">' ),
-	substr_count( $t19_new['Administrator, filled'], '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue"' ),
+ck( 'two key and value tables for a representative, on two columns where there is room (1.123.145), each named by its heading; a third, the assignment, for an Administrator', array(
+	substr_count( $t19_filled, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table"' ),
+	has( $t19_filled, '<h4 class="wpcpm-ui-h" id="wpcpm-details-now-heading">Contact and agreement</h4><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table" aria-labelledby="wpcpm-details-now-heading">' ),
+	has( $t19_filled, '<h4 class="wpcpm-ui-h" id="wpcpm-details-checked-heading">Name and address</h4><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table" aria-labelledby="wpcpm-details-checked-heading">' ),
+	substr_count( $t19_new['Administrator, filled'], '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue' ),
 	has( $t19_filled, 'wpcpm-ui-table--wide' ),
 ), array( 2, true, true, 3, false ) );
 $t19_rows = t19_rows( t19_between( $t19_filled, 'Contact and agreement', 'Tracks offered' ) );

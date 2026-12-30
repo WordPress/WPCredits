@@ -426,6 +426,8 @@ function card_taking( $channel ) {
 	return isset( $takers[ $channel ] ) ? $takers[ $channel ][0] : '';
 }
 
+require_once __DIR__ . '/stubs/institution-card-url.php';
+
 foreach ( $rows as $r ) {
 	$as_admin  = exit_url( $r[0], 'admin', $rec );
 	$as_member = exit_url( $r[0], 'member', $rec );
@@ -433,6 +435,9 @@ foreach ( $rows as $r ) {
 	// reaches it for no school, so its way back names none for anybody.
 	// A form that posts no school (`bare_forms()`) cannot bring one back without its referer.
 	$school = 'events' === $r[1] || in_array( $r[0], bare_forms(), true ) ? null : $rec;
+	// The page of the view that holds the card the way back lands on (short pages, 1.123.145), named in the address.
+	$at = wpcpm_test_institution_page_of( substr( $r[2], strlen( '#wpcpm-' ) ) );
+	ck( "$r[0]: the page of the view its anchor stands on, for both", array( (string) q( $as_admin, 'wpcpm_page' ), (string) q( $as_member, 'wpcpm_page' ) ), array( $at, $at ) );
 	ck( in_array( $r[0], bare_forms(), true ) ? "$r[0], Administrator, the form posting no school: view and no school" : "$r[0], Administrator: view and school", array( base( $as_admin ), q( $as_admin, 'wpcpm_view' ), q( $as_admin, 'wpcpm_institution_view' ), frag( $as_admin ) ), array( $page, $r[1], $school, $r[2] ) );
 	ck( "$r[0], member: view and no school", array( base( $as_member ), q( $as_member, 'wpcpm_view' ), q( $as_member, 'wpcpm_institution_view' ), frag( $as_member ) ), array( $page, $r[1], null, $r[2] ) );
 	if ( '' !== $r[3] ) {
@@ -530,7 +535,6 @@ function call_with_school( $name, $school ) {
 
 /* ---- The suites' stand-in (bin/stubs/institution-card-url.php) against the real builders ---- */
 
-require_once __DIR__ . '/stubs/institution-card-url.php';
 $real = array();
 $stub = array();
 $cards = array_merge( array_merge( ...array_values( WPCPM_Institutions_Dashboard::VIEW_CARDS ) ), array( 'no-such-card' ) );
@@ -538,7 +542,7 @@ foreach ( array( true, false ) as $admin ) {
 	$GLOBALS['manage'] = $admin;
 	foreach ( $cards as $card ) {
 		foreach ( array( '', $rec, ' ' . $rec . ' ', 'recShort', 'x&wpcpm_view=enroll' ) as $record ) {
-			foreach ( array( '', 'wpcpm-details-tracks-outcome', '"><b>#x y' ) as $item ) {
+			foreach ( array( '', 'wpcpm-details-tracks-outcome', 'wpcpm-talks-note', 'wpcpm-people-add', '"><b>#x y' ) as $item ) {
 				foreach ( array( array(), array( 'wpcpm_report' => '2026-H1', 'wpcpm_batch' => '7' ), array( 'q' => 'a&b c#d', 'empty' => '' ) ) as $n => $args ) {
 					$key          = ( $admin ? 'admin' : 'member' ) . " $card [$record] [$item] $n";
 					$real[ $key ] = WPCPM_Institutions_Dashboard::card_url( $card, $record, $item, $args );
@@ -548,6 +552,13 @@ foreach ( array( true, false ) as $admin ) {
 		}
 		$real[ "view_of $card" ] = WPCPM_Institutions_Dashboard::view_of( $card );
 		$stub[ "view_of $card" ] = wpcpm_test_institution_view_of( $card );
+	}
+	// Every part a page holds, the ones no card's anchor names among them, on the same page in both.
+	foreach ( WPCPM_Institutions_Dashboard::VIEW_PAGES as $view_pages ) {
+		foreach ( array_merge( ...array_values( $view_pages ) ) as $part ) {
+			$real[ "page_of $part" ] = WPCPM_Institutions_Dashboard::page_of( $part );
+			$stub[ "page_of $part" ] = wpcpm_test_institution_page_of( $part );
+		}
 	}
 	foreach ( array_merge( array_keys( WPCPM_Institutions_Dashboard::VIEW_CARDS ), array( 'overview', 'guide', 'no-such-view' ) ) as $view ) {
 		$real[ "view_url $view" ] = WPCPM_Institutions_Dashboard::view_url( $view, $rec, array( 'wpcpm_cohort' => '2026-H1' ) );
@@ -561,6 +572,9 @@ foreach ( array( true, false ) as $admin ) {
 			$stub[ "requested $admin $n $m" ] = wpcpm_test_institution_requested_record();
 			$real[ "way_back $admin $n $m" ]  = method_exists( 'WPCPM_Institutions_Dashboard', 'way_back' ) ? WPCPM_Institutions_Dashboard::way_back( 'student-form' ) : 'no way_back()';
 			$stub[ "way_back $admin $n $m" ]  = wpcpm_test_institution_way_back( $page, 'student-form' );
+
+			$real[ "way_back details $admin $n $m" ] = WPCPM_Institutions_Dashboard::way_back( 'details' );
+			$stub[ "way_back details $admin $n $m" ] = wpcpm_test_institution_way_back( $page, 'details' );
 		}
 	}
 }
@@ -595,7 +609,7 @@ ck( 'the invitation accepted lands on the people card that says its welcome, thr
 
 /* ---- Review Focus 1: links from elsewhere, and mails ---- */
 
-ck( 'the assignment mail opens the details card', WPCPM_Institution_Assignment::page_url( $rec ), $page . '?wpcpm_view=institution&wpcpm_institution_view=' . $rec . '#wpcpm-details' );
+ck( 'the assignment mail opens the details card', WPCPM_Institution_Assignment::page_url( $rec ), $page . '?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . $rec . '#wpcpm-details' );
 ck( 'a report link', WPCPM_Semester_Report_Screen::report_url( '2026-H1' ), $page . '?wpcpm_view=reports&wpcpm_report=2026-H1#wpcpm-report' );
 ck( 'no report link for a semester that is none', WPCPM_Semester_Report_Screen::report_url( 'spring' ), '' );
 ck( 'the Administrator Dashboard\'s link to a school\'s report keeps the school', call( 'WPCPM_Administrators_Cards', 'report_link', array( $rec, '2026-H1' ) ), $page . '?wpcpm_view=reports&wpcpm_report=2026-H1&wpcpm_institution_view=' . $rec . '#wpcpm-report' );

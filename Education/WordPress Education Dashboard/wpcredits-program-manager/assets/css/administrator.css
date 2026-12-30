@@ -224,11 +224,19 @@
 }
 
 /* A list's own parts are one group, not five sections of the view: 16px from its fields to what is chosen, to the
-   count and from the rows to the pages, and 12px from the count to the rows, out of the view's 28px between sections. */
+   count and from the rows to the pages, and 12px from the count to the rows, out of the view's 28px between sections.
+   The pages of a list with boxes stand inside its form, at the same distance. */
 .wpcpm-frame .wpcpm-administrator > .wpcpm-ui-chosen,
 .wpcpm-frame .wpcpm-administrator > .wpcpm-ui-list-head,
-.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-paging {
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-paging,
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-picks > .wpcpm-ui-paging {
 	margin-top: -12px;
+}
+
+/* A list of nothing says so in the place of its count: its words stand 16px under the fields, their own 12px counted. */
+.wpcpm-frame .wpcpm-administrator > form + .wpcpm-ui-list__empty,
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-chosen + .wpcpm-ui-list__empty {
+	margin-top: -24px;
 }
 
 /* A phone (short pages): what stands over a list stands closer together, so its first rows are nearer the top. */
@@ -239,6 +247,10 @@
 
 	.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-picks {
 		gap: 12px;
+	}
+
+	.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-picks > .wpcpm-ui-paging {
+		margin-top: 4px;
 	}
 
 	/* Whose rows are shown and the link that shows the others share one line; the link's 40px to press lend their room. */
@@ -269,6 +281,36 @@
 	font-size: 14px;
 	line-height: 1.55;
 	margin: 12px 0 0;
+}
+
+/* Lines inside a fold, such as the decided applications or a school's import (1.123.145): the last line ends on the
+   fold's own hairline, not on one of its own just over it. */
+
+.wpcpm-frame .wpcpm-administrator__card .wpcpm-ui-fold--inner > .wpcpm-ui-fold__body > .wpcpm-ui-fold--inner:last-child {
+	border-bottom: 0;
+	margin-bottom: -16px;
+}
+
+/* A link to one item of a card, such as the application an email names, lands with the item's line in view
+   (1.123.145): the line stands over the item, one row high, three on a phone, and says whose the item is. An agreement's
+   anchor is on its review, under the item's row of facts. */
+
+.wpcpm-frame .wpcpm-ui-fold--inner > .wpcpm-ui-fold__body > .wpcpm-ui-item[id] {
+	scroll-margin-top: 70px;
+}
+
+.wpcpm-frame .wpcpm-ui-fold--inner > .wpcpm-ui-fold__body > .wpcpm-ui-item > .wpcpm-ui-item__part[id] {
+	scroll-margin-top: 104px;
+}
+
+@media (max-width: 600px) {
+	.wpcpm-frame .wpcpm-ui-fold--inner > .wpcpm-ui-fold__body > .wpcpm-ui-item[id] {
+		scroll-margin-top: 116px;
+	}
+
+	.wpcpm-frame .wpcpm-ui-fold--inner > .wpcpm-ui-fold__body > .wpcpm-ui-item > .wpcpm-ui-item__part[id] {
+		scroll-margin-top: 196px;
+	}
 }
 
 /* ==========================================================================

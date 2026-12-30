@@ -145,6 +145,7 @@ add('admin-dashboard', 'overview', 'all-open', DASH, { act: p => openAll(p, 'mai
 add('admin-dashboard', 'watch', 'closed', DASH + '?wpcpm_view=watch');
 add('admin-dashboard', 'watch', 'all-open', DASH + '?wpcpm_view=watch', { act: p => openAll(p, 'main') });
 add('admin-dashboard', 'cohort-timeline', 'all-open', DASH + '?wpcpm_view=cohort-timeline', { act: p => openAll(p, 'main') });
+for (const page of ['months', 'intakes']) add('admin-dashboard', `cohort-timeline-${page}`, 'all-open', DASH + `?wpcpm_view=cohort-timeline&wpcpm_page=${page}`, { act: p => openAll(p, 'main') }); // The view's other pages (1.123.145).
 add('admin-dashboard', 'the-program', 'all-open', DASH + '?wpcpm_view=reference', { act: p => openAll(p, 'main') });
 // One file per card, found on the page: added at run time (cardScenes below).
 
@@ -158,9 +159,15 @@ for (const v of ['', 'students', 'enroll', 'reports', 'institution', 'agreement'
   add('institution-dashboard', `admin-viewing-school-${v || 'overview'}`, 'all-open', IDASH(v, `wpcpm_institution_view=${DESIGN_REC}`), { act: p => openAll(p, 'main'), note: 'Administrator viewing Example School of Design (agreement accepted, 2 students, report drafted)' });
 }
 add('institution-dashboard', 'admin-viewing-school-reports', 'report-draft-open', IDASH('reports', `wpcpm_report=2026-H1&wpcpm_institution_view=${DESIGN_REC}`), { act: p => openAll(p, 'main'), note: 'the January to June 2026 draft open for editing' });
+// The pages of a view beyond its first (1.123.145): the others of For Administrators and Your institution, and the draft as it prints.
+for (const [v, page] of [['institution', 'people'], ['administrators', 'notes'], ['administrators', 'application'], ['administrators', 'history']]) {
+  add('institution-dashboard', `admin-viewing-school-${v}-${page}`, 'all-open', IDASH(v, `wpcpm_page=${page}&wpcpm_institution_view=${DESIGN_REC}`), { act: p => openAll(p, 'main'), note: `the page ${page} of the view ${v}` });
+}
+add('institution-dashboard', 'admin-viewing-school-reports', 'report-draft-prints', IDASH('reports', `wpcpm_page=prints&wpcpm_report=2026-H1&wpcpm_institution_view=${DESIGN_REC}`), { act: p => openAll(p, 'main'), note: 'the January to June 2026 draft as it prints' });
 for (const v of ['', 'students', 'enroll', 'reports', 'institution', 'agreement']) {
   add('institution-dashboard', `representative-${v || 'overview'}`, 'all-open', IDASH(v), { login: DESIGN_LOGIN, act: p => openAll(p, 'main'), note: "signed in as the school's own representative (Quinn Example)" });
 }
+add('institution-dashboard', 'representative-institution-people', 'all-open', IDASH('institution', 'wpcpm_page=people'), { login: DESIGN_LOGIN, act: p => openAll(p, 'main'), note: 'the page People of Your institution' });
 for (const v of ['', 'agreement']) {
   add('institution-dashboard', `representative-agreement-in-review-${v || 'overview'}`, 'all-open', IDASH(v), { login: UNIVERSITY_LOGIN, act: p => openAll(p, 'main'), note: 'representative of Example University, whose signed agreement waits for review' });
 }
@@ -169,6 +176,8 @@ for (const v of ['', 'agreement']) {
 for (const [v, label] of [['', 'overview'], ['sponsorship', 'your-sponsorship'], ['offers', 'offers'], ['reached', 'students-reached'], ['mentors', 'mentors-to-sponsor'], ['company', 'your-company'], ['agreement', 'agreement']]) {
   add('sponsor-dashboard', label, 'all-open', '/sponsor-dashboard/' + (v ? `?wpcpm_view=${v}` : ''), { act: p => openAll(p, 'main'), note: "the copy's first sponsor, as held (scrubbed, names replaced)" });
 }
+// The other pages of Your sponsorship (1.123.145). A page the sponsor has not got shows the first.
+for (const page of ['events', 'reports', 'badge']) add('sponsor-dashboard', `your-sponsorship-${page}`, 'all-open', `/sponsor-dashboard/?wpcpm_view=sponsorship&wpcpm_page=${page}`, { act: p => openAll(p, 'main'), note: "the copy's first sponsor, as held (scrubbed, names replaced); its first page where it has no such page" });
 
 // D. Report cards, as the Administrator: one scrubbed mentor, one scrubbed student.
 add('mentor-report-card', 'admin-viewing-mentor', 'all-open', '/mentor-dashboard/', { pick: 'select[name="wpcpm_mentor"]', act: p => openAll(p, 'main'), note: 'second mentor in Viewing as mentor (scrubbed)' });
