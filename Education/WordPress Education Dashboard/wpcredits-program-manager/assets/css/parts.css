@@ -4194,9 +4194,16 @@
 	margin-inline-end: auto;
 }
 
-/* Where the file's button takes a line of its own, as on a phone, its words start where the count does. */
-.wpcpm-ui-list-head > form {
-	margin-inline-start: -9px;
+/* The button's words, with no padding beside them, end at the list's edge; where it takes a line of its own, as on a
+   phone, they start where the count does. */
+.wpcpm-ui-on .wpcpm-ui-list-head .wpcpm-btn--quiet {
+	padding-inline: 0;
+}
+
+.wpcpm-ui-list-head__end {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var( --wpcpm-f-block );
 }
 
 /* Where the table stacks its rows its headings are clipped: they stay for a screen reader, and nobody sees them. A link
@@ -4343,4 +4350,276 @@
 
 .wpcpm-ui-on [hidden] {
 	display: none !important;
+}
+
+/* The box that selects a row, at its start: 16px, right under the words of the bar over the list (its 1px edge and its
+   16px of padding), with 24px to the name; its target is 40px wide and as high as the row. A selected row is tinted from
+   edge to edge, as wide as the bar, and the box says it too. */
+
+.wpcpm-ui-list__row--pick {
+	column-gap: 0;
+	display: grid;
+	grid-template-columns: 40px minmax( 0, 1fr );
+	padding-inline: 17px;
+}
+
+.wpcpm-ui-list__row--pick > * {
+	grid-column: 2;
+}
+
+.wpcpm-ui-list__row--pick > .wpcpm-ui-pick {
+	grid-column: 1;
+	grid-row: 1;
+}
+
+.wpcpm-ui-list__row--pick:has( .wpcpm-ui-pick__box:checked ) {
+	background: var( --wpcpm-f-brand-tint );
+}
+
+/* A name with no state after it takes the state's empty column too, so it does not wrap beside a blank. */
+.wpcpm-ui-list__row--pick .wpcpm-ui-list__name:has( + .wpcpm-ui-list__facts ) {
+	grid-column: 1 / 3;
+}
+
+.wpcpm-ui-pick {
+	align-items: center;
+	box-sizing: border-box;
+	cursor: pointer;
+	display: flex;
+	margin: 0;
+	min-height: 56px;
+	padding: 0;
+}
+
+.wpcpm-ui-pick .wpcpm-ui-pick__box {
+	flex: none;
+	height: 16px;
+	margin: 0;
+	width: 16px;
+}
+
+.wpcpm-ui-pick:has( .wpcpm-ui-pick__box:disabled ) {
+	cursor: default;
+}
+
+/* What a press did and the button that takes it back: one block, 12px between them. */
+
+.wpcpm-ui-outcome {
+	display: grid;
+	gap: var( --wpcpm-f-gap );
+	justify-items: start;
+}
+
+.wpcpm-ui-outcome > :first-child {
+	box-sizing: border-box;
+	margin: 0;
+	width: 100%;
+}
+
+/* The bar and the list it is for: the bar stays in view as far as this block reaches, so it never covers what follows. */
+
+.wpcpm-ui-picks {
+	display: grid;
+	gap: var( --wpcpm-f-apart );
+	grid-template-columns: minmax( 0, 1fr );
+}
+
+/* The bar over a list whose rows are selected: what it is for or how many are, what to do next and the two links; the
+   fields and the press, on one line of a wide page. With rows selected it takes their tint, so the two read as one. It
+   stays in view while a long list scrolls under it. On a phone it keeps its place over the list, one field under another,
+   since it would cover half the screen, and the way back to it stands at the foot of the screen. */
+
+.wpcpm-ui-pick-bar {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-line );
+	border-radius: 2px;
+	box-sizing: border-box;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var( --wpcpm-f-gap ) var( --wpcpm-f-apart );
+	justify-content: space-between;
+	margin: 0;
+	padding: var( --wpcpm-f-gap ) var( --wpcpm-f-block );
+	position: sticky;
+	top: var( --wp-admin--admin-bar--height, 0px );
+	z-index: 2;
+}
+
+.wpcpm-ui-pick-bar--on {
+	background: var( --wpcpm-f-brand-tint );
+	border-color: var( --wpcpm-f-brand );
+}
+
+.wpcpm-ui-pick-bar__message {
+	flex: 1 0 100%;
+	min-width: 0;
+}
+
+.wpcpm-ui-pick-bar__message > * {
+	margin: 0;
+}
+
+.wpcpm-ui-pick-bar__count {
+	align-content: flex-end;
+	display: flex;
+	flex: 1 1 260px;
+	flex-wrap: wrap;
+	gap: 0 var( --wpcpm-f-block );
+	min-width: 0;
+}
+
+.wpcpm-ui-pick-bar__say {
+	flex: 1 0 100%;
+	min-width: 0;
+}
+
+.wpcpm-ui-pick-bar__hint {
+	color: var( --wpcpm-f-muted );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	margin: 0;
+}
+
+.wpcpm-ui-pick-bar--on .wpcpm-ui-pick-bar__hint {
+	color: var( --wpcpm-f-ink );
+}
+
+/* The press is drawn as the second choice until a row is selected: selecting comes first. */
+
+.wpcpm-ui-on :where( .wpcpm-ui-pick-bar:not( .wpcpm-ui-pick-bar--on ) ) .wpcpm-btn {
+	background: var( --wpcpm-f-surface );
+	color: var( --wpcpm-f-brand );
+}
+
+.wpcpm-ui-pick-bar__words {
+	color: var( --wpcpm-f-ink );
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	font-variant-numeric: tabular-nums;
+	margin: 0;
+}
+
+.wpcpm-ui-pick-bar__link {
+	color: var( --wpcpm-f-brand );
+	font: 500 14px/24px var( --wpcpm-f-sans );
+	text-decoration: none;
+}
+
+.wpcpm-ui-pick-bar__link:hover {
+	color: var( --wpcpm-f-primary-hover );
+	text-decoration: underline;
+}
+
+.wpcpm-ui-pick-bar__link:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+.wpcpm-ui-pick-bar__fields {
+	align-items: flex-end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var( --wpcpm-f-gap );
+	min-width: 0;
+}
+
+.wpcpm-ui-pick-bar__fields > .wpcpm-ui-field {
+	margin: 0;
+	min-width: 0;
+}
+
+.wpcpm-ui-pick-bar__fields .wpcpm-ui-field__control--select {
+	max-width: 100%;
+	width: 200px;
+}
+
+.wpcpm-ui-pick-bar__fields .wpcpm-ui-field__control--date {
+	width: 160px;
+}
+
+/* The way back to the bar, on a phone alone: at the foot of the screen while the list runs under it, above the help
+   button and its words. */
+
+.wpcpm-ui-pick-jump {
+	display: none;
+}
+
+@media (max-width: 600px) {
+	.wpcpm-ui-pick {
+		align-items: flex-start;
+		padding-top: 10px;
+	}
+
+	.wpcpm-ui-pick-bar {
+		position: static;
+	}
+
+	.wpcpm-ui-pick-bar__link:not( [hidden] ) {
+		align-items: center;
+		display: inline-flex;
+		min-height: 44px;
+	}
+
+	.wpcpm-ui-pick-jump:not( [hidden] ) {
+		align-items: center;
+		background: var( --wpcpm-f-surface );
+		border: 1px solid var( --wpcpm-f-brand );
+		border-radius: 2px;
+		bottom: 100px;
+		display: flex;
+		gap: var( --wpcpm-f-gap );
+		justify-self: start;
+		padding: 8px 8px 8px var( --wpcpm-f-block );
+		position: sticky;
+		width: fit-content;
+		z-index: 2;
+	}
+
+	.wpcpm-ui-pick-bar__fields,
+	.wpcpm-ui-pick-bar__fields > .wpcpm-ui-field,
+	.wpcpm-ui-pick-bar__fields .wpcpm-ui-field__control--select,
+	.wpcpm-ui-pick-bar__fields .wpcpm-ui-field__control--date {
+		max-width: none;
+		width: 100%;
+	}
+}
+
+/* The same while the frame's main area is under 800px, as every phone rule of the parts is. */
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-ui-pick {
+		align-items: flex-start;
+		padding-top: 10px;
+	}
+
+	.wpcpm-ui-pick-bar {
+		position: static;
+	}
+
+	.wpcpm-ui-pick-bar__link:not( [hidden] ) {
+		align-items: center;
+		display: inline-flex;
+		min-height: 44px;
+	}
+
+	.wpcpm-ui-pick-jump:not( [hidden] ) {
+		align-items: center;
+		background: var( --wpcpm-f-surface );
+		border: 1px solid var( --wpcpm-f-brand );
+		border-radius: 2px;
+		bottom: 100px;
+		display: flex;
+		gap: var( --wpcpm-f-gap );
+		justify-self: start;
+		padding: 8px 8px 8px var( --wpcpm-f-block );
+		position: sticky;
+		width: fit-content;
+		z-index: 2;
+	}
+
+	.wpcpm-ui-pick-bar__fields,
+	.wpcpm-ui-pick-bar__fields > .wpcpm-ui-field,
+	.wpcpm-ui-pick-bar__fields .wpcpm-ui-field__control--select,
+	.wpcpm-ui-pick-bar__fields .wpcpm-ui-field__control--date {
+		max-width: none;
+		width: 100%;
+	}
 }

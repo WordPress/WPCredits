@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.137
+ * Version:           1.123.138
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.137' );
+define( 'WPCPM_VERSION', '1.123.138' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -182,6 +182,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-work-filter.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-bulk.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-bulk-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-details.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-switch.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
@@ -384,6 +386,9 @@ function wpcpm_bootstrap() {
 	// The Talks view's "Download as CSV" handler, on admin-post; it sends nothing until the site keeps the record of
 	// institutions.
 	WPCPM_Institution_Talks_View::init();
+	// Its changes to several schools at once: the post type they are kept in, and the daily run that forgets old ones.
+	WPCPM_Institution_Talks_Bulk::init();
+	WPCPM_Institution_Talks_Bulk_View::init();
 	// The same of Students gone quiet and of Mentor impact; each sends nothing until the site keeps what it lists.
 	WPCPM_Quiet_Students::init();
 	WPCPM_Mentor_Impact_View::init();

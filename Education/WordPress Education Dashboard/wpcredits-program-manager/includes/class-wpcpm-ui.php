@@ -1507,9 +1507,13 @@ final class WPCPM_UI {
 	 * @param string $count The rows, in words, as "34 enrollments".
 	 * @param string $end   What stands at the line's end, as the form that sends the list as a file; escaped markup.
 	 * @param string $note  Words beside the count that say what the rows have in common, or ''.
+	 * @param string $link  A link before $end, as button() makes it, or '': the two keep together, on a line of their own
+	 *                      where there is no room beside the count.
 	 * @return string Escaped markup.
 	 */
-	public static function list_head( string $count, string $end = '', string $note = '' ): string {
+	public static function list_head( string $count, string $end = '', string $note = '', string $link = '' ): string {
+		$end = '' === $link ? $end : '<div class="wpcpm-ui-list-head__end">' . $link . $end . '</div>';
+
 		return '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">' . esc_html( $count ) . '</p>'
 			. ( '' === $note ? '' : '<p class="wpcpm-ui-list-head__note">' . esc_html( $note ) . '</p>' ) . $end . '</div>';
 	}
@@ -1964,7 +1968,8 @@ final class WPCPM_UI {
 	 *                    the caller built from the parts and escaped, as `form` is, printed under the note and over the
 	 *                    form, at the row's full width, the row marked `wpcpm-ui-list__row--more` (on a phone it reads
 	 *                    before the row's action, as a note does): an event's description, a note() or a folded one,
-	 *                    Institution Dashboard Task 22; '' or none prints the row as before).
+	 *                    Institution Dashboard Task 22; '' or none prints the row as before), pick (a pick(), the box
+	 *                    that selects the row, at its start; a list gives one to every row or to none).
 	 * @return string Escaped markup, given the caller escaped the markup it passed.
 	 */
 	public static function row( array $args ): string {
@@ -1972,12 +1977,14 @@ final class WPCPM_UI {
 		$more  = (string) ( $args['more'] ?? '' );
 		$note  = (string) ( $args['note'] ?? '' );
 		$media = (string) ( $args['media'] ?? '' );
+		$pick  = (string) ( $args['pick'] ?? '' );
 		$name  = '' !== (string) ( $args['name_html'] ?? '' ) ? (string) $args['name_html'] : esc_html( (string) ( $args['name'] ?? '' ) );
 		$href  = (string) ( $args['href'] ?? '' );
 		$tag   = isset( $args['level'] ) && in_array( $args['level'], array( 'h4', 'h5' ), true ) ? (string) $args['level'] : 'span';
 		$act   = implode( '', ( isset( $args['actions'] ) && is_array( $args['actions'] ) ? $args['actions'] : array() ) );
 		$id    = (string) ( $args['id'] ?? '' );
-		$out   = '<li class="wpcpm-ui-list__row' . ( '' !== $note ? ' wpcpm-ui-list__row--note' : '' ) . ( '' !== $more ? ' wpcpm-ui-list__row--more' : '' ) . ( '' !== $media ? ' wpcpm-ui-list__row--media' : '' ) . '"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . '>'
+		$out   = '<li class="wpcpm-ui-list__row' . ( '' !== $note ? ' wpcpm-ui-list__row--note' : '' ) . ( '' !== $more ? ' wpcpm-ui-list__row--more' : '' ) . ( '' !== $media ? ' wpcpm-ui-list__row--media' : '' ) . ( '' !== $pick ? ' wpcpm-ui-list__row--pick' : '' ) . '"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . '>'
+			. $pick
 			. ( '' !== $media ? '<span class="wpcpm-ui-list__media">' . $media . '</span>' : '' )
 			. '<div class="wpcpm-ui-list__line"><' . $tag . ' class="wpcpm-ui-list__name">'
 			. ( '' !== $href ? '<a href="' . esc_url( $href ) . '">' . $name . '</a>' : $name ) . (string) ( $args['mark'] ?? '' ) . '</' . $tag . '>'
@@ -1994,6 +2001,116 @@ final class WPCPM_UI {
 			$out .= '<div class="wpcpm-ui-list__form" id="' . esc_attr( (string) ( $args['form_id'] ?? '' ) ) . '">' . $form . '</div>';
 		}
 		return $out . '</li>';
+	}
+
+	/**
+	 * The box that selects one row of a list, for the form of the bar over it (pick_bar()), which the box names, so the
+	 * list needs no form around it. Its label is the whole start of the row, a target of the row's height.
+	 *
+	 * @param array $args form (the bar's form, its id), name (the field, posted as a list), value, label (what a screen
+	 *                    reader says, as "Select Example University"), on (ticked), off (true for a row that cannot be
+	 *                    selected: the box is drawn, so the names line up, and takes no press).
+	 * @return string Escaped markup.
+	 */
+	public static function pick( array $args ): string {
+		return '<label class="wpcpm-ui-pick"><input type="checkbox" class="wpcpm-ui-pick__box" form="' . esc_attr( (string) ( $args['form'] ?? '' ) ) . '" name="' . esc_attr( (string) ( $args['name'] ?? '' ) ) . '[]" value="' . esc_attr( (string) ( $args['value'] ?? '' ) ) . '"'
+			. ( ! empty( $args['off'] ) ? ' disabled' : ( ! empty( $args['on'] ) ? ' checked' : '' ) ) . '><span class="screen-reader-text">' . esc_html( (string) ( $args['label'] ?? '' ) ) . '</span></label>';
+	}
+
+	/**
+	 * What a press did, and the button that takes it back, 12px under it.
+	 *
+	 * @param string $message Escaped markup: the message.
+	 * @param string $action  Escaped markup: the form with the button.
+	 * @return string Escaped markup.
+	 */
+	public static function outcome( string $message, string $action ): string {
+		return '<div class="wpcpm-ui-outcome">' . $message . $action . '</div>';
+	}
+
+	/**
+	 * Open the block that holds a pick_bar() and the list it is for: the bar stays in view as far as the block reaches.
+	 *
+	 * @return string Markup; picks_close() ends it.
+	 */
+	public static function picks_open(): string {
+		return '<div class="wpcpm-ui-picks">';
+	}
+
+	/**
+	 * Close picks_open().
+	 *
+	 * @return string Markup.
+	 */
+	public static function picks_close(): string {
+		return '</div>';
+	}
+
+	/**
+	 * The bar over a list whose rows are selected for one change: what it is for and what to do next, all of them at a
+	 * press, none of them; the change's fields; and the one press, which leads to a page to read before anything is saved.
+	 * With none selected it says what it does and to select rows first; with some, how many, and to choose the change.
+	 * `parts.js` counts the boxes, changes the words and ticks the boxes in place; without it both links open the list
+	 * again.
+	 *
+	 * @param array $args id (the form's, which each row's pick() names), action, hidden (escaped markup: the action, the
+	 *                    nonce, the list's choices), label (what the bar is for, its words with none selected), hint (what
+	 *                    to do first), next (what to do once some are selected), on (how many are
+	 *                    selected as drawn), total (how many the list holds), most (the most one change takes), all and
+	 *                    none (the addresses of the list with all selected and with none), all_label, fields (as field()
+	 *                    takes them; one whose `data` has `wpcpm-carry` keeps its value when `all` opens the list again,
+	 *                    in the argument it names), button, message (a refusal, escaped markup, '' for none).
+	 * @return string Escaped markup.
+	 */
+	public static function pick_bar( array $args ): string {
+		$on    = (int) ( $args['on'] ?? 0 );
+		$total = (int) ( $args['total'] ?? 0 );
+		/* translators: %s: a number of rows of a list, 0 or more: how many are selected. The same words stand for every number. */
+		$words  = __( '%s selected', 'wpcredits-program-manager' );
+		$button = self::button(
+			array(
+				'label' => (string) ( $args['button'] ?? '' ),
+				'type'  => 'submit',
+			)
+		);
+		$fields = '';
+		$label  = (string) ( $args['label'] ?? '' );
+		$hint   = (string) ( $args['hint'] ?? '' );
+		$next   = (string) ( $args['next'] ?? '' );
+
+		self::enqueue_script();
+
+		foreach ( (array) ( $args['fields'] ?? array() ) as $field ) {
+			$fields .= self::field( $field );
+		}
+
+		$out = '<form method="post" action="' . esc_url( (string) ( $args['action'] ?? '' ) ) . '" id="' . esc_attr( (string) ( $args['id'] ?? '' ) ) . '" class="wpcpm-ui-pick-bar' . ( $on > 0 ? ' wpcpm-ui-pick-bar--on' : '' ) . '" aria-label="' . esc_attr( $label ) . '"'
+			. ' data-wpcpm-picks="' . esc_attr( (string) $total ) . '" data-wpcpm-picks-most="' . esc_attr( (string) (int) ( $args['most'] ?? $total ) ) . '">' . (string) ( $args['hidden'] ?? '' );
+
+		if ( '' !== (string) ( $args['message'] ?? '' ) ) {
+			$out .= '<div class="wpcpm-ui-pick-bar__message">' . $args['message'] . '</div>';
+		}
+
+		return $out . '<div class="wpcpm-ui-pick-bar__count"><div class="wpcpm-ui-pick-bar__say" role="status">'
+			. '<p class="wpcpm-ui-pick-bar__words" data-wpcpm-picked="' . esc_attr( $words ) . '" data-wpcpm-unpicked="' . esc_attr( $label ) . '">' . esc_html( $on > 0 ? sprintf( $words, number_format_i18n( $on ) ) : $label ) . '</p>'
+			. '<p class="wpcpm-ui-pick-bar__hint" data-wpcpm-picked="' . esc_attr( $next ) . '" data-wpcpm-unpicked="' . esc_attr( $hint ) . '">' . esc_html( $on > 0 ? $next : $hint ) . '</p></div>'
+			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['all'] ?? '' ) ) . '" data-wpcpm-pick-all>' . esc_html( (string) ( $args['all_label'] ?? '' ) ) . '</a>'
+			. '<a class="wpcpm-ui-pick-bar__link" href="' . esc_url( (string) ( $args['none'] ?? '' ) ) . '" data-wpcpm-pick-none' . ( $on > 0 ? '' : ' hidden' ) . '>' . esc_html__( 'Clear selection', 'wpcredits-program-manager' ) . '</a></div>'
+			. '<div class="wpcpm-ui-pick-bar__fields">' . $fields . '<div class="wpcpm-ui-pick-bar__send">' . $button . '</div></div></form>';
+	}
+
+	/**
+	 * The way back to a list's bar on a phone, where the bar scrolls away with the list's start: how many rows are
+	 * selected and a link to the bar, at the foot of the screen. Printed after the list. `parts.js` shows it while a row
+	 * is selected and the bar is out of sight; a wide page never draws it, since its bar stays in view.
+	 *
+	 * @param array $args id (the bar's), label (the link's words).
+	 * @return string Escaped markup.
+	 */
+	public static function pick_jump( array $args ): string {
+		return '<div class="wpcpm-ui-pick-jump" data-wpcpm-pick-jump="' . esc_attr( (string) ( $args['id'] ?? '' ) ) . '" hidden><p class="wpcpm-ui-pick-bar__words" data-wpcpm-picked="'
+			/* translators: %s: a number of rows of a list, 0 or more: how many are selected. The same words stand for every number. */
+			. esc_attr__( '%s selected', 'wpcredits-program-manager' ) . '"></p><a class="wpcpm-btn wpcpm-btn--primary" href="#' . esc_attr( (string) ( $args['id'] ?? '' ) ) . '">' . esc_html( (string) ( $args['label'] ?? '' ) ) . '</a></div>';
 	}
 
 	/**

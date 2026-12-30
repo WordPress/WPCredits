@@ -906,6 +906,9 @@ $trashed_note  = a_post( 'wpcpm_inst_note', 'trash', array( '_wpcpm_inote_for' =
 // line trashed: nothing else ever removes a lead.
 $lead_post    = a_post( 'wpcpm_inst_lead', 'private', array( '_wpcpm_lead_fields' => array( 'name' => 'Example Polytechnic', 'contact_person' => 'Example Contact', 'contact_email' => 'contact@polytechnic.example' ), '_wpcpm_lead_source' => 'outreach:recSEED0000000009' ) );
 $trashed_lead = a_post( 'wpcpm_inst_lead', 'trash', array( '_wpcpm_lead_fields' => array( 'name' => 'Example Lyceum' ) ) );
+// A change to several schools (1.123.138), which names each and who changed them, past its 30 days or not, and one trashed.
+$bulk_post    = a_post( 'wpcpm_bulk_change', 'private', array( '_wpcpm_bulk_change' => array( 'to' => array( 'assigned' => 12 ), 'rows' => array( 'recSEED0000000001' => array( 'name' => 'Example Polytechnic', 'from' => array( 'assigned' => 0 ), 'to' => array( 'assigned' => 12 ) ) ) ) ) );
+$trashed_bulk = a_post( 'wpcpm_bulk_change', 'trash' );
 
 // A mentor record and a person note (People release 1), each with the meta it holds, and one of each an
 // Administrator removed (the status wpcpm_removed, which nothing in this file registers): each class's
@@ -987,6 +990,7 @@ $admin   = a_user(
 		'wpcpm_institutions_per_page'      => 30,  // WPCPM_Institutions::PER_PAGE_OPTION.
 		'wpcpm_sponsors_per_page'          => 40,  // WPCPM_Sponsors::PER_PAGE_OPTION.
 		'wpcpm_administrators_per_page'    => 20,  // WPCPM_Administrators::PER_PAGE_OPTION.
+		'_wpcpm_talks_bulk_draft'          => array( 'id' => 'example' ), // WPCPM_Institution_Talks_Bulk::META_DRAFT.
 		'nickname'                         => 'manager-one',
 	)
 );
@@ -1266,6 +1270,7 @@ ck( 'a canceled call goes, though canceling put it in the trash', null === get_p
 ck( 'every post of the plugin\'s goes, a trashed track, a trashed report, a trashed institution record, a canceled call and a legacy Handbook page included', left_of( $plugin_types ), array() );
 ck( 'the institution records go with their answers, whatever their status', array( null === get_post( $institution_record ), null === get_post( $trashed_record ), isset( $GLOBALS['pmeta'][ $institution_record ] ), isset( $GLOBALS['pmeta'][ $trashed_record ] ) ), array( true, true, false, false ) );
 ck( 'the leads go with their meta, whatever their status, and so does the lock a promotion left', array( null === get_post( $lead_post ), null === get_post( $trashed_lead ), isset( $GLOBALS['pmeta'][ $lead_post ] ), isset( $GLOBALS['pmeta'][ $trashed_lead ] ), get_option( 'wpcpm_lead_lock_41', 'gone' ), get_option( 'wpcpm_lead_lock_add', 'gone' ) ), array( true, true, false, false, 'gone', 'gone' ) );
+ck( 'the changes to several schools go with their meta, whatever their status', array( null === get_post( $bulk_post ), null === get_post( $trashed_bulk ), isset( $GLOBALS['pmeta'][ $bulk_post ] ) ), array( true, true, false ) );
 ck( 'the partnership notes go with their meta, whatever their status', array( null === get_post( $talks_note ), null === get_post( $trashed_note ), isset( $GLOBALS['pmeta'][ $talks_note ] ), isset( $GLOBALS['pmeta'][ $trashed_note ] ) ), array( true, true, false, false ) );
 ck( 'the mentor records and the person notes go with their meta, a removed one of each included (People release 1)', array( null === get_post( $mentor_rec ), null === get_post( $removed_mentor_rec ), null === get_post( $person_note ), null === get_post( $removed_note ), isset( $GLOBALS['pmeta'][ $mentor_rec ] ), isset( $GLOBALS['pmeta'][ $removed_mentor_rec ] ), isset( $GLOBALS['pmeta'][ $person_note ] ), isset( $GLOBALS['pmeta'][ $removed_note ] ) ), array( true, true, true, true, false, false, false, false ) );
 ck( 'the enrollments go with their meta, a removed one included (People release 1)', array( null === get_post( $enrollment ), null === get_post( $removed_enrollment ), isset( $GLOBALS['pmeta'][ $enrollment ] ), isset( $GLOBALS['pmeta'][ $removed_enrollment ] ) ), array( true, true, false, false ) );

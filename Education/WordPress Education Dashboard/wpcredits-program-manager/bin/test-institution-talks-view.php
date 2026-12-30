@@ -211,6 +211,13 @@ function is_admin() { return false; }
 function wp_script_is( $h, $l = 'enqueued' ) { return false; }
 function wp_register_script( $h, $src = '', $deps = array(), $ver = false, $footer = false ) {}
 function wp_enqueue_script( $h = '' ) {}
+function wp_style_is( $h, $l = 'enqueued' ) { return true; }
+function wp_parse_str( $query, &$out ) { parse_str( (string) $query, $out ); }
+function wp_list_pluck( $list, $field ) { return array_map( static function ( $one ) use ( $field ) { return is_object( $one ) ? $one->$field : $one[ $field ]; }, $list ); }
+function wp_generate_password( $length = 12, $special = true ) { return substr( str_repeat( bin2hex( random_bytes( 16 ) ), 4 ), 0, $length ); }
+function get_user_meta( $id, $key, $single = false ) { return $GLOBALS['umeta'][ (int) $id ][ $key ] ?? ''; }
+function update_user_meta( $id, $key, $value ) { $GLOBALS['umeta'][ (int) $id ][ $key ] = wp_unslash( $value ); return true; }
+function delete_user_meta( $id, $key ) { $had = isset( $GLOBALS['umeta'][ (int) $id ][ $key ] ); unset( $GLOBALS['umeta'][ (int) $id ][ $key ] ); return $had; }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function home_url( $p = '/' ) { return 'https://example.test' . $p; }
 require_once __DIR__ . '/stubs/add-query-arg.php';
@@ -347,6 +354,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-export.php';
 if ( is_file( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php' ) ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-bulk.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-bulk-view.php';
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
@@ -713,7 +722,7 @@ world();
 $found = view( 7, array( 'wpcpm_talks_find' => 'lodz' ) );
 ck( 'Find "lodz" finds Łódzka Szkoła Przykładowa without regard to case or Polish letters, in all the talks, its stage its first fact as text', array( has( $found, '<p class="wpcpm-ui-list-head__count">1 school matches, among all schools</p>' ), has( row_of( $found, 'Łódzka Szkoła Przykładowa' ), '<span class="wpcpm-ui-list__facts"><span class="wpcpm-ui-item__fact">First Contact Made</span>' ), has( row_of( $found, 'Łódzka Szkoła Przykładowa' ), 'wpcpm-status' ), groups_of( $found ) ), array( true, true, false, array() ) );
 ck( 'the list\'s form is a GET form: the view, the switch, the search the Students and Mentors lists have, first among the fields, and one Show; under it what is chosen, while anything is (1.123.133)', array( has( $found, '<input type="hidden" name="wpcpm_view" value="talks" />' ), has( $found, '<div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-talks-find">Find a school</label><input type="search"' ), substr_count( substr( $found, 0, (int) strpos( $found, '</form>' ) ), '<button' ), has( $found, '<span class="wpcpm-ui-chosen__words">Find a school: lodz</span>' ), has( $found, '>Clear all</a>' ), has( view( 7 ), 'wpcpm-ui-chosen' ), has( view( 7 ), '>Clear all</a>' ) ), array( true, true, 1, true, true, false, false ) );
-ck( 'the form stands directly over what it filters: what is chosen, the count with the file, the schools', 1 === preg_match( '#role="search">.*?</form><div class="wpcpm-ui-chosen">.*?</div><div class="wpcpm-ui-list-head">.*?</div><section class="wpcpm-talks-view__found">#s', $found ), true );
+ck( 'the form stands directly over what it filters: what is chosen, the count with the file, the bar that changes several, the schools', 1 === preg_match( '#role="search">.*?</form><div class="wpcpm-ui-chosen">.*?</div><div class="wpcpm-ui-list-head">.*?</div><div class="wpcpm-ui-picks"><form [^>]*class="wpcpm-ui-pick-bar"[^>]*>.*?</form><section class="wpcpm-talks-view__found">#s', $found ), true );
 $two = view( 7, array( 'wpcpm_talks_find' => 'szkoła' ) );
 ck( 'more than one: "N schools match, among all schools", whatever Mine says (Piotr finds Ana\'s)', array( 1 === preg_match( '#<p class="wpcpm-ui-list-head__count">\d+ schools match, among all schools</p>#', $two ), has( view( 11, array( 'wpcpm_talks_find' => 'lodz' ) ), 'Łódzka' ) ), array( true, true ) );
 ck( 'with words to find the head counts the follow-ups due of what Find found: one of another Administrator\'s, and none', array( has( view( 11, array( 'wpcpm_talks_find' => 'lodz' ) ), ' 1 follow-up is due: Łódzka Szkoła Przykładowa, since ' ), has( view( 7, array( 'wpcpm_talks_find' => 'nothing like it' ) ), ' No follow-up is due for the schools shown.</p>' ) ), array( true, true ) );

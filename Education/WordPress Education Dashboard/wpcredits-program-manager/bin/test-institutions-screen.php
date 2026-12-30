@@ -937,6 +937,11 @@ if ( ! function_exists( 'wp_sprintf_l' ) ) {
 	function wp_sprintf_l( $pattern, $args ) { $args = array_values( (array) $args ); if ( count( $args ) < 2 ) { return implode( '', $args ); } $last = array_pop( $args ); return implode( ', ', $args ) . ( count( $args ) > 1 ? ', and ' : ' and ' ) . $last; }
 }
 
+if ( ! class_exists( 'WPCPM_Institution_Talks_Bulk' ) ) {
+	class WPCPM_Institution_Talks_Bulk {
+		public static function delete_all() { $GLOBALS['calls'][] = array( 'WPCPM_Institution_Talks_Bulk::delete_all' ); return 0; }
+	}
+}
 if ( ! class_exists( 'WPCPM_Institution_Leads' ) ) {
 	/** Stands in for the leads (Institutions release 2): booted and swept at uninstall, drawn nowhere here. */
 	class WPCPM_Institution_Leads {

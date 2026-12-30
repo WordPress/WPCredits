@@ -735,6 +735,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		WPCPM_Institution_Talk_Notes::delete_all();
 		// And the leads, which name a contact person and an address, and are never anywhere else.
 		WPCPM_Institution_Leads::delete_all();
+		// And the changes to several schools, which name each school and who changed it.
+		WPCPM_Institution_Talks_Bulk::delete_all();
 		// The batch posts hold a school's list of names and addresses, so they go with the
 		// rest rather than outliving the plugin that made them.
 		WPCPM_Institution_Import::delete_all();

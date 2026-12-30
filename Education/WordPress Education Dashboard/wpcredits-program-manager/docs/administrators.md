@@ -158,6 +158,19 @@ The school is not emailed. A newly assigned Administrator is.
 
 You cannot choose **Confirmed**. The site sets it when you accept or record the agreement.
 
+### Change several schools at once
+
+1. In **Partnerships**, select the schools in the list.
+2. In the bar above the list, choose a **New Administrator**, a **New follow-up date**, or both.
+3. Press **Change selected schools**. The next page shows each school as it is now and as it will be.
+4. Press **Save the change**.
+
+To hand over all of one person's schools, first choose that person in **Administrator** and press **Show**.
+
+One change takes up to 100 schools. Nobody is emailed about it.
+
+To take a change back, press **Undo**. Every change keeps its **Undo** for 30 days, under **Changes to several schools** at the end of the list. Anything somebody has changed since then stays as it is.
+
 ### Mark a department as part of its institution
 
 Two departments of one university that applied apart are two records. Link them, and every figure counts the university once.

@@ -195,6 +195,8 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institu
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-work-filter.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-quiet-students.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-bulk.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-bulk-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-details.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions-switch.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-tracks.php';
@@ -389,6 +391,8 @@ delete_metadata( 'user', 0, WPCPM_Student_Flags::META_REMINDED, '', true );
 // The first-week checklist: the time the switch first went on and each student's own ticks.
 delete_option( WPCPM_Student_Checklist::OPT_ON_SINCE );
 delete_metadata( 'user', 0, WPCPM_Student_Checklist::META_TICKS, '', true );
+// A change to several schools an Administrator was about to make.
+delete_metadata( 'user', 0, WPCPM_Institution_Talks_Bulk::META_DRAFT, '', true );
 // The Start here and Team Matcher pages' IDs. The pages stay: they are content an Administrator may have edited.
 delete_option( WPCPM_Start_Pages::OPT_START );
 delete_option( WPCPM_Start_Pages::OPT_MATCHER );

@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.137
+Stable tag: 1.123.138
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,13 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.138 =
+
+**Partnerships** changes several schools at once.
+
+* Select schools in the list, up to 100, and give them a new Administrator, a new follow-up date, or both. The next page shows each school as it is now and as it will be, and nothing is saved before **Save the change**. Nobody is emailed.
+* Each of these changes names its schools and keeps its **Undo** for 30 days, under **Changes to several schools** at the end of the list. A school somebody has changed since stays as it is, and the page names it.
 
 = 1.123.137 =
 

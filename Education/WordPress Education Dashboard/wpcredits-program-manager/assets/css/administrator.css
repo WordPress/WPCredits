@@ -59,6 +59,12 @@
 	margin-block-end: 0;
 }
 
+/* Nor does one over its Undo, or in the bar that changes several schools: the part it stands in brings the space. */
+.wpcpm-dashboard.wpcpm-administrator--talks.wpcpm-ui-on .wpcpm-ui-outcome > [data-wpcpm-card-message],
+.wpcpm-dashboard.wpcpm-administrator--talks.wpcpm-ui-on .wpcpm-ui-pick-bar__message > [data-wpcpm-card-message] {
+	margin-block-end: 0;
+}
+
 .wpcpm-dashboard.wpcpm-administrator--talks.wpcpm-ui-on [data-wpcpm-card-message].is-success {
 	border-inline-start-color: var( --wpc-green, #1a7f37 );
 }
@@ -157,6 +163,25 @@
 	gap: 28px;
 	grid-template-columns: minmax( 0, 1fr );
 	min-width: 0;
+}
+
+/* What a change did takes the column of the state it has none of, as a school's name over it does. */
+.wpcpm-frame #wpcpm-talks-changes .wpcpm-ui-list__name {
+	grid-column: 1 / 3;
+}
+
+/* The page to confirm on: the schools that have the value already, then the table of schools and the two buttons, over it
+   too when the list is long. */
+.wpcpm-frame .wpcpm-talks-view__same,
+.wpcpm-frame .wpcpm-talks-view__confirm {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: minmax( 0, 1fr );
+}
+
+/* The bar, the groups of schools and what is folded under them keep the view's own distance. */
+.wpcpm-frame .wpcpm-administrator > .wpcpm-ui-picks {
+	gap: 28px;
 }
 
 /* A list's own parts are one group, not five sections of the view: 16px from its fields to what is chosen, to the

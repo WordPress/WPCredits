@@ -133,6 +133,7 @@ class WPCPM_Institution_Talks {
 	/** The stage a move into proposes the follow-up, and the one the agreement path sets. */
 	const STAGE_REVISIT   = 'Revisit Later';
 	const STAGE_CONFIRMED = 'Confirmed';
+	const STAGE_STUDENT   = 'Student';
 
 	/**
 	 * The stages whose follow-up counts as due, the ONE list (PROVISIONAL, owner question 5): a school with no stage (''),
@@ -506,6 +507,17 @@ class WPCPM_Institution_Talks {
 		}
 
 		return hash( 'sha256', (string) $facts['key'] . "\n" . implode( "\n", array_map( 'rawurlencode', $parts ) ) );
+	}
+
+	/**
+	 * What a save posts as `drawn` for a school read outside its card: the change to several schools reads them all, and
+	 * each save is then refused when somebody changed the school meanwhile, as a card's is.
+	 *
+	 * @param array $facts `facts()`.
+	 * @return string 64 hexadecimal characters.
+	 */
+	public static function drawn_for( array $facts ): string {
+		return self::drawn_hash( $facts );
 	}
 
 	/**
@@ -1003,6 +1015,7 @@ class WPCPM_Institution_Talks {
 	 *                       `help_desk`), with `follow_up_drawn` (the date the form drew) and `leave` (the stage a move out
 	 *                       of the active stages was confirmed for).
 	 * @param int    $actor  Who saves.
+	 * @param bool   $notify Whether a new assignee is emailed. A change to several schools sends no email.
 	 * @return array|WP_Error `changed` (the fields changed, as `editable()` names them), `said` (sentences to say after the
 	 *                        outcome), `mailed` (whether a new assignee was emailed) and `key` (the school's key after the
 	 *                        save: a promoted lead's record ID), `unsaved` (the fields the record could not keep); or the refusal, nothing written: `wpcpm_talks_fields` with `problems`
@@ -1011,7 +1024,7 @@ class WPCPM_Institution_Talks {
 	 *                        `also` in its data when the lead's other fields were saved), and `wpcpm_talks_not_on_site` and
 	 *                        `wpcpm_talks_gone`.
 	 */
-	public static function save( $key, array $posted, $actor ) {
+	public static function save( $key, array $posted, $actor, $notify = true ) {
 		$key   = self::clean_key( $key );
 		$actor = (int) $actor;
 
@@ -1024,7 +1037,7 @@ class WPCPM_Institution_Talks {
 		}
 
 		if ( self::is_lead_key( $key ) ) {
-			return self::save_lead( $key, $posted, $actor );
+			return self::save_lead( $key, $posted, $actor, $notify );
 		}
 
 		$school = WPCPM_Institution_Request::school_lock_name( $key );
@@ -1059,7 +1072,7 @@ class WPCPM_Institution_Talks {
 				self::$groups_held = '' !== $groups;
 
 				try {
-					$saved = self::save_held( $key, $posted, $actor, $from, $to );
+					$saved = self::save_held( $key, $posted, $actor, $from, $to, $notify );
 				} finally {
 					self::$groups_held = false;
 
@@ -1166,9 +1179,10 @@ class WPCPM_Institution_Talks {
 	 * @param int    $actor  Who saves.
 	 * @param string $from   Set to the stage the school was at.
 	 * @param string $to     Set to the stage it is at after the save.
+	 * @param bool   $notify As `save()` takes it.
 	 * @return array|WP_Error As `save()` answers.
 	 */
-	private static function save_held( $key, array $posted, $actor, &$from, &$to ) {
+	private static function save_held( $key, array $posted, $actor, &$from, &$to, $notify = true ) {
 		// The values as stored now, under both locks and before anything is written, against the ones the card was drawn
 		// with: a save made on values someone changed meanwhile would silently put back the old ones (X1).
 		WPCPM_Institutions_Index::forget_cached();
@@ -1311,7 +1325,7 @@ class WPCPM_Institution_Talks {
 		$mailed = false;
 
 		if ( isset( $changes['assigned'] ) ) {
-			$assigned = WPCPM_Institution_Assignment::assign( $key, (int) $changes['assigned'], $actor, true, $mailed );
+			$assigned = WPCPM_Institution_Assignment::assign( $key, (int) $changes['assigned'], $actor, $notify, $mailed );
 
 			if ( is_wp_error( $assigned ) ) {
 				unset( $changes['assigned'] );
@@ -1372,9 +1386,10 @@ class WPCPM_Institution_Talks {
 	 * @param string $key    The lead key.
 	 * @param array  $posted What was posted.
 	 * @param int    $actor  Who saves.
+	 * @param bool   $notify As `save()` takes it.
 	 * @return array|WP_Error As `save()` answers.
 	 */
-	private static function save_lead( $key, array $posted, $actor ) {
+	private static function save_lead( $key, array $posted, $actor, $notify = true ) {
 		$lock = WPCPM_Institution_Leads::lock_name( $key );
 
 		if ( '' === $lock ) {
@@ -1413,7 +1428,7 @@ class WPCPM_Institution_Talks {
 			unset( $changes['stage'] );
 
 			if ( array() !== $changes ) {
-				$updated = WPCPM_Institution_Leads::update( $key, $changes, $actor );
+				$updated = WPCPM_Institution_Leads::update( $key, $changes, $actor, $notify );
 
 				if ( is_wp_error( $updated ) ) {
 					return $updated;

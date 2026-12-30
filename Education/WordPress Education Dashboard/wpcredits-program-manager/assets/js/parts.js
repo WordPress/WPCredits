@@ -43,6 +43,13 @@
  * and only once switcher.js has shown the field, it hides the form's Show (`data-wpcpm-noscript`), so a page where
  * either script did not load keeps Show, and Show works. An unmarked form is never sent from here.
  *
+ * The bar over a list whose rows are selected (`.wpcpm-ui-pick-bar`, `WPCPM_UI::pick_bar()`) counts its boxes as they are
+ * ticked, and says what to do next, in the words the server printed: with none ticked what it is for, with some how
+ * many. On a phone, where the bar scrolls away, the way back to it (`WPCPM_UI::pick_jump()`) shows while a box is ticked
+ * and the bar is out of sight. Its Select all ticks them where they are, up to the most one change takes,
+ * and opens a folded group that holds one; where the page draws only some of the rows the link is followed, with the
+ * bar's fields as they are, and the server draws them all. Its Clear takes every tick off.
+ *
  * A panel is only an element carrying `data-wpcpm-panel` or the class `wpcpm-ui-list__form`; an opener is
  * a control outside every panel, with `aria-expanded`, whose `aria-controls` names a panel of its own area.
  * So nothing is ever done across two areas, and a widget inside a panel (the type-and-pick box) or a toggle
@@ -491,6 +498,152 @@
 				report( error );
 			}
 		} );
+
+		each( document.querySelectorAll( '.wpcpm-ui-pick-bar' ), function ( bar ) {
+			if ( bar.wpcpmPartsBar ) {
+				return;
+			}
+
+			try {
+				pickBar( bar );
+			} catch ( error ) {
+				report( error );
+			}
+		} );
+	}
+
+	/**
+	 * The boxes of a bar that can be ticked.
+	 *
+	 * @param {Element} bar The bar's form.
+	 * @return {NodeList} The boxes, in the page's order.
+	 */
+	function boxesOf( bar ) {
+		return document.querySelectorAll( '.wpcpm-ui-pick__box[form="' + bar.id + '"]:not( [disabled] )' );
+	}
+
+	/**
+	 * Say how many of a bar's boxes are ticked, and what to do next.
+	 *
+	 * @param {Element} bar The bar's form.
+	 */
+	function countPicks( bar ) {
+		var jump = document.querySelector( '[data-wpcpm-pick-jump="' + bar.id + '"]' );
+		var on = 0;
+
+		each( boxesOf( bar ), function ( box ) {
+			on += box.checked ? 1 : 0;
+		} );
+
+		each( document.querySelectorAll( '#' + bar.id + ' [data-wpcpm-picked], [data-wpcpm-pick-jump="' + bar.id + '"] [data-wpcpm-picked]' ), function ( words ) {
+			var say = ( on ? words.getAttribute( 'data-wpcpm-picked' ) : words.getAttribute( 'data-wpcpm-unpicked' ) || '' ).replace( '%s', String( on ) );
+
+			if ( words.textContent !== say ) {
+				words.textContent = say;
+			}
+		} );
+
+		bar.classList.toggle( 'wpcpm-ui-pick-bar--on', on > 0 );
+		bar.querySelector( '[data-wpcpm-pick-none]' ).hidden = ! on;
+
+		if ( jump ) {
+			jump.hidden = ! on || bar.wpcpmPartsSeen;
+		}
+	}
+
+	/**
+	 * Make a bar's boxes count, and its two links tick them in place.
+	 *
+	 * @param {Element} bar The bar's form.
+	 */
+	function pickBar( bar ) {
+		var all = bar.querySelector( '[data-wpcpm-pick-all]' );
+		var none = bar.querySelector( '[data-wpcpm-pick-none]' );
+
+		document.addEventListener( 'change', function ( event ) {
+			if ( event.target.form === bar && 'checkbox' === event.target.type ) {
+				countPicks( bar );
+			}
+		} );
+
+		// The way back on a phone puts the keyboard's focus in the bar too, on its first field: after the browser has
+		// followed the link, which takes the focus away.
+		each( document.querySelectorAll( '[data-wpcpm-pick-jump="' + bar.id + '"] a' ), function ( link ) {
+			link.addEventListener( 'click', function () {
+				var field = bar.querySelector( '.wpcpm-ui-field__control' );
+
+				window.setTimeout( function () {
+					if ( field ) {
+						field.focus( { preventScroll: true } );
+					}
+				}, 0 );
+			} );
+		} );
+
+		if ( 'IntersectionObserver' in window ) {
+			new IntersectionObserver( function ( seen ) {
+				bar.wpcpmPartsSeen = seen[ seen.length - 1 ].isIntersecting;
+				countPicks( bar );
+			} ).observe( bar );
+		}
+
+		// The browser puts ticks back after a Back without a change event.
+		window.addEventListener( 'pageshow', function () {
+			countPicks( bar );
+		} );
+
+		all.addEventListener( 'click', function ( event ) {
+			var boxes = boxesOf( bar );
+			var most = Number( bar.getAttribute( 'data-wpcpm-picks-most' ) );
+			var url;
+
+			if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+				return;
+			}
+
+			event.preventDefault();
+
+			if ( boxes.length < Number( bar.getAttribute( 'data-wpcpm-picks' ) ) ) {
+				url = new URL( all.href );
+
+				each( bar.querySelectorAll( '[data-wpcpm-carry]' ), function ( field ) {
+					if ( '' !== field.value ) {
+						url.searchParams.set( field.getAttribute( 'data-wpcpm-carry' ), field.value );
+					}
+				} );
+
+				window.location.assign( url.href );
+				return;
+			}
+
+			each( boxes, function ( box, i ) {
+				var fold = box.closest( 'details' );
+
+				box.checked = i < most;
+
+				if ( box.checked && fold ) {
+					fold.open = true;
+				}
+			} );
+
+			countPicks( bar );
+		} );
+
+		none.addEventListener( 'click', function ( event ) {
+			if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+				return;
+			}
+
+			event.preventDefault();
+
+			each( boxesOf( bar ), function ( box ) {
+				box.checked = false;
+			} );
+
+			countPicks( bar );
+		} );
+
+		bar.wpcpmPartsBar = true;
 	}
 
 	window.wpcpmParts = start;

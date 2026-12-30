@@ -80,6 +80,13 @@ final class WPCPM_Institution_Talks_View {
 	private static $facts = null;
 
 	/**
+	 * The keys of the schools drawn selected, for one change to several (`WPCPM_Institution_Talks_Bulk_View::ticked()`).
+	 *
+	 * @var string[]
+	 */
+	private static $ticked = array();
+
+	/**
 	 * How many times the facts were read, for the suites.
 	 *
 	 * @var int
@@ -293,10 +300,17 @@ final class WPCPM_Institution_Talks_View {
 			return;
 		}
 
+		$who    = self::who();
+		$find   = self::asked( self::ARG_FIND, true );
+		$narrow = self::narrowed();
+		$list   = self::address( $who, $find, $narrow );
+
+		// The page to read before a change to several schools is saved takes the list's place.
+		if ( WPCPM_Institution_Talks_Bulk_View::render_review( $list, (string) $frame['page_name'], (int) $viewer->ID ) ) {
+			return;
+		}
+
 		$viewer_id = (int) $viewer->ID;
-		$who       = self::who();
-		$find      = self::asked( self::ARG_FIND, true );
-		$narrow    = self::narrowed();
 		$facts     = self::facts();
 		$words     = '' !== self::fold( $find );
 		$shown     = self::rows( $facts, $who, $viewer_id, $words ? $find : '', $narrow );
@@ -312,30 +326,46 @@ final class WPCPM_Institution_Talks_View {
 			echo WPCPM_Dashboard_Card::message( 'success', $deleted, 'wpcpm-talks__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message().
 		}
 
+		WPCPM_Institution_Talks_Bulk_View::render_outcome( $list );
+
 		// Find stands directly over what it filters; Add a lead is the view's last block, opened by the head's button.
 		self::render_find( $who, $find, $narrow, $viewer_id );
 
+		$rows         = $words ? $shown : self::listed( $shown, $narrow );
+		self::$ticked = WPCPM_Institution_Talks_Bulk_View::ticked( $rows, $viewer_id );
+
+		self::render_line( $rows, $who, $find, $narrow, $viewer_id );
+
+		if ( ! $words ) {
+			self::render_due( $due );
+		}
+
+		// The bar stays in view over the schools it is for, and no further: this block ends with them.
+		echo WPCPM_UI::picks_open(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+		WPCPM_Institution_Talks_Bulk_View::render_bar( $rows, self::$ticked, $list, $viewer_id );
+
 		if ( $words ) {
-			self::render_line( $shown, $who, $find, $narrow, $viewer_id );
 			self::render_found( $shown, $narrow );
 		} else {
-			self::render_line( self::listed( $shown ), $who, $find, $narrow, $viewer_id );
-			self::render_due( $due );
 			self::render_stages( $shown, $who, $narrow );
 		}
 
+		WPCPM_Institution_Talks_Bulk_View::render_jump( $rows );
+		echo WPCPM_UI::picks_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+		WPCPM_Institution_Talks_Bulk_View::render_changes( $list, $viewer_id );
 		self::render_add();
 	}
 
 	/**
 	 * The schools the lists draw, stage by stage in their order: the line over them counts these and the file holds
-	 * these. A school that already has students is in none.
+	 * these. A school that already has students is in none, but in one Administrator's.
 	 *
-	 * @param array[] $rows `rows()`.
+	 * @param array[]  $rows   `rows()`.
+	 * @param string[] $narrow `narrowed()`.
 	 * @return array[]
 	 */
-	private static function listed( array $rows ) {
-		$groups = array_column( self::by_stage( $rows ), 'rows' );
+	private static function listed( array $rows, array $narrow ) {
+		$groups = array_column( self::by_stage( $rows, $narrow ), 'rows' );
 
 		return array() !== $groups ? array_merge( ...$groups ) : array();
 	}
@@ -367,7 +397,7 @@ final class WPCPM_Institution_Talks_View {
 
 		// Without words to find the view draws the schools stage by stage, so the file holds them so.
 		if ( '' === self::fold( $find ) ) {
-			$rows = self::listed( $rows );
+			$rows = self::listed( $rows, self::narrowed() );
 		}
 
 		$body = WPCPM_Institution_Export::csv( self::matrix( $rows ) );
@@ -515,29 +545,33 @@ final class WPCPM_Institution_Talks_View {
 	/**
 	 * The stages the lists draw, in their order, each with whether its list is folded: Lead to Confirmed and "No stage"
 	 * open, then folded Revisit Later, Not Moving Forward, SPAM and each stage the site's lists do not hold, A to Z.
-	 * Student is none of them.
+	 * Student is none of them, but in one Administrator's list, where it is the last of the folded: a share handed over
+	 * to a colleague holds the schools that have students too.
 	 *
-	 * @param string[] $held The stages the schools are at.
+	 * @param string[] $held   The stages the schools are at.
+	 * @param string[] $narrow `narrowed()`.
 	 * @return array<string, bool>
 	 */
-	private static function drawn_stages( array $held ) {
+	private static function drawn_stages( array $held, array $narrow = array() ) {
 		$revisit = array( WPCPM_Institution_Talks::STAGE_REVISIT );
+		$student = self::account( self::narrow_value( $narrow, 'admin' ) ) > 0 ? array( WPCPM_Institution_Talks::STAGE_STUDENT ) : array();
 		$unknown = array_values( array_diff( $held, WPCPM_Institution_Talks::stages(), array( '' ) ) );
 		usort( $unknown, 'strcasecmp' );
 
 		return array_fill_keys( self::open_stages(), false )
 			+ array( '' => false )
-			+ array_fill_keys( array_merge( $revisit, array_diff( WPCPM_Institution_Talks::closed(), $revisit ), $unknown ), true );
+			+ array_fill_keys( array_merge( $revisit, array_diff( WPCPM_Institution_Talks::closed(), $revisit ), $unknown, $student ), true );
 	}
 
 	/**
 	 * Schools by the stage they are at, as the view draws them: only the stages that hold one, in `drawn_stages()`'s
-	 * order. A Student school is in none.
+	 * order. A Student school is in none, but in one Administrator's list.
 	 *
-	 * @param array[] $shown The schools, in order.
+	 * @param array[]  $shown  The schools, in order.
+	 * @param string[] $narrow `narrowed()`.
 	 * @return array[] Each: `stage`, `folded` and `rows`.
 	 */
-	private static function by_stage( array $shown ) {
+	private static function by_stage( array $shown, array $narrow = array() ) {
 		$groups = array();
 		$out    = array();
 
@@ -545,7 +579,7 @@ final class WPCPM_Institution_Talks_View {
 			$groups[ (string) $one['stage'] ][] = $one;
 		}
 
-		foreach ( self::drawn_stages( array_map( 'strval', array_keys( $groups ) ) ) as $stage => $folded ) {
+		foreach ( self::drawn_stages( array_map( 'strval', array_keys( $groups ) ), $narrow ) as $stage => $folded ) {
 			if ( isset( $groups[ $stage ] ) ) {
 				$out[] = array(
 					'stage'  => (string) $stage,
@@ -688,6 +722,26 @@ final class WPCPM_Institution_Talks_View {
 				self::ARG_STAGE   => $narrow['stage'],
 			) + $more
 		);
+	}
+
+	/**
+	 * The list's choices as a request holds them, cleaned: what a form over the list posts so its answer comes back here.
+	 *
+	 * @param array $request The request's arguments, unslashed.
+	 * @return array<string, string> Argument => value, only those chosen.
+	 */
+	public static function choices_of( array $request ): array {
+		$out = array();
+
+		foreach ( array( self::ARG_WHO, self::ARG_FIND, self::ARG_ADMIN, self::ARG_COUNTRY, self::ARG_STAGE ) as $name ) {
+			$value = isset( $request[ $name ] ) && is_scalar( $request[ $name ] ) ? trim( sanitize_text_field( (string) $request[ $name ] ) ) : '';
+
+			if ( '' !== $value ) {
+				$out[ $name ] = $value;
+			}
+		}
+
+		return $out;
 	}
 
 	/**
@@ -947,7 +1001,7 @@ final class WPCPM_Institution_Talks_View {
 			}
 		}
 
-		echo WPCPM_UI::list_head( sprintf( $words, number_format_i18n( $n ) ), self::file_form( $who, $find, $narrow ), $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in file_form().
+		echo WPCPM_UI::list_head( sprintf( $words, number_format_i18n( $n ) ), self::file_form( $who, $find, $narrow ), $note, WPCPM_Institution_Talks_Bulk_View::changes_link() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part, in file_form() and in changes_link().
 	}
 
 	/**
@@ -1155,7 +1209,7 @@ final class WPCPM_Institution_Talks_View {
 	 * @param string[] $narrow `narrowed()`; a folded stage it names is drawn open.
 	 */
 	private static function render_stages( array $shown, $who, array $narrow ) {
-		$groups = self::by_stage( $shown );
+		$groups = self::by_stage( $shown, $narrow );
 
 		echo '<section class="wpcpm-talks-view__stages">';
 
@@ -1234,10 +1288,12 @@ final class WPCPM_Institution_Talks_View {
 			_n( '%s school', '%s schools', $n, 'wpcredits-program-manager' ),
 			number_format_i18n( $n )
 		);
-		$all = $whole === $slug;
+		// A group holding a school that is selected is drawn so that it is seen: open, and past its first rows when it is there.
+		$held = array_keys( array_intersect( array_column( $rows, 'key' ), self::$ticked ) );
+		$all  = $whole === $slug || ( array() !== $held && max( $held ) >= self::SHOWN );
 
 		if ( $folded ) {
-			printf( '<section class="wpcpm-ui-fold-card" id="%1$s"><details class="wpcpm-ui-fold"%2$s><summary class="wpcpm-ui-fold__head">', esc_attr( $id ), $all || $narrow['stage'] === $slug ? ' open' : '' );
+			printf( '<section class="wpcpm-ui-fold-card" id="%1$s"><details class="wpcpm-ui-fold"%2$s><summary class="wpcpm-ui-fold__head">', esc_attr( $id ), $all || array() !== $held || $narrow['stage'] === $slug ? ' open' : '' );
 			$head = WPCPM_UI::fold_head(
 				array(
 					'size'   => 'card',
@@ -1384,6 +1440,7 @@ final class WPCPM_Institution_Talks_View {
 
 		return WPCPM_UI::row(
 			array(
+				'pick'      => WPCPM_Institution_Talks_Bulk_View::box( $one, self::name_of( $one ), in_array( (string) $one['key'], self::$ticked, true ) ),
 				'name_html' => WPCPM_UI::breakable( self::name_of( $one ) ),
 				'href'      => WPCPM_Institution_Talks::url( (string) $one['key'] ),
 				'tag'       => $tag,

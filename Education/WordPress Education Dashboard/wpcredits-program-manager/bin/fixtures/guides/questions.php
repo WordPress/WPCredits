@@ -14,7 +14,8 @@ return array(
 	// Student guide, asked by a student.
 	array( 'student', 'How do I book a call with my mentor?', 'book call mentor calendar time', array( 'student-guide/#book-a-call-with-your-mentor' ), array( 'student-guide/' ), true ),
 	array( 'student', 'I never got the sign-in code by email. What can I do?', 'sign in code email not arrived resend', array( 'student-guide/#sign-in-with-a-code' ), array( 'student-guide/' ), true ),
-	array( 'student', '¿Cómo relleno mi informe en la Student Report Card?', 'fill in report form Student Report Card', array( 'student-guide/#write-your-report', 'faq/#report-form' ), array( 'student-guide/', 'faq/' ), false ),
+	// The handbook's page on the Student Report Card, which has a section on the report form, ties with the FAQ's answer (0.002 apart); the sections named here are still among the five.
+	array( 'student', '¿Cómo relleno mi informe en la Student Report Card?', 'fill in report form Student Report Card', array( 'student-guide/#write-your-report', 'faq/#report-form' ), array( 'student-guide/', 'faq/', 'handbook:student-guide/how-to-use-the-student-report-card-inside-the-wordpress-education-dashboard/' ), false ),
 	array( 'student', 'Devo lasciare il programma prima della fine. Cosa devo fare?', 'leave program early stop pause', array( 'student-guide/#take-a-break-or-leave', 'faq/#pause-or-stop' ), array( 'student-guide/', 'faq/' ), false ),
 	array( 'student', 'My status says Pending graduation. Am I still on the program?', 'pending graduation status still on program', array( 'student-guide/#finish-the-program' ), array( 'student-guide/', 'faq/' ), true ),
 	array( 'student', 'My institution and my dates are wrong on my card.', 'wrong institution dates card correct', array( 'student-guide/#correct-your-details', 'faq/#details-wrong' ), array( 'student-guide/', 'faq/' ), true ),

@@ -934,10 +934,11 @@ class WPCPM_Institution_Leads {
 	 * @param string $key     A lead key.
 	 * @param array  $changes Any of `GIVEN`; a country ID given clears the text, and a text given clears the ID.
 	 * @param int    $actor   Who changes it, 0 for the site.
+	 * @param bool   $notify  Whether to email the new one.
 	 * @return bool|WP_Error True when it changed, false when nothing did, or why it was refused (nothing
 	 *                       is then written).
 	 */
-	public static function update( $key, array $changes, $actor ) {
+	public static function update( $key, array $changes, $actor, $notify = true ) {
 		$actor   = (int) $actor;
 		$post_id = self::post_of( $key );
 
@@ -1021,7 +1022,7 @@ class WPCPM_Institution_Leads {
 				)
 			);
 
-			if ( $next['assigned'] > 0 && $next['assigned'] !== $actor ) {
+			if ( $notify && $next['assigned'] > 0 && $next['assigned'] !== $actor ) {
 				self::tell( $next['assigned'], $key, $next );
 			}
 		}

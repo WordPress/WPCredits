@@ -51,6 +51,9 @@ function is_admin() { return $GLOBALS['admin']; }
 function __( $s ) { return $s; }
 function esc_html__( $s ) { return esc_html( $s ); }
 function esc_attr__( $s ) { return esc_attr( $s ); }
+function wp_style_is() { return true; }
+function wp_script_is() { return true; }
+function wp_enqueue_script( $handle ) { $GLOBALS['scripts'][] = $handle; }
 function wp_parse_url( $url, $part = -1 ) { return parse_url( $url, $part ); }
 function wp_parse_str( $query, &$out ) { parse_str( (string) $query, $out ); }
 function number_format_i18n( $number, $decimals = 0 ) { return number_format( (float) $number, (int) $decimals ); }
@@ -227,6 +230,29 @@ ck( 'on a site with plain addresses the page\'s own argument travels with the fo
 ), array( 2, '<input type="hidden" name="page_id" value="42" /><input type="hidden" name="wpcpm_view" value="reference" />', '' ) );
 ck( 'no options print nothing', part( 'sort_by', array( 'id' => 'x', 'name' => 'x_sort', 'options' => array(), 'value' => '', 'dir' => 'asc' ) ), '' );
 
+// ------------------------------------------------------------------ the rows that are selected
+echo "--- the box that selects a row, and the bar over the list\n";
+$pick = part( 'pick', array( 'form' => 'x-bar', 'name' => 'x', 'value' => 'a"b', 'label' => 'Select A & B', 'on' => true ) );
+ck( 'the box: its form, its list, its value and what it is for, ticked', $pick, '<label class="wpcpm-ui-pick"><input type="checkbox" class="wpcpm-ui-pick__box" form="x-bar" name="x[]" value="a&quot;b" checked><span class="screen-reader-text">Select A &amp; B</span></label>' );
+ck( 'one that cannot be selected takes no press, ticked or not', array( str_contains( part( 'pick', array( 'off' => true, 'on' => true ) ), ' disabled>' ), str_contains( part( 'pick', array( 'off' => true, 'on' => true ) ), 'checked' ) ), array( true, false ) );
+$picked_row = part( 'row', array( 'name' => 'A', 'pick' => $pick ) );
+ck( 'a row prints it first, and one with none prints as before', array( 1 === preg_match( '~^<li class="wpcpm-ui-list__row wpcpm-ui-list__row--pick"><label~', $picked_row ), str_contains( part( 'row', array( 'name' => 'A' ) ), 'pick' ) ), array( true, false ) );
+$GLOBALS['scripts'] = array();
+$pick_bar           = part( 'pick_bar', array( 'id' => 'x-bar', 'action' => 'https://example.org/post', 'hidden' => '<input type="hidden" name="h" value="1" />', 'label' => 'Change several', 'hint' => 'Tick them.', 'next' => 'Now choose.', 'on' => 1234, 'total' => 2000, 'most' => 100, 'all' => 'https://example.org/?all=1&b=2', 'none' => 'https://example.org/', 'all_label' => 'Select the first 100 of 2,000', 'fields' => array( array( 'id' => 'x-f', 'name' => 'f', 'label' => 'F', 'data' => array( 'wpcpm-carry' => 'x_f' ) ) ), 'button' => 'Review' ) );
+ck( 'the bar: a form with its name, the numbers its script reads, how many are selected, two links, the fields and one press', array(
+	str_contains( $pick_bar, 'id="x-bar" class="wpcpm-ui-pick-bar wpcpm-ui-pick-bar--on" aria-label="Change several" data-wpcpm-picks="2000" data-wpcpm-picks-most="100"' ),
+	str_contains( $pick_bar, '<div class="wpcpm-ui-pick-bar__say" role="status"><p class="wpcpm-ui-pick-bar__words" data-wpcpm-picked="%s selected" data-wpcpm-unpicked="Change several">1,234 selected</p><p class="wpcpm-ui-pick-bar__hint" data-wpcpm-picked="Now choose." data-wpcpm-unpicked="Tick them.">Now choose.</p></div>' ),
+	str_contains( $pick_bar, 'href="https://example.org/?all=1&#038;b=2" data-wpcpm-pick-all>Select the first 100 of 2,000</a>' ),
+	str_contains( $pick_bar, 'data-wpcpm-pick-none>Clear selection</a>' ),
+	str_contains( $pick_bar, 'data-wpcpm-carry="x_f"' ),
+	substr_count( $pick_bar, 'type="submit"' ),
+), array( true, true, true, true, true, 1 ) );
+$pick_none = part( 'pick_bar', array( 'id' => 'x-bar', 'label' => 'Change several', 'hint' => 'Tick them.', 'next' => 'Now choose.', 'on' => 0, 'total' => 3, 'button' => 'Review' ) );
+ck( 'with none selected the bar says what it is for and what to do first, is not drawn as holding a selection, and has nothing to clear', array( str_contains( $pick_none, '>Change several</p>' ), str_contains( $pick_none, '>Tick them.</p>' ), str_contains( $pick_none, 'pick-bar--on' ), 1 === preg_match( '~data-wpcpm-pick-none hidden>Clear selection</a>~', $pick_none ) ), array( true, true, false, true ) );
+ck( 'the way back to the bar on a phone: hidden until the script shows it, how many are selected, a link to the bar', part( 'pick_jump', array( 'id' => 'x-bar', 'label' => 'Change them' ) ), '<div class="wpcpm-ui-pick-jump" data-wpcpm-pick-jump="x-bar" hidden><p class="wpcpm-ui-pick-bar__words" data-wpcpm-picked="%s selected"></p><a class="wpcpm-btn wpcpm-btn--primary" href="#x-bar">Change them</a></div>' );
+ck( 'what a press did and the button that takes it back are one block', part( 'outcome', '<p>Done.</p>', '<form></form>' ), '<div class="wpcpm-ui-outcome"><p>Done.</p><form></form></div>' );
+ck( 'it loads the script that counts and ticks', in_array( WPCPM_UI::SCRIPT, $GLOBALS['scripts'], true ), true );
+
 // ------------------------------------------------------------------ the fields that narrow
 echo "--- the fields that narrow a list, and what is chosen\n";
 $find_field  = array( 'key' => 'find', 'id' => 'x-find', 'name' => 'x_find', 'label' => 'Find a student', 'type' => 'search', 'value' => 'a & b', 'attrs' => array( 'placeholder' => 'Name' ) );
@@ -250,6 +276,7 @@ ck( 'what is chosen: each field with a value, in the fields\' order, its name an
 ck( 'the line is a list named What is chosen, and Clear all ends it', 1 === preg_match( '~^<div class="wpcpm-ui-chosen"><ul class="wpcpm-ui-chosen__items" aria-label="What is chosen">.*</ul>' . preg_quote( part( 'clear_link', 'https://example.org/list/' ), '~' ) . '</div>$~s', $chosen ), true );
 ck( 'nothing chosen prints nothing', part( 'chosen', array( $all_field ), $without, 'https://example.org/list/' ), '' );
 ck( 'the list\'s head: how many rows, and at its end what the caller gives', array( part( 'list_head', '34 <enrollments>', '<form>file</form>' ), part( 'list_head', '1 mentor', '' ) ), array( '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">34 &lt;enrollments&gt;</p><form>file</form></div>', '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">1 mentor</p></div>' ) );
+ck( 'a link before the file keeps to it, so the two take a new line together', part( 'list_head', '1 school', '<form>file</form>', '', '<a>older</a>' ), '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">1 school</p><div class="wpcpm-ui-list-head__end"><a>older</a><form>file</form></div></div>' );
 ck( 'whose rows are shown: the label, and one quiet link that shows the others', part( 'viewing_switch', 'Showing <all>', 'Show yours', 'https://example.org/list/?a=1&b=2' ), '<div class="wpcpm-ui-viewing"><span class="wpcpm-ui-viewing__label">Showing &lt;all&gt;</span>' . WPCPM_UI::button( array( 'label' => 'Show yours', 'kind' => 'quiet', 'href' => 'https://example.org/list/?a=1&b=2', 'side' => 'front' ) ) . '</div>' );
 
 // ------------------------------------------------------------------ the sheet
