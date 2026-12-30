@@ -105,9 +105,9 @@ final class WPCPM_Track_Store {
 	 *
 	 * 1 made each seed in `includes/tracks/seeds/` a draft marked `builtin`, which its hand-written
 	 * form ran; 2 publishes each at seeding, and brings a site stamped 1 up to it once
-	 * (`maybe_seed()`). The seeds themselves are the same bytes in both.
+	 * (`maybe_seed()`); 3 has every track say which questions may stay empty (`say_optional()`).
 	 */
-	const SEED_VERSION = 2;
+	const SEED_VERSION = 3;
 
 	/**
 	 * The claim a request holds on the upgrade from an older seeding, the time it was taken
@@ -1217,7 +1217,20 @@ final class WPCPM_Track_Store {
 
 		if ( null !== $seeded ) {
 			if ( (int) $seeded < self::SEED_VERSION && self::claim_upgrade() ) {
-				self::upgrade_seeding();
+				// Neither compiled nor stamped while a copy could not be read or written: the forms stay as they are, the
+				// claim runs out, and a later request tries again.
+				if ( ! self::say_optional() ) {
+					return;
+				}
+
+				// The older upgrade compiles what it publishes, so the site compiles once either way, and always, so a
+				// request that died before it did is finished by the next.
+				if ( (int) $seeded < 2 ) {
+					self::upgrade_seeding();
+				} else {
+					self::compile();
+				}
+
 				update_option( self::OPT_SEEDED, self::SEED_VERSION, true );
 				delete_option( self::OPT_UPGRADE_LOCK );
 			}
@@ -1307,6 +1320,62 @@ final class WPCPM_Track_Store {
 		}
 
 		self::seed();
+	}
+
+	/**
+	 * What a site whose tracks were made before 1.123.146 runs once: each track's saved definition and its published copy
+	 * say in their questions' properties what their words already said, that a question may stay empty or that one answer
+	 * is enough for a row (`WPCPM_Track_Definition::say_optional()`), so no student is held back by a course the form
+	 * calls optional.
+	 *
+	 * Written as `write_certificate()` writes: through `update_post_meta()` alone, both copies alike, so a published track
+	 * stays `published` and one with a draft saved since stays `changed`; no revision, no stamp and no log line, since
+	 * nobody did it. The two properties it adds stand only where the rules allow them (a heading before the one, no
+	 * "required" beside the other), so no track it touches can be left out of the compile for them.
+	 *
+	 * @return bool Whether every copy says it now.
+	 */
+	private static function say_optional(): bool {
+		$said = true;
+
+		foreach ( self::all_ids() as $post_id ) {
+			foreach ( array( self::META_DEFINITION, self::META_PUBLISHED ) as $meta ) {
+				$said = self::say_optional_in( (int) $post_id, $meta ) && $said;
+			}
+		}
+
+		return $said;
+	}
+
+	/**
+	 * One copy of `say_optional()`, written only over the copy it was read from: what an Administrator saves in between is
+	 * read again and kept.
+	 *
+	 * @param int    $post_id The track.
+	 * @param string $meta    `META_DEFINITION` or `META_PUBLISHED`.
+	 * @return bool Whether the copy says it, or has nothing to say.
+	 */
+	private static function say_optional_in( int $post_id, string $meta ): bool {
+		for ( $try = 0; $try < 3; $try++ ) {
+			$held = get_post_meta( $post_id, $meta, true );
+			$copy = WPCPM_Track_Definition::decode( $held );
+
+			if ( ! is_array( $copy ) ) {
+				// No copy, or a draft nobody can read, which no form comes from. A published one like that would cost its form.
+				return self::META_DEFINITION === $meta || '' === (string) $held;
+			}
+
+			$said = WPCPM_Track_Definition::say_optional( $copy );
+			$json = $said === $copy ? '' : WPCPM_Track_Definition::encode( $said );
+
+			if ( '' === $json || update_post_meta( $post_id, $meta, wp_slash( $json ), $held ) ) {
+				return true;
+			}
+
+			wp_cache_delete( $post_id, 'post_meta' );
+		}
+
+		return false;
 	}
 
 	/**

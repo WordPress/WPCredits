@@ -1619,33 +1619,88 @@ class WPCPM_Students_Dashboard {
 		// The questions the student answers in the form: not the fields the program fills in, not the hours, which have
 		// their own figure and are logged in My programs (so saved hours alone never read as an answered form), and not a
 		// picture question, whose screenshots are kept apart from the saved answers and would never count as given. Nor one
-		// the student may leave empty: a tick box or the alumni email, unless the form marks it required.
-		$fields = array_filter( $report['fields'], array( __CLASS__, 'asks_student' ), ARRAY_FILTER_USE_BOTH );
+		// the student may leave empty, unless the form marks it required. A row one answer is enough for counts once.
+		$owed = self::owed( $report['fields'], $report['values'] );
 
-		if ( array() === $fields ) {
+		if ( array() === $owed ) {
 			return array();
 		}
 
-		$values = $report['values'];
-
-		$count = 0;
-		$next  = '';
-
-		foreach ( $fields as $name => $spec ) {
-			if ( self::answered_as( $spec, $values[ $name ] ?? '' ) ) {
-				++$count;
-			} elseif ( '' === $next ) {
-				$next = isset( $spec['label'] ) ? (string) $spec['label'] : (string) $name;
+		$left = array_filter(
+			$owed,
+			static function ( $question ) {
+				return ! $question['answered'];
 			}
-		}
+		);
+		$next = array() !== $left ? reset( $left )['label'] : '';
 
 		return array(
-			'value' => $count,
-			'of'    => count( $fields ),
+			'value' => count( $owed ) - count( $left ),
+			'of'    => count( $owed ),
 			'label' => __( 'questions answered in the report form', 'wpcredits-program-manager' ),
 			/* translators: %s: the label of the next question the student has not answered in the report form. */
 			'sub'   => '' !== $next ? sprintf( __( 'Next: %s', 'wpcredits-program-manager' ), $next ) : '',
 		);
+	}
+
+	/**
+	 * What the form asks of the student (`asks_student()`), in its order, and whether each has its answer: the one
+	 * reading behind the Overview's figure, the climb and the mentor's table. A row one answer is enough for
+	 * (`WPCPM_Student_Report_Form::one_answer_rows()`) is one question, named by its heading, and has its answer when the
+	 * row reads done. A picture question is not read here, so a row that holds one counts by its other questions, and is
+	 * left out while nothing but the picture could be its answer.
+	 *
+	 * @param array $fields The report's fields, name => spec.
+	 * @param array $values The saved values, name => value.
+	 * @return array<int, array{group: string, label: string, answered: bool}>
+	 */
+	private static function owed( array $fields, array $values ): array {
+		$fields = array_filter( $fields, 'is_array' );
+		$owed   = array();
+		$row_of = array();
+		$given  = static function ( $name ) use ( $fields, $values ) {
+			return self::answered_as( $fields[ $name ], $values[ $name ] ?? '' );
+		};
+
+		foreach ( WPCPM_Student_Report_Form::one_answer_rows( $fields ) as $row ) {
+			$row_of += array_fill_keys( $row['names'], $row );
+		}
+
+		$counted = array();
+
+		foreach ( $fields as $name => $spec ) {
+			if ( isset( $counted[ $name ] ) || ! self::asks_student( $spec, $name ) ) {
+				continue;
+			}
+
+			$label    = isset( $spec['label'] ) ? (string) $spec['label'] : (string) $name;
+			$answered = $given( $name );
+
+			if ( isset( $row_of[ $name ] ) ) {
+				$names    = $row_of[ $name ]['names'];
+				$counted += array_fill_keys( $names, true );
+				$read     = array_filter(
+					$names,
+					static function ( $one ) use ( $fields ) {
+						return 'image' !== ( $fields[ $one ]['type'] ?? '' );
+					}
+				);
+				$label    = $row_of[ $name ]['title'];
+				$answered = WPCPM_Student_Report_Form::one_answer_given( $read, $fields, $given );
+
+				if ( ! $answered && count( $read ) < count( $names ) && array() === array_filter( array_column( array_intersect_key( $fields, array_flip( $read ) ), 'required' ) ) ) {
+					continue;
+				}
+			}
+
+			$owed[] = array(
+				'group'    => isset( $spec['group'] ) ? (string) $spec['group'] : '',
+				'label'    => $label,
+				'answered' => $answered,
+			);
+		}
+
+		return $owed;
 	}
 
 	/**
@@ -1691,7 +1746,8 @@ class WPCPM_Students_Dashboard {
 	 *
 	 * Each group of questions the student answers is a step, in the form's order, and Graduate comes last. The current
 	 * step is the first with a question left unanswered; with none left, or once the student is Pending graduation or
-	 * Graduated, it is Graduate. The questions are the ones the Overview's questions figure counts, so the two agree.
+	 * Graduated, it is Graduate. The questions are the ones the Overview's questions figure counts (`owed()`), so the
+	 * two agree.
 	 *
 	 * @param array $report   The report's fields and saved values, as overview_report() reads them.
 	 * @param bool  $finished Whether the student's status says the work is finished.
@@ -1712,6 +1768,7 @@ class WPCPM_Students_Dashboard {
 		}
 
 		$groups = WPCPM_Student_Report_Form::groups();
+		$owed   = self::owed( $fields, $values );
 		$names  = array();
 		$at     = null;
 		$next   = '';
@@ -1720,11 +1777,10 @@ class WPCPM_Students_Dashboard {
 
 		foreach ( $groups as $group => $legend ) {
 			$asked = array_filter(
-				$fields,
-				static function ( $spec, $name ) use ( $group ): bool {
-					return is_array( $spec ) && isset( $spec['group'] ) && $group === $spec['group'] && self::asks_student( $spec, $name );
-				},
-				ARRAY_FILTER_USE_BOTH
+				$owed,
+				static function ( $question ) use ( $group ): bool {
+					return $group === $question['group'];
+				}
 			);
 
 			if ( array() === $asked ) {
@@ -1737,10 +1793,10 @@ class WPCPM_Students_Dashboard {
 				continue;
 			}
 
-			foreach ( $asked as $name => $spec ) {
-				if ( ! self::answered_as( $spec, $values[ $name ] ?? '' ) ) {
+			foreach ( $asked as $question ) {
+				if ( ! $question['answered'] ) {
 					$at   = count( $names ) - 1;
-					$next = isset( $spec['label'] ) ? (string) $spec['label'] : (string) $name;
+					$next = $question['label'];
 					break;
 				}
 			}

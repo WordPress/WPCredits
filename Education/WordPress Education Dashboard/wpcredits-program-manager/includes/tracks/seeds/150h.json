@@ -89,7 +89,8 @@
             "min": 0,
             "max": 100,
             "group": "onboarding",
-            "airtable_type": "number"
+            "airtable_type": "number",
+            "one_answer": true
         },
         "Intermediate WordPress User - final grade": {
             "label": "Intermediate WordPress User",
@@ -118,7 +119,8 @@
             "max": 100,
             "group": "onboarding",
             "label": "Beginner WordPress Developer",
-            "airtable_type": "number"
+            "airtable_type": "number",
+            "optional": true
         },
         "Intermediate Theme Developer": {
             "label": "Intermediate Theme Developer",
@@ -127,7 +129,8 @@
             "min": 0,
             "max": 100,
             "group": "onboarding",
-            "airtable_type": "number"
+            "airtable_type": "number",
+            "optional": true
         },
         "Beginner WordPress Designer": {
             "label": "Beginner WordPress Designer",
@@ -136,7 +139,8 @@
             "min": 0,
             "max": 100,
             "group": "onboarding",
-            "airtable_type": "number"
+            "airtable_type": "number",
+            "optional": true
         },
         "Personal Website URL": {
             "subgroup": "Create your personal website",

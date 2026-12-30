@@ -485,7 +485,7 @@ final class WPCPM_Track_Editor {
 			$question['row'] = $row;
 		}
 
-		foreach ( array( 'stack', 'required', 'hide_from_institution' ) as $flag ) {
+		foreach ( array( 'stack', 'one_answer', 'required', 'optional', 'hide_from_institution' ) as $flag ) {
 			if ( '1' === WPCPM_Request::posted_key( 'wpcpm_' . $flag ) ) {
 				$question[ $flag ] = true;
 			}

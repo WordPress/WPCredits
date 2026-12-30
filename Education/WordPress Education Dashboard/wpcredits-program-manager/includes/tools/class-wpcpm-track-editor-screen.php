@@ -102,7 +102,9 @@ class WPCPM_Track_Editor_Screen {
 			'note'                  => __( 'Note after the run', 'wpcredits-program-manager' ),
 			'row'                   => __( 'Row', 'wpcredits-program-manager' ),
 			'stack'                 => __( 'Shares one column of its row', 'wpcredits-program-manager' ),
+			'one_answer'            => __( 'One answer is enough for the questions under this heading', 'wpcredits-program-manager' ),
 			'required'              => __( 'Marked required', 'wpcredits-program-manager' ),
+			'optional'              => __( 'The student may leave it empty', 'wpcredits-program-manager' ),
 			'hide_from_institution' => __( 'Kept off everything an institution reads', 'wpcredits-program-manager' ),
 			'read_only'             => __( 'Filled in by the program: students see it but cannot change it', 'wpcredits-program-manager' ),
 			'min'                   => __( 'Lowest value', 'wpcredits-program-manager' ),
@@ -278,10 +280,12 @@ class WPCPM_Track_Editor_Screen {
 		self::render_text_row( 'lead', $labels['lead'], (string) $value( 'lead' ) );
 		self::render_lesson_row( $form, (int) $value( 'learn_lesson_id', 0 ), $labels['learn_lesson_id'] );
 		self::render_text_row( 'subgroup', $labels['subgroup'], (string) $value( 'subgroup' ) );
+		self::render_flag_row( 'one_answer', $labels['one_answer'], ! empty( $value( 'one_answer' ) ) );
 		self::render_text_row( 'note', $labels['note'], (string) $value( 'note' ) );
 		self::render_text_row( 'row', $labels['row'], (string) $value( 'row' ), __( 'Questions with the same row name sit side by side: lowercase letters, digits and hyphens.', 'wpcredits-program-manager' ) );
 		self::render_flag_row( 'stack', $labels['stack'], ! empty( $value( 'stack' ) ) );
 		self::render_flag_row( 'required', $labels['required'], ! empty( $value( 'required' ) ) );
+		self::render_flag_row( 'optional', $labels['optional'], ! empty( $value( 'optional' ) ) );
 		self::render_flag_row( 'hide_from_institution', $labels['hide_from_institution'], ! empty( $value( 'hide_from_institution' ) ) || 'email' === $type );
 
 		// Offered where the definition allows it (1.123.46): not on a screenshot or the team list,

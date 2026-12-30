@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.145
+Stable tag: 1.123.146
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.146 =
+
+Courses the report form calls optional no longer hold a student back.
+
+* On the **Student Report Card**, a row headed "Complete one of the following courses" is done once one course has a grade. A row of optional courses reads "optional" until it has an answer. Neither keeps the student at **Onboarding** any more, on the card or in the mentor's list of students.
+* The same goes for a question that says it may be left empty, such as a second contribution project.
+* In the **Track Builder**, a question can say **The student may leave it empty**, and the first question under a heading can say **One answer is enough for the questions under this heading**. The update sets both on the tracks the site has, from the words their forms already use.
+* Certificates and graduation go by their own rules, as before.
 
 = 1.123.145 =
 

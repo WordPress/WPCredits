@@ -82,13 +82,13 @@ final class WPCPM_Track_Definition {
 	const MAX_NARRATIVE = 5000;
 
 	/** Every property a question may have. */
-	const QUESTION_PROPERTIES = array( 'type', 'label', 'group', 'help', 'lead', 'subgroup', 'note', 'row', 'stack', 'required', 'min', 'max', 'step', 'maxlength', 'mono', 'options', 'hide_from_institution', 'read_only', 'airtable_type', 'learn_lesson_id', 'why' );
+	const QUESTION_PROPERTIES = array( 'type', 'label', 'group', 'help', 'lead', 'subgroup', 'note', 'row', 'stack', 'one_answer', 'required', 'optional', 'min', 'max', 'step', 'maxlength', 'mono', 'options', 'hide_from_institution', 'read_only', 'airtable_type', 'learn_lesson_id', 'why' );
 
 	/** The properties the form never sees; compiling strips them. */
 	const AUTHORING = array( 'airtable_type', 'learn_lesson_id', 'why' );
 
 	/** Properties that are `true` or absent. */
-	const FLAGS = array( 'stack', 'required', 'mono', 'hide_from_institution', 'read_only' );
+	const FLAGS = array( 'stack', 'one_answer', 'required', 'optional', 'mono', 'hide_from_institution', 'read_only' );
 
 	/**
 	 * The controls a question filled in by the program (`read_only`) may have.
@@ -244,6 +244,70 @@ final class WPCPM_Track_Definition {
 
 				$definition['questions'][ $column ] = $spec;
 			}
+		}
+
+		return $definition;
+	}
+
+	/**
+	 * A definition whose questions say in their properties what their words already say: a row headed "Complete one of
+	 * the following" needs one answer, and a question that stands under a heading starting with "Optional", or says in a
+	 * sentence of its own that it is optional or to leave it empty, may stay empty.
+	 *
+	 * For the tracks made before the two properties were (`WPCPM_Track_Store::say_optional()`), so the words are the ones
+	 * those tracks use. Never a question marked required or filled in by the program. Nothing else changes, and asked
+	 * again it answers the same. The headings are read as the form prints them (`proof_runs()`).
+	 *
+	 * @param array $definition Track definition.
+	 * @return array
+	 */
+	public static function say_optional( array $definition ): array {
+		$questions = isset( $definition['questions'] ) && is_array( $definition['questions'] ) ? $definition['questions'] : array();
+		$subgroup  = array();
+		$under     = array();
+
+		foreach ( $questions as $column => $spec ) {
+			if ( ! is_array( $spec ) ) {
+				continue;
+			}
+
+			$text = static function ( $property ) use ( $spec ) {
+				return isset( $spec[ $property ] ) && is_string( $spec[ $property ] ) ? trim( $spec[ $property ] ) : '';
+			};
+
+			$group   = $text( 'group' );
+			$heading = '';
+
+			if ( '' !== $text( 'subgroup' ) && $text( 'subgroup' ) !== ( $subgroup[ $group ] ?? '' ) ) {
+				$subgroup[ $group ] = $text( 'subgroup' );
+				$heading            = $subgroup[ $group ];
+			}
+
+			if ( '' !== $text( 'lead' ) ) {
+				$heading = $text( 'lead' );
+			}
+
+			if ( '' !== $heading ) {
+				$under[ $group ] = 1 === preg_match( '/^optional\b/i', $heading );
+
+				if ( 1 === preg_match( '/^complete one of the following\b/i', $heading ) ) {
+					$spec['one_answer'] = true;
+				}
+			}
+
+			$says = ! empty( $under[ $group ] )
+				|| 1 === preg_match( '/^optional:|\(optional\)$/i', $text( 'label' ) )
+				|| 1 === preg_match( '/^(?:\(optional\)|optional\s*(?:[.:;,-]|$))|(?:^|[.!?]\s+)leave (?:it )?empty if\b/i', $text( 'help' ) );
+
+			if ( $says && empty( $spec['required'] ) && empty( $spec['read_only'] ) ) {
+				$spec['optional'] = true;
+			}
+
+			$questions[ $column ] = $spec;
+		}
+
+		if ( array() !== $questions ) {
+			$definition['questions'] = $questions;
 		}
 
 		return $definition;
@@ -798,6 +862,14 @@ final class WPCPM_Track_Definition {
 
 		if ( ! empty( $spec['stack'] ) && empty( $spec['row'] ) ) {
 			$errors[] = self::error( 'stack_without_row', $column, __( 'Only a question in a row can share a column of it.', 'wpcredits-program-manager' ) );
+		}
+
+		if ( ! empty( $spec['optional'] ) && ! empty( $spec['required'] ) ) {
+			$errors[] = self::error( 'optional_required', $column, __( 'A question is marked required or may be left empty, not both.', 'wpcredits-program-manager' ) );
+		}
+
+		if ( ! empty( $spec['one_answer'] ) && empty( $spec['lead'] ) && empty( $spec['subgroup'] ) ) {
+			$errors[] = self::error( 'one_answer_heading', $column, __( 'Only a question with a heading or a subheading before it can say that one answer is enough.', 'wpcredits-program-manager' ) );
 		}
 
 		$errors = array_merge( $errors, self::validate_control( $column, $type, $spec ) );

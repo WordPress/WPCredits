@@ -270,6 +270,61 @@ ck( 'or a flag that is null, which isset() would not see', refused( only( array(
 ck( 'a row named like a sentence', refused( only( array( 'Notes' => $note + array( 'row' => 'Brief A' ) ) ), $context ), array( 'row_shape' ) );
 ck( 'a stack outside a row', refused( only( array( 'Notes' => $note + array( 'stack' => true ) ) ), $context ), array( 'stack_without_row' ) );
 
+// The owner, 30 December 2026: what the form calls optional holds no student back, so a question can say it.
+ck( 'a question may say it can stay empty, but not beside required, which says the opposite',
+	array(
+		refused( only( array( 'Notes' => $note + array( 'optional' => true ) ) ), $context ),
+		refused( only( array( 'Notes' => $note + array( 'optional' => true, 'required' => true ) ) ), $context ),
+	),
+	array( array(), array( 'optional_required' ) ) );
+ck( 'one answer is enough only for the questions under a heading, so the question that starts one says it',
+	array(
+		refused( only( array( 'Notes' => $note + array( 'one_answer' => true, 'lead' => 'Complete one of these' ) ) ), $context ),
+		refused( only( array( 'Notes' => $note + array( 'one_answer' => true, 'subgroup' => 'Complete one of these' ) ) ), $context ),
+		refused( only( array( 'Notes' => $note + array( 'one_answer' => true ) ) ), $context ),
+	),
+	array( array(), array(), array( 'one_answer_heading' ) ) );
+
+$course = array( 'type' => 'number', 'step' => '1', 'min' => 0, 'max' => 100, 'group' => 'onboarding' );
+$text   = array( 'type' => 'textarea', 'group' => 'project' );
+$worded = array(
+	'Course A' => array( 'label' => 'Course A', 'lead' => 'Complete one of the following courses' ) + $course,
+	'Notes'    => array( 'label' => 'Notes' ) + $text,
+	'Course B' => array( 'label' => 'Course B' ) + $course,
+	'Extra A'  => array( 'label' => 'Extra A', 'lead' => 'Optional courses' ) + $course,
+	'Extra B'  => array( 'label' => 'Extra B' ) + $course,
+	'Extra C'  => array( 'label' => 'Extra C', 'required' => true ) + $course,
+	'Site'     => array( 'label' => 'Your website', 'subgroup' => 'Create your website', 'type' => 'url', 'group' => 'onboarding' ),
+	'Modules'  => array( 'label' => 'Optional modules you took', 'help' => 'One per line. Leave empty if you took none.' ) + $text,
+	'Second'   => array( 'label' => 'A second project, if you had one', 'help' => 'Optional. Leave empty if you worked on one project.' ) + $text,
+	'Blog'     => array( 'label' => 'Your blog URL (optional)', 'type' => 'url', 'group' => 'wrapup' ),
+	'Code'     => array( 'label' => 'Your code', 'help' => 'Leave empty if you see none.', 'type' => 'text', 'group' => 'wrapup', 'read_only' => true ),
+);
+$said   = WPCPM_Track_Definition::say_optional( array( 'questions' => $worded ) )['questions'];
+$has    = static function ( $flag ) use ( $said ) { return array_keys( array_filter( $said, static function ( $spec ) use ( $flag ) { return ! empty( $spec[ $flag ] ); } ) ); };
+ck( 'the update reads the form\'s own words: the row headed "Complete one of the following courses" needs one answer, across another group\'s question in between',
+	$has( 'one_answer' ), array( 'Course A' ) );
+ck( 'and what stands under "Optional", or says it is optional or may be left empty, may stay empty: never one marked required or filled in by the program, and never past the next heading',
+	$has( 'optional' ), array( 'Extra A', 'Extra B', 'Modules', 'Second', 'Blog' ) );
+$near = array(
+	'Profile' => array( 'label' => 'Your profile', 'help' => 'Optional courses are listed below. Enter your profile URL here.', 'type' => 'url', 'group' => 'onboarding' ),
+	'Report'  => array( 'label' => 'Your report', 'help' => 'Do not leave it empty if you took part.' ) + $text,
+);
+$plain = array();
+foreach ( array( 'Optional: Add a link if you have one.', 'Optional. Your site.', 'optional, for your profile', '(Optional) Your site.', 'Optional' ) as $i => $help ) {
+	$plain[ 'Q' . $i ] = array( 'label' => 'A link', 'help' => $help ) + $text;
+}
+ck( 'help that says it is optional in its first word does, whatever stands after the word',
+	array_column( WPCPM_Track_Definition::say_optional( array( 'questions' => $plain ) )['questions'], 'optional' ), array_fill( 0, 5, true ) );
+ck( 'words that only come near it change nothing: help about other optional things, or that says not to leave it empty',
+	WPCPM_Track_Definition::say_optional( array( 'questions' => $near ) )['questions'], $near );
+ck( 'nothing else changes: without the two flags every question is the one it was, and asked twice it answers the same',
+	array(
+		array_map( static function ( $spec ) { return array_diff_key( $spec, array( 'optional' => 1, 'one_answer' => 1 ) ); }, $said ) === $worded,
+		WPCPM_Track_Definition::say_optional( array( 'questions' => $said ) )['questions'] === $said,
+	),
+	array( true, true ) );
+
 $grade = array( 'label' => 'Final grade', 'type' => 'number', 'step' => '0.01', 'min' => 0, 'max' => 100, 'group' => 'onboarding' );
 ck( 'a number with every bound passes', refused( only( array( 'Grade' => $grade ) ), $context ), array() );
 ck( 'a number with no step', refused( only( array( 'Grade' => array_diff_key( $grade, array( 'step' => 1 ) ) ) ), $context ), array( 'number_bounds' ) );

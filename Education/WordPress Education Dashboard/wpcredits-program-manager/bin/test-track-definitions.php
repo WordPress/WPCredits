@@ -212,7 +212,7 @@ echo "\n=== The seed files are the source ===\n";
 
 // Pinned byte for byte: a change to a seed is a change to what a fresh site seeds and publishes,
 // made on purpose, with these four hashes moved in the same commit.
-ck( 'each seed file is the one pinned here, byte for byte', $pinned, array( '150h' => '7b2041736d97ad333ca10af3978716d9', '50h' => '4016e33d297d155a5eac77b885e1ba5e', 'dev' => 'beef3adb04a63dc0fa30ec3a0b1ec0e5', 'design' => '010d48ba2434933b60177473bc8043f9' ) );
+ck( 'each seed file is the one pinned here, byte for byte', $pinned, array( '150h' => '4ba50ae46f0920191705cd021962785e', '50h' => '4016e33d297d155a5eac77b885e1ba5e', 'dev' => '76210f36fff720e72f64f5e50e1858ab', 'design' => '55fc3aa24a5c780c8161306a347218cb' ) );
 ck( 'and each compiles to the form its track has always asked: 24, 11, 31 and 49 questions', $counts, array( '150h' => 24, '50h' => 11, 'dev' => 31, 'design' => 49 ) );
 ck( 'nothing builds them from the hand-written forms any more: the builder and the two functions that read the PHP are gone',
 	array( is_file( __DIR__ . '/build-seeds.php' ), function_exists( 'wpcpm_seed_build' ), function_exists( 'wpcpm_seed_definition' ) ),

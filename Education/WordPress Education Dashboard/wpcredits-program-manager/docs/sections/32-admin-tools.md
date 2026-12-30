@@ -197,6 +197,8 @@ Leave the ones that are not in this table as they are.
 | **Name**, **Status**, **Key** | No two tracks can share one |
 | **Key** | 2 to 20 small letters, digits and hyphens |
 | **Marked required** | Shows *Required*. A student can still save without an answer |
+| **The student may leave it empty** | An empty answer does not hold the student's step back. Not together with **Marked required** |
+| **One answer is enough for the questions under this heading** | For a heading such as *Complete one of the following courses*. Tick it on the first question under the heading |
 | **Partners** | At most 10 sponsors, all at the Partner tier |
 | **Invitation link** | An https address on learn.wordpress.org. It is saved apart from the track, at once, and is not in **History** |
 

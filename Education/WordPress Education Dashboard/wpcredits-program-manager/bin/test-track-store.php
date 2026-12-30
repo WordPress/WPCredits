@@ -166,10 +166,13 @@ function get_posts( $args = array() ) {
 	return $out; // Ascending IDs: the store is keyed by an ID that only grows.
 }
 function get_post_meta( $id, $key = '', $single = false ) { return $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? ''; }
-function update_post_meta( $id, $key, $value ) { $GLOBALS['meta_writes'][] = array( (int) $id, $key ); $GLOBALS['pmeta'][ (int) $id ][ $key ] = wp_unslash( $value ); return true; } // Unslashed, as WordPress does.
+// With a value to replace, WordPress writes only over that value (`WHERE meta_value = …`) and says whether it did. What
+// somebody else saves meanwhile is `$GLOBALS['meanwhile']`, called once before such a write.
+function update_post_meta( $id, $key, $value, $prev = '' ) { if ( '' !== $prev && ! empty( $GLOBALS['meanwhile'] ) ) { $other = $GLOBALS['meanwhile']; $GLOBALS['meanwhile'] = null; $other( (int) $id, $key ); } if ( '' !== $prev && ( ! empty( $GLOBALS['meta_refuses'] ) || ( $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? '' ) !== $prev ) ) { return false; } $GLOBALS['meta_writes'][] = array( (int) $id, $key ); $GLOBALS['pmeta'][ (int) $id ][ $key ] = wp_unslash( $value ); return true; } // Unslashed, as WordPress does.
 // Nothing hooked: the program map holds no rows of its own, so each of its five maps answers empty
 // here, as it does on a site with nothing compiled.
 function apply_filters( $tag, $value ) { return $value; }
+function wp_cache_delete( $key, $group = '' ) { return true; }
 function get_current_user_id() { return $GLOBALS['uid'] ?? 7; }
 function wp_generate_uuid4() { static $n = 0; return 'uuid-' . ++$n; }
 function add_option( $k, $v = '', $deprecated = '', $autoload = null ) {
@@ -959,9 +962,9 @@ WPCPM_Track_Store::maybe_seed();
 
 // The stamp is the fresh site's claim, a constant value and autoloaded, which only one request can
 // add: a claim holding a time, as the upgrade's does, would let two requests a second apart both seed.
-ck( 'a site seeds itself once, the first time it runs the Track Builder, stamped with this version of the seeding, 2, the stamp its only claim',
+ck( 'a site seeds itself once, the first time it runs the Track Builder, stamped with this version of the seeding, 3, the stamp its only claim',
 	array( track_count(), get_option( WPCPM_Track_Store::OPT_SEEDED ), WPCPM_Track_Store::SEED_VERSION, $GLOBALS['adds'] ),
-	array( 4, 2, 2, array( array( 'wpcpm_tracks_seeded', true ) ) ) );
+	array( 4, 3, 3, array( array( 'wpcpm_tracks_seeded', true ) ) ) );
 ck( 'and the one compile seed() ends with writes the index, autoloaded, the four in it',
 	array( compiles(), array_keys( get_option( WPCPM_Tracks::OPT_TRACKS, array() ) ), $GLOBALS['autoload'][ WPCPM_Tracks::OPT_TRACKS ] ?? null ),
 	array( 1, array( 'In Sensei', 'In Sensei 50h', 'Developer Track', 'Designer Track' ), true ) );
@@ -989,7 +992,7 @@ WPCPM_Track_Store::maybe_seed();
 
 ck( 'a site whose seeds are all held by drafts gets the index written, empty and autoloaded, so no request asks for an option that is not there',
 	array( get_option( WPCPM_Tracks::OPT_TRACKS, 'missing' ), $GLOBALS['autoload'][ WPCPM_Tracks::OPT_TRACKS ] ?? null, track_count(), get_option( WPCPM_Track_Store::OPT_SEEDED ) ),
-	array( array(), true, 4, 2 ) );
+	array( array(), true, 4, 3 ) );
 
 echo "\n=== Duplicating a track ===\n";
 
@@ -1685,9 +1688,9 @@ ck( 'logged as published by the site itself, then each item not yet ticked ticke
 ck( 'a seed somebody put in the trash stays there, with no copy, no flag, no tick and no log line, as publish() refuses to publish out of the trash',
 	array( WPCPM_Track_Store::state( $old['design'] ), get_post_meta( $old['design'], WPCPM_Track_Store::META_PUBLISHED, true ), get_post_meta( $old['design'], WPCPM_Track_Store::META_AUTOMATION, true ), get_post_meta( $old['design'], WPCPM_Track_Publish::META_CHECKLIST, true ), WPCPM_Track_Store::log_entries( $old['design'] ) ),
 	array( 'trash', '', '', '', array() ) );
-ck( 'the one somebody published keeps the copy and the log it had, a draft never marked stays a draft, and the stamp moves to 2',
+ck( 'the one somebody published keeps the copy and the log it had, a draft never marked stays a draft, and the stamp moves to 3',
 	array( WPCPM_Track_Store::published( $old['dev'] ) === $dev_copy, WPCPM_Track_Store::log_entries( $old['dev'] ) === $dev_log, WPCPM_Track_Store::state( $own_draft ), WPCPM_Track_Store::log_entries( $own_draft ), get_option( WPCPM_Track_Store::OPT_SEEDED ) ),
-	array( true, true, 'draft', array(), 2 ) );
+	array( true, true, 'draft', array(), 3 ) );
 
 $marks = array();
 
@@ -1713,9 +1716,9 @@ $GLOBALS['read']    = array();
 $GLOBALS['adds']    = array();
 WPCPM_Track_Store::maybe_seed();
 
-ck( 'and it runs once: at this version\'s stamp, 2, nothing is published, cleared or compiled, a mark planted since included, and the claim is neither read nor taken',
+ck( 'and it runs once: at this version\'s stamp, 3, nothing is published, cleared or compiled, a mark planted since included, and the claim is neither read nor taken',
 	array( WPCPM_Track_Store::SEED_VERSION, WPCPM_Track_Store::state( $late ), get_post_meta( $late, WPCPM_Track_Store::META_SOURCE, true ), $GLOBALS['written'], in_array( $upgrade_lock, $GLOBALS['read'], true ), $GLOBALS['adds'] ),
-	array( 2, 'draft', 'builtin', array(), false, array() ) );
+	array( 3, 'draft', 'builtin', array(), false, array() ) );
 
 // The claim. Another request took it a moment ago, and is still upgrading: this one does nothing, and
 // the site runs on the rows it holds meanwhile.
@@ -1736,9 +1739,9 @@ ck( 'a claim another request took a moment ago holds: nothing is published, clea
 $GLOBALS['opts'][ $upgrade_lock ] = time() - $upgrade_timeout - 1;
 WPCPM_Track_Store::maybe_seed();
 
-ck( 'a claim older than the timeout is a dead request\'s, and is taken over: the upgrade runs, the stamp moves to 2 and the claim goes',
+ck( 'a claim older than the timeout is a dead request\'s, and is taken over: the upgrade runs, the stamp moves to 3 and the claim goes',
 	array( WPCPM_Track_Store::state( $claimed['150h'] ), get_post_meta( $claimed['150h'], WPCPM_Track_Store::META_SOURCE, true ), get_option( WPCPM_Track_Store::OPT_SEEDED ), get_option( $upgrade_lock, 'gone' ) ),
-	array( 'published', '', 2, 'gone' ) );
+	array( 'published', '', 3, 'gone' ) );
 
 // A request that died inside the upgrade, after writing a seed's copy and before publishing its post:
 // the draft is asked by its state, not by its copy, so the next request finishes it.
@@ -1786,7 +1789,7 @@ foreach ( WPCPM_Track_Store::all_ids() as $post_id ) {
 
 ck( 'a seed the site lost is seeded again, published as seed() publishes one, and the four run',
 	array( WPCPM_Track_Store::state( $found ), log_lines( $found ), array_keys( WPCPM_Tracks::rows() ), compiles(), get_option( WPCPM_Track_Store::OPT_SEEDED ) ),
-	array( 'published', site_lines( 'seed' ), array( 'In Sensei', 'Developer Track', 'Designer Track', 'In Sensei 50h' ), 1, 2 ) );
+	array( 'published', site_lines( 'seed' ), array( 'In Sensei', 'Developer Track', 'Designer Track', 'In Sensei 50h' ), 1, 3 ) );
 
 // A marked draft whose definition reads but breaks a rule: the upgrade asks no rule, as seed() asks
 // none, and the compile leaves the copy out and records why, for the track list to show.
@@ -1821,7 +1824,7 @@ foreach ( $broken as $key => $post_id ) {
 
 ck( 'a seed whose definition cannot be read, and one WordPress refuses to publish, stay drafts with no copy, no tick and no log line, their marks gone with the rest, the others publish, and the 50-hour track is seeded again',
 	array( $left, array_keys( WPCPM_Tracks::rows() ), track_count(), get_option( WPCPM_Track_Store::OPT_SEEDED ) ),
-	array( array( '150h' => array( 'published', true, '', true, 4 ), '50h' => array( 'draft', false, '', false, 0 ), 'dev' => array( 'draft', false, '', false, 0 ), 'design' => array( 'published', true, '', true, 4 ) ), array( 'In Sensei', 'Designer Track', 'In Sensei 50h' ), 5, 2 ) );
+	array( array( '150h' => array( 'published', true, '', true, 4 ), '50h' => array( 'draft', false, '', false, 0 ), 'dev' => array( 'draft', false, '', false, 0 ), 'design' => array( 'published', true, '', true, 4 ) ), array( 'In Sensei', 'Designer Track', 'In Sensei 50h' ), 5, 3 ) );
 
 echo "\n=== The live site's four upgrade to the rows they hold ===\n";
 
@@ -1856,7 +1859,7 @@ WPCPM_Track_Store::maybe_seed();
 
 ck( 'four published, ticked and switched with no mark, their rows current, recompile once to the very rows they hold, nothing else on the site moves, and the claim goes',
 	array( compiles(), snapshot() === $before, get_option( WPCPM_Track_Store::OPT_SEEDED ), get_option( $upgrade_lock, 'gone' ) ),
-	array( 1, true, 2, 'gone' ) );
+	array( 1, true, 3, 'gone' ) );
 
 // The rows 1.110.4 wrote said where each track ran from, which a row no longer says.
 $as_written = $before['index'];
@@ -2251,6 +2254,111 @@ foreach ( array_merge( glob( __DIR__ . '/../includes/tracks/*.php' ), glob( __DI
 
 ck( 'the fixture holds the three tracks\' statuses the check reads', count( array_filter( $statuses, 'strlen' ) ), 3 );
 ck( 'no file of the tracks names a certificate code column or one of those tracks', array_values( array_unique( $named ) ), array() );
+
+echo "\n=== The tracks made before a question could say it may stay empty (1.123.146) ===\n";
+
+$course  = array( 'type' => 'number', 'step' => '1', 'min' => 0, 'max' => 100, 'group' => 'onboarding' );
+$worded  = array(
+	'Course A' => array( 'label' => 'Course A', 'lead' => 'Complete one of the following courses' ) + $course,
+	'Course B' => array( 'label' => 'Course B' ) + $course,
+	'Extra A'  => array( 'label' => 'Extra A', 'lead' => 'Optional courses' ) + $course,
+);
+$with    = static function ( array $track, array $more = array() ) use ( $worded ) {
+	$track['questions'] += $worded + $more;
+	return $track;
+};
+$steady  = WPCPM_Track_Store::create( $with( track( 'Steady Track', 'steady' ) ) );
+$moving  = WPCPM_Track_Store::create( $with( track( 'Moving Track', 'moving' ) ) );
+$drafted = WPCPM_Track_Store::create( $with( track( 'Drafted Track', 'drafted' ) ) );
+$plain   = WPCPM_Track_Store::create( track( 'Plain Words', 'plain-words' ) );
+WPCPM_Track_Store::publish( $steady, 42 );
+WPCPM_Track_Store::publish( $moving, 42 );
+WPCPM_Track_Store::publish( $plain, 42 );
+WPCPM_Track_Store::save( $moving, $with( track( 'Moving Track', 'moving' ), array( 'Later' => array( 'label' => 'Later', 'type' => 'text', 'group' => 'wrapup' ) ) ) );
+
+$said_by = static function ( $definition ) {
+	return is_array( $definition ) ? array( $definition['questions']['Course A']['one_answer'] ?? null, $definition['questions']['Course B']['optional'] ?? null, $definition['questions']['Extra A']['optional'] ?? null ) : $definition;
+};
+$logs_before  = array( WPCPM_Track_Store::log_entries( $steady ), count( $GLOBALS['revisions'][ $steady ] ?? array() ), WPCPM_Track_Store::saved_at( $steady ) );
+$plain_before = $GLOBALS['pmeta'][ $plain ];
+update_option( WPCPM_Track_Store::OPT_SEEDED, 2, true );
+$GLOBALS['written'] = array();
+WPCPM_Track_Store::maybe_seed();
+
+ck( 'a site stamped 2 has it written once into the saved definition and the published copy alike, drafts too, and compiled once, so the form its students read says it',
+	array( $said_by( WPCPM_Track_Store::get( $steady ) ), $said_by( WPCPM_Track_Store::published( $steady ) ), $said_by( WPCPM_Track_Store::get( $drafted ) ), WPCPM_Tracks::form( 'steady' )['Extra A']['optional'] ?? null, WPCPM_Tracks::form( 'steady' )['Course A']['one_answer'] ?? null, compiles(), get_option( WPCPM_Track_Store::OPT_SEEDED ), WPCPM_Track_Store::SEED_VERSION, get_option( $upgrade_lock, 'gone' ) ),
+	array( array( true, null, true ), array( true, null, true ), array( true, null, true ), true, true, 1, 3, 3, 'gone' ) );
+ck( 'a published track stays published, one with changes stays changed and keeps them, a draft stays a draft with no copy',
+	array( WPCPM_Track_Store::state( $steady ), WPCPM_Track_Store::state( $moving ), isset( WPCPM_Track_Store::get( $moving )['questions']['Later'] ), isset( WPCPM_Track_Store::published( $moving )['questions']['Later'] ), WPCPM_Track_Store::state( $drafted ), WPCPM_Track_Store::published( $drafted ) ),
+	array( 'published', 'changed', true, false, 'draft', null ) );
+ck( 'nobody is named for it: no log line, no revision, no save; a track with no such words keeps its bytes',
+	array( array( WPCPM_Track_Store::log_entries( $steady ), count( $GLOBALS['revisions'][ $steady ] ?? array() ), WPCPM_Track_Store::saved_at( $steady ) ) === $logs_before, $GLOBALS['pmeta'][ $plain ] === $plain_before ),
+	array( true, true ) );
+
+// An Administrator takes it back, and the next request leaves that alone.
+$own = WPCPM_Track_Store::get( $steady );
+unset( $own['questions']['Extra A']['optional'] );
+WPCPM_Track_Store::save( $steady, $own );
+$GLOBALS['written'] = array();
+WPCPM_Track_Store::maybe_seed();
+ck( 'and once only: what an Administrator changes after it stays as they left it',
+	array( $said_by( WPCPM_Track_Store::get( $steady ) ), compiles() ), array( array( true, null, null ), 0 ) );
+
+// The outside review of 31 December 2026: a save that lands in between is kept, a request that died before it compiled is
+// finished by the next, and a write the database refuses is tried again later rather than stamped as done.
+$old_words = static function ( $post_id ) use ( $with ) {
+	foreach ( array( WPCPM_Track_Store::META_DEFINITION, WPCPM_Track_Store::META_PUBLISHED ) as $meta ) {
+		$copy = WPCPM_Track_Definition::decode( $GLOBALS['pmeta'][ $post_id ][ $meta ] );
+		foreach ( $copy['questions'] as $name => $spec ) {
+			unset( $copy['questions'][ $name ]['optional'], $copy['questions'][ $name ]['one_answer'] );
+		}
+		$GLOBALS['pmeta'][ $post_id ][ $meta ] = WPCPM_Track_Definition::encode( $copy );
+	}
+};
+$old_words( $steady );
+$GLOBALS['meanwhile'] = static function ( $post_id, $key ) {
+	$copy                                    = WPCPM_Track_Definition::decode( $GLOBALS['pmeta'][ $post_id ][ $key ] );
+	$copy['questions']['Course B']['label'] = 'Course B, saved meanwhile';
+	$GLOBALS['pmeta'][ $post_id ][ $key ]    = WPCPM_Track_Definition::encode( $copy );
+};
+update_option( WPCPM_Track_Store::OPT_SEEDED, 2, true );
+WPCPM_Track_Store::maybe_seed();
+ck( 'what an Administrator saves while it runs is kept, and says it too',
+	array( $said_by( WPCPM_Track_Store::get( $steady ) ), WPCPM_Track_Store::get( $steady )['questions']['Course B']['label'], $GLOBALS['meanwhile'] ),
+	array( array( true, null, true ), 'Course B, saved meanwhile', null ) );
+
+$form_at = WPCPM_Tracks::OPT_FIELDS_PREFIX . 'steady';
+unset( $GLOBALS['opts'][ $form_at ]['Extra A']['optional'] );
+WPCPM_Tracks::flush();
+update_option( WPCPM_Track_Store::OPT_SEEDED, 2, true );
+WPCPM_Track_Store::maybe_seed();
+ck( 'a request that died after the last copy and before the compile is finished by the next',
+	array( WPCPM_Tracks::form( 'steady' )['Extra A']['optional'] ?? null, get_option( WPCPM_Track_Store::OPT_SEEDED ) ), array( true, 3 ) );
+
+$old_words( $steady );
+$GLOBALS['meta_refuses'] = true;
+update_option( WPCPM_Track_Store::OPT_SEEDED, 2, true );
+WPCPM_Track_Store::maybe_seed();
+$refused = array( get_option( WPCPM_Track_Store::OPT_SEEDED ), is_int( get_option( $upgrade_lock, 'gone' ) ) );
+$GLOBALS['meta_refuses']            = false;
+$GLOBALS['opts'][ $upgrade_lock ] = time() - $upgrade_timeout - 1;
+WPCPM_Track_Store::maybe_seed();
+ck( 'a write the database refuses leaves the stamp at 2 and the claim to run out, and the request after that writes it',
+	array( $refused, get_option( WPCPM_Track_Store::OPT_SEEDED ), $said_by( WPCPM_Track_Store::published( $steady ) ), get_option( $upgrade_lock, 'gone' ) ),
+	array( array( 2, true ), 3, array( true, null, true ), 'gone' ) );
+
+// A published copy nobody can read: the form students fill in stays as it is, and the update is not stamped as done.
+$whole = $GLOBALS['pmeta'][ $steady ][ WPCPM_Track_Store::META_PUBLISHED ];
+$GLOBALS['pmeta'][ $steady ][ WPCPM_Track_Store::META_PUBLISHED ] = '{';
+$form_was = $GLOBALS['opts'][ $form_at ];
+update_option( WPCPM_Track_Store::OPT_SEEDED, 2, true );
+WPCPM_Track_Store::maybe_seed();
+$unread = array( $GLOBALS['opts'][ $form_at ] ?? 'gone', get_option( WPCPM_Track_Store::OPT_SEEDED ) );
+$GLOBALS['pmeta'][ $steady ][ WPCPM_Track_Store::META_PUBLISHED ] = $whole;
+$GLOBALS['opts'][ $upgrade_lock ] = time() - $upgrade_timeout - 1;
+WPCPM_Track_Store::maybe_seed();
+ck( 'a published copy that cannot be read costs no form: nothing is compiled or stamped until it can',
+	array( $unread, get_option( WPCPM_Track_Store::OPT_SEEDED ) ), array( array( $form_was, 2 ), 3 ) );
 
 echo "\n=== Why a published track is kept, once the site keeps the record ===\n";
 

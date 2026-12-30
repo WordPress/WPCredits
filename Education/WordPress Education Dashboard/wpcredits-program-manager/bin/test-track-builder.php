@@ -1641,14 +1641,14 @@ $saved = press_editor( 'handle_save', array(
 	'track' => 13, 'wpcpm_question' => 'Your blog', 'wpcpm_column' => 'Your blog',
 	'wpcpm_type' => 'url', 'wpcpm_label' => 'Your blog, if you have one', 'wpcpm_group' => 'onboarding',
 	'wpcpm_help' => 'The address', 'wpcpm_lead' => 'About you', 'wpcpm_required' => '1', 'wpcpm_hide_from_institution' => '1',
-	'wpcpm_row' => 'links', 'wpcpm_stack' => '1', 'wpcpm_why' => 'Kept short',
+	'wpcpm_row' => 'links', 'wpcpm_stack' => '1', 'wpcpm_one_answer' => '1', 'wpcpm_why' => 'Kept short',
 	// The lesson is a box of the screen's own since T3c, posted like any other property (decision 32).
 	'wpcpm_learn_lesson_id' => '4242',
 ) );
 
 ck( 'every property the control owns is read, the flags only when ticked, and the lesson id from its box',
     WPCPM_Track_Store::$saved[13]['questions']['Your blog'],
-    array( 'type' => 'url', 'label' => 'Your blog, if you have one', 'group' => 'onboarding', 'help' => 'The address', 'lead' => 'About you', 'why' => 'Kept short', 'row' => 'links', 'stack' => true, 'required' => true, 'hide_from_institution' => true, 'airtable_type' => 'url', 'learn_lesson_id' => 4242 ) );
+    array( 'type' => 'url', 'label' => 'Your blog, if you have one', 'group' => 'onboarding', 'help' => 'The address', 'lead' => 'About you', 'why' => 'Kept short', 'row' => 'links', 'stack' => true, 'one_answer' => true, 'required' => true, 'hide_from_institution' => true, 'airtable_type' => 'url', 'learn_lesson_id' => 4242 ) );
 
 ck( 'and the question keeps its place',
     array_keys( WPCPM_Track_Store::$saved[13]['questions'] ), array( 'Hours', 'Slack name', 'Your blog' ) );
@@ -2074,15 +2074,23 @@ ck( 'the column is a box and the control a select with the current one chosen, a
     ),
     array( true, true, 2, true ) );
 
-ck( 'every property a question has is a row: words, group with its own chosen, help, lead, subheading, note, row, three flags and the developer note',
+ck( 'every property a question has is a row: words, group with its own chosen, help, lead, subheading, note, row, five flags and the developer note',
     array(
         false !== strpos( $screen, 'id="wpcpm_label" name="wpcpm_label" value="Your Slack name"' ),
         false !== strpos( $screen, '<option value="onboarding" selected="selected">Onboarding</option>' ),
         substr_count( $screen, 'name="wpcpm_help"' ) + substr_count( $screen, 'name="wpcpm_lead"' ) + substr_count( $screen, 'name="wpcpm_subgroup"' ) + substr_count( $screen, 'name="wpcpm_note"' ) + substr_count( $screen, 'name="wpcpm_row"' ) + substr_count( $screen, 'name="wpcpm_why"' ),
-        substr_count( $screen, 'type="checkbox" id="wpcpm_stack"' ) + substr_count( $screen, 'type="checkbox" id="wpcpm_required"' ) + substr_count( $screen, 'type="checkbox" id="wpcpm_hide_from_institution"' ),
+        substr_count( $screen, 'type="checkbox" id="wpcpm_stack"' ) + substr_count( $screen, 'type="checkbox" id="wpcpm_required"' ) + substr_count( $screen, 'type="checkbox" id="wpcpm_hide_from_institution"' ) + substr_count( $screen, 'type="checkbox" id="wpcpm_optional"' ) + substr_count( $screen, 'type="checkbox" id="wpcpm_one_answer"' ),
         substr_count( $screen, 'checked="checked"' ),
     ),
-    array( true, true, 6, 3, 0 ) );
+    array( true, true, 6, 5, 0 ) );
+
+ck( 'the two that say what the student owes read as a sentence, and the one about a heading stands with the headings',
+    array(
+        false !== strpos( $screen, 'The student may leave it empty' ),
+        false !== strpos( $screen, 'One answer is enough for the questions under this heading' ),
+        strpos( $screen, 'name="wpcpm_subgroup"' ) < strpos( $screen, 'id="wpcpm_one_answer"' ) && strpos( $screen, 'id="wpcpm_one_answer"' ) < strpos( $screen, 'name="wpcpm_note"' ),
+    ),
+    array( true, true, true ) );
 
 ck( 'a single-line text box offers its length limit and nothing another control owns',
     array( substr_count( $screen, 'name="wpcpm_maxlength"' ), substr_count( $screen, 'name="wpcpm_min"' ), substr_count( $screen, 'name="wpcpm_options"' ), substr_count( $screen, 'id="wpcpm_mono"' ), false !== strpos( $screen, 'Save the question' ) ),
@@ -6196,8 +6204,14 @@ foreach ( $ea_site as $ea_name => $ea_html ) {
 	$GLOBALS['site_pictures']['track-builder-' . $ea_name] = $ea_html;
 }
 
+// Recorded before the editor asked whether a question may stay empty (1.123.146): without those two rows each is the one it was.
 $ea_md5 = static function ( array $pictures ) {
-	return array_map( 'md5', $pictures );
+	return array_map(
+		static function ( $html ) {
+			return md5( preg_replace( '#<tr><th scope="row">[^<]*</th><td><label for="wpcpm_(?:one_answer|optional)">.*?</td></tr>#s', '', $html ) );
+		},
+		$pictures
+	);
 };
 
 ck( 'off: the list of four tracks, the track\'s page, a published question, a select, a number with a step, New track and the copy\'s form are today\'s drawings, byte for byte',

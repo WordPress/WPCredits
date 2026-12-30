@@ -1123,32 +1123,91 @@ class WPCPM_Student_Report_Form {
 	/**
 	 * Whether the student may leave a question empty: then it holds back no row, no step and no figure.
 	 *
-	 * A tick box, since leaving it empty is an answer too, and the alumni program's personal email, on every track. One
-	 * the form marks required is owed like any question.
+	 * A tick box, since leaving it empty is an answer too, the alumni program's personal email, on every track, and one
+	 * its track says may stay empty (`optional`). One the form marks required is owed like any question.
 	 *
 	 * @param array      $spec The question's field.
 	 * @param string|int $name The question's name.
 	 * @return bool
 	 */
 	public static function is_optional( array $spec, $name ): bool {
-		return empty( $spec['required'] ) && ( 'checkbox' === ( $spec['type'] ?? '' ) || self::ALUMNI_EMAIL === $name );
+		return empty( $spec['required'] ) && ( 'checkbox' === ( $spec['type'] ?? '' ) || self::says_optional( $spec, $name ) );
 	}
 
 	/**
-	 * Whether every field named in a proof run has an answer on record.
+	 * Whether a row of such questions reads optional while it is empty: the alumni email, or one its track says may stay
+	 * empty. A row of tick boxes alone does not say so.
+	 *
+	 * @param array      $spec The question's field.
+	 * @param string|int $name The question's name.
+	 * @return bool
+	 */
+	private static function says_optional( array $spec, $name ): bool {
+		return ! empty( $spec['optional'] ) || self::ALUMNI_EMAIL === $name;
+	}
+
+	/**
+	 * The rows one answer is enough for, as the question a row's heading stands on says (`one_answer`): "Complete one of
+	 * the following courses".
+	 *
+	 * @param array $fields The form's fields, column name => spec.
+	 * @return array<int, array{title: string, names: string[]}> Each row's heading and its questions.
+	 */
+	public static function one_answer_rows( array $fields ): array {
+		$rows = array();
+
+		foreach ( self::proof_runs( $fields, true ) as $run ) {
+			if ( ! empty( $fields[ $run['names'][0] ]['one_answer'] ) ) {
+				$rows[] = array(
+					'title' => (string) $run['title'],
+					'names' => $run['names'],
+				);
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Whether a row one answer is enough for has it: any of its questions answered, one that may stay empty included, and
+	 * every one marked required.
+	 *
+	 * @param array    $names  The row's questions.
+	 * @param array    $fields The form's fields, column name => spec.
+	 * @param callable $given  Whether a question, by its name, has its answer.
+	 * @return bool
+	 */
+	public static function one_answer_given( array $names, array $fields, callable $given ): bool {
+		$any = false;
+
+		foreach ( $names as $name ) {
+			if ( $given( $name ) ) {
+				$any = true;
+			} elseif ( ! empty( $fields[ $name ]['required'] ) ) {
+				return false;
+			}
+		}
+
+		return $any;
+	}
+
+	/**
+	 * Whether every field named in a proof run has an answer on record, or any, where the run says one is enough.
 	 *
 	 * @param string[] $names  Airtable field names in the run.
 	 * @param array    $fields The form's fields, column name => spec.
 	 * @param array    $values Saved answers, column name => value.
 	 * @param array    $images Saved screenshots, column name => attachment ID or private entry (`images()`).
 	 * @param array    $files  Files the record holds for a picture question the card has no copy of, column name => count.
-	 * @return string `done`, `todo`, or `optional` for a run with the alumni email that asks nothing the student owes and
-	 *                has no answer yet.
+	 * @return string `done`, `todo`, or `optional` for a run that asks nothing the student owes, says so
+	 *                (`says_optional()`) and has no answer yet.
 	 */
 	public static function proof_state( array $names, array $fields, array $values, array $images, array $files = array() ): string {
 		if ( array() === $names ) {
 			return 'todo';
 		}
+
+		$one_answer = ! empty( $fields[ $names[0] ]['one_answer'] );
 
 		// A question the program fills in (read only) is not the student's to answer: it does not hold back a run the
 		// student answered. A run made of such questions alone follows their values, so it can still read done.
@@ -1163,8 +1222,8 @@ class WPCPM_Student_Report_Form {
 		$names  = array() !== $theirs ? $theirs : $names;
 
 		// A question the student may leave empty does not hold back a run with other questions. A run of tick boxes alone
-		// follows their values, so it reads done once ticked. A run of optional questions with the alumni email among
-		// them is done once any is answered, and until then says it is optional.
+		// follows their values, so it reads done once ticked. A run of optional questions, one of them saying so, is
+		// done once any is answered, and until then says it is optional.
 		$asked = array_values(
 			array_filter(
 				$names,
@@ -1174,37 +1233,55 @@ class WPCPM_Student_Report_Form {
 			)
 		);
 
-		if ( array() === $asked && in_array( self::ALUMNI_EMAIL, $names, true ) ) {
-			foreach ( $names as $name ) {
-				if ( 'done' === self::proof_answer( $fields[ $name ] ?? array(), $values[ $name ] ?? null ) ) {
-					return 'done';
-				}
+		$may_stay_empty = array() === $asked && array() !== array_filter(
+			$names,
+			static function ( $name ) use ( $fields ) {
+				return self::says_optional( $fields[ $name ] ?? array(), $name );
+			}
+		);
+
+		if ( $may_stay_empty || $one_answer ) {
+			$given = static function ( $name ) use ( $fields, $values, $images, $files ) {
+				return self::proof_given( $name, $fields, $values, $images, $files );
+			};
+
+			if ( self::one_answer_given( $names, $fields, $given ) ) {
+				return 'done';
 			}
 
-			return 'optional';
+			return $may_stay_empty ? 'optional' : 'todo';
 		}
 
 		$names = array() !== $asked ? $asked : $names;
 
 		foreach ( $names as $name ) {
-			$spec = isset( $fields[ $name ] ) && is_array( $fields[ $name ] ) ? $fields[ $name ] : array();
-			$type = isset( $spec['type'] ) ? (string) $spec['type'] : 'text';
-
-			if ( 'image' === $type ) {
-				// As the field draws it: a picture whose file has an address, or files on record the card cannot show.
-				if ( ! self::picture_held( $images[ $name ] ?? 0 ) && ( empty( $files[ $name ] ) || (int) $files[ $name ] <= 0 ) ) {
-					return 'todo';
-				}
-
-				continue;
-			}
-
-			if ( 'todo' === self::proof_answer( $spec, $values[ $name ] ?? null ) ) {
+			if ( ! self::proof_given( $name, $fields, $values, $images, $files ) ) {
 				return 'todo';
 			}
 		}
 
 		return 'done';
+	}
+
+	/**
+	 * Whether one question of a run has its answer on record, a picture as the field draws it: one whose file has an
+	 * address, or files on record the card cannot show.
+	 *
+	 * @param string $name   The question.
+	 * @param array  $fields The form's fields, column name => spec.
+	 * @param array  $values Saved answers, column name => value.
+	 * @param array  $images Saved screenshots, column name => attachment ID or private entry.
+	 * @param array  $files  Files on record the card has no copy of, column name => count.
+	 * @return bool
+	 */
+	private static function proof_given( string $name, array $fields, array $values, array $images, array $files ): bool {
+		$spec = isset( $fields[ $name ] ) && is_array( $fields[ $name ] ) ? $fields[ $name ] : array();
+
+		if ( 'image' === ( $spec['type'] ?? '' ) ) {
+			return self::picture_held( $images[ $name ] ?? 0 ) || ( ! empty( $files[ $name ] ) && (int) $files[ $name ] > 0 );
+		}
+
+		return 'done' === self::proof_answer( $spec, $values[ $name ] ?? null );
 	}
 
 	/**

@@ -89,7 +89,8 @@
             "min": 0,
             "max": 100,
             "group": "onboarding",
-            "airtable_type": "number"
+            "airtable_type": "number",
+            "one_answer": true
         },
         "Intermediate WordPress User - final grade": {
             "label": "Intermediate WordPress User",
@@ -122,7 +123,8 @@
             "type": "textarea",
             "group": "onboarding",
             "help": "One per line. Leave empty if you took none.",
-            "airtable_type": "multilineText"
+            "airtable_type": "multilineText",
+            "optional": true
         },
         "Beginner WordPress Developer": {
             "lead": "Optional courses",
@@ -132,7 +134,8 @@
             "max": 100,
             "group": "onboarding",
             "label": "Beginner WordPress Developer",
-            "airtable_type": "number"
+            "airtable_type": "number",
+            "optional": true
         },
         "Intermediate Theme Developer": {
             "label": "Intermediate Theme Developer",
@@ -141,7 +144,8 @@
             "min": 0,
             "max": 100,
             "group": "onboarding",
-            "airtable_type": "number"
+            "airtable_type": "number",
+            "optional": true
         },
         "Beginner WordPress Designer": {
             "label": "Beginner WordPress Designer",
@@ -150,7 +154,8 @@
             "min": 0,
             "max": 100,
             "group": "onboarding",
-            "airtable_type": "number"
+            "airtable_type": "number",
+            "optional": true
         },
         "Personal Website URL": {
             "subgroup": "Create your personal website",
@@ -200,7 +205,8 @@
             "row": "project",
             "stack": true,
             "help": "Optional. Leave empty if you worked on one project.",
-            "airtable_type": "multilineText"
+            "airtable_type": "multilineText",
+            "optional": true
         },
         "Post Reflection: Choosing Your Team and Project": {
             "row": "project",

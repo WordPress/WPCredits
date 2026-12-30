@@ -455,6 +455,56 @@ if ( method_exists( 'WPCPM_Student_Report_Form', 'proof_state' ) ) {
 			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => 'Yes' ), array() ),
 		),
 		array( 'todo', 'todo', 'todo', 'done', 'done' ) );
+	// The owner, 30 December 2026: a course the form calls optional, or one of several, does not hold the student back.
+	$course_fields = array(
+		'Course A' => array( 'type' => 'number', 'group' => 'onboarding', 'lead' => 'Complete one of the following courses', 'one_answer' => true ),
+		'Course B' => array( 'type' => 'number', 'group' => 'onboarding' ),
+		'Course C' => array( 'type' => 'number', 'group' => 'onboarding' ),
+		'Extra A'  => array( 'type' => 'number', 'group' => 'onboarding', 'lead' => 'Optional courses', 'optional' => true ),
+		'Extra B'  => array( 'type' => 'number', 'group' => 'onboarding', 'optional' => true ),
+		'Notes'    => array( 'type' => 'textarea', 'group' => 'project' ),
+		'Second'   => array( 'type' => 'textarea', 'group' => 'project', 'optional' => true ),
+	);
+	$one_run = array( 'Course A', 'Course B', 'Course C' );
+	ck( 'one answer is enough for a row that says so, whichever question holds it, and a 0 is an answer',
+		array(
+			WPCPM_Student_Report_Form::proof_state( $one_run, $course_fields, array(), array() ),
+			WPCPM_Student_Report_Form::proof_state( $one_run, $course_fields, array( 'Course A' => '' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $one_run, $course_fields, array( 'Course A' => '80' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $one_run, $course_fields, array( 'Course C' => 0 ), array() ),
+		),
+		array( 'todo', 'todo', 'done', 'done' ) );
+	ck( 'a row of questions the student may leave empty says it is optional, and is done once one is answered',
+		array(
+			WPCPM_Student_Report_Form::proof_state( array( 'Extra A', 'Extra B' ), $course_fields, array(), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Extra A', 'Extra B' ), $course_fields, array( 'Extra B' => '91' ), array() ),
+		),
+		array( 'optional', 'done' ) );
+	ck( 'a question that may stay empty does not hold back the row it is in, and does not answer the one beside it',
+		array(
+			WPCPM_Student_Report_Form::proof_state( array( 'Notes', 'Second' ), $course_fields, array( 'Notes' => 'ok' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Notes', 'Second' ), $course_fields, array( 'Second' => 'ok' ), array() ),
+		),
+		array( 'done', 'todo' ) );
+	ck( 'the rows one answer is enough for, each with its heading and its questions; two with one heading are two',
+		array(
+			WPCPM_Student_Report_Form::one_answer_rows( $course_fields ),
+			array_column( WPCPM_Student_Report_Form::one_answer_rows( $course_fields + array(
+				'Between' => array( 'type' => 'text', 'group' => 'onboarding', 'lead' => 'Orientation' ),
+				'Again A' => array( 'type' => 'text', 'group' => 'onboarding', 'lead' => 'Complete one of the following courses', 'one_answer' => true ),
+				'Again B' => array( 'type' => 'text', 'group' => 'onboarding' ),
+			) ), 'names' ),
+		),
+		array( array( array( 'title' => 'Complete one of the following courses', 'names' => $one_run ) ), array( $one_run, array( 'Again A', 'Again B' ) ) ) );
+	// The outside review of 31 December 2026.
+	$must_one = $course_fields;
+	$must_one['Course A']['required'] = true;
+	ck( 'one answer is enough, but a question of the row marked required is still owed',
+		array(
+			WPCPM_Student_Report_Form::proof_state( $one_run, $must_one, array( 'Course B' => '70' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $one_run, $must_one, array( 'Course A' => '70' ), array() ),
+		),
+		array( 'todo', 'done' ) );
 	// The owner, 29 December 2026: the alumni program's personal email is optional on every track.
 	$alumni_mail                  = WPCPM_Student_Report_Form::ALUMNI_EMAIL;
 	$state_fields[ $alumni_mail ] = array( 'type' => 'email' );

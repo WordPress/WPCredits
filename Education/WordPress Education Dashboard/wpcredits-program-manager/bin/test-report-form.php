@@ -682,8 +682,22 @@ $rf_view_draw = static function () use ( $sid ) {
 	$m->invoke( null, array( 'program' => WPCPM_Program::STATUS_DEV ), new WP_User( $sid ) );
 	return (string) ob_get_clean();
 };
+// The drawings below were recorded before a track could say that a question may stay empty (1.123.146): with the two
+// properties that say it taken out of the form, each is the one it was.
+$rf_unsaid = static function ( callable $draw ) {
+	$at    = WPCPM_Tracks::OPT_FIELDS_PREFIX . 'dev';
+	$saved = $GLOBALS['opts'][ $at ];
+	foreach ( $GLOBALS['opts'][ $at ] as $name => $spec ) {
+		unset( $GLOBALS['opts'][ $at ][ $name ]['optional'], $GLOBALS['opts'][ $at ][ $name ]['one_answer'] );
+	}
+	WPCPM_Tracks::flush();
+	$html                    = $draw();
+	$GLOBALS['opts'][ $at ] = $saved;
+	WPCPM_Tracks::flush();
+	return $html;
+};
 $rf_view_legacy = $rf_view_draw();
-ck( 'Report form view legacy bytes match base', md5( $rf_view_legacy ), '313b31e748a0d39fc90a1e29c379a8ff' );
+ck( 'Report form view legacy bytes match base', md5( $rf_unsaid( $rf_view_draw ) ), '313b31e748a0d39fc90a1e29c379a8ff' );
 $rf_report_legacy = body( false, true );
 ck( 'report form legacy bytes match base', md5( $rf_report_legacy ), 'b0408a864953f2e9fa978d16e76e359c' );
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
@@ -759,20 +773,23 @@ $rf_proof_draw = static function ( $read = false ) use ( $sid ) {
 };
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 $rf_proof_legacy = $rf_proof_draw();
-ck( 'proof report legacy bytes match base', md5( $rf_proof_legacy ), 'f44f7d41a3aaf9c9bd156fd3b621d8fd' );
+ck( 'proof report legacy bytes match base', md5( $rf_unsaid( $rf_proof_draw ) ), 'f44f7d41a3aaf9c9bd156fd3b621d8fd' );
+ck( 'and what a track says about its questions changes the state of the optional courses\' row and the count, nothing else',
+	(string) preg_replace( '/\d+ of \d+ done/', 'N of N done', $rf_unsaid( $rf_proof_draw ) ),
+	(string) preg_replace( '/\d+ of \d+ done/', 'N of N done', str_replace( '</span> optional</span>', '</span> to do</span>', $rf_proof_legacy ) ) );
 WPCPM_UI::set_live( array( 'report-cards' ) );
 WPCPM_UI::enter( 'report-cards' );
 $rf_proof_parts = $rf_proof_draw();
 ck( 'proof report uses shared disclosures', strpos( $rf_proof_parts, 'wpcpm-ui-fold--inner' ) !== false, true );
 ck( 'proof report keeps disclosure state count', substr_count( $rf_proof_parts, '<details' ), substr_count( $rf_proof_legacy, '<details' ) );
 // Each row's state is a word, a color and an icon (the owner, 29 December 2026).
-preg_match_all( '/<span class="(wpcpm-status[^"]*)">(<svg[^>]*>.*?<\/svg>)?(done|next|to do)<\/span>/s', $rf_proof_parts, $rf_state_tags, PREG_SET_ORDER );
+preg_match_all( '/<span class="(wpcpm-status[^"]*)">(<svg[^>]*>.*?<\/svg>)?(done|next|to do|optional)<\/span>/s', $rf_proof_parts, $rf_state_tags, PREG_SET_ORDER );
 $rf_state_looks = array();
 foreach ( $rf_state_tags as $rf_state_tag ) {
 	$rf_state_looks[ $rf_state_tag[3] ][ $rf_state_tag[1] . ( false !== strpos( $rf_state_tag[2], '<path d="M4.3 7.2' ) ? ' +tick' : ( false !== strpos( $rf_state_tag[2], '<path d="M2.5 7h9' ) ? ' +arrow' : ( false !== strpos( $rf_state_tag[2], '<rect ' ) ? ' +box' : ' +nothing' ) ) ) ] = true;
 }
 ksort( $rf_state_looks );
-ck( 'proof report: every row says its state, and each state has one look', array( count( $rf_state_tags ), array_map( 'array_keys', $rf_state_looks ) ), array( substr_count( $rf_proof_parts, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner' ), array_intersect_key( array( 'done' => array( 'wpcpm-status wpcpm-status--green wpcpm-status--icon +tick' ), 'next' => array( 'wpcpm-status wpcpm-status--blue wpcpm-status--icon +arrow' ), 'to do' => array( 'wpcpm-status wpcpm-status--amber wpcpm-status--icon +box' ) ), $rf_state_looks ) ) );
+ck( 'proof report: every row says its state, and each state has one look', array( count( $rf_state_tags ), array_map( 'array_keys', $rf_state_looks ) ), array( substr_count( $rf_proof_parts, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner' ), array_intersect_key( array( 'done' => array( 'wpcpm-status wpcpm-status--green wpcpm-status--icon +tick' ), 'next' => array( 'wpcpm-status wpcpm-status--blue wpcpm-status--icon +arrow' ), 'optional' => array( 'wpcpm-status +nothing' ), 'to do' => array( 'wpcpm-status wpcpm-status--amber wpcpm-status--icon +box' ) ), $rf_state_looks ) ) );
 ck( 'proof report: one row is the next one, and rows wait after it', array( isset( $rf_state_looks['next'] ), isset( $rf_state_looks['to do'] ) ), array( true, true ) );
 // The owner, 29 December 2026: the alumni program's personal email is optional. A row of the alumni questions alone, as
 // the 150h track asks them, says so while empty, is never the next one and never keeps the count short.

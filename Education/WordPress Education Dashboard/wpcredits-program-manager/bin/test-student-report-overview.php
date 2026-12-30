@@ -229,8 +229,39 @@ class WPCPM_Student_Report_Form {
 	public static function shown_key( $id ) { return $GLOBALS['shown'][ (int) $id ] ?? ''; }
 	public static function tracks_of( $id ) { return array(); }
 	public static function hours_unlogged( $s, $p ) { return false; }
-	// As the real one, which bin/test-report-proofs.php holds: a tick box or the alumni email, unless marked required.
-	public static function is_optional( array $spec, $name ): bool { return empty( $spec['required'] ) && ( 'checkbox' === ( $spec['type'] ?? '' ) || 'Alumni program: personal email' === $name ); }
+	// As the real one, which bin/test-report-proofs.php holds: a tick box, the alumni email or one its track says may stay
+	// empty, unless marked required.
+	public static function is_optional( array $spec, $name ): bool { return empty( $spec['required'] ) && ( 'checkbox' === ( $spec['type'] ?? '' ) || ! empty( $spec['optional'] ) || 'Alumni program: personal email' === $name ); }
+	// As the real two, for leads alone, which bin/test-report-proofs.php holds: the rows one answer is enough for, and whether one has it.
+	public static function one_answer_rows( array $fields ): array {
+		$rows = array();
+		$on   = false;
+		$in   = '';
+		foreach ( $fields as $name => $spec ) {
+			if ( ! empty( $spec['lead'] ) || $in !== ( $spec['group'] ?? '' ) ) {
+				$on = ! empty( $spec['one_answer'] );
+				$in = $spec['group'] ?? '';
+				if ( $on ) {
+					$rows[] = array( 'title' => (string) $spec['lead'], 'names' => array() );
+				}
+			}
+			if ( $on ) {
+				$rows[ count( $rows ) - 1 ]['names'][] = $name;
+			}
+		}
+		return $rows;
+	}
+	public static function one_answer_given( array $names, array $fields, callable $given ): bool {
+		$any = false;
+		foreach ( $names as $name ) {
+			if ( $given( $name ) ) {
+				$any = true;
+			} elseif ( ! empty( $fields[ $name ]['required'] ) ) {
+				return false;
+			}
+		}
+		return $any;
+	}
 	// As the real one, which bin/test-report-proofs.php holds: true, or one of 1, true and yes.
 	public static function is_ticked( $value ) { return is_bool( $value ) ? $value : ( is_scalar( $value ) && in_array( strtolower( trim( (string) $value ) ), array( '1', 'true', 'yes' ), true ) ); }
 }
@@ -698,6 +729,63 @@ ck( 'the alumni email left empty never holds a step back, on the student\'s card
 	array( has( $head, 'Step 4 of 4' ), has( $head, 'Next:' ), WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' )['current'] ?? null ), array( true, false, 3 ) );
 unset( $GLOBALS['fields']['Alumni program: personal email'] );
 unset( $GLOBALS['fields']['Example mentoring'] );
+// The owner, 30 December 2026: courses the form calls optional, or one of several, hold no step back.
+$kept_fields       = $GLOBALS['fields'];
+$kept_answers      = $GLOBALS['answers'];
+$GLOBALS['fields'] = array(
+	'Example course A' => array( 'type' => 'number', 'label' => 'Example course A', 'group' => 'onboarding', 'lead' => 'Complete one of the following courses', 'one_answer' => true ),
+	'Example course B' => array( 'type' => 'number', 'label' => 'Example course B', 'group' => 'onboarding' ),
+	'Example extra A'  => array( 'type' => 'number', 'label' => 'Example extra A', 'group' => 'onboarding', 'lead' => 'Optional courses', 'optional' => true ),
+	'Example extra B'  => array( 'type' => 'number', 'label' => 'Example extra B', 'group' => 'onboarding', 'optional' => true ),
+) + $kept_fields;
+$before_step  = WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' );
+$before_count = figures_of( page( 30, false ) );
+$GLOBALS['answers']['Example course B'] = '88';
+$after_step   = WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' );
+$after_count  = figures_of( page( 30, false ) );
+ck( 'with none of the courses done the step waits, and what comes next is named by the heading, not by one course',
+	array( $before_step['current'] ?? null, $before_step['next'] ?? null, has( $before_count, '4<small> / 5</small>' ), has( $before_count, 'Next: Complete one of the following courses' ) ),
+	array( 0, 'Complete one of the following courses', true, true ) );
+ck( 'with one of them done the step moves on, the optional ones empty; the figure counts the row once and the optional ones not at all',
+	array( $after_step['current'] ?? null, $after_step['next'] ?? null, has( $after_count, '5<small> / 5</small>' ), has( $after_count, 'Next:' ) ),
+	array( 3, '', true, false ) );
+// The outside review of 31 December 2026: two rows under the same words are two, an answer in a question that may stay
+// empty is the row's one answer, as its row says, and one marked required is still owed.
+$row_of = static function ( array $more ) use ( $kept_fields, $kept_answers ) {
+	$GLOBALS['fields']  = array(
+		'Example first A'  => array( 'type' => 'number', 'label' => 'Example first A', 'group' => 'onboarding', 'lead' => 'Choose one course', 'one_answer' => true ) + ( $more['first'] ?? array() ),
+		'Example first B'  => array( 'type' => 'number', 'label' => 'Example first B', 'group' => 'onboarding' ),
+		'Example talk'     => array( 'type' => 'text', 'label' => 'Example talk', 'group' => 'onboarding', 'lead' => 'Orientation' ),
+		'Example again A'  => array( 'type' => 'number', 'label' => 'Example again A', 'group' => 'onboarding', 'lead' => 'Choose one course', 'one_answer' => true ),
+		'Example again B'  => array( 'type' => 'number', 'label' => 'Example again B', 'group' => 'onboarding' ),
+	) + $kept_fields;
+	$GLOBALS['fields']['Example first B'] = ( $more['second'] ?? array() ) + $GLOBALS['fields']['Example first B'];
+	$GLOBALS['answers'] = $more['answers'] + array( 'Example talk' => 'Yes' ) + $kept_answers;
+	$figure = figures_of( page( 30, false ) );
+	return array( preg_match( '#(\d+)<small> / (\d+)</small>\D*questions#', $figure, $m ) || preg_match( '#(\d+)<small> / (\d+)</small>(?!.*<small> / )#s', $figure, $m ) ? $m[1] . ' of ' . $m[2] : '', WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' )['current'] ?? null );
+};
+ck( 'two rows under one heading each need an answer; an optional question\'s answer is one; a required one is owed beside it',
+	array(
+		$row_of( array( 'answers' => array( 'Example first A' => '80' ) ) ),
+		$row_of( array( 'answers' => array( 'Example first A' => '80', 'Example again B' => '75' ) ) ),
+		$row_of( array( 'second' => array( 'optional' => true ), 'answers' => array( 'Example first B' => '80', 'Example again B' => '75' ) ) ),
+		$row_of( array( 'first' => array( 'required' => true ), 'answers' => array( 'Example first B' => '80', 'Example again B' => '75' ) ) ),
+	),
+	array( array( '6 of 7', 0 ), array( '7 of 7', 3 ), array( '7 of 7', 3 ), array( '6 of 7', 0 ) ) );
+// A picture in such a row is not read here, as no picture question is: the row counts by its other questions, and is left
+// out only while nothing but the picture could be its answer. What the program fills in counts as the form counts it.
+$again   = array( 'Example again B' => '75' );
+$picture = array( 'type' => 'image' );
+ck( 'a row with a picture counts by its other questions; one the program fills in has its answer',
+	array(
+		$row_of( array( 'second' => $picture, 'answers' => array( 'Example first A' => '80' ) + $again ) ),
+		$row_of( array( 'second' => $picture, 'answers' => $again ) ),
+		$row_of( array( 'first' => array( 'required' => true ), 'second' => $picture, 'answers' => $again ) ),
+		$row_of( array( 'second' => array( 'read_only' => true, 'required' => true ), 'answers' => array( 'Example first A' => '80', 'Example first B' => '60' ) + $again ) ),
+	),
+	array( array( '7 of 7', 3 ), array( '6 of 6', 3 ), array( '6 of 7', 0 ), array( '7 of 7', 3 ) ) );
+$GLOBALS['fields']  = $kept_fields;
+$GLOBALS['answers'] = $kept_answers;
 $GLOBALS['answers']            = array();
 $GLOBALS['program']['status']  = 'Pending graduation';
 $GLOBALS['program']['program'] = 'Pending graduation';
