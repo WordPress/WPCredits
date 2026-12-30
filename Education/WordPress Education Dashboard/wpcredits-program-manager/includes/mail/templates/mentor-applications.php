@@ -77,7 +77,7 @@ $wpcpm_placeholders = static function () {
 			},
 		),
 		'course_link'     => array(
-			'means'     => __( 'The mentors\' course invitation link, from the setting on the Students and mentors tab of Settings. It is the email\'s point, so the email needs it, in its body.', 'wpcredits-program-manager' ),
+			'means'     => __( 'The mentors\' course invitation link, from Settings, under Mentor applications. It is the email\'s point, so the email needs it, in its body.', 'wpcredits-program-manager' ),
 			'example'   => static function () {
 				$set = class_exists( 'WPCPM_Settings' ) ? trim( (string) WPCPM_Settings::get_value( 'mentor_course_link', '' ) ) : '';
 
@@ -247,7 +247,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'applicant_name' ), array() ),
 	),
 	'mentor-application-notice'   => array(
-		'trigger'      => __( 'When a mentor application passes every check: to the addresses in Who is mailed under Mentor applications, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a mentor application passes every check: to the people under Who is emailed, Mentor applications, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: the application reference. */
 			__( '[%1$s] New mentor application: %2$s', 'wpcredits-program-manager' ),

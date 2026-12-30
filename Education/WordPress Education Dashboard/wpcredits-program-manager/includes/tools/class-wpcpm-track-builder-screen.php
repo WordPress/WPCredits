@@ -1416,7 +1416,7 @@ final class WPCPM_Track_Builder_Screen {
 				(string) $row['unlisted']
 			);
 
-		echo '<br /><span class="wpcpm-tracks__unlisted">' . esc_html( $sentence ) . '</span>';
+		echo '<br /><span class="wpcpm-tracks__unlisted">' . esc_html( $sentence ) . ' ' . WPCPM_Settings_View::link( 'students-on-program', __( 'Open Students on the program', 'wpcredits-program-manager' ) ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
 	}
 
 	/**

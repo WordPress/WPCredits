@@ -158,6 +158,7 @@ function wp_die( $message = '', $title = '', $args = array() ) {
 	throw new Exception( 'wp_die: ' . $message );
 }
 require_once __DIR__ . '/stubs/caps.php';
+function sanitize_key( $key ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) ); }
 
 /* ---- the program, as the Overview reads it ----------------------------------- */
 
@@ -278,6 +279,7 @@ if ( ! function_exists( 'is_admin' ) ) {
 	function is_admin() { return false; }
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-outcome-figures.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php';
@@ -1247,12 +1249,17 @@ function settings_said( $html ) {
 	);
 }
 
-ck( 'the Settings card says whether Airtable is connected, then opens the Settings screen, in both states',
+// The two ways: the program's settings, a page of the Administrator Dashboard, and what is left of them in wp-admin.
+const TWO_WAYS = array(
+	array( 'https://site.example/administrator-dashboard/?wpcpm_view=settings', 'Open Settings' ),
+	array( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings', 'Security, mail, advanced' ),
+);
+ck( 'the Settings card says whether Airtable is connected, then opens the Settings page and what stays in wp-admin, in both states',
 	array( settings_said( $not_connected ), settings_said( $connected ) ),
-	array(
-		array( 'Airtable is not connected yet.', array( array( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings', 'Open Settings' ) ) ),
-		array( 'Airtable is connected.', array( array( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings', 'Open Settings' ) ) ),
-	) );
+	array( array( 'Airtable is not connected yet.', TWO_WAYS ), array( 'Airtable is connected.', TWO_WAYS ) ) );
+$GLOBALS['posts'][42]->post_status = 'draft';
+ck( 'and while the dashboard has no page, one button opens the one screen that holds them all', settings_said( draw( $three ) )[1], array( array( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings', 'Open Settings' ) ) );
+$GLOBALS['posts'][42]->post_status = 'publish';
 
 ck( 'and while Airtable is not connected, the warning above the cards says so, as it did, with the way to the token',
 	array(
@@ -1375,7 +1382,7 @@ $off_pictures              = array(
 
 ck( 'off: the wp-admin Overview with every queue waiting, its counts, its map and the same with three queues are byte for byte what they were, and no list view is read',
 	array( $off_pictures, $GLOBALS['list_reads'] ),
-	array( array( '953108f4800e04c9c237e3e1001edf3e', '795efeefd3d02f8ebe4fd20c6d60c613', '389a3359919fd84fb51e709a55eba31e', '5589e9e7725778631dbfd7fb156af14d' ), 0 ) );
+	array( array( '60710a83a5189081fbf1734b517ac2e5', '795efeefd3d02f8ebe4fd20c6d60c613', '389a3359919fd84fb51e709a55eba31e', 'eedc26a47fc23f9c2528a700ff7a42af' ), 0 ) );
 
 $GLOBALS['people_on_site'] = true;
 $GLOBALS['opts']['wpcpm_people_list'] = array(
@@ -1491,7 +1498,7 @@ $site_connected                              = draw( $three );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $site_kept_settings;
 // Less the line the stand-in for a tool that cannot run gives in either mode: the Overview prints a tool's own words.
 $site_words                                  = str_replace( 'Airtable is not connected yet, so this tool cannot run.', '', $site_not_connected . $site_connected );
-$site_card                                   = array( 'The site works from its own records of students, mentors and institutions.', array( array( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings', 'Open Settings' ) ) );
+$site_card                                   = array( 'The site works from its own records of students, mentors and institutions.', TWO_WAYS );
 ck( 'site mode: the Settings card says the site works from its own records, connected or not; no warning in either, no word of a connection to set up, and no Airtable',
 	array(
 		settings_said( $site_not_connected ),

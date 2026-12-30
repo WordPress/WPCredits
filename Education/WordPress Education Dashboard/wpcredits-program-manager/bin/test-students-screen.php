@@ -242,6 +242,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-index.php
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-test-institutions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 
 // The key an activation of a mentor application holds an invitation by (1.122.33), which the mail
 // layer reads where the class is loaded, as it is on the site: a student who also mentors can hold it.
@@ -2919,7 +2920,7 @@ $settings_bar = run(
 		ob_start();
 
 		try {
-			$method->invoke( $settings, 'people' );
+			$method->invoke( $settings, 'security' );
 		} finally {
 			$html = (string) ob_get_clean();
 		}

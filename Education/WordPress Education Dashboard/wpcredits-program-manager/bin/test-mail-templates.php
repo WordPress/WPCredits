@@ -454,6 +454,14 @@ $others_139 = array(
 	// And two that named the Mentors screen or its queue, which left in 1.123.141.
 	"The application\\'s own page on the Administrator Dashboard, where an Administrator reads it and decides." => 'The Waiting for review tab of the Mentors screen, where the application waits for an Administrator.',
 	'Read it and decide here:'                             => 'It is on the queue here:',
+	// And the ones that named a tab of Settings or a list as it was called on one, which are cards since 1.123.144.
+	'from Settings, under Mentor applications.' => 'from the setting on the Students and mentors tab of Settings.',
+	'for an address under Who is emailed that has no account' => 'for an address in Who is mailed that has no account',
+	'the people under Who is emailed, Institutions, in Settings,' => 'the addresses in "Who is emailed about institutions",',
+	'the people under Who is emailed, Sponsors, in Settings,' => 'the addresses in Who is mailed,',
+	'the people under Who is emailed, Semester reports, in Settings,' => 'the addresses in Who reviews reports,',
+	'the people under Who is emailed, Mentor applications, in Settings,' => 'the addresses in Who is mailed under Mentor applications,',
+	'the people under Who is emailed, Interest from students, in Settings,' => 'the addresses in "Who hears of a new interest" under Interest from students,',
 	// And nine that named the Sponsors screen, which leaves in 1.123.143.
 	"When a sponsor\\'s member is sent the invitation to their account: when the sponsor\\'s application is approved, or when an Administrator creates the account, attaches it to the sponsor or sends the invitation." => "When a sponsor\\'s member is sent the invitation to its account, from the Sponsors screen.",
 	'The application itself, where an Administrator reads it and decides.' => 'The Sponsors screen, where it waits for an Administrator.',
@@ -2169,7 +2177,7 @@ ck( 'the interest email\'s trigger and its line\'s description name Talk to your
 	$interest_line['means'] ?? null,
 	WPCPM_Mail_Templates::examples_of( array( 'interest' => $interest_line ) )['interest'] ?? null,
 ), array(
-	'When a sponsor presses Talk to your program contact on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.',
+	'When a sponsor presses Talk to your program contact on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.',
 	'What the sponsor asked, as the dated line the sponsor\'s record keeps: the day, who pressed, and the request, for example "wants to move to Backer" or "wants to renew as Champion". The email needs it, in its body.',
 	wp_date( 'Y-m-d' ) . ' by Ada Okonjo: note: wants to move to Backer',
 ) );

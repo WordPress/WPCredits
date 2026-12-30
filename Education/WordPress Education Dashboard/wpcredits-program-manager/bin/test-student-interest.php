@@ -43,6 +43,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/mentor-applications.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 
 $GLOBALS['settings']  = array();
 $GLOBALS['countries'] = array();
@@ -1192,7 +1193,7 @@ ck( 'while it cannot be drawn the form says one sentence that it is closed, to e
 	$closed,
 	array(
 		'the switch off, to a visitor'             => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '</div>',
-		'the switch off, to an Administrator'      => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">The student interest form is switched off. Turn on &quot;Student interest form&quot; on the Students and mentors tab of WPCredits Program &gt; Settings when the program is ready to take it.</p></div>',
+		'the switch off, to an Administrator'      => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">The student interest form is switched off. When the program is ready to hear from students, tick &quot;Interest from students is open&quot; in Settings on the Administrator Dashboard, under Public forms. <a href="https://example.test/administrator-dashboard/?view=settings#public-forms">Open Public forms</a></p></div>',
 		'no country to offer, to a visitor'        => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '</div>',
 		'no country to offer, to an Administrator' => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">This form is not shown yet: the countries list is empty, and every interest has to name a country. Run the institutions sync on the Institutions screen&#039;s Sync and storage tab.</p></div>',
 	) );
@@ -1574,7 +1575,7 @@ ck( 'the registry holds the two, after the Student registrations\' and before th
 	array(
 		array( 'student-interest-received', 'student-interest-notice' ),
 		'When a student sends the student interest form and the interest is stored as new or held: to the address the student gives. The representative the student names is sent nothing.',
-		'When an interest from a student passes every check: to the addresses in "Who hears of a new interest" under Interest from students, or, with none set, to every Administrator. An interest that is held or filed as spam sends none.',
+		'When an interest from a student passes every check: to the people under Who is emailed, Interest from students, in Settings, or, with none set, to every Administrator. An interest that is held or filed as spam sends none.',
 		'Student interests',
 		array( 'module' => 'student-interests', 'audience' => 'applicant' ),
 		array( 'module' => 'student-interests', 'audience' => 'administrator' ),
@@ -1710,7 +1711,7 @@ $GLOBALS['settings']['student_interest_open'] = false;
 
 ck( 'and with the form closed the editor reads why',
 	WPCPM_Student_Interest_Form::render(),
-	'<div class="wpcpm-application"><p class="wpcpm-application__notice">The student interest form is switched off. Turn on &quot;Student interest form&quot; on the Students and mentors tab of WPCredits Program &gt; Settings when the program is ready to take it.</p></div>' );
+	'<div class="wpcpm-application"><p class="wpcpm-application__notice">The student interest form is switched off. When the program is ready to hear from students, tick &quot;Interest from students is open&quot; in Settings on the Administrator Dashboard, under Public forms.</p></div>' );
 
 echo "\n=== The tab ===\n";
 

@@ -203,6 +203,9 @@ function check_ajax_referer( $a = -1, $q = false, $stop = true ) {
 	return false;
 }
 function wp_nonce_field( $a = '', $n = '', $r = true, $e = true ) { echo ''; }
+function wp_create_nonce( $a = -1 ) { return 'nonce'; }
+function is_admin() { return true; }
+function wp_referer_field( $e = true ) { return ''; }
 function wp_verify_nonce( $n, $a = '' ) { return 1; }
 function is_user_logged_in() { return $GLOBALS['uid'] > 0; }
 function get_current_user_id() { return $GLOBALS['uid']; }
@@ -3431,13 +3434,13 @@ $GLOBALS['caps']        = false;
 $GLOBALS['nonce_fails'] = true;
 $first_answers          = array();
 
-$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'x', WPCPM_Settings_Screen::SETTINGS_TAB_FIELD => 'sponsors' );
+$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'x', WPCPM_Settings_Screen::SETTINGS_TAB_FIELD => 'sponsor-accounts' );
 run( 'handle_settings_save (no capability, and the nonce fails too)', array( new WPCPM_Settings_Screen(), 'handle_settings_save' ) );
 $first_answers['handle_settings_save'] = $GLOBALS['died_with'];
 
 $GLOBALS['nonce_fails'] = false;
 
-$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'x', WPCPM_Settings_Screen::SETTINGS_TAB_FIELD => 'sponsors' );
+$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'x', WPCPM_Settings_Screen::SETTINGS_TAB_FIELD => 'sponsor-accounts' );
 run( 'handle_settings_save (no capability)', array( new WPCPM_Settings_Screen(), 'handle_settings_save' ) );
 $first_answers['handle_settings_save, the nonce good'] = $GLOBALS['died_with'];
 
@@ -3466,15 +3469,20 @@ check( 'the settings save answers a failed nonce before the right, and a missing
         'returned',
     ) );
 
-echo "\n=== The Settings screen carries Currently mentoring as it drew it, and says why a save was refused (BUILDER-3) ===\n";
+// A card posts to admin-post.php, where a form that lost its nonce field would end on an empty page.
+$_POST = array( 'action' => 'wpcpm_save_settings' );
+run( 'handle_card_save (no settings form in the post)', array( new WPCPM_Settings_Screen(), 'handle_card_save' ) );
+check( 'a card posted without its nonce field writes nothing, goes back to the settings and says the change was refused', flashed( 1, 'settings' ), 'refused' );
+$_POST = array();
+
+echo "\n=== The card Students on the program carries Currently mentoring as it drew it, and says why a save was refused (BUILDER-3) ===\n";
 
 // The deep check of 1.109.1, BUILDER-3: the save now tells a list somebody changed from one the
 // page only carried back, which it can do only if the page carries the list it drew, one hidden
 // field a status on the form; and a save refused for taking a live track's status out
-// comes back to this screen, which has to say why. The Students and mentors tab is drawn, the tab
-// that holds the lists and that such a save goes back to, as a person sees it. The save here
-// tripped the twin rule for "Past students" as well, so both notices are drawn: one page, since a
-// flash is read once a request.
+// comes back to the card that holds both lists, which has to say why. The save here tripped the twin
+// rule for "Past students" as well, so both messages are drawn: one page, since a flash is read once a
+// request.
 $settings_before = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] ?? null;
 
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array( 'student_statuses' => array( 'In Sensei', 'Mentor "Track" <b>' ) );
@@ -3489,19 +3497,17 @@ update_user_meta(
 	)
 );
 
-$_GET = array( 'tab' => 'people' );
 ob_start();
-( new WPCPM_Settings_Screen() )->render_settings();
+WPCPM_Settings_Cards::render( 'students-on-program' );
 $settings_page = ob_get_clean();
 $left_queued   = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
-$_GET          = array();
 
 check( 'the page carries the list it drew on its form, each status escaped, and says, once and escaped, that the rest was saved and which track kept the list as it was (the fix round\'s ruling)',
     array(
-        substr_count( $settings_page, '<input type="hidden" name="student_statuses_drawn[]" value="In Sensei" />' ),
-        substr_count( $settings_page, '<input type="hidden" name="student_statuses_drawn[]" value="Mentor &quot;Track&quot; &lt;b&gt;" />' ),
+        substr_count( $settings_page, '<input type="hidden" name="student_statuses_drawn[]" value="In Sensei">' ),
+        substr_count( $settings_page, '<input type="hidden" name="student_statuses_drawn[]" value="Mentor &quot;Track&quot; &lt;b&gt;">' ),
         substr_count( $settings_page, 'name="student_statuses_drawn[]"' ),
-        substr_count( $settings_page, '<div class="notice notice-warning is-dismissible"><p>Everything else was saved. &quot;Currently mentoring&quot; was left as it was, because Mentor &lt;Track&gt; runs on &quot;Mentor &quot;Track&quot; &lt;b&gt;&quot;: taking a status out while its track is live would make the next students sync treat everybody on the track as having left the program. Take the track off the live site in the Track Builder first, then remove its status here.</p></div>' ),
+        substr_count( $settings_page, 'Everything else was saved. &quot;Currently mentoring&quot; was left as it was, because Mentor &lt;Track&gt; runs on &quot;Mentor &quot;Track&quot; &lt;b&gt;&quot;: taking a status out while its track is live would make the next students sync treat everybody on the track as having left the program. Take the track off the live site in the Track Builder first, then remove its status here.</a></p>' ),
         substr_count( $settings_page, 'Mentor &lt;Track&gt; runs on' ),
         substr_count( $settings_page, '<b>' ),
         flashed( 1, 'settings-refused' ),
@@ -3510,7 +3516,7 @@ check( 'the page carries the list it drew on its form, each status escaped, and 
 
 check( 'and says, once and escaped, which live tracks kept "Past students" as it was, one of the four original tracks among them, both notices read off the queue',
     array(
-        substr_count( $settings_page, '<div class="notice notice-warning is-dismissible"><p>Everything else was saved. &quot;Past students&quot; was left as it was, because WordPress Credits Program 50h runs on &quot;In Sensei 50h&quot;; Writing &lt;Track&gt; runs on &quot;Writing &quot;Track&quot; &lt;i&gt;&quot;: no track runs on a past status, so saving the list would have taken the track off the live site, and its students would have lost its form. Take the track off the live site in the Track Builder first, then add its status here. The program&#039;s four original tracks always run, so their statuses are never past statuses.</p></div>' ),
+        substr_count( $settings_page, 'Everything else was saved. &quot;Past students&quot; was left as it was, because WordPress Credits Program 50h runs on &quot;In Sensei 50h&quot;; Writing &lt;Track&gt; runs on &quot;Writing &quot;Track&quot; &lt;i&gt;&quot;: no track runs on a past status, so saving the list would have taken the track off the live site, and its students would have lost its form. Take the track off the live site in the Track Builder first, then add its status here. The program&#039;s four original tracks always run, so their statuses are never past statuses.</a></p>' ),
         substr_count( $settings_page, '<i>' ),
         $left_queued,
     ),

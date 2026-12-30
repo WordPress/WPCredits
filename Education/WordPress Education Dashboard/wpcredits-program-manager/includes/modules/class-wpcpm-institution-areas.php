@@ -32,6 +32,12 @@ class WPCPM_Institution_Areas {
 	/** The section's id on Settings > Institutions, which a link to it ends with. */
 	const ANCHOR = 'wpcpm-areas';
 
+	/**
+	 * The controls a message about a refused area, or a refused move, leads to.
+	 */
+	const FIRST_FIELD = 'wpcpm-areas-add-user';
+	const MOVE_FIELD  = 'wpcpm-areas-move-country';
+
 	/** The setting holding the per-country region overrides: country record ID => region key. */
 	const SETTING_REGIONS = 'institution_regions';
 
@@ -93,6 +99,23 @@ class WPCPM_Institution_Areas {
 		}
 
 		return self::shipped_region( WPCPM_Countries::name_of( $country_id ) );
+	}
+
+	/**
+	 * The countries that were moved to a region other than the shipped map's.
+	 *
+	 * @return array<string, string> Country ID => name, A to Z.
+	 */
+	private static function moved() {
+		$moved = array();
+
+		foreach ( WPCPM_Countries::all() as $id => $row ) {
+			if ( self::region_of( $id ) !== self::shipped_region( WPCPM_Countries::name_of( $id ) ) ) {
+				$moved[ (string) $id ] = (string) $row['name'];
+			}
+		}
+
+		return self::sorted( $moved );
 	}
 
 	/**
@@ -382,91 +405,22 @@ class WPCPM_Institution_Areas {
 	}
 
 	/**
-	 * Draw the Areas of responsibility section of Settings > Institutions: its heading, as every
-	 * section has it, and the fields the settings form posts, and nothing that saves them (the
-	 * screen's own nonce and button do).
+	 * The fields of the Settings page's Areas of responsibility card: who has what first, then the regions, the countries
+	 * that have an Administrator of their own, and the two things that change either list. The card holds the form and
+	 * its Save (`WPCPM_Settings_Cards`).
 	 *
-	 * @param array $settings The settings the screen is drawn with; the areas are read through
-	 *                        `areas()`, which drops what is malformed.
+	 * The two lists of countries are closed, each with its countries in its head: they grow with the program, and are
+	 * changed less often than the regions.
+	 *
+	 * @param string[] $noted The settings the last Save has something to say about, whose lists start open.
 	 */
-	public static function render_settings( array $settings ) {
+	public static function render_fields( array $noted = array() ) {
 		$areas     = self::areas();
 		$regions   = self::regions();
-		$admins    = array();
 		$countries = self::sorted( WPCPM_Countries::options() );
-
-		$admins = self::sorted( WPCPM_Settings_Choices::manager_accounts() );
-
-		// Partnerships links here from the countries nobody looks after.
-		printf( '<span id="%s"></span>', esc_attr( self::ANCHOR ) );
-
-		WPCPM_Settings_Screen::section_heading(
-			__( 'Areas of responsibility', 'wpcredits-program-manager' ),
-			__( "Which Administrator a new institution is assigned to: the country's own Administrator first, then the region's.", 'wpcredits-program-manager' ),
-			'the-institutions-tab'
-		);
-		echo '<table class="form-table" role="presentation"><tbody>';
-
-		// One select per region.
-		$regions_label = __( 'Regions', 'wpcredits-program-manager' );
-
-		echo '<tr><th scope="row">' . esc_html( $regions_label ) . '</th><td>';
-
-		foreach ( $regions as $key => $label ) {
-			$id = 'wpcpm-areas-region-' . $key;
-
-			printf( '<p><label for="%1$s">%2$s</label> ', esc_attr( $id ), esc_html( $label ) );
-			self::admin_select( 'institution_areas[regions][' . $key . ']', $id, $admins, isset( $areas['regions'][ $key ] ) ? $areas['regions'][ $key ] : 0 );
-			echo '</p>';
-		}
-
-		WPCPM_Settings_Rows::close_row( $regions_label );
-
-		// One row per country with its own Administrator, then the row that adds one.
-		$countries_label = __( 'Countries', 'wpcredits-program-manager' );
-
-		echo '<tr><th scope="row">' . esc_html( $countries_label ) . '</th><td>';
-
-		foreach ( $countries as $country_id => $name ) {
-			if ( ! isset( $areas['countries'][ $country_id ] ) ) {
-				continue;
-			}
-
-			$id = 'wpcpm-areas-country-' . $country_id;
-
-			printf( '<p><label for="%1$s">%2$s</label> ', esc_attr( $id ), esc_html( $name ) );
-			self::admin_select( 'institution_areas[countries][' . $country_id . ']', $id, $admins, $areas['countries'][ $country_id ] );
-			echo '</p>';
-		}
-
-		echo '<p class="description">' . esc_html__( 'A country listed here goes to its own Administrator, whatever its region says.', 'wpcredits-program-manager' ) . '</p>';
-		WPCPM_Settings_Rows::close_row( $countries_label );
-
-		$add_label = __( 'Add a country', 'wpcredits-program-manager' );
-
-		echo '<tr><th scope="row">' . esc_html( $add_label ) . '</th><td><div class="wpcpm-admin-combo">';
-		WPCPM_Dashboards::render_combo(
-			array(
-				'id'      => 'wpcpm-areas-add-country',
-				'name'    => 'institution_areas[add_country]',
-				'options' => array( '' => __( 'Choose a country', 'wpcredits-program-manager' ) ) + $countries,
-				'current' => '',
-				'label'   => __( 'Country', 'wpcredits-program-manager' ),
-				'find'    => __( 'Type a country', 'wpcredits-program-manager' ),
-				'none'    => __( 'No country matches.', 'wpcredits-program-manager' ),
-			)
-		);
-		echo '</div><p><label for="wpcpm-areas-add-user">' . esc_html__( 'Administrator', 'wpcredits-program-manager' ) . '</label> ';
-		self::admin_select( 'institution_areas[add_user]', 'wpcpm-areas-add-user', $admins, 0 );
-		echo '</p>';
-		WPCPM_Settings_Rows::close_row( $add_label );
-
-		// Who has what: a line per Administrator with an area.
-		$who_label = __( 'Who has what', 'wpcredits-program-manager' );
-
-		echo '<tr><th scope="row">' . esc_html( $who_label ) . '</th><td>';
-
-		$lines = array();
+		$admins    = self::sorted( WPCPM_Settings_Choices::manager_accounts() );
+		$nobody    = array( '' => __( 'Nobody', 'wpcredits-program-manager' ) ) + $admins;
+		$lines     = array();
 
 		foreach ( $admins as $user_id => $display ) {
 			$mine  = self::areas_of( (int) $user_id );
@@ -485,81 +439,134 @@ class WPCPM_Institution_Areas {
 			}
 		}
 
-		if ( array() === $lines ) {
-			echo '<p>' . esc_html__( 'No Administrator has an area yet.', 'wpcredits-program-manager' ) . '</p>';
-		} else {
-			echo '<ul>';
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in each part.
+		echo WPCPM_UI::heading( __( 'Who has what now', 'wpcredits-program-manager' ) );
+		echo array() === $lines ? WPCPM_UI::intro( __( 'No Administrator has an area yet.', 'wpcredits-program-manager' ) ) : WPCPM_UI::checklist( $lines );
 
-			foreach ( $lines as $line ) {
-				echo '<li>' . esc_html( $line ) . '</li>';
-			}
-
-			echo '</ul>';
-		}
-
-		WPCPM_Settings_Rows::close_row( $who_label );
-
-		// The move, and under it the map of countries to regions in the row's closed fold.
-		$map_label = __( 'Countries by region', 'wpcredits-program-manager' );
-
-		echo '<tr><th scope="row">' . esc_html( $map_label ) . '</th><td><div class="wpcpm-admin-combo">';
-		WPCPM_Dashboards::render_combo(
-			array(
-				'id'      => 'wpcpm-areas-move-country',
-				'name'    => 'institution_regions[move_country]',
-				'options' => array( '' => __( 'Choose a country', 'wpcredits-program-manager' ) ) + $countries,
-				'current' => '',
-				'label'   => __( 'Move a country', 'wpcredits-program-manager' ),
-				'find'    => __( 'Type a country', 'wpcredits-program-manager' ),
-				'none'    => __( 'No country matches.', 'wpcredits-program-manager' ),
-			)
-		);
-		echo '</div><p><label for="wpcpm-areas-move-region">' . esc_html__( 'to', 'wpcredits-program-manager' ) . '</label> ';
-		printf( '<select name="institution_regions[move_region]" id="wpcpm-areas-move-region"><option value="">%s</option>', esc_html__( 'The region the plugin ships', 'wpcredits-program-manager' ) );
+		echo WPCPM_UI::heading( __( 'Regions', 'wpcredits-program-manager' ) );
+		echo '<div class="wpcpm-settings__row">';
 
 		foreach ( $regions as $key => $label ) {
-			printf( '<option value="%1$s">%2$s</option>', esc_attr( $key ), esc_html( $label ) );
+			echo WPCPM_UI::field(
+				array(
+					'type'    => 'select',
+					'id'      => 'wpcpm-areas-region-' . $key,
+					'name'    => 'institution_areas[regions][' . $key . ']',
+					'label'   => $label,
+					'options' => $nobody,
+					'value'   => isset( $areas['regions'][ $key ] ) ? (string) $areas['regions'][ $key ] : '',
+				)
+			);
 		}
 
-		echo '</select></p>';
-		echo '<p class="description">' . esc_html__( "A move is saved with the rest of this tab, and a move back to the plugin's own region takes it away.", 'wpcredits-program-manager' ) . '</p>';
+		echo '</div>';
 
-		WPCPM_Settings_Rows::open_details( $map_label );
+		$with_own = array_intersect_key( $countries, $areas['countries'] );
+
+		echo '<div class="wpcpm-settings__lists">';
+		echo WPCPM_UI::inner_open(
+			array(
+				'title'  => __( 'Countries with their own Administrator', 'wpcredits-program-manager' ),
+				'second' => array() === $with_own ? __( 'None', 'wpcredits-program-manager' ) : implode( ', ', $with_own ),
+				'open'   => in_array( self::SETTING, $noted, true ),
+			)
+		);
+		echo WPCPM_UI::intro( __( 'A country here goes to its own Administrator, whatever its region says. Choose Nobody to take it off the list.', 'wpcredits-program-manager' ), 'muted' );
+
+		$own = '';
+
+		foreach ( $with_own as $country_id => $name ) {
+			$own .= WPCPM_UI::field(
+				array(
+					'type'    => 'select',
+					'id'      => 'wpcpm-areas-country-' . $country_id,
+					'name'    => 'institution_areas[countries][' . $country_id . ']',
+					'label'   => $name,
+					'options' => $nobody,
+					'value'   => (string) $areas['countries'][ $country_id ],
+				)
+			);
+		}
+
+		echo '' === $own ? '' : '<div class="wpcpm-settings__row">' . $own . '</div>';
+		echo '<div class="wpcpm-settings__row">';
+		echo self::country_field( 'wpcpm-areas-add-country', 'institution_areas[add_country]', __( 'Add a country', 'wpcredits-program-manager' ), $countries );
+		echo WPCPM_UI::field(
+			array(
+				'type'    => 'select',
+				'id'      => 'wpcpm-areas-add-user',
+				'name'    => 'institution_areas[add_user]',
+				'label'   => __( 'Its Administrator', 'wpcredits-program-manager' ),
+				'options' => $nobody,
+				'value'   => '',
+			)
+		);
+		echo '</div>';
+		echo WPCPM_UI::inner_close();
+
+		$moved = self::moved();
+
+		echo WPCPM_UI::inner_open(
+			array(
+				'title'  => __( 'Countries by region', 'wpcredits-program-manager' ),
+				'second' => array() === $moved
+					? __( 'Every country is in its usual region', 'wpcredits-program-manager' )
+					/* translators: %s: the names of the countries moved to another region. */
+					: sprintf( __( 'Moved to another region: %s', 'wpcredits-program-manager' ), implode( ', ', $moved ) ),
+				'open'   => in_array( self::SETTING_REGIONS, $noted, true ),
+			)
+		);
+		echo WPCPM_UI::intro( __( 'Move a country here when its institutions should go to another region\'s Administrator.', 'wpcredits-program-manager' ), 'muted' );
+		echo '<div class="wpcpm-settings__row">';
+		echo self::country_field( self::MOVE_FIELD, 'institution_regions[move_country]', __( 'Move a country', 'wpcredits-program-manager' ), $countries );
+		echo WPCPM_UI::field(
+			array(
+				'type'    => 'select',
+				'id'      => 'wpcpm-areas-move-region',
+				'name'    => 'institution_regions[move_region]',
+				'label'   => __( 'To this region', 'wpcredits-program-manager' ),
+				'options' => array( '' => __( 'Its usual region', 'wpcredits-program-manager' ) ) + $regions,
+				'value'   => '',
+			)
+		);
+		echo '</div>';
 
 		foreach ( self::countries_by_region() as $key => $members ) {
 			if ( '' === $key && array() === $members ) {
 				continue;
 			}
 
-			printf(
-				'<h3>%1$s</h3><p>%2$s</p>',
-				esc_html( '' === $key ? __( 'No region', 'wpcredits-program-manager' ) : $regions[ $key ] ),
-				esc_html( implode( ', ', $members ) )
-			);
+			echo WPCPM_UI::heading( '' === $key ? __( 'No region', 'wpcredits-program-manager' ) : $regions[ $key ], 'h5' );
+			echo WPCPM_UI::intro( implode( ', ', $members ) );
 		}
 
-		WPCPM_Settings_Rows::close_details();
-		WPCPM_Settings_Rows::close_row( $map_label );
-
-		echo '</tbody></table>';
+		echo WPCPM_UI::inner_close();
+		echo '</div>';
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	/**
-	 * A select of the Administrators, with Nobody first.
+	 * One box to type and pick a country in.
 	 *
-	 * @param string                    $name    The posted name.
-	 * @param string                    $id      The select's ID, which its label names.
-	 * @param array<int|string, string> $admins  User ID => name.
-	 * @param int                       $current The user ID chosen, 0 for nobody.
+	 * @param string                    $id        The box's ID.
+	 * @param string                    $name      The posted name.
+	 * @param string                    $label     Its label.
+	 * @param array<int|string, string> $countries Country => name.
+	 * @return string Escaped markup.
 	 */
-	private static function admin_select( $name, $id, array $admins, $current ) {
-		printf( '<select name="%1$s" id="%2$s"><option value="">%3$s</option>', esc_attr( $name ), esc_attr( $id ), esc_html__( 'Nobody', 'wpcredits-program-manager' ) );
-
-		foreach ( $admins as $user_id => $display ) {
-			printf( '<option value="%1$d"%2$s>%3$s</option>', (int) $user_id, selected( (int) $user_id, (int) $current, false ), esc_html( $display ) );
-		}
-
-		echo '</select>';
+	private static function country_field( $id, $name, $label, array $countries ) {
+		return WPCPM_UI::field(
+			array(
+				'type'    => 'combo',
+				'id'      => $id,
+				'name'    => $name,
+				'label'   => $label,
+				'options' => array( '' => __( 'Choose a country', 'wpcredits-program-manager' ) ) + $countries,
+				'value'   => '',
+				'find'    => __( 'Type a country', 'wpcredits-program-manager' ),
+				'none'    => __( 'No country matches.', 'wpcredits-program-manager' ),
+			)
+		);
 	}
 
 	/**

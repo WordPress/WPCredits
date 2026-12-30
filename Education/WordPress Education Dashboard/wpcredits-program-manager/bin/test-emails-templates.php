@@ -172,6 +172,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-rows.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';
@@ -521,6 +524,17 @@ ck(
 	array( true, 4 )
 );
 $drawn_areas['student-registrations'] = (string) preg_replace( $confirm_row, '', $drawn_areas['student-registrations'] ?? '' );
+// Each notice names its list on the Who is emailed card of Settings since 1.123.144; with the names the lists had on
+// the old tabs put back, the tables are the ones drawn before.
+$told_lists  = 0;
+$drawn_areas = str_replace(
+	array( 'the people under Who is emailed, Institutions, in Settings,', 'the people under Who is emailed, Sponsors, in Settings,', 'the people under Who is emailed, Semester reports, in Settings,', 'the people under Who is emailed, Mentor applications, in Settings,', 'the people under Who is emailed, Interest from students, in Settings,' ),
+	array( 'the addresses in &quot;Who is emailed about institutions&quot;,', 'the addresses in Who is mailed,', 'the addresses in Who reviews reports,', 'the addresses in Who is mailed under Mentor applications,', 'the addresses in &quot;Who hears of a new interest&quot; under Interest from students,' ),
+	$drawn_areas,
+	$told_lists
+);
+ck( 'every notice to Administrators names its list on the Who is emailed card', $told_lists, 25 );
+
 // The sponsors' invitation says when it goes out, and no more names the Sponsors screen, which leaves wp-admin in
 // 1.123.143; with the old sentence put back the table is the one drawn before.
 $drawn_areas['invitations'] = str_replace( 'When a sponsor&#039;s member is sent the invitation to their account: when the sponsor&#039;s application is approved, or when an Administrator creates the account, attaches it to the sponsor or sends the invitation.', 'When a sponsor&#039;s member is sent the invitation to its account, from the Sponsors screen.', $drawn_areas['invitations'] ?? '', $told );

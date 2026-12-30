@@ -29,6 +29,7 @@ define( 'WPCPM_PLUGIN_URL', 'https://example.test/' );
 define( 'WPCPM_VERSION', 'test' );
 
 require_once __DIR__ . '/stubs/compiled-seeds.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 require_once __DIR__ . '/stubs/parts-inventory.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-program.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
@@ -336,7 +337,7 @@ ck( 'twelve columns, each a tab stop with a name', array( substr_count( $view, '
 ck( 'an institution\'s name is escaped', array( false !== strpos( $view, '<b>Evil</b>' ), false !== strpos( $view, '&lt;b&gt;Evil&lt;/b&gt; &amp; Co' ) ), array( false, true ) );
 ck( 'the tracks are named, the unplaced under their own words', array( false !== strpos( $view, 'Developer Track <span>' ), false !== strpos( $view, 'Track not assigned yet <span>' ) ), array( true, true ) );
 ck( 'a tight month carries its flag', substr_count( $view, 'wpcpm-timeline__flag' ) > 0, true );
-ck( 'the notes link the setting', false !== strpos( $view, 'admin.php?page=wpcpm-settings&amp;tab=people#cohort-planning' ), true );
+ck( 'the notes link the setting', false !== strpos( $view, '<a href="https://example.test/administrator-dashboard/?view=settings#mentors-on-program">Change students per mentor</a>' ), true );
 ck( 'the estimated end date is owned up to', false !== strpos( $view, 'have no end date and are counted for 4 months' ) || false !== strpos( $view, 'has no end date and is counted for 4 months' ), true );
 ck( 'no style carries a comma for a decimal', preg_match( '/style="[^"]*\d,\d/', $view ), 0 );
 
@@ -515,9 +516,9 @@ $cv_pins = array(
 	'chart view none'     => 'e999e39314f6945b5b0deb0cd4b28893',
 	'intakes view tight'  => '95dff237cab11185712df66934ad76d3',
 	'intakes view short'  => '95dff237cab11185712df66934ad76d3',
-	'notes view tight'    => '61adbca31d58c82ddc6122f6fd7a80ad',
-	'notes view short'    => '003420566b37d1bd948610a992255df0',
-	'notes view none'     => '5d18a2b72ba9d84ca8a8288a97a60a33',
+	'notes view tight'    => 'f1277ee58dca2f70d090451bdbb53f4c',
+	'notes view short'    => 'f2216324ac9f0d291f67935ed9d154d6',
+	'notes view none'     => '9e051fa45eb1a723d43ccb77686afb2d',
 );
 $cv_moved = array();
 foreach ( array( -86400, 86400, -400 * 86400 ) as $shift ) {

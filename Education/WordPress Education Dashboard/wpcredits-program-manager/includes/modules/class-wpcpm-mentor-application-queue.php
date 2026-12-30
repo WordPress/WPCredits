@@ -1319,7 +1319,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-activated-admin-refused'  => array( 'warning', $admin . ' ' . $refused ),
 			'mapp-already'                  => array( 'warning', __( 'That application was made a mentor already. Nothing was changed.', 'wpcredits-program-manager' ) ),
 			'mapp-already-mentor'           => array( 'success', $site ? __( 'That applicant is a mentor on this site already: the application is filed under Made a mentor with a note, and nothing was sent or changed.', 'wpcredits-program-manager' ) : __( 'That applicant is a mentor on this site already: the application is filed under Made a mentor with a note, and nothing was sent or written to Airtable.', 'wpcredits-program-manager' ) ),
-			'mapp-off'                      => array( 'error', __( 'Nothing was done: Make mentors from applications is off, under Mentor applications on the Students and mentors tab of Settings.', 'wpcredits-program-manager' ) ),
+			'mapp-off'                      => array( 'error', __( 'Nothing was done: Make mentors from applications is off, in Settings under Mentor applications.', 'wpcredits-program-manager' ) ),
 			'mapp-busy'                     => array( 'warning', __( 'Another request is making that applicant a mentor at this moment. Reload the page in a minute to see where it got to.', 'wpcredits-program-manager' ) ),
 			'mapp-no-account'               => array( 'error', __( 'The account could not be made, so the application waits under Course pending, with the reason on it.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-written'         => array( 'success', __( 'The Airtable row is written, and the mentor\'s account holds its record.', 'wpcredits-program-manager' ) ),
@@ -1362,7 +1362,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-state'          => array( 'error', __( 'That application is not in a state this decision applies to. Reload the page to see where it got to.', 'wpcredits-program-manager' ) ),
 			'mapp-unconfirmed'    => array( 'error', __( 'Nothing was sent. The applicant has not confirmed the address with the link in the acknowledgement, and a decision that emails them waits until they have. If they never do, Mark as spam closes the application without writing to anyone.', 'wpcredits-program-manager' ) ),
 			'mapp-no-email'       => array( 'error', __( 'Nothing was sent. That application holds no address an email can go to.', 'wpcredits-program-manager' ) ),
-			'mapp-no-course-link' => array( 'error', __( 'Nothing was sent. The selection email gives the mentors\' course invitation link, and none is set: fill in Mentors\' course invitation link on the Students and mentors tab of WPCredits Program > Settings.', 'wpcredits-program-manager' ) ),
+			'mapp-no-course-link' => array( 'error', __( 'Nothing was sent. The selection email gives the mentors\' course invitation link, and none is set. Add it in Settings, under Mentor applications, then select the applicant again.', 'wpcredits-program-manager' ) ),
 			'mapp-not-sent'       => array( 'error', __( 'The email could not be handed off, so the application was left as it was. The Log tab of Tools > Emails says what happened to it.', 'wpcredits-program-manager' ) ),
 			/* translators: %s: the least length of a note, in characters. */
 			'mapp-note-short'     => array( 'error', sprintf( __( 'Nothing was done. This decision needs a note of at least %s characters, for whoever reads the application next.', 'wpcredits-program-manager' ), number_format_i18n( self::MIN_NOTE ) ) ),

@@ -185,7 +185,7 @@ final class WPCPM_Mentor_Applications_View {
 			'value' => $find,
 		);
 
-		self::render_head( (string) $frame['page_name'], esc_html__( 'Mentor applications', 'wpcredits-program-manager' ), esc_html( self::needs_words() ) );
+		self::render_head( (string) $frame['page_name'], esc_html__( 'Mentor applications', 'wpcredits-program-manager' ), esc_html( self::needs_words() ) . ' ' . WPCPM_Settings_View::link( 'mentor-applications', __( 'Change the course link or the deadline', 'wpcredits-program-manager' ) ) );
 		self::render_said( $frame, $gone );
 		WPCPM_Mentor_Applications_Bulk_View::render_outcome( WPCPM_Mentor_Applications_Bulk_View::is_asked() );
 		self::render_bar( $show, $find, $field, $state );
@@ -552,7 +552,7 @@ final class WPCPM_Mentor_Applications_View {
 	 */
 	private static function course_purpose(): string {
 		if ( ! WPCPM_Mentor_Activation::enabled() ) {
-			return __( 'Nobody is made a mentor now: Make mentors from applications is off, on the Students and mentors tab of Settings.', 'wpcredits-program-manager' );
+			return __( 'Nobody is made a mentor now: Make mentors from applications is off, in Settings under Mentor applications.', 'wpcredits-program-manager' );
 		}
 
 		if ( ! WPCPM_Settings::get_value( 'checker_cron_enabled', false ) ) {

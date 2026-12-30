@@ -2023,7 +2023,7 @@ ck( 'and refuses a key there is none of with the sentence',
     array( cli_lines( 'setting', array( 'get', 'no_such_setting' ) ), cli_lines( 'setting', array( 'set', 'no_such_setting', '1' ) ), WPCPM_Settings::$patched ),
     array( array( 'error: There is no setting called no_such_setting.' ), array( 'error: There is no setting called no_such_setting.' ), array() ) );
 
-// Everyone: the five Who is mailed lists, written empty through patch() with the box.
+// Everyone: the five lists of Who is emailed, written empty through patch() with the box.
 $lines = cli_lines( 'setting', array( 'set', 'agreement_notify', 'everyone' ) );
 ck( 'setting set <key> everyone writes the list empty through patch() with the box, and says from what to what',
     array( $lines, WPCPM_Settings::$patched, WPCPM_Settings::get()['agreement_notify'] ),
@@ -2040,7 +2040,7 @@ ck( 'and get names a list that mails every Administrator account rather than pri
     array( 'line: every Administrator account' ) );
 ck( 'while everyone for any other key is refused with the sentence that lists the five (the students\' interest list since 1.123.64), and writes nothing',
     array( cli_lines( 'setting', array( 'set', 'mentor_lapse_days', 'everyone' ) ), count( WPCPM_Settings::$patched ) ),
-    array( array( 'error: everyone is a value only for the five Who is mailed lists: agreement_notify, report_notify, sponsor_notify, mentor_notify, student_interest_notify.' ), 1 ) );
+    array( array( 'error: everyone is a value only for the five lists of Who is emailed: agreement_notify, report_notify, sponsor_notify, mentor_notify, student_interest_notify.' ), 1 ) );
 
 // A write.
 WPCPM_Settings::$patched = array();

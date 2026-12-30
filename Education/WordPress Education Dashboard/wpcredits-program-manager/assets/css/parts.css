@@ -1091,6 +1091,12 @@
 	min-height: 56px;
 }
 
+/* A card that is always open (WPCPM_UI::card_open()): its head is no control, so it has no hand. */
+
+.wpcpm-ui-card > .wpcpm-ui-fold > .wpcpm-ui-fold__head {
+	cursor: default;
+}
+
 /* The help link's copy in the body is the phone's: hidden here, and the block after it is the body's first. */
 
 .wpcpm-ui-fold__help--phone {

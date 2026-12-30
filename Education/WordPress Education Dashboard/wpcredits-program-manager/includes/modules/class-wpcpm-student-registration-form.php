@@ -1210,7 +1210,7 @@ final class WPCPM_Student_Registration_Form {
 	 */
 	private static function closed_reason() {
 		if ( ! self::is_open() ) {
-			return __( 'The student registration form is switched off. Turn on "Registrations from students" on the Students and mentors tab of WPCredits Program > Settings when the program is ready to take them.', 'wpcredits-program-manager' );
+			return __( 'The student registration form is switched off. When the program is ready to take registrations, tick "Student registration is open" in Settings on the Administrator Dashboard, under Public forms.', 'wpcredits-program-manager' );
 		}
 
 		$site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
@@ -1223,8 +1223,8 @@ final class WPCPM_Student_Registration_Form {
 		if ( empty( self::offered( false ) ) ) {
 			// The run by the name it has on the Institutions screen in each state.
 			return WPCPM_Institutions_Index::on_site()
-				? __( 'This form is not shown yet: no institution the site holds is at a stage ticked under Institutions offered, on the Students and mentors tab of WPCredits Program > Settings. New partners arrive with the Institutions check, every three hours.', 'wpcredits-program-manager' )
-				: __( 'This form is not shown yet: no institution the site holds is at a stage ticked under Institutions offered, on the Students and mentors tab of WPCredits Program > Settings. New partners arrive with the institutions sync, every three hours.', 'wpcredits-program-manager' );
+				? __( 'This form is not shown yet: no institution the site holds is at a stage ticked under "Institutions a student can choose", in Settings on the Administrator Dashboard, under Public forms. New partners arrive with the Institutions check, every three hours.', 'wpcredits-program-manager' )
+				: __( 'This form is not shown yet: no institution the site holds is at a stage ticked under "Institutions a student can choose", in Settings on the Administrator Dashboard, under Public forms. New partners arrive with the institutions sync, every three hours.', 'wpcredits-program-manager' );
 		}
 
 		if ( empty( self::languages() ) ) {
@@ -1236,6 +1236,22 @@ final class WPCPM_Student_Registration_Form {
 		}
 
 		return '';
+	}
+
+	/**
+	 * Whether the reason of `closed_reason()` is one the Public forms card puts right: the switch, or the stages ticked
+	 * there. Asked in the order that method asks.
+	 *
+	 * @return bool
+	 */
+	private static function closed_by_setting() {
+		if ( ! self::is_open() ) {
+			return true;
+		}
+
+		$kept = ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) || WPCPM_Settings::is_connected();
+
+		return $kept && empty( self::offered( false ) );
 	}
 
 	/**
@@ -1304,7 +1320,7 @@ final class WPCPM_Student_Registration_Form {
 			}
 
 			if ( current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
-				printf( '<p class="wpcpm-application__notice">%s</p>', esc_html( $closed ) );
+				echo WPCPM_Form_Guard::closed_note( $closed, self::closed_by_setting() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in closed_note().
 			}
 		} elseif ( $draws ) {
 			self::render_form(

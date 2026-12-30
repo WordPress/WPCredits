@@ -1285,7 +1285,7 @@ class WPCPM_Institution_Application {
 
 			// The reason, and only for somebody who can do something about it.
 			if ( $can_manage ) {
-				printf( '<p class="wpcpm-application__notice">%s</p>', esc_html( $closed ) );
+				echo WPCPM_Form_Guard::closed_note( $closed, ! self::is_open() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in closed_note().
 			}
 		} elseif ( $draws ) {
 			self::render_form(
@@ -1379,7 +1379,7 @@ class WPCPM_Institution_Application {
 	 */
 	private static function closed_reason( array $countries ) {
 		if ( ! self::is_open() ) {
-			return __( 'The application form is switched off. Turn on "Applications from institutions" on the Institutions tab of WPCredits Program > Settings when the program is ready to take them.', 'wpcredits-program-manager' );
+			return __( 'The application form is switched off. When the program is ready to take applications, tick "Institution application is open" in Settings on the Administrator Dashboard, under Public forms.', 'wpcredits-program-manager' );
 		}
 
 		if ( empty( $countries ) ) {

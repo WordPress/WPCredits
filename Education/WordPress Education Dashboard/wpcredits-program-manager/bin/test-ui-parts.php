@@ -717,6 +717,13 @@ ck( 'choices: one checkbox not checked is clear; a checked value that is no opti
 	WPCPM_UI::choices( array( 'id' => 'x', 'name' => 'x', 'options' => array( '1' => 'One' ), 'need' => 'required' ) ),
 ), array( false, false, '<div class="wpcpm-ui-choices wpcpm-ui-choices--alone"><label class="wpcpm-ui-choice" for="x"><input type="checkbox" class="wpcpm-ui-choice__input" id="x" name="x" value="1" required><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="x-words">One <span class="wpcpm-ui-field__need">Required</span></span></span></label></div>' ) );
 ck( 'choices: every id is unique and every for, aria-describedby and aria-labelledby resolves, the three kinds drawn on one page', $ch_resolves( $ch_radios . $ch_boxes . $ch_alone ), array( true, array() ) );
+// Who is emailed, on the Settings page: a person's name with their address on a line of its own, which breaks between two
+// of the address's parts and never inside one.
+ck( 'address(): escaped, with a break allowed after the @ and after each dot, and nowhere else', array( WPCPM_UI::address( 'first.last@example.org' ), WPCPM_UI::address( 'a&b@example.org' ), WPCPM_UI::address( 'plain' ), WPCPM_UI::address( '' ) ), array( 'first.<wbr>last@<wbr>example.<wbr>org', 'a&amp;b@<wbr>example.<wbr>org', 'plain', '' ) );
+ck( 'choices(): an address in place of a hint is a line of its own, which describes the box the name names',
+	WPCPM_UI::choices( array( 'id' => 'who', 'legend' => 'Administrators', 'name' => 'who[]', 'options' => array( 'ana@example.org' => array( 'label' => 'Ana Example', 'address' => 'ana@example.org' ) ) ) ),
+	'<fieldset class="wpcpm-ui-choices"><legend class="wpcpm-ui-choices__legend">Administrators</legend><label class="wpcpm-ui-choice" for="who-anaexampleorg"><input type="checkbox" class="wpcpm-ui-choice__input" id="who-anaexampleorg" name="who[]" value="ana@example.org" aria-labelledby="who-anaexampleorg-words" aria-describedby="who-anaexampleorg-hint"><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="who-anaexampleorg-words">Ana Example</span><span class="wpcpm-ui-choice__hint wpcpm-ui-choice__address" id="who-anaexampleorg-hint">ana@<wbr>example.<wbr>org</span></span></label></fieldset>' );
+
 // Institution Dashboard, Task 17: choices() takes the refusal of one checkbox alone (`problem`), tied to it as field() ties
 // a box's; with none, or an empty one, or on a group, today's bytes (digests taken at 63a50750, before the change), the
 // Administrator Dashboard's own call among them (a sponsor application's Approve box, ticked and not).
@@ -1012,6 +1019,9 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-mentors-view.php'             => array( 'wpcpm-ui-bar' ),
 	// Institution Dashboard, Task 18: Semester reports is the view's content, a block with no head (M22); the report's document, as it prints, in a block that lets a long word break.
 	'includes/modules/class-wpcpm-semester-report-screen.php'   => array( 'wpcpm-ui-block', 'wpcpm-ui-doc' ),
+	// The Settings page (1.123.144): a list of who is emailed is a set of fields, its fieldset by hand as Enroll students'
+	// are; a group's heading, over cards that are always open, where the dashboards' group shell folds.
+	'includes/modules/class-wpcpm-settings-cards.php'           => array( 'wpcpm-ui-choices', 'wpcpm-ui-choices--set' ),
 	'includes/modules/class-wpcpm-sponsor-application.php'      => array( 'wpcpm-ui-logo', 'wpcpm-ui-logo--white', 'wpcpm-ui-logo__caption', 'wpcpm-ui-logo__img', 'wpcpm-ui-logos' ),
 	'includes/modules/class-wpcpm-sponsor-event-list.php'       => array( 'wpcpm-ui-block' ), // Institution Dashboard, Task 22: the Events view's content, a block with no head.
 	'includes/modules/class-wpcpm-sponsor-offer-review.php'     => array( 'wpcpm-ui-code' ),
@@ -1154,6 +1164,25 @@ ck( 'mail_line(): the account\'s address in small letters, linked to the reader\
 	'<a href="mailto:ana@example.org">ana@example.org</a>',
 	'<a href="mailto:odd%3Fname%2Btag@example.org">odd?name+tag@example.org</a>',
 	'',
+) );
+
+// The Settings page (1.123.144): a card that is always open, and an option a person may not change.
+ck( 'choices(): a locked option cannot be changed: its box is disabled, and one that is ticked posts its value beside it, so a save does not read it as unticked', array(
+	WPCPM_UI::choices( array( 'id' => 'st', 'legend' => 'Statuses', 'name' => 'st[]', 'options' => array( 'a"b' => array( 'label' => 'A', 'locked' => true ), 'c' => array( 'label' => 'C', 'locked' => true ), 'd' => array( 'label' => 'D', 'locked' => false ) ), 'checked' => array( 'a"b' ) ) ),
+), array(
+	'<fieldset class="wpcpm-ui-choices"><legend class="wpcpm-ui-choices__legend">Statuses</legend>'
+	. '<label class="wpcpm-ui-choice" for="st-ab"><input type="checkbox" class="wpcpm-ui-choice__input" id="st-ab" name="st[]" value="a&quot;b" checked disabled><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="st-ab-words">A</span></span><input type="hidden" name="st[]" value="a&quot;b"></label>'
+	. '<label class="wpcpm-ui-choice" for="st-c"><input type="checkbox" class="wpcpm-ui-choice__input" id="st-c" name="st[]" value="c" disabled><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="st-c-words">C</span></span></label>'
+	. '<label class="wpcpm-ui-choice" for="st-d"><input type="checkbox" class="wpcpm-ui-choice__input" id="st-d" name="st[]" value="d"><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="st-d-words">D</span></span></label></fieldset>',
+) );
+ck( 'card_open() and card_close(): a card that is always open has the folds\' look, its heading names the region, and nothing in its head looks as if it could be pressed', array(
+	WPCPM_UI::card_open( array( 'id' => 'c-1', 'title' => 'Public <forms>', 'names' => 'own"name' ) ),
+	WPCPM_UI::card_close(),
+	WPCPM_UI::card_open( array( 'id' => 'c-2', 'title' => 'T', 'end' => '<a href="https://example.org/">Guide</a>' ) ),
+), array(
+	'<section class="wpcpm-ui-fold-card wpcpm-ui-card own&quot;name" id="c-1" aria-labelledby="c-1-title"><div class="wpcpm-ui-fold"><div class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title" id="c-1-title">Public &lt;forms&gt;</h3></div><div class="wpcpm-ui-fold__body">',
+	'</div></div></section>',
+	'<section class="wpcpm-ui-fold-card wpcpm-ui-card" id="c-2" aria-labelledby="c-2-title"><div class="wpcpm-ui-fold"><div class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title" id="c-2-title">T</h3><span class="wpcpm-ui-fold__end"><a href="https://example.org/">Guide</a></span></div><div class="wpcpm-ui-fold__body">',
 ) );
 
 echo "\n" . ( $fail ? "$fail of $checks checks failed" : "all $checks checks passed" ) . "\n";

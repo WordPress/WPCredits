@@ -1,6 +1,6 @@
 ## The plugin in wp-admin
 
-You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for sponsors, the accounts of Administrators, and the settings. Only Administrators see them.
+You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for the accounts of Administrators, the tools, and three groups of settings: **Security**, **Mail** and **Advanced**. Only Administrators see them.
 
 ### The words the screens use
 

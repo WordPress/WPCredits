@@ -23,8 +23,9 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
+| None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. |
 
-The links under **In wp-admin** open the screens for tracks, tools and settings.
+The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 

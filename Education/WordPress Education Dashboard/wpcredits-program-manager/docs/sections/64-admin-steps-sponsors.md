@@ -76,7 +76,7 @@ An offer with no code or link left cannot be approved. Return it.
 ### Review a sponsor's event
 
 You get the email "{company} planned an event".
-Sponsors can plan events once **Launch the sponsor tiers** is ticked in Settings.
+Sponsors can plan events once **Use the sponsor tiers** is ticked in Settings.
 
 1. On **Overview**, press **Review** on **Events**.
 2. Press **Approve**, or **Return with a note**.
@@ -107,6 +107,16 @@ Save before you press **Mark final**, or you lose the text. No email goes out, s
 4. Press **Save the record**.
 
 The sponsor is not emailed. If you only corrected a wrong date, press **Not a renewal**.
+
+### Publish or hide the Partners page
+
+1. On the Administrator Dashboard, choose **Settings**, then **Sponsors**. The card **Partners page** says if visitors can read the page.
+2. Press **Look at it before you publish it** and read the page.
+3. Tick **Publish the Partners page now** and press **Save**. Visitors can read it at once.
+
+To hide it, press **WordPress editor** on the same card and set the page to **Draft**.
+
+**If it goes wrong:** No box to tick? Open the card **Sponsor tiers** first, tick **Use the sponsor tiers** and press its **Save**.
 
 ### Give somebody a new code
 

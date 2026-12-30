@@ -10,9 +10,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The Settings screen under the WPCredits Program menu, and the handler every settings form posts
- * to: its seven tabs in WordPress's own tab bar, and the Settings section each tool that keeps
- * settings draws on its own screen (`WPCPM_Tool::render_settings()`).
+ * The Settings screen under the WPCredits Program menu, and the handler every settings form posts to: its
+ * tabs in WordPress's own tab bar, Security, Mail and Advanced; the program's settings, which are cards on the
+ * Administrator Dashboard (`WPCPM_Settings_View`) and on this screen only while the dashboard has no page; and the
+ * Settings section each tool that keeps settings draws on its own screen (`WPCPM_Tool::render_settings()`).
  *
  * A class of its own rather than more of `WPCPM_Admin`, which registers the menu and draws the
  * Tools screen, so the screen that holds the settings and the handler that saves them read as one
@@ -36,6 +37,27 @@ class WPCPM_Settings_Screen {
 	 * The hidden field a settings form names its scope in: a key of `WPCPM_Settings::scopes()`.
 	 */
 	const SETTINGS_TAB_FIELD = 'wpcpm_tab';
+
+	/**
+	 * The tab that draws the program's settings in wp-admin.
+	 */
+	const PROGRAM_TAB = 'program';
+
+	/**
+	 * The tabs whose scope has another name than the tab: tab => scope (`tab_scope()`).
+	 */
+	const TAB_SCOPES = array( 'advanced' => 'advanced-options' );
+
+	/**
+	 * The tabs whose settings became cards in 1.123.144, and the page of Settings that holds them now
+	 * (`WPCPM_Settings_Cards::GROUPS`): an address that names one opens that page, and a form of one, on a page
+	 * opened before the move, writes nothing and is sent there with why.
+	 */
+	const MOVED_TABS = array(
+		'people'       => 'students',
+		'institutions' => 'institutions',
+		'sponsors'     => 'sponsors',
+	);
 
 	/**
 	 * The `admin-post.php` action, and its nonce's, of the button on the Connection tab that reads the
@@ -105,6 +127,12 @@ class WPCPM_Settings_Screen {
 	const BACK_SUFFIX = '_back';
 
 	/**
+	 * The box that makes the Partners page public, on that page's own card. It is no setting, so it is stored nowhere;
+	 * what became of the page is kept for the cards under the same name.
+	 */
+	const PUBLISH_PARTNERS = 'wpcpm_publish_partners';
+
+	/**
 	 * Hooks: the save every settings form posts, the button that reads the Airtable lists again, and
 	 * the guide's move to its new address with the old address's redirect.
 	 *
@@ -114,6 +142,7 @@ class WPCPM_Settings_Screen {
 	 */
 	public function __construct() {
 		add_action( 'admin_init', array( $this, 'handle_settings_save' ) );
+		add_action( 'admin_post_' . self::SETTINGS_NONCE, array( $this, 'handle_card_save' ) );
 		add_action( 'admin_post_' . self::REFRESH_ACTION, array( $this, 'handle_refresh_lists' ) );
 		// After the post types are registered, and once only, as the application form's page moves.
 		add_action( 'init', array( __CLASS__, 'maybe_move_guide_page' ), 20 );
@@ -284,24 +313,53 @@ class WPCPM_Settings_Screen {
 	/**
 	 * The settings screen's tabs, in the order its bar draws them.
 	 *
-	 * Each tab but one is one form whose slug is the scope it posts (`WPCPM_Settings::scopes()`), so
-	 * its Save writes its own settings and leaves every other tab's as they are. Mail saves nothing:
-	 * each of its controls is a form of its own, posting to its own handler. No tab holds a tool's
-	 * settings: a tool that keeps some draws them on its own screen, in a form posting the tool's own
-	 * scope to the same handler (`WPCPM_Tool::render_settings()`).
+	 * Connection, Security and Advanced are each one form posting one scope (`tab_scope()`), so its Save
+	 * writes its own settings and leaves every other tab's as they are. The program's settings are a
+	 * form a card (`WPCPM_Settings_Cards`), each card its own scope. Mail saves nothing: each of its
+	 * controls is a form of its own, posting to its own handler. No tab holds a tool's settings: a tool
+	 * that keeps some draws them on its own screen, in a form posting the tool's own scope to the same
+	 * handler (`WPCPM_Tool::render_settings()`).
 	 *
 	 * @return array<string, string> Slug => label.
 	 */
 	public static function settings_tabs() {
-		return array(
-			'connection'   => __( 'Connection', 'wpcredits-program-manager' ),
-			'people'       => __( 'Students and mentors', 'wpcredits-program-manager' ),
-			'institutions' => __( 'Institutions', 'wpcredits-program-manager' ),
-			'sponsors'     => __( 'Sponsors', 'wpcredits-program-manager' ),
-			'security'     => __( 'Security', 'wpcredits-program-manager' ),
-			'mail'         => __( 'Mail', 'wpcredits-program-manager' ),
-			'advanced'     => __( 'Advanced', 'wpcredits-program-manager' ),
+		$tabs = array(
+			'connection'      => __( 'Connection', 'wpcredits-program-manager' ),
+			self::PROGRAM_TAB => __( 'Program', 'wpcredits-program-manager' ),
+			'security'        => __( 'Security', 'wpcredits-program-manager' ),
+			'mail'            => __( 'Mail', 'wpcredits-program-manager' ),
+			'advanced'        => __( 'Advanced', 'wpcredits-program-manager' ),
 		);
+
+		// The program's settings are on the Administrator Dashboard, and here only while it has no page.
+		if ( WPCPM_Settings_View::on_dashboard() ) {
+			unset( $tabs[ self::PROGRAM_TAB ] );
+		}
+
+		return $tabs;
+	}
+
+	/**
+	 * The scope a tab's form posts: the tab's slug, but for Advanced, whose set changed in 1.123.144 and took a new
+	 * name with it, since a scope's name is never used again for another set (`WPCPM_Settings::scopes()`).
+	 *
+	 * @param string $tab A key of `settings_tabs()`.
+	 * @return string A key of `WPCPM_Settings::scopes()`.
+	 */
+	public static function tab_scope( $tab ) {
+		return isset( self::TAB_SCOPES[ $tab ] ) ? self::TAB_SCOPES[ $tab ] : (string) $tab;
+	}
+
+	/**
+	 * The tab a scope's form is drawn on, which is the scope's own name but for the ones `tab_scope()` renames.
+	 *
+	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
+	 * @return string
+	 */
+	private static function scope_tab( $scope ) {
+		$tab = array_search( (string) $scope, self::TAB_SCOPES, true );
+
+		return false === $tab ? (string) $scope : (string) $tab;
 	}
 
 	/**
@@ -325,13 +383,14 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * The tab the settings screen shows: the one its address names, or the first tab of the bar when
-	 * the address names none or one the screen does not have. That is Connection, and Students and
-	 * mentors once the bar no longer lists Connection (`bar_tabs()`).
+	 * the address names none or one the screen does not have. That is Connection, and Security once the bar no
+	 * longer lists Connection (`bar_tabs()`); or the program's cards then, while the dashboard has no page.
 	 *
 	 * @return string A key of `settings_tabs()`.
 	 */
 	private static function current_tab() {
 		$tab = WPCPM_Request::key( 'tab' );
+		$tab = isset( self::MOVED_TABS[ $tab ] ) ? self::PROGRAM_TAB : $tab;
 
 		return isset( self::settings_tabs()[ $tab ] ) ? $tab : (string) array_key_first( self::bar_tabs() );
 	}
@@ -364,10 +423,20 @@ class WPCPM_Settings_Screen {
 		$scope = WPCPM_Request::posted_text( self::SETTINGS_TAB_FIELD );
 		$keys  = WPCPM_Settings::scope_keys( $scope );
 
+		// A form of a tab whose settings became cards, on a page opened before they moved. Its set is no scope any more,
+		// so nothing is written, and the person is taken to the page that holds the settings now, which says so.
+		if ( isset( self::MOVED_TABS[ $scope ] ) ) {
+			self::flash_outcome( 'moved', $scope );
+
+			wp_safe_redirect( WPCPM_Settings_View::group_url( self::MOVED_TABS[ $scope ] ) );
+			exit;
+		}
+
 		if ( '' === $scope || null === $keys ) {
 			self::flash_outcome( 'refused' );
 
-			wp_safe_redirect( self::settings_url() );
+			// A form of Advanced from before its set changed goes back to that tab, whose address is as it was.
+			wp_safe_redirect( self::settings_url( isset( self::TAB_SCOPES[ $scope ] ) ? $scope : '' ) );
 			exit;
 		}
 
@@ -520,6 +589,8 @@ class WPCPM_Settings_Screen {
 		$people_to        = $finishing ? false : $people_to;
 		$people_left_on   = null === $people_to && self::left_on( $input, $current, 'people_on_site' );
 
+		$was_public = 'sponsor-tiers' === $scope && class_exists( 'WPCPM_Sponsors_Page' ) && 'publish' === WPCPM_Sponsors_Page::status();
+
 		if ( null === $people_to ) {
 			$save_tab();
 		} else {
@@ -588,6 +659,21 @@ class WPCPM_Settings_Screen {
 			}
 		}
 
+		// The Partners page, which has a card of its own: the box there publishes it, and no other Save does, whatever its
+		// request holds. The tiers' switch never publishes it, and turned off takes a public one back. What became of the
+		// page is kept for the card whose Save did it to say.
+		if ( 'partners-page' === $scope && class_exists( 'WPCPM_Sponsors_Page' ) ) {
+			$became = 'not-ticked';
+
+			if ( ! empty( $_POST[ self::PUBLISH_PARTNERS ] ) ) {
+				$became = WPCPM_Sponsors_Page::publish() ? 'published' : ( empty( $saved['sponsor_tiers_live'] ) ? 'tiers-off' : 'failed' );
+			}
+
+			WPCPM_Flash::set( self::PUBLISH_PARTNERS, $became );
+		} elseif ( $was_public && 'publish' !== WPCPM_Sponsors_Page::status() ) {
+			WPCPM_Flash::set( self::PUBLISH_PARTNERS, 'withdrawn' );
+		}
+
 		// The AI Mentor's persona is long text in its own option, drawn on the Need help? screen and saved by
 		// its form, after the nonce and the capability above. A save that does not carry the box leaves it.
 		if ( 'tool:handbook' === $scope && isset( $_POST['tutor_persona'] ) && class_exists( 'WPCPM_Tutor' ) ) {
@@ -654,6 +740,20 @@ class WPCPM_Settings_Screen {
 		self::flash_outcome( array() === $refused ? 'saved' : 'saved-except', $scope );
 
 		wp_safe_redirect( self::return_url( $scope ) );
+		exit;
+	}
+
+	/**
+	 * The Save of a card, which posts to admin-post.php. `handle_settings_save()` answers it on `admin_init`, before this
+	 * runs, and ends the request; a post that comes this far carried no nonce field, so it is refused with a page to
+	 * go back to rather than the empty one admin-post.php would leave.
+	 */
+	public function handle_card_save() {
+		$this->handle_settings_save();
+
+		self::flash_outcome( 'refused' );
+
+		wp_safe_redirect( self::settings_url() );
 		exit;
 	}
 
@@ -862,8 +962,8 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * Where the Save of a scope goes back to: the tab its form is drawn on, or, for a tool's settings,
-	 * the tool's own screen, whose Settings section is the form.
+	 * Where the Save of a scope goes back to: the card or the tab its form is drawn on, or, for a tool's
+	 * settings, the tool's own screen, whose Settings section is the form.
 	 *
 	 * A tool's scope names no tab: the address's `tab` is read through `sanitize_key()`, which would
 	 * take the colon out of `tool:handbook`, and the screen has no tab for a tool. The scope of a tool
@@ -881,7 +981,11 @@ class WPCPM_Settings_Screen {
 			return $tool->listed() ? $tool->settings_url() : WPCPM_Admin::tools_url();
 		}
 
-		return 0 === strpos( (string) $scope, 'tool:' ) ? self::settings_url() : self::settings_url( $scope );
+		if ( WPCPM_Settings_Cards::is_card( $scope ) ) {
+			return WPCPM_Settings_View::card_url( $scope );
+		}
+
+		return 0 === strpos( (string) $scope, 'tool:' ) ? self::settings_url() : self::settings_url( self::scope_tab( $scope ) );
 	}
 
 	/**
@@ -903,76 +1007,64 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * Why the last save left "Currently mentoring" as it was: the change would have taken live
-	 * tracks' statuses out of it, and these are the tracks; everything else was saved (BUILDER-3 and
-	 * the ruling in its fix round).
+	 * Why the last Save left "Currently mentoring" or "Past students" as it was, by the setting, for the card that holds
+	 * both. The change would have taken a live track's status out of the first (`WPCPM_Settings::tracks_dropped_by()`),
+	 * or put one into the second (`WPCPM_Settings::tracks_ended_by()`); everything else was saved, and each sentence
+	 * says so. Read once, as every flash is.
+	 *
+	 * @return array<string, string> Setting => sentence.
 	 */
-	private function render_refused_notice() {
-		$refused = WPCPM_Flash::take( 'settings-refused' );
+	public static function status_refusals() {
+		$dropped = self::tracks_said( WPCPM_Flash::take( 'settings-refused' ) );
+		$ended   = self::tracks_said( WPCPM_Flash::take( 'settings-past-refused' ) );
+		$said    = array();
 
-		if ( ! is_array( $refused ) || array() === $refused ) {
-			return;
-		}
-
-		$tracks = array();
-
-		foreach ( $refused as $status => $label ) {
-			$tracks[] = sprintf(
-				/* translators: 1: a track's name, 2: its Airtable status. */
-				__( '%1$s runs on "%2$s"', 'wpcredits-program-manager' ),
-				(string) $label,
-				(string) $status
+		if ( '' !== $dropped ) {
+			$said['student_statuses'] = sprintf(
+				self::site_keeps_people()
+					/* translators: %s: the tracks, each with its status, separated by semicolons. */
+					? __( 'Everything else was saved. "Currently mentoring" was left as it was, because %s: taking a status out while its track is live would stop everybody on the track from counting as current. Take the track off the live site in the Track Builder first, then remove its status here.', 'wpcredits-program-manager' )
+					/* translators: %s: the tracks, each with its Airtable status, separated by semicolons. */
+					: __( 'Everything else was saved. "Currently mentoring" was left as it was, because %s: taking a status out while its track is live would make the next students sync treat everybody on the track as having left the program. Take the track off the live site in the Track Builder first, then remove its status here.', 'wpcredits-program-manager' ),
+				$dropped
 			);
 		}
 
-		printf(
-			'<div class="notice notice-warning is-dismissible"><p>%s</p></div>',
-			esc_html(
-				sprintf(
-					self::site_keeps_people()
-						/* translators: %s: the tracks, each with its status, separated by semicolons. */
-						? __( 'Everything else was saved. "Currently mentoring" was left as it was, because %s: taking a status out while its track is live would stop everybody on the track from counting as current. Take the track off the live site in the Track Builder first, then remove its status here.', 'wpcredits-program-manager' )
-						/* translators: %s: the tracks, each with its Airtable status, separated by semicolons. */
-						: __( 'Everything else was saved. "Currently mentoring" was left as it was, because %s: taking a status out while its track is live would make the next students sync treat everybody on the track as having left the program. Take the track off the live site in the Track Builder first, then remove its status here.', 'wpcredits-program-manager' ),
-					implode( '; ', $tracks )
-				)
-			)
-		);
+		if ( '' !== $ended ) {
+			$said['past_statuses'] = sprintf(
+				/* translators: %s: the tracks, each with its status, separated by semicolons. */
+				__( 'Everything else was saved. "Past students" was left as it was, because %s: no track runs on a past status, so saving the list would have taken the track off the live site, and its students would have lost its form. Take the track off the live site in the Track Builder first, then add its status here. The program\'s four original tracks always run, so their statuses are never past statuses.', 'wpcredits-program-manager' ),
+				$ended
+			);
+		}
+
+		return $said;
 	}
 
 	/**
-	 * Why the last save left "Past students" as it was: the change would have put live tracks'
-	 * statuses among the past statuses, which no track runs on, and these are the tracks; everything
-	 * else was saved (`WPCPM_Settings::tracks_ended_by()`).
+	 * The tracks a refused list of statuses names, each with its status, in one line.
+	 *
+	 * @param mixed $refused What the Save left: status => track.
+	 * @return string '' for none.
 	 */
-	private function render_past_refused_notice() {
-		$refused = WPCPM_Flash::take( 'settings-past-refused' );
-
-		if ( ! is_array( $refused ) || array() === $refused ) {
-			return;
-		}
-
+	private static function tracks_said( $refused ) {
 		$tracks = array();
 
-		foreach ( $refused as $status => $label ) {
-			$tracks[] = sprintf(
-				/* translators: 1: a track's name, 2: its Airtable status. */
-				__( '%1$s runs on "%2$s"', 'wpcredits-program-manager' ),
-				(string) $label,
-				(string) $status
-			);
+		foreach ( is_array( $refused ) ? $refused : array() as $status => $label ) {
+			/* translators: 1: a track's name, 2: its status. */
+			$tracks[] = sprintf( __( '%1$s runs on "%2$s"', 'wpcredits-program-manager' ), (string) $label, (string) $status );
 		}
 
-		printf(
-			'<div class="notice notice-warning is-dismissible"><p>%s</p></div>',
-			esc_html(
-				sprintf(
-					/* translators: %s: the tracks, each with its Airtable status, separated by semicolons. */
-					__( 'Everything else was saved. "Past students" was left as it was, because %s: no track runs on a past status, so saving the list would have taken the track off the live site, and its students would have lost its form. Take the track off the live site in the Track Builder first, then add its status here. The program\'s four original tracks always run, so their statuses are never past statuses.', 'wpcredits-program-manager' ),
-					implode( '; ', $tracks )
-				)
-			)
-		);
+		return implode( '; ', $tracks );
+	}
+
+	/**
+	 * What a setting kept as stored says, because it changed elsewhere since the page was drawn.
+	 *
+	 * @return string
+	 */
+	public static function changed_elsewhere() {
+		return __( 'Changed elsewhere after this page was opened, so the value saved then is shown and yours was not saved. Check it, and save again if yours should win.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1007,7 +1099,17 @@ class WPCPM_Settings_Screen {
 		$label = self::scope_label( $scope );
 		$saved = __( 'Settings saved.', 'wpcredits-program-manager' );
 
-		if ( '' !== $label && 0 === strpos( $scope, 'tool:' ) ) {
+		$except    = __( 'The settings marked below were not saved. Everything else was saved.', 'wpcredits-program-manager' );
+		$elsewhere = $except;
+
+		if ( WPCPM_Settings_Cards::is_card( $scope ) ) {
+			/* translators: %s: the name of a card of the Settings page, such as Public forms. */
+			$saved = sprintf( __( '"%s" is saved. It counts from now on.', 'wpcredits-program-manager' ), $label );
+			/* translators: %s: the name of a card of the Settings page, such as Public forms. */
+			$except = sprintf( __( 'Some of "%s" was not saved. Correct what is named here and save again. The rest is saved.', 'wpcredits-program-manager' ), $label );
+			/* translators: %s: the name of a card of the Settings page, such as Public forms. */
+			$elsewhere = sprintf( __( 'Some of "%s" was not saved, because it was changed elsewhere meanwhile. It is named here. The rest is saved.', 'wpcredits-program-manager' ), $label );
+		} elseif ( '' !== $label && 0 === strpos( $scope, 'tool:' ) ) {
 			/* translators: %s: a tool's name, such as Mentor Status Checker. */
 			$saved = sprintf( __( 'Settings saved for the %s tool.', 'wpcredits-program-manager' ), $label );
 		} elseif ( '' !== $label ) {
@@ -1017,7 +1119,10 @@ class WPCPM_Settings_Screen {
 
 		return array(
 			'saved'        => array( 'success', $saved ),
-			'saved-except' => array( 'warning', __( 'The settings marked below were not saved. Everything else was saved.', 'wpcredits-program-manager' ) ),
+			'saved-except' => array( 'warning', $except ),
+			// Nothing to correct: what was typed is good, and somebody else's answer stayed.
+			'saved-beside' => array( 'warning', $elsewhere ),
+			'moved'        => array( 'error', __( 'Nothing was saved: that page was opened before its settings moved here. Make your change in the card below and press its Save.', 'wpcredits-program-manager' ) ),
 			'refused'      => array( 'error', __( 'Nothing was saved: the form asked to save settings this screen does not have. Reload the page and save again.', 'wpcredits-program-manager' ) ),
 			'log-cleared'  => array( 'success', __( 'The mail log is empty.', 'wpcredits-program-manager' ) ),
 			'lists-read'   => array( 'success', __( 'The lists were read again.', 'wpcredits-program-manager' ) ),
@@ -1025,16 +1130,17 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * What a scope is called on screen: its tab's name, or its tool's.
+	 * What a scope is called on screen: its card's name, its tab's, or its tool's.
 	 *
 	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
 	 * @return string The name, or '' for no scope and for a scope with no name on screen.
 	 */
 	private static function scope_label( $scope ) {
-		$tabs = self::settings_tabs();
+		$names = WPCPM_Settings_Cards::titles() + self::settings_tabs();
+		$name  = self::scope_tab( $scope );
 
-		if ( isset( $tabs[ $scope ] ) ) {
-			return $tabs[ $scope ];
+		if ( isset( $names[ $name ] ) ) {
+			return $names[ $name ];
 		}
 
 		$tool = self::tool_of( $scope );
@@ -1049,6 +1155,13 @@ class WPCPM_Settings_Screen {
 	 * refusal or the lists read again. Read once, as every flash is.
 	 */
 	public static function render_outcome_notice() {
+		$scope = WPCPM_Flash::peek( 'settings-scope' );
+
+		// A card says itself what its Save did, beside its own Save button, and a group what was refused for it.
+		if ( is_string( $scope ) && ( WPCPM_Settings_Cards::is_card( $scope ) || isset( self::MOVED_TABS[ $scope ] ) ) ) {
+			return;
+		}
+
 		$status   = (string) WPCPM_Flash::take( 'settings' );
 		$scope    = WPCPM_Flash::take( 'settings-scope' );
 		$messages = self::settings_messages( is_string( $scope ) ? $scope : '' );
@@ -1082,12 +1195,13 @@ class WPCPM_Settings_Screen {
 		echo '<h1>' . esc_html__( 'Settings', 'wpcredits-program-manager' ) . '</h1>';
 
 		self::render_outcome_notice();
-		$this->render_refused_notice();
-		$this->render_past_refused_notice();
 
 		$this->render_tab_bar( $tab );
 
-		if ( 'mail' === $tab ) {
+		if ( self::PROGRAM_TAB === $tab ) {
+			$this->render_first_lines( $tab );
+			WPCPM_Settings_Cards::render_page( WPCPM_Settings_View::shown() );
+		} elseif ( 'mail' === $tab ) {
 			// No form around it: each of its controls is a form posting to its own handler, and a
 			// form cannot hold another.
 			$this->render_mail_card();
@@ -1115,13 +1229,13 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * The slugs of the tabs that have sections to draw: every tab of `settings_tabs()` but Mail, which
-	 * saves nothing and is drawn on its own. `draw_tab_sections()` draws each of them.
+	 * The slugs of the tabs that are one form of sections: every tab of `settings_tabs()` but Mail, which saves nothing,
+	 * and the program's settings, which are a form a card. `draw_tab_sections()` draws each of them.
 	 *
 	 * @return string[] The slugs.
 	 */
 	private static function tab_section_slugs() {
-		return array( 'connection', 'people', 'institutions', 'sponsors', 'security', 'advanced' );
+		return array( 'connection', 'security', 'advanced' );
 	}
 
 	/**
@@ -1133,23 +1247,11 @@ class WPCPM_Settings_Screen {
 	 * @param array  $settings Current settings.
 	 */
 	private function draw_tab_sections( $tab, array $settings ) {
-		// Where the tools keep their settings is said on the tab the screen opens on, the first of the bar.
-		if ( array_key_first( self::bar_tabs( $tab ) ) === $tab ) {
-			$this->render_tools_lede();
-		}
+		$this->render_first_lines( $tab );
 
 		switch ( $tab ) {
 			case 'connection':
 				$this->render_tab_connection( $settings );
-				break;
-			case 'people':
-				$this->render_tab_people( $settings );
-				break;
-			case 'institutions':
-				$this->render_institution_settings( $settings );
-				break;
-			case 'sponsors':
-				$this->render_sponsor_settings( $settings );
 				break;
 			case 'security':
 				$this->render_tab_security( $settings );
@@ -1158,6 +1260,29 @@ class WPCPM_Settings_Screen {
 				$this->render_tab_advanced( $settings );
 				break;
 		}
+	}
+
+	/**
+	 * What the tab the screen opens on, the first of the bar, says before anything else: where the program's other
+	 * settings are, once they are on the Administrator Dashboard, and where the tools keep theirs.
+	 *
+	 * @param string $tab The tab shown.
+	 */
+	private function render_first_lines( $tab ) {
+		if ( array_key_first( self::bar_tabs( $tab ) ) !== $tab ) {
+			return;
+		}
+
+		if ( WPCPM_Settings_View::on_dashboard() ) {
+			printf(
+				'<p class="wpcpm-lede">%1$s <a href="%2$s">%3$s</a>.</p>',
+				esc_html__( 'The other settings of the program are on the Administrator Dashboard: public forms, who is emailed, students, mentors, institutions and sponsors.', 'wpcredits-program-manager' ),
+				esc_url( WPCPM_Settings_View::url() ),
+				esc_html__( 'Open those settings', 'wpcredits-program-manager' )
+			);
+		}
+
+		$this->render_tools_lede();
 	}
 
 	/**
@@ -1170,7 +1295,7 @@ class WPCPM_Settings_Screen {
 	 * reads a switch it does not receive as off; and another tab's sections drawn in its place would
 	 * post that tab's settings under the wrong scope.
 	 *
-	 * @param string $tab      A key of `settings_tabs()` that is also a scope of `WPCPM_Settings::scopes()`.
+	 * @param string $tab      A key of `settings_tabs()` whose scope (`tab_scope()`) is one of `WPCPM_Settings::scopes()`.
 	 * @param array  $settings Current settings.
 	 */
 	private function render_tab_form( $tab, array $settings ) {
@@ -1183,8 +1308,8 @@ class WPCPM_Settings_Screen {
 			return;
 		}
 
-		self::open_settings_form( $tab );
-		self::draw_marked( $tab, array( $this, 'draw_tab_sections' ), array( $tab, $settings ) );
+		self::open_settings_form( self::tab_scope( $tab ) );
+		self::draw_marked( self::tab_scope( $tab ), array( $this, 'draw_tab_sections' ), array( $tab, $settings ) );
 		$this->close_settings_form();
 
 		// No list is read from Airtable once the site keeps both records, so there is none to read again.
@@ -1225,11 +1350,26 @@ class WPCPM_Settings_Screen {
 	 * a tab's and the Settings section a tool draws on its own screen (`WPCPM_Tool::render_settings()`),
 	 * so what the handler needs from a form is written once.
 	 *
-	 * @param string $scope A key of `WPCPM_Settings::scopes()`: a tab's slug, or a tool's scope.
+	 * A card of the Settings page posts to admin-post.php, since the page it stands on answers no post of its own, and
+	 * locks at the first press. Its nonce field has no id: several of them stand on one page.
+	 *
+	 * @param string $scope A key of `WPCPM_Settings::scopes()`: a card's, a tab's or a tool's.
+	 * @param bool   $card  Whether the form is a card's.
 	 */
-	public static function open_settings_form( $scope ) {
-		echo '<form method="post" action="">';
-		wp_nonce_field( self::SETTINGS_NONCE, self::SETTINGS_NONCE );
+	public static function open_settings_form( $scope, $card = false ) {
+		if ( $card ) {
+			printf(
+				'<form class="wpcpm-settings__fields" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s"><input type="hidden" name="action" value="%3$s">',
+				esc_url( admin_url( 'admin-post.php' ) ),
+				esc_attr__( 'Saving', 'wpcredits-program-manager' ),
+				esc_attr( self::SETTINGS_NONCE )
+			);
+			echo WPCPM_UI::nonce( self::SETTINGS_NONCE, self::SETTINGS_NONCE ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
+		} else {
+			echo '<form method="post" action="">';
+			wp_nonce_field( self::SETTINGS_NONCE, self::SETTINGS_NONCE );
+		}
+
 		printf(
 			'<input type="hidden" name="%1$s" value="%2$s" />',
 			esc_attr( self::SETTINGS_TAB_FIELD ),
@@ -1257,8 +1397,7 @@ class WPCPM_Settings_Screen {
 		$kept     = WPCPM_Flash::kept( self::kept_form( $scope ) );
 		$changed  = WPCPM_Flash::take( self::kept_channel( $scope ) );
 		$changed  = is_array( $changed ) ? array_values( array_filter( $changed, 'is_string' ) ) : array();
-		$sentence = __( 'Changed elsewhere after this page was opened, so the value saved then is shown and yours was not saved. Check it, and save again if yours should win.', 'wpcredits-program-manager' );
-		$warnings = array_fill_keys( $changed, $sentence );
+		$warnings = array_fill_keys( $changed, self::changed_elsewhere() );
 
 		// The students' and mentors' record is kept as stored for one reason, which has words of its own: its box was
 		// drawn before the switch turned it on, and came back unticked.
@@ -1543,6 +1682,13 @@ class WPCPM_Settings_Screen {
 		};
 
 		WPCPM_Settings_Rows::select_row( 'mentors_table', __( 'Mentors table', 'wpcredits-program-manager' ), $settings['mentors_table'], $tables, '', $by_id );
+
+		// Only the mentors sync picks mentors by a status of the base. Once the site keeps the record a mentor is active or
+		// inactive on their own record, so the row is not drawn, and a Save that does not post it keeps it as stored.
+		if ( ! self::site_keeps_people() ) {
+			WPCPM_Settings_Rows::select_row( 'mentor_status', __( 'Mentor status to sync', 'wpcredits-program-manager' ), $settings['mentor_status'], WPCPM_Settings_Choices::mentor_statuses( $settings ), __( 'Only mentors holding this Airtable status get an account.', 'wpcredits-program-manager' ), WPCPM_Settings_Rows::typed( 'status', WPCPM_Settings_Choices::why_empty( 'mentor_statuses', $settings ) ) );
+		}
+
 		WPCPM_Settings_Rows::select_row( 'reports_table', __( 'Students Reports table', 'wpcredits-program-manager' ), $settings['reports_table'], $tables, $help( __( 'Holds the internship dates, links and contribution team shown on the mentor page.', 'wpcredits-program-manager' ) ), $by_id );
 		WPCPM_Settings_Rows::select_row( 'students_table', __( 'Students table', 'wpcredits-program-manager' ), $settings['students_table'], $tables, $help( __( 'The students and mentors syncs read it, and an institution\'s student edits are written to it.', 'wpcredits-program-manager' ) ), $by_id );
 		WPCPM_Settings_Rows::select_row( 'institutions_table', __( 'Institutions table', 'wpcredits-program-manager' ), $settings['institutions_table'], $tables, '', $by_id );
@@ -1640,989 +1786,6 @@ class WPCPM_Settings_Screen {
 		}
 
 		printf( '<p class="wpcpm-lede">%s</p>', $sentence ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The sentence escaped above, and each link built from escaped parts.
-	}
-
-	/**
-	 * The Students and mentors tab: who is on the program, what happens when somebody leaves it,
-	 * the accounts, and where each lands after logging in.
-	 *
-	 * The status lists are shared by both audiences: a current student is anyone a mentor is
-	 * currently mentoring, so the same two lists decide who is a current student and who has
-	 * finished.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_tab_people( array $settings ) {
-		$site = self::site_keeps_people();
-
-		// Automatic sync has no row once the site keeps the record, and a Save of this tab reads a box it does not receive
-		// as unticked, so the stored answer is carried as it stands.
-		if ( $site ) {
-			self::carry_switch( 'auto_sync', $settings );
-		}
-
-		// Both lists in the form they are kept in, which is the form the boxes post, so a status the
-		// list keeps sanitized is found again among the boxes.
-		$current = WPCPM_Settings::clean_list( (array) $settings['student_statuses'] );
-		$past    = WPCPM_Settings::clean_list( (array) $settings['past_statuses'] );
-		$choices = WPCPM_Settings_Choices::status_lists( $settings );
-
-		// The list as this page draws it, one hidden field a status, so the save can tell a list
-		// somebody changed from one the page only carried back, and keeps whatever the stored list
-		// gains meanwhile, a published track's status above all (BUILDER-3). On the form, not in the
-		// row, which is a textarea or a checkbox list depending on whether Airtable answers.
-		foreach ( (array) $settings['student_statuses'] as $drawn ) {
-			printf(
-				'<input type="hidden" name="%1$s[]" value="%2$s" />',
-				esc_attr( WPCPM_Settings::FIELD_DRAWN_STATUSES ),
-				esc_attr( (string) $drawn )
-			);
-		}
-
-		// A box is locked where the save would refuse its change, judged as each refusal judges it: a
-		// live track's status Currently mentoring holds cannot leave it, the status taken in the form
-		// the list keeps it in (`WPCPM_Settings::tracks_dropped_by()`), and one Past students lacks
-		// cannot join it, folded as the track rules fold it (`WPCPM_Settings::tracks_ended_by()`).
-		// Both refusals still hold the save. A Currently mentoring box names the track it is kept
-		// for; in Past students every live track's box is locked for the one reason, which its group
-		// says once, under its name, rather than each box beside itself. A Past students box the list
-		// holds ticked is never locked: taking a status out of it is refused nothing, and the fold
-		// cannot see every spelling (a "<" the list keeps as `&lt;` is not the track's "<"), so a
-		// track can stay live beside its status ticked there, which must still come out.
-		$current_locked = array();
-		$past_locked    = array();
-
-		foreach ( WPCPM_Settings_Choices::tracks_statuses() as $status => $track ) {
-			$listed = WPCPM_Settings::clean_list( array( $status ) );
-
-			if ( array() === $listed ) {
-				continue;
-			}
-
-			$listed = $listed[0];
-			$ended  = class_exists( 'WPCPM_Track_Definition' ) ? WPCPM_Track_Definition::is_refused_status( (string) $status, $past ) : in_array( $listed, $past, true );
-
-			if ( in_array( $listed, $current, true ) ) {
-				/* translators: %s: a track's name. */
-				$current_locked[ $listed ] = sprintf( __( 'Kept while %s is live in the Track Builder.', 'wpcredits-program-manager' ), $track );
-			}
-
-			if ( ! $ended && ! in_array( $listed, $past, true ) ) {
-				$past_locked[ $listed ] = '';
-			}
-		}
-
-		// The note goes with the group the locked boxes are drawn in, whatever the group is called.
-		$past_notes = array();
-
-		foreach ( $choices as $group => $options ) {
-			if ( is_array( $options ) && array() !== array_intersect_key( $options, $past_locked ) ) {
-				$past_notes[ $group ] = __( 'A live track\'s status cannot be a past status.', 'wpcredits-program-manager' );
-			}
-		}
-
-		$statuses_why = WPCPM_Settings_Rows::typed( 'statuses', WPCPM_Settings_Choices::why_empty( 'report_statuses', $settings ) );
-
-		$this->open_section(
-			__( 'Who is on the program', 'wpcredits-program-manager' ),
-			$site
-				? __( 'The statuses that make a student current or past.', 'wpcredits-program-manager' )
-				: __( 'The Airtable statuses that make a student current or past, and the one that gives a mentor an account.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		WPCPM_Settings_Rows::checklist_row(
-			'student_statuses',
-			__( 'Currently mentoring', 'wpcredits-program-manager' ),
-			$current,
-			$choices,
-			__( 'Students holding any of these appear under "Currently mentoring" on their mentor\'s page.', 'wpcredits-program-manager' ),
-			$current_locked,
-			$statuses_why
-		);
-
-		WPCPM_Settings_Rows::checklist_row(
-			'past_statuses',
-			__( 'Past students', 'wpcredits-program-manager' ),
-			$past,
-			$choices,
-			__( 'Statuses that mean mentoring has finished: these students appear in a separate, collapsed section.', 'wpcredits-program-manager' ),
-			$past_locked,
-			$statuses_why,
-			array(),
-			__( 'With none, only current students are shown. A status in both lists counts as current.', 'wpcredits-program-manager' ),
-			$past_notes
-		);
-
-		// Only the mentors sync picks mentors by a status of the base. Once the site keeps the record a mentor is active or
-		// inactive on their own record, so the row is not drawn, and a Save that does not post it keeps it as stored.
-		if ( ! $site ) {
-			WPCPM_Settings_Rows::select_row( 'mentor_status', __( 'Mentor status to sync', 'wpcredits-program-manager' ), $settings['mentor_status'], WPCPM_Settings_Choices::mentor_statuses( $settings ), __( 'Only mentors holding this Airtable status get an account.', 'wpcredits-program-manager' ), WPCPM_Settings_Rows::typed( 'status', WPCPM_Settings_Choices::why_empty( 'mentor_statuses', $settings ) ) );
-		}
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'When someone leaves', 'wpcredits-program-manager' ),
-			$site
-				? __( 'What happens to the account of a mentor or a student who leaves the program.', 'wpcredits-program-manager' )
-				: __( 'What the sync does with the account of a mentor or a student who is no longer on the program.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		// Each rule's answers are a group a screen reader names by the question it answers, as core's
-		// forms name a group of radios: here the row's own label.
-		printf(
-			'<tr><th scope="row">%1$s</th><td><fieldset><legend class="screen-reader-text"><span>%1$s</span></legend><label><input type="radio" name="on_inactive" value="revoke"%2$s> %3$s</label><br><label><input type="radio" name="on_inactive" value="keep"%4$s> %5$s</label></fieldset><p class="description">%6$s</p></td></tr>',
-			esc_html__( 'When a mentor is no longer active', 'wpcredits-program-manager' ),
-			checked( $settings['on_inactive'], 'revoke', false ),
-			esc_html__( 'Remove the Mentor role', 'wpcredits-program-manager' ),
-			checked( $settings['on_inactive'], 'keep', false ),
-			esc_html__( 'Leave the role in place', 'wpcredits-program-manager' ),
-			esc_html__( 'Their student list is cleared either way, and the account itself is never deleted.', 'wpcredits-program-manager' )
-		);
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><fieldset><legend class="screen-reader-text"><span>%1$s</span></legend><label><input type="radio" name="student_on_inactive" value="revoke"%2$s> %3$s</label><br><label><input type="radio" name="student_on_inactive" value="keep"%4$s> %5$s</label></fieldset><p class="description">%6$s</p></td></tr>',
-			esc_html__( 'When a student leaves the program', 'wpcredits-program-manager' ),
-			checked( $settings['student_on_inactive'], 'revoke', false ),
-			esc_html__( 'Remove the Student role, so they lose access to Student-level content', 'wpcredits-program-manager' ),
-			checked( $settings['student_on_inactive'], 'keep', false ),
-			esc_html__( 'Leave the role in place', 'wpcredits-program-manager' ),
-			esc_html__( 'A graduate keeps the role and the Student Report Card either way, the account is never deleted, and program details are kept.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'Accounts', 'wpcredits-program-manager' ),
-			$site
-				? __( 'Whether a new account is emailed its invitation, and whether a mentor is emailed about students assigned to them.', 'wpcredits-program-manager' )
-				: __( 'Whether a new account is emailed its invitation, whether a mentor is emailed about students assigned to them, and whether Airtable is read on a schedule.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		$invitations = __( 'Invitation emails', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="send_welcome_email" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $invitations ),
-			checked( ! empty( $settings['send_welcome_email'] ), true, false ),
-			$site
-				? esc_html__( 'Email each new student a password-reset link as their account is created', 'wpcredits-program-manager' )
-				: esc_html__( 'Email each new mentor and student a password-reset link as their account is created, and each mentor whose account already existed when the sync makes them an active mentor', 'wpcredits-program-manager' ),
-			$site
-				? esc_html__( 'Off by default; while it is off, invite people yourself: students under Students and mentors under Mentors, both on the Administrator Dashboard.', 'wpcredits-program-manager' )
-				: esc_html__( 'Off by default: a first sync creates around ninety accounts at once, so leave this off unless you mean to email all of them.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row(
-			$invitations,
-			array(
-				$site
-					? __( 'Invitations are queued and sent a few at a time, so a mail limit cannot swallow half of them unnoticed. You can also invite people yourself, one or several at once: students under Students, mentors under Mentors and institutions\' people under Accounts, all on the Administrator Dashboard.', 'wpcredits-program-manager' )
-					: __( 'Invitations are queued and sent a few at a time rather than all inside the sync, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time on the Accounts tab of the Mentors, Institutions and Students screens, or tick several in the Students or Mentors screen\'s list and invite them together.', 'wpcredits-program-manager' ),
-				// Sponsors move by themselves, whoever keeps the students' record, so their sentence has a switch of its own.
-				WPCPM_Admin_Redirects::sponsors_moved()
-					? __( 'Sponsors\' people are invited under All sponsors on the Administrator Dashboard, one or several companies at once.', 'wpcredits-program-manager' )
-					: __( 'Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.', 'wpcredits-program-manager' ),
-				$site
-					? ''
-					: __( 'A mentor whose account already existed gets the same email, once each time they become active. An Administrator is never sent it, and an account matched by username alone is not linked until Confirm is pressed under Needs confirming on the Mentors screen. A run that would send it to more than five such mentors at once sends none, and those accounts wait in the Accounts tab too.', 'wpcredits-program-manager' ),
-				__( 'A mentor made from an application is sent theirs whatever this says, since it carries the welcome, except an Administrator, and a mentor whose account is not yet confirmed as the person\'s.', 'wpcredits-program-manager' ),
-			)
-		);
-
-		// The mentor's email about students assigned to them: on unless switched off, and the same
-		// sentence of help as the other rows, the rest in its fold.
-		$assigned = __( 'Students assigned to a mentor', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="mentor_assigned_email" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $assigned ),
-			checked( ! empty( $settings['mentor_assigned_email'] ), true, false ),
-			esc_html__( 'Email a mentor when a student is assigned to them', 'wpcredits-program-manager' ),
-			$site
-				? esc_html__( 'One email to a mentor lists every student just assigned to them, and nobody is emailed about students already on their list.', 'wpcredits-program-manager' )
-				: esc_html__( 'One email per mentor per sync lists every student just assigned to them, and nobody is emailed about students already on their list.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row(
-			$assigned,
-			$site
-				? __( 'The email goes out a few minutes after the student is assigned. A student moved over from another mentor counts as assigned, and the former mentor is not told. Past students and students of a test institution are left out. The text is "Student assigned, to the mentor" on the Emails screen.', 'wpcredits-program-manager' )
-				: __( 'A student moved over from another mentor counts as assigned, and the former mentor is not told. Past students and students of a test institution are left out. Until the welcome emails Airtable sends are switched off, the mentor is also copied on the student\'s welcome email. The text is "Student assigned, to the mentor" on the Emails screen.', 'wpcredits-program-manager' )
-		);
-
-		// Read by a person on the settings screen, so it says the cadence outright and had to move
-		// with it: the mentors run left the daily clock in 1.98.2 and joined the students run's, half
-		// an hour behind it. It names the syncs the switch governs, since a manager cannot tell which
-		// from the label; since 1.111.0, when the sponsor record moved onto the site, they are every
-		// sync the plugin runs.
-		//
-		// The WordPress.org profile reads are the *students* run's, phase 2, where a mentor's card is
-		// built (`WPCPM_Students_Sync`); the mentors run makes no WordPress.org request at all, it
-		// reads Airtable tables only. The fold says which run is the expensive one and why.
-		//
-		// Not drawn once the site keeps the record: the students and mentors runs then read nothing, and the institutions
-		// run goes over the site's own list every three hours while the stored answer, carried above, is on.
-		if ( ! $site ) {
-			$auto_sync = __( 'Automatic sync', 'wpcredits-program-manager' );
-
-			printf(
-				'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="auto_sync" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-				esc_html( $auto_sync ),
-				checked( ! empty( $settings['auto_sync'] ), true, false ),
-				esc_html__( 'Read Airtable on a schedule', 'wpcredits-program-manager' ),
-				esc_html__( 'Runs the students, mentors and institutions syncs every three hours, the mentors half an hour after the students.', 'wpcredits-program-manager' )
-			);
-			WPCPM_Settings_Rows::close_row( $auto_sync, __( 'The student rows carry what people are shown on their cards, and the students run is the expensive one, reading a WordPress.org profile per mentor, cached for twelve hours; the mentors run reads the Mentors, Students Reports and Students tables and the names in the tables they link to, and no WordPress.org profile. A run already in progress is left to finish rather than restarted. The students and mentors runs can also be run by hand from the Students and Mentors screens.', 'wpcredits-program-manager' ) );
-		}
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'Landing pages', 'wpcredits-program-manager' ),
-			__( 'Where mentors and students go when they log in.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		WPCPM_Settings_Rows::landing_row(
-			'mentor_home',
-			__( 'Mentor landing page', 'wpcredits-program-manager' ),
-			! empty( $settings['mentor_home'] ),
-			__( 'Use the Mentor Report Card page as the mentor dashboard', 'wpcredits-program-manager' ),
-			__( 'Mentors go there when they log in and in place of the wp-admin Dashboard; their "Mentor Report Card" toolbar link is there either way.', 'wpcredits-program-manager' ),
-			(string) WPCPM_Mentors_Dashboard::page_url(),
-			__( 'They keep access to their own profile screen, and a mentor who followed a link to somewhere specific still lands there instead. Administrators are unaffected.', 'wpcredits-program-manager' )
-		);
-
-		WPCPM_Settings_Rows::landing_row(
-			'student_home',
-			__( 'Student landing page', 'wpcredits-program-manager' ),
-			! empty( $settings['student_home'] ),
-			__( 'Use the Student Report Card page as the student dashboard', 'wpcredits-program-manager' ),
-			__( 'Students go there when they log in and in place of the wp-admin Dashboard; their "Student Report Card" toolbar link is there either way.', 'wpcredits-program-manager' ),
-			(string) WPCPM_Students_Dashboard::page_url(),
-			__( 'Same exceptions as for mentors: a requested destination wins, their own profile screen stays reachable, and anyone who can edit others\' posts is left alone.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
-
-		$this->render_student_registration_settings( $settings );
-		$this->render_student_interest_settings( $settings );
-		$this->render_quiet_students_settings( $settings );
-		$this->render_new_students_settings( $settings );
-		$this->render_cohort_planning_settings( $settings );
-		$this->render_mentor_application_settings( $settings );
-	}
-
-	/**
-	 * What each application form's switch says in its fold of the privacy policy its form links:
-	 * since 1.123.24, the WordPress.org privacy policy (`WPCPM_Form_Guard::POLICY_URL`), not the page
-	 * the site sets under Settings > Privacy. Until then each row warned under its switch while the
-	 * site had no such page, since the form showed the public nothing without one; it no longer waits
-	 * on one, so the row's fold says instead which policy an applicant agrees to, the same words on
-	 * the three rows.
-	 *
-	 * @return string
-	 */
-	private static function policy_note() {
-		return __( 'The form\'s consent box links to the WordPress.org privacy policy, not to this site\'s own privacy page.', 'wpcredits-program-manager' );
-	}
-
-	/**
-	 * The Students and mentors tab's student registration section (1.123.54): whether students can
-	 * register through the form on this site, and the institutions the form offers.
-	 *
-	 * Drawn as the mentor application form's switch is: off by default, the page's address under it
-	 * (read only once the form exists), and the privacy policy the consent box links named in the
-	 * row's fold (`policy_note()`). The institutions are chosen by their Current Stage, from the
-	 * stages Airtable lists, as the pipeline stages are, with the same typed fallback.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_student_registration_settings( array $settings ) {
-		$this->open_section(
-			__( 'Student registrations', 'wpcredits-program-manager' ),
-			__( 'Whether students can register through the form on this site, and which institutions the form offers.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		$register_url  = class_exists( 'WPCPM_Student_Registration_Form' ) ? (string) WPCPM_Student_Registration_Form::page_url() : '';
-		$registrations = __( 'Registrations from students', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="student_registrations_enabled" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $registrations ),
-			checked( ! empty( $settings['student_registrations_enabled'] ), true, false ),
-			esc_html__( 'Take student registrations through the form on this site', 'wpcredits-program-manager' ),
-			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::page_line( $register_url );
-		WPCPM_Settings_Rows::close_row( $registrations, array( self::site_keeps_people() ? __( 'Each registration becomes a student waiting for a decision under Students on the Administrator Dashboard, unless the address is registered already; Registrations, in the same menu, lists every one. While this is off the page shows one sentence saying registrations are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'Each registration is written to the Airtable Students table with an empty Status, as the Airtable form writes it, unless the address belongs to an account on this site or is registered already; the Registrations tab of the Students screen lists every one. While this is off the page shows one sentence saying registrations are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
-
-		$stages = WPCPM_Settings_Choices::institution_stages( $settings );
-		$why    = WPCPM_Settings_Choices::why_empty( 'institution_stages', $settings );
-
-		WPCPM_Settings_Rows::checklist_row(
-			'student_registration_stages',
-			__( 'Institutions offered', 'wpcredits-program-manager' ),
-			WPCPM_Settings::clean_list( isset( $settings['student_registration_stages'] ) ? (array) $settings['student_registration_stages'] : array() ),
-			$stages,
-			__( 'The Current Stage of the institutions the form lists; an institution at another stage is not offered.', 'wpcredits-program-manager' ),
-			array(),
-			WPCPM_Settings_Rows::typed( 'stages', $why ),
-			array(),
-			// The run that brings a new partner is the Institutions check once the site keeps the institutions' record.
-			self::site_keeps_institutions()
-				? __( 'With none ticked, or no institution at a ticked stage, the form says registrations are closed. A new partner appears after the next Institutions check, every three hours.', 'wpcredits-program-manager' )
-				: __( 'With none ticked, or no institution at a ticked stage, the form says registrations are closed. A new partner appears after the next institutions sync, every three hours.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
-	}
-
-	/**
-	 * The Students and mentors tab's section for interest from students (1.123.64): whether the
-	 * student interest form takes anything, and who is told of a new interest.
-	 *
-	 * The switch is drawn as the student registration form's is, with the address of the page an
-	 * editor placed the form on under it, and is on unless an Administrator switches it off. The
-	 * list is drawn as the mentor applications' Who is mailed list is, under a label of its own, since
-	 * a tab's two rows of one name would read alike to a screen reader.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_student_interest_settings( array $settings ) {
-		$this->open_section(
-			__( 'Interest from students', 'wpcredits-program-manager' ),
-			__( 'Whether a student whose institution is not in the program yet can say so through the form on this site, and who is told.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		$interest_url = class_exists( 'WPCPM_Student_Interest_Form' ) ? (string) WPCPM_Student_Interest_Form::page_url() : '';
-		$interests    = __( 'Student interest form', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="student_interest_open" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $interests ),
-			checked( ! empty( $settings['student_interest_open'] ), true, false ),
-			esc_html__( 'Take interest from students through the form on this site', 'wpcredits-program-manager' ),
-			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
-		);
-
-		// The page is an editor's to make, so with none the line says how, where the other forms'
-		// say to re-activate the plugin (`WPCPM_Settings_Rows::page_line()`).
-		if ( '' !== $interest_url ) {
-			WPCPM_Settings_Rows::page_line( $interest_url );
-		} else {
-			printf( '<p class="description wpcpm-warning">%s</p>', esc_html__( 'The form is on no published page yet: add the Student Interest Form block to a page and publish it.', 'wpcredits-program-manager' ) );
-		}
-
-		WPCPM_Settings_Rows::close_row( $interests, array( self::site_keeps_people() ? __( 'The form is the Student Interest Form block, or the [wpcpm_student_interest] shortcode, on a page of your choosing; the plugin makes no page for it. Every interest is stored for an Administrator to follow up in Interest from students, a card on the Overview of the Administrator Dashboard. While this is off the form shows one sentence saying it is closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'The form is the Student Interest Form block, or the [wpcpm_student_interest] shortcode, on a page of your choosing; the plugin makes no page for it. Every interest is stored for an Administrator to follow up on the Interests tab of the Students screen, and the form writes nothing to Airtable. While this is off the form shows one sentence saying it is closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
-
-		WPCPM_Settings_Rows::reviewers_row(
-			'student_interest_notify',
-			__( 'Who hears of a new interest', 'wpcredits-program-manager' ),
-			isset( $settings['student_interest_notify'] ) ? (string) $settings['student_interest_notify'] : '',
-			__( 'Addresses told of each new interest from a student; with none here, every Administrator is written to.', 'wpcredits-program-manager' ),
-			__( 'The email names the institution and its country and links the interest. It carries none of the student\'s answers, which are read on the site. The representative a student names is never emailed by the site.', 'wpcredits-program-manager' ),
-			'',
-			true
-		);
-
-		$this->close_section();
-	}
-
-	/**
-	 * The Students and mentors tab's quiet students section: the switch for the daily list of
-	 * students with no activity for a while, and how many days of quiet put a student on it.
-	 *
-	 * Off by default; Preview shows Administrators the list on the dashboard and mails nobody, so a
-	 * person can see who the line would reach before it reaches anyone.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_quiet_students_settings( array $settings ) {
-		$this->open_section(
-			__( 'Quiet students', 'wpcredits-program-manager' ),
-			__( 'Whether the site keeps a daily list of students who have gone quiet, and after how many days.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		WPCPM_Settings_Rows::select_row(
-			'student_flags_mode',
-			__( 'Daily list', 'wpcredits-program-manager' ),
-			isset( $settings['student_flags_mode'] ) ? (string) $settings['student_flags_mode'] : 'off',
-			array(
-				'off'     => __( 'Off', 'wpcredits-program-manager' ),
-				'preview' => __( 'Preview: Administrators see the card, nothing is mailed', 'wpcredits-program-manager' ),
-				'on'      => __( 'On', 'wpcredits-program-manager' ),
-			),
-			__( 'Off keeps no list; Preview keeps it for Administrators and mails nobody.', 'wpcredits-program-manager' ),
-			'off'
-		);
-
-		WPCPM_Settings_Rows::number_row(
-			'student_quiet_days',
-			__( 'Days of quiet', 'wpcredits-program-manager' ),
-			isset( $settings['student_quiet_days'] ) ? (int) $settings['student_quiet_days'] : 14,
-			7,
-			60,
-			__( 'A student is quiet after this many days, from 7 to 60, with no sign-in, visit, call or report, no press of "We\'ve already talked" and nothing booked ahead.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
-	}
-
-	/**
-	 * The Students and mentors tab's cohort planning section: how many students one mentor takes, which
-	 * the cohort timeline on the Administrator Dashboard multiplies the active mentors by (1.123.68).
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_cohort_planning_settings( array $settings ) {
-		$this->open_section(
-			__( 'Cohort planning', 'wpcredits-program-manager' ),
-			__( 'How many students one mentor takes, for the mentor places on the cohort timeline.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		WPCPM_Settings_Rows::number_row(
-			'students_per_mentor',
-			__( 'Students per mentor', 'wpcredits-program-manager' ),
-			isset( $settings['students_per_mentor'] ) ? (int) $settings['students_per_mentor'] : 3,
-			1,
-			20,
-			__( 'The cohort timeline counts this many places for each active mentor, from 1 to 20.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
-	}
-
-	/**
-	 * The Students and mentors tab's new students section: the switch for the first-week checklist
-	 * card on the Student Report Card. Off by default; the time it first goes on decides who is new.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_new_students_settings( array $settings ) {
-		$this->open_section(
-			__( 'New students', 'wpcredits-program-manager' ),
-			__( 'Whether new students see a first-week checklist on their Student Report Card.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		$label = __( 'First-week checklist', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="student_checklist_enabled" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $label ),
-			checked( ! empty( $settings['student_checklist_enabled'] ), true, false ),
-			esc_html__( 'Show new students the "Your first weeks" card', 'wpcredits-program-manager' ),
-			esc_html__( 'A card of the first things to do, shown only to new students.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row( $label, array( __( 'Students whose track began in the four weeks before this was first turned on, and everyone who joins after, see it. It gates nothing.', 'wpcredits-program-manager' ) ) );
-
-		$this->close_section();
-	}
-
-	/**
-	 * The Students and mentors tab's last section, the mentor application form (1.122.31): whether
-	 * it takes applications, whether a selected applicant is made a mentor on the site (1.122.33),
-	 * who is told of each application, the link the selection email gives, and when a selected
-	 * application lapses.
-	 *
-	 * Drawn as the Sponsors tab draws its form's switch: off by default, the privacy policy the form
-	 * links named in the row's fold (`policy_note()`), and the page's address under it.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_mentor_application_settings( array $settings ) {
-		$this->open_section(
-			__( 'Mentor applications', 'wpcredits-program-manager' ),
-			__( 'Whether people can apply to mentor through the form on this site, who is told when they do, and what a selected applicant is sent.', 'wpcredits-program-manager' ),
-			'the-students-and-mentors-tab'
-		);
-
-		$apply_url    = class_exists( 'WPCPM_Mentor_Application_Form' ) ? (string) WPCPM_Mentor_Application_Form::page_url() : '';
-		$applications = __( 'Applications from mentors', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="mentor_applications_enabled" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $applications ),
-			checked( ! empty( $settings['mentor_applications_enabled'] ), true, false ),
-			esc_html__( 'Take mentor applications through the form on this site', 'wpcredits-program-manager' ),
-			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::page_line( $apply_url );
-		WPCPM_Settings_Rows::close_row( $applications, array( self::site_keeps_people() ? __( 'Every application is stored for an Administrator to decide under Mentor applications on the Administrator Dashboard. While this is off the page shows one sentence saying applications are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'Every application is stored for an Administrator to decide on the Mentors screen\'s Waiting for review tab, and the form writes nothing to Airtable. While this is off the page shows one sentence saying applications are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
-
-		// Make mentors from applications (1.122.33): off until the launch (owner item 1), the one switch
-		// `WPCPM_Mentor_Activation::enabled()` reads before it makes anybody a mentor.
-		$activation = __( 'Make mentors from applications', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="mentor_activation_enabled" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $activation ),
-			checked( ! empty( $settings['mentor_activation_enabled'] ), true, false ),
-			esc_html__( 'Make a mentor of each selected applicant whose course shows, or for whom The course is completed is pressed', 'wpcredits-program-manager' ),
-			esc_html__( 'Off by default.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row( $activation, __( 'While it is off, an applicant whose course shows waits under Course pending.', 'wpcredits-program-manager' ) );
-
-		WPCPM_Settings_Rows::reviewers_row(
-			'mentor_notify',
-			__( 'Who is mailed', 'wpcredits-program-manager' ),
-			isset( $settings['mentor_notify'] ) ? (string) $settings['mentor_notify'] : '',
-			__( 'Addresses told of each new mentor application; with none here, every Administrator is written to.', 'wpcredits-program-manager' ),
-			__( 'The email names the applicant and their WordPress.org profile and links the application. It carries none of their other answers, which are read on the site.', 'wpcredits-program-manager' ),
-			'',
-			true
-		);
-
-		WPCPM_Settings_Rows::text_row(
-			'mentor_course_link',
-			__( 'Mentors\' course invitation link', 'wpcredits-program-manager' ),
-			isset( $settings['mentor_course_link'] ) ? (string) $settings['mentor_course_link'] : '',
-			__( 'The link the selection email gives a selected applicant to join the mentors\' course.', 'wpcredits-program-manager' ),
-			'url',
-			'',
-			'',
-			__( 'Select is refused while this is empty, since the selection email would have no link to give. Only an https link is kept.', 'wpcredits-program-manager' )
-		);
-
-		WPCPM_Settings_Rows::number_row(
-			'mentor_lapse_days',
-			__( 'Selected applications lapse after (days)', 'wpcredits-program-manager' ),
-			isset( $settings['mentor_lapse_days'] ) ? (int) $settings['mentor_lapse_days'] : 90,
-			14,
-			365,
-			__( 'A selected applicant whose course has not shown after this many days is moved to Lapsed with a dated note, and Select is offered on the row again.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
-	}
-
-	/**
-	 * The Institutions tab.
-	 *
-	 * A tab of its own, and not rows under Students. The application form was once the one
-	 * institution setting with a control, drawn at the foot of the Students card, and it read as a
-	 * student setting: the heading above it said Students module, and a program manager scanning for
-	 * what institutions can do had no reason to look under it.
-	 *
-	 * Four more had existed since Phase 0 with no control at all, which meant the only way to change
-	 * any of them was code. They are here for the same reason: a setting nobody can find is a setting
-	 * nobody can use.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_institution_settings( array $settings ) {
-		$this->open_section(
-			__( 'Applications and enrollment', 'wpcredits-program-manager' ),
-			// Once the site keeps the institutions' record the run syncs with nothing: this tab names it the Institutions
-			// check, as its own screen does, in each sentence that speaks of it.
-			self::site_keeps_institutions()
-				? __( 'How schools join the program and put their students on it: the public application form, enrollment lists, and accounts the Institutions check creates.', 'wpcredits-program-manager' )
-				: __( 'How schools join the program and put their students on it: the public application form, enrollment lists, and accounts the sync creates.', 'wpcredits-program-manager' ),
-			'the-institutions-tab'
-		);
-
-		// The public application form. Off by default and switched on here, because turning it
-		// on publishes a page that strangers can post to, which is not a thing to inherit from
-		// an update. The privacy policy the form links is named in the row's fold rather than in a
-		// document nobody will read at the moment they need it (`policy_note()`).
-		$apply_url = class_exists( 'WPCPM_Institution_Application' ) ? (string) WPCPM_Institution_Application::page_url() : '';
-
-		$applications = __( 'Applications from institutions', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="applications_enabled" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $applications ),
-			checked( ! empty( $settings['applications_enabled'] ), true, false ),
-			esc_html__( 'Take applications through the form on this site', 'wpcredits-program-manager' ),
-			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::page_line( $apply_url );
-		WPCPM_Settings_Rows::close_row( $applications, array( __( 'Every submission is stored for an Administrator to read on the Administrator Dashboard, and nothing is created until somebody approves it. While this is off the page shows one sentence saying applications are closed.', 'wpcredits-program-manager' ), self::policy_note() ) );
-
-		// Beside the applications switch, because the two are the same kind of decision: both
-		// open a route by which people outside the program put names into it, and a site that
-		// wants one may well not want the other.
-		$enrollment = __( 'Enrollment lists from institutions', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="import_enabled" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $enrollment ),
-			checked( ! empty( $settings['import_enabled'] ), true, false ),
-			esc_html__( 'Let an institution send a list of students to enroll', 'wpcredits-program-manager' ),
-			esc_html__( 'Adds an "Enroll students" section to the Institution Dashboard, where a school chooses the program and the term and then adds one student or sends a CSV.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row(
-			$enrollment,
-			array(
-				__( 'The list is read and checked against the program records, and the school sees what was understood before anything is created. While this is off the section does not appear at all.', 'wpcredits-program-manager' ),
-				sprintf(
-					/* translators: 1: checks per hour, 2: rows per day. */
-					__( 'Ceilings per institution: %1$s checks an hour and %2$s students a day. Files are read and never stored.', 'wpcredits-program-manager' ),
-					class_exists( 'WPCPM_Institution_Import' ) ? number_format_i18n( WPCPM_Institution_Import::CHECKS_PER_HOUR ) : '',
-					class_exists( 'WPCPM_Institution_Import' ) ? number_format_i18n( WPCPM_Institution_Import::ROWS_PER_DAY ) : ''
-				),
-			)
-		);
-
-		$provision = __( 'Create accounts automatically', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="institution_provision" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $provision ),
-			checked( ! empty( $settings['institution_provision'] ), true, false ),
-			self::site_keeps_institutions()
-				? esc_html__( 'Let the Institutions check create the first account for a Confirmed institution', 'wpcredits-program-manager' )
-				: esc_html__( 'Let the sync create the first account for a Confirmed institution', 'wpcredits-program-manager' ),
-			// Once the site keeps the record, the address is the institution's own on the site (1.123.104, G10).
-			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? esc_html__( 'From the institution\'s contact email on the site, and only for a Confirmed institution whose agreement is recorded and that has never had a member.', 'wpcredits-program-manager' )
-				: esc_html__( 'From the Contact Email Airtable holds, and only for a Confirmed institution whose agreement is recorded and that has never had a member.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row( $provision, __( 'An address that already belongs to an account is left alone, and the institution is listed with the reason under No account, in Accounts. With this off, accounts are created only when somebody presses Create account there.', 'wpcredits-program-manager' ) );
-
-		$this->close_section();
-
-		// Which Administrator a new institution goes to: its section, with the heading every section has,
-		// is drawn by the class that cleans what it posts.
-		WPCPM_Institution_Areas::render_settings( $settings );
-
-		$this->open_section(
-			__( 'Landing page', 'wpcredits-program-manager' ),
-			__( 'Where institution accounts go when they log in.', 'wpcredits-program-manager' ),
-			'the-institutions-tab'
-		);
-
-		WPCPM_Settings_Rows::landing_row(
-			'institution_home',
-			__( 'Institution landing page', 'wpcredits-program-manager' ),
-			! empty( $settings['institution_home'] ),
-			__( 'Use the Institution Dashboard page as the institution dashboard', 'wpcredits-program-manager' ),
-			__( 'Institution accounts go there when they log in and in place of the wp-admin Dashboard; their "Institution Dashboard" toolbar link is there either way.', 'wpcredits-program-manager' ),
-			class_exists( 'WPCPM_Institutions_Dashboard' ) ? (string) WPCPM_Institutions_Dashboard::page_url() : '',
-			__( 'Same exceptions as for mentors and students.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'When an institution leaves the pipeline', 'wpcredits-program-manager' ),
-			self::site_keeps_institutions()
-				? __( 'What happens to the people of an institution whose stage is moved out of the pipeline.', 'wpcredits-program-manager' )
-				: __( 'What the sync does with the people of an institution that Airtable moves out of the pipeline.', 'wpcredits-program-manager' ),
-			'the-institutions-tab'
-		);
-
-		// The section's heading says when; the row is what it decides, so the two do not repeat. The
-		// answers are a group a screen reader names by the question the section asks, which gives
-		// "Its people" its referent there, where the heading above is out of hearing.
-		$its_people = __( 'Its people', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><fieldset><legend class="screen-reader-text"><span>%2$s</span></legend><label><input type="radio" name="institution_on_inactive" value="revoke"%3$s> %4$s</label><br><label><input type="radio" name="institution_on_inactive" value="keep"%5$s> %6$s</label></fieldset><p class="description">%7$s</p>',
-			esc_html( $its_people ),
-			esc_html__( 'When an institution leaves the pipeline', 'wpcredits-program-manager' ),
-			checked( $settings['institution_on_inactive'], 'revoke', false ),
-			esc_html__( 'Remove its people, so they lose access to its students', 'wpcredits-program-manager' ),
-			checked( $settings['institution_on_inactive'], 'keep', false ),
-			esc_html__( 'Leave its people in place, its representatives seeing only the Overview and the Agreement', 'wpcredits-program-manager' ),
-			esc_html__( 'Either way its agreement stops counting as recorded, and until it is back at an active stage its representatives see only the Overview and the Agreement.', 'wpcredits-program-manager' )
-		);
-		// Once the site keeps the record (release 2), a school's stage is moved on its Partnership card.
-		WPCPM_Settings_Rows::close_row(
-			$its_people,
-			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'An institution leaves the pipeline when its stage is moved, on its Partnership card, to one outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the Institutions check leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.', 'wpcredits-program-manager' )
-				: __( 'An institution leaves the pipeline when Airtable moves it to a stage outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the sync leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'Collaboration Agreements', 'wpcredits-program-manager' ),
-			__( 'How long a signed agreement or an application may wait for review, who is emailed about institutions, and where the agreement\'s wording lives.', 'wpcredits-program-manager' ),
-			'the-institutions-tab'
-		);
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><input type="number" class="small-text" name="agreement_review_days" min="1" max="60" value="%2$s"> %3$s<p class="description">%4$s</p></td></tr>',
-			esc_html__( 'Agreement review', 'wpcredits-program-manager' ),
-			esc_attr( (string) $settings['agreement_review_days'] ),
-			esc_html__( 'days', 'wpcredits-program-manager' ),
-			esc_html__( 'How long a signed agreement or an institution\'s application may wait before the queue marks it overdue, and an agreement before the nightly reminder names it.', 'wpcredits-program-manager' )
-		);
-
-		// One setting, honestly named (1.123.26): `agreement_notify` is the key
-		// `WPCPM_Institutions::notify_managers()` writes to unless it is told another, so it is who
-		// gets every email about institutions an Administrator is sent, not the agreements' alone. The
-		// key and its value are kept; the label, the sentence and the notice say what it is.
-		WPCPM_Settings_Rows::reviewers_row(
-			'agreement_notify',
-			__( 'Who is emailed about institutions', 'wpcredits-program-manager' ),
-			(string) $settings['agreement_notify'],
-			// A row's help is one sentence of 160 characters at most, so the items are named short
-			// here and in full in the fold below.
-			__( 'Unassigned applications, agreements, reminders, template problems, details changes and a last member leaving; with nobody named, all Administrators get them.', 'wpcredits-program-manager' ),
-			array(
-				__( 'They are: a new application from an institution that no area gives to an Administrator with an address, a signed agreement uploaded for review, the nightly reminder of agreements waiting past the review days, the notice that the agreement template cannot be used, an institution\'s details corrected, a request to correct them and its withdrawal, and an institution\'s last member leaving.', 'wpcredits-program-manager' ),
-				__( 'Every Administrator account means every account with the WordPress Administrator role, technical ones too, so name somebody.', 'wpcredits-program-manager' ),
-			),
-			__( 'Nobody is named, so every Administrator account gets these emails.', 'wpcredits-program-manager' ),
-			true
-		);
-
-		$wording = __( 'The agreement wording', 'wpcredits-program-manager' );
-		$notes   = WPCPM_Settings_Rows::control_notes( 'agreement_doc_url', $wording );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><input type="url" class="regular-text" id="wpcpm-agreement_doc_url" name="agreement_doc_url" value="%2$s" placeholder="%3$s"%5$s>%6$s<p class="description">%4$s</p>',
-			esc_html( $wording ),
-			esc_attr( (string) $settings['agreement_doc_url'] ),
-			esc_attr__( 'https://docs.google.com/document/d/...', 'wpcredits-program-manager' ),
-			esc_html__( 'The Google Doc the plugin\'s copy of the Collaboration Agreement came from, linked from the template in Agreements; Google addresses only.', 'wpcredits-program-manager' ),
-			$notes['attrs'], // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
-			$notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
-		);
-		WPCPM_Settings_Rows::close_row( $wording, __( 'Held on this site rather than in the code, because the document is editable by anyone holding its link and the plugin\'s source is public.', 'wpcredits-program-manager' ) );
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'Semester reports', 'wpcredits-program-manager' ),
-			__( 'When each institution\'s semester report is drafted, and who is told when it is.', 'wpcredits-program-manager' ),
-			'the-institutions-tab'
-		);
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="report_autodraft" value="1"%2$s> %3$s</label><p class="description">%4$s</p></td></tr>',
-			esc_html__( 'Drafting', 'wpcredits-program-manager' ),
-			checked( ! empty( $settings['report_autodraft'] ), true, false ),
-			esc_html__( 'Draft each institution\'s semester report when the semester ends', 'wpcredits-program-manager' ),
-			esc_html__( 'A daily job drafts a report for every finished semester and tells the Administrators; off, drafts are written only when an Administrator presses Draft now.', 'wpcredits-program-manager' )
-		);
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><input type="number" class="small-text" name="report_autodraft_grace_days" min="7" max="365" value="%2$s"> %3$s<p class="description">%4$s</p></td></tr>',
-			esc_html__( 'Drafting grace', 'wpcredits-program-manager' ),
-			esc_attr( (string) $settings['report_autodraft_grace_days'] ),
-			esc_html__( 'days', 'wpcredits-program-manager' ),
-			esc_html__( 'How long after a semester ends the job waits for students still in progress before drafting anyway; the draft says how many were.', 'wpcredits-program-manager' )
-		);
-
-		WPCPM_Settings_Rows::reviewers_row(
-			'report_notify',
-			__( 'Who reviews reports', 'wpcredits-program-manager' ),
-			(string) $settings['report_notify'],
-			__( 'Addresses told when the job drafts a report; with none, every Administrator is written to.', 'wpcredits-program-manager' ),
-			'',
-			'',
-			true
-		);
-
-		$this->close_section();
-	}
-
-	/**
-	 * The Sponsors tab.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_sponsor_settings( array $settings ) {
-		$this->open_section(
-			__( 'Applications', 'wpcredits-program-manager' ),
-			__( 'Whether companies can apply to sponsor the program through the public form on this site.', 'wpcredits-program-manager' ),
-			'the-sponsors-tab'
-		);
-
-		// The public application form, first on the tab because a sponsor's life on the site begins
-		// with it. Off by default and switched on here, because turning it on publishes a page that
-		// strangers can post to. The privacy policy the form links is named in the row's fold
-		// (`policy_note()`).
-		$apply_url = class_exists( 'WPCPM_Sponsor_Application' ) ? (string) WPCPM_Sponsor_Application::page_url() : '';
-
-		$applications = __( 'Applications from sponsors', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="sponsor_applications_enabled" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $applications ),
-			checked( ! empty( $settings['sponsor_applications_enabled'] ), true, false ),
-			esc_html__( 'Take sponsor applications through the form on this site', 'wpcredits-program-manager' ),
-			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::page_line( $apply_url );
-		WPCPM_Settings_Rows::close_row( $applications, array( __( 'Every submission is stored for an Administrator to decide in Sponsor applications, a card on the Overview of the Administrator Dashboard, and nothing becomes a sponsor until somebody approves it. While this is off the page shows one sentence saying applications are closed.', 'wpcredits-program-manager' ), self::policy_note() ) );
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'Landing page', 'wpcredits-program-manager' ),
-			__( 'Where sponsor accounts go when they log in.', 'wpcredits-program-manager' ),
-			'the-sponsors-tab'
-		);
-
-		// Named and drawn as the other three audiences' landing pages are, by the same row: the page's
-		// address under the switch, or the sentence saying it is missing.
-		WPCPM_Settings_Rows::landing_row(
-			'sponsor_home',
-			__( 'Sponsor landing page', 'wpcredits-program-manager' ),
-			! empty( $settings['sponsor_home'] ),
-			__( 'Send sponsor accounts to the Sponsor Dashboard when they log in', 'wpcredits-program-manager' ),
-			__( 'Instead of the wp-admin Dashboard; mentors and accounts that can edit others\' posts or manage the program are left where WordPress sends them.', 'wpcredits-program-manager' ),
-			class_exists( 'WPCPM_Sponsors_Dashboard' ) ? (string) WPCPM_Sponsors_Dashboard::page_url() : ''
-		);
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'When a sponsor is no longer Approved', 'wpcredits-program-manager' ),
-			__( 'What happens to a sponsor\'s accounts when its status is no longer Approved.', 'wpcredits-program-manager' ),
-			'the-sponsors-tab'
-		);
-
-		$on_inactive = isset( $settings['sponsor_on_inactive'] ) && 'revoke' === $settings['sponsor_on_inactive'] ? 'revoke' : 'keep';
-
-		// The section's heading says when; the row is what it decides, so the two do not repeat. The
-		// answers in the order and the words the other three leaving rules use, the one that removes
-		// first; the default stays the second, Leave, since a pause is often short. They are a group a
-		// screen reader names by the question the section asks, which gives "Its accounts" its
-		// referent there.
-		$its_accounts = __( 'Its accounts', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><fieldset><legend class="screen-reader-text"><span>%2$s</span></legend><label><input type="radio" name="sponsor_on_inactive" value="revoke"%3$s> %4$s</label><br><label><input type="radio" name="sponsor_on_inactive" value="keep"%5$s> %6$s</label></fieldset><p class="description">%7$s</p>',
-			esc_html( $its_accounts ),
-			esc_html__( 'When a sponsor is no longer Approved', 'wpcredits-program-manager' ),
-			checked( 'revoke', $on_inactive, false ),
-			esc_html__( 'Remove its accounts from the sponsor, so they lose access to its Sponsor Dashboard', 'wpcredits-program-manager' ),
-			checked( 'keep', $on_inactive, false ),
-			esc_html__( 'Leave their access in place', 'wpcredits-program-manager' ),
-			esc_html__( 'Nothing is ever deleted, and Paused and Not Moving Forward sponsors keep their accounts by default, because a pause is often short.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row( $its_accounts, __( 'The status is the record: choose the other answer to have a change of status remove the accounts of a sponsor that is no longer Approved.', 'wpcredits-program-manager' ) );
-
-		$this->close_section();
-
-		// Named for the mail, not "Mail", which is a tab of its own, and not as its row is named,
-		// which says who the mail goes to.
-		$this->open_section(
-			__( 'Interest mail', 'wpcredits-program-manager' ),
-			__( 'Where a sponsor\'s interest, and its other mail for an Administrator, goes when no Administrator is assigned to the sponsor.', 'wpcredits-program-manager' ),
-			'the-sponsors-tab'
-		);
-
-		// Every mail meant for a sponsor's program manager takes one road, the assigned manager, else
-		// these addresses, else every manager (`WPCPM_Sponsor_Interests::mail_manager()`), and a new
-		// application, which has no manager yet, comes here first (`WPCPM_Sponsor_Application`).
-		WPCPM_Settings_Rows::reviewers_row(
-			'sponsor_notify',
-			__( 'Who is mailed', 'wpcredits-program-manager' ),
-			isset( $settings['sponsor_notify'] ) ? (string) $settings['sponsor_notify'] : '',
-			__( 'Addresses mailed in place of a sponsor\'s Administrator when it has none; with none here, every Administrator is written to.', 'wpcredits-program-manager' ),
-			__( 'A sponsor\'s interests, a mentor it would like to sponsor, its signed agreement, a problem reported with one of its codes, a warning that its codes are running low, the mail thirty days before its term ends and the mails about the events it plans, changes or cancels go to its assigned Administrator, and to these addresses when it has none. Every new sponsor application comes here too, since a new application has no Administrator yet.', 'wpcredits-program-manager' ),
-			'',
-			true
-		);
-
-		$this->close_section();
-
-		$this->open_section(
-			__( 'Offers', 'wpcredits-program-manager' ),
-			__( 'The sponsors\' logos and offers: how large a logo may be, where students and mentors see the offers, and when a pool of codes is running low.', 'wpcredits-program-manager' ),
-			'the-sponsors-tab'
-		);
-
-		// The sponsors' own uploads and the logos sent with an application both go through
-		// `WPCPM_Image_Upload`, which holds each to this size.
-		printf(
-			'<tr><th scope="row"><label for="logo_max_kb">%1$s</label></th><td><input type="number" min="100" max="8192" step="1" id="logo_max_kb" name="logo_max_kb" value="%2$d" /> %3$s<p class="description">%4$s</p></td></tr>',
-			esc_html__( 'Largest logo', 'wpcredits-program-manager' ),
-			isset( $settings['logo_max_kb'] ) ? (int) $settings['logo_max_kb'] : 1024,
-			esc_html__( 'KB', 'wpcredits-program-manager' ),
-			esc_html__( 'Applies to the logos sponsors upload and the ones sent with an application: PNG, JPEG and WebP only, never SVG.', 'wpcredits-program-manager' )
-		);
-
-		$sponsor_tools = __( 'Tools from our sponsors', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="tools_students" value="1"%2$s> %3$s</label><br /><label><input type="checkbox" name="tools_mentors" value="1"%4$s> %5$s</label><p class="description">%6$s</p>',
-			esc_html( $sponsor_tools ),
-			checked( ! empty( $settings['tools_students'] ), true, false ),
-			esc_html__( 'Show the section on the Student Report Card', 'wpcredits-program-manager' ),
-			checked( ! empty( $settings['tools_mentors'] ), true, false ),
-			esc_html__( 'Show the section on the Mentor Report Card', 'wpcredits-program-manager' ),
-			esc_html__( 'The section lists the live offers, each with its claim button.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row( $sponsor_tools, __( 'With the first box ticked, a student sees the offers open to students; with the second, a mentor sees the offers whose sponsor opened them to mentors. The Administrator Dashboard shows every live offer whatever these say.', 'wpcredits-program-manager' ) );
-
-		$low_stock = __( 'Low-stock warning', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row"><label for="offer_low_stock">%1$s</label></th><td><input type="number" min="1" max="1000" step="1" id="offer_low_stock" name="offer_low_stock" value="%2$d" /> %3$s<p class="description">%4$s</p>',
-			esc_html( $low_stock ),
-			isset( $settings['offer_low_stock'] ) ? (int) $settings['offer_low_stock'] : 10,
-			esc_html__( 'codes left', 'wpcredits-program-manager' ),
-			esc_html__( 'When a pool of one-time codes falls below this many, the sponsor and its Administrator are mailed once.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row( $low_stock, __( 'This is the default for new offers; each offer can set its own.', 'wpcredits-program-manager' ) );
-
-		$this->close_section();
-
-		$this->render_tier_settings( $settings );
-	}
-
-	/**
-	 * The Sponsors tab's last section: the switch that launches the sponsor tiers
-	 * (`WPCPM_Sponsor_Tiers::live()`), and the grace date the daily run waits for (`grace_until()`).
-	 *
-	 * The switch keeps the name every sentence that points a manager at it uses ("while Sponsor tiers
-	 * is switched on in Settings"), so the section is headed Tiers rather than repeat it. Its one
-	 * sentence says what turning it on and off does to the Partners page; the list of everything else
-	 * it turns on is long, and waits in its fold.
-	 *
-	 * @param array $settings Current settings.
-	 */
-	private function render_tier_settings( array $settings ) {
-		$this->open_section(
-			__( 'Tiers', 'wpcredits-program-manager' ),
-			__( 'The switch that launches the sponsor tiers, and the day through which nothing a sponsor\'s tier does not cover goes dormant.', 'wpcredits-program-manager' ),
-			'the-sponsors-tab'
-		);
-
-		$tiers = __( 'Sponsor tiers', 'wpcredits-program-manager' );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="sponsor_tiers_live" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
-			esc_html( $tiers ),
-			checked( ! empty( $settings['sponsor_tiers_live'] ), true, false ),
-			esc_html__( 'Launch the sponsor tiers', 'wpcredits-program-manager' ),
-			esc_html__( 'Turning this on is the launch: it publishes the Partners page, and turning it off returns the page to draft.', 'wpcredits-program-manager' )
-		);
-		WPCPM_Settings_Rows::close_row(
-			$tiers,
-			array(
-				__( 'It also turns on the Sponsors block and its strip on the landing page, the badge a sponsor puts on its own site, the application form\'s tier question, the handbook listing for Administrators, the partnership tiles a track\'s students see and the offers its partners keep for them, the description for the partner page, the caps a tier puts on posts, and the dormant state; on the Sponsor Dashboard, the At a glance tiles for the tier and for a returned event, the Sponsorship card, the Badge card and the badge in the Sponsor Dashboard\'s header, the Reports card and the reports a sponsor\'s members open there, and the Events card with its planner; and the events lists on the Student Report Card, the Mentor Report Card and the Institution Dashboard, with the Administrator Dashboard\'s Events card and the Overview\'s count of the events waiting, and the reminders the day before each approved event.', 'wpcredits-program-manager' ),
-				__( 'Off until the program announces the tiers: while it is off, Administrators set tiers, terms and funded lines in each sponsor\'s record, and no sponsor sees them.', 'wpcredits-program-manager' ),
-			)
-		);
-
-		WPCPM_Settings_Rows::text_row(
-			'sponsor_tier_grace_until',
-			__( 'Tier grace date', 'wpcredits-program-manager' ),
-			$settings['sponsor_tier_grace_until'],
-			__( 'Through this day, nothing a sponsor\'s tier does not cover goes dormant.', 'wpcredits-program-manager' ),
-			'date',
-			'',
-			'',
-			__( 'From the day after, the daily run applies the tiers as set.', 'wpcredits-program-manager' )
-		);
-
-		$this->close_section();
 	}
 
 	/**
@@ -3340,14 +2503,14 @@ class WPCPM_Settings_Screen {
 
 		// A stop proper says how to finish the way back, so the cut-short line would say it again; a Save's refusal routed
 		// to the stop says only why that Save did nothing, so the line follows it.
-		$stop_says_how = '' !== self::way_back_stop( 'advanced' ) && ! self::way_back_said( 'advanced' )['refused'];
+		$stop_says_how = '' !== self::way_back_stop( self::tab_scope( 'advanced' ) ) && ! self::way_back_said( self::tab_scope( 'advanced' ) )['refused'];
 		$went_back     = class_exists( 'WPCPM_People' ) ? self::way_back_line( WPCPM_People::on_site(), $stop_says_how ) : '';
 
 		if ( '' !== $went_back ) {
 			printf( '<p class="description">%s</p>', esc_html( $went_back ) );
 		}
 
-		$way_back = self::way_back_said( 'advanced' );
+		$way_back = self::way_back_said( self::tab_scope( 'advanced' ) );
 
 		if ( array() !== $way_back['lines'] ) {
 			echo '<ul class="description">';
@@ -3392,6 +2555,8 @@ class WPCPM_Settings_Screen {
 			WPCPM_Settings_Rows::close_row( $people, $details );
 		}
 
+		$this->render_auto_sync( $settings );
+
 		$stages = WPCPM_Settings_Choices::institution_stages( $settings );
 		$why    = WPCPM_Settings_Choices::why_empty( 'institution_stages', $settings );
 
@@ -3403,9 +2568,7 @@ class WPCPM_Settings_Screen {
 			WPCPM_Settings::clean_list( (array) $settings['institution_active_stages'] ),
 			$stages,
 			__( 'An institution at any of these stages is in the pipeline, and one moved to a stage outside the list has left it, so the list cannot be left empty.', 'wpcredits-program-manager' ),
-			array(),
 			WPCPM_Settings_Rows::typed( 'stages', $why ),
-			array(),
 			self::site_keeps_institutions()
 				? __( 'An institution with no stage at all is left alone: the Institutions check does not close its agreement or take its people off it.', 'wpcredits-program-manager' )
 				: __( 'An institution with no stage at all is left alone: the sync does not close its agreement or take its people off it.', 'wpcredits-program-manager' )
@@ -3459,5 +2622,32 @@ class WPCPM_Settings_Screen {
 		WPCPM_Settings_Rows::number_row( 'invite_retention_days', __( 'Settled invitations kept for (days)', 'wpcredits-program-manager' ), $settings['invite_retention_days'], 7, 365, __( 'A settled invitation stays listed this many days, so an Administrator can still see who was invited and never came.', 'wpcredits-program-manager' ) );
 
 		$this->close_section();
+	}
+
+	/**
+	 * The switch of the scheduled runs. Once the site keeps the students' and mentors' record only the institutions' run
+	 * is left to switch, so the row then speaks of it alone.
+	 *
+	 * @param array $settings Current settings.
+	 */
+	private function render_auto_sync( array $settings ) {
+		$check = self::site_keeps_people();
+		$label = $check ? __( 'Institutions check', 'wpcredits-program-manager' ) : __( 'Automatic sync', 'wpcredits-program-manager' );
+
+		printf(
+			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="auto_sync" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
+			esc_html( $label ),
+			checked( ! empty( $settings['auto_sync'] ), true, false ),
+			$check ? esc_html__( 'Check the institutions every three hours', 'wpcredits-program-manager' ) : esc_html__( 'Read Airtable on a schedule', 'wpcredits-program-manager' ),
+			$check
+				? esc_html__( 'The check gives a new institution its Administrator, makes first accounts while that is on, and closes the agreement of an institution that has left.', 'wpcredits-program-manager' )
+				: esc_html__( 'Runs the students, mentors and institutions syncs every three hours, the mentors half an hour after the students.', 'wpcredits-program-manager' )
+		);
+		WPCPM_Settings_Rows::close_row(
+			$label,
+			$check
+				? __( 'While this is off, none of it happens until somebody runs the check, under Scheduled tasks and health on the Administrator Dashboard.', 'wpcredits-program-manager' )
+				: __( 'The student rows carry what people are shown on their cards, and the students run is the expensive one, reading a WordPress.org profile per mentor, cached for twelve hours; the mentors run reads the Mentors, Students Reports and Students tables and the names in the tables they link to, and no WordPress.org profile. A run already in progress is left to finish rather than restarted. The students and mentors runs can also be run by hand from the Students and Mentors screens.', 'wpcredits-program-manager' )
+		);
 	}
 }

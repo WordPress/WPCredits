@@ -5,7 +5,8 @@
  *
  * What this pins: every form of the Institutions, the Students, the Mentors and the Sponsors screen's address, from its tabs, its
  * emails and its links, has one new place on the Administrator Dashboard; a value in the address that is no record and
- * no number is dropped, never carried; an address the table does not know answers '', so the caller
+ * no number is dropped, never carried; a tab of the Settings screen whose settings are cards now leads to their group,
+ * and the tabs that stay do not (1.123.144); an address the table does not know answers '', so the caller
  * changes nothing; and nothing is answered while the dashboard's page is missing, or while the site does
  * not draw the view the address would open.
  *
@@ -71,6 +72,17 @@ class WPCPM_Institutions_Dashboard {
 	public static function card_url( $card, $record ) { return '' === $GLOBALS['school_page'] ? '' : $GLOBALS['school_page'] . '?wpcpm_institution_view=' . $record . '#wpcpm-' . $card; }
 }
 
+function __( $s, $d = null ) { return $s; }
+/** The Settings page's own addresses are bin/test-settings-view.php's; its cards' names of the groups are the real ones. */
+class WPCPM_Settings_Screen {
+	const PROGRAM_TAB = 'program';
+	const MOVED_TABS  = array( 'people' => 'students', 'institutions' => 'institutions', 'sponsors' => 'sponsors' );
+	public static function settings_url( $tab = '' ) { return admin_url( 'admin.php?page=wpcpm-settings' ) . ( '' === $tab ? '' : '&tab=' . $tab ); }
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 
 $fail  = 0;
@@ -293,6 +305,30 @@ $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors' ) ), 'left to WordPress' );
 $GLOBALS['manages'] = true;
 
+// The Settings screen (1.123.144): its page stays in wp-admin's menu for Security, Mail and Advanced, so an address of a tab
+// that became cards is met as the page loads.
+$settings_page = $page . '?wpcpm_view=settings';
+$settings_open = static function ( array $get ) {
+	$_GET = array( 'page' => 'wpcpm-settings' ) + $get;
+	try {
+		WPCPM_Admin_Redirects::handle_settings_page();
+		return 'the screen opens';
+	} catch ( Went $went ) {
+		return $went->getMessage();
+	} finally {
+		$_GET = array();
+	}
+};
+ck( 'each tab whose settings are cards now leads to the page of Settings that holds them', array_map( $settings_open, array( array( 'tab' => 'people' ), array( 'tab' => 'institutions' ), array( 'tab' => 'sponsors' ) ) ), array( '302 ' . $settings_page . '&wpcpm_settings=students', '302 ' . $settings_page . '&wpcpm_settings=institutions', '302 ' . $settings_page . '&wpcpm_settings=sponsors' ) );
+ck( 'and the tab that holds the cards while the dashboard has no page leads to the page of Settings its address names, or to the first', array_map( $settings_open, array( array( 'tab' => 'program' ), array( 'tab' => 'program', 'wpcpm_settings' => 'areas' ), array( 'tab' => 'program', 'wpcpm_settings' => 'nope' ) ) ), array( '302 ' . $settings_page, '302 ' . $settings_page . '&wpcpm_settings=areas', '302 ' . $settings_page ) );
+ck( 'the tabs that stay, the hidden Connection tab, no tab and one nobody knows open the screen', array_map( $settings_open, array( array( 'tab' => 'security' ), array( 'tab' => 'mail' ), array( 'tab' => 'advanced' ), array( 'tab' => 'connection' ), array(), array( 'tab' => 'nope' ), array( 'tab' => array( 'people' ) ) ) ), array_fill( 0, 7, 'the screen opens' ) );
+$GLOBALS['admin_page'] = '';
+ck( 'while the dashboard has no page the settings have not moved, and every address opens the screen, which draws the cards itself', array( WPCPM_Admin_Redirects::settings_moved(), $settings_open( array( 'tab' => 'people' ) ), $settings_open( array( 'tab' => 'program' ) ) ), array( false, 'the screen opens', 'the screen opens' ) );
+$GLOBALS['admin_page'] = $page;
+$GLOBALS['manages']    = false;
+ck( 'somebody who does not manage the program is left to the screen, which refuses them', $settings_open( array( 'tab' => 'people' ) ), 'the screen opens' );
+$GLOBALS['manages'] = true;
+
 // The Sponsors screen (1.123.143): its lists of companies are one view, a company its own page in it, the offers a view of
 // their own, and what waits is on the Overview.
 $to_s     = static function ( array $query ) { return WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-sponsors' ) + $query ); };
@@ -374,7 +410,6 @@ ck( 'and the Mentors screen: the row that opens it and the way to its engagement
 sort( $sponsored );
 ck( 'and the Sponsors screen: the texts that send an Administrator to it, each drawn only until it has moved', $sponsored, array(
 	"class-wpcpm-administrators-cards.php: 'Open on the Sponsors screen'",
-	"class-wpcpm-settings-screen.php: 'Sponsors\\' people are invited one at a time, from the Accounts tab of the Sponsors screen.'",
 	"class-wpcpm-sponsor-application.php: 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\\'s dashboard. Ask the company for another address, or, if the company is already a sponsor here, attach the existing account on purpose from Manage accounts on the Sponsors screen\\'s Accounts tab.'",
 	"class-wpcpm-sponsor-application.php: 'The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application and attach the person\\'s account from Manage accounts on the Sponsors screen\\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.'",
 	"class-wpcpm-sponsor-application.php: 'These sponsors match on the name or on the website host. Approving creates a second record: if this is the same company, reject the application and attach the person\\'s account from Manage accounts on the Sponsors screen\\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.'",

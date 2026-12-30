@@ -26,13 +26,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * found in the list it was chosen from.
  *
  * Each list is read once a request, a failed read included: the Connection tab lists the base's
- * tables ten times and four tables' columns, and the Students and mentors tab two status columns,
+ * tables ten times and four tables' columns, and the statuses' card one status column twice,
  * each from one read of the schema, and asking Airtable for each would spend the base's five
  * requests a second on one page, and wait on each when Airtable does not answer. And a read of the
  * bases or of the schema that failed is remembered five minutes beyond the request
  * (`WPCPM_Airtable::FAILED_TTL`), so an Airtable that does not answer is waited on once, not on every
- * draw of the four screens that read it: the Connection, Students and mentors and Advanced tabs, and
- * the Mentor Status Checker's screen. Reading the lists again forgets it (`read_again()`).
+ * draw of a page that reads it: the Connection and Advanced tabs, the program's cards and the Mentor
+ * Status Checker's screen. Reading the lists again forgets it (`read_again()`).
  */
 final class WPCPM_Settings_Choices {
 
@@ -261,29 +261,85 @@ final class WPCPM_Settings_Choices {
 	}
 
 	/**
-	 * The options of the Institutions table's Current Stage column, which the pipeline stages are
-	 * chosen from.
+	 * The stages an institution can be at, which the pipeline stages are chosen from: the talks' own once the site keeps
+	 * the records, else the options of the Institutions table's Current Stage column.
 	 *
 	 * @param array $settings The settings whose Institutions table is read.
 	 * @return array<string, string>
 	 */
 	public static function institution_stages( array $settings ) {
+		if ( self::from_site() ) {
+			return self::site_stages();
+		}
+
 		list( $table, $field ) = self::status_column( 'institution_stages', $settings );
 
 		return self::status_options( $table, $field );
 	}
 
 	/**
-	 * The choices a status list is drawn from: the Students Reports table's statuses under From
-	 * Airtable, and the status of every track the site runs under From the Track Builder, each status
-	 * once, each as the list stores it. None when Airtable's statuses cannot be read: the live tracks'
-	 * statuses alone are not the list, and boxes for them alone would leave no way to add a status
-	 * Airtable holds.
+	 * The talks' stages, in their order, without Lead: a lead is no institution yet, and no institution on the record can
+	 * be put back to it.
 	 *
-	 * @param array $settings The settings whose Students Reports table is read.
-	 * @return array Group => status as the list stores it => the status as its source spells it.
+	 * @return array<string, string> Stage as the setting stores it => the stage.
+	 */
+	private static function site_stages() {
+		$stages = array();
+
+		foreach ( class_exists( 'WPCPM_Institution_Talks' ) ? WPCPM_Institution_Talks::stages() : array() as $stage ) {
+			$stored = self::stored_form( $stage );
+
+			if ( '' !== $stored && WPCPM_Institution_Talks::STAGE_LEAD !== $stage ) {
+				$stages[ $stored ] = (string) $stage;
+			}
+		}
+
+		return $stages;
+	}
+
+	/**
+	 * The statuses the site knows, each once: the ones both lists hold, every live track's, then every other one a student
+	 * holds now, A to Z, so a status in use that neither list names is in view.
+	 *
+	 * @param array $settings The settings, whose two lists are read.
+	 * @return array<string, string> Status as a list stores it => the status.
+	 */
+	private static function site_statuses( array $settings ) {
+		$held = array_keys( WPCPM_People::counts_by_status() );
+
+		natcasesort( $held );
+
+		$statuses = array();
+
+		foreach ( array( (array) $settings['student_statuses'], array_keys( self::tracks_statuses() ), (array) $settings['past_statuses'], $held ) as $source ) {
+			foreach ( $source as $status ) {
+				$stored = self::stored_form( $status );
+
+				if ( '' !== $stored && ! isset( $statuses[ $stored ] ) ) {
+					$statuses[ $stored ] = (string) $status;
+				}
+			}
+		}
+
+		return $statuses;
+	}
+
+	/**
+	 * The choices a status list is drawn from. Once the site keeps the records, the statuses it knows
+	 * (`site_statuses()`). Before that, the Students Reports table's statuses under From Airtable, and the
+	 * status of every track the site runs under From the Track Builder, each status once, each as the list
+	 * stores it. None when Airtable's statuses cannot be read: the live tracks' statuses alone are not the
+	 * list, and boxes for them alone would leave no way to add a status Airtable holds.
+	 *
+	 * @param array $settings The settings, whose Students Reports table is read, or whose two lists are.
+	 * @return array Status as the list stores it => the status as its source spells it, in groups when there are two
+	 *               sources.
 	 */
 	public static function status_lists( array $settings ) {
+		if ( self::from_site() ) {
+			return self::site_statuses( $settings );
+		}
+
 		$airtable = self::report_statuses( $settings );
 
 		if ( array() === $airtable ) {
@@ -314,9 +370,9 @@ final class WPCPM_Settings_Choices {
 	 * Once the site keeps both records no list is asked of Airtable (`from_site()`), so there is no failure to
 	 * explain: the field is typed, and the row says how.
 	 *
-	 * @param string $reader The list, by its reader: `bases`, `tables`, `columns` (with the table),
+	 * @param string $reader The list, by its reader: `bases`, `tables`, `columns` (with the table), or
 	 *                       `mentor_statuses`, `report_statuses` or `institution_stages` (with the
-	 *                       settings), or `managers`.
+	 *                       settings).
 	 * @param mixed  ...$args The reader's own argument.
 	 * @return string The sentence, which may contain <code> tags and is otherwise escaped; '' when the
 	 *                list is not empty.
@@ -325,12 +381,12 @@ final class WPCPM_Settings_Choices {
 		$reader = (string) $reader;
 		$arg    = array() === $args ? null : $args[0];
 
-		if ( 'managers' !== $reader && self::from_site() ) {
+		if ( self::from_site() ) {
 			return '';
 		}
 
 		// Without the plugin's Airtable client nothing was asked, so no answer can be named.
-		if ( 'managers' !== $reader && ! class_exists( 'WPCPM_Airtable' ) ) {
+		if ( ! class_exists( 'WPCPM_Airtable' ) ) {
 			return esc_html__( 'The list could not be read from Airtable just now.', 'wpcredits-program-manager' );
 		}
 
@@ -354,9 +410,6 @@ final class WPCPM_Settings_Choices {
 
 				$read = self::options_read( $table, $field );
 				break;
-
-			case 'managers':
-				return array() === self::managers() ? esc_html__( 'No Administrator account with an email address was found.', 'wpcredits-program-manager' ) : '';
 
 			default:
 				return '';

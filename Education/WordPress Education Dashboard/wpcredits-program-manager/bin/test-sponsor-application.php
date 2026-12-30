@@ -150,6 +150,7 @@ function wp_register_script( $h, $s, $d = array(), $v = false, $f = false ) {}
 function wp_enqueue_style( $h ) { $GLOBALS['enqueued'][] = $h; }
 function wp_enqueue_script( $h ) { $GLOBALS['enqueued'][] = $h; }
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 require_once __DIR__ . '/stubs/parts-inventory.php';
 require_once __DIR__ . '/stubs/temp-dir.php';
 require_once __DIR__ . '/stubs/cleaners.php';
@@ -741,9 +742,9 @@ $GLOBALS['settings']['sponsor_applications_enabled'] = false;
 // turn the switch on.
 ck( 'with the form switched off every visitor is shown the one sentence saying applications are closed, and no form', WPCPM_Sponsor_Application::render(), '<div class="wpcpm-application"><p class="wpcpm-application__message is-info" role="status">The program is not taking sponsor applications through this form at the moment.</p></div>' );
 $GLOBALS['caps'] = true;
-ck( 'and a manager is told it is switched off, and where', false !== strpos( WPCPM_Sponsor_Application::render(), 'Applications from sponsors' ), true );
+ck( 'and a manager is told it is switched off, and where', false !== strpos( WPCPM_Sponsor_Application::render(), 'switched off' ), true );
 ck( 'under the same sentence every visitor reads', substr_count( WPCPM_Sponsor_Application::render(), 'The program is not taking sponsor applications through this form at the moment.' ), 1 );
-ck( 'the switch by its name on the Settings screen, and the tab it is on', false !== strpos( WPCPM_Sponsor_Application::render(), 'Turn on &quot;Applications from sponsors&quot; on the Sponsors tab of WPCredits Program &gt; Settings when the program is ready to take them.' ), true );
+ck( 'the box by its name on the Public forms card, with the way there', false !== strpos( WPCPM_Sponsor_Application::render(), 'When the program is ready to take applications, tick &quot;Sponsor application is open&quot; in Settings on the Administrator Dashboard, under Public forms. <a href="https://example.test/administrator-dashboard/?view=settings#public-forms">Open Public forms</a></p>' ), true );
 
 reset_world();
 $form = WPCPM_Sponsor_Application::render();

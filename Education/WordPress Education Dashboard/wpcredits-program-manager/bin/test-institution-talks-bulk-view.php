@@ -13,6 +13,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require __DIR__ . '/stubs/talks-world.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-export.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';

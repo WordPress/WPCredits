@@ -683,7 +683,7 @@ ck(
 		'mapp-activated-linked-refused' => array( 'warning', 'The applicant is a mentor now: their existing account is linked and the invitation with the welcome is on its way. Airtable refused the row, so Write the Airtable row again waits on it under Made a mentor.' ),
 		'mapp-already'             => array( 'warning', 'That application was made a mentor already. Nothing was changed.' ),
 		'mapp-already-mentor'      => array( 'success', 'That applicant is a mentor on this site already: the application is filed under Made a mentor with a note, and nothing was sent or written to Airtable.' ),
-		'mapp-off'                 => array( 'error', 'Nothing was done: Make mentors from applications is off, under Mentor applications on the Students and mentors tab of Settings.' ),
+		'mapp-off'                 => array( 'error', 'Nothing was done: Make mentors from applications is off, in Settings under Mentor applications.' ),
 		'mapp-busy'                => array( 'warning', 'Another request is making that applicant a mentor at this moment. Reload the page in a minute to see where it got to.' ),
 		'mapp-no-account'          => array( 'error', 'The account could not be made, so the application waits under Course pending, with the reason on it.' ),
 		'mapp-airtable-written'    => array( 'success', 'The Airtable row is written, and the mentor\'s account holds its record.' ),
@@ -1927,6 +1927,9 @@ function queue_days_named( array $recording ) {
 	$days['by the applicant'] = 'by the site';
 	// The button says what it selects for since 1.123.141; the recording had its first word.
 	$days['Select for the course'] = 'Select';
+	// Two notices named a tab of Settings; since 1.123.144 they name the card.
+	$days['is off, in Settings under Mentor applications.'] = 'is off, under Mentor applications on the Students and mentors tab of Settings.';
+	$days['and none is set. Add it in Settings, under Mentor applications, then select the applicant again.'] = 'and none is set: fill in Mentors\' course invitation link on the Students and mentors tab of WPCredits Program > Settings.';
 
 	array_walk_recursive(
 		$recording,

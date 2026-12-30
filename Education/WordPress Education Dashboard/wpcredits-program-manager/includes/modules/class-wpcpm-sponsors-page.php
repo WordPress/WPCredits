@@ -1,10 +1,11 @@
 <?php
 /**
  * The Partners page, `/partners/`: the program lead's partner page, where the program's sponsors
- * are listed as its partners, in one list in alphabetical order. Created in draft, published by
- * the launch switch, put back to draft when the switch goes off and kept a draft whoever saves it
- * while the switch is off, so nothing about the tiers is public before the program says so (spec
- * section 11).
+ * are listed as its partners, in one list in alphabetical order. Created in draft, published by an
+ * Administrator (`publish()`), put back to draft when the launch switch goes off and kept a draft
+ * whoever saves it while the switch is off, so nothing about the tiers is public before the program
+ * says so (spec section 11). The switch alone never publishes it (1.123.144): a page held back by
+ * hand while the tiers are in use stays held back.
  *
  * The theme prints the partner page's own text around the page's content, through its
  * page-partners.html template (1.123.18): the levels, their amounts and what each includes, and
@@ -30,7 +31,7 @@ final class WPCPM_Sponsors_Page {
 	const SLUG = 'partners';
 
 	/**
-	 * Hooks: the page exists before the switch can publish it; the switch follows the settings
+	 * Hooks: the page exists before anybody can publish it; it follows the switch of the settings
 	 * option; no save takes the page out of draft while the switch is off; a visitor is refused
 	 * the page while the switch is off.
 	 */
@@ -43,8 +44,7 @@ final class WPCPM_Sponsors_Page {
 
 	/**
 	 * Create the page when there is none, a trashed one counting as none, on a program manager's
-	 * admin requests only, and put it where the switch says: a page trashed after the launch
-	 * comes back published.
+	 * admin requests only, as a draft: a page trashed after the launch waits to be published again.
 	 *
 	 * The activation hook does not fire on an in-place update, so a site updated in place would
 	 * never get the page from `activate()` alone; an admin request is where the switch is
@@ -55,15 +55,13 @@ final class WPCPM_Sponsors_Page {
 		// A manager's request alone: `is_admin()` is true for admin-post.php and admin-ajax.php
 		// too, where the public application form and every signed-in sponsor, student and mentor
 		// form post, so the page would be made by whoever posted a form next, as its author. The
-		// page is a manager's to edit, and `follow_switch()` makes it as the manager who flips
-		// the switch anyway.
+		// page is a manager's to edit, and `follow_switch()` makes it as the manager who turns the
+		// switch on anyway.
 		if ( ! is_admin() || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) || self::page_id() > 0 ) {
 			return;
 		}
 
-		if ( self::ensure_page() ) {
-			self::set_published( WPCPM_Sponsor_Tiers::live() );
-		}
+		self::ensure_page();
 	}
 
 	/**
@@ -81,6 +79,17 @@ final class WPCPM_Sponsors_Page {
 		$status = get_post_status( $page_id );
 
 		return $status && 'trash' !== $status ? $page_id : 0;
+	}
+
+	/**
+	 * The page's status, for a screen that says who can read it.
+	 *
+	 * @return string '' while there is no page, or it is in the trash.
+	 */
+	public static function status() {
+		$page_id = self::page_id();
+
+		return $page_id ? (string) get_post_status( $page_id ) : '';
 	}
 
 	/**
@@ -170,7 +179,7 @@ final class WPCPM_Sponsors_Page {
 	}
 
 	/**
-	 * The switch, followed: on publishes the page, off returns it to draft. Runs on the
+	 * The switch, followed: off returns the page to draft, on leaves it as it is. Runs on the
 	 * settings option's update action, which fires only when the stored value changed.
 	 *
 	 * @param mixed $before The settings before the save.
@@ -191,8 +200,8 @@ final class WPCPM_Sponsors_Page {
 	 * While the switch is off, a save of the page lands as a draft whatever status it asked for,
 	 * the trash apart: the block editor's, Quick Edit's, a schedule and a restore from the trash
 	 * all pass through `wp_insert_post()`, so none of them makes the tier copy public before the
-	 * launch. Turning the switch on is unaffected: the settings option's update action fires after
-	 * the option is written, so `live()` already reads on when `set_published()` publishes.
+	 * launch. A Save that turns the switch on and asks for the page is unaffected: the option is
+	 * written first, so `live()` already reads on when `publish()` publishes.
 	 *
 	 * Known by the recorded ID, compared before anything else is read: this runs on every save of
 	 * every post on the site. A page in the trash keeps that ID until an admin request makes
@@ -219,17 +228,42 @@ final class WPCPM_Sponsors_Page {
 	}
 
 	/**
-	 * Publish the page, making it first when there is none, or return it to draft. With no page,
-	 * a trashed one counting as none, there is nothing to return to draft, so the switch turned
-	 * off makes no page.
+	 * Put the page where the switch lets it be, which is what activation and the switch itself ask.
 	 *
-	 * @param bool $on True to publish.
-	 * @return bool Whether the page ends where the switch puts it: published when on; when off,
-	 *              neither public nor scheduled, which is so when there is no page at all.
+	 * Off takes it back to draft; with no page, a trashed one counting as none, there is nothing to
+	 * take back, so none is made. On makes the page when there is none, as a draft, and otherwise
+	 * changes nothing: until 1.123.144 it published the page, so turning the switch off and on, or
+	 * activating the plugin again, made a page public that somebody held back by hand.
+	 *
+	 * @param bool $on Whether the switch is on.
+	 * @return bool Whether the page ends where the switch lets it be: when off, neither public nor
+	 *              scheduled, which is so when there is no page at all; when on, whether there is one.
 	 */
 	public static function set_published( $on ) {
-		if ( ! $on && 0 === self::page_id() ) {
+		if ( $on ) {
+			return self::ensure_page() > 0;
+		}
+
+		$page_id = self::page_id();
+
+		// What is public or about to be is taken back: a published page, and a scheduled one, a
+		// publish waiting to happen. Private and pending are neither, and a manager chose them.
+		if ( ! $page_id || ! in_array( get_post_status( $page_id ), array( 'publish', 'future' ), true ) ) {
 			return true;
+		}
+
+		return self::to_status( $page_id, 'draft' );
+	}
+
+	/**
+	 * Make the page public, creating it first when there is none. The one way the plugin publishes it, asked for by its
+	 * own box on the Settings page, and only while the sponsor tiers are in use.
+	 *
+	 * @return bool Whether the page is public now.
+	 */
+	public static function publish() {
+		if ( ! WPCPM_Sponsor_Tiers::live() ) {
+			return false;
 		}
 
 		$page_id = self::ensure_page();
@@ -238,28 +272,33 @@ final class WPCPM_Sponsors_Page {
 			return false;
 		}
 
-		$status = get_post_status( $page_id );
-		$want   = $on ? 'publish' : 'draft';
+		return 'publish' === get_post_status( $page_id ) || self::to_status( $page_id, 'publish' );
+	}
 
-		if ( $want === $status ) {
-			return true;
-		}
-
-		// Off takes back what is public or about to be: a published page, and a scheduled one, a
-		// publish waiting to happen. Private and pending are neither, and a manager chose them.
-		if ( ! $on && ! in_array( $status, array( 'publish', 'future' ), true ) ) {
-			return true;
-		}
-
-		$result = wp_update_post(
-			array(
-				'ID'          => $page_id,
-				'post_status' => $want,
-			),
-			true
+	/**
+	 * Give the page a status.
+	 *
+	 * @param int    $page_id The page.
+	 * @param string $status  The status.
+	 * @return bool Whether the page has it now.
+	 */
+	private static function to_status( $page_id, $status ) {
+		$page = get_post( $page_id );
+		$post = array(
+			'ID'          => $page_id,
+			'post_status' => $status,
 		);
 
-		return ! is_wp_error( $result ) && get_post_status( $page_id ) === $want;
+		// Published now, whatever day the page carries: WordPress would schedule it for as long as that day is still to
+		// come, for a scheduled page and for the draft one becomes when the tiers go off.
+		if ( 'publish' === $status && $page instanceof WP_Post && strtotime( $page->post_date_gmt . ' UTC' ) > time() ) {
+			$post['post_date']     = current_time( 'mysql' );
+			$post['post_date_gmt'] = current_time( 'mysql', true );
+		}
+
+		$result = wp_update_post( $post, true );
+
+		return ! is_wp_error( $result ) && get_post_status( $page_id ) === $status;
 	}
 
 	/**

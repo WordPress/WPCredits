@@ -170,6 +170,7 @@ function get_current_user_id() { return $GLOBALS['uid']; }
 function wp_get_current_user() { return $GLOBALS['users'][ $GLOBALS['uid'] ] ?? new WP_User( 0 ); }
 function is_user_logged_in() { return $GLOBALS['uid'] > 0; }
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 function get_posts( $a = array() ) { return $GLOBALS['posts']; }
 function wp_count_posts( $t ) { $o = new stdClass(); $o->publish = count( $GLOBALS['posts'] ); return $o; }
 function is_admin() { return false; }
@@ -2226,19 +2227,19 @@ ck( 'and three columns asked for with no contact to put in the third are the two
     ),
     array( true, false, false ) );
 
-// A program manager's Resources, on the Administrator Dashboard, end with the way into wp-admin:
-// the settings, the program's overview and the tools, under a heading of the column's own kind and
+// A program manager's Resources, on the Administrator Dashboard, end with the ways on: the
+// settings, and in wp-admin the program's overview and the tools, under a heading of the column's own kind and
 // in the Updates column's list, so every piece is one the section already wears, after the note
 // under Need help?. Only there, and only for somebody who holds the capability every one of the
 // three screens asks for.
 $GLOBALS['uid']        = 4;
 $administrator_section = WPCPM_Handbook_Assistant::render_resources( 'administrator' );
 $manager_links         = '<h3 class="wpcpm-student__heading">For administrators</h3><ul class="wpcpm-updates">'
-	. '<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="https://example.test/wp-admin/admin.php?page=wpcpm-settings">Settings</a></li>'
+	. '<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="https://example.test/administrator-dashboard/?view=settings">Settings</a></li>'
 	. '<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="https://example.test/wp-admin/admin.php?page=wpcpm">Overview</a></li>'
 	. '<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="https://example.test/wp-admin/admin.php?page=wpcpm-tools">Tools</a></li>'
 	. '</ul>';
-ck( 'an Administrator\'s Resources end with Settings, Overview and Tools in wp-admin, under their own heading, in the Updates column\'s list, after the note under Need help?',
+ck( 'an Administrator\'s Resources end with Settings, and wp-admin\'s Overview and Tools, under their own heading, in the Updates column\'s list, after the note under Need help?',
     array(
         substr( $administrator_section, -strlen( $manager_links . '</div></section>' ) ) === $manager_links . '</div></section>',
         false !== strpos( $administrator_section, 'handbook.</p>' . $manager_links ),

@@ -84,6 +84,8 @@ define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
 
 require_once __DIR__ . '/stubs/temp-dir.php';
+require_once __DIR__ . '/stubs/settings-link.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-settings-screen.php';
 require_once __DIR__ . '/stubs/parts-inventory.php';
 require_once __DIR__ . '/stubs/meta-matcher.php';
 require_once __DIR__ . '/stubs/screen-helpers.php';
@@ -2350,7 +2352,7 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = '';
 $warned = array();
 foreach ( $slugs as $slug ) {
 	$drawn           = render_tab( $slug );
-	$at              = strpos( $drawn, '<div class="notice notice-warning"><p>Airtable is not connected yet, so no institutions can be synced. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-settings">Open settings</a></p></div>' );
+	$at              = strpos( $drawn, '<div class="notice notice-warning"><p>Airtable is not connected yet, so no institutions can be synced. <a href="' . esc_url( WPCPM_Settings_Screen::settings_url( 'connection' ) ) . '">Open settings</a></p></div>' );
 	$warned[ $slug ] = false !== $at && $at < (int) strpos( $drawn, '<nav class="nav-tab-wrapper' );
 }
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = 'pat';
@@ -2881,7 +2883,7 @@ $recon_card  = static function ( $page ) {
 };
 ck( 'a run that kept no such list: the card exactly as before, no count and no list',
 	array( md5( $recon_card( $html ) ), strlen( $recon_card( $html ) ), strpos( $html, 'Addresses whose two rows name different institutions' ) ),
-	array( '069a4efa696c771775caf0ab79dcad00', 6166, false ) );
+	array( 'dad7fdf30dd500b2b5546495a4d20a84', 6224, false ) );
 
 $GLOBALS['opts'][ WPCPM_Roster_Index::OPT_COUNTS ]['reconciliation']['split_addresses'] = array();
 $none_html = render_tab( 'sync' );
@@ -3085,7 +3087,7 @@ ck( 'each count says which half is as old as the sync and which was read now, on
 // stage and the Accounts tab lists Confirmed institutions alone; and the invitations the
 // institution's own dashboard lists (they are not counted here). The institution's card on this
 // screen that both sentences used to send a manager to was never drawn.
-$give_it = 'For a Confirmed institution, give it an account on <a href="https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts">the Accounts tab</a>: create one for its Contact Email under No account, or add a person by name and address under Manage members. An institution at an earlier stage gets its first account when its application is approved, or, while Create accounts automatically is ticked, once it is Confirmed with its agreement recorded.';
+$give_it = 'For a Confirmed institution, give it an account on <a href="https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts">the Accounts tab</a>: create one for its Contact Email under No account, or add a person by name and address under Manage members. An institution at an earlier stage gets its first account when its application is approved, or, while &quot;Make the first account of a Confirmed institution automatically&quot; is ticked in Settings, once it is Confirmed with its agreement recorded.';
 ck( 'the routes in are named, not printed as a zero: under the no-member count on Pipeline and under the contacts count on Sync and storage, the same words send the reader to the Accounts tab, linked, for a Confirmed institution and say how one at an earlier stage gets its first account, and the card that was never drawn is named on neither', array(
 	false !== strpos( $pipeline_html, 'Invitations older than seven days are not counted here' ),
 	false !== strpos( $pipeline_html, '<p class="description">Nobody at an institution counted here can act for it on this site. ' . $give_it . ' Once one member is in, they can invite colleagues from their own dashboard.</p>' ),

@@ -186,6 +186,20 @@ final class WPCPM_Form_Guard {
 	 */
 
 	/**
+	 * Why a public form is closed, for an Administrator who reads its page, with the way to the card that opens it when
+	 * a setting is the reason.
+	 *
+	 * @param string $why        The reason.
+	 * @param bool   $by_setting Whether the Public forms card of Settings puts it right.
+	 * @return string Escaped markup.
+	 */
+	public static function closed_note( $why, $by_setting ) {
+		$link = $by_setting ? ' ' . WPCPM_Settings_View::link( 'public-forms', __( 'Open Public forms', 'wpcredits-program-manager' ) ) : '';
+
+		return '<p class="wpcpm-application__notice">' . esc_html( $why ) . $link . '</p>';
+	}
+
+	/**
 	 * Mint a dwell token for a form being rendered.
 	 *
 	 * Signed with `wp_hash()` so it cannot be forged, bound to the form's nonce so a token

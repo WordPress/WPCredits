@@ -2,41 +2,28 @@
 
 ### Open or close a public form
 
-1. Go to `WPCredits Program > Settings` and find the form in this table.
-2. Tick or untick its box and press **Save settings**.
-
-| Who fills it in | Tab | Row |
-| --- | --- | --- |
-| Students at a school in the program | **Students and mentors** | **Registrations from students** |
-| Students whose school is not in it yet | **Students and mentors** | **Student interest form** |
-| People who want to mentor | **Students and mentors** | **Applications from mentors** |
-| Schools | **Institutions** | **Applications from institutions** |
-| Sponsors | **Sponsors** | **Applications from sponsors** |
+1. On the Administrator Dashboard, choose **Settings**. It opens on **Public forms**.
+2. Tick the form to open it, or untick it to close it.
+3. Press **Save**. The form on the site changes at once.
 
 **If it goes wrong:** The form still says it is closed? Open it while you are signed in. Administrators see the reason there.
 
 ### Choose who is emailed
 
-1. Go to `WPCredits Program > Settings` and find the list in this table.
-2. Untick **Mail every Administrator account instead of the people below**.
-3. Tick the Administrators to email, and type anybody else under **Other addresses**.
-4. Press **Save settings**.
+1. On the Administrator Dashboard, choose **Settings**, then **Who is emailed**.
+2. Open the list. Its heading says who gets the emails now.
+3. Untick **Every Administrator**.
+4. Tick the Administrators to email, and type anybody else under **Other addresses**.
+5. Press **Save**.
 
-| News about | Tab | List |
-| --- | --- | --- |
-| Schools | **Institutions** | **Who is emailed about institutions** |
-| Semester report drafts | **Institutions** | **Who reviews reports** |
-| Mentor applications | **Students and mentors** | **Who is mailed** |
-| Students' interests | **Students and mentors** | **Who hears of a new interest** |
-| Sponsors | **Sponsors** | **Who is mailed** |
-
-A student registration goes to the Administrator of the school's country or region.
+A student registration has no list. It goes to the Administrator of the school's country or region.
 
 ### Give a country or a region to an Administrator
 
-1. Go to `WPCredits Program > Settings`, tab **Institutions**, section **Areas of responsibility**.
-2. For a region, choose the Administrator beside it. For one country, use **Add a country**.
-3. Press **Save settings**.
+1. On the Administrator Dashboard, choose **Settings**, then **Areas**.
+2. For a region, choose the Administrator under its name.
+3. For one country, open **Countries with their own Administrator** and use **Add a country**.
+4. Press **Save**.
 
 New applications from that place go to that Administrator. **Partnerships** names the countries that have schools and no Administrator. Schools that already have an Administrator keep them. To change one, open the school from **Partnerships**.
 
@@ -129,10 +116,10 @@ The program's original tracks have no such button.
 
 ### Switch quiet-student reminders on or off
 
-1. Go to `WPCredits Program > Settings`, tab **Students and mentors**, section **Quiet students**.
-2. Set **Days of quiet**.
-3. Under **Daily list**, choose **Preview** to see the list without sending anything, **On** to send, or **Off**.
-4. Press **Save settings**.
+1. On the Administrator Dashboard, choose **Settings**, then **Students**, and open **Quiet students**.
+2. Under **Daily list**, choose **Preview** to see the list without sending anything, **On** to send, or **Off**.
+3. Set **Days of quiet**.
+4. Press **Save**.
 
 With **On**, a student gets one reminder each time they go quiet, and the mentor gets a list.
 

@@ -187,7 +187,7 @@ add('wpadmin', 'tools-emails-templates', 'list', ADMIN('wpcpm-tool-emails') + '&
 add('wpadmin', 'tools-emails-template-editor', 'invite-institution', ADMIN('wpcpm-tool-emails') + '&tab=templates&edit=invite-institution');
 add('wpadmin', 'tools-emails-footer', 'default', ADMIN('wpcpm-tool-emails') + '&tab=footer');
 add('wpadmin', 'tools-emails-log', 'default', ADMIN('wpcpm-tool-emails') + '&tab=log');
-for (const t of ['connection', 'people', 'institutions', 'sponsors', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings') + `&tab=${t}`, { act: async p => { const s = p.locator('#wpbody-content details:not([open]) > summary').first(); if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await settle(p); } }, note: 'the first Details fold opened' });
+for (const t of ['connection', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings') + `&tab=${t}`, { act: async p => { const s = p.locator('#wpbody-content details:not([open]) > summary').first(); if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await settle(p); } }, note: 'the first Details fold opened' });
 
 // F. The guide: the first screen, and one job with its notes (viewport-tall captures; the page is very long).
 add('guide', 'top', 'first-screen', '/administrator-guide/', { viewportOnly: true });

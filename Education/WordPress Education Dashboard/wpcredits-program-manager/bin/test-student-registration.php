@@ -46,6 +46,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/mentor-applications.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 
 $GLOBALS['settings'] = array();
 
@@ -2211,7 +2212,7 @@ $closed      = array(
 		static function () {
 			$GLOBALS['settings']['student_registrations_enabled'] = false;
 		},
-		'The student registration form is switched off. Turn on "Registrations from students" on the Students and mentors tab of WPCredits Program > Settings when the program is ready to take them.',
+		'The student registration form is switched off. When the program is ready to take registrations, tick "Student registration is open" in Settings on the Administrator Dashboard, under Public forms.',
 	),
 	'Airtable not connected'    => array(
 		static function () {
@@ -2223,7 +2224,7 @@ $closed      = array(
 		static function () {
 			$GLOBALS['settings']['student_registration_stages'] = array( 'Pipeline Stage Nobody Holds' );
 		},
-		'This form is not shown yet: no institution the site holds is at a stage ticked under Institutions offered, on the Students and mentors tab of WPCredits Program > Settings. New partners arrive with the institutions sync, every three hours.',
+		'This form is not shown yet: no institution the site holds is at a stage ticked under "Institutions a student can choose", in Settings on the Administrator Dashboard, under Public forms. New partners arrive with the institutions sync, every three hours.',
 	),
 	'no languages read yet'     => array(
 		static function () {
@@ -2243,8 +2244,8 @@ foreach ( $closed as $case => $set ) {
 	$admin             = WPCPM_Student_Registration_Form::render();
 
 	ck( sprintf( 'closed with %s: the public reads the closed sentence once and no form', $case ), array( $public, WPCPM_Student_Registration_Form::is_open() ), array( $closed_said, 'the switch off' === $case ? false : true ) );
-	ck( sprintf( '   an Administrator also reads the reason, in one notice, and the form is not drawn for them either', $case ),
-		array( substr_count( $admin, 'Student registrations through this form are closed for now.' ), false !== strpos( $admin, '<p class="wpcpm-application__notice">' . esc_html( $set[1] ) . '</p>' ), false !== strpos( $admin, '<form' ) ),
+	ck( sprintf( '   an Administrator also reads the reason, in one notice, with the way to the Public forms card when a setting is the reason, and the form is not drawn for them either', $case ),
+		array( substr_count( $admin, 'Student registrations through this form are closed for now.' ), false !== strpos( $admin, '<p class="wpcpm-application__notice">' . esc_html( $set[1] ) . ( in_array( $case, array( 'the switch off', 'no institution to offer' ), true ) ? ' <a href="https://example.test/administrator-dashboard/?view=settings#public-forms">Open Public forms</a></p>' : '</p>' ) ), false !== strpos( $admin, '<form' ) ),
 		array( 1, true, false ) );
 	ck( sprintf( '   and a post is refused as closed, nothing stored', $case ), array( form_submit( form_posted() )['outcome'], count( form_regs() ) ), array( 'closed', 0 ) );
 }
@@ -2260,7 +2261,7 @@ $GLOBALS['manage']                                  = array( 9 );
 $admin                                              = WPCPM_Student_Registration_Form::render();
 ck( 'closed with no institution to offer once the site keeps the institutions\' record: new partners arrive with the Institutions check, and the reason says sync nowhere',
 	array(
-		false !== strpos( $admin, '<p class="wpcpm-application__notice">' . esc_html( 'This form is not shown yet: no institution the site holds is at a stage ticked under Institutions offered, on the Students and mentors tab of WPCredits Program > Settings. New partners arrive with the Institutions check, every three hours.' ) . '</p>' ),
+		false !== strpos( $admin, '<p class="wpcpm-application__notice">' . esc_html( 'This form is not shown yet: no institution the site holds is at a stage ticked under "Institutions a student can choose", in Settings on the Administrator Dashboard, under Public forms. New partners arrive with the Institutions check, every three hours.' ) . ' <a href="https://example.test/administrator-dashboard/?view=settings#public-forms">Open Public forms</a></p>' ),
 		1 === preg_match( '/sync/i', html_entity_decode( strip_tags( $admin ), ENT_QUOTES ) ),
 	),
 	array( true, false ) );

@@ -596,8 +596,10 @@ final class WPCPM_UI {
 	 *
 	 * @param array $args id (the input's id for one checkbox alone; for a group, each input's id is it and the
 	 *                    option's value, `{id}-{value}`), legend, name, type (radio or checkbox; anything else is
-	 *                    checkbox), options (value to label, or value to `array( 'label' => ..., 'hint' => ... )`),
-	 *                    checked (a value or a list of values), need (required, optional or ''). `required` is printed
+	 *                    checkbox), options (value to label, or value to `array( 'label' => ..., 'hint' => ... )`; with
+	 *                    `'locked' => true` the option is drawn as it is and cannot be changed, and a ticked one still
+	 *                    posts its value: the statuses of the Settings page; with `'address' => ...` in place of a hint an
+	 *                    email address stands on a line of its own under the words, `address()`), checked (a value or a list of values), need (required, optional or ''). `required` is printed
 	 *                    on a radio group's inputs and on a checkbox alone; a group of checkboxes says it in words only.
 	 *                    problem (the refusal sentence of a checkbox alone, tied to it as field() ties a box's: `aria-invalid`,
 	 *                    the sentence named before the option's hint, printed under the label, the wrapper then a field's
@@ -629,13 +631,21 @@ final class WPCPM_UI {
 
 		$items = '';
 		foreach ( $options as $value => $option ) {
-			$value = (string) $value;
-			$words = is_array( $option ) ? (string) ( $option['label'] ?? '' ) : (string) $option;
-			$hint  = is_array( $option ) ? (string) ( $option['hint'] ?? '' ) : '';
-			$id    = $alone ? $base : self::choice_id( $base, $value );
-			$attrs = ' type="' . $type . '" class="wpcpm-ui-choice__input" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '"';
-			if ( in_array( $value, $checked, true ) ) {
+			$value  = (string) $value;
+			$words  = is_array( $option ) ? (string) ( $option['label'] ?? '' ) : (string) $option;
+			$hint   = is_array( $option ) ? (string) ( $option['hint'] ?? '' ) : '';
+			$mail   = is_array( $option ) ? (string) ( $option['address'] ?? '' ) : '';
+			$under  = '' !== $mail ? self::address( $mail ) : esc_html( $hint );
+			$hint   = '' !== $mail ? $mail : $hint;
+			$id     = $alone ? $base : self::choice_id( $base, $value );
+			$attrs  = ' type="' . $type . '" class="wpcpm-ui-choice__input" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '"';
+			$ticked = in_array( $value, $checked, true );
+			$locked = is_array( $option ) && ! empty( $option['locked'] );
+			if ( $ticked ) {
 				$attrs .= ' checked';
+			}
+			if ( $locked ) {
+				$attrs .= ' disabled';
 			}
 			if ( 'required' === $need && ( 'radio' === $type || $alone ) ) {
 				$attrs .= ' required';
@@ -651,8 +661,12 @@ final class WPCPM_UI {
 			}
 			$items .= '<label class="wpcpm-ui-choice" for="' . esc_attr( $id ) . '"><input' . $attrs . '><span class="wpcpm-ui-choice__text">'
 				. '<span class="wpcpm-ui-choice__words" id="' . esc_attr( $id . '-words' ) . '">' . esc_html( $words ) . ( $alone ? self::need_gap( $word ) : '' ) . '</span>'
-				. ( '' !== $hint ? '<span class="wpcpm-ui-choice__hint" id="' . esc_attr( $id . '-hint' ) . '">' . esc_html( $hint ) . '</span>' : '' )
-				. '</span></label>';
+				. ( '' !== $hint ? '<span class="wpcpm-ui-choice__hint' . ( '' !== $mail ? ' wpcpm-ui-choice__address' : '' ) . '" id="' . esc_attr( $id . '-hint' ) . '">' . $under . '</span>' : '' )
+				. '</span>'
+				// A disabled box posts nothing, so a ticked one says so beside it. Inside the label, so the options stay
+				// neighbors and keep the room between them.
+				. ( $locked && $ticked ? '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">' : '' )
+				. '</label>';
 		}
 
 		if ( $alone ) {
@@ -1187,6 +1201,49 @@ final class WPCPM_UI {
 	 */
 	public static function help_link( string $link ): string {
 		return (string) preg_replace( '/^<a class="wpcpm-job-link"/', '<a class="wpcpm-job-link wpcpm-ui-fold__help-link"', $link, 1 );
+	}
+
+	/**
+	 * Open a card of a page whose cards hold what the reader came to change (the Settings page). It is always open, a
+	 * fold's look with nothing to press in its head; or, on a page too long with every card open, it can be closed, and its
+	 * head then says what it holds.
+	 *
+	 * @param array $args id (the card's anchor; its heading's id is it and `-title`), title, names (more classes), end
+	 *                    (escaped markup at the head's right, for a card that is always open), folds (the card can be
+	 *                    closed), phrase (what it holds, in its head) and open (it starts open), for one that folds.
+	 * @return string Escaped markup.
+	 */
+	public static function card_open( array $args ): string {
+		$id    = (string) ( $args['id'] ?? '' );
+		$names = (string) ( $args['names'] ?? '' );
+		$end   = (string) ( $args['end'] ?? '' );
+		$card  = '<section class="wpcpm-ui-fold-card wpcpm-ui-card' . ( '' !== $names ? ' ' . esc_attr( $names ) : '' ) . '" id="' . esc_attr( $id ) . '" aria-labelledby="' . esc_attr( $id . '-title' ) . '">';
+
+		if ( ! empty( $args['folds'] ) ) {
+			return $card . '<details class="wpcpm-ui-fold"' . ( ! empty( $args['open'] ) ? ' open' : '' ) . '><summary class="wpcpm-ui-fold__head">'
+				. self::fold_head(
+					array(
+						'title'    => (string) ( $args['title'] ?? '' ),
+						'title_id' => $id . '-title',
+						'phrase'   => (string) ( $args['phrase'] ?? '' ),
+					)
+				) . '</summary><div class="wpcpm-ui-fold__body">';
+		}
+
+		return $card
+			. '<div class="wpcpm-ui-fold"><div class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title" id="' . esc_attr( $id . '-title' ) . '">' . esc_html( (string) ( $args['title'] ?? '' ) ) . '</h3>'
+			. ( '' !== $end ? '<span class="wpcpm-ui-fold__end">' . $end . '</span>' : '' )
+			. '</div><div class="wpcpm-ui-fold__body">';
+	}
+
+	/**
+	 * Close a card opened by `card_open()`.
+	 *
+	 * @param bool $folds Whether it was opened as a card that can be closed.
+	 * @return string Markup.
+	 */
+	public static function card_close( bool $folds = false ): string {
+		return $folds ? '</div></details></section>' : '</div></div></section>';
 	}
 
 	/**
@@ -1838,6 +1895,17 @@ final class WPCPM_UI {
 		$line = '<a href="' . esc_url( $link ) . '">' . esc_html( $address ) . '</a>';
 
 		return $kept === $address || ! is_email( $kept ) ? $line : $line . '. ' . esc_html( sprintf( $another, $kept ) );
+	}
+
+	/**
+	 * An email address, escaped, with a break opportunity (`<wbr>`) after the @ and after each dot: in a narrow column it
+	 * goes on to the next line between two of its parts, never in the middle of one.
+	 *
+	 * @param string $address The address, escaped here.
+	 * @return string Escaped markup.
+	 */
+	public static function address( string $address ): string {
+		return implode( '<wbr>', array_map( 'esc_html', (array) preg_split( '/(?<=[@.])(?=[^@.])/', $address ) ) );
 	}
 
 	/**

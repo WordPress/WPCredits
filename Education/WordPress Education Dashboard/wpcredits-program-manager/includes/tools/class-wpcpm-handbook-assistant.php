@@ -1097,7 +1097,7 @@ class WPCPM_Handbook_Assistant {
 	}
 
 	/**
-	 * A program manager's way into wp-admin: Settings, the Overview and the Tools screen, under a
+	 * A program manager's ways: Settings, and wp-admin's Overview and Tools screens, under a
 	 * heading of the Resources column's own kind and in the Updates column's list, so every piece
 	 * of it is one the section already wears on every dashboard and a theme that dresses the
 	 * section has dressed this too. The addresses are the ones the plugin's menu registers.
@@ -1106,9 +1106,9 @@ class WPCPM_Handbook_Assistant {
 	 */
 	private static function render_manager_links() {
 		$links = array(
-			array( __( 'Settings', 'wpcredits-program-manager' ), WPCPM_Settings_Screen::SETTINGS_SLUG ),
-			array( __( 'Overview', 'wpcredits-program-manager' ), WPCPM_Admin::MENU_SLUG ),
-			array( __( 'Tools', 'wpcredits-program-manager' ), WPCPM_Admin::TOOLS_SLUG ),
+			array( __( 'Settings', 'wpcredits-program-manager' ), WPCPM_Settings_View::url() ),
+			array( __( 'Overview', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=' . WPCPM_Admin::MENU_SLUG ) ),
+			array( __( 'Tools', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=' . WPCPM_Admin::TOOLS_SLUG ) ),
 		);
 
 		$out  = sprintf( '<h3 class="wpcpm-student__heading">%s</h3>', esc_html__( 'For administrators', 'wpcredits-program-manager' ) );
@@ -1117,7 +1117,7 @@ class WPCPM_Handbook_Assistant {
 		foreach ( $links as $link ) {
 			$out .= sprintf(
 				'<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="%1$s">%2$s</a></li>',
-				esc_url( admin_url( 'admin.php?page=' . $link[1] ) ),
+				esc_url( $link[1] ),
 				esc_html( $link[0] )
 			);
 		}

@@ -19,6 +19,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/mentor-applications-world.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 
 foreach ( array( 'mentor-applications-bulk', 'mentor-applications-bulk-view', 'mentor-applications-view' ) as $file ) {
 	if ( ! file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-' . $file . '.php' ) ) {

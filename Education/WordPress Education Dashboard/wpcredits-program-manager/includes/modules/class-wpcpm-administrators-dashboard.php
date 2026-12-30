@@ -97,6 +97,11 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	const VIEW_REGISTRATIONS = 'student-registrations';
 	/**
+	 * The Settings page, at `?wpcpm_view=settings`, drawn by `WPCPM_Settings_View`: the program's settings, a card for each
+	 * thing they are about, whether the site keeps the record or not (1.123.144).
+	 */
+	const VIEW_SETTINGS = 'settings';
+	/**
 	 * The Mentor applications view, at `?wpcpm_view=mentor-applications`, drawn by `WPCPM_Mentor_Applications_View`: what
 	 * people who want to mentor wrote, and the decision on each, once the site keeps the record (1.123.141).
 	 */
@@ -451,6 +456,8 @@ final class WPCPM_Administrators_Dashboard {
 				WPCPM_Institution_Reports_View::render( self::people_frame() );
 			} elseif ( self::VIEW_REGISTRATIONS === $view ) {
 				WPCPM_Student_Registrations_View::render( self::people_frame() );
+			} elseif ( self::VIEW_SETTINGS === $view ) {
+				WPCPM_Settings_View::render( self::people_frame() );
 			} elseif ( self::VIEW_MENTOR_APPLICATIONS === $view ) {
 				WPCPM_Mentor_Applications_View::render( self::people_frame() );
 			} elseif ( self::VIEW_SPONSORS === $view ) {
@@ -538,6 +545,8 @@ final class WPCPM_Administrators_Dashboard {
 			case self::VIEW_WATCH:
 			case self::VIEW_STUDENTS:
 				return true;
+			case self::VIEW_SETTINGS:
+				return class_exists( 'WPCPM_Settings_View' );
 			case self::VIEW_TALKS:
 				return self::talks_shown();
 			case self::VIEW_MENTORS:
@@ -1108,6 +1117,14 @@ final class WPCPM_Administrators_Dashboard {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), (string) get_permalink( $newest[0] ), 'inbox', array( 'current' => self::VIEW_UPDATES === $view ) );
 		}
 
+		// Settings, the last of the dashboard's own pages (1.123.144). What stays in wp-admin is then named by its three tabs,
+		// so that no two rows are called Settings.
+		$settings = self::is_view( self::VIEW_SETTINGS );
+
+		if ( $settings ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Settings', 'wpcredits-program-manager' ), self::view_url( self::VIEW_SETTINGS ), 'sliders', array( 'current' => self::VIEW_SETTINGS === $view ) );
+		}
+
 		$mentors = isset( $counts['mentor_applications']['n'] ) ? (int) $counts['mentor_applications']['n'] : 0;
 		$admin   = array(
 			WPCPM_Dashboard_Frame::item( __( 'Students', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::students(), 'users', array( 'external' => true ) ),
@@ -1124,7 +1141,7 @@ final class WPCPM_Administrators_Dashboard {
 			WPCPM_Dashboard_Frame::item( __( 'Sponsors and offers', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::sponsors(), 'tag', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Tracks', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-tool-track-builder' ), 'route', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Tools', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-tools' ), 'file', array( 'external' => true ) ),
-			WPCPM_Dashboard_Frame::item( __( 'Settings', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-settings' ), 'sliders', array( 'external' => true ) ),
+			WPCPM_Dashboard_Frame::item( $settings ? __( 'Security, mail, advanced', 'wpcredits-program-manager' ) : __( 'Settings', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-settings' ), 'sliders', array( 'external' => true ) ),
 		);
 
 		// A screen leaves the list once it has moved to the menu above it: Institutions (1.123.139), Students (1.123.140),
@@ -1145,7 +1162,7 @@ final class WPCPM_Administrators_Dashboard {
 			array_splice( $admin, 0, 1 );
 		}
 
-		$items[] = WPCPM_Dashboard_Frame::section( 'wp-admin', __( 'In wp-admin', 'wpcredits-program-manager' ), 'sliders', $admin );
+		$items[] = WPCPM_Dashboard_Frame::section( 'wp-admin', __( 'In wp-admin', 'wpcredits-program-manager' ), 'website', $admin );
 
 		// What the page is for, at length, is in the Administrator guide, which bin/build-docs.php builds from
 		// docs/sections/ and which is published as the site's own /administrator-guide/ page: the menu's help

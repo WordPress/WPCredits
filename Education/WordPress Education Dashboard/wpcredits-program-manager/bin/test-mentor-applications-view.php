@@ -20,6 +20,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/mentor-applications-world.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 
 foreach ( array( 'mentor-applications-bulk', 'mentor-applications-bulk-view', 'mentor-applications-view' ) as $file ) {
 	if ( ! file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-' . $file . '.php' ) ) {
@@ -69,7 +70,7 @@ echo "\n=== The list ===\n";
 $ids  = several();
 $list = page();
 ck( 'it opens with those that need somebody, the longest wait first', names(), array( 'Example Ben', 'Example Cora', 'Example Dag', 'Example Ana' ) );
-ck( 'its title, and how many need the reader', array( title_in( $list ), ledes_in( $list ) ), array( 'Mentor applications', array( '4 applications need you.' ) ) );
+ck( 'its title, and how many need the reader', array( title_in( $list ), ledes_in( $list ) ), array( 'Mentor applications', array( '4 applications need you. Change the course link or the deadline' ) ) );
 ck( 'the sets, each with its count, the ones taken for spam in no other', choices_in( $list ), array( 'Needs you 4', 'Course pending 2', 'All 9', 'Made a mentor 1', 'Lapsed 1', 'Declined 1', 'Spam 1' ) );
 ck( 'what each column holds', heads_in( $list ), array( 'Applicant', 'Applied', 'Where it is', 'Action' ) );
 ck( 'the two that sort', sorts_in( $list ), array( 'Applicant', 'Applied' ) );
@@ -102,7 +103,7 @@ ck( 'and what happens next, with what the reader can do meanwhile: with the dail
 ), array( true, true, true ) );
 $GLOBALS['settings']['mentor_activation_enabled'] = false;
 $off = page( array( SHOW => 'course' ) );
-ck( 'while Make mentors from applications is off, it says that they wait, and there is no box', array( has( plain( $off ), 'Nobody is made a mentor now: Make mentors from applications is off, on the Students and mentors tab of Settings.' ), cans_in( $off ) ), array( true, array() ) );
+ck( 'while Make mentors from applications is off, it says that they wait, and there is no box', array( has( plain( $off ), 'Nobody is made a mentor now: Make mentors from applications is off, in Settings under Mentor applications.' ), cans_in( $off ) ), array( true, array() ) );
 $ids = several();
 App::note_check( $ids['Eli'], 'completed', '' );
 ck( 'a course that shows on the profile is said on the row', has( column( page( array( SHOW => 'course' ) ), 2 )[1], 'the course shows on the profile.' ), true );
@@ -120,7 +121,7 @@ ck( 'sorted by name', names( array( SHOW => 'all', 'wpcpm_mentor_applications_so
 ck( 'an unknown set opens the first one', count( names( array( SHOW => 'everything' ) ) ), 4 );
 here();
 ck( 'nobody asked for more, and no second opinion wanted: each says so in its own words', array( has( plain( page( array( SHOW => 'info' ) ) ), 'No application waits for more information.' ), has( plain( page( array( SHOW => 'second' ) ) ), 'No application waits for a second opinion.' ) ), array( true, true ) );
-ck( 'nothing at all: it says so', array( ledes_in( page() ), has( plain( page() ), 'No application needs you.' ), has( plain( page( array( SHOW => 'spam' ) ) ), 'No application was taken for spam.' ) ), array( array( 'No application needs you.' ), true, true ) );
+ck( 'nothing at all: it says so', array( ledes_in( page() ), has( plain( page() ), 'No application needs you.' ), has( plain( page( array( SHOW => 'spam' ) ) ), 'No application was taken for spam.' ) ), array( array( 'No application needs you. Change the course link or the deadline' ), true, true ) );
 
 echo "\n=== Find ===\n";
 

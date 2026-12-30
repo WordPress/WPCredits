@@ -102,7 +102,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'student_name', 'institution_name' ), array() ),
 	),
 	'student-interest-notice'   => array(
-		'trigger'      => __( 'When an interest from a student passes every check: to the addresses in "Who hears of a new interest" under Interest from students, or, with none set, to every Administrator. An interest that is held or filed as spam sends none.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When an interest from a student passes every check: to the people under Who is emailed, Interest from students, in Settings, or, with none set, to every Administrator. An interest that is held or filed as spam sends none.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: the interest's reference. */
 			__( '[%1$s] New interest from a student: %2$s', 'wpcredits-program-manager' ),

@@ -3017,7 +3017,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				),
 			),
 			'app-no-email'         => array( 'error', __( 'Nothing was sent. This application carries no usable address, so there is nobody to ask.', 'wpcredits-program-manager' ) ),
-			'app-not-sent'         => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the question to its mail server, so the application is exactly where it was and the question is still yours to ask. Try again, and look at the recent mail on the settings screen if it keeps failing.', 'wpcredits-program-manager' ) ),
+			'app-not-sent'         => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the question to its mail server, so the application is exactly where it was and the question is still yours to ask. Try again. If it keeps failing, the Log tab of Tools > Emails says why.', 'wpcredits-program-manager' ) ),
 			'app-info'             => array( 'success', __( 'The question is on its way, with your address to reply to. The application waits in the queue for their answer.', 'wpcredits-program-manager' ) ),
 			'app-rejected'         => array( 'success', __( 'The application is rejected and the applicant has a neutral acknowledgement with no reason in it. Your reason is on the application\'s own history, where the next Administrator can read it.', 'wpcredits-program-manager' ) ),
 			'app-rejected-unsent'  => array( 'warning', __( 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
@@ -3042,7 +3042,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					WPCPM_Institution_Application::RESEND_PER_DAY
 				),
 			),
-			'app-ack-not-sent'     => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the acknowledgement to its mail server, so the application is exactly where it was. Try again, and look at the recent mail on the settings screen if it keeps failing.', 'wpcredits-program-manager' ) ),
+			'app-ack-not-sent'     => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the acknowledgement to its mail server, so the application is exactly where it was. Try again. If it keeps failing, the Log tab of Tools > Emails says why.', 'wpcredits-program-manager' ) ),
 			'app-purged'           => array( 'success', __( 'The application is deleted. The log keeps its reference and the date, and nothing else.', 'wpcredits-program-manager' ) ),
 		);
 	}
@@ -5872,7 +5872,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			esc_html( $before ),
 			sprintf(
 				/* translators: 1: opening link tag to the Accounts tab, 2: closing link tag. */
-				esc_html__( 'For a Confirmed institution, give it an account on %1$sthe Accounts tab%2$s: create one for its Contact Email under No account, or add a person by name and address under Manage members. An institution at an earlier stage gets its first account when its application is approved, or, while Create accounts automatically is ticked, once it is Confirmed with its agreement recorded.', 'wpcredits-program-manager' ),
+				esc_html__( 'For a Confirmed institution, give it an account on %1$sthe Accounts tab%2$s: create one for its Contact Email under No account, or add a person by name and address under Manage members. An institution at an earlier stage gets its first account when its application is approved, or, while "Make the first account of a Confirmed institution automatically" is ticked in Settings, once it is Confirmed with its agreement recorded.', 'wpcredits-program-manager' ),
 				'<a href="' . esc_url( $this->tab_url( self::TAB_ACCOUNTS ) ) . '">',
 				'</a>'
 			),

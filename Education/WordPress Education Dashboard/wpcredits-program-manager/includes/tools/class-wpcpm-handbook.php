@@ -333,7 +333,6 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			__( 'The program\'s rules are fixed and added after it.', 'wpcredits-program-manager' ) . self::persona_last_change(),
 			// Under the help, where it is read before a save, not in the fold.
 			__( 'Students can make the AI Mentor repeat this text, so keep anything private out of it.', 'wpcredits-program-manager' ),
-			'',
 			// While none is saved the box is empty and the default speaks: shown, never as the value.
 			WPCPM_Tutor::default_persona()
 		);

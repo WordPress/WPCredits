@@ -63,7 +63,7 @@ function esc_url( $s ) { return (string) $s; }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 // A filter a check hooks answers through its callback; any other value passes through.
 function apply_filters( $tag, $value, ...$args ) { return isset( $GLOBALS['filters'][ $tag ] ) ? call_user_func( $GLOBALS['filters'][ $tag ], $value, ...$args ) : $value; }
-function add_action() {} function add_filter() {}
+function add_action( $hook, $callback = null ) { $GLOBALS['hooked'][ $hook ][] = $callback; } function add_filter() {}
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
 // The Sponsors entry counts what waits for a manager and keeps the count a minute; nothing is kept here.
@@ -83,6 +83,7 @@ function wp_next_scheduled( $hook ) { return false; }
 function wp_die( $m = '' ) { throw new Exception( 'wp_die: ' . $m ); }
 function get_current_user_id() { return 1; }
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 // The AI Client's stand-in: Need help?'s status line names the provider Connectors has set up, which
 // is none until a check sets one.
 require __DIR__ . '/stubs/ai-client.php';
@@ -301,6 +302,11 @@ ck( 'under it, in order: the Overview, the five audiences, Tools with each tool 
         array( 'Track Builder', "-\u{2009}Track Builder", 'wpcpm-tool-track-builder' ),
         array( 'Settings', 'Settings', 'wpcpm-settings' ),
     ) );
+
+// An address of a tab whose settings are on the Administrator Dashboard now is met before the page prints anything.
+ck( 'the Settings page asks, as it loads, whether its address has a new place',
+    $GLOBALS['hooked']['load-wpcpm_page_wpcpm-settings'] ?? null,
+    array( array( 'WPCPM_Admin_Redirects', 'handle_settings_page' ) ) );
 
 // Core passes a menu title through wptexturize(), which turns a hyphen with a space or an edge on
 // both sides into an en dash; the house rule is plain hyphens, so no title may hold one. The

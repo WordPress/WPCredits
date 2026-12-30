@@ -1488,7 +1488,7 @@ final class WPCPM_Mentor_Activation {
 				return __( 'There is no such mentor application.', 'wpcredits-program-manager' );
 
 			case 'off':
-				return __( 'Nothing was done: Make mentors from applications is off, under Mentor applications on the Students and mentors tab of Settings.', 'wpcredits-program-manager' );
+				return __( 'Nothing was done: Make mentors from applications is off, in Settings under Mentor applications.', 'wpcredits-program-manager' );
 
 			case 'busy':
 				return __( 'Another request is making this applicant a mentor at this moment, so nothing was done.', 'wpcredits-program-manager' );

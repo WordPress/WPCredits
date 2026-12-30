@@ -155,7 +155,7 @@ final class WPCPM_Student_Registrations_View {
 			'value' => $find,
 		);
 
-		self::render_head( (string) $frame['page_name'], esc_html__( 'Registrations', 'wpcredits-program-manager' ), esc_html( self::needs_words() ) );
+		self::render_head( (string) $frame['page_name'], esc_html__( 'Registrations', 'wpcredits-program-manager' ), esc_html( self::needs_words() ) . ' ' . WPCPM_Settings_View::link( 'public-forms', __( 'Open or close the registration form', 'wpcredits-program-manager' ) ) );
 		self::render_said( $frame, $gone );
 		self::render_bar( $show, $find, $field, $state );
 		$without = static function () use ( $first ): string {

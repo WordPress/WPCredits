@@ -205,7 +205,13 @@ function check_admin_referer( $a = -1, $q = '_wpnonce' ) {
 	return true;
 }
 function wp_safe_redirect( $to ) { $GLOBALS['redirected_to'] = $to; throw new Exception( 'redirect' ); }
-function add_query_arg( $k, $v, $u ) { return $u . ( false === strpos( $u, '?' ) ? '?' : '&' ) . $k . '=' . $v; }
+function add_query_arg( ...$given ) {
+	$u = (string) array_pop( $given );
+
+	foreach ( is_array( $given[0] ) ? $given[0] : array( $given[0] => $given[1] ) as $k => $v ) { $u .= ( false === strpos( $u, '?' ) ? '?' : '&' ) . $k . '=' . $v; }
+
+	return $u;
+}
 function wp_die( $m = '' ) { throw new Exception( 'wp_die: ' . $m ); }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function home_url( $p = '' ) { return 'https://example.test' . $p; }
@@ -241,6 +247,12 @@ function selected( $selected, $current = true, $display = true ) {
 	}
 	return $result;
 }
+function is_admin() { return false; }
+function wp_create_nonce( $a = -1 ) { return 'nonce:' . $a; }
+function wp_referer_field( $display = true ) { return ''; }
+function wp_strip_all_tags( $s ) { return trim( strip_tags( (string) $s ) ); }
+function wp_style_is( $h, $l = 'enqueued' ) { return true; }
+function wp_script_is( $h, $l = 'enqueued' ) { return true; }
 function wp_kses( $s, $allowed = array() ) { return strip_tags( (string) $s, '<code>' ); }
 
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
@@ -295,7 +307,13 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php'
 // own settings on their own screens, as the plugin's loader requires them.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-rows.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
@@ -406,82 +424,7 @@ function row( $method, ...$args ) {
 	return (string) ob_get_clean();
 }
 
-/**
- * An element's attributes, as a browser reads them.
- *
- * @param string $tag The attributes of one opening tag.
- * @return array<string, string>
- */
-function attrs( $tag ) {
-	preg_match_all( '#([a-z][a-z-]*)(?:=(["\'])(.*?)\2)?#i', $tag, $found, PREG_SET_ORDER );
-
-	$out = array();
-
-	foreach ( $found as $attr ) {
-		$out[ strtolower( $attr[1] ) ] = isset( $attr[3] ) ? html_entity_decode( $attr[3], ENT_QUOTES ) : '';
-	}
-
-	return $out;
-}
-
-/**
- * What a browser posts from this markup: each named input, its checked boxes only and never a
- * disabled one, each select's chosen option or its first, each textarea's text; a name ending in
- * `[]` as a list, in the order drawn.
- *
- * @param string $html A form's markup.
- * @return array The request, by name.
- */
-function browser_post( $html ) {
-	$post = array();
-	$add  = function ( $name, $value ) use ( &$post ) {
-		if ( '[]' === substr( $name, -2 ) ) {
-			$post[ substr( $name, 0, -2 ) ][] = $value;
-		} else {
-			$post[ $name ] = $value;
-		}
-	};
-
-	preg_match_all( '#<(input|select|textarea)\b([^>]*)>(?:(.*?)</\1>)?#s', $html, $controls, PREG_SET_ORDER );
-
-	foreach ( $controls as $control ) {
-		$a = attrs( $control[2] );
-
-		if ( ! isset( $a['name'] ) || isset( $a['disabled'] ) ) {
-			continue;
-		}
-
-		if ( 'input' === $control[1] ) {
-			$type = isset( $a['type'] ) ? strtolower( $a['type'] ) : 'text';
-
-			if ( 'submit' === $type || ( in_array( $type, array( 'checkbox', 'radio' ), true ) && ! isset( $a['checked'] ) ) ) {
-				continue;
-			}
-
-			$add( $a['name'], isset( $a['value'] ) ? $a['value'] : '' );
-		} elseif ( 'select' === $control[1] ) {
-			preg_match_all( '#<option\b([^>]*)>#', isset( $control[3] ) ? $control[3] : '', $options );
-
-			$first  = null;
-			$chosen = null;
-
-			foreach ( $options[1] as $option ) {
-				$o     = attrs( $option );
-				$first = null === $first ? ( isset( $o['value'] ) ? $o['value'] : '' ) : $first;
-
-				if ( isset( $o['selected'] ) ) {
-					$chosen = isset( $o['value'] ) ? $o['value'] : '';
-				}
-			}
-
-			$add( $a['name'], null !== $chosen ? $chosen : (string) $first );
-		} else {
-			$add( $a['name'], html_entity_decode( isset( $control[3] ) ? $control[3] : '', ENT_QUOTES ) );
-		}
-	}
-
-	return $post;
-}
+require_once __DIR__ . '/stubs/browser-post.php';
 
 /**
  * The values a select offers, with their labels, as drawn: option groups flattened in order.
@@ -546,6 +489,11 @@ function boxes_of( $html, $name ) {
 		}
 	}
 
+	// A card draws its list with the shared parts, in one run of boxes.
+	if ( '' === $row ) {
+		return card_boxes( $html, $name );
+	}
+
 	preg_match_all( '#<fieldset class="wpcpm-settings__group"><legend>([^<]*)</legend>(.*?)</fieldset>#s', $row, $found, PREG_SET_ORDER );
 
 	$rest = $row;
@@ -576,9 +524,59 @@ function boxes_of( $html, $name ) {
 }
 
 /**
- * The settings screen at one tab, as a manager opening it sees it.
+ * The boxes a card draws for a list, as `boxes_of()` reads a row's.
  *
- * @param string $tab The tab.
+ * @param string $html The card.
+ * @param string $name The list's name, without its `[]`.
+ * @return array<string, array> array( '' => value => array( label, ticked, locked ) ), or nothing when it draws none.
+ */
+function card_boxes( $html, $name ) {
+	$boxes = array();
+
+	foreach ( card_labels( $html, $name ) as $value => $box ) {
+		$boxes[''][ $value ] = array_slice( $box, 0, 3 );
+	}
+
+	return $boxes;
+}
+
+/**
+ * Each box of a card's list: its words, whether it is ticked, whether it is locked, the line under it, and the value it
+ * posts in a hidden field beside it, since a locked box posts nothing.
+ *
+ * @param string $html The card.
+ * @param string $name The list's name, without its `[]`.
+ * @return array<string, array>
+ */
+function card_labels( $html, $name ) {
+	$boxes = array();
+
+	preg_match_all( '#<label class="wpcpm-ui-choice"[^>]*>(.*?)</label>#s', $html, $labels );
+
+	foreach ( $labels[1] as $label ) {
+		preg_match( '#<input([^>]*)>#', $label, $input );
+		$a = attrs( $input[1] );
+
+		if ( 'checkbox' !== $a['type'] || $name . '[]' !== $a['name'] ) {
+			continue;
+		}
+
+		$boxes[ $a['value'] ] = array(
+			preg_match( '#wpcpm-ui-choice__words"[^>]*>([^<]*)<#', $label, $words ) ? html_entity_decode( $words[1], ENT_QUOTES ) : '',
+			isset( $a['checked'] ),
+			isset( $a['disabled'] ),
+			preg_match( '#wpcpm-ui-choice__hint"[^>]*>([^<]*)<#', $label, $hint ) ? html_entity_decode( $hint[1], ENT_QUOTES ) : '',
+			preg_match( '#<input type="hidden" name="' . preg_quote( $name, '#' ) . '\[\]" value="([^"]*)">#', $label, $hidden ) ? html_entity_decode( $hidden[1], ENT_QUOTES ) : null,
+		);
+	}
+
+	return $boxes;
+}
+
+/**
+ * The settings screen at one tab, or one card of the program's settings, as a manager opening it sees it.
+ *
+ * @param string $tab The tab, or the card's set.
  * @return string
  */
 function draw_settings( $tab ) {
@@ -589,7 +587,13 @@ function draw_settings( $tab ) {
 	}
 
 	ob_start();
-	( new WPCPM_Settings_Screen() )->render_settings();
+
+	if ( WPCPM_Settings_Cards::is_card( $tab ) ) {
+		WPCPM_Settings_Cards::render( $tab );
+	} else {
+		( new WPCPM_Settings_Screen() )->render_settings();
+	}
+
 	$html = (string) ob_get_clean();
 
 	$_GET = array();
@@ -666,7 +670,7 @@ function names_of( $form ) {
 		$names[ preg_replace( '/\[.*$/', '', $name ) ] = true;
 	}
 
-	$names = array_keys( array_diff_key( $names, array_flip( array( WPCPM_Settings_Screen::SETTINGS_NONCE, 'wpcpm_tab', 'submit', WPCPM_Settings::FIELD_DRAWN_STATUSES ) ) ) );
+	$names = array_keys( array_diff_key( $names, array_flip( array( WPCPM_Settings_Screen::SETTINGS_NONCE, 'wpcpm_tab', 'action', 'submit', WPCPM_Settings::FIELD_DRAWN_STATUSES ) ) ) );
 	sort( $names );
 
 	return $names;
@@ -1188,7 +1192,7 @@ ck( 'with no list, select_row() draws the text input it stands in for, the same 
 
 /* ---- the checkbox list ---------------------------------------------------- */
 
-echo "\n=== A checkbox list, grouped, with locked boxes, or the textarea when there is no list ===\n";
+echo "\n=== A checkbox list, grouped, or the textarea when there is no list ===\n";
 
 $list = row(
 	'checklist_row',
@@ -1196,39 +1200,22 @@ $list = row(
 	'Currently mentoring',
 	array( 'Paused', 'In Sensei', 'Old status' ),
 	array(
-		'From Airtable'          => array( 'Paused' => 'Paused', 'Graduate' => 'Graduate' ),
-		'From the Track Builder' => array( 'In Sensei' => 'In Sensei', 'Mentor Track' => 'Mentor Track' ),
+		'One source'     => array( 'Paused' => 'Paused', 'Graduate' => 'Graduate' ),
+		'Another source' => array( 'In Sensei' => 'In Sensei', 'Mentor Track' => 'Mentor Track' ),
 	),
 	'Students holding any of these appear under "Currently mentoring".',
-	array( 'In Sensei' => 'Kept while WordPress Credits Program 150h is live in the Track Builder.', 'Mentor Track' => 'Cannot be ticked here.' ),
 	'Type one status per line.'
 );
 
 ck( 'checklist_row() draws a box per choice by the setting\'s name, in groups under their names, the saved ones ticked, a saved value the lists lack ticked and marked current, after them',
     null === $list ? null : boxes_of( $list, 'student_statuses' ),
     array(
-        'From Airtable'          => array( 'Paused' => array( 'Paused', true, false ), 'Graduate' => array( 'Graduate', false, false ) ),
-        'From the Track Builder' => array( 'In Sensei' => array( 'In Sensei', true, true ), 'Mentor Track' => array( 'Mentor Track', false, true ) ),
-        ''                       => array( 'Old status' => array( 'Old status (current)', true, false ) ),
+        'One source'     => array( 'Paused' => array( 'Paused', true, false ), 'Graduate' => array( 'Graduate', false, false ) ),
+        'Another source' => array( 'In Sensei' => array( 'In Sensei', true, false ), 'Mentor Track' => array( 'Mentor Track', false, false ) ),
+        ''               => array( 'Old status' => array( 'Old status (current)', true, false ) ),
     ) );
 
-ck( 'a locked box is switched off with its note beside it, and a ticked one carries its value in a hidden field, since a switched-off box posts nothing',
-    array(
-        null !== $list && false !== strpos( $list, 'Kept while WordPress Credits Program 150h is live in the Track Builder.' ),
-        null !== $list && false !== strpos( $list, 'Cannot be ticked here.' ),
-        null === $list ? null : substr_count( $list, '<input type="hidden" name="student_statuses[]" value="In Sensei" />' ),
-        null === $list ? null : substr_count( $list, 'type="hidden" name="student_statuses[]" value="Mentor Track"' ),
-    ),
-    array( true, true, 1, 0 ) );
-
-ck( 'and each note is part of its box\'s label, so assistive technology reads it with the box',
-    array(
-        null !== $list && false !== strpos( $list, '<label><input type="checkbox" name="student_statuses[]" value="In Sensei" checked=\'checked\' disabled="disabled" /> In Sensei <span class="description">Kept while WordPress Credits Program 150h is live in the Track Builder.</span></label>' ),
-        null !== $list && false !== strpos( $list, '<label><input type="checkbox" name="student_statuses[]" value="Mentor Track" disabled="disabled" /> Mentor Track <span class="description">Cannot be ticked here.</span></label>' ),
-    ),
-    array( true, true ) );
-
-ck( 'and what a browser posts from it is the ticked boxes, the locked ones kept, after an empty value that makes an all-clear list still post',
+ck( 'and what a browser posts from it is the ticked boxes, after an empty value that makes an all-clear list still post',
     null === $list ? null : browser_post( $list ),
     array( 'student_statuses' => array( '', 'Paused', 'In Sensei', 'Old status' ) ) );
 
@@ -1240,54 +1227,13 @@ ck( 'the list is one labeled fieldset, with its help under it, and the fallback 
     ),
     array( true, true, false ) );
 
-// A group's note: said once, under the group's name, for every locked box in it that has no note of
-// its own, each of which the note describes for assistive technology, since a switched-off box takes
-// no focus.
-$noted = row(
-	'checklist_row',
-	'past_statuses',
-	'Past students',
-	array( 'Graduate' ),
-	array(
-		'From Airtable'          => array( 'Graduate' => 'Graduate' ),
-		'From the Track Builder' => array( 'In Sensei' => 'In Sensei', 'Mentor Track' => 'Mentor Track' ),
-	),
-	'Statuses that mean mentoring has finished.',
-	array( 'In Sensei' => '', 'Mentor Track' => '' ),
-	'',
-	array(),
-	'',
-	array( 'From the Track Builder' => 'A live track\'s status cannot be a past status.' )
-);
-
-ck( 'a group\'s note is drawn once, under the group\'s name, and each locked box it speaks for has no note of its own and is described by it',
-    null === $noted ? null : array(
-        substr_count( $noted, '<fieldset class="wpcpm-settings__group"><legend>From the Track Builder</legend><p class="description" id="wpcpm-past_statuses-note-2">A live track&#039;s status cannot be a past status.</p>' ),
-        substr_count( $noted, 'A live track&#039;s status cannot be a past status.' ),
-        substr_count( $noted, '<span class="description">' ),
-        substr_count( $noted, '<input type="checkbox" name="past_statuses[]" value="In Sensei" disabled="disabled" aria-describedby="wpcpm-past_statuses-note-2" /> In Sensei</label>' ),
-        substr_count( $noted, 'aria-describedby=' ),
-        boxes_of( $noted, 'past_statuses' ),
-    ),
-    array(
-        1,
-        1,
-        0,
-        1,
-        2,
-        array(
-            'From Airtable'          => array( 'Graduate' => array( 'Graduate', true, false ) ),
-            'From the Track Builder' => array( 'In Sensei' => array( 'In Sensei', false, true ), 'Mentor Track' => array( 'Mentor Track', false, true ) ),
-        ),
-    ) );
-
 $flat_list = row( 'checklist_row', 'institution_active_stages', 'Institution pipeline stages', array( 'Confirmed' ), array( 'Info Sent' => 'Info Sent', 'Confirmed' => 'Confirmed' ) );
 
 ck( 'a list of choices with no groups is one run of boxes',
     null === $flat_list ? null : boxes_of( $flat_list, 'institution_active_stages' ),
     array( '' => array( 'Info Sent' => array( 'Info Sent', false, false ), 'Confirmed' => array( 'Confirmed', true, false ) ) ) );
 
-$area = row( 'checklist_row', 'past_statuses', 'Past students', array( 'Graduate', 'Dropped <out>' ), array(), 'Statuses that mean mentoring has finished.', array(), 'Type one status per line; the list needs a Personal Access Token with the <code>schema.bases:read</code> scope.' );
+$area = row( 'checklist_row', 'past_statuses', 'Past students', array( 'Graduate', 'Dropped <out>' ), array(), 'Statuses that mean mentoring has finished.', 'Type one status per line; the list needs a Personal Access Token with the <code>schema.bases:read</code> scope.' );
 
 ck( 'with no list, checklist_row() draws the textarea it stands in for, the same name, one value a line, its help and the sentence saying why',
     array(
@@ -1297,61 +1243,6 @@ ck( 'with no list, checklist_row() draws the textarea it stands in for, the same
         null === $area ? null : browser_post( $area ),
     ),
     array( true, false, true, array( 'past_statuses' => "Graduate\nDropped <out>" ) ) );
-
-/* ---- the reviewer lists ----------------------------------------------------- */
-
-echo "\n=== A reviewer list: the program managers under Administrators, and a line for any other address ===\n";
-
-store( $connected );
-airtable_answers( true );
-
-$reviewers = row( 'reviewers_row', 'agreement_notify', 'Who is emailed about institutions', 'zoe@program.example,board@partner.example,ana@program.example', 'Addresses told when an agreement arrives.' );
-
-ck( 'reviewers_row() draws a box per program manager, all under Administrators, each named with the address the box saves, the saved ones ticked whatever case the account spells its address in',
-    null === $reviewers ? null : boxes_of( $reviewers, 'agreement_notify' ),
-    array(
-        'Administrators' => array(
-            'Ana@Program.example' => array( 'Ana Admin (Ana@Program.example)', true, false ),
-            'pat@program.example' => array( 'Pat Coordinator (pat@program.example)', false, false ),
-            'zoe@program.example' => array( 'Zoe Admin (zoe@program.example)', true, false ),
-        ),
-    ) );
-
-ck( 'and puts every saved address that is nobody\'s account on the Other addresses line, which posts with the boxes',
-    array(
-        null !== $reviewers && false !== strpos( $reviewers, '<label for="wpcpm-agreement_notify-other">Other addresses</label>' ),
-        null === $reviewers ? null : browser_post( $reviewers ),
-    ),
-    array( true, array( 'agreement_notify' => array( 'Ana@Program.example', 'zoe@program.example', 'board@partner.example' ) ) ) );
-
-$GLOBALS['manage'] = array();
-$typed             = row( 'reviewers_row', 'agreement_notify', 'Who is emailed about institutions', 'zoe@program.example,board@partner.example', 'Addresses told when an agreement arrives.' );
-$GLOBALS['manage'] = array( 1, 2, 3, 4 );
-
-ck( 'with no program manager to list, the text input it stands in for, the same name and value, and the sentence saying why',
-    array(
-        null !== $typed && false !== strpos( $typed, 'type="checkbox"' ),
-        null === $typed ? null : browser_post( $typed ),
-        null !== $typed && false !== strpos( $typed, '<p class="description wpcpm-settings__fallback">Type the addresses, separated by commas. No Administrator account with an email address was found.</p>' ),
-        null !== $typed && false !== strpos( $typed, ' placeholder="one@example.org, two@example.org"' ),
-    ),
-    array( false, array( 'agreement_notify' => 'zoe@program.example,board@partner.example' ), true, true ) );
-
-// A reviewer list can say, under the field, what it means that it names nobody (1.123.26): the
-// institution emails' list does, since with it empty every Administrator account gets them.
-$warned_empty  = row( 'reviewers_row', 'agreement_notify', 'Who is emailed about institutions', '', 'What it covers.', 'The fold.', 'Nobody is named.' );
-$warned_named  = row( 'reviewers_row', 'agreement_notify', 'Who is emailed about institutions', 'zoe@program.example', 'What it covers.', 'The fold.', 'Nobody is named.' );
-$GLOBALS['manage'] = array();
-$warned_typed  = row( 'reviewers_row', 'agreement_notify', 'Who is emailed about institutions', '', 'What it covers.', 'The fold.', 'Nobody is named.' );
-$GLOBALS['manage'] = array( 1, 2, 3, 4 );
-
-ck( 'a reviewer list naming nobody says so under its help, before its fold, as a list and as the text input it stands in for, and one naming somebody does not',
-    array(
-        null !== $warned_empty && false !== strpos( $warned_empty, '<p class="description">What it covers.</p><p class="description wpcpm-warning">Nobody is named.</p><details' ),
-        null !== $warned_typed && false !== strpos( $warned_typed, '<p class="description wpcpm-warning">Nobody is named.</p><details' ),
-        null !== $warned_named && false !== strpos( $warned_named, 'Nobody is named.' ),
-    ),
-    array( true, true, false ) );
 
 /* ---- each tab, with the lists answering ------------------------------------- */
 
@@ -1465,7 +1356,7 @@ foreach ( $connection_keys as $key ) {
 ck( 'and each posts, untouched, exactly the value saved',
     $posted_values, $saved_values );
 
-$people = form_of( draw_settings( 'people' ) );
+$people = form_of( draw_settings( 'students-on-program' ) );
 $from_airtable_current = array();
 $from_airtable_past    = array();
 
@@ -1485,78 +1376,86 @@ foreach ( $live as $status => $track ) {
 	$tracks_past[ $status ]    = array( $status, false, true );
 }
 
-ck( 'the Students and mentors tab draws Currently mentoring as boxes From Airtable, the Students Reports statuses, and From the Track Builder, every live track\'s status, each once, a status the list holds and a track runs on ticked and locked',
+ck( 'the card Students on the program draws Currently mentoring as one run of boxes, each status of the list and each live track\'s status once, a status the list holds and a track runs on ticked and locked',
     boxes_of( $people, 'student_statuses' ),
-    array( 'From Airtable' => $from_airtable_current, 'From the Track Builder' => $tracks_current ) );
+    array( '' => array_merge( $from_airtable_current, $tracks_current ) ) );
 
-ck( 'and each locked box names the track it is kept for',
+$current_labels = card_labels( $people, 'student_statuses' );
+
+ck( 'and each locked box names the track it is kept for, and carries its value in a hidden field, since a locked box posts nothing',
     array(
-        false !== strpos( $people, 'Kept while WordPress Credits Program 150h is live in the Track Builder.' ),
-        false !== strpos( $people, 'Kept while Designer Track is live in the Track Builder.' ),
-        false !== strpos( $people, 'Kept while Mentor Track is live in the Track Builder.' ),
+        array_column( $current_labels, 3, null ) === array_map( 'strval', array_column( $current_labels, 3 ) ),
+        $current_labels['In Sensei'][3],
+        $current_labels['Designer Track'][3],
+        $current_labels['Mentor Track'][3],
+        $current_labels['In Sensei'][4],
+        $current_labels['Mentor Track'][4],
     ),
-    array( true, true, false ) );
+    array(
+        true,
+        'Kept while WordPress Credits Program 150h is live in the Track Builder.',
+        'Kept while Designer Track is live in the Track Builder.',
+        '',
+        'In Sensei',
+        null,
+    ) );
 
 ck( 'and Past students the same way, a live track\'s status locked unticked, since no track runs on a past status',
     boxes_of( $people, 'past_statuses' ),
-    array( 'From Airtable' => $from_airtable_past, 'From the Track Builder' => $tracks_past ) );
+    array( '' => array_merge( $from_airtable_past, $tracks_past ) ) );
 
-// Every box under From the Track Builder in Past students is a live track's status, and each is
-// locked: one note for the group says why, where a note a box said the same thing five times over.
-// Currently mentoring's locked boxes each still name their track.
-$past_row = preg_match( '#<tr><th scope="row">Past students</th><td>.*?</td></tr>#s', $people, $found ) ? $found[0] : '';
-
-ck( 'and says once, under the From the Track Builder legend, that a live track\'s status cannot be a past status, each locked box described by it and none with a note of its own',
+// Every live track's status is locked in Past students: the list's own hint says why once, where a note a box said the
+// same thing five times over. Currently mentoring's locked boxes each still name their track.
+ck( 'and says once, in the hint of the list, that the status of a live track cannot be ticked, no locked box with a line of its own',
     array(
-        substr_count( $past_row, '<legend>From the Track Builder</legend><p class="description" id="wpcpm-past_statuses-note-2">A live track&#039;s status cannot be a past status.</p>' ),
-        substr_count( $past_row, '<span class="description">' ),
-        substr_count( $past_row, 'disabled="disabled"' ),
-        substr_count( $past_row, 'disabled="disabled" aria-describedby="wpcpm-past_statuses-note-2"' ),
-        substr_count( $past_row, 'is live in the Track Builder' ),
+        substr_count( $people, 'The status of a live track cannot be ticked here.' ),
+        array_unique( array_column( array_filter( card_labels( $people, 'past_statuses' ), function ( $box ) { return $box[2]; } ), 3 ) ),
+        count( array_filter( array_column( card_labels( $people, 'past_statuses' ), 2 ) ) ),
     ),
-    array( 1, 0, count( $live ), count( $live ), 0 ) );
+    array( 1, array( '' ), count( $live ) ) );
 
-ck( 'and the mentor status as a select of the Mentors table\'s statuses',
-    select_options( $people, 'mentor_status' ), array_combine( $mentor_statuses, $mentor_statuses ) );
+ck( 'the Connection tab, while the site does not keep the record, draws the mentor status as a select of the Mentors table\'s statuses',
+    select_options( $connection, 'mentor_status' ), array_combine( $mentor_statuses, $mentor_statuses ) );
 
-ck( 'and still carries Currently mentoring as it drew it, one hidden field a status',
+ck( 'the card still carries Currently mentoring as it drew it, one hidden field a status',
     substr_count( $people, 'name="' . WPCPM_Settings::FIELD_DRAWN_STATUSES . '[]"' ), count( $defaults['student_statuses'] ) );
 
 $GLOBALS['user_queries'] = 0;
-$institutions            = form_of( draw_settings( 'institutions' ) );
+$emailed                 = form_of( draw_settings( 'who-is-emailed' ) );
 $managers_asked          = $GLOBALS['user_queries'];
-$sponsors                = form_of( draw_settings( 'sponsors' ) );
 $managers_box            = function ( array $ticked ) {
 	return array(
-		'Administrators' => array(
-			'Ana@Program.example' => array( 'Ana Admin (Ana@Program.example)', in_array( 'Ana@Program.example', $ticked, true ), false ),
-			'pat@program.example' => array( 'Pat Coordinator (pat@program.example)', in_array( 'pat@program.example', $ticked, true ), false ),
-			'zoe@program.example' => array( 'Zoe Admin (zoe@program.example)', in_array( 'zoe@program.example', $ticked, true ), false ),
+		'' => array(
+			'Ana@Program.example' => array( 'Ana Admin', in_array( 'Ana@Program.example', $ticked, true ), false ),
+			'pat@program.example' => array( 'Pat Coordinator', in_array( 'pat@program.example', $ticked, true ), false ),
+			'zoe@program.example' => array( 'Zoe Admin', in_array( 'zoe@program.example', $ticked, true ), false ),
 		),
 	);
 };
 
-ck( 'the Institutions tab draws both reviewer lists, and the Sponsors tab its interest mail, as the program managers under Administrators, the saved ones ticked',
-    array( boxes_of( $institutions, 'agreement_notify' ), boxes_of( $institutions, 'report_notify' ), boxes_of( $sponsors, 'sponsor_notify' ) ),
+ck( 'the card Who is emailed draws each list as the Administrators by name, each box saving an address, the saved ones ticked whatever case the account spells its address in',
+    array( boxes_of( $emailed, 'agreement_notify' ), boxes_of( $emailed, 'report_notify' ), boxes_of( $emailed, 'sponsor_notify' ) ),
     array( $managers_box( array( 'zoe@program.example' ) ), $managers_box( array( 'pat@program.example' ) ), $managers_box( array() ) ) );
 
-ck( 'each with the saved addresses nobody\'s account holds on its Other addresses line',
-    array( browser_post( $institutions )['agreement_notify'] ?? null, browser_post( $institutions )['report_notify'] ?? null, browser_post( $sponsors )['sponsor_notify'] ?? null ),
-    array( array( 'zoe@program.example', 'board@partner.example' ), array( 'pat@program.example', '' ), array( '' ) ) );
+// The address stands under the name, where it says which box is whose when two people share a name.
+preg_match_all( '#type="checkbox"[^>]*name="agreement_notify\[\]" value="([^"]+)"[^>]*>.*?class="wpcpm-ui-choice__hint wpcpm-ui-choice__address"[^>]*>(.*?)</span>#s', $emailed, $under, PREG_SET_ORDER );
+ck( 'and under each name the address its box saves', array_map( static function ( $box ) { return array( $box[1], strip_tags( $box[2] ) ); }, $under ),
+    array( array( 'Ana@Program.example', 'Ana@Program.example' ), array( 'pat@program.example', 'pat@program.example' ), array( 'zoe@program.example', 'zoe@program.example' ) ) );
 
-ck( 'and the program managers are asked for once a draw, though the Institutions tab lists them twice',
+ck( 'each with the saved addresses nobody\'s account holds on its Other addresses line, which posts with the boxes',
+    array_intersect_key( browser_post( $emailed ), array_flip( array( 'agreement_notify', 'report_notify', 'sponsor_notify' ) ) ),
+    array( 'agreement_notify' => array( 'zoe@program.example', 'board@partner.example' ), 'report_notify' => array( 'pat@program.example', '' ), 'sponsor_notify' => array( '' ) ) );
+
+ck( 'and the Administrators are asked for once a draw, though the card lists them five times',
     $managers_asked, 1 );
 
-// With nobody ticked every Administrator is written to, which includes the accounts WordPress gives its
-// Administrator role for technical work: the warning says that in the role's own words and does not
-// name "technical administrators" as though they were a group beside the Administrators. Since
-// 1.123.26 the list is the institution emails' one setting, Who is emailed about institutions.
-ck( 'the institution emails\' warning says every account with the WordPress Administrator role is written to, technical ones too, once',
-    array(
-        substr_count( $institutions, 'Every Administrator account means every account with the WordPress Administrator role, technical ones too, so name somebody.' ),
-        substr_count( $institutions, 'technical administrators' ),
-    ),
-    array( 1, 0 ) );
+$GLOBALS['manage'] = array();
+$nobody            = form_of( draw_settings( 'who-is-emailed' ) );
+$GLOBALS['manage'] = array( 1, 2, 3, 4 );
+
+ck( 'with no Administrator to list, each list is its line for the addresses alone, holding every one saved',
+    array( boxes_of( $nobody, 'agreement_notify' ), browser_post( $nobody )['agreement_notify'], substr_count( $nobody, '>Administrators</legend>' ) ),
+    array( array(), array( 'zoe@program.example, board@partner.example' ), 0 ) );
 
 // A live track's status as publishing appends it, trimmed alone, and its copy in the list as a Save
 // leaves it, sanitized: a run of spaces folded into one, a "<" that opens no tag kept as `&lt;`. The
@@ -1584,13 +1483,10 @@ foreach ( array(
 	store( $odd, $odd_live );
 	airtable_answers( true );
 
-	$odd_form = form_of( draw_settings( 'people' ) );
+	$odd_form = form_of( draw_settings( 'students-on-program' ) );
 	$odd_box  = boxes_of( $odd_form, 'student_statuses' );
 
-	$odd_drawn[ $case ] = array(
-		isset( $odd_box['From the Track Builder'] ) ? array_slice( $odd_box['From the Track Builder'], 4, null, true ) : null,
-		isset( $odd_box[''] ) ? $odd_box[''] : array(),
-	);
+	$odd_drawn[ $case ] = array( array_slice( $odd_box[''], -2, null, true ), count( $odd_box[''] ) );
 
 	press( browser_post( $odd_form ) );
 
@@ -1609,7 +1505,7 @@ ck( 'a live track\'s status holding a run of spaces or a "<" is drawn ticked and
                 'Writing Track' => array( 'Writing  Track', true, true ),
                 'Less < More'   => array( 'Less < More', true, true ),
             ),
-            array(),
+            count( $from_airtable_current ) + count( $odd_live ),
         )
     ) );
 ck( 'and a Save of that page changes nothing and is refused nothing',
@@ -1625,12 +1521,12 @@ $past_edge['past_statuses'] = array_merge( $defaults['past_statuses'], array( 'L
 store( $past_edge, $odd_live );
 airtable_answers( true );
 
-$past_edge_boxes = boxes_of( form_of( draw_settings( 'people' ) ), 'past_statuses' );
+$past_edge_boxes = boxes_of( form_of( draw_settings( 'students-on-program' ) ), 'past_statuses' );
 
-press( tab_post( 'people', array( 'past_statuses' => array( 'Less &lt; More' ) ) ) );
+press( tab_post( 'students-on-program', array( 'past_statuses' => array( 'Less &lt; More' ) ) ) );
 
 ck( 'a live track\'s status Past students holds in the list\'s own form, which the track rules do not fold to the track\'s spelling, is a ticked box left free, and unticking it takes it out, refused nothing',
-    array( isset( $past_edge_boxes['From the Track Builder']['Less < More'] ) ? $past_edge_boxes['From the Track Builder']['Less < More'] : null, WPCPM_Settings::get()['past_statuses'], queued( 'settings-past-refused' ) ),
+    array( $past_edge_boxes['']['Less < More'] ?? null, WPCPM_Settings::get()['past_statuses'], queued( 'settings-past-refused' ) ),
     array( array( 'Less < More', true, false ), $defaults['past_statuses'], null ) );
 
 store( $stored_now, $live );
@@ -1672,8 +1568,8 @@ ck( 'and the checker\'s course title and slug as the text inputs they were, sinc
 $drawn_scopes = array();
 $want_scopes  = array();
 
-foreach ( array( 'connection', 'people', 'institutions', 'sponsors', 'advanced', 'tool:mentor-status-checker', 'tool:handbook' ) as $tab ) {
-	$own = WPCPM_Settings::scope_keys( $tab );
+foreach ( array_merge( array( 'connection', 'advanced', 'tool:mentor-status-checker', 'tool:handbook' ), array_merge( ...array_values( WPCPM_Settings_Cards::GROUPS ) ) ) as $tab ) {
+	$own = WPCPM_Settings::scope_keys( 'advanced' === $tab ? 'advanced-options' : $tab );
 	sort( $own );
 
 	$drawn_scopes[ $tab ] = names_of( form_for( $tab ) );
@@ -1687,7 +1583,7 @@ foreach ( array( 'connection', 'people', 'institutions', 'sponsors', 'advanced',
 	$want_scopes[ $tab ] = $own;
 }
 
-ck( 'with every list drawn, each tab\'s form and each tool\'s Settings section still holds exactly the settings its Save writes, nothing posted under another name',
+ck( 'with every list drawn, each tab\'s form, each card\'s and each tool\'s Settings section still holds exactly the settings its Save writes, nothing posted under another name',
     $drawn_scopes, $want_scopes );
 
 /* ---- each tab, with the lists refused ---------------------------------------- */
@@ -1699,14 +1595,13 @@ airtable_answers( false );
 $GLOBALS['manage'] = array();
 
 $GLOBALS['sent']   = array();
-$refused_people    = form_of( draw_settings( 'people' ) );
+$refused_people    = form_of( draw_settings( 'students-on-program' ) );
 $people_asked      = count( $GLOBALS['sent'] );
 
 $refused = array(
 	'connection'                 => form_of( draw_settings( 'connection' ) ),
-	'people'                     => $refused_people,
-	'institutions'               => form_of( draw_settings( 'institutions' ) ),
-	'sponsors'                   => form_of( draw_settings( 'sponsors' ) ),
+	'students-on-program'        => $refused_people,
+	'public-forms'               => form_of( draw_settings( 'public-forms' ) ),
 	'advanced'                   => form_of( draw_settings( 'advanced' ) ),
 	'tool:mentor-status-checker' => form_for( 'tool:mentor-status-checker' ),
 );
@@ -1714,10 +1609,9 @@ $refused = array(
 $GLOBALS['manage'] = array( 1, 2, 3, 4 );
 
 $typed_fields = array(
-	'connection'                 => array_merge( $connection_keys ),
-	'people'                     => array( 'mentor_status', 'student_statuses', 'past_statuses' ),
-	'institutions'               => array( 'agreement_notify', 'report_notify' ),
-	'sponsors'                   => array( 'sponsor_notify' ),
+	'connection'                 => array_merge( $connection_keys, array( 'mentor_status' ) ),
+	'students-on-program'        => array( 'student_statuses', 'past_statuses' ),
+	'public-forms'               => array( 'student_registration_stages' ),
 	'advanced'                   => array( 'institution_new_stage', 'institution_active_stages' ),
 	'tool:mentor-status-checker' => array( 'checker_source_status', 'checker_target_status' ),
 );
@@ -1737,14 +1631,14 @@ foreach ( $typed_fields as $tab => $keys ) {
 ck( 'every field drawn from a list is drawn as the text input or textarea it replaced, posting the value saved as it was typed',
     $as_typed, $want );
 
-ck( 'and the Students and mentors tab asked a refusing Airtable once, for both of its status columns',
+ck( 'and the card with the two lists of statuses asked a refusing Airtable once',
     $people_asked, 1 );
 
 ck( 'and no box is drawn for any of them',
     array(
-        boxes_of( $refused['people'], 'student_statuses' ),
-        boxes_of( $refused['people'], 'past_statuses' ),
-        boxes_of( $refused['institutions'], 'agreement_notify' ),
+        boxes_of( $refused['students-on-program'], 'student_statuses' ),
+        boxes_of( $refused['students-on-program'], 'past_statuses' ),
+        boxes_of( $refused['public-forms'], 'student_registration_stages' ),
         boxes_of( $refused['advanced'], 'institution_active_stages' ),
     ),
     array( array(), array(), array(), array() ) );
@@ -1756,14 +1650,11 @@ $sentences = array(
 	'Type one status per line. The list could not be read from Airtable just now.'                            => 2,
 	'Type the stage. The list could not be read from Airtable just now.'                                      => 1,
 	'Type one stage per line. The list could not be read from Airtable just now.'                             => 2,
-	// The agreements', the reports', the sponsors', since 1.122.31 the mentor applications' reviewers
-	// and, since 1.123.64, who is told of an interest from a student.
-	'Type the addresses, separated by commas. No Administrator account with an email address was found.'  => 5,
 );
 $said = array();
 
 foreach ( array_keys( $sentences ) as $sentence ) {
-	$said[ $sentence ] = substr_count( implode( '', $refused ), '<p class="description wpcpm-settings__fallback">' . $sentence . '</p>' );
+	$said[ $sentence ] = preg_match_all( '#<p class="(?:description wpcpm-settings__fallback|wpcpm-ui-intro wpcpm-ui-intro--muted)">' . preg_quote( esc_html( $sentence ), '#' ) . '</p>#', str_replace( "'", '&#039;', implode( '', $refused ) ) );
 }
 
 ck( 'and each says what to type, and in one sentence why its list is not there: here, a read Airtable refused',
@@ -1782,6 +1673,11 @@ echo "\n=== A list that cannot be read says why, one sentence a cause ===\n";
  * @return string|null
  */
 function fallback_of( $html, $name ) {
+	// On a card the sentence is the line after the box.
+	if ( preg_match( '#<textarea[^>]* name="' . preg_quote( $name, '#' ) . '"[^>]*>[^<]*</textarea>.*?<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">([^<]*)</p>#s', $html, $m ) ) {
+		return html_entity_decode( $m[1], ENT_QUOTES );
+	}
+
 	preg_match_all( '#<tr>.*?</tr>#s', $html, $rows );
 
 	foreach ( $rows[0] as $row ) {
@@ -1827,15 +1723,11 @@ $as_text   = $schema_body;
 $no_status['tables'][0]['fields'] = array_slice( $no_status['tables'][0]['fields'], 0, 2 );
 $as_text['tables'][0]['fields'][2] = array( 'id' => 'fldMSTATUS00001', 'name' => 'Status', 'type' => 'singleLineText' );
 
-$GLOBALS['manage'] = array();
-$no_managers       = why_for( array(), array(), 'institutions', 'agreement_notify' );
-$GLOBALS['manage'] = array( 1, 2, 3, 4 );
-
 ck( 'each cause is named in its own true sentence, after what to type',
     array(
         'no token, the base'             => why_for( array( 'api_token' => '' ), array(), 'connection', 'base_id' ),
         'no token, a table'              => why_for( array( 'api_token' => '' ), array(), 'connection', 'mentors_table' ),
-        'no token, the statuses'         => why_for( array( 'api_token' => '' ), array(), 'people', 'student_statuses' ),
+        'no token, the statuses'         => why_for( array( 'api_token' => '' ), array(), 'students-on-program', 'student_statuses' ),
         'no Base ID, a table'            => why_for( array( 'base_id' => '' ), array(), 'connection', 'mentors_table' ),
         'the token refused, the base'    => why_for( array(), array( $bases_url => $refusal( 401, 'AUTHENTICATION_REQUIRED' ) ), 'connection', 'base_id' ),
         'the token refused, a table'     => why_for( array(), array( $schema_url => $refusal( 401, 'AUTHENTICATION_REQUIRED' ) ), 'connection', 'mentors_table' ),
@@ -1844,11 +1736,10 @@ ck( 'each cause is named in its own true sentence, after what to type',
         'no bases to open'               => why_for( array(), array( $bases_url => response( 200, array( 'bases' => array() ) ) ), 'connection', 'base_id' ),
         'a table the base lacks'         => why_for( array( 'institutions_table' => 'tblNOSUCHTABLE0001' ), array(), 'connection', 'institutions_name_field' ),
         'the same, for the stages'       => why_for( array( 'institutions_table' => 'tblNOSUCHTABLE0001' ), array(), 'advanced', 'institution_new_stage' ),
-        'no table set'                   => why_for( array( 'mentors_table' => '' ), array(), 'people', 'mentor_status' ),
-        'no Status column'               => why_for( array(), array( $schema_url => response( 200, $no_status ) ), 'people', 'mentor_status' ),
-        'a Status column of plain text'  => why_for( array(), array( $schema_url => response( 200, $as_text ) ), 'people', 'mentor_status' ),
+        'no table set'                   => why_for( array( 'mentors_table' => '' ), array(), 'connection', 'mentor_status' ),
+        'no Status column'               => why_for( array(), array( $schema_url => response( 200, $no_status ) ), 'connection', 'mentor_status' ),
+        'a Status column of plain text'  => why_for( array(), array( $schema_url => response( 200, $as_text ) ), 'connection', 'mentor_status' ),
         'Airtable failing'               => why_for( array(), array( $schema_url => $refusal( 503, 'SERVICE_UNAVAILABLE' ) ), 'connection', 'mentors_table' ),
-        'nobody to list'                 => $no_managers,
     ),
     array(
         'no token, the base'             => 'Type the ID. No Personal Access Token is set, so the list cannot be read from Airtable.',
@@ -1866,7 +1757,6 @@ ck( 'each cause is named in its own true sentence, after what to type',
         'no Status column'               => 'Type the status. The Mentors table has no Status column.',
         'a Status column of plain text'  => 'Type the status. The Mentors table\'s Status column holds no options to choose from.',
         'Airtable failing'               => 'Type the ID. The list could not be read from Airtable just now.',
-        'nobody to list'                 => 'Type the addresses, separated by commas. No Administrator account with an email address was found.',
     ) );
 
 /* ---- what a choice saves ------------------------------------------------------ */
@@ -1912,8 +1802,8 @@ foreach ( array(
 		'reports_table'           => $defaults['feedback_table'],
 		'institutions_name_field' => 'Country',
 		'teams_name_field'        => 'Description',
+		'mentor_status'           => 'Vetted - positive',
 	),
-	'people'                     => array( 'mentor_status' => 'Vetted - positive' ),
 	'advanced'                   => array( 'institution_new_stage' => 'Info Sent' ),
 	'tool:mentor-status-checker' => array( 'checker_source_status' => 'Interested', 'checker_target_status' => 'Needs second opinion' ),
 ) as $tab => $changes ) {
@@ -1955,7 +1845,7 @@ ck( 'which is the string itself',
 $model_saves = save_tab( 'tool:mentor-status-checker', true, array() );
 
 ck( 'and a Save that changes no select leaves each as it was stored, a model the list does not name included',
-    array( save_tab( 'connection', true, array() )['base_id'], save_tab( 'people', true, array() )['mentor_status'], $model_saves['checker_source_status'] ),
+    array( save_tab( 'connection', true, array() )['base_id'], save_tab( 'connection', true, array() )['mentor_status'], $model_saves['checker_source_status'] ),
     array( $stored_now['base_id'], $stored_now['mentor_status'], $stored_now['checker_source_status'] ) );
 
 $stored_now['handbook_model'] = 'gemini-2.5-flash';
@@ -1978,28 +1868,38 @@ $stored_now['handbook_model'] = $defaults['handbook_model'];
 echo "\n=== The status lists save from their boxes what their textareas saved ===\n";
 
 /**
- * The Students and mentors tab as drawn, and what a browser posts from it with some boxes changed.
+ * A form's boxes unticked and ticked, in the markup, as a click does it in the page.
+ *
+ * @param string $html   The form.
+ * @param array  $untick Name => the values unticked.
+ * @param array  $tick   Name => the values ticked.
+ * @return string
+ */
+function with_boxes( $html, array $untick, array $tick ) {
+	foreach ( array( '' => $untick, ' checked' => $tick ) as $mark => $lists ) {
+		foreach ( $lists as $name => $values ) {
+			foreach ( $values as $value ) {
+				$html = preg_replace(
+					'#(<input[^>]*type="checkbox"[^>]*name="' . preg_quote( $name, '#' ) . '\[\]" value="' . preg_quote( esc_attr( $value ), '#' ) . '")(?: checked(?:=\'checked\')?)?#',
+					'$1' . $mark,
+					$html
+				);
+			}
+		}
+	}
+
+	return $html;
+}
+
+/**
+ * The card Students on the program as drawn, and what a browser posts from it with some boxes changed.
  *
  * @param array $untick Name => the values unticked.
  * @param array $tick   Name => the values ticked.
  * @return array The request.
  */
 function people_post( array $untick = array(), array $tick = array() ) {
-	$html = form_of( draw_settings( 'people' ) );
-
-	foreach ( $untick as $name => $values ) {
-		foreach ( $values as $value ) {
-			$html = str_replace( 'name="' . $name . '[]" value="' . esc_attr( $value ) . '" checked=\'checked\'', 'name="' . $name . '[]" value="' . esc_attr( $value ) . '"', $html );
-		}
-	}
-
-	foreach ( $tick as $name => $values ) {
-		foreach ( $values as $value ) {
-			$html = str_replace( 'name="' . $name . '[]" value="' . esc_attr( $value ) . '" ', 'name="' . $name . '[]" value="' . esc_attr( $value ) . '" checked=\'checked\' ', $html );
-		}
-	}
-
-	return browser_post( $html );
+	return browser_post( with_boxes( form_of( draw_settings( 'students-on-program' ) ), $untick, $tick ) );
 }
 
 // From the boxes: Paused unticked, Graduate ticked in Currently mentoring; Withdrawn is not in the
@@ -2015,7 +1915,7 @@ $compiled_by_boxes = WPCPM_Track_Store::$compiled - $compiled_then;
 // the stored ones where they stood, the newly ticked one after them.
 store( $stored_now, $live );
 airtable_answers( false );
-$typed_post                     = browser_post( form_of( draw_settings( 'people' ) ) );
+$typed_post                     = browser_post( form_of( draw_settings( 'students-on-program' ) ) );
 $typed_post['student_statuses'] = implode( "\n", array( 'In Sensei', 'In Sensei 50h', 'Developer Track', 'Designer Track', 'Pending graduation', 'Graduate' ) );
 $typed_post['past_statuses']    = "Graduate\nFail";
 press( $typed_post );
@@ -2052,12 +1952,12 @@ store( $stored_now, $live );
 airtable_answers( true );
 $crafted                     = people_post();
 $crafted['student_statuses'] = array_values( array_diff( (array) $crafted['student_statuses'], array( 'Developer Track' ) ) );
-$crafted['mentor_status']    = 'Interested';
+$crafted['student_on_inactive'] = 'keep' === $stored_now['student_on_inactive'] ? 'revoke' : 'keep';
 press( $crafted );
 
 ck( 'a request that drops a live track\'s status from Currently mentoring is refused as the textarea\'s was, naming the track, and everything else is saved',
-    array( queued( 'settings-refused' ), WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['mentor_status'] ),
-    array( array( 'Developer Track' => 'Developer Track' ), $stored_now['student_statuses'], 'Interested' ) );
+    array( queued( 'settings-refused' ), WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['student_on_inactive'] ),
+    array( array( 'Developer Track' => 'Developer Track' ), $stored_now['student_statuses'], $crafted['student_on_inactive'] ) );
 
 store( $stored_now, $live );
 airtable_answers( true );
@@ -2107,7 +2007,7 @@ echo "\n=== The reviewer lists save the comma list their text inputs saved ===\n
 
 store( $stored_now, $live );
 airtable_answers( true );
-$institutions_post                     = browser_post( form_of( draw_settings( 'institutions' ) ) );
+$institutions_post                     = browser_post( form_of( draw_settings( 'who-is-emailed' ) ) );
 $institutions_post['agreement_notify'] = array( 'Ana@Program.example', 'pat@program.example', 'Board@Partner.example, second@partner.example' );
 $institutions_post['report_notify']    = array( '' );
 press( $institutions_post );
@@ -2118,7 +2018,7 @@ $reviewers_from_boxes = array( WPCPM_Settings::get()['agreement_notify'], WPCPM_
 store( $stored_now, $live );
 airtable_answers( false );
 $GLOBALS['manage']                     = array();
-$institutions_post                     = browser_post( form_of( draw_settings( 'institutions' ) ) );
+$institutions_post                     = browser_post( form_of( draw_settings( 'who-is-emailed' ) ) );
 $GLOBALS['manage']                     = array( 1, 2, 3, 4 );
 $institutions_post['agreement_notify'] = 'Board@Partner.example, Ana@Program.example, pat@program.example, second@partner.example';
 $institutions_post['report_notify']    = '';
@@ -2131,15 +2031,15 @@ ck( 'which is today\'s stored shape; and nobody ticked with an empty line would 
 
 store( $stored_now, $live );
 airtable_answers( true );
-press( browser_post( form_of( draw_settings( 'institutions' ) ) ) );
+press( browser_post( form_of( draw_settings( 'who-is-emailed' ) ) ) );
 
-ck( 'and an Institutions Save that changes nothing leaves both lists as stored',
+ck( 'and a Save of the card that changes nothing leaves both lists as stored',
     array( WPCPM_Settings::get()['agreement_notify'], WPCPM_Settings::get()['report_notify'] ),
     array( $stored_now['agreement_notify'], $stored_now['report_notify'] ) );
 
 store( $stored_now, $live );
 airtable_answers( true );
-$sponsors_post                   = browser_post( form_of( draw_settings( 'sponsors' ) ) );
+$sponsors_post                   = browser_post( form_of( draw_settings( 'who-is-emailed' ) ) );
 $sponsors_post['sponsor_notify'] = array( 'zoe@program.example', 'zoe@program.example, not an address' );
 // The list is empty as stored, so the page is drawn with the box ticked; typing addresses is unticking it.
 unset( $sponsors_post['sponsor_notify' . WPCPM_Settings::EVERYONE_SUFFIX] );
@@ -2150,7 +2050,7 @@ ck( 'the interest mail\'s list is held to the same rule: what is not an address 
 
 store( $stored_now, $live );
 airtable_answers( true );
-$institutions_post = browser_post( form_of( draw_settings( 'institutions' ) ) );
+$institutions_post = browser_post( form_of( draw_settings( 'who-is-emailed' ) ) );
 $institutions_post['report_notify'] = array( 'pat@program.example' );
 $institutions_post['report_notify' . WPCPM_Settings::EVERYONE_SUFFIX] = '1';
 press( $institutions_post );
@@ -2160,7 +2060,7 @@ ck( 'a Save with the box above a list ticked writes the list empty, the people t
 
 store( $stored_now, $live );
 airtable_answers( true );
-$sponsors_post                   = browser_post( form_of( draw_settings( 'sponsors' ) ) );
+$sponsors_post                   = browser_post( form_of( draw_settings( 'who-is-emailed' ) ) );
 $sponsors_post['sponsor_notify'] = array( 'zoe@program.example', 'zoe@program.example' );
 unset( $sponsors_post['sponsor_notify' . WPCPM_Settings::EVERYONE_SUFFIX] );
 press( $sponsors_post );
@@ -2180,21 +2080,7 @@ echo "\n=== A Save that changes nothing leaves every list as stored, whatever or
  * @return array The request.
  */
 function tab_post( $tab, array $untick = array(), array $tick = array() ) {
-	$html = form_of( draw_settings( $tab ) );
-
-	foreach ( $untick as $name => $values ) {
-		foreach ( $values as $value ) {
-			$html = str_replace( 'name="' . $name . '[]" value="' . esc_attr( $value ) . '" checked=\'checked\'', 'name="' . $name . '[]" value="' . esc_attr( $value ) . '"', $html );
-		}
-	}
-
-	foreach ( $tick as $name => $values ) {
-		foreach ( $values as $value ) {
-			$html = str_replace( 'name="' . $name . '[]" value="' . esc_attr( $value ) . '" ', 'name="' . $name . '[]" value="' . esc_attr( $value ) . '" checked=\'checked\' ', $html );
-		}
-	}
-
-	return browser_post( $html );
+	return browser_post( with_boxes( form_of( draw_settings( $tab ) ), $untick, $tick ) );
 }
 
 // Each list stored in an order its boxes are not drawn in: the boxes draw a list's own order, the
@@ -2217,11 +2103,10 @@ $want_stored   = array();
 $compiled_then = WPCPM_Track_Store::$compiled;
 
 foreach ( array(
-	'people'       => array( 'student_statuses', 'past_statuses' ),
-	'advanced'     => array( 'institution_active_stages' ),
-	'institutions' => array( 'agreement_notify', 'report_notify' ),
-	'sponsors'     => array( 'sponsor_notify' ),
-	'security'     => array( 'two_factor_roles' ),
+	'students-on-program' => array( 'student_statuses', 'past_statuses' ),
+	'advanced'            => array( 'institution_active_stages' ),
+	'who-is-emailed'      => array( 'agreement_notify', 'report_notify', 'sponsor_notify' ),
+	'security'            => array( 'two_factor_roles' ),
 ) as $tab => $keys ) {
 	store( $unordered, $live );
 	airtable_answers( true );
@@ -2233,7 +2118,7 @@ foreach ( array(
 	}
 }
 
-ck( 'a Save of each tab that changes nothing leaves every list of boxes exactly as stored, in the order it is stored in',
+ck( 'a Save of each tab and card that changes nothing leaves every list of boxes exactly as stored, in the order it is stored in',
     $as_stored, $want_stored );
 ck( 'and so compiles nothing, since neither status list changed',
     WPCPM_Track_Store::$compiled - $compiled_then, 0 );
@@ -2243,7 +2128,7 @@ $changed = array();
 
 store( $unordered, $live );
 airtable_answers( true );
-press( tab_post( 'people', array( 'student_statuses' => array( 'Paused' ) ), array( 'student_statuses' => array( 'Graduate' ), 'past_statuses' => array( 'Fail' ) ) ) );
+press( tab_post( 'students-on-program', array( 'student_statuses' => array( 'Paused' ) ), array( 'student_statuses' => array( 'Graduate' ), 'past_statuses' => array( 'Fail' ) ) ) );
 $changed['student_statuses'] = WPCPM_Settings::get()['student_statuses'];
 $changed['past_statuses']    = WPCPM_Settings::get()['past_statuses'];
 
@@ -2254,7 +2139,7 @@ $changed['institution_active_stages'] = WPCPM_Settings::get()['institution_activ
 
 store( $unordered, $live );
 airtable_answers( true );
-press( tab_post( 'institutions', array(), array( 'agreement_notify' => array( 'Ana@Program.example' ), 'report_notify' => array( 'pat@program.example' ) ) ) );
+press( tab_post( 'who-is-emailed', array(), array( 'agreement_notify' => array( 'Ana@Program.example' ), 'report_notify' => array( 'pat@program.example' ) ) ) );
 $changed['agreement_notify'] = WPCPM_Settings::get()['agreement_notify'];
 $changed['report_notify']    = WPCPM_Settings::get()['report_notify'];
 
@@ -2309,7 +2194,7 @@ function lists_held() {
 $all_held = list_copies();
 $after    = array();
 
-foreach ( array( 'connection', 'people', 'advanced' ) as $tab ) {
+foreach ( array( 'connection', 'students-on-program', 'advanced' ) as $tab ) {
 	store( $stored_now, $live );
 	airtable_answers( true );
 	$posted = tab_post( $tab );
@@ -2319,7 +2204,7 @@ foreach ( array( 'connection', 'people', 'advanced' ) as $tab ) {
 }
 
 ck( 'a Save of the Connection tab, which holds the token and the base the lists are read with, drops every copy of them, and another tab\'s Save drops none',
-    $after, array( 'connection' => array(), 'people' => $all_held, 'advanced' => $all_held ) );
+    $after, array( 'connection' => array(), 'students-on-program' => $all_held, 'advanced' => $all_held ) );
 
 store( $stored_now, $live );
 airtable_answers( true );
@@ -2427,7 +2312,7 @@ echo "\n=== A read Airtable failed is not asked again for five minutes, unless t
 // Each draw of a screen that reads Airtable asks it for the bases or the schema, and with Airtable
 // hanging rather than refusing, each read waits the client's twenty seconds, on every draw. A read
 // that failed is remembered for five minutes, so each of the four draws answers from it: the
-// Connection tab (the bases and the schema), and the Students and mentors tab, the Advanced tab and
+// Connection tab (the bases and the schema), and the card of the student statuses, the Advanced tab and
 // the Mentor Status Checker's screen, whose statuses and stages are the schema's. The button that reads
 // the lists again, and a Save of the Connection tab, forget it with the lists.
 
@@ -2443,7 +2328,7 @@ function draw_reading( $screen ) {
 
 $reading_screens = array(
 	'connection'                 => 'base_id',
-	'people'                     => 'mentor_status',
+	'students-on-program'        => 'student_statuses',
 	'advanced'                   => 'institution_new_stage',
 	'tool:mentor-status-checker' => 'checker_source_status',
 );
@@ -2465,7 +2350,7 @@ foreach ( $reading_screens as $screen => $field ) {
 
 $typed_sentences = array(
 	'connection'                 => 'Type the ID. The list could not be read from Airtable just now.',
-	'people'                     => 'Type the status. The list could not be read from Airtable just now.',
+	'students-on-program'        => 'Type one status per line. The list could not be read from Airtable just now.',
 	'advanced'                   => 'Type the stage. The list could not be read from Airtable just now.',
 	'tool:mentor-status-checker' => 'Type the status. The list could not be read from Airtable just now.',
 );
@@ -2546,6 +2431,111 @@ $save_asked        = count( $GLOBALS['sent'] );
 ck( 'after a failure, the button that reads the lists again and a Save of the Connection tab each forget it: the next draw asks Airtable, and draws the lists it answers',
     array( $button_asked > 0, select_options( $after_button, 'base_id' ), $save_asked > 0, select_options( $after_save, 'base_id' ) ),
     array( true, $fresh_bases, true, $fresh_bases ) );
+
+/* ---- once the site keeps both records ----------------------------------------------------------- */
+
+echo "\n=== Once the site keeps both records, the lists are the site's own, and Airtable is asked nothing ===\n";
+
+// Declared here, not at the top: the classes above look for it, and every check before this one is of a site that still
+// reads the base.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		public static function on_site() {
+			return ! empty( WPCPM_Settings::get()['people_on_site'] );
+		}
+		public static function counts_by_status( $source = '' ) {
+			return $GLOBALS['held'];
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
+	class WPCPM_Institutions_Index {
+		public static function on_site() {
+			return ! empty( WPCPM_Settings::get()['institutions_on_site'] );
+		}
+	}
+}
+
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreement.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-switch.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+
+$GLOBALS['held'] = array( 'In Sensei' => 12, 'On  leave' => 2, 'Fail' => 1, 'Dropped out' => 3 );
+$on_site         = array_merge( $stored_now, array( 'people_on_site' => 1, 'institutions_on_site' => 1, 'base_id' => '', 'api_token' => '' ) );
+$site_stages     = array( 'First Contact Made', 'Call Scheduled', 'Info Sent', 'Waiting on Reply', 'Under Review', 'Agreement Sent', 'Confirmed', 'Student', 'Not Moving Forward', 'SPAM', 'Revisit Later' );
+
+store( $on_site, $live );
+airtable_answers( true );
+$GLOBALS['sent'] = array();
+$site_card       = form_of( draw_settings( 'students-on-program' ) );
+$site_current    = card_labels( $site_card, 'student_statuses' );
+$site_past       = card_labels( $site_card, 'past_statuses' );
+
+ck( 'each list of statuses offers the statuses both lists hold, every live track\'s and every one a student holds now, each once and in the form a list keeps it in, the ones of its own list ticked',
+    array( array_keys( $site_current ), array_keys( $site_past ), array_keys( array_filter( array_column( array_map( function ( $box, $status ) { return array( $status, $box[1] ); }, $site_current, array_keys( $site_current ) ), 1, 0 ) ) ), array_keys( array_filter( array_column( array_map( function ( $box, $status ) { return array( $status, $box[1] ); }, $site_past, array_keys( $site_past ) ), 1, 0 ) ) ) ),
+    array(
+        array_merge( $stored_now['student_statuses'], array_values( array_diff( array_keys( $live ), $stored_now['student_statuses'] ) ), $stored_now['past_statuses'], array( 'Fail', 'On leave' ) ),
+        array_merge( $stored_now['student_statuses'], array_values( array_diff( array_keys( $live ), $stored_now['student_statuses'] ) ), $stored_now['past_statuses'], array( 'Fail', 'On leave' ) ),
+        $stored_now['student_statuses'],
+        $stored_now['past_statuses'],
+    ) );
+
+ck( 'a status a student holds that neither list names has its box in both, unticked, and says the words people read for it',
+    array( $site_current['Fail'] ?? null, $site_past['Fail'] ?? null ),
+    array_fill( 0, 2, array( 'Fail', false, false, 'Shown as "Did not complete".', null ) ) );
+
+ck( 'a live track\'s status is locked as it is with the base: ticked and kept in Currently mentoring, unticked in Past students',
+    array( $site_current['In Sensei'], array_slice( $site_past['In Sensei'], 0, 3 ) ),
+    array( array( 'In Sensei', true, true, 'Kept while WordPress Credits Program 150h is live in the Track Builder.', 'In Sensei' ), array( 'In Sensei', false, true ) ) );
+
+press( browser_post( $site_card ) );
+
+ck( 'a Save that changes nothing leaves both lists as stored',
+    array( WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['past_statuses'] ), array( $stored_now['student_statuses'], $stored_now['past_statuses'] ) );
+
+store( $on_site, $live );
+press( people_post( array(), array( 'past_statuses' => array( 'Fail' ) ) ) );
+$ticked_fail = WPCPM_Settings::get()['past_statuses'];
+
+store( $on_site, $live );
+$adding                       = people_post();
+$adding['past_statuses'][ count( $adding['past_statuses'] ) - 1 ] = 'Moved away';
+press( $adding );
+$added        = WPCPM_Settings::get()['past_statuses'];
+$added_boxes  = card_labels( form_of( draw_settings( 'students-on-program' ) ), 'past_statuses' );
+
+ck( 'ticking it adds it to the list, and a status typed on the line under the boxes joins the list and has its box, ticked, on the next page',
+    array( $ticked_fail, $added, $added_boxes['Moved away'] ?? null ),
+    array( array_merge( $stored_now['past_statuses'], array( 'Fail' ) ), array_merge( $stored_now['past_statuses'], array( 'Moved away' ) ), array( 'Moved away', true, false, '', null ) ) );
+
+store( $on_site, $live );
+$crafted                     = people_post();
+$crafted['student_statuses'] = array_values( array_diff( (array) $crafted['student_statuses'], array( 'Developer Track' ) ) );
+press( $crafted );
+
+ck( 'and a request that drops a live track\'s status is refused, as it was',
+    array( queued( 'settings-refused' ), WPCPM_Settings::get()['student_statuses'] ),
+    array( array( 'Developer Track' => 'Developer Track' ), $stored_now['student_statuses'] ) );
+
+store( $on_site, $live );
+$site_forms    = form_of( draw_settings( 'public-forms' ) );
+$site_advanced = form_of( draw_settings( 'advanced' ) );
+
+ck( 'the stages are the talks\' own, in their order, without Lead, which no institution on the record can have: for the registration form, for the institutions on the program and for a new one',
+    array( array_keys( card_labels( $site_forms, 'student_registration_stages' ) ), array_keys( boxes_of( $site_advanced, 'institution_active_stages' )[''] ?? array() ), array_keys( (array) select_options( $site_advanced, 'institution_new_stage' ) ) ),
+    array_fill( 0, 3, $site_stages ) );
+
+store( array_merge( $on_site, array( 'student_registration_stages' => array( 'Confirmed', 'Old stage' ) ) ), $live );
+$old_stage = form_of( draw_settings( 'public-forms' ) );
+press( browser_post( $old_stage ) );
+
+ck( 'a stage saved that the talks no longer have still has its box, ticked, and a Save keeps it',
+    array( card_labels( $old_stage, 'student_registration_stages' )['Old stage'] ?? null, WPCPM_Settings::get()['student_registration_stages'] ),
+    array( array( 'Old stage', true, false, '', null ), array( 'Confirmed', 'Old stage' ) ) );
+
+ck( 'and none of it asked Airtable anything, or names it', array( count( $GLOBALS['sent'] ), substr_count( $site_card . $site_forms . $site_advanced, 'Airtable' ) ), array( 0, 0 ) );
 
 echo "\n" . ( $fail ? "$fail FAILED\n" : "All passed.\n" );
 exit( $fail ? 1 : 0 );

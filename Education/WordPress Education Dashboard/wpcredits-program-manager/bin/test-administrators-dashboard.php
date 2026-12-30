@@ -3867,8 +3867,34 @@ WPCPM_Mentor_Impact_View::$calls = array();
 $impact_member = WPCPM_Administrators_Dashboard::render( array() );
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
 ck( 'Mentor impact: an account that is no Administrator gets nothing of the view, and the view is not asked', array( has( $impact_member, 'data-mentor-impact-view' ), has( $impact_member, 'wpcpm-frame' ), WPCPM_Mentor_Impact_View::$calls ), array( false, false, array() ) );
-list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $students_kept;
 unset( $GLOBALS['impact_shown'] );
+// The Settings page (1.123.144; its own suite: bin/test-settings-view.php); here the page's part.
+$GLOBALS['uid'] = 3;
+ck( 'is_view(): Settings is none while its class is not loaded, and wp-admin\'s own is named Settings then', array( $drawn( 'settings' ), menu_items( WPCPM_Administrators_Dashboard::render( array() ) )['Settings']['external'] ?? null ), array( false, true ) );
+if ( ! class_exists( 'WPCPM_Settings_View' ) ) {
+	class WPCPM_Settings_View {
+		public static $calls = array();
+		public static function render( array $frame = array() ) {
+			self::$calls[] = array( array_keys( $frame ), is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-settings-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+	}
+}
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'settings';
+$settings_page = WPCPM_Administrators_Dashboard::render( array() );
+$settings_menu = menu_items( $settings_page );
+ck( 'Settings: a view of the page whether the site keeps the record or not, with the frame the other views get', array( $drawn( 'settings' ), has( $settings_page, 'wpcpm-administrator--settings' ), has( $settings_page, 'data-settings-view="1"' ), WPCPM_Settings_View::$calls ), array( true, true, true, array( array( array( 'page_name', 'messages' ), true ) ) ) );
+$settings_names = array_keys( $settings_menu );
+$settings_at    = (int) array_search( 'Settings', $settings_names, true );
+ck( 'its item is the last of the dashboard\'s own pages, right before the screens in wp-admin, current, with no badge', array( $settings_menu[ $settings_names[ $settings_at - 1 ] ]['external'], $settings_menu['Settings'] ?? null, $settings_menu[ $settings_names[ $settings_at + 1 ] ]['external'] ), array( false, array( 'url' => 'https://example.test/administrator-dashboard/?wpcpm_view=settings', 'marked' => true, 'current' => true, 'badge' => '', 'tone' => '', 'external' => false ), true ) );
+ck( 'what stays in wp-admin is named by its three tabs, so no two items are called Settings', array( $settings_menu['Security, mail, advanced']['url'] ?? null, $settings_menu['Security, mail, advanced']['external'] ?? null, isset( $settings_menu['Settings (in wp-admin)'] ) ), array( 'https://example.test/wp-admin/admin.php?page=wpcpm-settings', true, false ) );
+$GLOBALS['uid'] = 21;
+WPCPM_Settings_View::$calls = array();
+$settings_member = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+ck( 'Settings: an account that is no Administrator gets nothing of the view, and the view is not asked', array( has( $settings_member, 'data-settings-view' ), WPCPM_Settings_View::$calls ), array( false, array() ) );
+list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $students_kept;
 $GLOBALS['uid'] = 0;
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'students';
 $students_out = WPCPM_Administrators_Dashboard::render( array() );
@@ -3972,7 +3998,8 @@ ck( 'the pages about students, mentors and institutions and the screens in wp-ad
 	array( 'Mentors', array( 'All mentors', 'Mentor applications' ) ),
 	array( 'Institutions', array( 'Partnerships', 'Accounts', 'Semester reports', 'Agreements' ) ),
 	'The program',
-	array( 'In wp-admin', array( 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ) ),
+	'Settings',
+	array( 'In wp-admin', array( 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced' ) ),
 ) );
 ck( 'on the Overview every section is closed, and a closed one carries the count of what waits inside it', menu_sections( $sections_page ), array(
 	'students'     => array( false, false, '', '' ),
@@ -4018,7 +4045,7 @@ $GLOBALS['tt_shown'] = true;
 $icons_rows          = menu_icons( WPCPM_Administrators_Dashboard::render( array() ) );
 unset( $GLOBALS['talks_on'], $GLOBALS['tt_shown'] );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $icons_kept;
-ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
+ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'Settings', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
 ck( 'no row of the menu is drawn without an icon', array_values( array_filter( $icons_rows, static function ( $row ) { return '' === $row[1]; } ) ), array() );
 ck( 'a section\'s icon is not the icon of its first page, so the two tell apart where the menu shows icons alone', array( $icons_rows[2] ?? null, $icons_rows[3] ?? null, $icons_rows[5] ?? null, $icons_rows[6] ?? null, $icons_rows[7] ?? null, $icons_rows[8] ?? null ), array( array( 'Students', 'people' ), array( 'All students', 'profile' ), array( 'Mentors', 'award' ), array( 'All mentors', 'profile' ), array( 'Institutions', 'building' ), array( 'Partnerships', 'chat' ) ) );
 ck( 'the people icon is a line drawing of the menu\'s set, as its neighbours are: stroked in the text\'s color, not filled, hidden from a screen reader', array(
@@ -10348,7 +10375,7 @@ foreach ( WPCPM_Administrators_Dashboard::menu_args( WPCPM_Administrators_Dashbo
 		}
 	}
 }
-ck( 'and the menu\'s wp-admin list has no Institutions, no Students and no Mentors', $mv_groups['In wp-admin'] ?? null, array( 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ) );
+ck( 'and the menu\'s wp-admin list has no Institutions, no Students and no Mentors', $mv_groups['In wp-admin'] ?? null, array( 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced' ) );
 $mv_engaged = capture( static function () use ( $me_summary ) { WPCPM_Administrators_Cards::render_mentor_engagement( $me_summary ); } );
 ck( 'the Mentor engagement card leads to the Mentors view, and names no screen of wp-admin', array( ends_with( $mv_engaged, card_foot( $admin_page_url . '?wpcpm_view=mentors', 'Open the Mentors view' ) ), has( $mv_engaged, 'wp-admin' ), has( $mv_engaged, 'Engagement tab' ) ), array( true, false, false ) );
 $mv_cards = array(

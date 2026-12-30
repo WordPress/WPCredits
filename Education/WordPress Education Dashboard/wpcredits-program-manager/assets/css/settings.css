@@ -1,0 +1,178 @@
+/*
+ * The cards of the Settings page (WPCPM_Settings_Cards): how the fields of a card stand together. What a field, a
+ * choice, a card and a button look like is the shared parts' (parts.css), which this sheet is loaded after. It is
+ * used on the Administrator Dashboard, and in wp-admin while the dashboard has no page.
+ */
+
+/* ---------- The cards of a page ---------- */
+
+.wpcpm-settings__card + .wpcpm-settings__card {
+	margin-top: var( --wpcpm-f-module );
+}
+
+/* A link to a card leaves room above its heading. */
+
+.wpcpm-settings__card {
+	scroll-margin-top: var( --wpcpm-f-apart );
+}
+
+.wpcpm-wrap .wpcpm-settings__card {
+	scroll-margin-top: calc( 32px + var( --wpcpm-f-apart ) );
+}
+
+/* ---------- A card's form: one column of settings, 16px apart whatever they are ---------- */
+
+.wpcpm-settings__fields {
+	display: grid;
+	gap: var( --wpcpm-f-block );
+	grid-template-columns: minmax( 0, 1fr );
+	margin-top: var( --wpcpm-f-block );
+}
+
+.wpcpm-settings__fields.wpcpm-settings__fields > * {
+	margin-block: 0;
+}
+
+.wpcpm-settings__fields.wpcpm-settings__fields > .wpcpm-ui-h {
+	margin-top: 8px;
+}
+
+/* ---------- Settings side by side: the five forms, short settings two or three in a row, and the areas' regions.
+   Each takes as many columns as fit, and one on a phone. ---------- */
+
+.wpcpm-settings__forms,
+.wpcpm-settings__columns,
+.wpcpm-settings__row {
+	align-items: start;
+	display: grid;
+	gap: var( --wpcpm-f-block ) var( --wpcpm-f-apart );
+	grid-template-columns: minmax( 0, 1fr );
+}
+
+/* Twice the class, to win over the space the shared parts put between two settings that follow each other. */
+
+.wpcpm-settings__forms.wpcpm-settings__forms > *,
+.wpcpm-settings__columns.wpcpm-settings__columns > *,
+.wpcpm-settings__row.wpcpm-settings__row > .wpcpm-ui-field {
+	margin-top: 0;
+	min-width: 0;
+}
+
+@media ( min-width: 600px ) {
+
+	/* Three in a row at most, so a form's name and the note that its page is missing have room. */
+
+	.wpcpm-settings__forms {
+		grid-template-columns: repeat( auto-fit, minmax( max( 220px, calc( ( 100% - 2 * var( --wpcpm-f-apart ) ) / 3 ) ), 1fr ) );
+	}
+
+	.wpcpm-settings__columns {
+		grid-template-columns: repeat( auto-fit, minmax( 290px, 1fr ) );
+	}
+
+	.wpcpm-settings__columns--two {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	}
+
+	.wpcpm-settings__row {
+		grid-template-columns: repeat( auto-fill, minmax( 220px, 1fr ) );
+	}
+}
+
+/* A choice with long names is not wider than its column. */
+
+.wpcpm-settings__row .wpcpm-ui-field .wpcpm-ui-field__control--select {
+	max-width: min( 100%, 320px );
+}
+
+/* ---------- The line under a box that is about a page: under the box's words, not under the box ---------- */
+
+.wpcpm-settings__page {
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	margin: 4px 0 0;
+	padding-inline-start: 24px;
+}
+
+.wpcpm-wrap .wpcpm-settings__page {
+	font-family: inherit;
+	font-size: 13px;
+}
+
+.wpcpm-settings__page--missing {
+	color: var( --wpcpm-f-amber );
+}
+
+/* ---------- Said under Save once the card was changed, by the script ---------- */
+
+.wpcpm-settings__unsaved {
+	color: var( --wpcpm-f-amber );
+	font: 500 14px/20px var( --wpcpm-f-sans );
+	margin: 0;
+}
+
+.wpcpm-settings__unsaved:empty {
+	display: none;
+}
+
+.wpcpm-wrap .wpcpm-settings__unsaved {
+	font-family: inherit;
+	font-size: 13px;
+}
+
+/* ---------- Two or more settings in one column ---------- */
+
+.wpcpm-settings__stack.wpcpm-settings__stack > * + * {
+	margin-top: var( --wpcpm-f-field );
+}
+
+.wpcpm-settings__stack > .wpcpm-ui-h:first-child {
+	margin-top: 0;
+}
+
+.wpcpm-settings__stack > .wpcpm-settings__page,
+.wpcpm-settings__state + .wpcpm-settings__page {
+	padding-inline-start: 0;
+}
+
+/* ---------- The closed lists of a card. A list's name is in its head, so its legend is for a screen reader. ---------- */
+
+.wpcpm-settings__list > .wpcpm-ui-choices > .wpcpm-ui-choices__legend {
+	clip-path: inset( 50% );
+	height: 1px;
+	overflow: hidden;
+	position: absolute;
+	white-space: nowrap;
+	width: 1px;
+}
+
+.wpcpm-settings__list > .wpcpm-ui-field,
+.wpcpm-settings__people > * + .wpcpm-ui-choices,
+.wpcpm-settings__people > .wpcpm-ui-field {
+	margin-top: var( --wpcpm-f-field );
+}
+
+.wpcpm-settings__people > .wpcpm-ui-intro--muted {
+	margin: 0 0 8px;
+}
+
+/* The Administrators, four in a row at most, so an address has room under its name. */
+
+.wpcpm-settings__people .wpcpm-ui-choices__grid {
+	grid-template-columns: repeat( auto-fill, minmax( max( min( 100%, 220px ), calc( ( 100% - 3 * var( --wpcpm-f-apart ) ) / 4 ) ), 1fr ) );
+}
+
+/* The link to the guide stands at the end of a sentence, so its line tells it from the words. */
+
+.wpcpm-settings .wpcpm-job-link {
+	color: var( --wpcpm-f-muted );
+	font-size: inherit;
+	text-decoration: underline;
+	text-decoration-color: var( --wpcpm-f-line-card );
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+	white-space: nowrap;
+}
+
+.wpcpm-settings .wpcpm-job-link:hover {
+	color: var( --wpcpm-f-brand );
+}

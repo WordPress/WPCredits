@@ -109,6 +109,35 @@ class WPCPM_Guide_Jobs {
 			'anchor' => 'answer-a-student-whose-institution-is-not-in-the-program',
 			'title'  => 'Answer a student whose institution is not in the program',
 		),
+		// The pages of Settings, by their key in `WPCPM_Settings_Cards::GROUPS`. Each has a part that says what the page itself does not.
+		'settings-forms'          => array(
+			'anchor' => 'settings-public-forms',
+			'title'  => 'Settings: public forms',
+		),
+		'settings-emails'         => array(
+			'anchor' => 'settings-who-is-emailed',
+			'title'  => 'Settings: who is emailed',
+		),
+		'settings-students'       => array(
+			'anchor' => 'settings-students',
+			'title'  => 'Settings: students',
+		),
+		'settings-mentors'        => array(
+			'anchor' => 'settings-mentors',
+			'title'  => 'Settings: mentors',
+		),
+		'settings-institutions'   => array(
+			'anchor' => 'settings-institutions',
+			'title'  => 'Settings: institutions',
+		),
+		'settings-areas'          => array(
+			'anchor' => 'settings-areas',
+			'title'  => 'Settings: areas',
+		),
+		'settings-sponsors'       => array(
+			'anchor' => 'settings-sponsors',
+			'title'  => 'Settings: sponsors',
+		),
 	);
 
 	/**

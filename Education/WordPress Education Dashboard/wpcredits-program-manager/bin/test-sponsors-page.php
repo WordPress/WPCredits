@@ -14,8 +14,7 @@
  *   file uploaded as "partners" and never attached sits at the slug for the whole run: asked for
  *   one type, core's lookup answers such a file when no page matches and core counts it as
  *   published, and it is never taken for the page. With the switch on, a page made on an admin
- *   request is published at once, so a page trashed after the launch comes back the way the switch
- *   says.
+ *   request is a draft all the same: only `publish()` makes the page public.
  * - The content it is made with, exactly: the "Our partners" heading, one sentence saying the
  *   partners are listed in alphabetical order, and the full Sponsors block, wide. The theme's
  *   page-partners.html template prints the rest of the partner page's text around the page's own
@@ -23,9 +22,12 @@
  *   content reads nothing of the application page. No em dash or en dash in any of it.
  * - ensure_page() adopts a page at the slug when the option is gone rather than making a second
  *   one; a trashed page counts as none, and a fresh draft is made beside it.
- * - follow_switch(): the switch turned on publishes the page, making it first when there is none;
- *   turned off, the page goes back to draft, a scheduled one with it, while a private or pending
- *   one stays as a manager set it; a save that leaves the switch where it was changes nothing.
+ * - follow_switch(): the switch turned on makes the page when there is none, as a draft, and leaves
+ *   one that is there as it is, whatever its status; turned off, the page goes back to draft, a
+ *   scheduled one with it, while a private or pending one stays as a manager set it; a save that
+ *   leaves the switch where it was changes nothing.
+ * - publish(): the one way the plugin makes the page public, from whatever status it has, and only
+ *   while the switch is on (1.123.144: a page held back by hand was published by the switch).
  *   Turned off with the page in the trash, it makes no page: there is nothing to take back.
  *   page_url() is '' unless the page is published.
  * - keep_draft(): while the switch is off, a save of the page to any status but the trash lands as
@@ -102,6 +104,8 @@ class WP_Post implements ArrayAccess {
 	public $post_author  = 0;
 	public $post_content = '';
 	public $post_parent  = 0;
+	public $post_date    = '';
+	public $post_date_gmt = '0000-00-00 00:00:00';
 
 	public function offsetExists( $key ): bool {
 		return property_exists( $this, $key );
@@ -200,10 +204,23 @@ function wp_update_post( $postarr, $wp_error = false ) {
 		return $wp_error ? new WP_Error( 'invalid_post' ) : 0;
 	}
 
-	wpcpm_test_save( $GLOBALS['posts'][ $id ], array_merge( get_object_vars( $GLOBALS['posts'][ $id ] ), $postarr ) );
+	$merged = array_merge( get_object_vars( $GLOBALS['posts'][ $id ] ), $postarr );
+
+	// Core schedules a publish whose day is still to come.
+	if ( 'publish' === $merged['post_status'] && ! empty( $merged['post_date_gmt'] ) && strtotime( $merged['post_date_gmt'] . ' UTC' ) > time() ) {
+		$merged['post_status'] = 'future';
+	}
+
+	wpcpm_test_save( $GLOBALS['posts'][ $id ], $merged );
+
+	foreach ( array_intersect_key( $postarr, array_flip( array( 'post_date', 'post_date_gmt' ) ) ) as $field => $value ) {
+		$GLOBALS['posts'][ $id ][ $field ] = $value;
+	}
 
 	return $id;
 }
+
+function current_time( $type, $gmt = 0 ) { return gmdate( 'Y-m-d H:i:s' ); }
 
 /**
  * Core's lookup: a string type searches that type and attachments, and answers a post of the type
@@ -451,18 +468,40 @@ echo "=== The switch ===\n";
 ck( 'page_url() is empty while the page is a draft', $P::page_url(), '' );
 $GLOBALS['settings'] = array( 'sponsor_tiers_live' => true );
 $P::follow_switch( array( 'sponsor_tiers_live' => false ), array( 'sponsor_tiers_live' => true ) );
-ck( 'the switch turned on publishes the page, at the Partners page\'s address', array( $GLOBALS['posts'][ $id ]['post_status'], $P::page_url() ), array( 'publish', 'https://site.example/partners/' ) );
+ck( 'the switch turned on leaves the page as it is, a draft', array( $GLOBALS['posts'][ $id ]['post_status'], $P::page_url() ), array( 'draft', '' ) );
+$held = array();
+foreach ( array( 'pending', 'private', 'future', 'draft' ) as $status ) {
+	wp_update_post( array( 'ID' => $id, 'post_status' => $status ) );
+	$P::follow_switch( array( 'sponsor_tiers_live' => false ), array( 'sponsor_tiers_live' => true ) );
+	$P::set_published( true );
+	$P::maybe_ensure();
+	$held[ $status ] = $GLOBALS['posts'][ $id ]['post_status'];
+}
+ck( 'and so does everything else that puts the page where the switch says, activation and an admin request among them, at every status a manager can hold it at', $held, array( 'pending' => 'pending', 'private' => 'private', 'future' => 'future', 'draft' => 'draft' ) );
+$made_public = array();
+foreach ( array( 'pending', 'private', 'future', 'draft', 'publish' ) as $status ) {
+	wp_update_post( array( 'ID' => $id, 'post_status' => $status ) + ( 'future' === $status ? array( 'post_date' => '2099-01-01 00:00:00', 'post_date_gmt' => '2099-01-01 00:00:00' ) : array() ) );
+	$made_public[ $status ] = array( $P::publish(), $GLOBALS['posts'][ $id ]['post_status'] );
+}
+ck( 'publish() makes it public from any status, at the Partners page\'s address', array( $made_public, $P::page_url() ), array( array_fill_keys( array( 'pending', 'private', 'future', 'draft', 'publish' ), array( true, 'publish' ) ), 'https://site.example/partners/' ) );
+wp_update_post( array( 'ID' => $id, 'post_status' => 'draft', 'post_date' => '2099-01-01 00:00:00', 'post_date_gmt' => '2099-01-01 00:00:00' ) );
+ck( 'and from a draft that still carries a day to come, as a scheduled page has once the switch was turned off and on: now means now', array( $P::publish(), get_post_status( $id ) ), array( true, 'publish' ) );
 $P::follow_switch( array( 'sponsor_tiers_live' => true ), array( 'sponsor_tiers_live' => true ) );
 ck( 'a save that leaves the switch on changes nothing', $GLOBALS['posts'][ $id ]['post_status'], 'publish' );
 $GLOBALS['settings'] = array( 'sponsor_tiers_live' => false );
 $P::follow_switch( array( 'sponsor_tiers_live' => true ), array( 'sponsor_tiers_live' => false ) );
 ck( 'the switch turned off returns it to draft', array( $GLOBALS['posts'][ $id ]['post_status'], $P::page_url() ), array( 'draft', '' ) );
+ck( 'and while it is off publish() refuses, and leaves the page a draft', array( $P::publish(), $GLOBALS['posts'][ $id ]['post_status'] ), array( false, 'draft' ) );
 $GLOBALS['opts'] = array();
 unset( $GLOBALS['posts'][ $id ] );
 $GLOBALS['settings'] = array( 'sponsor_tiers_live' => true );
 $P::follow_switch( array(), array( 'sponsor_tiers_live' => true ) );
 $id = $P::page_id();
-ck( 'the switch turned on with no page, and no old value at all, creates and publishes one', array( $id > 0, $GLOBALS['posts'][ $id ]['post_status'] ), array( true, 'publish' ) );
+ck( 'the switch turned on with no page, and no old value at all, creates one, as a draft', array( $id > 0, $GLOBALS['posts'][ $id ]['post_status'] ), array( true, 'draft' ) );
+unset( $GLOBALS['posts'][ $id ] );
+$published = $P::publish();
+$id        = $P::page_id();
+ck( 'and publish() with no page creates it and publishes it', array( $published, $id > 0, $GLOBALS['posts'][ $id ]['post_status'] ), array( true, true, 'publish' ) );
 // A page a manager scheduled, made private or left pending while the switch was on: turning the
 // switch off takes back the schedule, a publish waiting to happen, and leaves the other two.
 $after_off = array();
@@ -495,7 +534,6 @@ unset( $GLOBALS['posts'][ $other ] );
 $GLOBALS['settings'] = array( 'sponsor_tiers_live' => true );
 wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ) );
 ck( 'the switch on: a publish lands', $GLOBALS['posts'][ $id ]['post_status'], 'publish' );
-// Trashed after the launch, the page comes back the way the switch says.
 wp_update_post( array( 'ID' => $id, 'post_status' => 'trash' ) );
 // Unless the switch is turned off first: with the page in the trash there is nothing to take back,
 // so turning the switch off makes no page, not even a draft.
@@ -508,12 +546,12 @@ $GLOBALS['settings'] = array( 'sponsor_tiers_live' => true );
 $GLOBALS['is_admin'] = true;
 $P::maybe_ensure();
 $back = $P::page_id();
-ck( 'the switch on and no page: the next admin request makes one, published', array( $back > 0, $back !== $id, $back > 0 ? $GLOBALS['posts'][ $back ]['post_status'] : '' ), array( true, true, 'publish' ) );
+ck( 'the switch on and no page: the next admin request makes one, a draft until somebody publishes it', array( $back > 0, $back !== $id, $back > 0 ? $GLOBALS['posts'][ $back ]['post_status'] : '' ), array( true, true, 'draft' ) );
 unset( $GLOBALS['posts'][ $id ] );
 $id = $back;
 
 echo "=== The content is the manager's ===\n";
-// Written once, at creation: an edit survives the class adopting the page and both flips.
+// Written once, at creation: an edit survives the class adopting the page, both flips and the publishing.
 $edit = "<!-- wp:paragraph --><p>A manager's edit.</p><!-- /wp:paragraph -->";
 wp_update_post( array( 'ID' => $id, 'post_content' => $edit ) );
 $GLOBALS['opts'] = array();
@@ -522,7 +560,8 @@ $GLOBALS['settings'] = array( 'sponsor_tiers_live' => false );
 $P::follow_switch( array( 'sponsor_tiers_live' => true ), array( 'sponsor_tiers_live' => false ) );
 $GLOBALS['settings'] = array( 'sponsor_tiers_live' => true );
 $P::follow_switch( array( 'sponsor_tiers_live' => false ), array( 'sponsor_tiers_live' => true ) );
-ck( 'a manager\'s edit survives an adoption and both flips of the switch', array( $adopted, $GLOBALS['posts'][ $id ]['post_status'], $GLOBALS['posts'][ $id ]['post_content'] ), array( $id, 'publish', $edit ) );
+$P::publish();
+ck( 'a manager\'s edit survives an adoption, both flips of the switch and the publishing', array( $adopted, $GLOBALS['posts'][ $id ]['post_status'], $GLOBALS['posts'][ $id ]['post_content'] ), array( $id, 'publish', $edit ) );
 
 echo "=== The guard ===\n";
 // The page is published and the switch reads off, the settings changed without the option's
@@ -568,7 +607,7 @@ $loader     = (string) file_get_contents( __DIR__ . '/../wpcredits-program-manag
 $made_apply = strpos( $activate, 'WPCPM_Sponsor_Application::ensure_page();' );
 $made_page  = strpos( $activate, 'WPCPM_Sponsors_Page::ensure_page();' );
 $followed   = strpos( $activate, 'WPCPM_Sponsors_Page::set_published( WPCPM_Sponsor_Tiers::live() );' );
-ck( 'the plugin loads the class, the module starts it with its front-end classes, and activation makes the page after the application page, then puts it where the switch says', array(
+ck( 'the plugin loads the class, the module starts it with its front-end classes, and activation makes the page after the application page, then takes it back to draft while the switch is off', array(
 	false !== strpos( $loader, "require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-page.php';" ),
 	1 === preg_match( "/foreach \( array\([^)]*'WPCPM_Sponsors_Page'[^)]*\) as \\\$front \)/", $boot ),
 	is_int( $made_apply ) && is_int( $made_page ) && $made_apply < $made_page,

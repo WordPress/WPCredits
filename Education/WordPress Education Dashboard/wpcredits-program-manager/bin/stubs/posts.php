@@ -108,6 +108,7 @@ if ( ! function_exists( 'get_userdata' ) ) {
 
 if ( ! class_exists( 'WP_Post' ) ) {
 	class WP_Post {
+		public $post_date_gmt = '0000-00-00 00:00:00';
 		public $ID = 0;
 		public $post_type = 'post';
 		public $post_status = 'draft';

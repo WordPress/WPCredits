@@ -373,14 +373,21 @@ class WPCPM_Settings {
 	}
 
 	/**
-	 * The settings each form saves, by the scope it posts: a Settings tab's slug, or `tool:` and a
-	 * tool's ID (`WPCPM_Tool::id()`) for the settings that tool keeps on its own screen.
+	 * The settings each form saves, by the scope it posts: a card of the Settings page
+	 * (`WPCPM_Settings_Cards`), a tab of the Settings screen in wp-admin
+	 * (`WPCPM_Settings_Screen::tab_scope()`), or `tool:` and a tool's ID (`WPCPM_Tool::id()`) for the
+	 * settings that tool keeps on its own screen.
 	 *
 	 * `save()` given a scope reads that scope's settings and leaves every other setting as it was,
-	 * so the Save on one tab cannot switch off a box, or reset a rule, that another tab draws. Every
+	 * so the Save on one card cannot switch off a box, or reset a rule, that another card draws. Every
 	 * setting is in exactly one scope, and the Mail tab, which saves nothing, has none
 	 * (bin/test-settings.php holds both). The tables and columns no screen drew sit with the
-	 * rest of the connection; `advanced` holds the other settings that had no control.
+	 * rest of the connection; `advanced-options` holds the other settings that had no control.
+	 *
+	 * **A scope's name is never used again for another set.** A page opened before a set changed
+	 * posts the old name with the old set's boxes. Read as the new set, every box that page did not
+	 * draw would count as unticked, so `people`, `institutions`, `sponsors` and `advanced`, the
+	 * tabs of before 1.123.144, name no scope and a form that posts one writes nothing.
 	 *
 	 * @return array<string, string[]> Scope => the settings it saves.
 	 */
@@ -401,59 +408,82 @@ class WPCPM_Settings {
 				'institutions_name_field',
 				'teams_name_field',
 				'countries_name_field',
-			),
-			'people'                     => array(
-				'student_statuses',
-				'past_statuses',
 				'mentor_status',
-				'on_inactive',
-				'student_on_inactive',
-				'send_welcome_email',
-				'mentor_assigned_email',
-				'auto_sync',
-				'mentor_home',
-				'student_home',
-				'mentor_applications_enabled',
-				'mentor_activation_enabled',
-				'mentor_notify',
-				'mentor_course_link',
-				'mentor_lapse_days',
+			),
+			'public-forms'               => array(
 				'student_registrations_enabled',
 				'student_registration_stages',
 				'student_interest_open',
+				'mentor_applications_enabled',
+				'applications_enabled',
+				'sponsor_applications_enabled',
+			),
+			'who-is-emailed'             => array(
 				'student_interest_notify',
+				'mentor_notify',
+				'agreement_notify',
+				'report_notify',
+				'sponsor_notify',
+			),
+			'student-mentor-emails'      => array(
+				'send_welcome_email',
+				'mentor_assigned_email',
+			),
+			'students-on-program'        => array(
+				'student_statuses',
+				'past_statuses',
+				'student_on_inactive',
+			),
+			'student-report-card'        => array(
+				'student_home',
+				'student_checklist_enabled',
+			),
+			'quiet-students'             => array(
 				'student_flags_mode',
 				'student_quiet_days',
-				'student_checklist_enabled',
+			),
+			'mentor-applications'        => array(
+				'mentor_activation_enabled',
+				'mentor_course_link',
+				'mentor_lapse_days',
+			),
+			'mentors-on-program'         => array(
+				'on_inactive',
+				'mentor_home',
 				'students_per_mentor',
 			),
-			'institutions'               => array(
-				'applications_enabled',
-				'import_enabled',
+			'school-accounts'            => array(
 				'institution_provision',
+				'import_enabled',
 				'institution_home',
 				'institution_on_inactive',
+			),
+			'agreements-reports'         => array(
 				'agreement_review_days',
-				'agreement_notify',
 				'agreement_doc_url',
 				'report_autodraft',
 				'report_autodraft_grace_days',
-				'report_notify',
+			),
+			'areas'                      => array(
 				'institution_areas',
 				'institution_regions',
 			),
-			'sponsors'                   => array(
-				'sponsor_applications_enabled',
+			'sponsor-accounts'           => array(
 				'sponsor_home',
 				'sponsor_on_inactive',
-				'sponsor_notify',
 				'logo_max_kb',
+				'offer_low_stock',
+			),
+			'sponsor-tools'              => array(
 				'tools_students',
 				'tools_mentors',
-				'offer_low_stock',
+			),
+			'sponsor-tiers'              => array(
 				'sponsor_tiers_live',
 				'sponsor_tier_grace_until',
 			),
+			// A card with no setting: its Save publishes the Partners page (`WPCPM_Settings_Screen::PUBLISH_PARTNERS`).
+			'partners-page'              => array(),
 			'security'                   => array(
 				'two_factor_roles',
 				'mcp_enabled',
@@ -463,10 +493,11 @@ class WPCPM_Settings {
 				'mcp_people_per_hour',
 				'mcp_log_days',
 			),
-			'advanced'                   => array(
+			'advanced-options'           => array(
 				'institutions_on_site',
 				'people_shadow',
 				'people_on_site',
+				'auto_sync',
 				'institution_new_stage',
 				'institution_active_stages',
 				'application_spam_days',
@@ -1063,7 +1094,7 @@ class WPCPM_Settings {
 		// entry split the way the text is, so both write the same list for the same addresses, and the
 		// boxes keep the order the list is stored in, as the status lists do.
 		foreach ( self::NOTIFY_LISTS as $notify_key ) {
-			// The box above the list, "Mail every Administrator account instead of the people below":
+			// The box above the list, "Every Administrator":
 			// ticked, the list is written empty and what it holds is not read (1.123.58).
 			if ( ! empty( $input[ $notify_key . self::EVERYONE_SUFFIX ] ) ) {
 				$clean[ $notify_key ] = '';

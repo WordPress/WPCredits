@@ -19,6 +19,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require __DIR__ . '/stubs/talks-world.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
@@ -332,6 +333,8 @@ $ask = static function ( $uid, $nonce ) { $GLOBALS['uid'] = $uid; $_REQUEST = ar
 ck( 'without its nonce, for a member, and outside site mode it is refused', array( $ask( 7, 'x' ), 0 === strpos( $ask( 40, 'nonce-' . View::ACTION_CSV ), 'wp_die:' ), ( static function () use ( $ask ) { $GLOBALS['on_site'] = false; $end = $ask( 7, 'nonce-' . View::ACTION_CSV ); $GLOBALS['on_site'] = true; return 0 === strpos( $end, 'wp_die:' ); } )() ), array( 'nonce:' . View::ACTION_CSV, true, true ) );
 ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return page( array( 'wpcpm_agreements_show' => 'missing' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'institution-agreements', 'wpcpm_agreements_show' => 'missing' ) );
 ck( 'nothing left the site', $GLOBALS['remote'], array() );
+
+ck( 'the head ends in the way to the setting it names', substr_count( page(), ' ' . WPCPM_Settings_View::link( 'agreements-reports', 'Change the days for review' ) . '</p>' ), 1 );
 
 printf( "\n%s (%d checks)\n", $fails ? $fails . ' FAILED' : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

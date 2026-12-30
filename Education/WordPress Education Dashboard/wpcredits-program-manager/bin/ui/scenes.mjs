@@ -783,6 +783,11 @@ export function scenes({ graduation = false } = {}) {
   add('admin-dashboard', 'cohort-timeline', 'closed', DASH + '?wpcpm_view=cohort-timeline');
   add('admin-dashboard', 'cohort-timeline', 'all-open', DASH + '?wpcpm_view=cohort-timeline', { act: { open: 'main' }, widths: STACK_WIDTHS });
   add('admin-dashboard', 'cohort-timeline', 'all-open-menu-folded', DASH + '?wpcpm_view=cohort-timeline', { act: { open: 'main' }, onlyWidths: FOLDED_WIDTHS, folded: true, note: 'the side menu folded (Collapse menu)' });
+  // Settings: a page for each group of cards, as it opens and with every list and card open.
+  for (const [name, at] of [['forms', ''], ['emails', '&wpcpm_settings=emails'], ['students', '&wpcpm_settings=students'], ['mentors', '&wpcpm_settings=mentors'], ['institutions', '&wpcpm_settings=institutions'], ['areas', '&wpcpm_settings=areas'], ['sponsors', '&wpcpm_settings=sponsors']]) {
+    add('admin-dashboard', `settings-${name}`, 'closed', DASH + '?wpcpm_view=settings' + at);
+    add('admin-dashboard', `settings-${name}`, 'all-open', DASH + '?wpcpm_view=settings' + at, { act: { open: 'main' } });
+  }
   for (const [view, { path, keys }] of Object.entries(CARDS)) {
     for (const key of keys) {
       // The mentor applications are a row with no fold: its picture is the row as drawn.
@@ -978,7 +983,7 @@ export function scenes({ graduation = false } = {}) {
   add('wpadmin', 'tools-mentor-status-checker', 'default', ADMIN('wpcpm-tool-mentor-status-checker'));
   add('wpadmin', 'tools-duplicate-finder', 'default', ADMIN('wpcpm-tool-duplicate-finder'));
   add('wpadmin', 'tools-track-builder', 'default', ADMIN('wpcpm-tool-track-builder'));
-  for (const t of ['connection', 'people', 'institutions', 'sponsors', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings', t), { act: { openFirst: '#wpbody-content' }, note: 'the first Details fold open' });
+  for (const t of ['connection', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings', t), { act: { openFirst: '#wpbody-content' }, note: 'the first Details fold open' });
 
   // F. The Administrator guide's first screen (the page is far taller than any picture).
   add('guide', 'top', 'first-screen', '/administrator-guide/', { viewportOnly: true });

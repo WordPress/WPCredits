@@ -47,7 +47,7 @@ See [[Change where a school's partnership stands]].
 | `/become-a-mentor/` | Mentors apply |
 | `/institution-application/` | Schools apply |
 | `/sponsor-application/` | Sponsors apply |
-| `/partners/` | The public list of sponsors, while **Sponsor tiers** is on |
+| `/partners/` | The public list of sponsors, while **Use the sponsor tiers** is ticked in Settings and the page is published |
 | `/administrator-guide/` | This guide |
 
 If a page is missing, deactivate the plugin and activate it again. For the form for students whose school is not in the program, add the **Student Interest Form** block to a page of your own.
@@ -73,7 +73,7 @@ See [[Check these things before you delete the plugin]].
 
 ## Semester reports
 
-- The site drafts a report when every student of the semester has finished, or 45 days after it ended. **Drafting grace** in Settings changes the 45.
+- The site drafts a report when every student of the semester has finished, or 45 days after it ended. **Days to wait for the last students** in Settings changes the 45.
 - It drafts ten reports a day at most. To have one sooner, press **Draft now** in **Semester reports**, under **Due for drafting**.
 - **Ask the students** writes to each student once in 30 days at most.
 - If the school has no account, nobody is emailed. Send the PDF yourself.
@@ -122,7 +122,7 @@ See [[Follow up students who have gone quiet]].
 
 ### The sponsor's record
 
-Only a sponsor with the status **Approved** can get an account. A sponsor that stops being approved keeps its accounts, unless you change **Its accounts** in Settings.
+Only a sponsor with the status **Approved** can get an account. A sponsor that stops being approved keeps its accounts, unless you change **When a sponsor is no longer Approved** in Settings.
 
 ### The sponsor application form
 
@@ -159,7 +159,7 @@ See [[Review a sponsor's offer or post]].
 
 ### How the sponsor tiers work
 
-Tiers do nothing until **Sponsor tiers** is on in Settings.
+Tiers do nothing until **Use the sponsor tiers** is ticked in Settings.
 
 | Tier | Posts at a time | Report | Events |
 |---|---|---|---|
@@ -174,7 +174,7 @@ Tiers do nothing until **Sponsor tiers** is on in Settings.
 - A sponsor with too many posts for its tier has the newest ones hidden after the **Tier grace date**.
 - Students on a Partner's track see only that Partner's offers. You choose a track's partners in the Track Builder.
 
-See [[Set a sponsor's tier, term and mentors]].
+See [[Set a sponsor's tier, term and mentors]] and [[Publish or hide the Partners page]].
 
 ### Sponsor events
 

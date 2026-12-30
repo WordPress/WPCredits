@@ -849,7 +849,7 @@ final class WPCPM_Cohort_Timeline_View {
 	 */
 	private static function render_note_lines( array $summary ) {
 		printf(
-			'<li>%1$s <a href="%2$s">%3$s</a></li>',
+			'<li>%1$s %2$s</li>',
 			esc_html(
 				sprintf(
 					/* translators: 1: active mentors, 2: students per mentor, 3: the places. */
@@ -859,8 +859,7 @@ final class WPCPM_Cohort_Timeline_View {
 					number_format_i18n( (int) $summary['places'] )
 				)
 			),
-			esc_url( admin_url( 'admin.php?page=wpcpm-settings&tab=people#cohort-planning' ) ),
-			esc_html__( 'Change students per mentor', 'wpcredits-program-manager' )
+			WPCPM_Settings_View::link( 'mentors-on-program', __( 'Change students per mentor', 'wpcredits-program-manager' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
 		);
 
 		printf(

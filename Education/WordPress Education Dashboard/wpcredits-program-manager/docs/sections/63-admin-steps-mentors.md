@@ -40,7 +40,7 @@ If an applicant writes that they are not going on, open the application and pres
 
 To check every applicant's profile at once, open `WPCredits Program > Tools > Mentor Status Checker`, press **Run check (report only)**, then **Promote all eligible**.
 
-**If it goes wrong:** No button? Tick **Make mentors from applications** in Settings, tab **Students and mentors**.
+**If it goes wrong:** No button? Tick **Make mentors from applications** in **Settings**, on the page **Mentors**.
 
 ### Bring back an application
 

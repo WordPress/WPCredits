@@ -21,6 +21,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/student-forms.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 
 if ( ! file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registrations-view.php' ) ) {
 	ck( 'the Registrations view is built', false, true );
@@ -346,6 +347,7 @@ ck( 'a press on it comes back to it', array( false !== strpos( $form[0] ?? '', '
 foreach ( range( 1, 12 ) as $n ) { sent( 'Held' . $n, 'waiting', '2026-12-20', array(), array( WPCPM_Student_Registration_Process::SIGNAL_HELD ) ); }
 $many = card();
 ck( 'more than ten: the ten that waited longest, and how many there are', array( substr_count( $many, '<li class="wpcpm-ui-list__row' ), says( $many, 'The 10 that have waited longest, of 14.' ), says( $many, 'Show all 14' ) ), array( 10, true, true ) );
+ck( 'the head ends in the way to the setting it names', substr_count( page(), ' ' . WPCPM_Settings_View::link( 'public-forms', 'Open or close the registration form' ) . '</p>' ), 1 );
 $GLOBALS['settings']['people_on_site'] = false;
 View::forget();
 ck( 'none while the site does not keep the record', View::needing(), array() );

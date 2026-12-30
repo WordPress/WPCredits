@@ -22,7 +22,10 @@
 		"lapsing-and-deleting-mentor-applications": "choose-how-long-things-are-kept",
 		"read-syncs-and-health": "read-scheduled-tasks-and-health",
 		"test-institutions": "institutions",
-		"a-student-s-or-a-mentor-s-own-language": "a-person-s-own-language"
+		"a-student-s-or-a-mentor-s-own-language": "a-person-s-own-language",
+		"the-students-and-mentors-tab": "settings-students",
+		"the-institutions-tab": "settings-institutions",
+		"the-sponsors-tab": "settings-sponsors"
 	},
 	"institutions": {
 		"enrolling-students": "enroll-students",

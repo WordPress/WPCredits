@@ -79,7 +79,7 @@ The list holds the languages in which at least 80 percent of the text is transla
 | **Events** | Yes | No | No |
 | **For Administrators** | No | No | Yes |
 
-- **Enroll students** shows only while **Enrollment lists from institutions** is on in **Settings**.
+- **Enroll students** shows only while **Let an institution enroll its students** is ticked in **Settings**.
 - **Events** shows only while there is an event to join.
 - Before you accept or record the school's agreement, its representatives see only **Overview** and **Agreement**. Its tutors see no page.
 

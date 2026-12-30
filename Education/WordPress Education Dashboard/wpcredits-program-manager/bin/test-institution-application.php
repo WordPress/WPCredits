@@ -188,6 +188,7 @@ function wp_register_script( $h, $s, $d = array(), $v = false, $f = false ) {}
 function wp_enqueue_style( $h ) { $GLOBALS['enqueued'][] = $h; }
 function wp_enqueue_script( $h ) { $GLOBALS['enqueued'][] = $h; }
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 // The template registry reads every value back as a person reads it (`wp_specialchars_decode()`).
 require_once __DIR__ . '/stubs/specialchars.php';
 function get_current_user_id() { return (int) $GLOBALS['uid']; }
@@ -1148,9 +1149,8 @@ ck( 'with the form switched off every visitor is shown the one sentence saying a
 $GLOBALS['caps'] = true;
 ck( 'and a manager is told it is switched off', false !== strpos( WPCPM_Institution_Application::render(), 'switched off' ), true );
 ck( 'under the same sentence every visitor reads', substr_count( WPCPM_Institution_Application::render(), 'The program is not taking applications through this form at the moment.' ), 1 );
-// By the name the switch has on the screen that holds it, and where that screen is, as the sponsors'
-// form says of its own switch: no control on any screen is called "Accept institution applications".
-ck( 'and which switch turns it on, by the name it has on the Settings screen, and where it is', false !== strpos( WPCPM_Institution_Application::render(), 'Turn on &quot;Applications from institutions&quot; on the Institutions tab of WPCredits Program &gt; Settings when the program is ready to take them.' ), true );
+// By the name the box has on the card that holds it, and where that card is, as the sponsors' form says of its own.
+ck( 'and which box opens it, by its name on the Public forms card, with the way there', false !== strpos( WPCPM_Institution_Application::render(), 'When the program is ready to take applications, tick &quot;Institution application is open&quot; in Settings on the Administrator Dashboard, under Public forms. <a href="https://example.test/administrator-dashboard/?view=settings#public-forms">Open Public forms</a></p>' ), true );
 
 reset_world();
 unset( $GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ] );

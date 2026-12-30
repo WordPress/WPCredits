@@ -469,7 +469,7 @@ $r   = WPCPM_Mentor_Activation::activate( $off, 0 );
 ck( 'with Make mentors from applications off, nothing is made: no lock taken, no account, no row, no invitation',
 	array( $r['outcome'], $GLOBALS['wpdb']->statements, count( $GLOBALS['users'] ), $GLOBALS['created'], $GLOBALS['queue'], WPCPM_Mentor_Application::state_of( get_post( $off ) ) ),
 	array( 'off', array(), 0, array(), array(), 'selected' ) );
-ck( 'and the answer says where the switch is', $r['message'], 'Nothing was done: Make mentors from applications is off, under Mentor applications on the Students and mentors tab of Settings.' );
+ck( 'and the answer says where the switch is', $r['message'], 'Nothing was done: Make mentors from applications is off, in Settings under Mentor applications.' );
 ck( 'the switch is the setting, off unless it is switched on',
 	array( WPCPM_Mentor_Activation::enabled(), ( function () { $GLOBALS['settings'] = array( 'mentor_activation_enabled' => true ); return WPCPM_Mentor_Activation::enabled(); } )(), ( function () { $GLOBALS['settings'] = array( 'mentor_activation_enabled' => null ); return WPCPM_Mentor_Activation::enabled(); } )() ),
 	array( false, true, false ) );

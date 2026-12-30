@@ -170,6 +170,54 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
+	 * Whether the program's settings have moved to the Administrator Dashboard: its page is there to hold them. The
+	 * Settings screen itself stays in wp-admin's menu, for Security, Mail and Advanced (1.123.144).
+	 *
+	 * @return bool
+	 */
+	public static function settings_moved(): bool {
+		return class_exists( 'WPCPM_Settings_View' ) && WPCPM_Settings_View::on_dashboard();
+	}
+
+	/**
+	 * The new place of a tab of the Settings screen: the page of Settings that holds its settings now.
+	 *
+	 * The server never sees the anchor of an old address, and a browser keeps it: the page's script opens the card it names
+	 * when that card is on another page (`WPCPM_Settings_Cards::elsewhere()`).
+	 *
+	 * @param string $tab The tab, as the address names it.
+	 * @return string '' for a tab that stays, and while nothing has moved.
+	 */
+	public static function settings( string $tab ): string {
+		if ( ! self::settings_moved() ) {
+			return '';
+		}
+
+		if ( isset( WPCPM_Settings_Screen::MOVED_TABS[ $tab ] ) ) {
+			return (string) WPCPM_Settings_View::group_url( WPCPM_Settings_Screen::MOVED_TABS[ $tab ] );
+		}
+
+		// Its pages have the same names in wp-admin, where the cards are while the dashboard has no page.
+		return WPCPM_Settings_Screen::PROGRAM_TAB === $tab ? (string) WPCPM_Settings_View::group_url( WPCPM_Settings_View::shown() ) : '';
+	}
+
+	/**
+	 * As the Settings screen loads: an address of a tab that became cards leads to them. The screen is in the menu, so
+	 * WordPress never refuses its address and `handle_denied_page()` is not asked.
+	 */
+	public static function handle_settings_page(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- An address is read, to answer it with another; nothing is written.
+		$place = current_user_can( WPCPM_Roles::CAP_MANAGE ) ? self::settings( self::word( wp_unslash( $_GET ), 'tab' ) ) : '';
+
+		if ( '' === $place ) {
+			return;
+		}
+
+		wp_safe_redirect( $place );
+		exit;
+	}
+
+	/**
 	 * Whether the Sponsors screen has moved to the Administrator Dashboard: the move of the sponsors' own record to the
 	 * site is complete, so the dashboard's list holds every company, and its page is published. The students' and the
 	 * institutions' records have no part in it.

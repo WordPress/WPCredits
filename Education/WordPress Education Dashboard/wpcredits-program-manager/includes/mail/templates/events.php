@@ -64,7 +64,7 @@ $wpcpm_placeholders = static function () use ( $wpcpm_example ) {
 			'example' => 'Example Hosting',
 		),
 		'when'          => array(
-			'means'   => __( 'When the event runs, its day and its start and end times, on the recipient\'s own clock, or on the site\'s for an address in Who is mailed that has no account.', 'wpcredits-program-manager' ),
+			'means'   => __( 'When the event runs, its day and its start and end times, on the recipient\'s own clock, or on the site\'s for an address under Who is emailed that has no account.', 'wpcredits-program-manager' ),
 			'example' => static function () use ( $wpcpm_example ) {
 				$call = $wpcpm_example();
 
@@ -72,7 +72,7 @@ $wpcpm_placeholders = static function () use ( $wpcpm_example ) {
 			},
 		),
 		'time_zone'     => array(
-			'means'   => __( 'The recipient\'s time zone, which the event\'s time is shown in; the site\'s for an address in Who is mailed that has no account.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The recipient\'s time zone, which the event\'s time is shown in; the site\'s for an address under Who is emailed that has no account.', 'wpcredits-program-manager' ),
 			'example' => static function () use ( $wpcpm_example ) {
 				$call = $wpcpm_example();
 
@@ -550,7 +550,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'event_title', 'company_name', 'when', 'time_zone', 'calendar_note' ), array( 'company_name', 'event_title', 'when' ), $wpcpm_removes ),
 	),
 	'event-planned'              => array(
-		'trigger'      => __( 'When a sponsor plans an event on the Sponsor Dashboard: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor plans an event on the Sponsor Dashboard: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: the sponsor's name. */
 			__( '[%1$s] %2$s planned an event', 'wpcredits-program-manager' ),
@@ -569,7 +569,7 @@ return array(
 		'placeholders' => $wpcpm_take( $wpcpm_contact_takes, array( 'company_name', 'event_title', 'when', 'description' ), $wpcpm_nobody ),
 	),
 	'event-planned-for'          => array(
-		'trigger'      => __( 'When an Administrator plans an event on the Sponsor Dashboard, on a sponsor\'s behalf: to the sponsor\'s assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When an Administrator plans an event on the Sponsor Dashboard, on a sponsor\'s behalf: to the sponsor\'s assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: the sponsor's name. */
 			__( '[%1$s] %2$s planned an event', 'wpcredits-program-manager' ),
@@ -588,7 +588,7 @@ return array(
 		'placeholders' => $wpcpm_take( $wpcpm_contact_takes, array( 'company_name', 'event_title', 'when', 'description' ), $wpcpm_nobody ),
 	),
 	'event-changed-waiting'      => array(
-		'trigger'      => __( 'When a sponsor changes its event that waits for approval, on the Sponsor Dashboard: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor changes its event that waits for approval, on the Sponsor Dashboard: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: the sponsor's name. */
 			__( '[%1$s] %2$s changed its event', 'wpcredits-program-manager' ),
@@ -607,7 +607,7 @@ return array(
 		'placeholders' => $wpcpm_take( $wpcpm_contact_takes, array( 'company_name', 'event_title', 'when', 'description' ), $wpcpm_nobody ),
 	),
 	'event-changed-waiting-for'  => array(
-		'trigger'      => __( 'When an Administrator changes a sponsor\'s event that waits for approval, on the Sponsor Dashboard, on the sponsor\'s behalf: to the sponsor\'s assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When an Administrator changes a sponsor\'s event that waits for approval, on the Sponsor Dashboard, on the sponsor\'s behalf: to the sponsor\'s assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: the sponsor's name. */
 			__( '[%1$s] %2$s changed its event', 'wpcredits-program-manager' ),
@@ -626,7 +626,7 @@ return array(
 		'placeholders' => $wpcpm_take( $wpcpm_contact_takes, array( 'company_name', 'event_title', 'when', 'description' ), $wpcpm_nobody ),
 	),
 	'event-changed-approved'     => array(
-		'trigger'      => __( 'When a sponsor changes its approved event on the Sponsor Dashboard: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor changes its approved event on the Sponsor Dashboard: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: the sponsor's name. */
 			__( '[%1$s] %2$s changed its event', 'wpcredits-program-manager' ),
@@ -645,7 +645,7 @@ return array(
 		'placeholders' => $wpcpm_take( $wpcpm_contact_takes, array( 'company_name', 'event_title', 'when', 'description' ) ),
 	),
 	'event-changed-approved-for' => array(
-		'trigger'      => __( 'When an Administrator changes a sponsor\'s approved event on the Sponsor Dashboard, on the sponsor\'s behalf: to the sponsor\'s assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When an Administrator changes a sponsor\'s approved event on the Sponsor Dashboard, on the sponsor\'s behalf: to the sponsor\'s assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: the sponsor's name. */
 			__( '[%1$s] %2$s changed its event', 'wpcredits-program-manager' ),
@@ -664,7 +664,7 @@ return array(
 		'placeholders' => $wpcpm_take( $wpcpm_contact_takes, array( 'company_name', 'event_title', 'when', 'description' ) ),
 	),
 	'event-canceled-by-sponsor'  => array(
-		'trigger'      => __( 'When a sponsor cancels its event on the Sponsor Dashboard: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor cancels its event on the Sponsor Dashboard: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: the sponsor's name. */
 			__( '[%1$s] %2$s canceled its event', 'wpcredits-program-manager' ),
@@ -682,7 +682,7 @@ return array(
 		'placeholders' => $wpcpm_take( array_values( array_diff( $wpcpm_contact_takes, array( 'events_queue' ) ) ), array( 'company_name', 'event_title', 'when', 'description' ) ),
 	),
 	'event-canceled-for'         => array(
-		'trigger'      => __( 'When an Administrator cancels a sponsor\'s event on the Sponsor Dashboard, on the sponsor\'s behalf: to the sponsor\'s assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When an Administrator cancels a sponsor\'s event on the Sponsor Dashboard, on the sponsor\'s behalf: to the sponsor\'s assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: the sponsor's name. */
 			__( '[%1$s] %2$s canceled its event', 'wpcredits-program-manager' ),

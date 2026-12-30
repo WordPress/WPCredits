@@ -4281,10 +4281,9 @@ $GLOBALS['opts'][ WPCPM_Sponsor_Badge::OPT_REWRITE ]    = WPCPM_Sponsor_Badge::R
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );
 $module->activate();
 ck( 'activate() drops the version the badge\'s rule was flushed for, so the next request writes the rules with it', array_key_exists( WPCPM_Sponsor_Badge::OPT_REWRITE, $GLOBALS['opts'] ), false );
-// The Partners page, made at activation where there is none, lands where the launch switch says:
-// a draft while it is off, and published while it is on, so a site activated after the launch
-// does not wait for the switch to be flipped again to show it. The second activation runs over a
-// site where the first page and its option are gone, so it makes a page of its own.
+// The Partners page, made at activation where there is none, is a draft whatever the launch switch
+// says: only its own box makes it public. The second activation runs over a site where the first page
+// and its option are gone, so it makes a page of its own.
 $off_page   = WPCPM_Sponsors_Page::page_id();
 $off_status = get_post_status( $off_page );
 unset( $GLOBALS['posts'][ $off_page ], $GLOBALS['opts'][ WPCPM_Sponsors_Page::OPT_PAGE ] );
@@ -4293,7 +4292,7 @@ $module->activate();
 $on_page   = WPCPM_Sponsors_Page::page_id();
 $on_status = get_post_status( $on_page );
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );
-ck( 'activate() makes the Partners page where there is none and puts it where the switch says: a draft while it is off, published while it is on', array( $off_page > 0, $off_status, $on_page > 0 && $on_page !== $off_page, $on_status ), array( true, 'draft', true, 'publish' ) );
+ck( 'activate() makes the Partners page where there is none, a draft while the switch is off and while it is on: only its own box publishes it', array( $off_page > 0, $off_status, $on_page > 0 && $on_page !== $off_page, $on_status ), array( true, 'draft', true, 'draft' ) );
 
 /**
  * The sponsor event store, for its drain and its reminders' retry: deactivation takes both events

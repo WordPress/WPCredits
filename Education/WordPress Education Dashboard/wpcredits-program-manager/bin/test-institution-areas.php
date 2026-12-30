@@ -96,6 +96,9 @@ function check( $label, $ok ) {
 	}
 }
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 
 $keys = array( 'africa', 'asia', 'europe', 'latin-america', 'middle-east', 'north-america', 'oceania' );
@@ -253,35 +256,79 @@ check( 'clean_regions: an empty move keeps the stored overrides, malformed ones 
 $r = WPCPM_Institution_Areas::clean_regions( 'junk', array( $ids['Egypt'] => 'middle-east' ) );
 check( 'clean_regions: a post that is no array leaves the overrides', array( $ids['Egypt'] => 'middle-east' ) === $r );
 
-// render_settings().
+// render_fields(), inside the Settings page's card, which holds the form and its Save.
 $GLOBALS['settings'][ WPCPM_Institution_Areas::SETTING ] = array( 'countries' => array( $ids['Poland'] => 11 ), 'regions' => array( 'europe' => 12 ) );
 $GLOBALS['settings']['institution_regions'] = array( $ids['Egypt'] => 'middle-east' );
 $GLOBALS['countries']['recXXXXXXXXXXXXXX'] = array( 'name' => 'Atlantis' );
 WPCPM_Dashboards::$combos = array();
 ob_start();
-WPCPM_Institution_Areas::render_settings( array() );
+WPCPM_Institution_Areas::render_fields();
 $html = ob_get_clean();
-check( 'render: heading', false !== strpos( $html, '>Areas of responsibility</h2>' ) );
-check( 'render: lead', false !== strpos( $html, esc_html( "Which Administrator a new institution is assigned to: the country's own Administrator first, then the region's." ) ) );
-foreach ( $keys as $key ) {
-	check( "render: a select for {$key}", 1 === preg_match( '/<select name="institution_areas\[regions\]\[' . $key . '\]"/', $html ) );
+
+/** The options of one select, value => words, the chosen one marked with a star. */
+function options_of( $html, $name ) {
+	if ( ! preg_match( '#<select\b[^>]*\bname="' . preg_quote( $name, '#' ) . '"[^>]*>(.*?)</select>#s', $html, $select ) ) {
+		return null;
+	}
+
+	preg_match_all( '#<option value="([^"]*)"([^>]*)>([^<]*)</option>#', $select[1], $found, PREG_SET_ORDER );
+
+	$options = array();
+
+	foreach ( $found as $option ) {
+		$options[ $option[1] ] = html_entity_decode( $option[3], ENT_QUOTES ) . ( false !== strpos( $option[2], 'selected' ) ? '*' : '' );
+	}
+
+	return $options;
 }
-check( 'render: Europe select offers Nobody and every Administrator, the stored one selected', 1 === preg_match( '/<select name="institution_areas\[regions\]\[europe\]"[^>]*><option value="">Nobody<\/option><option value="11">Ana Admin<\/option><option value="12" selected="selected">Bo Boss<\/option><\/select>/', $html ) );
+
+/** The words of a control's label. */
+function label_of( $html, $id ) {
+	return preg_match( '#<label[^>]* for="' . preg_quote( $id, '#' ) . '"[^>]*>(.*?)</label>#s', $html, $label ) ? html_entity_decode( strip_tags( $label[1] ), ENT_QUOTES ) : null;
+}
+
+check( 'render: who has what comes first, a line a person, so the state is read before it is changed', false !== strpos( $html, 'Bo Boss: Europe' ) && false !== strpos( $html, 'Ana Admin: Poland' ) && strpos( $html, 'Who has what now' ) < strpos( $html, '<select' ) );
+foreach ( $keys as $key ) {
+	check( "render: a select for {$key}, under the region's name", null !== options_of( $html, 'institution_areas[regions][' . $key . ']' ) && WPCPM_Institution_Areas::regions()[ $key ] === label_of( $html, 'wpcpm-areas-region-' . $key ) );
+}
+check( 'render: Europe offers Nobody and every Administrator, the stored one chosen', array( '' => 'Nobody', '11' => 'Ana Admin', '12' => 'Bo Boss*' ) === options_of( $html, 'institution_areas[regions][europe]' ) );
 check( 'render: a non-Administrator is never offered', false === strpos( $html, 'Cy Client' ) );
-check( 'render: Poland has its own row, Ana selected', 1 === preg_match( '/<select name="institution_areas\[countries\]\[' . $ids['Poland'] . '\]"[^>]*><option value="">Nobody<\/option><option value="11" selected="selected">/', $html ) );
-check( 'render: Romania has no row', false === strpos( $html, 'institution_areas[countries][' . $ids['Romania'] . ']' ) );
-check( 'render: Add a country row', false !== strpos( $html, 'Add a country' ) && false !== strpos( $html, '[combo name="institution_areas[add_country]"]' ) && false !== strpos( $html, '<select name="institution_areas[add_user]"' ) );
-check( 'render: both combos are drawn inside .wpcpm-admin-combo, which hides the select a script replaces', 1 === substr_count( $html, '<div class="wpcpm-admin-combo">[combo name="institution_areas[add_country]"]</div>' ) && 1 === substr_count( $html, '<div class="wpcpm-admin-combo">[combo name="institution_regions[move_country]"]</div>' ) );
-$admin_css_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/admin.css' );
-check( 'render: admin.css hides a hidden select under that wrapper, at two classes, over wp-admin\'s .form-table td select at 782px', false !== strpos( $admin_css_src, ".wpcpm-admin-combo select[hidden],\n" ) || false !== strpos( $admin_css_src, ".wpcpm-admin-combo select[hidden] {" ) );
-check( 'render: Who has what', false !== strpos( $html, 'Who has what' ) && false !== strpos( $html, 'Bo Boss: Europe' ) && false !== strpos( $html, 'Ana Admin: Poland' ) );
-check( 'render: Countries by region is a row with one closed fold, named for it', 1 === preg_match( '/<th scope="row">Countries by region<\/th>.*<details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Countries by region<\/span><\/summary>/s', $html ) && 1 === substr_count( $html, '<details' ) );
-check( 'render: the fold lists a region\'s countries', false !== strpos( $html, 'Romania' ) && false !== strpos( $html, 'Nigeria' ) );
-check( 'render: Egypt is listed under the Middle East, not Africa', 1 === preg_match( '/Middle East.*?Egypt.*?<\/details>/s', $html ) && 0 === preg_match( '/Africa<\/h[0-9]>[^<]*<p>[^<]*Egypt/', $html ) );
-check( 'render: No region', false !== strpos( $html, 'No region' ) && false !== strpos( $html, 'Atlantis' ) );
-check( 'render: Move a country row', 'Move a country' === ( WPCPM_Dashboards::$combos[1]['label'] ?? '' ) && false !== strpos( $html, '[combo name="institution_regions[move_country]"]' ) && false !== strpos( $html, '<select name="institution_regions[move_region]"' ) );
-check( 'render: two combos drawn, each with an ID and a label', 2 === count( WPCPM_Dashboards::$combos ) && '' !== WPCPM_Dashboards::$combos[0]['id'] && '' !== WPCPM_Dashboards::$combos[0]['label'] && WPCPM_Dashboards::$combos[0]['id'] !== WPCPM_Dashboards::$combos[1]['id'] );
+check( 'render: Poland has its own box, Ana chosen', array( '' => 'Nobody', '11' => 'Ana Admin*', '12' => 'Bo Boss' ) === options_of( $html, 'institution_areas[countries][' . $ids['Poland'] . ']' ) && 'Poland' === label_of( $html, 'wpcpm-areas-country-' . $ids['Poland'] ) );
+check( 'render: Romania has none', false === strpos( $html, 'institution_areas[countries][' . $ids['Romania'] . ']' ) );
+check( 'render: Add a country: the country, then its Administrator', 'Add a country' === WPCPM_Dashboards::$combos[0]['label'] && 'Its Administrator' === label_of( $html, 'wpcpm-areas-add-user' ) && array( '' => 'Nobody*', '11' => 'Ana Admin', '12' => 'Bo Boss' ) === options_of( $html, 'institution_areas[add_user]' ) );
+check( 'render: Move a country: the country, then the region, its usual one first', 'Move a country' === WPCPM_Dashboards::$combos[1]['label'] && WPCPM_Institution_Areas::MOVE_FIELD === WPCPM_Dashboards::$combos[1]['id'] && 'To this region' === label_of( $html, 'wpcpm-areas-move-region' ) && 0 === strpos( ( options_of( $html, 'institution_regions[move_region]' )[''] ?? '' ), 'Its usual region' ) );
+check( 'render: both countries are the one box to type and pick in', 2 === substr_count( $html, 'wpcpm-ui-field--combo' ) && 1 === substr_count( $html, '[combo name="institution_areas[add_country]"]' ) && 1 === substr_count( $html, '[combo name="institution_regions[move_country]"]' ) );
+/** The two lists of countries: name => array( open, the line in the head, what it holds ). */
+function lists( $html ) {
+	preg_match_all( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary.*?<span class="wpcpm-ui-fold__title">([^<]+)</span><span class="wpcpm-ui-fold__second">([^<]*)</span>.*?</summary>(.*?)</details>#s', $html, $found, PREG_SET_ORDER );
+
+	return array_combine( array_column( $found, 2 ), array_map( static function ( $list ) { return array( ' open' === $list[1], $list[3], $list[4] ); }, $found ) );
+}
+
+$lists = lists( $html );
+check( 'render: the two lists of countries are closed, and each names its countries in its head', array( 'Countries with their own Administrator' => array( false, 'Poland' ), 'Countries by region' => array( false, 'Moved to another region: Egypt' ) ) === array_map( static function ( $list ) { return array_slice( $list, 0, 2 ); }, $lists ) );
+check( 'render: the first holds its countries and the way to add one', 1 === preg_match( '#institution_areas\[countries\].*institution_areas\[add_country\].*institution_areas\[add_user\]#s', $lists['Countries with their own Administrator'][2] ) );
+$fold = $lists['Countries by region'][2];
+check( 'render: the second holds the move, before the lists, and the regions are outside both', 1 === preg_match( '#institution_regions\[move_country\].*institution_regions\[move_region\].*>No region<#s', $fold ) && 1 === preg_match( '#institution_areas\[regions\].*<details#s', $html ) );
+foreach ( array( WPCPM_Institution_Areas::SETTING => array( true, false ), WPCPM_Institution_Areas::SETTING_REGIONS => array( false, true ) ) as $setting => $open ) {
+	ob_start();
+	WPCPM_Institution_Areas::render_fields( array( $setting ) );
+	check( "render: the list of {$setting} is open when the last Save has something to say about it, and the other is not", $open === array_column( array_values( lists( (string) ob_get_clean() ) ), 0 ) );
+}
+check( 'render: the fold lists a region\'s countries', false !== strpos( $fold, 'Romania' ) && false !== strpos( $fold, 'Nigeria' ) );
+check( 'render: Egypt is listed under the Middle East, where it was moved, and once', 1 === substr_count( $fold, 'Egypt' ) && 1 === preg_match( '#>Middle East</h\d><p[^>]*>[^<]*Egypt#', $fold ) );
+check( 'render: No region', 1 === preg_match( '#>No region</h\d><p[^>]*>Atlantis<#', $fold ) );
 check( 'render: no em or en dash', false === strpos( $html, "\xE2\x80\x94" ) && false === strpos( $html, "\xE2\x80\x93" ) );
+
+$GLOBALS['settings'][ WPCPM_Institution_Areas::SETTING ] = array( 'countries' => array(), 'regions' => array() );
+ob_start();
+WPCPM_Institution_Areas::render_fields();
+$html = ob_get_clean();
+$GLOBALS['settings'][ WPCPM_Institution_Areas::SETTING_REGIONS ] = array();
+ob_start();
+WPCPM_Institution_Areas::render_fields();
+check( 'render: with no country of its own and none moved, the heads say that', array( 'None', 'Every country is in its usual region' ) === array_column( array_values( lists( (string) ob_get_clean() ) ), 1 ) );
+check( 'render: with nothing assigned it says so, and draws no empty row of countries', false !== strpos( $html, 'No Administrator has an area yet.' ) && false === strpos( $html, '<div class="wpcpm-settings__row"></div>' ) );
 unset( $GLOBALS['countries']['recXXXXXXXXXXXXXX'] );
 
 echo $failures ? "{$failures} of {$checks} checks failed\n" : "All {$checks} checks passed\n";

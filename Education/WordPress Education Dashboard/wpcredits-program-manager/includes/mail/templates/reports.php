@@ -35,7 +35,7 @@ $wpcpm_semester = array(
 
 return array(
 	'report-drafted'  => array(
-		'trigger'      => __( 'When the daily job drafts a semester report for an institution: to the addresses in Who reviews reports, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When the daily job drafts a semester report for an institution: to the people under Who is emailed, Semester reports, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: institution name. */
 			__( '[%1$s] Semester report drafted: %2$s', 'wpcredits-program-manager' ),

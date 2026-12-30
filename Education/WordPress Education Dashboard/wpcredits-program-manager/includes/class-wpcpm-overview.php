@@ -320,17 +320,30 @@ final class WPCPM_Overview {
 	}
 
 	/**
-	 * Settings: whether Airtable is connected, and the way to the Settings screen.
+	 * Settings: whether Airtable is connected, and the way to the settings: the program's are a page of the
+	 * Administrator Dashboard, and what stays in wp-admin has a button of its own. Until that dashboard has a page
+	 * they are all on one screen, with one button.
 	 */
 	public static function render_settings() {
 		echo '<div class="wpcpm-card">';
 		echo '<h2>' . esc_html__( 'Settings', 'wpcredits-program-manager' ) . '</h2>';
 		echo '<p>' . esc_html( self::connection( WPCPM_Settings::is_connected() ) ) . '</p>';
-		printf(
-			'<p><a class="button" href="%1$s">%2$s</a></p>',
-			esc_url( WPCPM_Settings_Screen::settings_url() ),
-			esc_html__( 'Open Settings', 'wpcredits-program-manager' )
-		);
+		$ways = array( WPCPM_Settings_Screen::settings_url() => __( 'Open Settings', 'wpcredits-program-manager' ) );
+
+		if ( WPCPM_Settings_View::on_dashboard() ) {
+			$ways = array(
+				WPCPM_Settings_View::url()            => __( 'Open Settings', 'wpcredits-program-manager' ),
+				WPCPM_Settings_Screen::settings_url() => __( 'Security, mail, advanced', 'wpcredits-program-manager' ),
+			);
+		}
+
+		echo '<p>';
+
+		foreach ( $ways as $address => $label ) {
+			printf( '<a class="button" href="%1$s">%2$s</a> ', esc_url( $address ), esc_html( $label ) );
+		}
+
+		echo '</p>';
 		echo '</div>';
 	}
 

@@ -1775,11 +1775,11 @@ class WPCPM_Mentors_Sync {
 	 */
 	public static function empty_statuses_error( array $settings, $mentor_status = false ) {
 		if ( empty( self::tracked_statuses( $settings )['active'] ) ) {
-			return new WP_Error( 'wpcpm_no_statuses', __( 'No current student status is set, so a sync would read every row of the Students Reports table as a current student. Add at least one under "Currently mentoring" on the Settings screen before syncing.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_no_statuses', __( 'No current student status is set, so a sync would read every row of the Students Reports table as a current student. Tick at least one under "Currently mentoring" in Settings, on the Students on the program card, before syncing.', 'wpcredits-program-manager' ) );
 		}
 
 		if ( $mentor_status && '' === trim( isset( $settings['mentor_status'] ) ? (string) $settings['mentor_status'] : '' ) ) {
-			return new WP_Error( 'wpcpm_no_statuses', __( 'The mentor status to sync is blank, so a sync would give every row of the mentors table a Mentor account whatever its status. Set it on the Settings screen before syncing.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_no_statuses', __( 'The mentor status to sync is blank, so a sync would give every row of the mentors table a Mentor account whatever its status. Set it on the Connection tab of WPCredits Program > Settings before syncing.', 'wpcredits-program-manager' ) );
 		}
 
 		return null;
@@ -2695,7 +2695,7 @@ class WPCPM_Mentors_Sync {
 			// A set that could not be saved: the next sync tries again. An answer from before this key
 			// has none.
 			if ( ! empty( $answer['unsaved'] ) ) {
-				$state['notices'][] = __( 'The site could not save its record of the students mentors have been emailed about, so the next sync tries again. Leave "Students assigned to a mentor" as it is until a sync ends without this line.', 'wpcredits-program-manager' );
+				$state['notices'][] = __( 'The site could not save its record of the students mentors have been emailed about, so the next sync tries again. Leave "Email a mentor when a student is assigned to them", in Settings under Who is emailed, as it is until a sync ends without this line.', 'wpcredits-program-manager' );
 			}
 
 			if ( ! empty( $answer['seeded'] ) ) {
@@ -2721,7 +2721,7 @@ class WPCPM_Mentors_Sync {
 			if ( $answer['braked'] > 0 ) {
 				$state['notices'][] = sprintf(
 					/* translators: 1: a number of mentors, 2: how many mentors one sync emails at most. */
-					__( '%1$d mentors would have been emailed about students assigned to them at once, more than half of the mentors who have students, so nobody was emailed. If the assignments are real, start a mentors sync by hand: each sync started by hand emails up to %2$d mentors, so start another until none wait. If they are not, switch "Students assigned to a mentor" off (Settings, Students and mentors, Accounts), run a sync and switch it on again: nobody is emailed about them.', 'wpcredits-program-manager' ),
+					__( '%1$d mentors would have been emailed about students assigned to them at once, more than half of the mentors who have students, so nobody was emailed. If the assignments are real, start a mentors sync by hand: each sync started by hand emails up to %2$d mentors, so start another until none wait. If they are not, switch "Email a mentor when a student is assigned to them" off, in Settings under Who is emailed, run a sync and switch it on again: nobody is emailed about them.', 'wpcredits-program-manager' ),
 					(int) $answer['braked'],
 					(int) WPCPM_Mentor_Assigned::MAX_EMAILS
 				);

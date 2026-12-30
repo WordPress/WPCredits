@@ -20,6 +20,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require __DIR__ . '/stubs/talks-world.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
@@ -313,6 +314,8 @@ $good = 'nonce-' . View::ACTION_CSV;
 ck( 'refused without the nonce, then to a member, then while the site does not keep the record', array( has( $file( 40, 'bad' ), 'permission' ), has( $file( 40, $good ), 'permission' ), ( static function () use ( $file, $good ) { $GLOBALS['on_site'] = false; $said = $file( 7, $good ); $GLOBALS['on_site'] = true; return has( $said, 'listed here only once' ); } )() ), array( false, true, true ) );
 ck( 'the list\'s choices go into the file\'s form', array( has( page( array( 'wpcpm_reports_show' => 'due', 'wpcpm_reports_country' => 'România' ) ), '<input type="hidden" name="wpcpm_reports_country" value="România" />' ), has( $html, 'name="action" value="' . View::ACTION_CSV . '"' ) ), array( true, true ) );
 ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return page( array( 'wpcpm_reports_show' => 'review' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'institution-reports', 'wpcpm_reports_show' => 'review' ) );
+
+ck( 'the head ends in the way to the setting it names', substr_count( page(), ' ' . WPCPM_Settings_View::link( 'agreements-reports', 'Change when reports are drafted' ) . '</p>' ), 1 );
 
 printf( "\n%s\n", $fails ? "{$fails} FAILED ({$total} checks)" : "ALL PASS ({$total} checks)" );
 exit( $fails ? 1 : 0 );

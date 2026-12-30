@@ -169,27 +169,23 @@ final class WPCPM_Settings_Rows {
 	 *                                     chosen from a list (`select_row()`); may contain <code> tags.
 	 * @param string          $placeholder Optional example of what to type.
 	 * @param string|string[] $details     Optional text for the row's Details fold (`details_after()`).
-	 * @param string          $warning     Optional sentence under the help, as a warning (`row_notes()`).
-	 * @param string          $before      Optional markup, escaped, opening the row's cell (the box
-	 *                                     above a Who is mailed list).
 	 */
-	public static function text_row( $name, $label, $value, $description = '', $type = 'text', $fallback = '', $placeholder = '', $details = '', $warning = '', $before = '' ) {
+	public static function text_row( $name, $label, $value, $description = '', $type = 'text', $fallback = '', $placeholder = '', $details = '' ) {
 		$notes = self::control_notes( $name, $label );
 		$typed = self::typing( $name );
 
 		printf(
-			'<tr><th scope="row"><label for="wpcpm-%1$s">%2$s</label></th><td>%8$s<input type="%3$s" id="wpcpm-%1$s" name="%1$s" value="%4$s" class="regular-text"%5$s%6$s autocomplete="off" />%7$s',
+			'<tr><th scope="row"><label for="wpcpm-%1$s">%2$s</label></th><td><input type="%3$s" id="wpcpm-%1$s" name="%1$s" value="%4$s" class="regular-text"%5$s%6$s autocomplete="off" />%7$s',
 			esc_attr( $name ),
 			esc_html( $label ),
 			esc_attr( $type ),
 			esc_attr( is_string( $typed ) ? $typed : $value ),
 			'' === (string) $placeholder ? '' : ' placeholder="' . esc_attr( $placeholder ) . '"',
 			$notes['attrs'], // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
-			$notes['problem'], // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
-			(string) $before // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by its caller.
+			$notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
 		);
 
-		self::row_notes( $description, $fallback, $warning );
+		self::row_notes( $description, $fallback );
 		self::close_row( $label, $details );
 	}
 
@@ -298,11 +294,8 @@ final class WPCPM_Settings_Rows {
 	 * An empty value is always posted first, so a list with every box unticked is saved as the empty
 	 * list it is, not read as a form that never drew it. A value saved that the list lacks is drawn
 	 * as a ticked box of its own, after the list and marked as the current one, so a Save cannot drop
-	 * it. A locked box is one whose change the save would refuse: it is drawn switched off, its note
-	 * in its label, and when it is ticked its value is carried in a hidden field, since a
-	 * switched-off box posts nothing. A group whose boxes are locked for one reason can say it once,
-	 * in a note under its name, in place of a note beside each box. With no list, the row is the
-	 * textarea it replaced, one value a line, with the same name, and the sentence saying why.
+	 * it. With no list, the row is the textarea it replaced, one value a line, with the same name, and
+	 * the sentence saying why.
 	 *
 	 * @param string          $name        Field name; the boxes post as `<name>[]`.
 	 * @param string          $label       Field label.
@@ -310,266 +303,56 @@ final class WPCPM_Settings_Rows {
 	 * @param array           $choices     Value => label, or a group's label => array( value => label ),
 	 *                                     each group drawn under its name.
 	 * @param string          $description Optional help text, one sentence; may contain <code> tags.
-	 * @param array           $locked      Value => the note saying why its box cannot be changed, or ''
-	 *                                     for a box whose group's note says it (`$notes`). A '' only
-	 *                                     for a box in a group that has a note: anywhere else the box
-	 *                                     is switched off with no reason given, so it has its own.
 	 * @param string          $fallback    The sentence the textarea says when there is no list; may
 	 *                                     contain <code> tags.
-	 * @param array           $other       Optional line after the boxes for the values no box holds,
-	 *                                     posting under the same name: its `label`, `value` and
-	 *                                     `placeholder`. It posts whatever is ticked, so no empty value
-	 *                                     goes before the boxes.
 	 * @param string|string[] $details     Optional text for the row's Details fold (`details_after()`).
-	 * @param array           $notes       Optional note for a group of boxes: the group's label => the
-	 *                                     note, drawn once under the group's name, for the locked boxes
-	 *                                     in it that have no note of their own.
-	 * @param string          $warning     Optional sentence under the help, as a warning (`row_notes()`).
-	 * @param string          $before      Optional markup, escaped, opening the row's cell (the box
-	 *                                     above a Who is mailed list).
 	 */
-	public static function checklist_row( $name, $label, array $ticked, array $choices, $description = '', array $locked = array(), $fallback = '', array $other = array(), $details = '', array $notes = array(), $warning = '', $before = '' ) {
+	public static function checklist_row( $name, $label, array $ticked, array $choices, $description = '', $fallback = '', $details = '' ) {
 		$typed = self::typing( $name );
 
-		// A refused list is drawn again as it was typed; a row with an Other addresses line draws its
-		// own typing (`reviewers_row()`).
-		if ( array() === $other && is_array( $typed ) ) {
+		// A refused list is drawn again as it was typed.
+		if ( is_array( $typed ) ) {
 			$ticked = array_values( array_filter( $typed, 'is_string' ) );
 		}
 
 		$ticked = array_values( array_map( 'strval', $ticked ) );
 
 		if ( array() === $choices ) {
-			self::textarea_row( $name, $label, $ticked, $description, $fallback, $details, $warning, $before );
+			self::textarea_row( $name, $label, $ticked, $description, $fallback, $details );
 
 			return;
 		}
 
-		// The control a refusal is marked on: the Other addresses line when there is one, else the
-		// group of boxes, which the summary's link reaches by its id.
-		$marks = self::control_notes( $name, $label, array() === $other ? '' : 'wpcpm-' . $name . '-other' );
-		$group = '';
+		// A refusal is marked on the group of boxes, which the summary's link reaches by its id.
+		$marks = self::control_notes( $name, $label );
+		$group = $marks['marked'] ? sprintf( ' id="wpcpm-%1$s" aria-describedby="%2$s"', esc_attr( $name ), esc_attr( WPCPM_Form_Errors::problem_id( 'wpcpm-' . $name ) ) ) : '';
 
-		if ( array() === $other && $marks['marked'] ) {
-			$group = sprintf( ' id="wpcpm-%1$s" aria-describedby="%2$s"', esc_attr( $name ), esc_attr( WPCPM_Form_Errors::problem_id( 'wpcpm-' . $name ) ) );
-		}
-
-		printf( '<tr><th scope="row">%1$s</th><td>%2$s<fieldset%3$s><legend class="screen-reader-text">%1$s</legend>', esc_html( $label ), (string) $before, $group ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $before is escaped by its caller, $group above.
-
-		if ( array() === $other ) {
-			printf( '<input type="hidden" name="%s[]" value="" />', esc_attr( $name ) );
-		}
-
-		self::checklist_boxes( $name, $ticked, $choices, $locked, $notes );
-
-		if ( array() !== $other ) {
-			printf(
-				'<p><label for="wpcpm-%1$s-other">%2$s</label><br /><input type="text" id="wpcpm-%1$s-other" name="%1$s[]" value="%3$s" class="regular-text" placeholder="%4$s" autocomplete="off"%5$s /></p>',
-				esc_attr( $name ),
-				esc_html( isset( $other['label'] ) ? (string) $other['label'] : '' ),
-				esc_attr( isset( $other['value'] ) ? (string) $other['value'] : '' ),
-				esc_attr( isset( $other['placeholder'] ) ? (string) $other['placeholder'] : '' ),
-				$marks['attrs'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
-			);
-		}
-
+		printf(
+			'<tr><th scope="row">%1$s</th><td><fieldset%2$s><legend class="screen-reader-text">%1$s</legend><input type="hidden" name="%3$s[]" value="" />',
+			esc_html( $label ),
+			$group, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+			esc_attr( $name )
+		);
+		self::checklist_boxes( $name, $ticked, $choices );
 		echo '</fieldset>';
 		echo $marks['problem']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
 
-		self::row_notes( $description, '', $warning );
+		self::row_notes( $description );
 		self::close_row( $label, $details );
 	}
 
 	/**
-	 * One reviewer list on a settings form: the program managers to write to, under Administrators
-	 * (`WPCPM_Settings_Choices::managers()`), and a line for any other address, both posting as
-	 * `<name>[]`, which the save joins into the comma list the text input saved
-	 * (`WPCPM_Settings::save()`).
-	 *
-	 * A saved address that is a listed program manager's is that manager's ticked box, whatever case
-	 * either spells it in, and every other saved address is on the Other addresses line. With nobody to
-	 * list, since no account holding the capability has an address, the row is the text input it
-	 * replaced, with the same name and value, and the sentence saying why.
-	 *
-	 * While the list names nobody, `$nobody` is said under the help as a warning, for a list whose
-	 * emptiness means more than silence: the institution emails' (`agreement_notify`) goes to every
-	 * Administrator account then (1.123.26). Empty is what `WPCPM_Institutions::notify_managers()`
-	 * reads as empty, the value trimmed to nothing.
-	 *
-	 * @param string          $name        Field name.
-	 * @param string          $label       Field label.
-	 * @param string          $value       The addresses saved, comma-separated.
-	 * @param string          $description Optional help text, one sentence; may contain <code> tags.
-	 * @param string|string[] $details     Optional text for the row's Details fold (`details_after()`).
-	 * @param string          $nobody      Optional sentence said, as a warning, while it names nobody.
-	 * @param bool            $everyone_box Whether the row opens with the box "Mail every Administrator
-	 *                                     account instead of the people below", for the five Who is
-	 *                                     mailed lists (`WPCPM_Settings::NOTIFY_LISTS`): ticked while
-	 *                                     the list saved is empty, and not when the list was refused
-	 *                                     as typed, since that typing left the box unticked.
-	 */
-	public static function reviewers_row( $name, $label, $value, $description = '', $details = '', $nobody = '', $everyone_box = false ) {
-		$value       = (string) $value;
-		$managers    = WPCPM_Settings_Choices::managers();
-		$placeholder = __( 'one@example.org, two@example.org', 'wpcredits-program-manager' );
-		$warning     = '' === trim( $value ) ? (string) $nobody : '';
-		$typed       = self::typing( $name );
-		$before      = '';
-
-		if ( $everyone_box ) {
-			$ticked = '' === trim( $value );
-			$before = self::everyone_box( $name, $ticked && null === $typed );
-		}
-
-		// A refused list is drawn again as it was typed: the entries of the boxes and of the line.
-		$entries = null;
-
-		if ( null !== $typed ) {
-			$entries = array();
-
-			foreach ( (array) $typed as $entry ) {
-				if ( is_string( $entry ) ) {
-					$entries = array_merge( $entries, preg_split( '/[\s,]+/', $entry, -1, PREG_SPLIT_NO_EMPTY ) );
-				}
-			}
-		}
-
-		if ( array() === $managers ) {
-			self::text_row( $name, $label, null === $entries ? $value : implode( ', ', $entries ), $description, 'text', self::typed( 'addresses', WPCPM_Settings_Choices::why_empty( 'managers' ) ), $placeholder, $details, $warning, $before );
-
-			return;
-		}
-
-		$choices = array();
-		$known   = array();
-
-		foreach ( $managers as $group => $people ) {
-			foreach ( $people as $email => $person ) {
-				$email = (string) $email;
-
-				/* translators: 1: a name, 2: the ID or the address it goes with. */
-				$choices[ $group ][ $email ]   = sprintf( __( '%1$s (%2$s)', 'wpcredits-program-manager' ), $person, $email );
-				$known[ strtolower( $email ) ] = $email;
-			}
-		}
-
-		$ticked = array();
-		$others = array();
-
-		foreach ( null === $entries ? preg_split( '/[\s,]+/', $value, -1, PREG_SPLIT_NO_EMPTY ) : $entries as $address ) {
-			if ( isset( $known[ strtolower( $address ) ] ) ) {
-				$ticked[] = $known[ strtolower( $address ) ];
-			} else {
-				$others[] = $address;
-			}
-		}
-
-		self::checklist_row(
-			$name,
-			$label,
-			$ticked,
-			$choices,
-			$description,
-			array(),
-			'',
-			array(
-				'label'       => __( 'Other addresses', 'wpcredits-program-manager' ),
-				'value'       => implode( ', ', $others ),
-				'placeholder' => $placeholder,
-			),
-			$details,
-			array(),
-			$warning,
-			$before
-		);
-	}
-
-	/**
-	 * The box above a Who is mailed list: "Mail every Administrator account instead of the people
-	 * below", posting `<list>_everyone`, which the save reads as the list written empty
-	 * (`WPCPM_Settings::EVERYONE_SUFFIX`).
-	 *
-	 * @param string $name   The list's setting.
-	 * @param bool   $ticked Whether the box is ticked.
-	 * @return string Escaped markup.
-	 */
-	private static function everyone_box( $name, $ticked ) {
-		return sprintf(
-			'<p><label><input type="checkbox" name="%1$s" value="1"%2$s /> %3$s</label></p>',
-			esc_attr( $name . WPCPM_Settings::EVERYONE_SUFFIX ),
-			$ticked ? ' checked="checked"' : '',
-			esc_html__( 'Mail every Administrator account instead of the people below', 'wpcredits-program-manager' )
-		);
-	}
-
-	/**
-	 * One landing page's row: the switch that sends an audience to its page when it logs in, the one
-	 * sentence saying what that does, the page's address or the sentence saying it is missing
-	 * (`page_line()`), and the row's Details fold. The four landing pages share it, so they read alike
-	 * because they are drawn alike.
-	 *
-	 * @param string          $name        The switch's setting.
-	 * @param string          $label       Field label.
-	 * @param bool            $on          Whether the switch is on.
-	 * @param string          $box         What the switch's box says.
-	 * @param string          $description One sentence of help.
-	 * @param string          $page_url    The page's address, or '' when the page is missing.
-	 * @param string|string[] $details     Optional text for the row's Details fold (`details_after()`).
-	 */
-	public static function landing_row( $name, $label, $on, $box, $description, $page_url, $details = '' ) {
-		$notes = self::control_notes( $name, $label );
-		$mark  = $notes['marked'] ? sprintf( ' id="wpcpm-%1$s"%2$s', esc_attr( $name ), $notes['attrs'] ) : '';
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="%2$s" value="1"%3$s%6$s> %4$s</label>%7$s<p class="description">%5$s</p>',
-			esc_html( $label ),
-			esc_attr( $name ),
-			checked( (bool) $on, true, false ),
-			esc_html( $box ),
-			esc_html( $description ),
-			$mark, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and in WPCPM_Form_Errors::attrs().
-			$notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
-		);
-
-		self::page_line( $page_url );
-		self::close_row( $label, $details );
-	}
-
-	/**
-	 * The address of a page a row switches on, under the row's help, or, when the page is missing, the
-	 * sentence saying so and what puts it back: one line for every row that prints a page, the landing
-	 * pages' and the application forms', so each says it in the same words.
-	 *
-	 * @param string $url The page's address, or '' when the page is missing.
-	 */
-	public static function page_line( $url ) {
-		if ( '' !== (string) $url ) {
-			printf( '<p class="description"><a href="%1$s">%1$s</a></p>', esc_url( (string) $url ) );
-
-			return;
-		}
-
-		printf( '<p class="description wpcpm-warning">%s</p>', esc_html__( 'The page is missing: re-activate the plugin to recreate it.', 'wpcredits-program-manager' ) );
-	}
-
-	/**
-	 * The boxes of a checkbox list: each group under its name, with its note when it has one, then
-	 * any value saved that the list lacks (`checklist_row()`).
+	 * The boxes of a checkbox list: each group under its name, then any value saved that the list
+	 * lacks (`checklist_row()`).
 	 *
 	 * @param string $name    Field name; the boxes post as `<name>[]`.
 	 * @param array  $ticked  The values saved.
 	 * @param array  $choices Value => label, or a group's label => array( value => label ).
-	 * @param array  $locked  Value => the note saying why its box cannot be changed, or '' for a box
-	 *                        its group's note speaks for.
-	 * @param array  $notes   A group's label => the note drawn under its name.
 	 */
-	private static function checklist_boxes( $name, array $ticked, array $choices, array $locked = array(), array $notes = array() ) {
-		$ticked = array_values( array_map( 'strval', $ticked ) );
-		$group  = 0;
-
+	private static function checklist_boxes( $name, array $ticked, array $choices ) {
 		foreach ( $choices as $key => $choice ) {
 			if ( ! is_array( $choice ) ) {
-				self::checkbox( $name, (string) $key, (string) $choice, $ticked, $locked );
+				self::checkbox( $name, (string) $key, (string) $choice, $ticked );
 
 				continue;
 			}
@@ -578,23 +361,10 @@ final class WPCPM_Settings_Rows {
 				continue;
 			}
 
-			++$group;
-
 			printf( '<fieldset class="wpcpm-settings__group"><legend>%s</legend>', esc_html( (string) $key ) );
 
-			// Under the group's name, where it is read before the boxes it speaks for, and named by
-			// each of them for assistive technology, which does not reach a switched-off box by its
-			// focus.
-			$note_id = '';
-
-			if ( isset( $notes[ $key ] ) && '' !== (string) $notes[ $key ] ) {
-				$note_id = sprintf( 'wpcpm-%1$s-note-%2$d', $name, $group );
-
-				printf( '<p class="description" id="%1$s">%2$s</p>', esc_attr( $note_id ), esc_html( (string) $notes[ $key ] ) );
-			}
-
 			foreach ( $choice as $option => $option_label ) {
-				self::checkbox( $name, (string) $option, (string) $option_label, $ticked, $locked, $note_id );
+				self::checkbox( $name, (string) $option, (string) $option_label, $ticked );
 			}
 
 			echo '</fieldset>';
@@ -610,41 +380,21 @@ final class WPCPM_Settings_Rows {
 	}
 
 	/**
-	 * One box of a checkbox list, and, for a locked one, its note, inside the label so assistive
-	 * technology reads it with the box, or, for a locked one its group's note speaks for, that note
-	 * named as what describes it; and the hidden field that carries a locked box's value when it is
-	 * ticked.
+	 * One box of a checkbox list.
 	 *
-	 * @param string $name         Field name; the box posts as `<name>[]`.
-	 * @param string $value        The value it posts.
-	 * @param string $label        What it says.
-	 * @param array  $ticked       The values saved.
-	 * @param array  $locked       Value => the note saying why its box cannot be changed, or '' for
-	 *                             a box its group's note speaks for; a '' box outside such a group is
-	 *                             drawn switched off with no reason, so a caller gives it a note.
-	 * @param string $described_by The ID of the group's note, when the group has one.
+	 * @param string $name   Field name; the box posts as `<name>[]`.
+	 * @param string $value  The value it posts.
+	 * @param string $label  What it says.
+	 * @param array  $ticked The values saved.
 	 */
-	private static function checkbox( $name, $value, $label, array $ticked, array $locked = array(), $described_by = '' ) {
-		$is_ticked = in_array( $value, $ticked, true );
-		$lock      = isset( $locked[ $value ] ) ? (string) $locked[ $value ] : null;
-		$own_note  = null !== $lock && '' !== $lock;
-
+	private static function checkbox( $name, $value, $label, array $ticked ) {
 		printf(
-			'<label><input type="checkbox" name="%1$s[]" value="%2$s"%3$s%4$s%5$s /> %6$s%7$s</label>',
+			'<label><input type="checkbox" name="%1$s[]" value="%2$s"%3$s /> %4$s</label><br />',
 			esc_attr( $name ),
 			esc_attr( $value ),
-			checked( $is_ticked, true, false ),
-			null === $lock ? '' : ' disabled="disabled"',
-			null !== $lock && ! $own_note && '' !== (string) $described_by ? ' aria-describedby="' . esc_attr( $described_by ) . '"' : '',
-			esc_html( $label ),
-			$own_note ? ' <span class="description">' . esc_html( $lock ) . '</span>' : ''
+			checked( in_array( $value, $ticked, true ), true, false ),
+			esc_html( $label )
 		);
-
-		if ( null !== $lock && $is_ticked ) {
-			printf( '<input type="hidden" name="%1$s[]" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
-		}
-
-		echo '<br />';
 	}
 
 	/**
@@ -659,20 +409,18 @@ final class WPCPM_Settings_Rows {
 	 *                                     <code> tags.
 	 * @param string|string[] $details     Optional text for the row's Details fold (`details_after()`).
 	 * @param string          $warning     Optional sentence under the help, as a warning (`row_notes()`).
-	 * @param string          $before      Optional markup, escaped, opening the row's cell.
 	 * @param string          $placeholder Optional text the box shows while it is empty, never saved with the form.
 	 */
-	public static function textarea_row( $name, $label, array $lines, $description = '', $fallback = '', $details = '', $warning = '', $before = '', $placeholder = '' ) {
+	public static function textarea_row( $name, $label, array $lines, $description = '', $fallback = '', $details = '', $warning = '', $placeholder = '' ) {
 		$notes = self::control_notes( $name, $label );
 
 		printf(
-			'<tr><th scope="row"><label for="wpcpm-%1$s">%2$s</label></th><td>%6$s<textarea id="wpcpm-%1$s" name="%1$s" rows="%3$d" class="regular-text"%5$s%8$s>%4$s</textarea>%7$s',
+			'<tr><th scope="row"><label for="wpcpm-%1$s">%2$s</label></th><td><textarea id="wpcpm-%1$s" name="%1$s" rows="%3$d" class="regular-text"%5$s%7$s>%4$s</textarea>%6$s',
 			esc_attr( $name ),
 			esc_html( $label ),
 			(int) max( 3, min( 10, count( $lines ) ) ),
 			esc_textarea( implode( "\n", $lines ) ),
 			$notes['attrs'], // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
-			(string) $before, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by its caller.
 			$notes['problem'], // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
 			'' !== (string) $placeholder ? ' placeholder="' . esc_attr( (string) $placeholder ) . '"' : ''
 		);
@@ -683,8 +431,8 @@ final class WPCPM_Settings_Rows {
 
 	/**
 	 * A row's help, the sentence saying why a field is typed rather than chosen, when it is, and a
-	 * warning about what the value saved means, when there is one, in the class the page's missing
-	 * line uses (`page_line()`). Each is its own paragraph, so the help stays one sentence.
+	 * warning about what the value saved means, when there is one. Each is its own paragraph, so the
+	 * help stays one sentence.
 	 *
 	 * @param string $description Help text; may contain <code> tags.
 	 * @param string $fallback    The sentence; may contain <code> tags.
@@ -799,7 +547,7 @@ final class WPCPM_Settings_Rows {
 	 * @param array $choices Value => label, or a group's label => array( value => label ).
 	 * @return string[]
 	 */
-	private static function choice_values( array $choices ) {
+	public static function choice_values( array $choices ) {
 		$values = array();
 
 		foreach ( $choices as $key => $choice ) {
@@ -834,20 +582,18 @@ final class WPCPM_Settings_Rows {
 	 * What a field drawn as its text input says about its missing list: what to type, then why the
 	 * list is not there (`WPCPM_Settings_Choices::why_empty()`).
 	 *
-	 * @param string $what What is typed: `id`, `column`, `status`, `statuses`, `stage`, `stages` or
-	 *                     `addresses`.
+	 * @param string $what What is typed: `id`, `column`, `status`, `statuses`, `stage` or `stages`.
 	 * @param string $why  Why the list is not there, one sentence; may contain <code> tags.
 	 * @return string May contain <code> tags.
 	 */
 	public static function typed( $what, $why ) {
 		$how = array(
-			'id'        => __( 'Type the ID.', 'wpcredits-program-manager' ),
-			'column'    => __( 'Type the column\'s name.', 'wpcredits-program-manager' ),
-			'status'    => __( 'Type the status.', 'wpcredits-program-manager' ),
-			'statuses'  => __( 'Type one status per line.', 'wpcredits-program-manager' ),
-			'stage'     => __( 'Type the stage.', 'wpcredits-program-manager' ),
-			'stages'    => __( 'Type one stage per line.', 'wpcredits-program-manager' ),
-			'addresses' => __( 'Type the addresses, separated by commas.', 'wpcredits-program-manager' ),
+			'id'       => __( 'Type the ID.', 'wpcredits-program-manager' ),
+			'column'   => __( 'Type the column\'s name.', 'wpcredits-program-manager' ),
+			'status'   => __( 'Type the status.', 'wpcredits-program-manager' ),
+			'statuses' => __( 'Type one status per line.', 'wpcredits-program-manager' ),
+			'stage'    => __( 'Type the stage.', 'wpcredits-program-manager' ),
+			'stages'   => __( 'Type one stage per line.', 'wpcredits-program-manager' ),
 		);
 
 		return trim( ( isset( $how[ $what ] ) ? $how[ $what ] : '' ) . ' ' . (string) $why );

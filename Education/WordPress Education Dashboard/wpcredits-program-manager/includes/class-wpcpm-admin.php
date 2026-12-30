@@ -108,7 +108,7 @@ class WPCPM_Admin {
 			);
 		}
 
-		add_submenu_page(
+		$settings = add_submenu_page(
 			self::MENU_SLUG,
 			__( 'Settings', 'wpcredits-program-manager' ),
 			__( 'Settings', 'wpcredits-program-manager' ),
@@ -116,6 +116,9 @@ class WPCPM_Admin {
 			WPCPM_Settings_Screen::SETTINGS_SLUG,
 			array( $this->settings, 'render_settings' )
 		);
+
+		// The address of a tab whose settings moved to the Administrator Dashboard leads there, before anything is printed.
+		add_action( 'load-' . $settings, array( 'WPCPM_Admin_Redirects', 'handle_settings_page' ) );
 	}
 
 	/**

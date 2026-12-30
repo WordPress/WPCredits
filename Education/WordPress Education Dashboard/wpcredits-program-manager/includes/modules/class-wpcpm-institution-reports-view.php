@@ -656,7 +656,7 @@ final class WPCPM_Institution_Reports_View {
 
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
 		echo WPCPM_UI::head_row( $page_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
-		printf( '<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s</p>', esc_html__( 'Semester reports', 'wpcredits-program-manager' ), esc_html( $drafts . ' ' . $due ) );
+		printf( '<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s %3$s</p>', esc_html__( 'Semester reports', 'wpcredits-program-manager' ), esc_html( $drafts . ' ' . $due ), WPCPM_Settings_View::link( 'agreements-reports', __( 'Change when reports are drafted', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
 		echo '</div></header>';
 	}
 

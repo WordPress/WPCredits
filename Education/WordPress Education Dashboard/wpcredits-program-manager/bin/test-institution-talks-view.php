@@ -146,6 +146,7 @@ function get_user_by( $field, $value ) { return 'id' === $field ? get_userdata( 
 function get_current_user_id() { return (int) $GLOBALS['uid']; }
 function wp_get_current_user() { return $GLOBALS['users'][ (int) $GLOBALS['uid'] ] ?? new WP_User( 0 ); }
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 require_once __DIR__ . '/stubs/plain-address.php';
 require_once __DIR__ . '/stubs/specialchars.php';
 function wp_insert_post( $a, $wp_error = false ) {
@@ -710,7 +711,7 @@ world();
 foreach ( array( A1, A2, A4, A8, A9, A10, A5 ) as $id ) { WPCPM_Institution_Record::set( $id, array( 'follow_up' => day_in( 5 ) ) ); }
 WPCPM_Institution_Leads::update( $GLOBALS['lead_open'], array( 'follow_up' => '' ), 7 );
 $quiet = view( 7 );
-ck( 'with none due the head says so after what the list holds, and there is no table (V8)', array( has( $quiet, '<p class="wpcpm-head__title">Partnerships</p>' ), has( $quiet, 'from first contact to signed agreement. No follow-up is due.</p>' ), has( $quiet, 'Follow-ups due' ), has( $quiet, '>Add a lead</a></div></div></header>' ) ), array( true, true, false, true ) );
+ck( 'with none due the head says so after what the list holds, and there is no table (V8)', array( has( $quiet, '<p class="wpcpm-head__title">Partnerships</p>' ), has( $quiet, 'from first contact to signed agreement. No follow-up is due. <a href="https://example.test/administrator-dashboard/?view=settings#areas">Choose who looks after each country</a></p>' ), has( $quiet, 'Follow-ups due' ), has( $quiet, '>Add a lead</a></div></div></header>' ) ), array( true, true, false, true ) );
 $cases['nothing due'] = $quiet;
 
 world();
@@ -720,7 +721,7 @@ unset( $rows[ A8 ] );
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'] = $rows;
 WPCPM_Institutions_Index::forget_cached();
 $mei = view( 12 );
-ck( 'none of mine: "You have no school in Partnerships yet." and the switch to all schools (V8)', array( has( $mei, '<p class="wpcpm-ui-list__empty">You have no school in Partnerships yet.</p>' ), has( $mei, '>Show all schools</a>' ), has( $mei, ' No follow-up is due.</p>' ) ), array( true, true, true ) );
+ck( 'none of mine: "You have no school in Partnerships yet." and the switch to all schools (V8)', array( has( $mei, '<p class="wpcpm-ui-list__empty">You have no school in Partnerships yet.</p>' ), has( $mei, '>Show all schools</a>' ), has( $mei, ' No follow-up is due. <a href="https://example.test/administrator-dashboard/?view=settings#areas">Choose who looks after each country</a></p>' ) ), array( true, true, true ) );
 $cases['none of mine'] = $mei;
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'] = array();
 WPCPM_Institutions_Index::forget_cached();
@@ -741,7 +742,7 @@ ck( 'on a site with plain addresses the search brings the dashboard\'s page, or 
 ck( 'the form stands directly over what it filters: what is chosen, the count with the file, the bar that changes several, the schools', 1 === preg_match( '#role="search">.*?</form><div class="wpcpm-ui-chosen">.*?</div><div class="wpcpm-ui-list-head">.*?</div><div class="wpcpm-ui-picks"><form [^>]*class="wpcpm-ui-pick-bar"[^>]*>.*?</form><section class="wpcpm-talks-view__found">#s', $found ), true );
 $two = view( 7, array( 'wpcpm_talks_find' => 'szkoła' ) );
 ck( 'more than one: "N schools match, among all schools", whatever Mine says (Piotr finds Ana\'s)', array( 1 === preg_match( '#<p class="wpcpm-ui-list-head__count">\d+ schools match, among all schools</p>#', $two ), has( view( 11, array( 'wpcpm_talks_find' => 'lodz' ) ), 'Łódzka' ) ), array( true, true ) );
-ck( 'with words to find the head counts the follow-ups due of what Find found: one of another Administrator\'s, and none', array( has( view( 11, array( 'wpcpm_talks_find' => 'lodz' ) ), ' 1 follow-up is due: Łódzka Szkoła Przykładowa, since ' ), has( view( 7, array( 'wpcpm_talks_find' => 'nothing like it' ) ), ' No follow-up is due for the schools shown.</p>' ) ), array( true, true ) );
+ck( 'with words to find the head counts the follow-ups due of what Find found: one of another Administrator\'s, and none', array( has( view( 11, array( 'wpcpm_talks_find' => 'lodz' ) ), ' 1 follow-up is due: Łódzka Szkoła Przykładowa, since ' ), has( view( 7, array( 'wpcpm_talks_find' => 'nothing like it' ) ), ' No follow-up is due for the schools shown. <a href="https://example.test/administrator-dashboard/?view=settings#areas">Choose who looks after each country</a></p>' ) ), array( true, true ) );
 $closed = view( 7, array( 'wpcpm_talks_find' => 'ZAMK' ) );
 ck( 'Find finds a closed lead, tagged Closed, its stage Lead its first fact; and a Student school at its stage', array( has( row_of( $closed, 'Zamknięta Szkoła' ), '<span class="wpcpm-status">Closed</span>' ), has( row_of( $closed, 'Zamknięta Szkoła' ), '<span class="wpcpm-ui-item__fact">Lead</span>' ), has( row_of( view( 7, array( 'wpcpm_talks_find' => 'studencka' ) ), 'Szkoła Studencka' ), '<span class="wpcpm-ui-item__fact">Student</span>' ) ), array( true, true, true ) );
 $none = view( 7, array( 'wpcpm_talks_find' => 'nothing like it' ) );
@@ -832,7 +833,7 @@ $n_pupil = view( 7, array( 'wpcpm_talks_stage' => 'student' ) );
 ck( 'Student is a stage like the others: asked for, it is the one group, open, the fields in view', array( groups_of( $n_pupil ), has( $n_pupil, 'id="wpcpm-talks-stage-student"><details class="wpcpm-ui-fold" open>' ), $in_view( $n_pupil ) ), array( array( 'folded Student: 1 school' ), true, true ) );
 ck( 'a stage that is none of the field\'s narrows nothing, the fields in view', array( groups_of( view( 7, array( 'wpcpm_talks_stage' => 'nowhere' ) ) ) === groups_of( $opens ), $in_view( view( 7, array( 'wpcpm_talks_stage' => 'nowhere' ) ) ) ), array( true, true ) );
 $n_none = view( 7, array( 'wpcpm_talks_country' => 'Atlantis' ) );
-ck( 'nothing left: "No school matches.", no table and no group, the head says so of the schools shown, the fields in view and holding what was asked', array( has( $n_none, '<p class="wpcpm-ui-list__empty">No school matches.</p>' ), has( $n_none, 'Follow-ups due' ), groups_of( $n_none ), has( $n_none, ' No follow-up is due for the schools shown.</p>' ), $in_view( $n_none ), has( $n_none, 'Atlantis' ) ), array( true, false, array(), true, true, true ) );
+ck( 'nothing left: "No school matches.", no table and no group, the head says so of the schools shown, the fields in view and holding what was asked', array( has( $n_none, '<p class="wpcpm-ui-list__empty">No school matches.</p>' ), has( $n_none, 'Follow-ups due' ), groups_of( $n_none ), has( $n_none, ' No follow-up is due for the schools shown. <a href="https://example.test/administrator-dashboard/?view=settings#areas">Choose who looks after each country</a></p>' ), $in_view( $n_none ), has( $n_none, 'Atlantis' ) ), array( true, false, array(), true, true, true ) );
 $n_find = view( 7, array( 'wpcpm_talks_find' => 'szkoła', 'wpcpm_talks_country' => 'Polska' ) );
 ck( 'Find within a narrowing says "N schools", not that it looked in all the talks; one, and none', array( has( $n_find, '<p class="wpcpm-ui-list-head__count">5 schools</p>' ), has( $n_find, 'in all the talks' ), has( view( 7, array( 'wpcpm_talks_find' => 'lodz', 'wpcpm_talks_country' => 'Polska' ) ), '<p class="wpcpm-ui-list-head__count">1 school</p>' ), has( view( 7, array( 'wpcpm_talks_find' => 'lodz', 'wpcpm_talks_country' => 'România' ) ), '<p class="wpcpm-ui-list__empty">No school matches.</p>' ) ), array( true, false, true, true ) );
 
@@ -922,7 +923,7 @@ echo "\n=== Countries nobody looks after, and consent ===\n";
 world();
 $line = static function ( $html ) { return preg_match( '#<p class="wpcpm-ui-intro[^"]*" id="wpcpm-talks-countries">(.*?)</p>#s', (string) $html, $m ) ? plain( $m[1] ) : ''; };
 $gap  = view( 7 );
-ck( 'the line names each country with no Administrator and its schools, says what follows from it, and links to where it is set', array( $line( $gap ), has( $gap, 'href="https://example.test/wp-admin/admin.php?page=wpcpm-settings&amp;tab=institutions#wpcpm-areas"' ) ), array( '4 schools are in countries that no Administrator looks after: România (2), 日本 (2). A new application from there is assigned to nobody. Choose who looks after them', true ) );
+ck( 'the line names each country with no Administrator and its schools, says what follows from it, and links to where it is set', array( $line( $gap ), has( $gap, ' <a href="https://example.test/administrator-dashboard/?view=settings#areas">Choose who looks after them</a>' ) ), array( '4 schools are in countries that no Administrator looks after: România (2), 日本 (2). A new application from there is assigned to nobody. Choose who looks after them', true ) );
 ck( 'the same line whoever\'s schools are shown, and none on a narrowed list or on what Find found', array( $line( view( 7, array( 'wpcpm_talks_who' => 'all' ) ) ) === $line( $gap ), $line( view( 7, array( 'wpcpm_talks_country' => 'Polska' ) ) ), $line( view( 7, array( 'wpcpm_talks_find' => 'szko' ) ) ) ), array( true, '', '' ) );
 $GLOBALS['test_schools'] = array( A4, A5 );
 WPCPM_Institution_Talks_View::forget();

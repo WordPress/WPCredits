@@ -1411,7 +1411,7 @@ class WPCPM_CLI {
 
 		if ( 'everyone' === $typed ) {
 			if ( ! in_array( $key, WPCPM_Settings::NOTIFY_LISTS, true ) ) {
-				WP_CLI::error( sprintf( 'everyone is a value only for the five Who is mailed lists: %s.', implode( ', ', WPCPM_Settings::NOTIFY_LISTS ) ) );
+				WP_CLI::error( sprintf( 'everyone is a value only for the five lists of Who is emailed: %s.', implode( ', ', WPCPM_Settings::NOTIFY_LISTS ) ) );
 			}
 
 			$value   = '';

@@ -97,6 +97,7 @@ function wp_nonce_field( $action ) { echo '<input type="hidden" name="_wpnonce" 
 // capability from that flag, so a handler asking for `read` instead passed every check here (the
 // deep check of 1.109.1, BUILDER-8).
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 function check_admin_referer( $action ) { if ( ( $GLOBALS['nonce'] ?? '' ) !== $action ) { throw new DieSignal( 'the nonce was refused' ); } return true; }
 function wp_safe_redirect( $url ) { throw new RedirectSignal( (string) $url ); }
 function wp_send_json_success( $data ) { $GLOBALS['json_status'] = null; throw new JsonSignal( json_encode( array( 'success' => true, 'data' => $data ) ) ); }
@@ -4310,7 +4311,7 @@ ck( 'the live track whose status is missing is flagged, row and all, by the stat
     array(
         array_column( $unlisted_rows, 'unlisted', 'id' ),
         substr_count( $unlisted_list, '<tr class="wpcpm-tracks__row wpcpm-tracks__row--unlisted">' ),
-        substr_count( $unlisted_list, '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the next students sync treats everybody on this track as having left the program. Add it back there.</span>' ),
+        substr_count( $unlisted_list, '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the next students sync treats everybody on this track as having left the program. Add it back there. <a href="https://example.test/administrator-dashboard/?view=settings#students-on-program">Open Students on the program</a></span>' ),
         substr_count( $unlisted_list, 'wpcpm-tracks__unlisted' ),
     ),
     array( array( 13 => 'Marketing Track', 14 => '', 11 => '' ), 1, 1, 1 ) );
@@ -6202,7 +6203,7 @@ $ea_md5 = static function ( array $pictures ) {
 ck( 'off: the list of four tracks, the track\'s page, a published question, a select, a number with a step, New track and the copy\'s form are today\'s drawings, byte for byte',
 	$ea_md5( $ea_off ),
 	array(
-		'list'      => 'd6052bde48a2b8d6265b58297430fc6b',
+		'list'      => '271864bcdb69e1833b0e29ed2c64bb3d',
 		// The track's page gained the Course invitation link's form, under the course (WordPress/WPCredits#315, #298).
 		'track'     => '87b546038f81938a131b5e14077f82f7',
 		'published' => 'fc440b70e2e822d5081eaff64436fe5e',
@@ -6324,8 +6325,8 @@ ck( 'site mode: New track and the copy\'s form say "Status" and never "Airtable 
 	),
 	array( 1, 1, 0, 1, 'Status', 'Airtable status' ) );
 
-$ea_unlisted_off  = '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the next students sync treats everybody on this track as having left the program. Add it back there.</span>';
-$ea_unlisted_site = '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the site treats everybody on this track as not current: they are on no mentor\'s list. Add it back there.</span>';
+$ea_unlisted_off  = '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the next students sync treats everybody on this track as having left the program. Add it back there. <a href="https://example.test/administrator-dashboard/?view=settings#students-on-program">Open Students on the program</a></span>';
+$ea_unlisted_site = '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the site treats everybody on this track as not current: they are on no mentor\'s list. Add it back there. <a href="https://example.test/administrator-dashboard/?view=settings#students-on-program">Open Students on the program</a></span>';
 
 ck( 'off: the list\'s unlisted track names the next students sync',
 	array( substr_count( $ea_off['list'], $ea_unlisted_off ), substr_count( $ea_off['list'], 'wpcpm-tracks__unlisted' ), substr_count( $ea_off['list'], 'the site treats everybody' ) ),

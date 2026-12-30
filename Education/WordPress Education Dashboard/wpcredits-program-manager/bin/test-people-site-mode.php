@@ -244,12 +244,12 @@ register_shutdown_function( static function () use ( &$result, $level ) {
 	if ( false !== strpos( $GLOBALS['site_entry'], 'WPCPM_Student_Feedback::handle_save' ) && empty( WPCPM_Enrollments::get( 501 )['feedback']['f1']['answers'] ) ) {
 		$result['error'] = $result['error'] ?: 'The feedback was not saved on the enrollment';
 	}
-	// The settings' own address opens Students and mentors once the site keeps both records, when the bar no longer
+	// The settings' own address opens the first page of the program's cards, Public forms, once the site keeps both records, when the bar no longer
 	// lists Connection: none of the old connection's values is on that page, as text or as a field. The Connection
 	// tab's own address still shows each as plain text, which the three entries below it hold.
 	if ( 'screen wpcpm-settings WPCPM_Settings_Screen::render_settings' === $GLOBALS['site_entry'] ) {
-		if ( false === strpos( $html, 'name="' . WPCPM_Settings_Screen::SETTINGS_TAB_FIELD . '" value="people"' ) || false !== strpos( $html, '<span id="wpcpm-base_id">' ) || preg_match( '/<(?:input|select|textarea)\b[^>]*name=["\']base_id["\']/', $html ) ) {
-			$result['error'] = $result['error'] ?: 'The settings\' own address did not open Students and mentors, or drew a connection value';
+		if ( false === strpos( $html, 'name="' . WPCPM_Settings_Screen::SETTINGS_TAB_FIELD . '" value="public-forms"' ) || false !== strpos( $html, '<span id="wpcpm-base_id">' ) || preg_match( '/<(?:input|select|textarea)\b[^>]*name=["\']base_id["\']/', $html ) ) {
+			$result['error'] = $result['error'] ?: 'The settings\' own address did not open the program\'s cards, or drew a connection value';
 		}
 	}
 	if ( in_array( $GLOBALS['site_entry'], array( 'screen settings/connection WPCPM_Settings_Screen::render_settings', 'screen connection/escaped WPCPM_Settings_Screen::render_settings', 'screen connection/empty WPCPM_Settings_Screen::render_settings' ), true ) ) {

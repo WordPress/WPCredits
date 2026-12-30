@@ -967,7 +967,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 						printf(
 							/* translators: %s: link to the settings screen. */
 							esc_html__( 'Airtable is not connected: the applications selected on this site are checked, Airtable\'s mentors are not, and a mentor made from an application gets no Airtable row until it is. %s', 'wpcredits-program-manager' ),
-							'<a href="' . esc_url( admin_url( 'admin.php?page=wpcpm-settings' ) ) . '">' . esc_html__( 'Open settings', 'wpcredits-program-manager' ) . '</a>'
+							'<a href="' . esc_url( WPCPM_Settings_Screen::settings_url( 'connection' ) ) . '">' . esc_html__( 'Open settings', 'wpcredits-program-manager' ) . '</a>'
 						);
 						?>
 					</p>

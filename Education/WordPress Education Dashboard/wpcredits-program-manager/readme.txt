@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.143
+Stable tag: 1.123.144
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,19 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.144 =
+
+The settings of every module are on the Administrator Dashboard, in seven short pages.
+
+* **Settings** is a new line in the Administrator Dashboard's menu. Its pages are **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**.
+* Each card has its own **Save**, which changes what is on that card and nothing else. The page asks before you lose something you typed and did not save.
+* **Who is emailed** holds every list of who gets an email when something new arrives. Each list shows its people before you open it. The emails to students and mentors have a card of their own.
+* A setting that is refused says why beside its field, and what you typed is kept. The rest of the card is saved.
+* The Partners page has a card of its own. It says if visitors can read the page, and only its box, **Publish the Partners page now**, publishes it. Turning the sponsor tiers on, or activating the plugin, no longer does.
+* **Mentor applications**, **Registrations**, **Semester reports**, **Agreements**, **Partnerships** and the **Cohort timeline** link to the setting they use.
+* In wp-admin, **Settings** keeps **Security**, **Mail** and **Advanced**. Old links to the other tabs open the new pages.
+* The Administrator guide has a part for each page of **Settings**, and each card links to its part.
 
 = 1.123.143 =
 

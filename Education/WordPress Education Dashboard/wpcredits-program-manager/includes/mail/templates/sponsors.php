@@ -347,7 +347,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'company_name', 'reference', 'applicant_email' ), array(), $wpcpm_as_applied ),
 	),
 	'sponsor-application'          => array(
-		'trigger'      => __( 'When a sponsor application passes every check: to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor application passes every check: to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: company name. */
 			__( '[%1$s] New sponsor application from %2$s', 'wpcredits-program-manager' ),
@@ -413,7 +413,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name' ), array() ),
 	),
 	'sponsor-agreement-received'   => array(
-		'trigger'      => __( 'When a sponsor uploads its signed Collaboration Agreement: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor uploads its signed Collaboration Agreement: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: company name. */
 			__( '[%1$s] %2$s uploaded a signed Collaboration Agreement', 'wpcredits-program-manager' ),
@@ -529,7 +529,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'reinstated_on' ), array() ),
 	),
 	'sponsor-interest'             => array(
-		'trigger'      => __( 'When a sponsor presses Talk to your program contact on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor presses Talk to your program contact on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: company name. */
 			__( '[%1$s] %2$s would like to support the program', 'wpcredits-program-manager' ),
@@ -545,7 +545,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'company_name', 'interest' ), array( 'interest' ) ),
 	),
 	'sponsor-mentor-interest'      => array(
-		'trigger'      => __( 'When a sponsor says on the Sponsor Dashboard that it would like to sponsor a mentor who is looking for one: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor says on the Sponsor Dashboard that it would like to sponsor a mentor who is looking for one: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: company name, 3: mentor name. */
 			__( '[%1$s] %2$s would like to sponsor %3$s', 'wpcredits-program-manager' ),
@@ -563,7 +563,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'company_name', 'mentor_name', 'mentor_profile' ), array() ),
 	),
 	'offer-low-stock'              => array(
-		'trigger'      => __( 'When a claim leaves an offer with fewer codes than it warns below, once until codes are added: to every account of the sponsor, and to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a claim leaves an offer with fewer codes than it warns below, once until codes are added: to every account of the sponsor, and to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: offer title, 3: how many codes are left, counted, such as "3 codes". */
 			__( '[%1$s] %2$s: %3$s left', 'wpcredits-program-manager' ),
@@ -582,7 +582,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'offer_title', 'codes_left', 'low_mark', 'offers_link' ), array() ),
 	),
 	'claim-problem'                => array(
-		'trigger'      => __( 'When somebody who claimed a code reports that it did not work: to the sponsor\'s assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator, with the claimant\'s address to reply to.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When somebody who claimed a code reports that it did not work: to the sponsor\'s assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator, with the claimant\'s address to reply to.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: offer title. */
 			__( '[%1$s] A code from %2$s did not work', 'wpcredits-program-manager' ),
@@ -634,7 +634,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'offer_title', 'member_name', 'note', 'offers_link' ), array( 'offer_title', 'member_name', 'note' ) ),
 	),
 	'sponsor-term-ending'          => array(
-		'trigger'      => __( 'Thirty days before a sponsor\'s term ends, or on the first daily run after, once a term: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'Thirty days before a sponsor\'s term ends, or on the first daily run after, once a term: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: company name, 3: the tier whose term ends, 4: the term's last day. */
 			__( '[%1$s] %2$s: the %3$s term ends on %4$s', 'wpcredits-program-manager' ),
@@ -654,7 +654,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'company_name', 'tier', 'term_end', 'sponsor_edit_link' ), array( 'company_name', 'tier', 'term_end' ) ),
 	),
 	'sponsor-term-ended'           => array(
-		'trigger'      => __( 'When the daily run finds a sponsor\'s term already over before its thirty-day mail went, once a term: to its assigned Administrator, or, with none, to the addresses in Who is mailed, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When the daily run finds a sponsor\'s term already over before its thirty-day mail went, once a term: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: company name, 3: the tier whose term ended, 4: the term's last day. */
 			__( '[%1$s] %2$s: the %3$s term ended on %4$s', 'wpcredits-program-manager' ),

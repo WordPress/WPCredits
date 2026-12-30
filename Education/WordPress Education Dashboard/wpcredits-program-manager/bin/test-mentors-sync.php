@@ -731,7 +731,7 @@ ck( 'a run started by the schedule that would tell all thirty mentors tells nobo
 	array( 0, 0 ) );
 ck( 'and says so, in numbers only',
 	$state['notices'],
-	array( '30 mentors would have been emailed about students assigned to them at once, more than half of the mentors who have students, so nobody was emailed. If the assignments are real, start a mentors sync by hand: each sync started by hand emails up to 25 mentors, so start another until none wait. If they are not, switch "Students assigned to a mentor" off (Settings, Students and mentors, Accounts), run a sync and switch it on again: nobody is emailed about them.' ) );
+	array( '30 mentors would have been emailed about students assigned to them at once, more than half of the mentors who have students, so nobody was emailed. If the assignments are real, start a mentors sync by hand: each sync started by hand emails up to 25 mentors, so start another until none wait. If they are not, switch "Email a mentor when a student is assigned to them" off, in Settings under Who is emailed, run a sync and switch it on again: nobody is emailed about them.' ) );
 
 $state = assign_state( 30, more( known( 30 ), 30 ), true );
 assign( $state );
@@ -761,7 +761,7 @@ $state           = assign_state( 60, more( known( 60 ), 60 ), false );
 assign( $state );
 ck( 'with 35 of 60 still waiting, the next scheduled sync holds again and says so',
 	array( count( $GLOBALS['mail'] ), $state['stats']['told'], $state['notices'] ),
-	array( 0, 0, array( '35 ' . 'mentors would have been emailed about students assigned to them at once, more than half of the mentors who have students, so nobody was emailed. If the assignments are real, start a mentors sync by hand: each sync started by hand emails up to 25 mentors, so start another until none wait. If they are not, switch "Students assigned to a mentor" off (Settings, Students and mentors, Accounts), run a sync and switch it on again: nobody is emailed about them.' ) ) );
+	array( 0, 0, array( '35 ' . 'mentors would have been emailed about students assigned to them at once, more than half of the mentors who have students, so nobody was emailed. If the assignments are real, start a mentors sync by hand: each sync started by hand emails up to 25 mentors, so start another until none wait. If they are not, switch "Email a mentor when a student is assigned to them" off, in Settings under Who is emailed, run a sync and switch it on again: nobody is emailed about them.' ) ) );
 $GLOBALS['mail'] = array();
 $state           = assign_state( 60, more( known( 60 ), 60 ), true );
 assign( $state );
@@ -804,7 +804,7 @@ ck( 'two refused: the plural form', $state['notices'], array( '2 mentors could n
 ck( 'no notice holds a name or an address', 0 === preg_match( '/Ada|Ben|Cy|example\.org/', implode( ' ', $state['notices'] ) ), true );
 
 echo "\n=== A set that could not be saved ===\n";
-$unsaved_notice = 'The site could not save its record of the students mentors have been emailed about, so the next sync tries again. Leave "Students assigned to a mentor" as it is until a sync ends without this line.';
+$unsaved_notice = 'The site could not save its record of the students mentors have been emailed about, so the next sync tries again. Leave "Email a mentor when a student is assigned to them", in Settings under Who is emailed, as it is until a sync ends without this line.';
 fresh();
 $GLOBALS['refuse_option'] = array( WPCPM_Mentor_Assigned::OPT_TOLD => true );
 $state = assign_state( 3, known( 3 ), false );

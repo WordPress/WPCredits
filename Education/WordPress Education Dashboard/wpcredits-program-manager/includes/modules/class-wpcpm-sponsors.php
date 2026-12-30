@@ -598,9 +598,9 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			WPCPM_Sponsor_Application::ensure_page();
 		}
 
-		// The Partners page, made where there is none and then put where the tiers' switch says: in
-		// draft until the switch publishes it, and published at once on a site activated after the
-		// launch. Made first, since set_published() makes no page when it is asked for a draft.
+		// The Partners page, made as a draft where there is none, and taken back to a draft while the
+		// tiers are off. Activation never publishes it: its own card on the Settings page does. Made
+		// first, since set_published() makes no page when it is asked for a draft.
 		if ( class_exists( 'WPCPM_Sponsors_Page' ) ) {
 			WPCPM_Sponsors_Page::ensure_page();
 			WPCPM_Sponsors_Page::set_published( WPCPM_Sponsor_Tiers::live() );
@@ -5027,7 +5027,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 
 		echo '<div class="wpcpm-card">';
 		printf( '<h2>%1$s <span class="wpcpm-count">%2$s</span></h2>', esc_html__( 'Interests', 'wpcredits-program-manager' ), esc_html( number_format_i18n( count( $entries ) ) ) );
-		echo '<p class="description">' . esc_html__( 'What sponsors said they would like to support, from the Sponsor Dashboard. Each was mailed when it was sent to the sponsor\'s assigned Administrator, else to Who is mailed in Settings, else to every Administrator.', 'wpcredits-program-manager' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'What sponsors said they would like to support, from the Sponsor Dashboard. Each was mailed when it was sent to the sponsor\'s assigned Administrator, else to the people under Who is emailed, Sponsors, in Settings, else to every Administrator.', 'wpcredits-program-manager' ) . '</p>';
 
 		if ( empty( $entries ) ) {
 			echo '<p>' . esc_html__( 'Nothing yet.', 'wpcredits-program-manager' ) . '</p></div>';

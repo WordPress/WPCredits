@@ -1,47 +1,162 @@
 ## Settings
 
-Settings are at `WPCredits Program > Settings`, in six tabs. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
+On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its seven pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**.
 
-- **Save settings** saves the tab you are on, and only what you changed.
+- **Save** saves the card it is on and nothing else. If you change two cards, save each one.
+- If you leave a page with a change you did not save, your browser asks first.
+- A closed list or card says in its heading what is chosen. Press the heading to open it.
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
-- A value the site cannot use is not saved. The old one stays, and the box says why.
+- A value the site cannot use is not saved. The old one stays, and the card says why.
 
-The tables below list only what the screen does not tell you. The column *Starts as* is the value on a new site.
+Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
 
-Step by step: [[Open or close a public form]], [[Choose who is emailed]].
+Below is only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
-### The Students and mentors tab
+### Settings: public forms
+
+| Setting | Starts as |
+| --- | --- |
+| **Student registration is open** | Not ticked |
+| **Interest from students is open** | Ticked |
+| **Mentor application is open** | Not ticked |
+| **Institution application is open** | Not ticked |
+| **Sponsor application is open** | Not ticked |
+| **Institutions a student can choose** | **Confirmed** |
+
+Step by step: [[Open or close a public form]].
+
+### Settings: who is emailed
+
+**Who is emailed**
+
+All five lists start as **Every Administrator**. A list with nobody on it is not saved.
+
+**Emails to students and mentors**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Email each new student a link to set a password when their account is made** | Not ticked | A new mentor made from an application always gets the link |
+| **Email a mentor when a student is assigned to them** | Ticked | Its words are in `WPCredits Program > Tools > Emails` |
+
+Step by step: [[Choose who is emailed]], [[See what the site sent to someone]].
+
+### Settings: students
+
+**Students on the program**
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
 | **Currently mentoring**, **Past students** | The program's statuses | A student whose status is in neither list is on no mentor's list |
 | **When a student leaves the program** | Remove the role | The role stays while the student has another current enrollment |
-| **Invitation emails** | Off | Nobody new is invited until you press **Send invite**. New mentors made from an application always are |
-| **Students per mentor** | 3 | Only the cohort timeline uses it. It does not stop you from giving a mentor more |
-| **Selected applications lapse after (days)** | 90 | From 14 to 365 |
 
-Step by step: [[Switch quiet-student reminders on or off]], [[Make the applicant a mentor]], [[Read the cohort timeline: do we need more mentors?]].
+**Student Report Card**
 
-### The Institutions tab
+| Setting | Starts as |
+| --- | --- |
+| **Open the Student Report Card when a student logs in** | Ticked |
+| **Show new students the "Your first weeks" card** | Not ticked |
+
+**Quiet students**
+
+| Setting | Starts as |
+| --- | --- |
+| **Daily list** | **Off** |
+| **Days of quiet** | 14 |
+
+A student who is quiet already when you choose **On** gets no reminder until the next time they go quiet.
+
+Step by step: [[Switch quiet-student reminders on or off]], [[Follow up students who have gone quiet]].
+
+### Settings: mentors
+
+**Mentor applications**
+
+| Setting | Starts as |
+| --- | --- |
+| **Make mentors from applications** | Not ticked |
+| **Mentors' course invitation link** | Empty |
+| **Days before a selected application lapses** | 90 |
+
+**Mentors on the program**
+
+| Setting | Starts as |
+| --- | --- |
+| **Open the Mentor Report Card when a mentor logs in** | Ticked |
+| **Students per mentor** | 3 |
+| **When a mentor is no longer active** | Remove the role |
+
+Step by step: [[Make the applicant a mentor]], [[Bring back an application]], [[Read the cohort timeline: do we need more mentors?]].
+
+### Settings: institutions
+
+**Institution accounts**
+
+| Setting | Starts as |
+| --- | --- |
+| **Let an institution enroll its students** | Not ticked |
+| **Make the first account of a Confirmed institution automatically** | Not ticked |
+| **Open the Institution Dashboard when an institution's person logs in** | Ticked |
+| **When an institution's stage says it has left the program** | Remove its people |
+
+- The site makes a first account at its next check, within three hours.
+- When a school that left is back at a pipeline stage, its agreement counts again. Add its people again.
+
+**Agreements and reports**
+
+| Setting | Starts as |
+| --- | --- |
+| **Days for review** | 3 |
+| **The agreement's wording** | Empty |
+| **Draft each institution's semester report when the semester ends** | Ticked |
+| **Days to wait for the last students** | 45 |
+
+- Requests from institutions have their own limit, 14 days.
+- The site drafts ten reports a day at most.
+
+Step by step: [[Give a school its first account]], [[Make a semester report]].
+
+### Settings: areas
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
-| **Agreement review** | 3 days | Requests from institutions have their own limit, 14 days |
-| **Create accounts automatically** | Off | When on, the site makes the account at its next check, within three hours |
-| **Its people** | Remove them | When the school is back at a pipeline stage, its agreement counts again. Add its people again |
-| **Drafting grace** | 45 days | From 7 to 365 |
+| **Regions**, **Countries with their own Administrator** | Nobody | News of an application from a place nobody has goes to the list **Institutions** under **Who is emailed** |
+| **Countries by region** | The usual regions | Use it when the program counts a country in another region |
 
-Step by step: [[Give a country or a region to an Administrator]], [[Give a school its first account]], [[Make a semester report]].
+Step by step: [[Give a country or a region to an Administrator]].
 
-### The Sponsors tab
+### Settings: sponsors
+
+**Sponsors' accounts and offers**
+
+| Setting | Starts as |
+| --- | --- |
+| **Open the Sponsor Dashboard when a sponsor's person logs in** | Ticked |
+| **When a sponsor is no longer Approved** | Leave their access |
+| **Largest logo, in KB** | 1024 |
+| **Warn when fewer codes than this are left** | 10 |
+
+- A sponsor's offers stay live when it is no longer Approved, whatever you choose here.
+- When you change the number for the warning, offers you already have keep their own.
+
+**Tools from our sponsors**
+
+| Setting | Starts as |
+| --- | --- |
+| **Show them on the Student Report Card** | Ticked |
+| **Show them on the Mentor Report Card** | Not ticked |
+
+**Sponsor tiers**
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
-| **Its accounts** | Leave their access | A sponsor's offers stay live either way |
-| **Low-stock warning** | 10 codes | Offers you already have keep their own number |
-| **Tier grace date** | 31 December 2026 | Check this date before you turn on **Sponsor tiers** |
+| **Use the sponsor tiers** | Not ticked | Ticking it does not publish the Partners page |
+| **Tier grace date** | 31 December 2026 | Check this date before you tick **Use the sponsor tiers** |
 
-Step by step: [[Pause or stop a sponsorship]], [[Set a sponsor's tier, term and mentors]].
+**Partners page**
+
+The page starts as a draft. The site never publishes it by itself.
+
+Step by step: [[Publish or hide the Partners page]], [[Set a sponsor's tier, term and mentors]], [[Pause or stop a sponsorship]].
 
 ### The Security tab
 

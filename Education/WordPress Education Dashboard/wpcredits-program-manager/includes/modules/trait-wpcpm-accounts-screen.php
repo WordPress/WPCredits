@@ -677,7 +677,7 @@ trait WPCPM_Accounts_Screen {
 		printf(
 			'<div class="notice notice-warning"><p>%1$s <a href="%2$s">%3$s</a></p></div>',
 			esc_html( $words['not_connected'] ),
-			esc_url( admin_url( 'admin.php?page=wpcpm-settings' ) ),
+			esc_url( WPCPM_Settings_Screen::settings_url( 'connection' ) ),
 			esc_html__( 'Open settings', 'wpcredits-program-manager' )
 		);
 	}

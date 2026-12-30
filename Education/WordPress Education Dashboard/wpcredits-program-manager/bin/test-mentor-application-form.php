@@ -43,6 +43,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/mentor-applications.php';
+require_once __DIR__ . '/stubs/settings-link.php';
 
 $GLOBALS['mail']       = array();
 $GLOBALS['notices']    = array();

@@ -876,9 +876,10 @@ final class WPCPM_Institution_Talks_View {
 		}
 
 		printf(
-			'<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s</p>',
+			'<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s %3$s</p>',
 			esc_html__( 'Partnerships', 'wpcredits-program-manager' ),
-			esc_html( __( 'Schools in contact with the program, from first contact to signed agreement.', 'wpcredits-program-manager' ) . ' ' . $waits )
+			esc_html( __( 'Schools in contact with the program, from first contact to signed agreement.', 'wpcredits-program-manager' ) . ' ' . $waits ),
+			WPCPM_Settings_View::link( 'areas', __( 'Choose who looks after each country', 'wpcredits-program-manager' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
 		);
 		echo self::add_button() . '</div></header>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in add_button().
 	}
@@ -928,11 +929,10 @@ final class WPCPM_Institution_Talks_View {
 		}
 
 		$line = sprintf(
-			'%1$s %2$s <a href="%3$s">%4$s</a>',
+			'%1$s %2$s %3$s',
 			esc_html( sprintf( $words, number_format_i18n( $n ), implode( ', ', $parts ) ) ),
 			esc_html__( 'A new application from there is assigned to nobody.', 'wpcredits-program-manager' ),
-			esc_url( admin_url( 'admin.php?page=wpcpm-settings&tab=institutions#' . WPCPM_Institution_Areas::ANCHOR ) ),
-			esc_html__( 'Choose who looks after them', 'wpcredits-program-manager' )
+			WPCPM_Settings_View::link( 'areas', __( 'Choose who looks after them', 'wpcredits-program-manager' ) )
 		);
 
 		echo WPCPM_UI::intro( '', '', 'wpcpm-talks-countries', $line ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above, part by part.

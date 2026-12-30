@@ -48,6 +48,11 @@ function delete_transient( $k ) { unset( $GLOBALS['opts'][ 'T_' . $k ] ); return
 function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_html__( $s, $d = null ) { return esc_html( $s ); }
+function wp_style_is( $h, $l = 'enqueued' ) { return isset( $GLOBALS['styles'][ $h ] ); }
+function wp_register_style( $h, $src = '', $deps = array(), $ver = false ) { $GLOBALS['styles'][ $h ] = array( $src, $deps ); return true; }
+function wp_enqueue_style( $h, $src = '', $deps = array(), $ver = false ) { $GLOBALS['styles'][ $h ] = array( $src, $deps ); }
+function wp_enqueue_script( ...$a ) {}
+function wp_script_is( $h, $l = 'enqueued' ) { return true; }
 function esc_html_e( $s, $d = null ) { echo esc_html( $s ); }
 function esc_attr( $s ) { return esc_html( $s ); }
 function esc_attr__( $s, $d = null ) { return esc_html( $s ); }
@@ -153,7 +158,14 @@ $GLOBALS['caps'] = true; // the settings screen is a manager's
 function check_admin_referer( $a = -1, $q = '_wpnonce' ) { return true; }
 // Kept, so a check can say where a save sent the manager back to.
 function wp_safe_redirect( $to ) { $GLOBALS['redirected_to'] = $to; throw new Exception( 'redirect' ); }
-function add_query_arg( $k, $v, $u ) { return $u . ( false === strpos( $u, '?' ) ? '?' : '&' ) . $k . '=' . $v; }
+function add_query_arg( ...$given ) {
+	$u = (string) array_pop( $given );
+
+	foreach ( is_array( $given[0] ) ? $given[0] : array( $given[0] => $given[1] ) as $k => $v ) { $u .= ( false === strpos( $u, '?' ) ? '?' : '&' ) . $k . '=' . $v; }
+
+	return $u;
+}
+function wp_json_encode( $v ) { return json_encode( $v ); }
 function wp_die( $m = '' ) { throw new Exception( 'wp_die: ' . $m ); }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 // The accounts holding the program's capability, as the Security tab's "Who may connect" lists them,
@@ -216,6 +228,10 @@ function selected( $selected, $current = true, $display = true ) {
 	}
 	return $result;
 }
+// The cards of the Settings page stand on the Administrator Dashboard and, while it has no page, in wp-admin.
+function is_admin() { return ! isset( $GLOBALS['on_the_front'] ); }
+function wp_strip_all_tags( $s ) { return trim( strip_tags( (string) $s ) ); }
+function sanitize_html_class( $c ) { return preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $c ); }
 function wp_kses( $s, $allowed = array() ) { return strip_tags( (string) $s, '<code>' ); }
 function human_time_diff( $from, $to = 0 ) { return '2 hours'; }
 function disabled( $disabled, $current = true, $display = true ) {
@@ -282,8 +298,16 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 // The rows every settings form is drawn with, and the settings screen with its own save handler,
 // pressed for real in the BUILDER-3 section below.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-rows.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
+// Writes the day in the head of the card Sponsor tiers.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-tiers.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 
 /**
  * The one piece of the Institutions module the save of the switch asks (the whole-branch wave of release 2,
@@ -319,6 +343,10 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-switc
 // The switch of the students' and mentors' record, real, and the reader it asks whether the setting is on.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+// The record's list of students, which the statuses' boxes read once the site keeps the record: nobody is on it here.
+class WPCPM_People_Views {
+	public static function list_view(): array { return array( 'enrollments' => array(), 'mentors' => array() ); }
+}
 // The object cache, empty: every option is read from `$GLOBALS['opts']`, so there is no copy for the switch to let go
 // or to set when it reads its rows afresh under its lock.
 if ( ! function_exists( 'wp_cache_get' ) ) {
@@ -454,6 +482,12 @@ class WPCPM_Institutions_Dashboard {
 	}
 }
 
+/** The Administrator Dashboard's page, missing until a check gives it an address. */
+class WPCPM_Administrators_Dashboard {
+	public static function page_url() { return (string) ( $GLOBALS['dashboard_page'] ?? '' ); }
+	public static function view_url( $view = 'overview' ) { return self::page_url() . '?wpcpm_view=' . $view; }
+}
+
 /** As above, for sponsors. */
 require_once __DIR__ . '/stubs/sponsor-card-url.php';
 class WPCPM_Sponsors_Dashboard {
@@ -497,7 +531,7 @@ class WPCPM_Mentors_Sync {
 
 /** The Countries table's map, as the areas read it: two countries, by record ID. */
 class WPCPM_Countries {
-	public static function all() { return array( 'recPOLAND00000001' => array( 'name' => 'Poland' ), 'recEGYPT00000001' => array( 'name' => 'Egypt' ) ); }
+	public static function all() { return array( 'recPOLAND00000001' => array( 'name' => 'Poland' ), 'recEGYPT000000001' => array( 'name' => 'Egypt' ) ); }
 	public static function options() { return array_map( static function ( $row ) { return $row['name']; }, self::all() ); }
 	public static function name_of( $id ) { return self::all()[ $id ]['name'] ?? ''; }
 }
@@ -572,8 +606,8 @@ function ck( $label, $actual, $expected ) {
 
 echo "=== Nothing the form renders is discarded ===\n";
 
-// Every form that saves settings: the Settings screen's tabs, and the Settings section each of three
-// tools draws on its own screen, posting to the same handler.
+// Every form that saves settings: the Settings screen's tabs, the cards of the Settings page, and the Settings
+// section each of three tools draws on its own screen, all posting to the same handler.
 $screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php' );
 $tool_files    = array(
 	'mentor-status-checker' => 'includes/tools/class-wpcpm-mentor-checker.php',
@@ -593,11 +627,17 @@ $defaults     = WPCPM_Settings::defaults();
 // helpers, or by hand.
 $rendered = array();
 
-preg_match_all( "/WPCPM_Settings_Rows::(?:text|number|select|checklist|reviewers|landing)_row\(\s*\n?\s*'([a-z_]+)'/", $forms_source, $m );
+preg_match_all( "/WPCPM_Settings_Rows::(?:text|number|select|checklist)_row\(\s*\n?\s*'([a-z_]+)'/", $forms_source, $m );
 $rendered = array_merge( $rendered, $m[1] );
 
 preg_match_all( '/name="([a-z_]+)(?:\[\])?"/', $forms_source, $m );
 $rendered = array_merge( $rendered, $m[1] );
+
+// The cards are read as they are drawn, each control through the shared parts.
+ob_start();
+array_map( array( 'WPCPM_Settings_Cards', 'render_page' ), array_keys( WPCPM_Settings_Cards::GROUPS ) );
+preg_match_all( '/name="([a-z_]+)(?:\[|")/', (string) ob_get_clean(), $on_cards );
+$rendered = array_merge( $rendered, $on_cards[1] );
 
 $rendered = array_values( array_intersect( array_unique( $rendered ), array_keys( $defaults ) ) );
 
@@ -607,13 +647,13 @@ ck( 'the forms render a meaningful number of settings', array( count( $rendered 
 // tool's Settings section draw a setting the same way. Asked before anything is drawn with them.
 $helpers = array();
 
-foreach ( array( 'text_row', 'number_row', 'select_row', 'checklist_row', 'reviewers_row', 'landing_row', 'close_row', 'details_after', 'open_details', 'close_details', 'screen_reader_about', 'typed' ) as $helper ) {
+foreach ( array( 'text_row', 'number_row', 'select_row', 'checklist_row', 'close_row', 'details_after', 'open_details', 'close_details', 'screen_reader_about', 'typed' ) as $helper ) {
 	$found              = method_exists( 'WPCPM_Settings_Rows', $helper ) ? new ReflectionMethod( 'WPCPM_Settings_Rows', $helper ) : null;
 	$helpers[ $helper ] = null === $found ? null : array( $found->isPublic(), $found->isStatic() );
 }
 
 ck( 'the row helpers are one class\'s, public and static, shared by the Settings screen and the tools, and neither keeps a copy of its own',
-    array( $helpers, preg_match_all( '/function (?:text|number|select|checklist|reviewers|textarea|landing)_row\(/', $forms_source ) ),
+    array( $helpers, preg_match_all( '/function (?:text|number|select|checklist|textarea)_row\(/', $forms_source ) ),
     array( array_fill_keys( array_keys( $helpers ), array( true, true ) ), 0 ) );
 
 // A hand-drawn row with a fold ends through the rows' own closer, which draws the fold named for the
@@ -730,13 +770,14 @@ $probe = array(
 	// The areas of responsibility (Institutions off Airtable, R1): a region's Administrator, and a
 	// country moved out of the region the plugin ships. The move comes back as the override it makes.
 	'institution_areas'             => array( 'countries' => array(), 'regions' => array( 'europe' => 12 ) ),
-	'institution_regions'           => array( 'move_country' => 'recEGYPT00000001', 'move_region' => 'middle-east' ),
+	'institution_regions'           => array( 'move_country' => 'recEGYPT000000001', 'move_region' => 'middle-east' ),
 );
-$probe_comes_back = array( 'institution_regions' => array( 'recEGYPT00000001' => 'middle-east' ) );
+$probe_comes_back = array( 'institution_regions' => array( 'recEGYPT000000001' => 'middle-east' ) );
 
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = WPCPM_Settings::defaults();
 
-$saved = WPCPM_Settings::save( $probe );
+$saved       = WPCPM_Settings::save( $probe );
+$saved_probe = $saved;
 
 foreach ( $probe as $key => $value ) {
 	// Integers are posted as strings and come back cast; everything else comes back as sent.
@@ -1060,9 +1101,8 @@ ck( 'and the default of ten is inside the range', $saved['agreement_generations_
 preg_match( '/const UNRENDERED_SWITCHES = array\((.*?)\);/', $screen_source, $m );
 preg_match_all( "/'([a-z_]+)'/", isset( $m[1] ) ? $m[1] : '', $listed );
 preg_match_all( '/name="([a-z_]+)"/', $forms_source, $rendered );
-// A landing page's switch is drawn by the row helper the four landing pages share, which names it.
-preg_match_all( "/WPCPM_Settings_Rows::landing_row\(\s*\n?\s*'([a-z_]+)'/", $forms_source, $landing_switches );
-$rendered[1] = array_merge( $rendered[1], $landing_switches[1] );
+// The boxes of the Settings page's cards, as they were drawn above.
+$rendered[1] = array_merge( $rendered[1], $on_cards[1] );
 $switches    = array_keys( array_filter( WPCPM_Settings::defaults(), 'is_bool' ) );
 
 // **The list being empty is a fine answer, and used not to be.** This asserted it was not
@@ -1242,13 +1282,13 @@ WPCPM_Settings::maybe_upgrade();
 
 ck( 'a site that never saved has no option invented, and loses the marker', array( array_key_exists( WPCPM_Settings::OPT_NAME, $GLOBALS['opts'] ), array_key_exists( 'wpcpm_handbook_model_fixed', $GLOBALS['opts'] ) ), array( false, false ) );
 
-// A Save of the Mentor settings tab (it reads "Currently mentoring", so it stamps the version) at the old
+// A Save of the Students on the program card (it reads "Currently mentoring", so it stamps the version) at the old
 // version writes the option back from what is stored: the two keys must not go with it.
 $GLOBALS['opts'] = array(
 	WPCPM_Settings::OPT_NAME    => array( 'handbook_provider' => 'gemini', 'handbook_key' => 'AQ.the-old-key', 'base_id' => 'appSAVED0000000004' ),
 	WPCPM_Settings::OPT_VERSION => 3,
 );
-WPCPM_Settings::save( array( 'student_statuses' => array( 'In Sensei' ) ), 'people' );
+WPCPM_Settings::save( array( 'student_statuses' => array( 'In Sensei' ) ), 'students-on-program' );
 
 ck( 'a save at the old version that stamps the new one writes neither key back, so the migration is not skipped past them',
     array( array_key_exists( 'handbook_provider', $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] ), array_key_exists( 'handbook_key', $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] ), $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id'] ),
@@ -1313,24 +1353,25 @@ foreach ( array(
 	ck( sprintf( 'agreement_doc_url refuses or keeps %s', $typed ), $saved['agreement_doc_url'], $want );
 }
 
-/* ---- the Institutions module has a tab of its own ------------------------- */
+/* ---- each audience's settings have cards of their own ---------------------- */
 
-// It used to be one row at the foot of the Students card, under a heading that said Students
-// module, which is where a program manager would never look for it. The other four had no
-// control at all and could only be changed in code. They are the Institutions tab's now, and the
-// tabs section at the end holds every tab to exactly its own settings.
-$card = method_source( $screen_source, 'render_institution_settings' );
+// They used to be one row at the foot of the Students card, under a heading that said Students
+// module, which is where a program manager would never look for it, and four of them had no
+// control at all and could only be changed in code. The cards section at the end holds every card
+// to exactly its own settings.
+$school_fields = array();
 
-ck( 'the Institutions tab exists and is named for its audience', method_exists( 'WPCPM_Settings_Screen', 'settings_tabs' ) ? ( WPCPM_Settings_Screen::settings_tabs()['institutions'] ?? null ) : null, 'Institutions' );
-
-foreach ( array( 'applications_enabled', 'institution_home', 'institution_provision', 'institution_on_inactive', 'agreement_review_days', 'agreement_notify', 'agreement_doc_url' ) as $name ) {
-	// Drawn by hand, or through a row helper named with the setting, as the reviewer lists are.
-	ck( sprintf( '%s has a control on it', $name ), false !== strpos( $card, 'name="' . $name . '"' ) || 1 === preg_match( "/WPCPM_Settings_Rows::[a-z]+_row\(\s*'" . preg_quote( $name, '/' ) . "'/", $card ), true );
+foreach ( array( 'school-accounts', 'agreements-reports', 'public-forms', 'who-is-emailed' ) as $school_card ) {
+	$school_forms                  = forms_of( draw_card( $school_card ) );
+	$school_fields[ $school_card ] = $school_forms[0]['fields'];
 }
 
-$people_forms = forms_of( draw_settings( 'people' ) );
-
-ck( 'and the application form is not filed under Students and mentors', in_array( 'applications_enabled', isset( $people_forms[0] ) ? $people_forms[0]['fields'] : array( 'applications_enabled' ), true ), false );
+ck( 'the institutions\' settings each have a control on the card that says what they are about', array(
+	array_values( array_intersect( array( 'institution_home', 'institution_provision', 'institution_on_inactive', 'import_enabled' ), $school_fields['school-accounts'] ) ),
+	array_values( array_intersect( array( 'agreement_review_days', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ), $school_fields['agreements-reports'] ) ),
+	in_array( 'applications_enabled', $school_fields['public-forms'], true ),
+	in_array( 'agreement_notify', $school_fields['who-is-emailed'], true ),
+), array( array( 'institution_home', 'institution_provision', 'institution_on_inactive', 'import_enabled' ), array( 'agreement_review_days', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ), true, true ) );
 
 // A rendered checkbox is read unconditionally on save, so the two that moved must be off the
 // unrendered list or the first save of this screen would switch them both off.
@@ -1405,21 +1446,19 @@ ck( 'and cleaned like its siblings: split, lowered, the non-addresses dropped, d
 	WPCPM_Settings::save( array( 'sponsor_notify' => 'Administrator@example.test, not-an-address administrator@example.test' ) )['sponsor_notify'],
 	'administrator@example.test' );
 
-// 1.111.0: the sponsor record lives on the site and no sync reads a sponsor table any more, so the
-// settings screen neither asks for the program team's table nor promises what a sync will do. The
-// status set on a sponsor is the record, and the leaving rule says what changing it does.
-// Read from the class that draws the Settings screen, whose Sponsors tab holds these rows.
-ck( 'the settings screen asks for no Team Members table and names no sponsors sync',
-	array( strpos( $screen_source, 'Team Members' ), strpos( $screen_source, 'sponsors sync' ), strpos( $screen_source, 'on the next sync' ), strpos( $screen_source, 'the sync copies' ), strpos( $screen_source, 'Airtable\\\'s Status' ), strpos( $screen_source, 'created in Airtable until' ) ),
-	array( false, false, false, false, false, false ) );
-ck( 'and the Sponsors tab says what a status change and an approval do, and what the logo ceiling applies to',
+// 1.111.0: the sponsor record lives on the site and no sync reads a sponsor table any more, so no
+// settings form asks for the program team's table or promises what a sync will do.
+$sponsor_words = text_of( draw_card( 'sponsor-accounts' ) );
+ck( 'the settings ask for no Team Members table and name no sponsors sync',
+	array( strpos( $forms_source, 'Team Members' ), strpos( $forms_source . $sponsor_words, 'sponsors sync' ), strpos( $sponsor_words, 'sync' ), strpos( $sponsor_words, 'Airtable' ) ),
+	array( false, false, false, false ) );
+ck( 'and the Sponsors\' accounts and offers card says what happens when a sponsor stops, and what the largest logo applies to',
 	array(
-		false !== strpos( $screen_source, "__( 'What happens to a sponsor\\'s accounts when its status is no longer Approved.', 'wpcredits-program-manager' )" ),
-		false !== strpos( $screen_source, "__( 'The status is the record: choose the other answer to have a change of status remove the accounts of a sponsor that is no longer Approved.', 'wpcredits-program-manager' )" ),
-		false !== strpos( $screen_source, 'nothing becomes a sponsor until somebody approves it' ),
-		false !== strpos( $screen_source, "esc_html__( 'Applies to the logos sponsors upload and the ones sent with an application: PNG, JPEG and WebP only, never SVG.', 'wpcredits-program-manager' )" ),
+		false !== strpos( $sponsor_words, 'When a sponsor is no longer Approved' ),
+		false !== strpos( $sponsor_words, 'Nothing is deleted.' ),
+		false !== strpos( $sponsor_words, 'Also for logos sent with an application.' ),
 	),
-	array( true, true, true, true ) );
+	array( true, true, true ) );
 
 $defaults = WPCPM_Settings::defaults();
 ck( 'the tiers switch is off and the grace date is 2026-12-31 by default', array( $defaults['sponsor_tiers_live'], $defaults['sponsor_tier_grace_until'] ), array( false, '2026-12-31' ) );
@@ -1482,21 +1521,19 @@ foreach ( array_keys( WPCPM_Settings::scopes() ) as $scope_name ) {
 	}
 }
 
-ck( 'both are in the Students and mentors tab\'s scope and in no other', $registration_scopes,
-	array( 'student_registrations_enabled' => array( 'people' ), 'student_registration_stages' => array( 'people' ) ) );
-ck( 'and they follow the mentor lapse days there, the two settings of the interest from students after them since 1.123.64, students per mentor last since 1.123.68',
-	array_slice( WPCPM_Settings::scope_keys( 'people' ), -9 ), array( 'mentor_lapse_days', 'student_registrations_enabled', 'student_registration_stages', 'student_interest_open', 'student_interest_notify', 'student_flags_mode', 'student_quiet_days', 'student_checklist_enabled', 'students_per_mentor' ) );
+ck( 'both are on the Public forms card and on no other', $registration_scopes,
+	array( 'student_registrations_enabled' => array( 'public-forms' ), 'student_registration_stages' => array( 'public-forms' ) ) );
 
 $ratio_of = static function ( $ratio ) {
-	return WPCPM_Settings::save( array( 'students_per_mentor' => $ratio ), 'people' )['students_per_mentor'];
+	return WPCPM_Settings::save( array( 'students_per_mentor' => $ratio ), 'mentors-on-program' )['students_per_mentor'];
 };
-ck( 'students per mentor is 3 until a person says otherwise, and in the Students and mentors tab alone', array( $defaults['students_per_mentor'], array_keys( array_filter( array( 'people' => in_array( 'students_per_mentor', WPCPM_Settings::scope_keys( 'people' ), true ), 'institutions' => in_array( 'students_per_mentor', WPCPM_Settings::scope_keys( 'institutions' ), true ), 'advanced' => in_array( 'students_per_mentor', WPCPM_Settings::scope_keys( 'advanced' ), true ) ) ) ) ), array( 3, array( 'people' ) ) );
+ck( 'students per mentor is 3 until a person says otherwise, and on the Mentors on the program card alone', array( $defaults['students_per_mentor'], sets_with( 'students_per_mentor' ) ), array( 3, array( 'mentors-on-program' ) ) );
 ck( 'and it is held to 1 to 20', array( $ratio_of( 0 ), $ratio_of( 99 ), $ratio_of( '5' ), $ratio_of( 1 ), $ratio_of( 20 ) ), array( 1, 20, 5, 1, 20 ) );
 store_settings( $defaults );
 
 // Quiet students: the switch is off and the quiet is two weeks until a person says otherwise, both live
-// on the Students and mentors tab, and the save holds the mode to its three words and the days to 7..60.
-ck( 'the first-week checklist is off until a person turns it on, and its box is in the Students and mentors tab alone', array( $defaults['student_checklist_enabled'], array_keys( array_filter( array( 'people' => in_array( 'student_checklist_enabled', WPCPM_Settings::scope_keys( 'people' ), true ), 'institutions' => in_array( 'student_checklist_enabled', WPCPM_Settings::scope_keys( 'institutions' ), true ), 'sponsors' => in_array( 'student_checklist_enabled', WPCPM_Settings::scope_keys( 'sponsors' ), true ) ) ) ) ), array( false, array( 'people' ) ) );
+// on the Quiet students card, and the save holds the mode to its three words and the days to 7..60.
+ck( 'the first-week checklist is off until a person turns it on, and its box is on the Student Report Card card alone', array( $defaults['student_checklist_enabled'], sets_with( 'student_checklist_enabled' ) ), array( false, array( 'student-report-card' ) ) );
 ck( 'quiet students are off, at 14 days, until a person says otherwise', array( $defaults['student_flags_mode'], $defaults['student_quiet_days'] ), array( 'off', 14 ) );
 
 $flag_scopes = array();
@@ -1509,29 +1546,29 @@ foreach ( array_keys( WPCPM_Settings::scopes() ) as $scope_name ) {
 	}
 }
 
-ck( 'settings_clean: both are in the Students and mentors tab\'s scope and in no other', $flag_scopes, array( 'student_flags_mode' => array( 'people' ), 'student_quiet_days' => array( 'people' ) ) );
+ck( 'settings_clean: both are on the Quiet students card and on no other', $flag_scopes, array( 'student_flags_mode' => array( 'quiet-students' ), 'student_quiet_days' => array( 'quiet-students' ) ) );
 
 $mode_of = static function ( $mode ) {
-	return WPCPM_Settings::save( array( 'student_flags_mode' => $mode ), 'people' )['student_flags_mode'];
+	return WPCPM_Settings::save( array( 'student_flags_mode' => $mode ), 'quiet-students' )['student_flags_mode'];
 };
 $days_of = static function ( $days ) {
-	return WPCPM_Settings::save( array( 'student_quiet_days' => $days ), 'people' )['student_quiet_days'];
+	return WPCPM_Settings::save( array( 'student_quiet_days' => $days ), 'quiet-students' )['student_quiet_days'];
 };
 
 ck( 'settings_clean: the mode keeps off, preview and on, and turns anything else into off', array( $mode_of( 'off' ), $mode_of( 'preview' ), $mode_of( 'on' ), $mode_of( 'loud' ), $mode_of( 'ON ' ) ), array( 'off', 'preview', 'on', 'off', 'on' ) );
 ck( 'and the days are held to 7 to 60', array( $days_of( 3 ), $days_of( 99 ), $days_of( '20' ), $days_of( 7 ), $days_of( 60 ) ), array( 7, 60, 20, 7, 60 ) );
 
 store_settings( array_merge( $defaults, array( 'student_flags_mode' => 'preview' ) ) );
-ck( 'a save of another tab leaves the mode as stored', WPCPM_Settings::save( array(), 'sponsors' )['student_flags_mode'], 'preview' );
+ck( 'a save of another card leaves the mode as stored', WPCPM_Settings::save( array(), 'sponsor-tools' )['student_flags_mode'], 'preview' );
 store_settings( $defaults );
 
-$ticked   = WPCPM_Settings::save( array( 'student_registrations_enabled' => '1' ), 'people' )['student_registrations_enabled'];
-$unticked = WPCPM_Settings::save( array(), 'people' )['student_registrations_enabled'];
-ck( 'a save of the tab with the box ticked stores true, and without it false', array( $ticked, $unticked ), array( true, false ) );
+$ticked   = WPCPM_Settings::save( array( 'student_registrations_enabled' => '1' ), 'public-forms' )['student_registrations_enabled'];
+$unticked = WPCPM_Settings::save( array(), 'public-forms' )['student_registrations_enabled'];
+ck( 'a save of the card with the box ticked stores true, and without it false', array( $ticked, $unticked ), array( true, false ) );
 
 store_settings( array_merge( $defaults, array( 'student_registrations_enabled' => true ) ) );
-ck( 'while a patch that does not name it, or a save of another tab, leaves it on',
-	array( WPCPM_Settings::patch( array( 'mentor_lapse_days' => '40' ) )['student_registrations_enabled'], WPCPM_Settings::save( array(), 'sponsors' )['student_registrations_enabled'] ),
+ck( 'while a patch that does not name it, or a save of another card, leaves it on',
+	array( WPCPM_Settings::patch( array( 'mentor_lapse_days' => '40' ) )['student_registrations_enabled'], WPCPM_Settings::save( array(), 'sponsor-tools' )['student_registrations_enabled'] ),
 	array( true, true ) );
 ck( 'and a patch can switch it off and on again',
 	array( WPCPM_Settings::patch( array( 'student_registrations_enabled' => false ) )['student_registrations_enabled'], WPCPM_Settings::patch( array( 'student_registrations_enabled' => '1' ) )['student_registrations_enabled'] ),
@@ -1539,16 +1576,16 @@ ck( 'and a patch can switch it off and on again',
 
 store_settings( $defaults );
 ck( 'the institutions offered are the boxes ticked, the empty value that makes unticking every box a post dropped',
-	WPCPM_Settings::save( array( 'student_registration_stages' => array( '', 'Confirmed', 'Student' ) ), 'people' )['student_registration_stages'],
+	WPCPM_Settings::save( array( 'student_registration_stages' => array( '', 'Confirmed', 'Student' ) ), 'public-forms' )['student_registration_stages'],
 	array( 'Confirmed', 'Student' ) );
 ck( 'and none ticked, the empty value alone, saves an empty list',
-	WPCPM_Settings::save( array( 'student_registration_stages' => array( '' ) ), 'people' )['student_registration_stages'],
+	WPCPM_Settings::save( array( 'student_registration_stages' => array( '' ) ), 'public-forms' )['student_registration_stages'],
 	array() );
 ck( 'an empty list is not put back (Ruling 21): the default is not restored and no notice is queued',
 	array( WPCPM_Settings::get()['student_registration_stages'], $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-defaults'] ?? null, array_key_exists( 'student_registration_stages', WPCPM_Settings::never_blank() ) ),
 	array( array(), null, false ) );
-ck( 'and a save of another tab leaves the list as it was',
-	WPCPM_Settings::save( array(), 'sponsors' )['student_registration_stages'], array() );
+ck( 'and a save of another card leaves the list as it was',
+	WPCPM_Settings::save( array(), 'sponsor-tools' )['student_registration_stages'], array() );
 
 $GLOBALS['umeta'] = $registration_before_umeta;
 $GLOBALS['opts']  = $registration_before_opts;
@@ -1561,32 +1598,32 @@ $opts_before_activation  = $GLOBALS['opts'];
 $umeta_before_activation = $GLOBALS['umeta'];
 store_settings( WPCPM_Settings::defaults() );
 $activation_default  = WPCPM_Settings::defaults()['mentor_activation_enabled'];
-$activation_ticked   = WPCPM_Settings::save( array( 'mentor_activation_enabled' => '1' ), 'people' )['mentor_activation_enabled'];
-$activation_unticked = WPCPM_Settings::save( array(), 'people' )['mentor_activation_enabled'];
-ck( 'Make mentors from applications is off by default, saved by the Students and mentors tab, and kept off when it is unticked',
-	array( $activation_default, in_array( 'mentor_activation_enabled', WPCPM_Settings::scope_keys( 'people' ), true ), $activation_ticked, $activation_unticked ),
+$activation_ticked   = WPCPM_Settings::save( array( 'mentor_activation_enabled' => '1' ), 'mentor-applications' )['mentor_activation_enabled'];
+$activation_unticked = WPCPM_Settings::save( array(), 'mentor-applications' )['mentor_activation_enabled'];
+ck( 'Make mentors from applications is off by default, saved by the Mentor applications card, and kept off when it is unticked',
+	array( $activation_default, in_array( 'mentor_activation_enabled', WPCPM_Settings::scope_keys( 'mentor-applications' ), true ), $activation_ticked, $activation_unticked ),
 	array( false, true, true, false ) );
 store_settings( array_merge( WPCPM_Settings::defaults(), array( 'mentor_activation_enabled' => true ) ) );
-ck( 'and a save of another tab, a save that names no tab without it, or a patch of another setting leaves it on',
-	array( WPCPM_Settings::save( array(), 'sponsors' )['mentor_activation_enabled'], WPCPM_Settings::save( array( 'mentor_lapse_days' => '30' ) )['mentor_activation_enabled'], WPCPM_Settings::patch( array( 'mentor_lapse_days' => '40' ) )['mentor_activation_enabled'] ),
+ck( 'and a save of another card, a save that names no tab without it, or a patch of another setting leaves it on',
+	array( WPCPM_Settings::save( array(), 'sponsor-tools' )['mentor_activation_enabled'], WPCPM_Settings::save( array( 'mentor_lapse_days' => '30' ) )['mentor_activation_enabled'], WPCPM_Settings::patch( array( 'mentor_lapse_days' => '40' ) )['mentor_activation_enabled'] ),
 	array( true, true, true ) );
 $GLOBALS['opts']  = $opts_before_activation;
 $GLOBALS['umeta'] = $umeta_before_activation;
 
-// The mentor-assigned email's switch: on until a person turns it off, saved by the Students and mentors
-// tab, which reads an unticked box as off, and left as it was by a save of any other tab.
+// The mentor-assigned email's switch: on until a person turns it off, saved by the card Emails to
+// students and mentors, which reads an unticked box as off, and left as it was by a save of any other card.
 $opts_before_assigned  = $GLOBALS['opts'];
 $umeta_before_assigned = $GLOBALS['umeta'];
 store_settings( WPCPM_Settings::defaults() );
 $assigned_default  = WPCPM_Settings::defaults()['mentor_assigned_email'] ?? 'missing';
-$assigned_ticked   = WPCPM_Settings::save( array( 'mentor_assigned_email' => '1' ), 'people' )['mentor_assigned_email'] ?? 'missing';
-$assigned_unticked = WPCPM_Settings::save( array(), 'people' )['mentor_assigned_email'] ?? 'missing';
-ck( 'Email a mentor when a student is assigned to them is on by default, in the Students and mentors tab alone, saved on when ticked and off when the tab is saved without it',
+$assigned_ticked   = WPCPM_Settings::save( array( 'mentor_assigned_email' => '1' ), 'student-mentor-emails' )['mentor_assigned_email'] ?? 'missing';
+$assigned_unticked = WPCPM_Settings::save( array(), 'student-mentor-emails' )['mentor_assigned_email'] ?? 'missing';
+ck( 'Email a mentor when a student is assigned to them is on by default, on the card Emails to students and mentors alone, saved on when ticked and off when the card is saved without it',
 	array( $assigned_default, array_keys( array_filter( array_map( static function ( $scope ) { return in_array( 'mentor_assigned_email', WPCPM_Settings::scope_keys( $scope ), true ); }, array_combine( array_keys( WPCPM_Settings::scopes() ), array_keys( WPCPM_Settings::scopes() ) ) ) ) ), $assigned_ticked, $assigned_unticked ),
-	array( true, array( 'people' ), true, false ) );
+	array( true, array( 'student-mentor-emails' ), true, false ) );
 store_settings( array_merge( WPCPM_Settings::defaults(), array( 'mentor_assigned_email' => false ) ) );
-ck( 'and a save of another tab, a save that names no tab, or a patch of another setting leaves it as it was',
-	array( WPCPM_Settings::save( array(), 'sponsors' )['mentor_assigned_email'] ?? 'missing', WPCPM_Settings::save( array( 'mentor_lapse_days' => '30' ) )['mentor_assigned_email'] ?? 'missing', WPCPM_Settings::patch( array( 'mentor_lapse_days' => '40' ) )['mentor_assigned_email'] ?? 'missing' ),
+ck( 'and a save of another card, a save that names no tab, or a patch of another setting leaves it as it was',
+	array( WPCPM_Settings::save( array(), 'sponsor-tools' )['mentor_assigned_email'] ?? 'missing', WPCPM_Settings::save( array( 'mentor_lapse_days' => '30' ) )['mentor_assigned_email'] ?? 'missing', WPCPM_Settings::patch( array( 'mentor_lapse_days' => '40' ) )['mentor_assigned_email'] ?? 'missing' ),
 	array( false, false, false ) );
 $GLOBALS['opts']  = $opts_before_assigned;
 $GLOBALS['umeta'] = $umeta_before_assigned;
@@ -1608,8 +1645,8 @@ ck( 'Stop checking mentors in Airtable is unticked by default, saved by the chec
 ck( 'and the checker\'s own settings keys are the keys of its scope, no more and no fewer',
 	( function () { $own = ( new WPCPM_Mentor_Checker() )->settings_keys(); sort( $own ); $scope = WPCPM_Settings::scope_keys( 'tool:mentor-status-checker' ); sort( $scope ); return $own === $scope; } )(), true );
 store_settings( array_merge( WPCPM_Settings::defaults(), array( 'checker_skip_airtable' => true ) ) );
-ck( 'while a save of another tab, or a patch of another setting, leaves it ticked',
-	array( WPCPM_Settings::save( array(), 'sponsors' )['checker_skip_airtable'], WPCPM_Settings::save( array( 'mentor_lapse_days' => '30' ), 'people' )['checker_skip_airtable'], WPCPM_Settings::patch( array( 'checker_batch_size' => '4' ) )['checker_skip_airtable'] ),
+ck( 'while a save of another card, or a patch of another setting, leaves it ticked',
+	array( WPCPM_Settings::save( array(), 'sponsor-tools' )['checker_skip_airtable'], WPCPM_Settings::save( array( 'mentor_lapse_days' => '30' ), 'mentor-applications' )['checker_skip_airtable'], WPCPM_Settings::patch( array( 'checker_batch_size' => '4' ) )['checker_skip_airtable'] ),
 	array( true, true, true ) );
 ck( 'and a patch can tick it and take the tick away', array( WPCPM_Settings::patch( array( 'checker_skip_airtable' => false ) )['checker_skip_airtable'], WPCPM_Settings::patch( array( 'checker_skip_airtable' => '1' ) )['checker_skip_airtable'] ), array( false, true ) );
 store_settings( array_merge( WPCPM_Settings::defaults(), array( 'checker_skip_airtable' => true ) ) );
@@ -1702,7 +1739,7 @@ ck( 'the settings screen handler compiles after it saves the scope its form name
 echo "\n=== A Settings page drawn before a publish keeps the published track's status (BUILDER-3) ===\n";
 
 // The deep check of 1.109.1, BUILDER-3: the form posted "Currently mentoring" whole from its
-// textarea, so a Settings tab drawn before a track was published and saved after it wrote the old
+// textarea, so a Settings form drawn before a track was published and saved after it wrote the old
 // list back, and the next students sync took the Student role from everybody on the track. The
 // form now carries the list as it drew it, and a save that would take a live track's status out
 // is refused, naming the track (the design's 7.5). Pressed through the real handler.
@@ -1717,8 +1754,8 @@ class WPCPM_Tracks {
 }
 
 /**
- * Press Save on the Students and mentors tab the way a page drew it: the textarea as typed, the
- * list the page drew beside it, every switch as it was drawn, and any other field given.
+ * Press Save on the Students on the program card the way a page drew it: the statuses as typed, the
+ * list the page drew beside them, every switch as it was drawn, and any other field given.
  *
  * @param string[] $drawn The list the page drew.
  * @param string   $typed What the textarea holds when Save is pressed.
@@ -1728,11 +1765,11 @@ class WPCPM_Tracks {
  */
 function press_settings( array $drawn, $typed, array $extra = array(), $carry = true ) {
 	$settings = WPCPM_Settings::get();
-	// The Students and mentors tab, which draws both status lists and posts its own name.
+	// The Students on the program card, which draws both status lists and posts its own name.
 	$_POST = array_merge(
 		array(
 			WPCPM_Settings_Screen::SETTINGS_NONCE     => 'x',
-			WPCPM_Settings_Screen::SETTINGS_TAB_FIELD => 'people',
+			WPCPM_Settings_Screen::SETTINGS_TAB_FIELD => 'students-on-program',
 			'student_statuses'                        => $typed,
 		),
 		$extra
@@ -1775,8 +1812,8 @@ WPCPM_Tracks::$live = array( 'Mentor Track' => array( 'key' => 'mentor', 'label'
 $seven              = array_merge( $six, array( 'Mentor Track' ) );
 
 ck( 'a page drawn before a track was published, saved after it for something else, keeps the track\'s status and saves the rest',
-    array( press_settings( $six, implode( "\n", $six ), array( 'mentor_status' => 'Active, changed' ) ), WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['mentor_status'] ),
-    array( 'redirect', $seven, 'Active, changed' ) );
+    array( press_settings( $six, implode( "\n", $six ), array( 'student_on_inactive' => 'keep' ) ), WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['student_on_inactive'] ),
+    array( 'redirect', $seven, 'keep' ) );
 
 ck( 'and the same page with the list changed keeps the change, with the status gained since it was drawn put after it',
     array( press_settings( $six, "In Sensei\nIn Sensei 50h\nDeveloper Track\nDesigner Track\nPending graduation" ), WPCPM_Settings::get()['student_statuses'] ),
@@ -1789,7 +1826,7 @@ $kept_presses   = array();
 
 // The ruling of BUILDER-3's fix round, 23 September 2026: such a save is not refused whole. Everything
 // else it posts is saved as ever, Currently mentoring stays as stored, and the screen gets both
-// notices: saved, and why the list was left as it was. Each press here changes the mentor status too,
+// notices: saved, and why the list was left as it was. Each press here changes the leaving rule too,
 // so each shows the rest was saved. Neither status list changes, so there is nothing to compile: the
 // live tracks were compiled against the lists as they still are.
 foreach ( array(
@@ -1797,10 +1834,12 @@ foreach ( array(
 	'on a page from before 1.110.0' => array( array(), $without_mentor, false ),
 	'blanked'                       => array( $drawn_now, '', true ),
 ) as $case => $page ) {
+	WPCPM_Settings::patch( array( 'student_on_inactive' => 'revoke' ) );
+
 	$GLOBALS['umeta']      = array();
-	$ended                 = press_settings( $page[0], $page[1], array( 'mentor_status' => 'Changed, ' . $case ), $page[2] );
+	$ended                 = press_settings( $page[0], $page[1], array( 'student_on_inactive' => 'keep' ), $page[2] );
 	$queued                = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
-	$kept_presses[ $case ] = array( $ended, $queued['settings'] ?? null, $queued['settings-refused'] ?? null, $queued['settings-defaults'] ?? null, WPCPM_Settings::get()['mentor_status'], WPCPM_Settings::get()['student_statuses'] );
+	$kept_presses[ $case ] = array( $ended, $queued['settings'] ?? null, $queued['settings-refused'] ?? null, $queued['settings-defaults'] ?? null, WPCPM_Settings::get()['student_on_inactive'], WPCPM_Settings::get()['student_statuses'] );
 }
 
 $kept_by = array( 'Mentor Track' => 'Mentor Track' );
@@ -1809,9 +1848,9 @@ ck( 'a save whose Currently mentoring change would take a live track\'s status o
     array( $kept_presses, WPCPM_Track_Store::$compiled - $compiled_then ),
     array(
         array(
-            'taken out on a page drawn now' => array( 'redirect', 'saved', $kept_by, null, 'Changed, taken out on a page drawn now', $drawn_now ),
-            'on a page from before 1.110.0' => array( 'redirect', 'saved', $kept_by, null, 'Changed, on a page from before 1.110.0', $drawn_now ),
-            'blanked'                       => array( 'redirect', 'saved', $kept_by, null, 'Changed, blanked', $drawn_now ),
+            'taken out on a page drawn now' => array( 'redirect', 'saved', $kept_by, null, 'keep', $drawn_now ),
+            'on a page from before 1.110.0' => array( 'redirect', 'saved', $kept_by, null, 'keep', $drawn_now ),
+            'blanked'                       => array( 'redirect', 'saved', $kept_by, null, 'keep', $drawn_now ),
         ),
         0,
     ) );
@@ -1883,8 +1922,8 @@ $without_paused   = array_values( array_diff( $six, array( 'Paused' ) ) );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['student_statuses'] = $without_paused;
 
 ck( 'a textarea nobody changed leaves the list as stored, so a status another administrator took out since the page was drawn stays out',
-    array( press_settings( $six, implode( "\n", $six ), array( 'mentor_status' => 'Active, again' ) ), WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['mentor_status'] ),
-    array( 'redirect', $without_paused, 'Active, again' ) );
+    array( press_settings( $six, implode( "\n", $six ), array( 'student_on_inactive' => 'keep' ) ), WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['student_on_inactive'] ),
+    array( 'redirect', $without_paused, 'keep' ) );
 
 // A live status as its track holds it may not be what the list holds: publishing appends it trimmed
 // alone, and the list is sanitized when it is read, which folds a run of spaces into one and keeps a
@@ -1935,12 +1974,12 @@ WPCPM_Tracks::$live = array(
 );
 $past_stored   = WPCPM_Settings::get()['past_statuses'];
 $compiled_then = WPCPM_Track_Store::$compiled;
-$ended         = press_settings( $six, implode( "\n", $six ), array( 'past_statuses' => "Graduate\nDropped out\nIn Sensei 50h\nMentor Track", 'mentor_status' => 'Active, past' ) );
+$ended         = press_settings( $six, implode( "\n", $six ), array( 'past_statuses' => "Graduate\nDropped out\nIn Sensei 50h\nMentor Track", 'student_on_inactive' => 'keep' ) );
 $queued        = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
 
 ck( 'a save putting live tracks\' statuses among the past statuses saves everything else, leaves the list as stored, and names each track, one of the four original tracks included, and compiles nothing, since neither list changed',
-    array( $ended, $queued['settings'] ?? null, $queued['settings-past-refused'] ?? null, WPCPM_Settings::get()['past_statuses'], WPCPM_Settings::get()['mentor_status'], WPCPM_Track_Store::$compiled - $compiled_then ),
-    array( 'redirect', 'saved', array( 'In Sensei 50h' => 'WordPress Credits Program 50h', 'Mentor Track' => 'Mentor Track' ), $past_stored, 'Active, past', 0 ) );
+    array( $ended, $queued['settings'] ?? null, $queued['settings-past-refused'] ?? null, WPCPM_Settings::get()['past_statuses'], WPCPM_Settings::get()['student_on_inactive'], WPCPM_Track_Store::$compiled - $compiled_then ),
+    array( 'redirect', 'saved', array( 'In Sensei 50h' => 'WordPress Credits Program 50h', 'Mentor Track' => 'Mentor Track' ), $past_stored, 'keep', 0 ) );
 
 // The rule compares folded, case and runs of spaces aside, so a past status typed in lower case
 // took the track off as surely as one typed as the track holds it.
@@ -2142,6 +2181,39 @@ function store_settings( array $settings ) {
 	$GLOBALS['umeta'] = array();
 }
 
+/**
+ * The sets that hold a setting: one, as the check below holds.
+ *
+ * @param string $key A setting.
+ * @return string[]
+ */
+function sets_with( $key ) {
+	return array_keys( array_filter( WPCPM_Settings::scopes(), static function ( $keys ) use ( $key ) { return in_array( $key, $keys, true ); } ) );
+}
+
+/**
+ * One card of the Settings page, as an Administrator sees it.
+ *
+ * @param string $set The card.
+ * @return string
+ */
+function draw_card( $set ) {
+	ob_start();
+	WPCPM_Settings_Cards::render( $set );
+
+	return (string) ob_get_clean();
+}
+
+/**
+ * What a piece of a page says, its tags gone.
+ *
+ * @param string $html The markup.
+ * @return string
+ */
+function text_of( $html ) {
+	return trim( (string) preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( str_replace( '<', ' <', (string) $html ) ), ENT_QUOTES, 'UTF-8' ) ) );
+}
+
 $scopes   = WPCPM_Settings::scopes();
 $defaults = WPCPM_Settings::defaults();
 $in_scope = array();
@@ -2162,9 +2234,16 @@ foreach ( array_keys( $defaults ) as $key ) {
 
 ck( 'every setting is in exactly one scope, so a setting added without one, or put in two, fails here', $not_once, array() );
 ck( 'and no scope names a setting that does not exist', array_values( array_diff( $in_scope, array_keys( $defaults ) ) ), array() );
-ck( 'the scopes are the six tabs that save, in their order, then the four tools that keep settings; Mail saves nothing of its own',
+$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page' );
+// The Partners page's card holds no setting, and a form only while its box can publish: bin/test-settings-view.php has it.
+$with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) ) );
+
+ck( 'the scopes are Connection, the fifteen cards of the Settings page in their order, Security and Advanced, then the four tools that keep settings; Mail saves nothing of its own',
     array_keys( $scopes ),
-    array( 'connection', 'people', 'institutions', 'sponsors', 'security', 'advanced', 'tool:mentor-status-checker', 'tool:duplicate-finder', 'tool:handbook', 'tool:emails' ) );
+    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-options', 'tool:mentor-status-checker', 'tool:duplicate-finder', 'tool:handbook', 'tool:emails' ) ) );
+ck( 'the fifteen cards hold the 44 settings that moved, and no card has the name of a tab that saved another set, so a page opened before the move saves nothing',
+    array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced' ), array_keys( $scopes ) ) ) ),
+    array( 44, array() ) );
 
 $tool_scopes = array();
 
@@ -2174,18 +2253,29 @@ foreach ( array( new WPCPM_Mentor_Checker(), new WPCPM_Duplicate_Finder(), new W
 
 ck( 'each tool\'s scope is named from the tool\'s own ID, as its screen posts it', array_values( array_intersect( $tool_scopes, array_keys( $scopes ) ) ), $tool_scopes );
 
-// Where each setting goes: the design's table of tabs, then each tool's own. The tables and columns
+// Where each setting goes: the design's table of cards and tabs, then each tool's own. The tables and columns
 // no screen drew belong with the others on Connection; Advanced holds the rest of what had no control.
 // The Team Members and Sponsors tables and the Sponsors name column went with the sponsors sync
-// (1.111.0), and the Sponsors tab holds the tiers' switch and grace date, as the design's Sponsors
-// row gives them.
+// (1.111.0).
 $by_design = array(
-	'connection'                 => array( 'api_token', 'schema_token', 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'teams_table', 'tutors_table', 'feedback_table', 'countries_table', 'institutions_name_field', 'teams_name_field', 'countries_name_field' ),
-	'people'                     => array( 'student_statuses', 'past_statuses', 'mentor_status', 'on_inactive', 'student_on_inactive', 'send_welcome_email', 'mentor_assigned_email', 'auto_sync', 'mentor_home', 'student_home', 'mentor_applications_enabled', 'mentor_activation_enabled', 'mentor_notify', 'mentor_course_link', 'mentor_lapse_days', 'student_registrations_enabled', 'student_registration_stages', 'student_interest_open', 'student_interest_notify', 'student_flags_mode', 'student_quiet_days', 'student_checklist_enabled', 'students_per_mentor' ),
-	'institutions'               => array( 'applications_enabled', 'import_enabled', 'institution_provision', 'institution_home', 'institution_on_inactive', 'agreement_review_days', 'agreement_notify', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days', 'report_notify', 'institution_areas', 'institution_regions' ),
-	'sponsors'                   => array( 'sponsor_applications_enabled', 'sponsor_home', 'sponsor_on_inactive', 'sponsor_notify', 'logo_max_kb', 'tools_students', 'tools_mentors', 'offer_low_stock', 'sponsor_tiers_live', 'sponsor_tier_grace_until' ),
+	'connection'                 => array( 'api_token', 'schema_token', 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'teams_table', 'tutors_table', 'feedback_table', 'countries_table', 'institutions_name_field', 'teams_name_field', 'countries_name_field', 'mentor_status' ),
+	'public-forms'               => array( 'student_registrations_enabled', 'student_registration_stages', 'student_interest_open', 'mentor_applications_enabled', 'applications_enabled', 'sponsor_applications_enabled' ),
+	'who-is-emailed'             => array( 'student_interest_notify', 'mentor_notify', 'agreement_notify', 'report_notify', 'sponsor_notify' ),
+	'student-mentor-emails'      => array( 'send_welcome_email', 'mentor_assigned_email' ),
+	'students-on-program'        => array( 'student_statuses', 'past_statuses', 'student_on_inactive' ),
+	'student-report-card'        => array( 'student_home', 'student_checklist_enabled' ),
+	'quiet-students'             => array( 'student_flags_mode', 'student_quiet_days' ),
+	'mentor-applications'        => array( 'mentor_activation_enabled', 'mentor_course_link', 'mentor_lapse_days' ),
+	'mentors-on-program'         => array( 'on_inactive', 'mentor_home', 'students_per_mentor' ),
+	'school-accounts'            => array( 'institution_provision', 'import_enabled', 'institution_home', 'institution_on_inactive' ),
+	'agreements-reports'         => array( 'agreement_review_days', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ),
+	'areas'                      => array( 'institution_areas', 'institution_regions' ),
+	'sponsor-accounts'           => array( 'sponsor_home', 'sponsor_on_inactive', 'logo_max_kb', 'offer_low_stock' ),
+	'sponsor-tools'              => array( 'tools_students', 'tools_mentors' ),
+	'sponsor-tiers'              => array( 'sponsor_tiers_live', 'sponsor_tier_grace_until' ),
+	'partners-page'              => array(),
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
-	'advanced'                   => array( 'institutions_on_site', 'people_shadow', 'people_on_site', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
+	'advanced-options'           => array( 'institutions_on_site', 'people_shadow', 'people_on_site', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
 	'tool:mentor-status-checker' => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ),
 	'tool:duplicate-finder'      => array( 'duplicate_delete_enabled' ),
 	'tool:handbook'              => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'handbook_' ) || 0 === strpos( $key, 'tutor_' ); } ) ),
@@ -2237,14 +2327,14 @@ foreach ( $scopes as $scope => $keys ) {
 // fallback answer when absent, a switch as off. Stored at the other answer and on, so a write shows.
 // The eleventh is Stop checking mentors in Airtable (1.122.33), a stop for the reason its own section gives.
 $ten = array(
-	'on_inactive'             => 'people',
-	'send_welcome_email'      => 'people',
-	'auto_sync'               => 'people',
-	'mentor_home'             => 'people',
-	'student_home'            => 'people',
-	'student_on_inactive'     => 'people',
-	'institution_on_inactive' => 'institutions',
-	'sponsor_on_inactive'     => 'sponsors',
+	'on_inactive'             => 'mentors-on-program',
+	'send_welcome_email'      => 'student-mentor-emails',
+	'auto_sync'               => 'advanced-options',
+	'mentor_home'             => 'mentors-on-program',
+	'student_home'            => 'student-report-card',
+	'student_on_inactive'     => 'students-on-program',
+	'institution_on_inactive' => 'school-accounts',
+	'sponsor_on_inactive'     => 'sponsor-accounts',
 	'checker_cron_enabled'    => 'tool:mentor-status-checker',
 	'checker_cron_promotes'   => 'tool:mentor-status-checker',
 	'checker_skip_airtable'   => 'tool:mentor-status-checker',
@@ -2306,46 +2396,47 @@ ck( 'and naming no scope is the same as naming the empty one, from the same stor
 // nothing, so in a tab's own save a switch the input lacks is off, the ones that used to be left
 // alone included.
 store_settings( $switched_on );
-WPCPM_Settings::save( array( 'tools_mentors' => '1', 'logo_max_kb' => '2048' ), 'sponsors' );
-$sponsors_after = WPCPM_Settings::get();
+WPCPM_Settings::save( array( 'tools_mentors' => '1' ), 'sponsor-tools' );
+$tools_after = WPCPM_Settings::get();
 WPCPM_Settings::save( array( 'handbook_model' => 'gemini-2.5-flash' ), 'tool:handbook' );
 
-ck( 'a box of the tab being saved that the input lacks is off, as an unticked box posts nothing, and the same for a tool\'s switch',
-    array( $sponsors_after['sponsor_applications_enabled'], $sponsors_after['sponsor_home'], $sponsors_after['tools_students'], $sponsors_after['tools_mentors'], WPCPM_Settings::get()['handbook_enabled'] ),
-    array( false, false, false, true, false ) );
+ck( 'a box of the card being saved that the input lacks is off, as an unticked box posts nothing, the boxes of the other cards stay on, and the same for a tool\'s switch',
+    array( $tools_after['tools_students'], $tools_after['tools_mentors'], $tools_after['sponsor_applications_enabled'], $tools_after['sponsor_home'], WPCPM_Settings::get()['handbook_enabled'] ),
+    array( false, true, true, true, false ) );
 
-// The case the design names: a Sponsors save handed the Mentors settings leaves them as stored.
+// The case the design names: a save of a sponsors' card handed the mentors' settings leaves them as stored.
 store_settings( $other_answers );
-WPCPM_Settings::save( array( 'send_welcome_email' => '', 'auto_sync' => false, 'mentor_home' => '0', 'student_home' => false, 'on_inactive' => 'revoke', 'mentor_status' => 'Changed', 'sponsor_home' => '1' ), 'sponsors' );
+WPCPM_Settings::save( array( 'send_welcome_email' => '', 'auto_sync' => false, 'mentor_home' => '0', 'student_home' => false, 'on_inactive' => 'revoke', 'mentor_status' => 'Changed', 'sponsor_home' => '1' ), 'sponsor-accounts' );
 $after = WPCPM_Settings::get();
 
-ck( 'a Sponsors save whose input holds the Mentors settings leaves every one of them as stored',
+ck( 'a save of a sponsors\' card whose input holds the mentors\' settings leaves every one of them as stored',
     array( $after['send_welcome_email'], $after['auto_sync'], $after['mentor_home'], $after['student_home'], $after['on_inactive'], $after['mentor_status'], $after['sponsor_home'] ),
     array( true, true, true, true, 'keep', $other_answers['mentor_status'], true ) );
 
-// The three that cannot be blank go back to their defaults, with the notice, on the tab that holds
-// them. A blank stored outside the tab being saved (before the guard, or by hand) is that tab's to
-// put right: both syncs refuse to start on it, and a notice about it after a Sponsors save would
-// name a setting the manager never touched.
-store_settings( $defaults );
-WPCPM_Settings::save( array( 'mentor_status' => '', 'student_statuses' => '' ), 'people' );
-$people_blank = array( WPCPM_Settings::get()['mentor_status'], WPCPM_Settings::get()['student_statuses'], $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-defaults'] ?? null );
+// The ones that cannot be blank go back to their defaults, with the notice, by a save of the form that holds
+// them. A blank stored outside the set being saved (before the guard, or by hand) is that form's to
+// put right: both syncs refuse to start on it, and a notice about it after a save of a sponsors' card would
+// name a setting the Administrator never touched.
+$blanked = array();
 
-store_settings( $defaults );
-WPCPM_Settings::save( array( 'institution_active_stages' => '' ), 'advanced' );
-$advanced_blank = array( WPCPM_Settings::get()['institution_active_stages'], $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-defaults'] ?? null );
+foreach ( array( 'mentor_status' => 'connection', 'student_statuses' => 'students-on-program', 'institution_active_stages' => 'advanced-options' ) as $blank_key => $blank_scope ) {
+	store_settings( $defaults );
+	WPCPM_Settings::save( array( $blank_key => '' ), $blank_scope );
+	$blanked[ $blank_key ] = array( WPCPM_Settings::get()[ $blank_key ], $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-defaults'] ?? null );
+}
 
-ck( 'a setting that cannot be blank is still put back to its default, with its notice, by a save of the tab that holds it',
-    array( $people_blank, $advanced_blank ),
+ck( 'a setting that cannot be blank is still put back to its default, with its notice, by a save of the form that holds it',
+    $blanked,
     array(
-        array( $defaults['mentor_status'], $defaults['student_statuses'], array( 'mentor_status', 'student_statuses' ) ),
-        array( $defaults['institution_active_stages'], array( 'institution_active_stages' ) ),
+        'mentor_status'             => array( $defaults['mentor_status'], array( 'mentor_status' ) ),
+        'student_statuses'          => array( $defaults['student_statuses'], array( 'student_statuses' ) ),
+        'institution_active_stages' => array( $defaults['institution_active_stages'], array( 'institution_active_stages' ) ),
     ) );
 
 store_settings( array_merge( $defaults, array( 'mentor_status' => '' ) ) );
-WPCPM_Settings::save( array( 'logo_max_kb' => '2048' ), 'sponsors' );
+WPCPM_Settings::save( array( 'logo_max_kb' => '2048' ), 'sponsor-accounts' );
 
-ck( 'while a blank stored outside the tab being saved is left for that tab, with no notice',
+ck( 'while a blank stored outside the set being saved is left for its own form, with no notice',
     array( WPCPM_Settings::get()['mentor_status'], $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-defaults'] ?? null ),
     array( '', null ) );
 
@@ -2364,11 +2455,11 @@ ck( 'a save naming a scope this version does not have writes nothing, and hands 
 // the form that carries them can do.
 store_settings( $defaults );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_VERSION ] = 2;
-WPCPM_Settings::save( array( 'logo_max_kb' => '2048' ), 'sponsors' );
+WPCPM_Settings::save( array( 'logo_max_kb' => '2048' ), 'sponsor-accounts' );
 $version_after_sponsors = get_option( WPCPM_Settings::OPT_VERSION );
-WPCPM_Settings::save( array( 'mentor_status' => 'Active' ), 'people' );
+WPCPM_Settings::save( array( 'student_on_inactive' => 'keep' ), 'students-on-program' );
 
-ck( 'only a save of the tab that carries the status lists stamps the settings version',
+ck( 'only a save of the card that carries the status lists stamps the settings version',
     array( $version_after_sponsors, get_option( WPCPM_Settings::OPT_VERSION ) ),
     array( 2, WPCPM_Settings::SETTINGS_VERSION ) );
 
@@ -2376,7 +2467,7 @@ ck( 'only a save of the tab that carries the status lists stamps the settings ve
 // one of them.
 store_settings( $defaults );
 $synced_then = count( WPCPM_Mentor_Checker_Runner::$synced );
-WPCPM_Settings::save( array( 'logo_max_kb' => '2048', 'sponsor_home' => '1' ), 'sponsors' );
+WPCPM_Settings::save( array( 'logo_max_kb' => '2048', 'sponsor_home' => '1' ), 'sponsor-accounts' );
 WPCPM_Settings::save( array( 'base_id' => 'appPROBE0000000005' ) );
 $synced_by_others = count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then;
 WPCPM_Settings::save( array( 'checker_batch_size' => '5' ), 'tool:mentor-status-checker' );
@@ -2385,11 +2476,11 @@ WPCPM_Settings::save( array( 'checker_batch_size' => '5' ), 'tool:mentor-status-
 $synced_by_same = count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then;
 WPCPM_Settings::save( array( 'checker_batch_size' => '5', 'checker_cron_enabled' => '1' ), 'tool:mentor-status-checker' );
 
-ck( 'the weekly check is rescheduled only by a save that changed one of the checker\'s settings, not by another tab\'s or by one that changed none of them, and with the switch as saved',
+ck( 'the weekly check is rescheduled only by a save that changed one of the checker\'s settings, not by another form\'s or by one that changed none of them, and with the switch as saved',
     array( $synced_by_others, $synced_by_batch, $synced_by_same, count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then, end( WPCPM_Mentor_Checker_Runner::$synced ) ),
     array( 0, 1, 1, 2, true ) );
 
-// Through the handler: what the Save on a tab sends, and where it leaves the manager.
+// Through the handler: what the Save on a card sends, and where it leaves the Administrator.
 $six_statuses = $defaults['student_statuses'];
 $past_as_is   = implode( "\n", $defaults['past_statuses'] );
 
@@ -2397,17 +2488,17 @@ store_settings( $other_answers );
 WPCPM_Tracks::$live = array();
 $compiled_then      = WPCPM_Track_Store::$compiled;
 $synced_then        = count( WPCPM_Mentor_Checker_Runner::$synced );
-$ended              = press_tab( 'sponsors', array( 'sponsor_home' => '1', 'tools_students' => '1', 'logo_max_kb' => '2048', 'auto_sync' => '', 'mentor_home' => '', 'mentor_status' => 'Changed' ) );
+$ended              = press_tab( 'sponsor-accounts', array( 'logo_max_kb' => '2048', 'tools_students' => '', 'auto_sync' => '', 'mentor_home' => '', 'mentor_status' => 'Changed' ) );
 $queued             = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
 $after              = WPCPM_Settings::get();
 
-ck( 'Save on the Sponsors tab writes its settings, its unticked boxes off, and nothing else, whatever else the request holds',
+ck( 'Save on the Sponsors\' accounts and offers card writes its settings, its unticked box off, and nothing else, whatever else the request holds',
     array( settings_changed_since( $other_answers ), $after['sponsor_home'], $after['tools_students'], $after['logo_max_kb'], $after['auto_sync'], $after['mentor_home'], $after['mentor_status'] ),
-    array( array( 'logo_max_kb', 'sponsor_applications_enabled', 'sponsor_on_inactive', 'sponsor_tiers_live', 'tools_mentors' ), true, true, 2048, true, true, $other_answers['mentor_status'] ) );
+    array( array( 'logo_max_kb', 'sponsor_home', 'sponsor_on_inactive' ), false, true, 2048, true, true, $other_answers['mentor_status'] ) );
 
-ck( 'and says so naming the tab, and goes back to it, with nothing compiled or rescheduled',
+ck( 'and says so naming the card, and goes back to it, with nothing compiled or rescheduled',
     array( $ended, $queued['settings'] ?? null, $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'], WPCPM_Track_Store::$compiled - $compiled_then, count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then ),
-    array( 'redirect', 'saved', 'sponsors', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=sponsors', 0, 0 ) );
+    array( 'redirect', 'saved', 'sponsor-accounts', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=program&wpcpm_settings=sponsors#wpcpm-settings-sponsor-accounts', 0, 0 ) );
 
 store_settings( $switched_on );
 $ended  = press_tab( 'tool:handbook', array( 'handbook_model' => 'gemini-2.5-flash', 'auto_sync' => '' ) );
@@ -2447,16 +2538,62 @@ ck( 'Save from a form that names no tab, such as a page drawn before the screen 
     array( $ended, $GLOBALS['opts'] === $before_opts, WPCPM_Track_Store::$compiled - $compiled_then, count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then, $queued['settings'] ?? null, $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'] ),
     array( 'redirect', true, 0, 0, 'refused', '', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings' ) );
 
-// A scope still queued from a notice that was never drawn cannot name a later save: every outcome
-// sets the scope its notice names, a tab's save to that tab and a refusal's to nothing.
+// A page opened before the settings moved holds a whole tab of them. Read as a card's, its Save would switch off
+// every box of the card that the old tab did not draw, so no card has an old tab's name: nothing is written, and the
+// person lands on the page that holds those settings now, which says so.
+$old_forms = array();
+
+foreach ( array( 'people' => 'students', 'institutions' => 'institutions', 'sponsors' => 'sponsors' ) as $old_tab => $old_group ) {
+	store_settings( $switched_on );
+	$before_opts   = $GLOBALS['opts'];
+	$compiled_then = WPCPM_Track_Store::$compiled;
+	$ended         = press_tab( $old_tab, array_merge( array_map( static function ( $value ) { return is_bool( $value ) ? ( $value ? '1' : false ) : $value; }, $everything ), array( 'student_statuses' => "In Sensei\nSomething new" ) ) );
+	$queued        = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
+	$old_forms[]   = array(
+		$ended,
+		$GLOBALS['opts'] === $before_opts,
+		WPCPM_Track_Store::$compiled - $compiled_then,
+		$queued['settings'] ?? null,
+		$GLOBALS['redirected_to'] === 'https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=program&wpcpm_settings=' . $old_group,
+	);
+
+	// Said once, as an error, over the cards of the page that holds those settings now.
+	$GLOBALS['signed_in']         = 40 + count( $old_forms );
+	$GLOBALS['umeta'][ $GLOBALS['signed_in'] ] = array( WPCPM_Flash::META => $queued );
+	$landed                       = draw_settings( 'program', array( 'wpcpm_settings' => $old_group ) );
+	$old_forms[ $old_tab . ' said' ] = array(
+		substr_count( $landed, 'Nothing was saved: that page was opened before its settings moved here.' ),
+		1 === preg_match( '#<h2 class="screen-reader-text">[^<]*</h2><div class="notice notice-error inline"><p>Nothing was saved: that page was opened before its settings moved here\. Make your change in the card below and press its Save\.</p></div><section#', $landed ),
+		substr_count( $landed, 'is saved. It counts from now on.' ),
+	);
+	unset( $GLOBALS['signed_in'] );
+}
+
+$old_form_ends = array( 'redirect', true, 0, 'moved', true );
+
+ck( 'Save on a page of an old tab, opened before the settings moved, writes nothing at all, and says so on the page that holds them now',
+    $old_forms,
+    array( $old_form_ends, 'people said' => array( 1, true, 0 ), $old_form_ends, 'institutions said' => array( 1, true, 0 ), $old_form_ends, 'sponsors said' => array( 1, true, 0 ) ) );
+
+// Advanced keeps its address, but the institutions check joined its set, so an old page of it lacks that box.
 store_settings( $switched_on );
-WPCPM_Flash::set( 'settings-scope', 'sponsors' );
-press_tab( 'people', array( 'mentor_status' => 'Active' ) );
+$before_opts = $GLOBALS['opts'];
+$ended       = press_tab( 'advanced', array( 'application_spam_days' => '45' ) );
+
+ck( 'and a page of Advanced from before the institutions check joined it is refused whole too, so the check cannot be switched off unseen',
+    array( $ended, $GLOBALS['opts'] === $before_opts, $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings'] ?? null, $GLOBALS['redirected_to'] ),
+    array( 'redirect', true, 'refused', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=advanced' ) );
+
+// A scope still queued from a notice that was never drawn cannot name a later save: every outcome
+// sets the scope its notice names, a card's save to that card and a refusal's to nothing.
+store_settings( $switched_on );
+WPCPM_Flash::set( 'settings-scope', 'sponsor-accounts' );
+press_tab( 'mentors-on-program', array( 'students_per_mentor' => '4' ) );
 $scope_after_tab = $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-scope'] ?? null;
-WPCPM_Flash::set( 'settings-scope', 'sponsors' );
+WPCPM_Flash::set( 'settings-scope', 'sponsor-accounts' );
 press_tab( null, array( 'logo_max_kb' => '2048' ) );
 $scope_after_none = $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-scope'] ?? null;
-WPCPM_Flash::set( 'settings-scope', 'sponsors' );
+WPCPM_Flash::set( 'settings-scope', 'sponsor-accounts' );
 press_tab( 'no-such-tab', array( 'logo_max_kb' => '4096' ) );
 $scope_after_refused = $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-scope'] ?? null;
 
@@ -2467,89 +2604,103 @@ $scope_after_lists = null;
 $mail_source       = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-mail.php' );
 
 if ( is_callable( array( 'WPCPM_Settings_Screen', 'flash_outcome' ) ) ) {
-	WPCPM_Flash::set( 'settings-scope', 'sponsors' );
+	WPCPM_Flash::set( 'settings-scope', 'sponsor-accounts' );
 	WPCPM_Settings_Screen::flash_outcome( 'lists-read' );
 	$scope_after_lists = array( $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings'] ?? null, $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-scope'] ?? null );
 }
 
-ck( 'a scope left queued by a notice nobody saw is replaced on every outcome, so it cannot name another tab\'s save, a refusal or the lists read again, and the mail layer queues no notice of this screen\'s',
+ck( 'a scope left queued by a notice nobody saw is replaced on every outcome, so it cannot name another card\'s save, a refusal or the lists read again, and the mail layer queues no notice of this screen\'s',
     array( $scope_after_tab, $scope_after_none, $scope_after_refused, $scope_after_lists, substr_count( $mail_source, 'WPCPM_Settings_Screen::flash_outcome( ' ), substr_count( $mail_source, "WPCPM_Flash::set( 'settings'" ) ),
-    array( 'people', '', '', array( 'lists-read', '' ), 0, 0 ) );
+    array( 'mentors-on-program', '', '', array( 'lists-read', '' ), 0, 0 ) );
 
 // The tracks are compiled against the two status lists, so only a save that changed one of them
 // has anything to compile (decision 14).
 store_settings( $defaults );
 $compiled_then = WPCPM_Track_Store::$compiled;
-press_tab( 'sponsors', array( 'logo_max_kb' => '2048' ) );
+press_tab( 'sponsor-accounts', array( 'logo_max_kb' => '2048' ) );
 $by_sponsors = WPCPM_Track_Store::$compiled - $compiled_then;
-press_tab( 'people', array( 'student_statuses' => implode( "\n", $six_statuses ), WPCPM_Settings::FIELD_DRAWN_STATUSES => $six_statuses, 'past_statuses' => $past_as_is, 'mentor_status' => 'Active, changed' ) );
+press_tab( 'students-on-program', array( 'student_statuses' => implode( "\n", $six_statuses ), WPCPM_Settings::FIELD_DRAWN_STATUSES => $six_statuses, 'past_statuses' => $past_as_is, 'student_on_inactive' => 'keep' ) );
 $by_people_as_is = WPCPM_Track_Store::$compiled - $compiled_then;
-press_tab( 'people', array( 'student_statuses' => implode( "\n", $six_statuses ) . "\nWriting Track", WPCPM_Settings::FIELD_DRAWN_STATUSES => $six_statuses, 'past_statuses' => $past_as_is ) );
+press_tab( 'students-on-program', array( 'student_statuses' => implode( "\n", $six_statuses ) . "\nWriting Track", WPCPM_Settings::FIELD_DRAWN_STATUSES => $six_statuses, 'past_statuses' => $past_as_is ) );
 $by_current = WPCPM_Track_Store::$compiled - $compiled_then;
 $drawn_then = WPCPM_Settings::get()['student_statuses'];
-press_tab( 'people', array( 'student_statuses' => implode( "\n", $drawn_then ), WPCPM_Settings::FIELD_DRAWN_STATUSES => $drawn_then, 'past_statuses' => $past_as_is . "\nWithdrawn" ) );
+press_tab( 'students-on-program', array( 'student_statuses' => implode( "\n", $drawn_then ), WPCPM_Settings::FIELD_DRAWN_STATUSES => $drawn_then, 'past_statuses' => $past_as_is . "\nWithdrawn" ) );
 $by_past = WPCPM_Track_Store::$compiled - $compiled_then;
 press_tab( 'connection', array( 'student_statuses' => implode( "\n", $drawn_then ), WPCPM_Settings::FIELD_DRAWN_STATUSES => $drawn_then, 'past_statuses' => $past_as_is . "\nWithdrawn\nAnother", 'base_id' => 'appPROBE0000000006' ) );
 $by_connection = WPCPM_Track_Store::$compiled - $compiled_then;
 
-ck( 'the tracks are compiled only by a save that changed a status list: not by another tab\'s, not by one that left both lists as they were, once for Currently mentoring, once for Past students, and not by the Connection tab\'s though its request carries a changed list',
+ck( 'the tracks are compiled only by a save that changed a status list: not by another card\'s, not by one that left both lists as they were, once for Currently mentoring, once for Past students, and not by the Connection tab\'s though its request carries a changed list',
     array( $by_sponsors, $by_people_as_is, $by_current, $by_past, $by_connection ),
     array( 0, 0, 1, 2, 2 ) );
 
 // The refusals that keep a live track's status in Currently mentoring and out of Past students are
-// about the lists a save reads: on the tab that holds the lists they stand as ever, and another tab's
+// about the lists a save reads: on the card that holds the lists they stand as ever, and another card's
 // Save, whatever its request holds for the lists, is neither refused over them nor told it was.
 store_settings( $defaults );
 WPCPM_Settings::add_student_status( 'Mentor Track' );
 WPCPM_Tracks::$live = array( 'Mentor Track' => array( 'key' => 'mentor', 'label' => 'Mentor Track', 'source' => 'definition', 'post' => 41 ) );
 $with_mentor        = WPCPM_Settings::get()['student_statuses'];
 
-press_tab( 'sponsors', array( 'logo_max_kb' => '2048', 'student_statuses' => implode( "\n", $six_statuses ), 'past_statuses' => $past_as_is . "\nMentor Track" ) );
+press_tab( 'sponsor-accounts', array( 'logo_max_kb' => '2048', 'student_statuses' => implode( "\n", $six_statuses ), 'past_statuses' => $past_as_is . "\nMentor Track" ) );
 $queued_by_sponsors = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
 $lists_by_sponsors  = array( WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['past_statuses'] );
 
 $GLOBALS['umeta'] = array();
-press_tab( 'people', array( 'student_statuses' => implode( "\n", $six_statuses ), WPCPM_Settings::FIELD_DRAWN_STATUSES => $with_mentor, 'past_statuses' => $past_as_is . "\nMentor Track" ) );
+press_tab( 'students-on-program', array( 'student_statuses' => implode( "\n", $six_statuses ), WPCPM_Settings::FIELD_DRAWN_STATUSES => $with_mentor, 'past_statuses' => $past_as_is . "\nMentor Track" ) );
 $queued_by_people = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
 
-ck( 'a live track\'s status is still kept in Currently mentoring and out of Past students by a save of the tab that holds them, and another tab\'s save neither touches the lists nor says it refused them',
+ck( 'a live track\'s status is still kept in Currently mentoring and out of Past students by a save of the card that holds them, and another card\'s save neither touches the lists nor says it refused them',
     array( $queued_by_sponsors['settings-refused'] ?? null, $queued_by_sponsors['settings-past-refused'] ?? null, $lists_by_sponsors, $queued_by_people['settings-refused'] ?? null, $queued_by_people['settings-past-refused'] ?? null, WPCPM_Settings::get()['student_statuses'], WPCPM_Settings::get()['past_statuses'] ),
     array( null, null, array( $with_mentor, $defaults['past_statuses'] ), array( 'Mentor Track' => 'Mentor Track' ), array( 'Mentor Track' => 'Mentor Track' ), $with_mentor, $defaults['past_statuses'] ) );
 
 WPCPM_Tracks::$live = array();
 
-// A switch that ships before its box is carried as stored, on a tab's save as on the one form's:
+// A switch that ships before its box is carried as stored, on a card's save as on the one form's:
 // for a switch the form has no box for, absent means nothing, not off.
 class WPCPM_Settings_Screen_Unrendered extends WPCPM_Settings_Screen {
 	const UNRENDERED_SWITCHES = array( 'sponsor_home', 'auto_sync' );
 }
 
 store_settings( $switched_on );
-press_tab( 'sponsors', array( 'logo_max_kb' => '2048' ), 'WPCPM_Settings_Screen_Unrendered' );
+press_tab( 'sponsor-accounts', array( 'logo_max_kb' => '2048' ), 'WPCPM_Settings_Screen_Unrendered' );
 $tab_kept = array( WPCPM_Settings::get()['sponsor_home'], WPCPM_Settings::get()['tools_students'] );
-press_tab( 'people', array( 'mentor_status' => 'Active' ), 'WPCPM_Settings_Screen_Unrendered' );
+press_tab( 'sponsor-tools', array(), 'WPCPM_Settings_Screen_Unrendered' );
+$tools_off = WPCPM_Settings::get()['tools_students'];
+press_tab( 'advanced-options', array( 'application_spam_days' => '45' ), 'WPCPM_Settings_Screen_Unrendered' );
 
-ck( 'a switch declared unrendered keeps its stored value when its own tab is saved, on the Sponsors tab and on Students and mentors alike, while a drawn box left unticked is off',
-    array( $tab_kept, WPCPM_Settings::get()['auto_sync'], WPCPM_Settings::get()['mentor_home'] ),
-    array( array( true, false ), true, false ) );
+ck( 'a switch declared unrendered keeps its stored value when its own form is saved, on a card and on the Advanced tab alike, while a drawn box left unticked is off',
+    array( $tab_kept, WPCPM_Settings::get()['auto_sync'], $tools_off ),
+    array( array( true, true ), true, false ) );
 
-// What the screen says once a save lands: the tab's own name, or the tool's.
+// What the screen says once a save lands: the card's own name, the tab's, or the tool's.
 $said = array();
 
 foreach ( array_merge( array( '' ), array_keys( $scopes ) ) as $scope ) {
 	$said[ $scope ] = WPCPM_Settings_Screen::settings_messages( $scope )['saved'];
 }
 
-ck( 'the notice names the tab, or the tool, that was saved',
+ck( 'the notice names the card, the tab or the tool that was saved',
     $said,
     array(
         ''                           => array( 'success', 'Settings saved.' ),
         'connection'                 => array( 'success', 'Connection settings saved.' ),
-        'people'                     => array( 'success', 'Students and mentors settings saved.' ),
-        'institutions'               => array( 'success', 'Institutions settings saved.' ),
-        'sponsors'                   => array( 'success', 'Sponsors settings saved.' ),
+        'public-forms'               => array( 'success', '"Public forms" is saved. It counts from now on.' ),
+        'who-is-emailed'             => array( 'success', '"Who is emailed" is saved. It counts from now on.' ),
+        'student-mentor-emails'      => array( 'success', '"Emails to students and mentors" is saved. It counts from now on.' ),
+        'students-on-program'        => array( 'success', '"Students on the program" is saved. It counts from now on.' ),
+        'student-report-card'        => array( 'success', '"Student Report Card" is saved. It counts from now on.' ),
+        'quiet-students'             => array( 'success', '"Quiet students" is saved. It counts from now on.' ),
+        'mentor-applications'        => array( 'success', '"Mentor applications" is saved. It counts from now on.' ),
+        'mentors-on-program'         => array( 'success', '"Mentors on the program" is saved. It counts from now on.' ),
+        'school-accounts'            => array( 'success', '"Institution accounts" is saved. It counts from now on.' ),
+        'agreements-reports'         => array( 'success', '"Agreements and reports" is saved. It counts from now on.' ),
+        'areas'                      => array( 'success', '"Areas of responsibility" is saved. It counts from now on.' ),
+        'sponsor-accounts'           => array( 'success', '"Sponsors\' accounts and offers" is saved. It counts from now on.' ),
+        'sponsor-tools'              => array( 'success', '"Tools from our sponsors" is saved. It counts from now on.' ),
+        'sponsor-tiers'              => array( 'success', '"Sponsor tiers" is saved. It counts from now on.' ),
+        'partners-page'              => array( 'success', '"Partners page" is saved. It counts from now on.' ),
         'security'                   => array( 'success', 'Security settings saved.' ),
-        'advanced'                   => array( 'success', 'Advanced settings saved.' ),
+        'advanced-options'           => array( 'success', 'Advanced settings saved.' ),
         'tool:mentor-status-checker' => array( 'success', 'Settings saved for the Mentor Status Checker tool.' ),
         'tool:duplicate-finder'      => array( 'success', 'Settings saved for the Student Duplicate Finder tool.' ),
         'tool:handbook'              => array( 'success', 'Settings saved for the Need help? tool.' ),
@@ -2560,7 +2711,7 @@ $messages = WPCPM_Settings_Screen::settings_messages();
 
 ck( 'every outcome the settings flash can carry has words, the refusal among them as an error that says what the form asked for',
     array( array_keys( $messages ), $messages['refused'], $messages['saved-except'] ),
-    array( array( 'saved', 'saved-except', 'refused', 'log-cleared', 'lists-read' ), array( 'error', 'Nothing was saved: the form asked to save settings this screen does not have. Reload the page and save again.' ), array( 'warning', 'The settings marked below were not saved. Everything else was saved.' ) ) );
+    array( array( 'saved', 'saved-except', 'saved-beside', 'moved', 'refused', 'log-cleared', 'lists-read' ), array( 'error', 'Nothing was saved: the form asked to save settings this screen does not have. Reload the page and save again.' ), array( 'warning', 'The settings marked below were not saved. Everything else was saved.' ) ) );
 
 WPCPM_Tracks::$live = array();
 $GLOBALS['umeta']   = array();
@@ -2569,8 +2720,8 @@ $GLOBALS['umeta']   = array();
 // drift: the scope's own, every setting for none, and nothing at all for a scope this version does
 // not have, which both refuse rather than read as every scope.
 ck( 'one answer says which settings a scope saves: every setting for none, the scope\'s own for a scope, and none at all for a scope this version does not have',
-    array( WPCPM_Settings::scope_keys( '' ), WPCPM_Settings::scope_keys( 'sponsors' ), WPCPM_Settings::scope_keys( 'tool:handbook' ), WPCPM_Settings::scope_keys( 'no-such-tab' ) ),
-    array( array_keys( $defaults ), $scopes['sponsors'], $scopes['tool:handbook'], null ) );
+    array( WPCPM_Settings::scope_keys( '' ), WPCPM_Settings::scope_keys( 'sponsor-tiers' ), WPCPM_Settings::scope_keys( 'tool:handbook' ), WPCPM_Settings::scope_keys( 'no-such-tab' ) ),
+    array( array_keys( $defaults ), $scopes['sponsor-tiers'], $scopes['tool:handbook'], null ) );
 
 $settings_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php' );
 
@@ -2589,9 +2740,9 @@ echo "\n=== A page drawn earlier writes only what the person changed (1.123.58) 
 $GLOBALS['signed_in'] = 61;
 
 /**
- * The fingerprints a tab's form carries, as a browser posts them: setting => fingerprint.
+ * The fingerprints a form carries, as a browser posts them: setting => fingerprint.
  *
- * @param string $scope The tab.
+ * @param string $scope The form's set.
  * @return array<string, string>
  */
 function drawn_post( $scope ) {
@@ -2630,74 +2781,61 @@ function next_request( $run ) {
 	return $result;
 }
 
-$people_page = array_merge(
+$mentor_page = array_merge(
 	$defaults,
 	array(
-		'mentor_applications_enabled' => false,
-		'mentor_course_link'          => 'https://learn.example.test/course/one/',
-		'mentor_lapse_days'           => 90,
-		'mentor_notify'               => 'ida@example.test',
+		'mentor_activation_enabled' => false,
+		'mentor_course_link'        => 'https://learn.example.test/course/one/',
+		'mentor_lapse_days'         => 90,
 	)
 );
 
-store_settings( $people_page );
-$drawn = drawn_post( 'people' );
-ck( 'the form carries a fingerprint for every setting of its scope, and no other', array_keys( $drawn ), $scopes['people'] );
-store_settings( array_merge( $people_page, array( 'api_token' => 'patEXAMPLE0000000000001' ) ) );
+store_settings( $mentor_page );
+$drawn = drawn_post( 'mentor-applications' );
+ck( 'the form carries a fingerprint for every setting of its set, and no other', array_keys( $drawn ), $scopes['mentor-applications'] );
+store_settings( array_merge( $mentor_page, array( 'api_token' => 'patEXAMPLE0000000000001' ) ) );
 ck( 'and a fingerprint is no setting\'s value: a secret the page masks never reaches it', array( substr_count( WPCPM_Settings::drawn_fields( 'connection' ), WPCPM_Settings::FIELD_DRAWN . '[api_token]' ), strpos( WPCPM_Settings::drawn_fields( 'connection' ), 'patEXAMPLE' ) ), array( 1, false ) );
-store_settings( $people_page );
+store_settings( $mentor_page );
 ck( 'a scope this version does not have draws none', array( WPCPM_Settings::drawn_fields( 'no-such-tab' ), WPCPM_Settings::drawn_fields( '' ) ), array( '', '' ) );
 
-// The page as drawn, posted back with one change: the lapse days.
+// The card as drawn, posted back with one change: the lapse days.
 $as_drawn = array(
-	'student_statuses'      => implode( "\n", (array) $people_page['student_statuses'] ),
-	'past_statuses'         => implode( "\n", (array) $people_page['past_statuses'] ),
-	'mentor_status'         => $people_page['mentor_status'],
-	'on_inactive'           => $people_page['on_inactive'],
-	'student_on_inactive'   => $people_page['student_on_inactive'],
-	'mentor_notify'         => $people_page['mentor_notify'],
-	'mentor_course_link'    => $people_page['mentor_course_link'],
-	'mentor_lapse_days'     => '120',
+	'mentor_course_link'        => $mentor_page['mentor_course_link'],
+	'mentor_lapse_days'         => '120',
 	WPCPM_Settings::FIELD_DRAWN => $drawn,
 );
 
-foreach ( array( 'send_welcome_email', 'auto_sync', 'mentor_home', 'student_home', 'mentor_activation_enabled', 'student_registrations_enabled' ) as $flag ) {
-	if ( ! empty( $people_page[ $flag ] ) ) {
-		$as_drawn[ $flag ] = '1';
-	}
-}
-
-// Meanwhile the command line switches the mentor form on: the 17 October 2026 case.
-store_settings( array_merge( $people_page, array( 'mentor_applications_enabled' => true ) ) );
-press_tab( 'people', $as_drawn );
+// Meanwhile the command line switches a box of the card on: the 17 October 2026 case.
+store_settings( array_merge( $mentor_page, array( 'mentor_activation_enabled' => true ) ) );
+press_tab( 'mentor-applications', $as_drawn );
 ck( 'a switch changed elsewhere since the page was drawn is not switched back by a Save of that page',
-    array( WPCPM_Settings::get()['mentor_applications_enabled'], WPCPM_Settings::get()['mentor_lapse_days'], WPCPM_Settings::last_kept() ),
+    array( WPCPM_Settings::get()['mentor_activation_enabled'], WPCPM_Settings::get()['mentor_lapse_days'], WPCPM_Settings::last_kept() ),
     array( true, 120, array() ) );
 
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
 ck( 'a setting the person changed and that changed elsewhere since too keeps the stored value, and is named',
-    array( WPCPM_Settings::get()['mentor_course_link'], WPCPM_Settings::last_kept(), $GLOBALS['umeta'][ $GLOBALS['signed_in'] ][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::kept_channel( 'people' ) ] ?? null, WPCPM_Settings::get()['mentor_lapse_days'] ),
+    array( WPCPM_Settings::get()['mentor_course_link'], WPCPM_Settings::last_kept(), $GLOBALS['umeta'][ $GLOBALS['signed_in'] ][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::kept_channel( 'mentor-applications' ) ] ?? null, WPCPM_Settings::get()['mentor_lapse_days'] ),
     array( 'https://learn.example.test/course/two/', array( 'mentor_course_link' ), array( 'mentor_course_link' ), 120 ) );
 
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
 ck( 'one changed to the same value in both places is no conflict', array( WPCPM_Settings::get()['mentor_course_link'], WPCPM_Settings::last_kept() ), array( 'https://learn.example.test/course/two/', array() ) );
 
-store_settings( $people_page );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
+store_settings( $mentor_page );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
 ck( 'with nothing changed elsewhere, the person\'s change is written', array( WPCPM_Settings::get()['mentor_course_link'], WPCPM_Settings::last_kept() ), array( 'https://learn.example.test/course/three/', array() ) );
 
-store_settings( array_merge( $people_page, array( 'mentor_applications_enabled' => true ) ) );
+store_settings( array_merge( $mentor_page, array( 'mentor_activation_enabled' => true ) ) );
 $no_prints = $as_drawn;
 unset( $no_prints[ WPCPM_Settings::FIELD_DRAWN ] );
-press_tab( 'people', $no_prints );
-ck( 'a form that carries no fingerprints is saved as before, every setting as posted', WPCPM_Settings::get()['mentor_applications_enabled'], false );
+press_tab( 'mentor-applications', $no_prints );
+ck( 'a form that carries no fingerprints is saved as before, every setting as posted', WPCPM_Settings::get()['mentor_activation_enabled'], false );
 
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'http://learn.example.test/plain/' ) ) );
-ck( 'a refused setting is refused, not named as changed elsewhere, and its typing and sentence wait for the tab',
-    array( WPCPM_Settings::get()['mentor_course_link'], WPCPM_Settings::last_kept(), next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people' ) ); } ), $GLOBALS['umeta'][ $GLOBALS['signed_in'] ][ WPCPM_Flash::META ]['settings'] ?? null ),
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'http://learn.example.test/plain/' ) ) );
+ck( 'a refused setting is refused, not named as changed elsewhere, and its typing and sentence wait for the card',
+    array( WPCPM_Settings::get()['mentor_course_link'], WPCPM_Settings::last_kept(), next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'mentor-applications' ) ); } ), $GLOBALS['umeta'][ $GLOBALS['signed_in'] ][ WPCPM_Flash::META ]['settings'] ?? null ),
     array( 'https://learn.example.test/course/two/', array(), array( 'values' => array( 'mentor_course_link' => 'http://learn.example.test/plain/' ), 'problems' => array( 'mentor_course_link' => 'Give a link that starts with https://. The link saved before was kept.' ) ), 'saved-except' ) );
 
 ck( 'the fingerprint reads a value as text: an integer and its numeral, true and "1", false, null and "" are alike',
@@ -2722,200 +2860,247 @@ echo "\n=== What a Save did not write is marked at its field (1.123.58) ===\n";
 // Each scenario is a signed-in person of its own: `WPCPM_Flash::take()` memoizes per request.
 $GLOBALS['signed_in'] = 71;
 $link_said            = 'Give a link that starts with https://. The link saved before was kept.';
-$link_label           = "Mentors' course invitation link";
+$link_label           = 'Mentors&#039; course invitation link';
+$rest_saved           = '<div class="notice notice-warning inline"><p>Some of &quot;Mentor applications&quot; was not saved. Correct what is named here and save again. The rest is saved.</p></div>';
+$rest_beside          = '<div class="notice notice-warning inline"><p>Some of &quot;Mentor applications&quot; was not saved, because it was changed elsewhere meanwhile. It is named here. The rest is saved.</p></div>';
 
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'http://learn.example.test/plain/' ) ) );
-$refused_tab = next_request( static function () { return draw_settings( 'people' ); } );
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'http://learn.example.test/plain/' ) ) );
+$refused_card = next_request( static function () { return draw_card( 'mentor-applications' ); } );
+preg_match( '#<input[^>]*name="mentor_course_link"[^>]*>#', $refused_card, $link_box );
 
-ck( 'a refused setting\'s row is drawn again from the typing, marked aria-invalid, with its sentence beside it',
+ck( 'a refused setting\'s field is drawn again from the typing, marked aria-invalid, with its sentence tied to it',
     array(
-        1 === preg_match( '#<input type="url" id="wpcpm-mentor_course_link" name="mentor_course_link" value="http://learn\.example\.test/plain/" class="regular-text" aria-invalid="true" aria-describedby="wpcpm-mentor_course_link-problem" autocomplete="off" />#', $refused_tab ),
-        false !== strpos( $refused_tab, 'autocomplete="off" /><p class="wpcpm-field__problem" id="wpcpm-mentor_course_link-problem">' . $link_said . '</p>' ),
-        false !== strpos( $refused_tab, 'value="https://learn.example.test/course/two/"' ),
+        false !== strpos( $link_box[0], 'id="wpcpm-setting-mentor_course_link"' ),
+        false !== strpos( $link_box[0], 'value="http://learn.example.test/plain/"' ),
+        false !== strpos( $link_box[0], 'aria-invalid="true"' ),
+        1 === preg_match( '#aria-describedby="[^"]*wpcpm-setting-mentor_course_link-problem#', $link_box[0] ),
+        1 === preg_match( '#id="wpcpm-setting-mentor_course_link-problem"[^>]*>' . preg_quote( $link_said, '#' ) . '<#', $refused_card ),
+        false !== strpos( $refused_card, 'value="https://learn.example.test/course/two/"' ),
     ),
-    array( true, true, false ) );
+    array( true, true, true, true, true, false ) );
 
-$summary = WPCPM_Form_Errors::summary(
-	array( 'mentor_course_link' => $link_said ),
-	array( 'mentor_course_link' => array( 'id' => 'wpcpm-mentor_course_link', 'label' => $link_label ) ),
-	array( 'class' => 'notice notice-error inline' )
-);
+$refused_note = '<div class="notice notice-error inline"><p><a href="#wpcpm-setting-mentor_course_link">' . $link_label . ': ' . $link_said . '</a></p></div>';
 
-ck( 'the tab opens with the summary, linking the refused setting by its label, and the outcome notice is the warning',
+ck( 'the card says over its form that the rest was saved, then names the refused setting with a link to its field',
     array(
-        false !== strpos( $summary, '<a href="#wpcpm-mentor_course_link">' . htmlspecialchars( $link_label, ENT_QUOTES ) . '</a>' ),
-        false !== strpos( $refused_tab, $summary ),
-        strpos( $refused_tab, $summary ) < strpos( $refused_tab, '<h2>' ),
-        false !== strpos( $refused_tab, '<div class="notice notice-warning is-dismissible"><p>The settings marked below were not saved. Everything else was saved.</p></div>' ),
-        strpos( $refused_tab, 'notice-warning is-dismissible' ) < strpos( $refused_tab, $summary ),
+        substr_count( $refused_card, $rest_saved ),
+        substr_count( $refused_card, $refused_note ),
+        strpos( $refused_card, $rest_saved ) < strpos( $refused_card, $refused_note ),
+        strpos( $refused_card, $refused_note ) < strpos( $refused_card, '<form' ),
+        // WordPress moves a notice that is not inline to the top of the page, away from the card it is about.
+        substr_count( $refused_card, 'class="notice ' ) === substr_count( $refused_card, ' inline"' ),
     ),
-    array( true, true, true, true, true ) );
-// WordPress's common.js moves every .notice under the page's heading on DOM ready, and a moved summary
-// loses the focus forms.js gave it; core leaves .notice.inline where it is (1.123.58, trial T8).
-ck( 'the admin summary\'s classes include inline, so it stays in the form and keeps its focus',
-    array( WPCPM_Form_Errors::ADMIN_CLASS, 1 === preg_match( '#<div class="wpcpm-errors notice notice-error inline" role="alert" tabindex="-1">#', $refused_tab ) ),
-    array( 'notice notice-error inline', true ) );
+    array( 1, 1, true, true, true ) );
 
 $GLOBALS['signed_in'] = 72;
-ck( 'and the next page shows none of it',
-    array( false !== strpos( draw_settings( 'people' ), 'wpcpm-field__problem' ), false !== strpos( draw_settings( 'people' ), 'wpcpm-errors' ) ),
-    array( false, false ) );
+ck( 'and the next page shows none of it', array( substr_count( draw_card( 'mentor-applications' ), 'class="notice ' ), substr_count( draw_card( 'mentor-applications' ), 'aria-invalid' ) ), array( 0, 0 ) );
 
 // A kept setting: the conflict case of the section above.
 $GLOBALS['signed_in'] = 73;
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
-$kept_tab    = next_request( static function () { return draw_settings( 'people' ); } );
-$kept_said   = 'Changed elsewhere after this page was opened, so the value saved then is shown and yours was not saved. Check it, and save again if yours should win.';
-$kept_report = WPCPM_Form_Errors::summary(
-	array( 'mentor_course_link' => $kept_said ),
-	array( 'mentor_course_link' => array( 'id' => 'wpcpm-mentor_course_link', 'label' => $link_label ) ),
-	array( 'class' => 'notice notice-warning inline', 'heading' => 'One setting changed since you opened this page' )
-);
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
+$kept_card = next_request( static function () { return draw_card( 'mentor-applications' ); } );
+$kept_said = 'Changed elsewhere after this page was opened, so the value saved then is shown and yours was not saved. Check it, and save again if yours should win.';
+$kept_note = '<div class="notice notice-warning inline"><p><a href="#wpcpm-setting-mentor_course_link">' . $link_label . ': ' . $kept_said . '</a></p></div>';
 
-ck( 'a kept setting is named in a warning above the tab and marked at its field',
+ck( 'a setting somebody else changed meanwhile is named on the card with a link to its field, which shows their value, and the card does not say that all of it was saved',
     array(
-        false !== strpos( $kept_tab, $kept_report ),
-        false !== strpos( $kept_tab, '<p class="wpcpm-field__problem" id="wpcpm-mentor_course_link-problem">' . $kept_said . '</p>' ),
-        false !== strpos( $kept_tab, 'name="mentor_course_link" value="https://learn.example.test/course/two/"' ),
-        false !== strpos( $kept_tab, '<div class="notice notice-success is-dismissible">' ),
-        false !== strpos( $kept_report, 'notice notice-warning' ),
+        substr_count( $kept_card, $kept_note ),
+        substr_count( $kept_card, $rest_beside ),
+        substr_count( $kept_card, 'is saved. It counts from now on.' ),
+        1 === preg_match( '#<input[^>]*name="mentor_course_link"[^>]*value="https://learn\.example\.test/course/two/"#', $kept_card ) || 1 === preg_match( '#<input[^>]*value="https://learn\.example\.test/course/two/"[^>]*name="mentor_course_link"#', $kept_card ),
     ),
-    array( true, true, true, true, true ) );
+    array( 1, 1, 0, true ) );
 
-// What a Save left for a page that was never drawn is gone after the next Save of the scope.
+// What a Save left for a page that was never drawn is gone after the next Save of the card.
 $GLOBALS['signed_in'] = 81;
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'http://learn.example.test/plain/' ) ) );
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'http://learn.example.test/plain/' ) ) );
 $left = $GLOBALS['umeta'][81][ WPCPM_Flash::META ] ?? array();
 $GLOBALS['umeta'][82] = array( WPCPM_Flash::META => $left );
 $GLOBALS['signed_in'] = 82;
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/two/', 'mentor_lapse_days' => '120' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
 $after_save = $GLOBALS['umeta'][82][ WPCPM_Flash::META ] ?? array();
-$later_page = next_request( static function () { return draw_settings( 'people' ); } );
+$later_page = next_request( static function () { return draw_card( 'mentor-applications' ); } );
 
-ck( 'a refusal kept and never drawn is not drawn after a later successful Save of the scope: the entry is gone and the page shows no old typing',
+ck( 'a refusal kept and never drawn is not drawn after a later successful Save of the card: the entry is gone and the page shows no old typing',
     array(
-        isset( $left[ WPCPM_Flash::KEPT_CHANNEL . WPCPM_Settings_Screen::kept_form( 'people' ) ] ),
-        isset( $after_save[ WPCPM_Flash::KEPT_CHANNEL . WPCPM_Settings_Screen::kept_form( 'people' ) ] ),
-        false !== strpos( $later_page, 'wpcpm-errors' ),
+        isset( $left[ WPCPM_Flash::KEPT_CHANNEL . WPCPM_Settings_Screen::kept_form( 'mentor-applications' ) ] ),
+        isset( $after_save[ WPCPM_Flash::KEPT_CHANNEL . WPCPM_Settings_Screen::kept_form( 'mentor-applications' ) ] ),
+        false !== strpos( $later_page, 'notice-error' ),
         false !== strpos( $later_page, 'http://learn.example.test/plain/' ),
+        1 === preg_match( '#<div class="notice notice-success inline"><p>&quot;Mentor applications&quot; is saved\. It counts from now on\.</p></div>#', $later_page ),
     ),
-    array( true, false, false, false ) );
+    array( true, false, false, false, true ) );
 
 $GLOBALS['signed_in'] = 83;
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
 $conflict_meta        = $GLOBALS['umeta'][83][ WPCPM_Flash::META ] ?? array();
 $GLOBALS['umeta'][84] = array( WPCPM_Flash::META => $conflict_meta );
 $GLOBALS['signed_in'] = 84;
-press_tab( 'people', $as_drawn );
+press_tab( 'mentor-applications', $as_drawn );
 $clean_meta = $GLOBALS['umeta'][84][ WPCPM_Flash::META ] ?? array();
 
-ck( 'a Save with no conflict leaves no settings-kept warning for the next form, whichever tab or tool it is',
-    array( isset( $conflict_meta[ WPCPM_Settings_Screen::kept_channel( 'people' ) ] ), isset( $clean_meta[ WPCPM_Settings_Screen::kept_channel( 'people' ) ] ), false !== strpos( next_request( static function () { return draw_settings( 'institutions' ); } ), 'wpcpm-errors' ) ),
-    array( true, false, false ) );
+ck( 'a Save with no conflict leaves no settings-kept warning for the next form, whichever card or tool it is',
+    array( isset( $conflict_meta[ WPCPM_Settings_Screen::kept_channel( 'mentor-applications' ) ] ), isset( $clean_meta[ WPCPM_Settings_Screen::kept_channel( 'mentor-applications' ) ] ) ),
+    array( true, false ) );
 
-// The warning waits on a channel of the tab's own (the fix wave of 1.123.58): a conflict on People
-// whose page was never drawn is not printed on Institutions, where none of its fields is drawn, and
-// waits for the People tab, which names it at its field.
+// The warning waits on a channel of the card's own (the fix wave of 1.123.58): on every page of Settings,
+// it stands on the card it is about and on no other, and so does the word that something was saved.
 $GLOBALS['signed_in'] = 85;
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
-$other_tab = next_request( static function () { return draw_settings( 'institutions' ); } );
-$own_tab   = next_request( static function () { return draw_settings( 'people' ); } );
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
+$whole_page  = next_request( 'draw_program' );
+$cards_apart = explode( '<section class="wpcpm-ui-fold-card wpcpm-ui-card wpcpm-settings__card"', $whole_page );
+$noted       = array_keys( array_filter( $cards_apart, static function ( $card ) { return false !== strpos( $card, 'class="notice ' ); } ) );
 
-ck( 'a conflict on one tab warns on that tab only, and not on another',
-    array( false !== strpos( $other_tab, 'changed since you opened this page' ), false !== strpos( $own_tab, $kept_report ) ),
-    array( false, true ) );
+ck( 'over all the pages, what a Save did stands on its own card and on no other, nor over a page',
+    array( count( $cards_apart ) - 1, count( $noted ), false !== strpos( $cards_apart[ $noted[0] ], 'id="wpcpm-settings-mentor-applications"' ), substr_count( $whole_page, $kept_note ), substr_count( $whole_page, $rest_beside ) ),
+    array( 15, 1, true, 1, 1 ) );
 
-// And a Save of another tab before the People page is drawn leaves the People tab's warning waiting.
+// And a Save of another card before the page is drawn leaves this one's warning waiting.
 $GLOBALS['signed_in'] = 86;
-store_settings( array_merge( $people_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
-press_tab( 'people', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
-press_tab( 'institutions', array() );
+store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
+press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
+press_tab( 'school-accounts', array() );
 $after_other_save = $GLOBALS['umeta'][86][ WPCPM_Flash::META ] ?? array();
-$own_tab          = next_request( static function () { return draw_settings( 'people' ); } );
+$own_card         = next_request( static function () { return draw_card( 'mentor-applications' ); } );
 
-ck( 'a Save on one tab leaves another tab\'s pending warning',
-    array( isset( $after_other_save[ WPCPM_Settings_Screen::kept_channel( 'people' ) ] ), false !== strpos( $own_tab, $kept_report ) ),
-    array( true, true ) );
+ck( 'a Save of one card leaves another card\'s pending warning',
+    array( isset( $after_other_save[ WPCPM_Settings_Screen::kept_channel( 'mentor-applications' ) ] ), substr_count( $own_card, $kept_note ) ),
+    array( true, 1 ) );
 
-// The box above each Who is mailed list.
+// A list of statuses left blank goes back to its default, and the card is the only place an Administrator on the
+// dashboard can read it: WordPress's own notices are drawn in wp-admin alone.
+$GLOBALS['signed_in'] = 87;
+store_settings( $defaults );
+$blank_drawn = drawn_post( 'students-on-program' );
+press_tab( 'students-on-program', array( 'student_statuses' => array( '' ), WPCPM_Settings::FIELD_DRAWN_STATUSES => $defaults['student_statuses'], 'past_statuses' => implode( "\n", $defaults['past_statuses'] ), 'student_on_inactive' => $defaults['student_on_inactive'], WPCPM_Settings::FIELD_DRAWN => $blank_drawn ) );
+$GLOBALS['on_the_front'] = true;
+$blank_card              = next_request( static function () { return text_of( draw_card( 'students-on-program' ) ); } );
+unset( $GLOBALS['on_the_front'] );
+
+ck( 'a list of statuses saved empty goes back to the default list, and the card says so on the dashboard too',
+    array( WPCPM_Settings::get()['student_statuses'] === $defaults['student_statuses'], substr_count( $blank_card, 'Currently mentoring cannot be empty, so the default list was put back.' ) ),
+    array( true, 1 ) );
+
+echo "\n=== Who is emailed: every address stays in view, and stays (1.123.144) ===\n";
+
 $GLOBALS['signed_in'] = 74;
-store_settings( array_merge( $defaults, array( 'agreement_notify' => '', 'report_notify' => 'pat@program.example' ) ) );
-$boxes_tab = draw_settings( 'institutions' );
-$box_label = 'Mail every Administrator account instead of the people below';
-
-ck( 'each Who is mailed row draws the box above its list, ticked while the stored list is empty and not otherwise',
-    array(
-        false !== strpos( $boxes_tab, '<input type="checkbox" name="agreement_notify_everyone" value="1" checked="checked"' ),
-        false !== strpos( $boxes_tab, '<input type="checkbox" name="report_notify_everyone" value="1" />' ),
-        false !== strpos( $boxes_tab, 'name="report_notify_everyone" value="1" checked' ),
-        2 === substr_count( $boxes_tab, $box_label ),
-        strpos( $boxes_tab, 'name="agreement_notify_everyone"' ) < strpos( $boxes_tab, 'name="agreement_notify"' ),
-        strpos( $boxes_tab, 'name="report_notify_everyone"' ) < strpos( $boxes_tab, 'name="report_notify"' ),
-    ),
-    array( true, true, false, true, true, true ) );
-
-$GLOBALS['signed_in'] = 75;
-store_settings( array_merge( $defaults, array( 'mentor_notify' => 'ida@example.test', 'sponsor_notify' => '' ) ) );
-ck( 'and so do the Sponsors and Students and mentors tabs, for the lists they hold',
-    array(
-        false !== strpos( draw_settings( 'people' ), '<input type="checkbox" name="mentor_notify_everyone" value="1" />' ),
-        false !== strpos( draw_settings( 'sponsors' ), '<input type="checkbox" name="sponsor_notify_everyone" value="1" checked="checked"' ),
-    ),
-    array( true, true ) );
-
-// A reviewer list refused draws its typing back, the bad entries named.
-$GLOBALS['signed_in'] = 76;
-$choices_cache = new ReflectionProperty( 'WPCPM_Settings_Choices', 'read' );
+$choices_cache        = new ReflectionProperty( 'WPCPM_Settings_Choices', 'read' );
 
 if ( PHP_VERSION_ID < 80100 ) {
 	$choices_cache->setAccessible( true );
 }
 
 $choices_were = $choices_cache->getValue();
-$choices_cache->setValue( null, array_merge( (array) $choices_were, array( 'managers' => array( 'Administrators' => array( 'ana@program.example' => 'Ana', 'pat@program.example' => 'Pat' ) ) ) ) );
+$choices_cache->setValue( null, array_merge( (array) $choices_were, array( 'managers' => array( 'Administrators' => array( 'ana@program.example' => 'Ana Example', 'pat@program.example' => 'Pat Example' ) ) ) ) );
 
+/**
+ * One list of the Who is emailed card.
+ *
+ * @param string $html The card.
+ * @param string $name The setting.
+ * @return array{everyone: bool, other: string|null, boxes: array<string, bool>, open: bool, says: string} `says` is the
+ *               line in the list's head.
+ */
+function mailed_list( $html, $name ) {
+	$doc = new DOMDocument();
+	libxml_use_internal_errors( true );
+	$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+	libxml_clear_errors();
+	$paths = new DOMXPath( $doc );
+	$list  = array( 'everyone' => false, 'other' => null, 'boxes' => array(), 'open' => false, 'says' => '' );
+
+	foreach ( $paths->query( '//input[@name="' . $name . WPCPM_Settings::EVERYONE_SUFFIX . '"]' ) as $box ) {
+		$list['everyone'] = $box->hasAttribute( 'checked' );
+	}
+
+	foreach ( $paths->query( '//input[@name="' . $name . '[]"]' ) as $box ) {
+		if ( 'checkbox' === $box->getAttribute( 'type' ) ) {
+			$list['boxes'][ $box->getAttribute( 'value' ) ] = $box->hasAttribute( 'checked' );
+
+			$fold         = $paths->query( 'ancestor::details[1]', $box )->item( 0 );
+			$list['open'] = $fold->hasAttribute( 'open' );
+			$list['says'] = $paths->query( './/*[@class="wpcpm-ui-fold__second"]', $fold )->item( 0 )->textContent;
+		} elseif ( 'hidden' !== $box->getAttribute( 'type' ) ) {
+			$list['other'] = $box->getAttribute( 'value' );
+		}
+	}
+
+	return $list;
+}
+
+// The two kinds of address the live site's lists hold: one no account has, and one whose account is no Administrator's.
+$GLOBALS['users'] = array(
+	11 => (object) array( 'ID' => 11, 'user_email' => 'ana@program.example', 'display_name' => 'Ana Example', 'roles' => array( 'administrator' ) ),
+	12 => (object) array( 'ID' => 12, 'user_email' => 'lee@program.example', 'display_name' => 'Lee Example', 'roles' => array( 'wpcpm_mentor' ) ),
+);
+$mailed_lists     = array(
+	'student_interest_notify' => 'nobody-has-this@program.example',
+	'mentor_notify'           => 'lee@program.example',
+	'agreement_notify'        => 'ana@program.example,nobody-has-this@program.example',
+	'report_notify'           => '',
+	'sponsor_notify'          => 'ana@program.example',
+);
+store_settings( array_merge( $defaults, $mailed_lists ) );
+$mailed_before = WPCPM_Settings::get();
+$mailed_card   = draw_card( 'who-is-emailed' );
+$nobody_ticked = array( 'ana@program.example' => false, 'pat@program.example' => false );
+$ana_ticked    = array( 'ana@program.example' => true, 'pat@program.example' => false );
+
+ck( 'an address no account has, and one whose account is no Administrator\'s, stand under Other addresses in full, an Administrator\'s is a ticked box, and each closed list says who is emailed',
+    array_map( static function ( $name ) use ( $mailed_card ) { return mailed_list( $mailed_card, $name ); }, array_combine( array_keys( $mailed_lists ), array_keys( $mailed_lists ) ) ),
+    array(
+        'student_interest_notify' => array( 'everyone' => false, 'other' => 'nobody-has-this@program.example', 'boxes' => $nobody_ticked, 'open' => false, 'says' => 'nobody-has-this@program.example' ),
+        'mentor_notify'           => array( 'everyone' => false, 'other' => 'lee@program.example', 'boxes' => $nobody_ticked, 'open' => false, 'says' => 'lee@program.example' ),
+        'agreement_notify'        => array( 'everyone' => false, 'other' => 'nobody-has-this@program.example', 'boxes' => $ana_ticked, 'open' => false, 'says' => 'Ana Example, nobody-has-this@program.example' ),
+        'report_notify'           => array( 'everyone' => true, 'other' => '', 'boxes' => $nobody_ticked, 'open' => false, 'says' => 'Every Administrator' ),
+        'sponsor_notify'          => array( 'everyone' => false, 'other' => '', 'boxes' => $ana_ticked, 'open' => false, 'says' => 'Ana Example' ),
+    ) );
+
+$mailed_post = posted_untouched( $mailed_card );
+press_tab( null, $mailed_post );
+$mailed_untouched = settings_changed_since( $mailed_before );
+// Without the fingerprints too: the addresses themselves must come back whole, not only be left alone.
+$mailed_bare = $mailed_post;
+unset( $mailed_bare[ WPCPM_Settings::FIELD_DRAWN ] );
+press_tab( null, $mailed_bare );
+
+ck( 'and a Save that changes nothing keeps every list to the letter, by its fingerprint and by what the form posts',
+    array( $mailed_untouched, settings_changed_since( $mailed_before ), array_intersect_key( WPCPM_Settings::get(), $mailed_lists ) ),
+    array( array(), array(), array_intersect_key( $mailed_before, $mailed_lists ) ) );
+
+$mailed_post['mentor_notify'][] = 'pat@program.example';
+press_tab( null, $mailed_post );
+ck( 'an Administrator ticked beside such an address joins it, and no other list changes',
+    array( settings_changed_since( $mailed_before ), explode( ',', WPCPM_Settings::get()['mentor_notify'] ) ),
+    array( array( 'mentor_notify' ), array( 'lee@program.example', 'pat@program.example' ) ) );
+
+// A list refused draws its typing back, the bad entries named.
+$GLOBALS['signed_in'] = 76;
 store_settings( array_merge( $defaults, array( 'agreement_notify' => 'pat@program.example' ) ) );
-$institutions_as_drawn = array();
+$bad_post                     = posted_untouched( draw_card( 'who-is-emailed' ) );
+$bad_post['agreement_notify'] = array( 'ana@program.example', 'typo@, also-wrong' );
+press_tab( null, $bad_post );
+$bad_said = '"typo@", "also-wrong" are not email addresses, so the list was not saved. Correct them or remove them, then save again.';
+$bad_card = next_request( static function () { return draw_card( 'who-is-emailed' ); } );
 
-foreach ( $scopes['institutions'] as $key ) {
-	if ( is_bool( $defaults[ $key ] ) ) {
-		continue;
-	}
-
-	$institutions_as_drawn[ $key ] = is_array( $defaults[ $key ] ) ? implode( "\n", $defaults[ $key ] ) : (string) $defaults[ $key ];
-}
-
-foreach ( $scopes['institutions'] as $key ) {
-	if ( is_bool( $defaults[ $key ] ) && ! empty( $defaults[ $key ] ) ) {
-		$institutions_as_drawn[ $key ] = '1';
-	}
-}
-
-$institutions_as_drawn[ WPCPM_Settings::FIELD_DRAWN ] = drawn_post( 'institutions' );
-$institutions_as_drawn['agreement_notify']            = array( 'ana@program.example', 'typo@, also-wrong' );
-// The other list is empty as stored, so its box was drawn ticked and posts as ticked.
-$institutions_as_drawn['report_notify' . WPCPM_Settings::EVERYONE_SUFFIX] = '1';
-press_tab( 'institutions', $institutions_as_drawn );
-$reviewers_said = '"typo@", "also-wrong" are not email addresses, so the list was not saved. Correct them or remove them, then save again.';
-$reviewers_tab  = next_request( static function () { return draw_settings( 'institutions' ); } );
-$choices_cache->setValue( null, $choices_were );
-
-ck( 'a reviewer list refused draws its typing back on the Other addresses line, the bad entries named',
+ck( 'a list refused draws its typing back, the boxes as they were ticked and the bad entries on the Other addresses line, named there and over the form, while its head still says who is stored',
     array(
         WPCPM_Settings::get()['agreement_notify'],
         WPCPM_Settings::last_refused(),
-        1 === preg_match( '#<input type="checkbox" name="agreement_notify\[\]" value="ana@program\.example" checked=\'checked\' />#', $reviewers_tab ),
-        1 === preg_match( '#<input type="checkbox" name="agreement_notify\[\]" value="pat@program\.example" />#', $reviewers_tab ),
-        1 === preg_match( '#<input type="text" id="wpcpm-agreement_notify-other" name="agreement_notify\[\]" value="typo@, also-wrong" class="regular-text" placeholder="[^"]*" autocomplete="off" aria-invalid="true" aria-describedby="wpcpm-agreement_notify-other-problem" />#', $reviewers_tab ),
-        false !== strpos( $reviewers_tab, '<p class="wpcpm-field__problem" id="wpcpm-agreement_notify-other-problem">' . htmlspecialchars( $reviewers_said, ENT_QUOTES ) . '</p>' ),
-        false !== strpos( $reviewers_tab, '<a href="#wpcpm-agreement_notify-other">Who is emailed about institutions</a>' ),
+        mailed_list( $bad_card, 'agreement_notify' ),
+        1 === preg_match( '#<input[^>]*id="wpcpm-setting-agreement_notify-other"[^>]*aria-invalid="true"#', $bad_card ),
+        1 === preg_match( '#id="wpcpm-setting-agreement_notify-other-problem"[^>]*>' . preg_quote( htmlspecialchars( $bad_said, ENT_QUOTES ), '#' ) . '<#', $bad_card ),
+        substr_count( $bad_card, '<a href="#wpcpm-setting-agreement_notify-other">Institutions: ' . htmlspecialchars( $bad_said, ENT_QUOTES ) . '</a>' ),
     ),
-    array( 'pat@program.example', array( 'agreement_notify' => $reviewers_said ), true, true, true, true, true ) );
+    array( 'pat@program.example', array( 'agreement_notify' => $bad_said ), array( 'everyone' => false, 'other' => 'typo@, also-wrong', 'boxes' => $ana_ticked, 'open' => true, 'says' => 'Pat Example' ), true, true, 1 ) );
+
+$choices_cache->setValue( null, $choices_were );
+$GLOBALS['users'] = array();
 
 unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );
@@ -3088,8 +3273,8 @@ echo "\n=== The screen is tabs in WordPress's own bar, each tab its own form ===
  * @param string|null $tab The `tab` query argument, or null for an address that names none.
  * @return string The screen's markup.
  */
-function draw_settings( $tab ) {
-	$_GET = null === $tab ? array() : array( 'tab' => $tab );
+function draw_settings( $tab, array $also = array() ) {
+	$_GET = ( null === $tab ? array() : array( 'tab' => $tab ) ) + $also;
 
 	ob_start();
 	( new WPCPM_Settings_Screen() )->render_settings();
@@ -3098,6 +3283,11 @@ function draw_settings( $tab ) {
 	$_GET = array();
 
 	return $html;
+}
+
+/** The Program tab's pages, one after the other: every card. */
+function draw_program() {
+	return implode( '', array_map( static function ( $group ) { return draw_settings( 'program', array( 'wpcpm_settings' => $group ) ); }, array_keys( WPCPM_Settings_Cards::GROUPS ) ) );
 }
 
 /**
@@ -3205,7 +3395,8 @@ function forms_of( $html ) {
 			'tab'    => preg_match( '#<input type="hidden" name="wpcpm_tab" value="([^"]*)" />#', $form[2], $tab ) ? $tab[1] : null,
 			'fields' => $fields,
 			'nonce'  => false !== strpos( $form[2], 'name="' . WPCPM_Settings_Screen::SETTINGS_NONCE . '"' ),
-			'saves'  => preg_match_all( '#<input type="submit"[^>]*value="Save settings"#', $form[2] ),
+			// A tab's Save, or a card's, which names its card to a screen reader.
+			'saves'  => preg_match_all( '#<input type="submit"[^>]*value="Save settings"|<button type="submit"[^>]*>Save<#', $form[2] ),
 		);
 	}
 
@@ -3267,14 +3458,12 @@ function drawn_value( $html, $name ) {
 
 $want_tabs = array(
 	'connection'   => 'Connection',
-	'people'       => 'Students and mentors',
-	'institutions' => 'Institutions',
-	'sponsors'     => 'Sponsors',
+	'program'      => 'Program',
 	'security'     => 'Security',
 	'mail'         => 'Mail',
 	'advanced'     => 'Advanced',
 );
-$saving        = array( 'connection', 'people', 'institutions', 'sponsors', 'security', 'advanced' );
+$saving        = array( 'connection' => 'connection', 'security' => 'security', 'advanced' => 'advanced-options' );
 $settings_home = 'https://example.test/wp-admin/admin.php?page=wpcpm-settings';
 
 // The four tools that keep settings, each by its ID, its scope and the address of its Settings
@@ -3287,13 +3476,13 @@ $keeping = array(
 	'emails'                => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=footer',
 );
 
-ck( 'the screen has the design\'s seven tabs in its order, and no tab for the tools, whose settings are on their own screens',
+ck( 'the screen has its five tabs in their order, one for the cards of the program\'s settings, and no tab for the tools, whose settings are on their own screens',
     method_exists( 'WPCPM_Settings_Screen', 'settings_tabs' ) ? WPCPM_Settings_Screen::settings_tabs() : null,
     $want_tabs );
 
 ck( 'each tab has an address of its own, and the screen\'s own address names none',
-    array( WPCPM_Settings_Screen::settings_url(), WPCPM_Settings_Screen::settings_url( 'sponsors' ), WPCPM_Settings_Screen::settings_url( 'advanced' ) ),
-    array( $settings_home, $settings_home . '&tab=sponsors', $settings_home . '&tab=advanced' ) );
+    array( WPCPM_Settings_Screen::settings_url(), WPCPM_Settings_Screen::settings_url( 'security' ), WPCPM_Settings_Screen::settings_url( 'advanced' ) ),
+    array( $settings_home, $settings_home . '&tab=security', $settings_home . '&tab=advanced' ) );
 
 store_settings( $defaults );
 
@@ -3312,13 +3501,69 @@ foreach ( array_keys( $want_tabs ) as $shown ) {
 ck( 'the bar is WordPress\'s own, every tab in order at its address, and the tab shown marked as the one shown, to the eye and to a screen reader, and no other',
     $drawn_bars, $want_bars );
 
-// Core's newer bars are a navigation region, not a heading: a heading around the links made the seven
+// Core's newer bars are a navigation region, not a heading: a heading around the links made the
 // tabs one heading to anybody moving through the screen by its headings.
-$bar_screen = draw_settings( 'people' );
+$bar_screen = draw_settings( 'program' );
 
 ck( 'and it is a navigation region, as core\'s newer bars are, the screen\'s one bar, and no heading holds it',
     array( substr_count( $bar_screen, '<nav class="nav-tab-wrapper wp-clearfix" aria-label="Secondary menu">' ), substr_count( $bar_screen, 'nav-tab-wrapper' ), preg_match( '#<h[1-6][^>]*nav-tab-wrapper#', $bar_screen ) ),
     array( 1, 1, 0 ) );
+
+// Once the Administrator Dashboard has a page, the program's settings are on it, and the screen keeps the rest: the bar has no
+// tab for them, an address that names one draws the first tab, and that tab says where they went. Without the page every
+// setting is still in reach, on this screen (`WPCPM_Settings_View::on_dashboard()`).
+$settings_of = static function ( array $tabs ) {
+	$names = array();
+
+	foreach ( $tabs as $slug ) {
+		foreach ( forms_of( 'program' === $slug ? draw_program() : draw_settings( $slug ) ) as $form ) {
+			$names = array_merge( $names, array_diff( $form['fields'], array( 'action', '_wpnonce', WPCPM_Settings_Screen::PUBLISH_PARTNERS ) ) );
+		}
+	}
+
+	sort( $names );
+
+	return array_values( array_unique( $names ) );
+};
+$screen_sets = static function ( array $sets ) {
+	$names = array_merge( ...array_map( array( 'WPCPM_Settings', 'scope_keys' ), $sets ) );
+	sort( $names );
+
+	return $names;
+};
+$card_sets   = array_keys( WPCPM_Settings_Cards::titles() );
+$tool_sets   = array_filter( array_keys( WPCPM_Settings::scopes() ), static function ( $set ) { return 0 === strpos( $set, 'tool:' ); } );
+
+ck( 'with no page of the dashboard, every setting but the tools\' own is on this screen',
+    $settings_of( array_keys( $want_tabs ) ),
+    $screen_sets( array_values( array_diff( array_keys( WPCPM_Settings::scopes() ), $tool_sets ) ) ) );
+
+$GLOBALS['dashboard_page'] = 'https://example.test/administrator-dashboard/';
+$moved_tabs                = array( 'connection', 'security', 'mail', 'advanced' );
+$moved_first               = draw_settings( null );
+$moved_line                = 'The other settings of the program are on the Administrator Dashboard: public forms, who is emailed, students, mentors, institutions and sponsors. Open those settings.';
+
+ck( 'with one, the bar has no tab for the program\'s settings, and the tabs hold every other setting and none of theirs',
+    array( array_column( tab_bar_of( $moved_first ), 1 ), $settings_of( $moved_tabs ) ),
+    array( array( 'Connection', 'Security', 'Mail', 'Advanced' ), $screen_sets( array_values( array_diff( array_keys( WPCPM_Settings::scopes() ), $tool_sets, $card_sets ) ) ) ) );
+ck( 'the first tab says where they are, with a link, and no other tab does',
+    array(
+        substr_count( html_entity_decode( strip_tags( $moved_first ), ENT_QUOTES ), $moved_line ),
+        substr_count( $moved_first, '<a href="https://example.test/administrator-dashboard/?wpcpm_view=settings">Open those settings</a>' ),
+        substr_count( draw_settings( 'security' ) . draw_settings( 'mail' ) . draw_settings( 'advanced' ), 'Open those settings' ),
+    ),
+    array( 1, 1, 0 ) );
+ck( 'the address of a tab that is gone draws the first one, should a browser reach it',
+    array_map( static function ( $asked ) { return array_column( forms_of( draw_settings( $asked ) ), 'tab' ); }, array( 'program', 'people', 'institutions', 'sponsors' ) ),
+    array_fill( 0, 4, array( 'connection', null ) ) );
+
+store_settings( array( 'people_on_site' => true, 'institutions_on_site' => true ) );
+$moved_live = draw_settings( null );
+ck( 'on a site that keeps its own records the screen opens on Security, which then has the line',
+    array( tab_bar_of( $moved_live )[0][1], tab_bar_of( $moved_live )[0][2], array_column( forms_of( $moved_live ), 'tab' ), substr_count( $moved_live, 'Open those settings' ) ),
+    array( 'Security', true, array( 'security' ), 1 ) );
+store_settings( $defaults );
+$GLOBALS['dashboard_page'] = '';
 
 // A tab the bar holds but the screen draws no sections for, which only a tab added to the bar and to
 // the scopes without its sections here could be, draws no form: its Save would post the tab's scope
@@ -3366,8 +3611,8 @@ ck( 'an address that names no tab, or one the screen does not have, the Tools ta
 // another tab's would be one it posts and throws away.
 $on_a_form = array();
 
-foreach ( $saving as $slug ) {
-	$own = WPCPM_Settings::scope_keys( $slug );
+foreach ( $saving as $slug => $set ) {
+	$own = WPCPM_Settings::scope_keys( $set );
 	sort( $own );
 
 	$drawn = array();
@@ -3379,16 +3624,109 @@ foreach ( $saving as $slug ) {
 
 	// The Connection tab has a second form after its own: the button that reads the Airtable lists
 	// again, posting its action and nonce to admin-post.php and no setting.
-	$want = array( array( $slug, true, 1, $own ) );
+	$want = array( array( $set, true, 1, $own ) );
 
 	if ( 'connection' === $slug ) {
 		$want[] = array( null, false, 0, array( '_wpnonce', 'action' ) );
 	}
 
-	ck( sprintf( 'the %s tab is one form, with the nonce and one Save, posting "%s" and holding exactly the %d settings a save of it writes%s', $want_tabs[ $slug ], $slug, count( $own ), 'connection' === $slug ? ', then the form that reads the lists again' : '' ),
+	ck( sprintf( 'the %s tab is one form, with the nonce and one Save, posting "%s" and holding exactly the %d settings a save of it writes%s', $want_tabs[ $slug ], $set, count( $own ), 'connection' === $slug ? ', then the form that reads the lists again' : '' ),
 	    $drawn,
 	    $want );
 }
+
+// The cards: one form each, posting to admin-post.php, where the dashboard's forms post, with one Save that names its
+// card to a screen reader, and holding exactly the settings a save of that card writes.
+$program_forms = forms_of( draw_program() );
+$cards_drawn   = array();
+$cards_want    = array();
+
+foreach ( $program_forms as $form ) {
+	$cards_drawn[] = array( $form['tab'], $form['nonce'], $form['saves'], $form['fields'], false !== strpos( $form['open'], 'action="https://example.test/wp-admin/admin-post.php"' ), preg_match( '#<button type="submit"[^>]*>Save<span class="screen-reader-text"> ([^<]+)</span></button>#', $form['body'], $save_of ) ? html_entity_decode( $save_of[1], ENT_QUOTES ) : null );
+	$on_a_form     = array_merge( $on_a_form, array_diff( $form['fields'], array( 'action' ) ) );
+}
+
+foreach ( array_intersect_key( WPCPM_Settings_Cards::titles(), array_flip( $with_settings ) ) as $set => $title ) {
+	$own = array_merge( array( 'action' ), WPCPM_Settings::scope_keys( $set ) );
+	sort( $own );
+	$cards_want[] = array( $set, true, 1, $own, true, $title );
+}
+
+ck( 'the fourteen cards with settings are a form each, in the design\'s order, with the nonce and one Save that names its card, each holding exactly the settings a save of it writes',
+    array( array_column( $cards_drawn, 0 ), $cards_drawn ),
+    array( $with_settings, $cards_want ) );
+
+// Point 1 of the review: the Save of one card leaves every other setting exactly as it is stored. Every setting off
+// its default, the form drawn and posted as a browser would post it, untouched first: nothing at all may change, with
+// the fingerprints that keep what nobody touched and without them, when every field is written as it was posted. Then
+// with something changed in every setting of the card: only its own may. The stored option is compared, not what
+// get() makes of it.
+$own_values = array_merge( WPCPM_Settings::defaults(), $saved_probe );
+
+foreach ( $defaults as $key => $default ) {
+	if ( is_bool( $default ) ) {
+		$own_values[ $key ] = ! $default;
+	}
+}
+
+// The areas are posted as choices, not as the list that is stored: nobody for one region, and another region for a country.
+$changed_to = array_merge(
+	$defaults,
+	array(
+		'institution_areas'   => array( 'regions' => array_fill_keys( array_keys( (array) $own_values['institution_areas']['regions'] ), '' ) ),
+		'institution_regions' => array( 'move_country' => 'recEGYPT000000001', 'move_region' => 'africa' ),
+	)
+);
+
+$GLOBALS['users'] = array( 12 => new WP_User( 12 ) );
+$cards_kept       = array();
+$cards_wrote      = array();
+
+foreach ( $with_settings as $set ) {
+	$own  = WPCPM_Settings::scope_keys( $set );
+	$ways = array();
+
+	foreach ( array( 'untouched' => array( true, array() ), 'without fingerprints' => array( false, array() ), 'every setting changed' => array( true, $changed_to ) ) as $way => $how ) {
+		store_settings( $own_values );
+		$stored_before = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ];
+		$post          = posted_untouched( draw_card( $set ) );
+
+		if ( ! $how[0] ) {
+			unset( $post[ WPCPM_Settings::FIELD_DRAWN ], $post[ WPCPM_Settings::FIELD_DRAWN_STATUSES ] );
+		}
+
+		foreach ( $how[1] as $key => $value ) {
+			if ( in_array( $key, $own, true ) ) {
+				$post[ $key ] = is_bool( $value ) ? ( $value ? '1' : null ) : ( is_array( $value ) ? $value : (string) $value );
+				unset( $post[ $key . WPCPM_Settings::EVERYONE_SUFFIX ] );
+
+				if ( '' === $value ) {
+					$post[ $key . WPCPM_Settings::EVERYONE_SUFFIX ] = '1';
+				}
+			}
+		}
+
+		press_tab( null, array_filter( $post, static function ( $value ) { return null !== $value; } ) );
+		$stored_after = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ];
+		$others       = array_flip( $own );
+
+		$ways[ $way ] = array(
+			array_diff_key( $stored_after, $others ) === array_diff_key( $stored_before, $others ),
+			count( array_filter( $own, static function ( $key ) use ( $stored_before, $stored_after ) { return $stored_before[ $key ] !== $stored_after[ $key ]; } ) ),
+		);
+	}
+
+	$cards_kept[ $set ]  = array_map( static function ( $way ) { return $way[0]; }, $ways );
+	$cards_wrote[ $set ] = array( $ways['untouched'][1], $ways['without fingerprints'][1], $ways['every setting changed'][1] > 0 );
+}
+
+$GLOBALS['users'] = array();
+
+ck( 'the Save of each of the fourteen cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
+    $cards_kept, array_fill_keys( $with_settings, array( 'untouched' => true, 'without fingerprints' => true, 'every setting changed' => true ) ) );
+ck( 'and a Save with nothing changed writes nothing on its own card either, with the fingerprints and without them, while one with changes does',
+    $cards_wrote, array_fill_keys( $with_settings, array( 0, 0, true ) ) );
+store_settings( $defaults );
 
 // No tab draws a tool's settings any more, nor does the address of the Tools tab a bookmark may
 // keep: each tool that keeps some draws them on its own screen.
@@ -3569,9 +3907,9 @@ $built_guide = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/build/admini
 
 // The guide has no part on the Connection tab: it describes the site that keeps its own records, where the bar does
 // not list that tab, so its id is not among them either.
-ck( 'the built guide is its parts, heading for heading, in the build\'s order, so the ids of guide 31\'s own part can be read from it, a tab\'s among them, and neither the Connection tab\'s nor another part\'s id is',
-    array( $lined_up, count( $part_31 ), in_array( 'the-students-and-mentors-tab', $part_31, true ), in_array( 'the-connection-tab', $part_31, true ), 1 === substr_count( $built_guide, ' id="need-help"' ), in_array( 'need-help', $part_31, true ) ),
-    array( true, 7, true, false, true, false ) );
+ck( 'the built guide is its parts, heading for heading, in the build\'s order, so the ids of guide 31\'s own part can be read from it, a page\'s and a tab\'s among them, and neither a tab\'s that moved, the Connection tab\'s nor another part\'s id is',
+    array( $lined_up, count( $part_31 ), in_array( 'settings-students', $part_31, true ), in_array( 'the-security-tab', $part_31, true ), in_array( 'the-students-and-mentors-tab', $part_31, true ), in_array( 'the-connection-tab', $part_31, true ), 1 === substr_count( $built_guide, ' id="need-help"' ), in_array( 'need-help', $part_31, true ) ),
+    array( true, 11, true, true, false, false, true, false ) );
 
 $GLOBALS['pages'] = array( 'administrator-guide' => guide_page( 'publish' ) );
 $guide_home       = 'https://example.test/administrator-guide/';
@@ -3582,34 +3920,6 @@ $design_sections = array(
 	'connection'   => array(
 		'Airtable' => 'the-connection-tab',
 		'Tables'   => 'the-connection-tab',
-	),
-	'people'       => array(
-		'Who is on the program' => 'the-students-and-mentors-tab',
-		'When someone leaves'   => 'the-students-and-mentors-tab',
-		'Accounts'              => 'the-students-and-mentors-tab',
-		'Landing pages'         => 'the-students-and-mentors-tab',
-		'Student registrations' => 'the-students-and-mentors-tab',
-		'Interest from students' => 'the-students-and-mentors-tab',
-		'Quiet students'        => 'the-students-and-mentors-tab',
-		'New students'          => 'the-students-and-mentors-tab',
-		'Cohort planning'       => 'the-students-and-mentors-tab',
-		'Mentor applications'   => 'the-students-and-mentors-tab',
-	),
-	'institutions' => array(
-		'Applications and enrollment'             => 'the-institutions-tab',
-		'Areas of responsibility'                 => 'the-institutions-tab',
-		'Landing page'                            => 'the-institutions-tab',
-		'When an institution leaves the pipeline' => 'the-institutions-tab',
-		'Collaboration Agreements'                => 'the-institutions-tab',
-		'Semester reports'                        => 'the-institutions-tab',
-	),
-	'sponsors'     => array(
-		'Applications'                         => 'the-sponsors-tab',
-		'Landing page'                         => 'the-sponsors-tab',
-		'When a sponsor is no longer Approved' => 'the-sponsors-tab',
-		'Interest mail'                        => 'the-sponsors-tab',
-		'Offers'                               => 'the-sponsors-tab',
-		'Tiers'                                => 'the-sponsors-tab',
 	),
 	'security'     => array(
 		'Two-factor authentication' => 'the-security-tab',
@@ -3693,8 +4003,8 @@ foreach ( array( 'no page' => null, 'a draft' => 'draft', 'a private page' => 'p
 	$unlinked[ $case ] = array( count( $intros ), count( preg_grep( '#<a\b#', $intros ) ), count( preg_grep( '/^[^<]+\.$/', $intros ) ) );
 }
 
-ck( 'with no published page at that path, whether there is none, a draft, a private or a trashed one, each of the 32 intros says its sentence and links nothing',
-    $unlinked, array_fill_keys( array( 'no page', 'a draft', 'a private page', 'a trashed page' ), array( 32, 0, 32 ) ) );
+ck( 'with no published page at that path, whether there is none, a draft, a private or a trashed one, each of the ten intros says its sentence and links nothing',
+    $unlinked, array_fill_keys( array( 'no page', 'a draft', 'a private page', 'a trashed page' ), array( 10, 0, 10 ) ) );
 
 // A site that publishes the guide elsewhere says where, and a filter that answers no address leaves
 // the intros without a link, as a missing page does.
@@ -3793,15 +4103,15 @@ foreach ( array_keys( $want_tabs ) as $slug ) {
 
 ck( 'and no tab of the screen gives two of its elements one id', $twice, array() );
 
-// The Advanced tab: the eleven settings that had no control on any screen, the switch of the
+// The Advanced tab: the institutions check, the eleven settings that had no control on any screen, the switch of the
 // institutions' record (R2), the fill's (People R1) and the students' and mentors' record's (People R2),
 // each drawn with the value stored, and each held by its Save to the rule `WPCPM_Settings::save()` always
 // held it to. The switches are ticked in the probe, off their defaults.
-$advanced = WPCPM_Settings::scope_keys( 'advanced' );
+$advanced = WPCPM_Settings::scope_keys( 'advanced-options' );
 
 store_settings( $defaults );
 
-$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1', 'people_shadow' => '1', 'people_on_site' => '1' ) ), array_flip( $advanced ) ), 'advanced' );
+$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1', 'people_shadow' => '1', 'people_on_site' => '1' ) ), array_flip( $advanced ) ), 'advanced-options' );
 $advanced_html = draw_settings( 'advanced' );
 $drawn         = array();
 $want          = array();
@@ -3809,6 +4119,11 @@ $want          = array();
 foreach ( $advanced as $key ) {
 	$drawn[ $key ] = drawn_value( $advanced_html, $key );
 	$want[ $key ]  = is_array( $stored[ $key ] ) ? implode( "\n", $stored[ $key ] ) : (string) $stored[ $key ];
+
+	// A box is drawn with the value 1 whatever is stored: whether it is ticked says what is.
+	if ( 'auto_sync' === $key ) {
+		$drawn[ $key ] = 1 === preg_match( '#name="auto_sync" value="1">#', $advanced_html ) ? '' : 'ticked';
+	}
 }
 
 $still_default = array();
@@ -3819,14 +4134,14 @@ foreach ( $advanced as $key ) {
 	}
 }
 
-ck( 'the Advanced tab draws each of its fourteen settings with the value stored, none of them the default',
+ck( 'the Advanced tab draws each of its fifteen settings with the value stored, none of them the default',
     array( count( $drawn ), $drawn, $still_default ),
-    array( 14, $want, array() ) );
+    array( 15, $want, array() ) );
 
 store_settings( $defaults );
 
 press_tab(
-	'advanced',
+	'advanced-options',
 	array(
 		'institution_new_stage'         => '   ',
 		'institution_active_stages'     => " Confirmed \n\nConfirmed\n<b>Student</b>\n",
@@ -3848,6 +4163,7 @@ ck( 'Save on the Advanced tab holds each setting to its rule: a blank starting s
     array( array_intersect_key( $after, array_flip( $advanced ) ), $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-defaults'] ?? null ),
     array(
         array(
+            'auto_sync'                     => false,
             'institution_new_stage'         => 'First Contact Made',
             'institution_active_stages'     => array( 'Confirmed', 'Student' ),
             'institutions_on_site'          => false,
@@ -3910,8 +4226,8 @@ foreach ( $advanced as $key ) {
 	$drawn[ $key ] = preg_match( '#name="' . $key . '" value="[^"]*" min="(-?\d+)" max="(-?\d+)"#', $advanced_html, $limits ) ? array( (int) $limits[1], (int) $limits[2] ) : null;
 
 	store_settings( $defaults );
-	$floor = WPCPM_Settings::save( array( $key => '-999999' ), 'advanced' )[ $key ];
-	$cap   = WPCPM_Settings::save( array( $key => '999999' ), 'advanced' )[ $key ];
+	$floor = WPCPM_Settings::save( array( $key => '-999999' ), 'advanced-options' )[ $key ];
+	$cap   = WPCPM_Settings::save( array( $key => '999999' ), 'advanced-options' )[ $key ];
 
 	$want[ $key ] = array( $floor, $cap );
 }
@@ -3934,7 +4250,7 @@ foreach ( $scopes as $scope => $keys ) {
 
 ck( 'institutions_on_site is false by default and in the advanced scope alone',
     array( array_key_exists( 'institutions_on_site', $defaults ) ? $defaults['institutions_on_site'] : null, $record_scopes ),
-    array( false, array( 'advanced' ) ) );
+    array( false, array( 'advanced-options' ) ) );
 
 $record_html = html_entity_decode( draw_settings( 'advanced' ), ENT_QUOTES );
 
@@ -3948,14 +4264,14 @@ ck( 'the Advanced tab draws it as one checkbox row, with its label, its box\'s w
     ),
     array( 1, true, true ) );
 
-press_tab( 'advanced', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
 $record_on = WPCPM_Settings::get()['institutions_on_site'];
 WPCPM_Settings::save( array( 'base_id' => 'appPROBE0000000003' ) );
 $record_kept = WPCPM_Settings::get()['institutions_on_site'];
-press_tab( 'institutions', array() );
+press_tab( 'school-accounts', array() );
 $record_other_tab = WPCPM_Settings::get()['institutions_on_site'];
 $record_drawn_on  = draw_settings( 'advanced' );
-press_tab( 'advanced', array( 'institutions_on_site' => false, 'agreement_max_mb' => '23' ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => false, 'agreement_max_mb' => '23' ) );
 
 ck( 'a Save of the Advanced tab with the box ticked turns it on, and a patch and another tab leave it on',
     array( $record_on, $record_kept, $record_other_tab ),
@@ -3979,17 +4295,17 @@ foreach ( array( 'people_on_site' ) as $back_key ) {
 	$back_before          = draw_settings( 'advanced' );
 	$back_no              = array( 'institutions_on_site_back' => false, 'people_on_site_back' => false, $back_other => '1' );
 
-	press_tab( 'advanced', array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
+	press_tab( 'advanced-options', array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
 	$back_kept = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()[ $back_other ], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
-	$back_said = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } );
-	press_tab( 'advanced', array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
+	$back_said = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } );
+	press_tab( 'advanced-options', array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
 	// The page the Save goes back to, then the same page opened again by the request after it.
 	list( $back_after, $back_settled ) = next_request( static function () { $first = draw_settings( 'advanced' ); return array( $first, next_request( static function () { return draw_settings( 'advanced' ); } ) ); } );
 
-	press_tab( 'advanced', array_merge( $back_no, array( $back_key => '1', 'agreement_max_mb' => '22' ) ) );
+	press_tab( 'advanced-options', array_merge( $back_no, array( $back_key => '1', 'agreement_max_mb' => '22' ) ) );
 	$back_again = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()['agreement_max_mb'] );
 
-	press_tab( 'advanced', array_merge( $back_no, array( $back_key . '_back' => '1' ) ) );
+	press_tab( 'advanced-options', array_merge( $back_no, array( $back_key . '_back' => '1' ) ) );
 	$back_done = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()[ $back_other ] );
 
 	ck( 'back_asks_twice, ' . $back_key . ': unticked alone it stays on with a sentence and the rest of the tab is saved; ticked again is an ordinary Save; with the second box it is turned off, and the other record stays',
@@ -4011,12 +4327,12 @@ store_settings( $defaults );
 $GLOBALS['signed_in']   = 64;
 $GLOBALS['move_asked']  = 0;
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '20' ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '20' ) );
 $move_refused = array(
 	WPCPM_Settings::get()['institutions_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
 	$GLOBALS['move_asked'],
-	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
 	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
 );
 
@@ -4026,7 +4342,7 @@ ck( 'switch_save_refused: a refused switch stays off with the module\'s sentence
 
 store_settings( $defaults );
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
 $move_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
 ck( 'and the tab it goes back to says the sentence, with the box drawn unticked',
@@ -4036,17 +4352,17 @@ ck( 'and the tab it goes back to says the sentence, with the box drawn unticked'
 store_settings( $defaults );
 $GLOBALS['move_asked']  = 0;
 $GLOBALS['move_answer'] = true;
-press_tab( 'advanced', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
 $move_on = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['move_asked'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 
 // Already on, a save asks nothing; turning it off is refused, in its own sentence, and does not ask the module.
 $GLOBALS['move_asked']  = 0;
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '30' ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '30' ) );
 $move_again = array( WPCPM_Settings::get()['institutions_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['move_asked'] );
-press_tab( 'advanced', array( 'institutions_on_site' => false ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => false ) );
 $move_off = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['move_asked'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
-press_tab( 'institutions', array() );
+press_tab( 'school-accounts', array() );
 $move_elsewhere = $GLOBALS['move_asked'];
 
 ck( 'switch_save_passes: the module answering yes turns it on; a save with it on asks nothing; one turning it off is refused without asking; another tab asks nothing',
@@ -4058,26 +4374,26 @@ ck( 'switch_save_passes: the module answering yes turns it on; a save with it on
 store_settings( $defaults );
 $GLOBALS['debts_forgotten'] = array();
 $GLOBALS['move_answer']     = true;
-press_tab( 'advanced', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
 $debts_on = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced', array( 'institutions_on_site' => '1' ) );
-press_tab( 'institutions', array() );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
+press_tab( 'school-accounts', array() );
 $debts_same = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced', array( 'institutions_on_site' => false ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => false ) );
 $debts_off = $GLOBALS['debts_forgotten'];
 store_settings( $defaults );
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
 
 // A box posted as the page drew it, the switch turned on elsewhere since: no change, so nothing is emptied or asked.
 $GLOBALS['move_answer']     = true;
 $GLOBALS['move_asked']      = 0;
 store_settings( array_merge( $defaults, array( 'institutions_on_site' => true ) ) );
 $debts_before = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $debts_drawn = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['debts_forgotten'] === $debts_before );
 store_settings( $defaults );
-press_tab( 'advanced', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $debts_drawn[] = WPCPM_Settings::get()['institutions_on_site'];
 $debts_drawn[] = $GLOBALS['move_asked'];
 $debts_drawn[] = $GLOBALS['debts_forgotten'] === $debts_before;
@@ -4108,7 +4424,7 @@ foreach ( $scopes as $scope => $keys ) {
 	}
 }
 
-$shadow_advanced = WPCPM_Settings::scope_keys( 'advanced' );
+$shadow_advanced = WPCPM_Settings::scope_keys( 'advanced-options' );
 
 ck( 'people_shadow is false by default, in the advanced scope alone, and listed right after institutions_on_site',
     array(
@@ -4116,7 +4432,7 @@ ck( 'people_shadow is false by default, in the advanced scope alone, and listed 
         $shadow_scopes,
         array_slice( $shadow_advanced, (int) array_search( 'institutions_on_site', $shadow_advanced, true ), 2 ),
     ),
-    array( false, array( 'advanced' ), array( 'institutions_on_site', 'people_shadow' ) ) );
+    array( false, array( 'advanced-options' ), array( 'institutions_on_site', 'people_shadow' ) ) );
 
 store_settings( $defaults );
 
@@ -4144,7 +4460,7 @@ ck( 'in the Pipeline stages section, right after the Institutions\' record row a
     array( false !== $pipeline_at && $pipeline_at < $record_at, $record_at < $shadow_at, $shadow_at < $stage_at, $rows_between ),
     array( true, true, true, 1 ) );
 
-press_tab( 'advanced', array( 'people_shadow' => '1' ) );
+press_tab( 'advanced-options', array( 'people_shadow' => '1' ) );
 $shadow_on = WPCPM_Settings::get()['people_shadow'];
 $shadow_drawn_on = 1 === preg_match( '#name="people_shadow" value="1" checked#', draw_settings( 'advanced' ) );
 WPCPM_Settings::save( array( 'base_id' => 'appPROBE0000000004' ) );
@@ -4154,24 +4470,24 @@ $shadow_kept_patch = WPCPM_Settings::get()['people_shadow'];
 $shadow_kept_tabs  = array();
 
 foreach ( array_keys( $scopes ) as $scope ) {
-	if ( 'advanced' !== $scope ) {
+	if ( 'advanced-options' !== $scope ) {
 		WPCPM_Settings::save( array(), $scope );
 		$shadow_kept_tabs[ $scope ] = WPCPM_Settings::get()['people_shadow'];
 	}
 }
 
-press_tab( 'institutions', array() );
+press_tab( 'school-accounts', array() );
 $shadow_kept_tab = WPCPM_Settings::get()['people_shadow'];
-press_tab( 'advanced', array() );
+press_tab( 'advanced-options', array() );
 $shadow_off = WPCPM_Settings::get()['people_shadow'];
 
 ck( 'a Save of the Advanced tab with the box ticked stores true and draws it ticked; a save of every scope, a patch, a save of each other scope and a Save of another tab leave it; a Save with the box unticked stores false',
     array( $shadow_on, $shadow_drawn_on, $shadow_kept_save, $shadow_kept_patch, array_unique( array_values( $shadow_kept_tabs ) ), $shadow_kept_tab, $shadow_off ),
     array( true, true, true, true, array( true ), true, false ) );
 
-WPCPM_Settings::save( array( 'people_shadow' => 'yes' ), 'advanced' );
+WPCPM_Settings::save( array( 'people_shadow' => 'yes' ), 'advanced-options' );
 $shadow_text = WPCPM_Settings::get()['people_shadow'];
-WPCPM_Settings::save( array( 'people_shadow' => '' ), 'advanced' );
+WPCPM_Settings::save( array( 'people_shadow' => '' ), 'advanced-options' );
 $shadow_blank = WPCPM_Settings::get()['people_shadow'];
 WPCPM_Settings::patch( array( 'people_shadow' => 1 ) );
 $shadow_patched = WPCPM_Settings::get()['people_shadow'];
@@ -4185,6 +4501,22 @@ ck( 'turning it on asks nothing of the institutions\' record: the switch of the 
     array( 0, false ) );
 
 store_settings( $defaults );
+
+/**
+ * The Advanced tab as it was drawn before it took the switch of the scheduled runs in (1.123.144): without that row and
+ * its fingerprint, and with the name its set of settings had. The tab bar goes too: which tabs there are is another check's.
+ *
+ * @param string $html The tab's markup.
+ * @return string
+ */
+function tab_without_sync_row( $html ) {
+	$html = preg_replace( '#<tr><th scope="row">[^<]*</th><td><label><input type="checkbox" name="auto_sync".*?</td></tr>#s', '', $html, 1 );
+	$html = preg_replace( '#<input type="hidden" name="wpcpm_drawn\[auto_sync\]" value="[a-f0-9]{32}" />#', '', $html, 1 );
+
+	$html = preg_replace( '#<nav\b.*?</nav>#s', '', $html, 1 );
+
+	return str_replace( 'value="advanced-options"', 'value="advanced"', $html );
+}
 
 /**
  * The Advanced tab as drawn, without the people_on_site row and the fingerprint the form carries for it: what the tab
@@ -4211,7 +4543,7 @@ foreach ( $scopes as $scope => $keys ) {
 	}
 }
 
-$on_site_advanced = WPCPM_Settings::scope_keys( 'advanced' );
+$on_site_advanced = WPCPM_Settings::scope_keys( 'advanced-options' );
 
 ck( 'people_on_site is false by default, in the advanced scope alone, and listed right after people_shadow',
     array(
@@ -4219,18 +4551,18 @@ ck( 'people_on_site is false by default, in the advanced scope alone, and listed
         $on_site_scopes,
         array_slice( $on_site_advanced, (int) array_search( 'people_shadow', $on_site_advanced, true ), 2 ),
     ),
-    array( false, array( 'advanced' ), array( 'people_shadow', 'people_on_site' ) ) );
+    array( false, array( 'advanced-options' ), array( 'people_shadow', 'people_on_site' ) ) );
 
 $on_site_saved = array();
 
 foreach ( array( 'one' => '1', 'yes' => 'yes', 'int' => 1, 'list' => array( 1 ), 'blank' => '' ) as $how => $posted ) {
 	store_settings( $defaults );
-	WPCPM_Settings::save( array( 'people_on_site' => $posted ), 'advanced' );
+	WPCPM_Settings::save( array( 'people_on_site' => $posted ), 'advanced-options' );
 	$on_site_saved[ $how ] = WPCPM_Settings::get()['people_on_site'];
 }
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-WPCPM_Settings::save( array(), 'advanced' );
+WPCPM_Settings::save( array(), 'advanced-options' );
 $on_site_saved['absent'] = WPCPM_Settings::get()['people_on_site'];
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 WPCPM_Settings::save( array( 'people_on_site' => '' ), 'people' );
@@ -4515,14 +4847,14 @@ store_settings( $defaults );
 $GLOBALS['signed_in']                              = 64;
 $GLOBALS['program_rows']                           = array();
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
-press_tab( 'advanced', array( 'agreement_max_mb' => '23', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '23', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $finished_saved = array(
 	WPCPM_Settings::get()['people_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
 	array_map( static function ( $row ) { return array( $row['kind'], $row['data'], $row['actor'] ); }, $GLOBALS['program_rows'] ),
 	array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ),
 	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
-	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
 );
 $finished_drawn = next_request( static function () { return draw_settings( 'advanced' ); } );
 
@@ -4535,7 +4867,7 @@ ck( 'and the tab it goes back to says when the record went back and how many acc
 
 store_settings( $defaults );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced', array( 'agreement_max_mb' => '24' ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '24' ) );
 ck( 'off with nothing cut short: a Save asks nothing of the way back and writes no row', array( $GLOBALS['program_rows'], array_key_exists( WPCPM_People_Switch::OPT_STEPS, $GLOBALS['opts'] ), WPCPM_Settings::get()['agreement_max_mb'] ), array( array(), false, 24 ) );
 unset( $GLOBALS['signed_in'] );
 
@@ -4609,7 +4941,7 @@ function reg_states( array $ids ) {
 
 $GLOBALS['signed_in'] = 64;
 $between              = record_between_seven_and_eight();
-press_tab( 'advanced', array( 'agreement_max_mb' => '31', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '31', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $between_saved = array(
 	WPCPM_Settings::get()['people_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
@@ -4647,7 +4979,7 @@ ck( '   drawn once: the next drawing has no list',
 // busy sentence as the row's warning, with the way back cut short drawn under it.
 $between = record_between_seven_and_eight();
 $GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
-press_tab( 'advanced', array( 'agreement_max_mb' => '32', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '32', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['locks_held'] = array();
 $busy_saved            = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 $busy_drawn            = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -4677,7 +5009,7 @@ ck( '   how to finish it is said twice on that tab, in the summary and at the ro
 	array( 2, 1, $cut_line, 0, true ) );
 
 // Then a Save with the box unticked as drawn finishes it, and says so the same way.
-press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $busy_finished = array( reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ) );
 $busy_end_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
@@ -4688,7 +5020,7 @@ ck( '   a Save then finishes it: the one filed already told, the freeze lifted, 
 // Stopped by the lift's row, refused: the way back's own sentence as the row's warning.
 $between                       = record_between_seven_and_eight();
 $GLOBALS['refuse_program_row'] = static function ( $entry ) { return 'people_frozen' === $entry['kind']; };
-press_tab( 'advanced', array( 'agreement_max_mb' => '33', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '33', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['refuse_program_row'] = false;
 $lift_saved                    = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 $lift_drawn                    = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -4706,7 +5038,7 @@ ck( '   the top of the tab: the stop\'s own summary, headed that the way back is
 // Stopped by the switch's lock taken over while the way back held it: a Save's own words, which end with saving again.
 $between                     = record_between_seven_and_eight();
 $GLOBALS['switch_lock_lost'] = 1798423500;
-press_tab( 'advanced', array( 'agreement_max_mb' => '34', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '34', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $lost_drawn                  = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 $GLOBALS['switch_lock_lost'] = 0;
 
@@ -4725,7 +5057,7 @@ WPCPM_Student_Registration::set_state( $fourth, 'already' );
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ][2]['facts']['registrations'][ $fourth ] = 'already';
 $GLOBALS['locks_held']  = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ), WPCPM_Student_Registration::lock_name( 'brzoza@example.org' ) );
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced', array( 'agreement_max_mb' => '38', 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '38', 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['locks_held']  = array();
 $GLOBALS['move_answer'] = true;
 $two_drawn              = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -4743,7 +5075,7 @@ ck( '   the top of the tab: the refused box\'s summary under its own heading wit
 // longer so, and neither the row nor the top of the tab says it; what the Save's way back said is still listed.
 $between               = record_between_seven_and_eight();
 $GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
-press_tab( 'advanced', array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['locks_held'] = array();
 $stale_cut_short       = WPCPM_People_Switch::cut_short();
 WPCPM_People_Switch::off( 3 );
@@ -4759,18 +5091,18 @@ store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows']                           = array();
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
 $on_cut_steps                                      = get_option( WPCPM_People_Switch::OPT_STEPS );
-unset( $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'advanced' ) ] );
-press_tab( 'advanced', array( 'agreement_max_mb' => '37', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+unset( $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'advanced-options' ) ] );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '37', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 
 ck( 'the record on with a way back cut short, and a tab drawn before the switch posted with the box unticked: the record left on, the rest saved, no row, the steps as they were, nothing kept for the tab of a way back',
-	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], get_option( WPCPM_People_Switch::OPT_STEPS ) === $on_cut_steps, $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'advanced' ) ] ?? null ),
+	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], get_option( WPCPM_People_Switch::OPT_STEPS ) === $on_cut_steps, $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'advanced-options' ) ] ?? null ),
 	array( true, 37, array(), true, null ) );
 
 // The record written off by hand after step 7: the row says so, and a Save with the box unticked finishes it as a way
 // back, told and lifted as between steps 7 and 8.
 $between      = record_between_seven_and_eight( false );
 $outside_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
-press_tab( 'advanced', array( 'agreement_max_mb' => '35', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '35', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $outside_saved = array(
 	WPCPM_Settings::get()['people_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
@@ -4802,7 +5134,7 @@ $unread_sentence = 'The setting could not be read just now, so the switch wrote 
 foreach ( array( WPCPM_People_Switch::OPT_STEPS => 'the steps\' row', WPCPM_Settings::OPT_NAME => 'the setting\'s row' ) as $row => $named ) {
 	$between                   = record_between_seven_and_eight( false );
 	$GLOBALS['wpdb_fail_read'] = $row;
-	press_tab( 'advanced', array( 'agreement_max_mb' => '39', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+	press_tab( 'advanced-options', array( 'agreement_max_mb' => '39', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 	$GLOBALS['wpdb_fail_read'] = '';
 	$unread_saved              = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['program_rows'], array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ), WPCPM_People_Switch::turned_off_outside(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 	$unread_drawn              = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -4818,7 +5150,7 @@ foreach ( array( WPCPM_People_Switch::OPT_STEPS => 'the steps\' row', WPCPM_Sett
 // Then a Save that reads the rows finishes it, and the tab says what that way back said, to the students sync. The tab
 // drawn in between took what the refused Save left.
 $GLOBALS['umeta'][64][ WPCPM_Flash::META ] = array();
-press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $unread_end_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 ck( '   a Save then finishes it: both registrations back, the one filed already told, the freeze lifted, the sitting set aside; the tab says when the record went back and what the way back said, with no summary',
 	array( reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ), record_row_lines( $unread_end_html ), count( $summaries( $unread_end_html ) ) ),
@@ -4826,7 +5158,7 @@ ck( '   a Save then finishes it: both registrations back, the one filed already 
 
 $between                      = record_between_seven_and_eight( false );
 $GLOBALS['switch_lock_until'] = 1798423500;
-press_tab( 'advanced', array( 'agreement_max_mb' => '40', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '40', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $GLOBALS['switch_lock_until'] = 0;
 $held_saved                   = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['program_rows'], WPCPM_People_Switch::turned_off_outside(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 $held_drawn                   = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -4844,7 +5176,7 @@ ck( '   the top of the tab: the stop\'s own summary, once, headed that the way b
 foreach ( array( 'read' => $unread_sentence, 'lock' => $lost_sentence ) as $kind => $refusal ) {
 	record_between_seven_and_eight();
 	$GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
-	press_tab( 'advanced', array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+	press_tab( 'advanced-options', array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 	$GLOBALS['locks_held'] = array();
 	// The tab drawn in between took what the busy Save left.
 	$GLOBALS['umeta'][64][ WPCPM_Flash::META ] = array();
@@ -4853,7 +5185,7 @@ foreach ( array( 'read' => $unread_sentence, 'lock' => $lost_sentence ) as $kind
 	} else {
 		$GLOBALS['switch_lock_until'] = 1798423500;
 	}
-	press_tab( 'advanced', array( 'agreement_max_mb' => '41', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+	press_tab( 'advanced-options', array( 'agreement_max_mb' => '41', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 	$GLOBALS['wpdb_fail_read']    = '';
 	$GLOBALS['switch_lock_until'] = 0;
 	$cut_refused_saved            = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
@@ -4875,20 +5207,20 @@ $on_site_command = 'Turn the students\' and mentors\' record on with wp wpcredit
 store_settings( $defaults );
 $GLOBALS['signed_in']   = 64;
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced', array( 'people_on_site' => '1', 'agreement_max_mb' => '20' ) );
+press_tab( 'advanced-options', array( 'people_on_site' => '1', 'agreement_max_mb' => '20' ) );
 
 ck( 'a Save with the box ticked while stored off leaves it off, saves the tab\'s other settings, keeps the command\'s sentence for the row, and writes no history',
     array(
         WPCPM_Settings::get()['people_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
-        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
         $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
         $GLOBALS['program_rows'],
     ),
     array( false, 20, array( 'people_on_site' => $on_site_command ), 'saved-except', array() ) );
 
 store_settings( $defaults );
-press_tab( 'advanced', array( 'people_on_site' => '1' ) );
+press_tab( 'advanced-options', array( 'people_on_site' => '1' ) );
 $on_site_refused_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
 ck( 'and the tab it goes back to says the sentence, with the box drawn unticked',
@@ -4897,7 +5229,7 @@ ck( 'and the tab it goes back to says the sentence, with the box drawn unticked'
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced', array( 'agreement_max_mb' => '25', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '25', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 
 ck( 'a Save with the box unticked while stored on runs the way back: one people_moved row, data to airtable; the setting off and the rest saved',
     array(
@@ -4912,14 +5244,14 @@ ck( 'a Save with the box unticked while stored on runs the way back: one people_
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows'] = array();
 $GLOBALS['refuse_program_row'] = true;
-press_tab( 'advanced', array( 'agreement_max_mb' => '26' ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '26' ) );
 $GLOBALS['refuse_program_row'] = false;
 
 ck( 'the way back\'s row refused: the setting stays on with the history\'s sentence for the row, and the rest is saved',
     array(
         WPCPM_Settings::get()['people_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
-        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
         $GLOBALS['program_rows'],
     ),
     array( true, 26, array( 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ), array() ) );
@@ -4927,14 +5259,14 @@ ck( 'the way back\'s row refused: the setting stays on with the history\'s sente
 // A box posted as the page drew it is no change, whatever the stored value is now: nothing is asked or written.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $as_drawn = array( WPCPM_Settings::get()['people_on_site'], $GLOBALS['program_rows'] );
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $as_drawn[] = WPCPM_Settings::get()['people_on_site'];
 $as_drawn[] = $GLOBALS['program_rows'];
 store_settings( $defaults );
-press_tab( 'advanced', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $as_drawn[] = WPCPM_Settings::get()['people_on_site'];
 $as_drawn[] = $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null;
 
@@ -4950,13 +5282,13 @@ $changed_sentence = 'Changed elsewhere after this page was opened, so the value 
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced', array( 'agreement_max_mb' => '27', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '27', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $stale_saved = array(
 	WPCPM_Settings::get()['people_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
 	$GLOBALS['program_rows'],
 	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
-	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
 );
 $stale_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
@@ -4977,7 +5309,7 @@ ck( 'and it draws no second box, which would offer a way back nobody asked for',
 
 // Another setting of the tab changed elsewhere in the same Save keeps its own sentence beside the record's.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'agreement_max_mb' => 14 ) ) );
-press_tab( 'advanced', array( 'agreement_max_mb' => '28', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ), 'agreement_max_mb' => WPCPM_Settings::fingerprint( 10 ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '28', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ), 'agreement_max_mb' => WPCPM_Settings::fingerprint( 10 ) ) ) );
 $stale_both = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
 ck( 'with another setting of the tab changed elsewhere in the same Save: two settings in the warning, each with its own sentence, and both stored values kept',
@@ -4986,10 +5318,10 @@ ck( 'with another setting of the tab changed elsewhere in the same Save: two set
 
 // The box ticked on a tab drawn before the switch, and a box left unticked while the record is off, say nothing.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-press_tab( 'advanced', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $not_stale = array( WPCPM_Settings::get()['people_on_site'], substr_count( next_request( static function () { return draw_settings( 'advanced' ); } ), 'was turned on after this page was drawn' ) );
 store_settings( $defaults );
-press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $not_stale[] = WPCPM_Settings::get()['people_on_site'];
 $not_stale[] = substr_count( next_request( static function () { return draw_settings( 'advanced' ); } ), 'was turned on after this page was drawn' );
 
@@ -5002,8 +5334,8 @@ ck( 'ticked on a tab drawn before the switch, the record stays on and nothing is
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows']      = array();
 $GLOBALS['switch_lock_until'] = 1798423500;
-press_tab( 'advanced', array( 'agreement_max_mb' => '29', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
-$running_at_row               = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '29', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$running_at_row               = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } );
 $running_command              = WPCPM_People_Switch::off( 3 );
 $GLOBALS['switch_lock_until'] = 0;
 
@@ -5019,7 +5351,7 @@ ck( 'the box unticked while another process holds the switch\'s lock: the record
 
 // A Save of another tab while the record is on carries no box of it, and says nothing of it.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-press_tab( 'institutions', array() );
+press_tab( 'school-accounts', array() );
 
 ck( 'a Save of another tab while the record is on leaves it on and keeps no warning for that tab',
     array( WPCPM_Settings::get()['people_on_site'], next_request( static function () { return WPCPM_Flash::take( WPCPM_Settings_Screen::kept_channel( 'institutions' ) ); } ) ),
@@ -5028,7 +5360,7 @@ ck( 'a Save of another tab while the record is on leaves it on and keeps no warn
 // A box refused, ticked while the record is off, says its sentence at the row too, the row's name in the summary
 // leading to the box.
 store_settings( $defaults );
-press_tab( 'advanced', array( 'people_on_site' => '1' ) );
+press_tab( 'advanced-options', array( 'people_on_site' => '1' ) );
 $refused_at_row = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
 ck( 'a ticked box refused says the command\'s sentence at the row as well, and the summary\'s line leads to the box',
@@ -5046,7 +5378,7 @@ store_settings( $defaults );
 $GLOBALS['program_rows'] = array();
 $GLOBALS['move_asked']   = 0;
 $GLOBALS['move_answer']  = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced', array( 'people_on_site' => '1', 'institutions_on_site' => '1', 'agreement_max_mb' => '21' ) );
+press_tab( 'advanced-options', array( 'people_on_site' => '1', 'institutions_on_site' => '1', 'agreement_max_mb' => '21' ) );
 
 ck( 'both boxes ticked, the institutions\' change refused: both stay off, each keeps its own sentence, the rest of the tab is saved, no row',
     array(
@@ -5054,7 +5386,7 @@ ck( 'both boxes ticked, the institutions\' change refused: both stay off, each k
         WPCPM_Settings::get()['institutions_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
         $GLOBALS['move_asked'],
-        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
         $GLOBALS['program_rows'],
     ),
     array( false, false, 21, 1, array( 'institutions_on_site' => $move_sentence, 'people_on_site' => $on_site_command ), array() ) );
@@ -5064,7 +5396,7 @@ $GLOBALS['program_rows']    = array();
 $GLOBALS['move_asked']      = 0;
 $GLOBALS['move_asked_with'] = array();
 $GLOBALS['move_answer']     = true;
-press_tab( 'advanced', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 
 ck( 'the people box unticked while the institutions\' is ticked: the way back runs first, so the institutions\' record is asked with the students\' and mentors\' already off and its row written; then the institutions\' record turns on',
     array(
@@ -5080,7 +5412,7 @@ store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'instit
 $GLOBALS['program_rows']       = array();
 $GLOBALS['debts_forgotten']    = array();
 $GLOBALS['refuse_program_row'] = true;
-press_tab( 'advanced', array( 'agreement_max_mb' => '22', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ), 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '22', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ), 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['refuse_program_row'] = false;
 
 ck( 'both boxes unticked, the way back refused: the students\' and mentors\' record stays on with the history\'s sentence, the institutions\' is refused in its own sentence, and the rest of the tab is saved',
@@ -5089,7 +5421,7 @@ ck( 'both boxes unticked, the way back refused: the students\' and mentors\' rec
         WPCPM_Settings::get()['institutions_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
         count( $GLOBALS['debts_forgotten'] ),
-        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
         $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
     ),
     array( true, true, 22, 0, array( 'institutions_on_site' => 'The institutions\' record stays on the site: this cannot be turned off.', 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ), 'saved-except' ) );
@@ -5099,7 +5431,7 @@ $GLOBALS['move_answer'] = true;
 // Off: the tab as it ships draws what it drew before the row was added, but for the row and its fingerprint.
 store_settings( $defaults );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced', array( 'agreement_max_mb' => '12' ) );
+press_tab( 'advanced-options', array( 'agreement_max_mb' => '12' ) );
 
 ck( 'off: a Save with the box as drawn asks nothing and writes no row, and saves the rest',
     array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null ),
@@ -5108,14 +5440,14 @@ ck( 'off: a Save with the box as drawn asks nothing and writes no row, and saves
 store_settings( $defaults );
 
 ck( 'off: the Advanced tab with every setting as it ships is the drawing before the row was added, but for the row and its fingerprint',
-    md5( tab_without_record_row( draw_settings( 'advanced' ) ) ),
-    '0cb25695dff3b865f389c446491b2b2b' );
+    md5( tab_without_record_row( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ),
+    '2bfe12e7326f9a80d8056dbcc51aeefc' );
 
 // And with the row left in: the whole tab, the record's row and its fingerprint included, is byte for byte the drawing
 // taken before the row could carry a sentence kept for it.
 ck( 'off: the whole Advanced tab with every setting as it ships, the record\'s row included, is byte for byte the drawing taken before the row drew a kept sentence',
-    md5( draw_settings( 'advanced' ) ),
-    'a84b489076c4c0693eefbd047403f835' );
+    md5( tab_without_sync_row( draw_settings( 'advanced' ) ) ),
+    'e3bf8e9ad0d29bd4a46416af7a6a45a8' );
 
 unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );
@@ -5130,10 +5462,18 @@ foreach ( array_keys( $scopes ) as $scope ) {
 	press_tab( $scope, array() );
 
 	$went[ $scope ] = $GLOBALS['redirected_to'];
-	$want[ $scope ] = 0 === strpos( $scope, 'tool:' ) ? $keeping[ substr( $scope, strlen( 'tool:' ) ) ] : $settings_home . '&tab=' . $scope;
+
+	if ( 0 === strpos( $scope, 'tool:' ) ) {
+		$want[ $scope ] = $keeping[ substr( $scope, strlen( 'tool:' ) ) ];
+	} elseif ( in_array( $scope, $the_cards, true ) ) {
+		$on             = WPCPM_Settings_Cards::group_of( $scope );
+		$want[ $scope ] = $settings_home . '&tab=program' . ( 'forms' === $on ? '' : '&wpcpm_settings=' . $on ) . '#' . ( 'areas' === $scope ? 'wpcpm-areas' : 'wpcpm-settings-' . $scope );
+	} else {
+		$want[ $scope ] = $settings_home . '&tab=' . ( 'advanced-options' === $scope ? 'advanced' : $scope );
+	}
 }
 
-ck( 'Save on each tab goes back to that tab, and in a tool\'s Settings section to the tool\'s own screen', $went, $want );
+ck( 'Save on each tab goes back to that tab, on a card to that card, and in a tool\'s Settings section to the tool\'s own screen', $went, $want );
 
 // A tool taken out of the registry, as a site's filter may, has no screen to go back to: its scope's
 // Save, from a page drawn before, is saved as ever and goes back to the Settings screen, whose notice
@@ -5184,7 +5524,7 @@ echo "\n=== A setting that holds a choice from a known list is drawn from the li
 // input fails here by name.
 $drawn_by = array();
 
-foreach ( array( 'text_row', 'select_row', 'checklist_row', 'reviewers_row' ) as $helper ) {
+foreach ( array( 'text_row', 'select_row', 'checklist_row' ) as $helper ) {
 	preg_match_all( "/WPCPM_Settings_Rows::" . $helper . "\(\s*\n?\s*'([a-z_]+)'/", $forms_source, $m );
 
 	$drawn_by[ $helper ] = array_values( array_unique( $m[1] ) );
@@ -5192,12 +5532,11 @@ foreach ( array( 'text_row', 'select_row', 'checklist_row', 'reviewers_row' ) as
 }
 
 $chosen = array( 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'teams_table', 'tutors_table', 'feedback_table', 'countries_table', 'institutions_name_field', 'teams_name_field', 'countries_name_field', 'mentor_status', 'checker_source_status', 'checker_target_status', 'institution_new_stage' );
-// The quiet students switch (Off, Preview, On) is a select of its own, a list of three, not a choice from Airtable.
-$offered_by_select = array_merge( $chosen, array( 'handbook_model', 'handbook_backup_model', 'student_flags_mode' ) );
+$offered_by_select = array_merge( $chosen, array( 'handbook_model', 'handbook_backup_model' ) );
 sort( $chosen );
 sort( $offered_by_select );
 
-ck( 'the base, the eight tables, the three name columns, the three statuses and the starting stage are each one choice of a select, and the quiet students switch, and the model too once the provider lists models to choose from',
+ck( 'the base, the eight tables, the three name columns, the three statuses and the starting stage are each one choice of a select, and the model too once the provider lists models to choose from',
     $drawn_by['select_row'], $offered_by_select );
 
 // The provider lists no models, so the only list there could be is the default beside the model
@@ -5210,19 +5549,8 @@ store_settings( $defaults );
 ck( 'the model is typed while the provider lists no models, the field holding the model saved, with no select',
     array( false !== strpos( $model_row, '<input type="text" id="wpcpm-handbook_model" name="handbook_model" value="gemini-2.5-flash" class="regular-text" autocomplete="off" />' ), preg_match( '#<select\b[^>]*name="handbook_model"#', $model_row ) ),
     array( true, 0 ) );
-ck( 'the two status lists and the pipeline stages are checkbox lists',
-    $drawn_by['checklist_row'], array( 'institution_active_stages', 'past_statuses', 'student_registration_stages', 'student_statuses' ) );
-ck( 'the five reviewer lists, the interest from students\' since 1.123.64, are the program managers to tick, with a line for other addresses',
-    $drawn_by['reviewers_row'], array( 'agreement_notify', 'mentor_notify', 'report_notify', 'sponsor_notify', 'student_interest_notify' ) );
-// The reviewer lists are drawn by the two helpers every other field is, not by markup of their own:
-// the program managers through the checkbox list, and with nobody to list, the text input.
-$rows_source      = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-rows.php' );
-$reviewers_source = method_source( $rows_source, 'reviewers_row' );
-
-ck( 'a reviewer list is drawn through the checkbox list and the text input rows, and prints no input of its own',
-    array( false !== strpos( $reviewers_source, 'self::checklist_row(' ), false !== strpos( $reviewers_source, 'self::text_row(' ), false !== strpos( $reviewers_source, '<input' ), false !== strpos( $reviewers_source, '<fieldset' ) ),
-    array( true, true, false, false ) );
-
+ck( 'the pipeline stages are a checkbox list',
+    $drawn_by['checklist_row'], array( 'institution_active_stages' ) );
 
 ck( 'and the course title and slug are still typed, since learn.wordpress.org has no list to read them from',
     array( in_array( 'checker_course_title', $drawn_by['text_row'], true ), in_array( 'checker_course_slug', $drawn_by['text_row'], true ) ),
@@ -5265,8 +5593,8 @@ store_settings( $defaults );
 
 ck( 'a reviewer list posted as boxes and an Other addresses line saves the comma list its text input saved for the same addresses',
     array(
-        WPCPM_Settings::save( array( 'agreement_notify' => array( 'Ana@Program.example', 'pat@program.example', 'Board@Partner.example, second@partner.example second@partner.example' ) ), 'institutions' )['agreement_notify'],
-        WPCPM_Settings::save( array( 'agreement_notify' => 'Ana@Program.example, pat@program.example, Board@Partner.example, second@partner.example second@partner.example' ), 'institutions' )['agreement_notify'],
+        WPCPM_Settings::save( array( 'agreement_notify' => array( 'Ana@Program.example', 'pat@program.example', 'Board@Partner.example, second@partner.example second@partner.example' ) ), 'who-is-emailed' )['agreement_notify'],
+        WPCPM_Settings::save( array( 'agreement_notify' => 'Ana@Program.example, pat@program.example, Board@Partner.example, second@partner.example second@partner.example' ), 'who-is-emailed' )['agreement_notify'],
     ),
     array_fill( 0, 2, 'ana@program.example,pat@program.example,board@partner.example,second@partner.example' ) );
 
@@ -5485,7 +5813,7 @@ ck( 'Save on the Need help? screen keeps the persona in its own option, with the
 press_tab( 'tool:handbook', array( 'tutor_turns' => '30' ) );
 ck( 'a save that does not carry the persona leaves it as it was',
     $GLOBALS['opts']['wpcpm_tutor_persona'] ?? null, 'Be kind and brief.' );
-press_tab( 'sponsors', array( 'tutor_persona' => 'Not for this form.' ) );
+press_tab( 'sponsor-accounts', array( 'tutor_persona' => 'Not for this form.' ) );
 ck( 'and another form\'s save cannot change it',
     $GLOBALS['opts']['wpcpm_tutor_persona'] ?? null, 'Be kind and brief.' );
 press_tab( 'tool:handbook', array( 'tutor_persona' => '' ) );
@@ -5518,6 +5846,11 @@ $rows_file_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/cla
 $two_by_design = array( 'Past students', 'security, with the Two Factor plugin off: Roles that must use it' );
 
 foreach ( $states as $state => $html ) {
+	// The cards draw no rows: what they say is checked after the tabs.
+	if ( 'program' === $state ) {
+		continue;
+	}
+
 	$in_rows = 0;
 
 	foreach ( rows_of( $html ) as $row ) {
@@ -5631,185 +5964,192 @@ ck( 'the Need help? section\'s intro, once 275 characters, is one sentence, and 
         array( 'The site keeps an index of its guides, the FAQ and the handbook, finds the passages a question needs, and the AI provider set up in Settings > Connectors writes the answer from them. Each question, and the passages found for it, go to that company.' ),
     ) );
 
-// Where a sponsor's people are invited follows the sponsors' own screen, whoever keeps the students' record: one
-// sentence of the invitations' fold names it, and only that one changes when the screen moves.
-if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
-	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
-}
-if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
-	class WPCPM_Administrators_Dashboard { public static function page_url() { return 'https://example.test/administrator-dashboard/'; } }
-}
-$invited_here             = help_of( $states['people'], 'Invitation emails' )[1];
-$GLOBALS['sponsors_here'] = true;
-$invited_moved            = help_of( draw_settings( 'people' ), 'Invitation emails' )[1];
-$GLOBALS['sponsors_here'] = false;
-ck( 'where a sponsor\'s people are invited is said in a sentence of its own: the Accounts tab of the Sponsors screen until it has moved, All sponsors after, and no other sentence changes',
-    array( array_values( array_diff( $invited_here, $invited_moved ) ), array_values( array_diff( $invited_moved, $invited_here ) ) ),
-    array(
-        array( 'Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.' ),
-        array( 'Sponsors\' people are invited under All sponsors on the Administrator Dashboard, one or several companies at once.' ),
-    ) );
-
 // The texts that ran past 300 characters: each is one sentence now, and the rest is in its fold,
 // every word of it kept.
 ck( 'the texts that ran past 300 characters are one sentence each, the rest in its fold',
     array(
-        'Schema token'                       => help_of( $states['connection'], 'Schema token' ),
-        'Invitation emails'                  => help_of( $states['people'], 'Invitation emails' ),
-        'Automatic sync'                     => help_of( $states['people'], 'Automatic sync' ),
-        'Enrollment lists from institutions' => help_of( $states['institutions'], 'Enrollment lists from institutions' ),
-        'Create accounts automatically'      => help_of( $states['institutions'], 'Create accounts automatically' ),
+        'Schema token'   => help_of( $states['connection'], 'Schema token' ),
+        'Automatic sync' => help_of( $states['advanced'], 'Automatic sync' ),
     ),
     array(
-        'Schema token'                       => array(
+        'Schema token'   => array(
             array( 'Optional, and used by the Track Builder alone: the token that creates a track\'s columns when it is published.' ),
             array( 'It needs the "schema.bases:write" scope and must belong to somebody with the base creator role on the base. Leave blank to keep the current one, or type remove to take it away. Without it, publishing lists the columns for somebody to create by hand.' ),
         ),
-        'Invitation emails'                  => array(
-            array( 'Off by default: a first sync creates around ninety accounts at once, so leave this off unless you mean to email all of them.' ),
-            array(
-                'Invitations are queued and sent a few at a time rather than all inside the sync, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time on the Accounts tab of the Mentors, Institutions and Students screens, or tick several in the Students or Mentors screen\'s list and invite them together.',
-                'Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.',
-                'A mentor whose account already existed gets the same email, once each time they become active. An Administrator is never sent it, and an account matched by username alone is not linked until Confirm is pressed under Needs confirming on the Mentors screen. A run that would send it to more than five such mentors at once sends none, and those accounts wait in the Accounts tab too.',
-                'A mentor made from an application is sent theirs whatever this says, since it carries the welcome, except an Administrator, and a mentor whose account is not yet confirmed as the person\'s.',
-            ),
-        ),
-        'Automatic sync'                     => array(
+        'Automatic sync' => array(
             array( 'Runs the students, mentors and institutions syncs every three hours, the mentors half an hour after the students.' ),
             array( 'The student rows carry what people are shown on their cards, and the students run is the expensive one, reading a WordPress.org profile per mentor, cached for twelve hours; the mentors run reads the Mentors, Students Reports and Students tables and the names in the tables they link to, and no WordPress.org profile. A run already in progress is left to finish rather than restarted. The students and mentors runs can also be run by hand from the Students and Mentors screens.' ),
         ),
-        'Enrollment lists from institutions' => array(
-            array( 'Adds an "Enroll students" section to the Institution Dashboard, where a school chooses the program and the term and then adds one student or sends a CSV.' ),
-            array(
-                'The list is read and checked against the program records, and the school sees what was understood before anything is created. While this is off the section does not appear at all.',
-                'Ceilings per institution: 5 checks an hour and 600 students a day. Files are read and never stored.',
-            ),
-        ),
-        'Create accounts automatically'      => array(
-            array( 'From the Contact Email Airtable holds, and only for a Confirmed institution whose agreement is recorded and that has never had a member.' ),
-            array( 'An address that already belongs to an account is left alone, and the institution is listed with the reason under No account, in Accounts. With this off, accounts are created only when somebody presses Create account there.' ),
-        ),
     ) );
 
-// G10 (1.123.104): Create accounts automatically names where the address comes from in each mode. While Airtable keeps
-// the record its words are byte for byte as before; once the site keeps it, they name the institution's own contact
-// email, which Your institution's details corrects. The fold is the same in both.
-$provision_airtable = help_of( draw_settings( 'institutions' ), 'Create accounts automatically' );
-press_tab( 'advanced', array( 'institutions_on_site' => '1' ) );
-$provision_site = help_of( draw_settings( 'institutions' ), 'Create accounts automatically' );
-$provision_kept = WPCPM_Settings::get()['institutions_on_site'];
-store_settings( array_merge( WPCPM_Settings::get(), array( 'institutions_on_site' => false ) ) );
-ck( 'g10_provision_airtable: while Airtable keeps the record, the row\'s words are as they were',
-    $provision_airtable[0],
-    array( 'From the Contact Email Airtable holds, and only for a Confirmed institution whose agreement is recorded and that has never had a member.' ) );
-ck( 'g10_provision_site: once the site keeps the record, they name the institution\'s contact email, and the fold is the same',
-    array( $provision_site[0], $provision_site[1] === $provision_airtable[1], $provision_kept ),
-    array( array( 'From the institution\'s contact email on the site, and only for a Confirmed institution whose agreement is recorded and that has never had a member.' ), true, true ) );
+echo "\n=== What the cards say ===\n";
 
-// The mentor-assigned email's row sits in Accounts, after the invitation emails and before the sync.
-$assigned_label = 'Students assigned to a mentor';
-$assigned_help  = help_of( $states['people'], $assigned_label );
-$assigned_order = array();
-foreach ( rows_of( $states['people'] ) as $assigned_row ) {
-	if ( in_array( $assigned_row['label'], array( 'Invitation emails', $assigned_label, 'Automatic sync' ), true ) ) {
-		$assigned_order[] = $assigned_row['label'];
+/**
+ * A card's settings as somebody reads them: each one's name, its hint and the answers it offers.
+ *
+ * @param string $html The card.
+ * @return array<string, array{name: string, hint: string, answers: array[]}> By setting. An answer is its value, its
+ *               words and whether it is ticked; a box's one answer is the box itself.
+ */
+function card_says( $html ) {
+	$doc = new DOMDocument();
+	libxml_use_internal_errors( true );
+	$doc->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+	libxml_clear_errors();
+	$find = new DOMXPath( $doc );
+	$text = static function ( $id ) use ( $doc ) {
+		$node = '' !== $id ? $doc->getElementById( $id ) : null;
+
+		return null === $node ? '' : trim( (string) preg_replace( '/\s+/', ' ', $node->textContent ) );
+	};
+	$says = array();
+
+	foreach ( $find->query( '//form//*[self::input or self::textarea or self::select][@name][not(@type="hidden")]' ) as $control ) {
+		$setting = preg_replace( '/[\[].*$/', '', $control->getAttribute( 'name' ) );
+		$type    = $control->getAttribute( 'type' );
+		$set     = $find->query( 'ancestor::fieldset[1]', $control )->item( 0 );
+		$legend  = null === $set ? null : $find->query( './legend', $set )->item( 0 );
+		$label   = $find->query( '//label[@for="' . $control->getAttribute( 'id' ) . '"]' )->item( 0 );
+		$words   = $text( $control->getAttribute( 'id' ) . '-words' );
+
+		if ( ! isset( $says[ $setting ] ) ) {
+			$says[ $setting ] = array(
+				'name'    => null !== $legend ? trim( $legend->textContent ) : ( '' !== $words ? $words : ( null === $label ? '' : trim( $label->textContent ) ) ),
+				'hint'    => $text( strtok( null !== $legend ? $set->getAttribute( 'aria-describedby' ) : $control->getAttribute( 'aria-describedby' ), ' ' ) ),
+				'answers' => array(),
+			);
+		}
+
+		if ( in_array( $type, array( 'checkbox', 'radio' ), true ) ) {
+			$says[ $setting ]['answers'][] = array( $control->getAttribute( 'value' ), $words, $control->hasAttribute( 'checked' ) );
+		}
 	}
+
+	return $says;
 }
-$assigned_cell = '';
-foreach ( rows_of( $states['people'] ) as $assigned_row ) {
-	if ( $assigned_label === $assigned_row['label'] ) {
-		$assigned_cell = $assigned_row;
-	}
-}
-ck( 'the Students assigned to a mentor row follows the invitation emails row, with its checkbox, its one sentence of help and one closed Details fold',
-	array(
-		$assigned_order,
-		is_array( $assigned_cell ) && 1 === preg_match( '#<input type="checkbox" name="mentor_assigned_email" value="1" checked=\'checked\'> Email a mentor when a student is assigned to them</label>#', $assigned_cell['cell'] ),
-		$assigned_help,
-		is_array( $assigned_cell ) ? array( count( $assigned_cell['folds'] ), false === strpos( $assigned_cell['folds'][0] ?? '', ' open' ), 1 === preg_match( '#<summary>Details<span class="screen-reader-text"> about Students assigned to a mentor</span></summary>#', $assigned_cell['folds'][0] ?? '' ) ) : null,
-	),
-	array(
-		array( 'Invitation emails', $assigned_label, 'Automatic sync' ),
-		true,
-		array(
-			array( 'One email per mentor per sync lists every student just assigned to them, and nobody is emailed about students already on their list.' ),
-			array( 'A student moved over from another mentor counts as assigned, and the former mentor is not told. Past students and students of a test institution are left out. Until the welcome emails Airtable sends are switched off, the mentor is also copied on the student\'s welcome email. The text is "Student assigned, to the mentor" on the Emails screen.' ),
-		),
-		array( 1, true, true ),
-	) );
 
-// The institution emails' one setting says what it is (1.123.26). Its key, `agreement_notify`, is who
-// `WPCPM_Institutions::notify_managers()` writes to unless told another, so it was who got every new
-// institution application, the agreement reminders, the template notice and a last member leaving,
-// under a label that said agreements; and with it empty every account that can manage the program
-// was written to, which the row did not say until somebody counted the mail.
-$institution_mail = help_of( $states['institutions'], 'Who is emailed about institutions' );
-// The row's label is a `<label>` while the field is the text input a list stands in for.
-preg_match( '#<tr><th scope="row">(?:<label[^>]*>)?Who is emailed about institutions(?:</label>)?</th>.*?</tr>#s', $states['institutions'], $institution_mail_row );
-ck( 'the setting who gets the institution emails is named for them, and says in its sentence what they are and who gets them with nobody named',
-    array(
-        null !== $institution_mail,
-        isset( $institution_mail[0] ) ? $institution_mail[0] : null,
-        null === help_of( $states['institutions'], 'Who reviews agreements' ),
-    ),
-    array( true, array( 'Unassigned applications, agreements, reminders, template problems, details changes and a last member leaving; with nobody named, all Administrators get them.' ), true ) );
-ck( 'with nobody named, a notice under the field says what that means, before the fold, and it posts under the key it always had',
-    array(
-        isset( $institution_mail_row[0] ) && false !== strpos( $institution_mail_row[0], '<p class="description wpcpm-warning">Nobody is named, so every Administrator account gets these emails.</p><details' ),
-        isset( $institution_mail_row[0] ) && 1 === preg_match( '#name="agreement_notify(\[\])?"#', $institution_mail_row[0] ),
-    ),
-    array( true, true ) );
-ck( 'its fold lists the emails one by one',
-    isset( $institution_mail[1][0] ) ? $institution_mail[1][0] : null,
-    'They are: a new application from an institution that no area gives to an Administrator with an address, a signed agreement uploaded for review, the nightly reminder of agreements waiting past the review days, the notice that the agreement template cannot be used, an institution\'s details corrected, a request to correct them and its withdrawal, and an institution\'s last member leaving.' );
-// The Check against the Doc button this row named was drawn on no screen; the address is linked
-// from the Agreement template card, and the row says so.
-$settings_guide = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/31-admin-settings.md' ) );
-ck( 'The agreement wording says where the Doc is linked from, and neither it nor the guide promises a Check against the Doc button',
-    array(
-        help_of( $states['institutions'], 'The agreement wording' )[0] ?? null,
-        stripos( $states['institutions'] . $settings_guide, 'Check against the Doc' ),
-    ),
-    array( array( 'The Google Doc the plugin\'s copy of the Collaboration Agreement came from, linked from the template in Agreements; Google addresses only.' ), false ) );
-ck( 'Agreement review says the applications are marked overdue by it too, in its one sentence',
-    help_of( $states['institutions'], 'Agreement review' )[0] ?? null,
-    array( 'How long a signed agreement or an institution\'s application may wait before the queue marks it overdue, and an agreement before the nightly reminder names it.' ) );
-
-// The six emails Tools > Emails says go to it name it as the screen does, quoted, as a setting is.
-$institution_templates = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/mail/templates/institutions.php' );
-ck( 'the six institution emails that go to it name it, quoted, and none by its old name',
-    array(
-        substr_count( $institution_templates, 'to the addresses in "Who is emailed about institutions", or, with none set, to every Administrator.' ),
-        substr_count( $institution_templates, 'Who reviews agreements' ),
-    ),
-    array( 6, 0 ) );
-
-store_settings( array_merge( $defaults, array( 'agreement_notify' => 'one@example.org' ) ) );
-$named_tab = draw_settings( 'institutions' );
+// A line under a setting is read in one glance or not at all: the limit the tabs' rows keep, on every hint, on the
+// line under a card's name and on the one beside its Save.
 store_settings( $defaults );
-preg_match( '#<tr><th scope="row">(?:<label[^>]*>)?Who is emailed about institutions(?:</label>)?</th>.*?</tr>#s', $named_tab, $named_row );
-ck( 'and with somebody named, no notice', isset( $named_row[0] ) ? strpos( $named_row[0], 'Nobody is named' ) : null, false );
+$card_said  = array();
+$cards_long = array();
 
-preg_match( '#<tr><th scope="row">Make mentors from applications</th>.*?</tr>#s', $states['people'], $activation_row );
+foreach ( $the_cards as $set ) {
+	$card_html         = draw_card( $set );
+	$card_said[ $set ] = card_says( $card_html );
 
-// The form writes nothing to Airtable; a mentor made from an application does, which its own switch
-// says. The fold's second paragraph names the privacy policy the form links (1.123.24).
-ck( 'the fold of Applications from mentors says the form writes nothing to Airtable, which is true of the form alone',
-    help_of( $states['people'], 'Applications from mentors' )[1][0] ?? null,
-    'Every application is stored for an Administrator to decide on the Mentors screen\'s Waiting for review tab, and the form writes nothing to Airtable. While this is off the page shows one sentence saying applications are closed, and an Administrator a second saying why.' );
+	preg_match_all( '#<(p|span) class="[^"]*(?:wpcpm-ui-intro|__hint|wpcpm-settings__page|wpcpm-ui-actions)[^"]*"[^>]*>(.*?)</\1>#s', $card_html, $card_lines );
 
-ck( 'the Mentor applications section draws Make mentors from applications after the form\'s own switch: its box, off by default, one sentence saying it waits for the launch, and its fold what waits meanwhile',
+	foreach ( $card_lines[2] as $line ) {
+		if ( strlen( text_of( $line ) ) > 160 ) {
+			$cards_long[ $set ][] = text_of( $line );
+		}
+	}
+}
+
+ck( 'no line of help on a card is longer than 160 characters', $cards_long, array() );
+// The areas are left out: their country boxes are the one-field choice, which stands in here without its label.
+ck( 'and every setting of every card has a name to read',
+    array_filter( array_map( static function ( $says ) { return array_keys( array_filter( $says, static function ( $one ) { return '' === $one['name']; } ) ); }, array_diff_key( $card_said, array( 'areas' => 1 ) ) ) ),
+    array() );
+
+// The four rules for somebody who leaves, one shape: the question, then the answer that takes the access away, then
+// the one that leaves it.
+$rules     = array( 'on_inactive' => 'mentors-on-program', 'student_on_inactive' => 'students-on-program', 'institution_on_inactive' => 'school-accounts', 'sponsor_on_inactive' => 'sponsor-accounts' );
+$questions = array();
+$answers   = array();
+
+foreach ( $rules as $name => $set ) {
+	$questions[ $name ] = $card_said[ $set ][ $name ]['name'];
+	$answers[ $name ]   = array_map( static function ( $answer ) { return array( $answer[0], strtok( $answer[1], ' ' ), $answer[2] ); }, $card_said[ $set ][ $name ]['answers'] );
+}
+
+ck( 'each of the four leaving rules is a question with two answers in view, the one that removes the access first, and the default ticked',
+    array( $questions, $answers ),
     array(
-        isset( $activation_row[0] ) ? $activation_row[0] : null,
-        strpos( $states['people'], '>Applications from mentors</th>' ) < strpos( $states['people'], '>Make mentors from applications</th>' ) && strpos( $states['people'], '>Make mentors from applications</th>' ) < strpos( $states['people'], 'Who is mailed' ),
-    ),
-    array(
-        '<tr><th scope="row">Make mentors from applications</th><td><label><input type="checkbox" name="mentor_activation_enabled" value="1"> Make a mentor of each selected applicant whose course shows, or for whom The course is completed is pressed</label><p class="description">Off by default.</p><details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Make mentors from applications</span></summary><p>While it is off, an applicant whose course shows waits under Course pending.</p></details></td></tr>',
-        true,
+        array(
+            'on_inactive'             => 'When a mentor is no longer active',
+            'student_on_inactive'     => 'When a student leaves the program',
+            'institution_on_inactive' => 'When an institution\'s stage says it has left the program',
+            'sponsor_on_inactive'     => 'When a sponsor is no longer Approved',
+        ),
+        array(
+            'on_inactive'             => array( array( 'revoke', 'Remove', true ), array( 'keep', 'Leave', false ) ),
+            'student_on_inactive'     => array( array( 'revoke', 'Remove', true ), array( 'keep', 'Leave', false ) ),
+            'institution_on_inactive' => array( array( 'revoke', 'Remove', true ), array( 'keep', 'Leave', false ) ),
+            'sponsor_on_inactive'     => array( array( 'revoke', 'Remove', false ), array( 'keep', 'Leave', true ) ),
+        ),
     ) );
 
-// The Student registrations section (1.123.54), drawn with the institutions' stages as Airtable would
-// list them: the lists are read through a private cache, so the check fills it for the one draw.
+$rules_other = array( 'on_inactive' => 'keep', 'student_on_inactive' => 'keep', 'institution_on_inactive' => 'keep', 'sponsor_on_inactive' => 'revoke' );
+$rules_kept  = array();
+
+foreach ( $rules as $name => $set ) {
+	store_settings( array_merge( $defaults, $rules_other ) );
+	press_tab( null, posted_untouched( draw_card( $set ) ) );
+	$rules_kept[ $name ] = WPCPM_Settings::get()[ $name ];
+}
+
+ck( 'and with the other answer stored, that answer is the one ticked, so a Save keeps it', $rules_kept, $rules_other );
+store_settings( $defaults );
+
+// The four boxes that open a dashboard after somebody logs in: one wording, and the page a click away, or what to do
+// while there is none.
+$homes = array( 'mentor_home' => 'mentors-on-program', 'student_home' => 'student-report-card', 'institution_home' => 'school-accounts', 'sponsor_home' => 'sponsor-accounts' );
+$home_lines = static function () use ( $homes ) {
+	$lines = array();
+
+	foreach ( $homes as $name => $set ) {
+		preg_match( '#name="' . $name . '".*?<p class="wpcpm-settings__page[^"]*">(.*?)</p>#s', draw_card( $set ), $line );
+		$lines[ $name ] = array( preg_match( '#href="([^"]*)"#', $line[1] ?? '', $to ) ? $to[1] : null, text_of( $line[1] ?? '' ) );
+	}
+
+	return $lines;
+};
+$homes_there = $home_lines();
+
+WPCPM_Mentors_Dashboard::$url      = '';
+WPCPM_Students_Dashboard::$url     = '';
+WPCPM_Institutions_Dashboard::$url = '';
+WPCPM_Sponsors_Dashboard::$url     = '';
+$homes_missing                     = $home_lines();
+WPCPM_Mentors_Dashboard::$url      = 'https://example.test/mentor-report-card/';
+WPCPM_Students_Dashboard::$url     = 'https://example.test/student-dashboard/';
+WPCPM_Institutions_Dashboard::$url = 'https://example.test/institution-dashboard/';
+WPCPM_Sponsors_Dashboard::$url     = 'https://example.test/sponsor-dashboard/';
+
+ck( 'each box that opens a dashboard at the login names it, and links its page',
+    array( array_map( static function ( $name, $set ) use ( $card_said ) { return $card_said[ $set ][ $name ]['name']; }, array_keys( $homes ), $homes ), $homes_there ),
+    array(
+        array( 'Open the Mentor Report Card when a mentor logs in', 'Open the Student Report Card when a student logs in', 'Open the Institution Dashboard when an institution\'s person logs in', 'Open the Sponsor Dashboard when a sponsor\'s person logs in' ),
+        array(
+            'mentor_home'      => array( 'https://example.test/mentor-report-card/', 'See the page : Mentor Report Card' ),
+            'student_home'     => array( 'https://example.test/student-dashboard/', 'See the page : Student Report Card' ),
+            'institution_home' => array( 'https://example.test/institution-dashboard/', 'See the page : Institution Dashboard' ),
+            'sponsor_home'     => array( 'https://example.test/sponsor-dashboard/', 'See the page : Sponsor Dashboard' ),
+        ),
+    ) );
+ck( 'and with the page missing, says so and what to do', $homes_missing,
+    array_fill_keys( array_keys( $homes ), array( null, 'Its page is missing: re-activate the plugin to recreate it.' ) ) );
+
+// The five public forms: a box each, and under it the form's page or why there is none. No form waits for a privacy
+// page of this site's own, since each links the WordPress.org privacy policy (the owner, 22 October 2026).
+ck( 'Public forms is five boxes, each saying a form is open, with the institutions a student can choose after them',
+    array_map( static function ( $one ) { return $one['name']; }, $card_said['public-forms'] ),
+    array(
+        'student_registrations_enabled' => 'Student registration is open',
+        'student_interest_open'         => 'Interest from students is open',
+        'mentor_applications_enabled'   => 'Mentor application is open',
+        'applications_enabled'          => 'Institution application is open',
+        'sponsor_applications_enabled'  => 'Sponsor application is open',
+        'student_registration_stages'   => 'Institutions a student can choose',
+    ) );
+ck( 'a form with no page says so and what to do, an editor\'s own page in its own words, and none asks for a privacy page',
+    array( substr_count( draw_card( 'public-forms' ), 'Its page is missing: re-activate the plugin to recreate it. Nobody can open the form until then.' ), substr_count( draw_card( 'public-forms' ), 'Add the Student Interest Form block to a page and publish it. Nobody can open the form until then.' ), stripos( draw_card( 'public-forms' ), 'privacy' ) ),
+    array( 4, 1, false ) );
+
+// The stages a student can choose from, while the lists are read from the old base: its stages through a private cache,
+// which the check fills for the one draw, and typed when it cannot be read.
 $choices_cache = new ReflectionProperty( 'WPCPM_Settings_Choices', 'read' );
 
 if ( PHP_VERSION_ID < 80100 ) {
@@ -5818,62 +6158,57 @@ if ( PHP_VERSION_ID < 80100 ) {
 
 $choices_before = $choices_cache->getValue();
 $choices_cache->setValue( null, array_merge( (array) $choices_before, array( 'options|' . $defaults['institutions_table'] . '|Current Stage' => array( 'Confirmed' => 'Confirmed', 'Student' => 'Student', 'Under Review' => 'Under Review' ) ) ) );
-store_settings( $defaults );
-$registration_tab = draw_settings( 'people' );
+$stages_card = draw_card( 'public-forms' );
 $choices_cache->setValue( null, $choices_before );
 
-preg_match( '#<tr><th scope="row">Registrations from students</th>.*?</tr>#s', $registration_tab, $registration_row );
-preg_match( '#<tr><th scope="row">Institutions offered</th>.*?</tr>#s', $registration_tab, $offered_row );
+ck( 'the stages are boxes to tick, Confirmed ticked, with the empty value that lets every box be cleared',
+    array( card_says( $stages_card )['student_registration_stages']['answers'], substr_count( $stages_card, '<input type="hidden" name="student_registration_stages[]" value="">' ) ),
+    array( array( array( 'Confirmed', 'Confirmed', true ), array( 'Student', 'Student', false ), array( 'Under Review', 'Under Review', false ) ), 1 ) );
+ck( 'its hint says what a tick does and what none of them does',
+    $card_said['public-forms']['student_registration_stages']['hint'],
+    'The registration form lists the institutions at the stages ticked here. With none ticked, it says that registration is closed.' );
 
-ck( 'the Student registrations section is drawn after Landing pages and before Mentor applications, with its intro',
-	array(
-		strpos( $registration_tab, '<h2>Landing pages</h2>' ) < strpos( $registration_tab, '<h2>Student registrations</h2>' ) && strpos( $registration_tab, '<h2>Student registrations</h2>' ) < strpos( $registration_tab, '<h2>Mentor applications</h2>' ),
-		false !== strpos( $registration_tab, '<h2>Student registrations</h2>' ),
-		false !== strpos( $registration_tab, 'Whether students can register through the form on this site, and which institutions the form offers.' ),
-	),
-	array( true, true, true ) );
-ck( 'Registrations from students is a box, off by default, with the sentence about the page, and the missing-page line while the form does not exist',
-	array(
-		isset( $registration_row[0] ) && false !== strpos( $registration_row[0], '<input type="checkbox" name="student_registrations_enabled" value="1"> Take student registrations through the form on this site</label>' ),
-		help_of( $registration_tab, 'Registrations from students' )[0] ?? null,
-		isset( $registration_row[0] ) && false !== strpos( $registration_row[0], '<p class="description wpcpm-warning">The page is missing: re-activate the plugin to recreate it.</p>' ),
-	),
-	array( true, array( 'A public page anybody can post to.' ), true ) );
-ck( 'its fold says what a registration writes and where the Administrators see it, then the privacy policy the consent box links',
-	help_of( $registration_tab, 'Registrations from students' )[1] ?? null,
-	array(
-		'Each registration is written to the Airtable Students table with an empty Status, as the Airtable form writes it, unless the address belongs to an account on this site or is registered already; the Registrations tab of the Students screen lists every one. While this is off the page shows one sentence saying registrations are closed, and an Administrator a second saying why.',
-		'The form\'s consent box links to the WordPress.org privacy policy, not to this site\'s own privacy page.',
-	) );
-ck( 'Institutions offered is a checklist of the institutions\' stages Airtable lists, Confirmed ticked and the others not, with the empty value that lets every box be unticked',
-	array(
-		isset( $offered_row[0] ) && false !== strpos( $offered_row[0], '<input type="hidden" name="student_registration_stages[]" value="" />' ),
-		isset( $offered_row[0] ) && false !== strpos( $offered_row[0], '<input type="checkbox" name="student_registration_stages[]" value="Confirmed" checked=\'checked\' /> Confirmed' ),
-		isset( $offered_row[0] ) && false !== strpos( $offered_row[0], '<input type="checkbox" name="student_registration_stages[]" value="Student" /> Student' ),
-		isset( $offered_row[0] ) && false !== strpos( $offered_row[0], '<input type="checkbox" name="student_registration_stages[]" value="Under Review" /> Under Review' ),
-	),
-	array( true, true, true, true ) );
-ck( 'its help says which stage is read and its fold what an empty list does and when a new partner appears',
-	help_of( $registration_tab, 'Institutions offered' ),
-	array(
-		array( 'The Current Stage of the institutions the form lists; an institution at another stage is not offered.' ),
-		array( 'With none ticked, or no institution at a ticked stage, the form says registrations are closed. A new partner appears after the next institutions sync, every three hours.' ),
-	) );
-
-store_settings( array_merge( $defaults, array( 'student_registrations_enabled' => true, 'student_registration_stages' => array( 'Student' ) ) ) );
-$typed_tab = draw_settings( 'people' );
+store_settings( array_merge( $defaults, array( 'student_registration_stages' => array( 'Student' ) ) ) );
+$typed_card = draw_card( 'public-forms' );
 store_settings( $defaults );
-preg_match( '#<tr><th scope="row">(?:<label[^>]*>)?Institutions offered(?:</label>)?</th>.*?</tr>#s', $typed_tab, $typed_row );
-ck( 'with no list to draw, Institutions offered is the typed textarea of the pipeline stages row, one stage a line, holding the stage saved',
-	array(
-		isset( $typed_row[0] ) && 1 === preg_match( '#<textarea[^>]*name="student_registration_stages"[^>]*>Student</textarea>#', $typed_row[0] ),
-		isset( $typed_row[0] ) && false !== strpos( $typed_row[0], 'Type one stage per line.' ),
-		false !== strpos( $typed_tab, 'name="student_registrations_enabled" value="1" checked=\'checked\'' ),
-	),
-	array( true, true, true ) );
+
+ck( 'and with no list to draw they are typed, one a line, holding the stage saved, with a line saying so',
+    array( 1 === preg_match( '#<textarea[^>]*name="student_registration_stages"[^>]*>\s*Student</textarea>#', $typed_card ), false !== strpos( text_of( $typed_card ), 'Type one stage per line.' ) ), array( true, true ) );
+
+// The two emails the site sends by itself, and the first account it makes by itself: each says what happens while it is off.
+ck( 'the emails to students and mentors say who gets one and when, the first of them with the first sync\'s size while a sync makes the accounts',
+    array( $card_said['student-mentor-emails']['send_welcome_email'], $card_said['student-mentor-emails']['mentor_assigned_email'] ),
+    array(
+        array( 'name' => 'Email each new student a link to set a password when their account is made', 'hint' => 'It emails each new mentor too. A first sync makes about ninety accounts at once.', 'answers' => array( array( '1', 'Email each new student a link to set a password when their account is made', false ) ) ),
+        array( 'name' => 'Email a mentor when a student is assigned to them', 'hint' => 'One email lists every student just assigned. It goes out a few minutes later.', 'answers' => array( array( '1', 'Email a mentor when a student is assigned to them', true ) ) ),
+    ) );
+ck( 'a first account comes from the institution\'s contact email once its agreement is recorded, or by hand while the box is off',
+    $card_said['school-accounts']['institution_provision']['hint'],
+    'From the institution\'s contact email, once its agreement is recorded. While this is off, press Create account under Accounts.' );
+ck( 'the days for review count for an agreement and for an application, and the reminder is about the agreement',
+    $card_said['agreements-reports']['agreement_review_days']['hint'],
+    'From 1 to 60. A signed agreement or an application that waits longer is marked overdue, and a reminder about the agreement goes out every night.' );
+ck( 'an applicant waits under Course pending while the box that makes mentors is off, as it is by default',
+    array( $card_said['mentor-applications']['mentor_activation_enabled']['hint'], $card_said['mentor-applications']['mentor_activation_enabled']['answers'][0][2] ),
+    array( 'A selected applicant who has completed the course becomes a mentor. While this is off, they wait under Course pending.', false ) );
+
+// The Check against the Doc button the agreement's address was once said to feed is drawn on no screen.
+$settings_guide = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/31-admin-settings.md' ) );
+ck( 'the agreement\'s wording says which Doc it is, and neither the card nor the guide promises a Check against the Doc button',
+    array( $card_said['agreements-reports']['agreement_doc_url']['hint'], stripos( draw_card( 'agreements-reports' ) . $settings_guide, 'Check against the Doc' ) ),
+    array( 'The Google Doc the site\'s copy of the Collaboration Agreement came from. Google addresses only.', false ) );
+
+// The six emails Tools > Emails says go to it name the card, the list and the page.
+$institution_templates = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/mail/templates/institutions.php' );
+ck( 'the six institution emails that go to it name it as the card does, and none by an old name',
+    array(
+        substr_count( $institution_templates, 'to the people under Who is emailed, Institutions, in Settings, or, with none set, to every Administrator.' ),
+        substr_count( $institution_templates, 'Who reviews agreements' ),
+    ),
+    array( 6, 0 ) );
 
 preg_match( '#<tr><th scope="row">Token scopes</th>.*?</tr>#s', $states['connection'], $scopes_row );
-preg_match( '#<tr><th scope="row">Automatic sync</th>.*?</tr>#s', $states['people'], $sync_row );
+preg_match( '#<tr><th scope="row">Automatic sync</th>.*?</tr>#s', $states['advanced'], $sync_row );
 
 ck( 'the Token scopes row says one sentence, and its fold holds the scopes, each with what it is for, the schema scope with every list the screens draw from Airtable, and the line saying the list is the reference',
     isset( $scopes_row[0] ) ? $scopes_row[0] : null,
@@ -5997,7 +6332,7 @@ ck( 'the intros\' spacing rule is at least as specific as core\'s p.description,
 ck( 'and a fold\'s summary is a line in WordPress\'s link color that the pointer shows can be clicked',
     $fold_css, array( array( '#2271b1', 'pointer' ) ) );
 
-echo "\n=== One name for each thing: the title, the landing pages, the leaving rules ===\n";
+echo "\n=== One name for the screen, and an institution with no stage has not left ===\n";
 
 // The Settings design of 28 September 2026: the screen is titled with its name under the plugin's
 // menu, every audience has a landing page by that name, and the four rules for somebody who leaves
@@ -6010,337 +6345,15 @@ preg_match_all( '#<h1>(.*?)</h1>#s', draw_settings( 'connection' ), $title );
 ck( 'the screen\'s title is its name under the WPCredits Program menu, Settings, as the menu titles the page',
     $title[1], array( 'Settings' ) );
 
-/**
- * A landing page's row as drawn: its label, the address printed under its switch, and the sentence
- * printed in place of the address when the page is missing.
- *
- * @param string $html The tab.
- * @param string $name The switch's name.
- * @return array|null Null when the tab draws no such switch.
- */
-function landing_row( $html, $name ) {
-	foreach ( rows_of( $html ) as $row ) {
-		if ( false === strpos( $row['cell'], 'name="' . $name . '"' ) ) {
-			continue;
-		}
-
-		return array(
-			$row['label'],
-			preg_match( '#<p class="description"><a href="([^"]*)">\1</a></p>#', $row['cell'], $address ) ? $address[1] : null,
-			preg_match( '#<p class="description wpcpm-warning">([^<]*)</p>#', $row['cell'], $missing ) ? html_entity_decode( $missing[1], ENT_QUOTES ) : null,
-		);
-	}
-
-	return null;
-}
-
-$landing_tabs = array(
-	'mentor_home'      => 'people',
-	'student_home'     => 'people',
-	'institution_home' => 'institutions',
-	'sponsor_home'     => 'sponsors',
-);
-
-$published = array();
-
-foreach ( $landing_tabs as $name => $tab ) {
-	$published[ $name ] = landing_row( draw_settings( $tab ), $name );
-}
-
-WPCPM_Mentors_Dashboard::$url      = '';
-WPCPM_Students_Dashboard::$url     = '';
-WPCPM_Institutions_Dashboard::$url = '';
-WPCPM_Sponsors_Dashboard::$url     = '';
-
-$missing = array();
-
-foreach ( $landing_tabs as $name => $tab ) {
-	$missing[ $name ] = landing_row( draw_settings( $tab ), $name );
-}
-
-WPCPM_Mentors_Dashboard::$url      = 'https://example.test/mentor-report-card/';
-WPCPM_Students_Dashboard::$url     = 'https://example.test/student-dashboard/';
-WPCPM_Institutions_Dashboard::$url = 'https://example.test/institution-dashboard/';
-WPCPM_Sponsors_Dashboard::$url     = 'https://example.test/sponsor-dashboard/';
-
-ck( 'each audience\'s landing page is called its landing page, the sponsors\' too, and each row prints its page\'s address under the switch',
-    $published,
-    array(
-        'mentor_home'      => array( 'Mentor landing page', 'https://example.test/mentor-report-card/', null ),
-        'student_home'     => array( 'Student landing page', 'https://example.test/student-dashboard/', null ),
-        'institution_home' => array( 'Institution landing page', 'https://example.test/institution-dashboard/', null ),
-        'sponsor_home'     => array( 'Sponsor landing page', 'https://example.test/sponsor-dashboard/', null ),
-    ) );
-
-ck( 'and with its page missing, each says so in the same words',
-    $missing,
-    array_map(
-        function ( $label ) {
-            return array( $label, null, 'The page is missing: re-activate the plugin to recreate it.' );
-        },
-        array(
-            'mentor_home'      => 'Mentor landing page',
-            'student_home'     => 'Student landing page',
-            'institution_home' => 'Institution landing page',
-            'sponsor_home'     => 'Sponsor landing page',
-        )
-    ) );
-
-// The same words because the same code: the four landing pages are drawn by one row, and each row that
-// prints a page, the four and the four application forms (the students' since 1.123.54), prints its address, or the sentence saying
-// it is missing, through one line of the rows class. The student interest form's row (1.123.64) prints
-// its page's address through the same line, the fifth call the screen makes of it, and says a sentence
-// of its own with no page, since an editor places that form and no activation makes it a page.
-preg_match_all( "/WPCPM_Settings_Rows::landing_row\(\s*'([a-z_]+)'/", $screen_source, $landing_drawn );
-
-ck( 'the four landing pages are drawn by the one landing row, and the sentence saying a page is missing is written once, in the rows\' page line',
-    array( $landing_drawn[1], substr_count( $screen_source . $rows_file_source, 'The page is missing: re-activate the plugin to recreate it.' ), substr_count( $screen_source, 'WPCPM_Settings_Rows::page_line( ' ) ),
-    array( array( 'mentor_home', 'student_home', 'institution_home', 'sponsor_home' ), 1, 5 ) );
-
-// The student's page is the Student Report Card, as the toolbar names it for the student; the name
-// it had before, My Program, is one the page no longer carries.
-$student_row = null;
-
-foreach ( rows_of( draw_settings( 'people' ) ) as $row ) {
-	if ( 'Student landing page' === $row['label'] ) {
-		$student_row = $row;
-	}
-}
-
-// The switch's words, then its help: the row's first line of help, the page's address after it.
-ck( 'the Student landing page names the Student Report Card, as the Mentor landing page names the Mentor Report Card',
-    null === $student_row ? null : array(
-        preg_match( '#name="student_home" value="1"[^>]*> ([^<]*)</label>#', $student_row['cell'], $switch ) ? html_entity_decode( $switch[1], ENT_QUOTES ) : null,
-        help_of( draw_settings( 'people' ), 'Student landing page' )[0][0],
-        false !== strpos( $student_row['cell'], 'My Program' ),
-    ),
-    array(
-        'Use the Student Report Card page as the student dashboard',
-        'Students go there when they log in and in place of the wp-admin Dashboard; their "Student Report Card" toolbar link is there either way.',
-        false,
-    ) );
-
-// Since 1.123.24 the three application forms link the WordPress.org privacy policy (the site's
-// owner, 22 October 2026), so a missing privacy page keeps no form from the public, and no switch's
-// row warns of one; each says in its fold, last, which policy its form links, the row's help staying
-// its one sentence. This screen is drawn with no privacy page at all, since this file defines no
-// get_privacy_policy_url(), which is where the warning showed.
-$policy_note      = 'The form\'s consent box links to the WordPress.org privacy policy, not to this site\'s own privacy page.';
-$application_rows = array();
-
-foreach ( array( 'people' => 'Applications from mentors', 'institutions' => 'Applications from institutions', 'sponsors' => 'Applications from sponsors' ) as $tab => $label ) {
-	$drawn_tab = draw_settings( $tab );
-	$said      = help_of( $drawn_tab, $label );
-
-	$application_rows[ $label ] = array( null === $said ? null : $said[0], null === $said ? null : end( $said[1] ), strpos( $drawn_tab, 'No privacy policy page is set' ) );
-}
-
-ck( 'each application form\'s switch says, last in its fold, that its form links the WordPress.org privacy policy, its help the one line saying anybody can post to it, and none warns of a missing privacy page',
-    $application_rows,
-    array_fill_keys( array( 'Applications from mentors', 'Applications from institutions', 'Applications from sponsors' ), array( array( 'A public page anybody can post to.' ), $policy_note, false ) ) );
-
-/**
- * A leaving rule's answers as drawn, in their order: each one's value, its words, and whether it is
- * ticked; null when the rule's radios are not the one fieldset of the row.
- *
- * @param string $html The tab.
- * @param string $name The rule's name.
- * @return array[]|null
- */
-function answers_of( $html, $name ) {
-	$quoted = preg_quote( $name, '#' );
-
-	if ( ! preg_match( '#<fieldset>(?:<legend class="screen-reader-text"><span>[^<]*</span></legend>)?((?:<label><input type="radio" name="' . $quoted . '"[^>]*> [^<]*</label>(?:<br>|<br />)?)+)</fieldset>#', $html, $fieldset ) ) {
-		return null;
-	}
-
-	preg_match_all( '#<input type="radio" name="' . $quoted . '" value="([^"]*)"([^>]*)> ([^<]*)</label>#', $fieldset[1], $radios, PREG_SET_ORDER );
-
-	$answers = array();
-
-	foreach ( $radios as $radio ) {
-		$answers[] = array( $radio[1], html_entity_decode( $radio[3], ENT_QUOTES ), false !== strpos( $radio[2], 'checked' ) );
-	}
-
-	return $answers;
-}
-
-/**
- * What a screen reader names a leaving rule's group of answers by: the legend of its fieldset.
- *
- * @param string $html The tab.
- * @param string $name The rule's name.
- * @return string|null Null when the fieldset has no legend.
- */
-function legend_of( $html, $name ) {
-	return preg_match( '#<fieldset><legend class="screen-reader-text"><span>([^<]*)</span></legend><label><input type="radio" name="' . preg_quote( $name, '#' ) . '"#', $html, $legend ) ? html_entity_decode( $legend[1], ENT_QUOTES ) : null;
-}
-
-$rules = array(
-	'on_inactive'             => 'people',
-	'student_on_inactive'     => 'people',
-	'institution_on_inactive' => 'institutions',
-	'sponsor_on_inactive'     => 'sponsors',
-);
-
-// The two answers each rule offers, the one that takes the role or the access away first, then the
-// one that leaves it: value and words.
-$remove_then_leave = array(
-	'on_inactive'             => array( array( 'revoke', 'Remove the Mentor role' ), array( 'keep', 'Leave the role in place' ) ),
-	'student_on_inactive'     => array( array( 'revoke', 'Remove the Student role, so they lose access to Student-level content' ), array( 'keep', 'Leave the role in place' ) ),
-	// Task 25, fix round 2: the sentence says what a school with no settled agreement shows its people now.
-	'institution_on_inactive' => array( array( 'revoke', 'Remove its people, so they lose access to its students' ), array( 'keep', 'Leave its people in place, its representatives seeing only the Overview and the Agreement' ) ),
-	'sponsor_on_inactive'     => array( array( 'revoke', 'Remove its accounts from the sponsor, so they lose access to its Sponsor Dashboard' ), array( 'keep', 'Leave their access in place' ) ),
-);
-
-/**
- * The answers each rule should draw with a given answer stored for every rule: the two answers in
- * their order, the stored one ticked.
- *
- * @param array $answers Rule => its two answers, each its value and its words.
- * @param array $stored  Rule => the answer stored.
- * @return array
- */
-function rules_ticked( array $answers, array $stored ) {
-	$want = array();
-
-	foreach ( $answers as $name => $pair ) {
-		foreach ( $pair as $answer ) {
-			$want[ $name ][] = array( $answer[0], $answer[1], $stored[ $name ] === $answer[0] );
-		}
-	}
-
-	return $want;
-}
-
-/**
- * Every rule's answers as its tab draws them.
- *
- * @param array $rules Rule => the tab that draws it.
- * @return array
- */
-function rules_drawn( array $rules ) {
-	$drawn = array();
-
-	foreach ( $rules as $name => $tab ) {
-		$drawn[ $name ] = answers_of( draw_settings( $tab ), $name );
-	}
-
-	return $drawn;
-}
-
-store_settings( $defaults );
-
-$defaults_drawn = rules_drawn( $rules );
-$rule_defaults  = array_intersect_key( WPCPM_Settings::defaults(), $rules );
-
-ck( 'each of the four leaving rules is one fieldset of two answers, the one that removes the role or the access first and the one that leaves it second, the default ticked',
-    array( $defaults_drawn, $rule_defaults ),
-    array(
-        rules_ticked( $remove_then_leave, $rule_defaults ),
-        array(
-            'on_inactive'             => 'revoke',
-            'student_on_inactive'     => 'revoke',
-            'institution_on_inactive' => 'revoke',
-            'sponsor_on_inactive'     => 'keep',
-        ),
-    ) );
-
-$first_words = array();
-
-foreach ( $defaults_drawn as $name => $answers ) {
-	foreach ( (array) $answers as $answer ) {
-		$first_words[ $name ][] = strtok( $answer[1], ' ' );
-	}
-}
-
 // Decision of 13 November 2026: the words say what happens, and an empty stage has not left.
-$inst_html = html_entity_decode( draw_settings( 'institutions' ), ENT_QUOTES );
 $adv_html  = html_entity_decode( draw_settings( 'advanced' ), ENT_QUOTES );
 
-ck( 'the Its people row\'s help says either choice stops the agreement counting, in one short sentence',
-    array(
-        // Task 25, fix round 2: the sentence says what a school with no settled agreement shows its people now.
-        false !== strpos( $inst_html, '<p class="description">Either way its agreement stops counting as recorded, and until it is back at an active stage its representatives see only the Overview and the Agreement.</p>' ),
-        strlen( 'Either way its agreement stops counting as recorded, and until it is back at an active stage its representatives see only the Overview and the Agreement.' ) <= 160,
-    ),
-    array( true, true ) );
-ck( 'and its Details fold says an institution with no stage has not left',
-    false !== strpos( $inst_html, 'An institution leaves the pipeline when Airtable moves it to a stage outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the sync leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.' ),
-    true );
-// G8: once the site keeps the record, a school leaves the pipeline when its stage is moved on its Partnership card.
-$g8_saved = WPCPM_Settings::get();
-WPCPM_Settings::patch( array( 'institutions_on_site' => true ) );
-$g8_site = html_entity_decode( draw_settings( 'institutions' ), ENT_QUOTES );
-WPCPM_Settings::patch( array( 'institutions_on_site' => ! empty( $g8_saved['institutions_on_site'] ) ) );
-ck( 'G8: in site mode the Its people fold\'s first sentence names the Partnership card and its second the Institutions check, the rest word for word; off it reads as before', array(
-	false !== strpos( $g8_site, 'An institution leaves the pipeline when its stage is moved, on its Partnership card, to one outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the Institutions check leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.' ),
-	false !== strpos( $g8_site, 'when Airtable moves it' ),
-	false !== strpos( html_entity_decode( draw_settings( 'institutions' ), ENT_QUOTES ), 'An institution leaves the pipeline when Airtable moves it to a stage outside' ),
-), array( true, false, true ) );
 ck( 'and the Advanced tab\'s stages row keeps its help to one short sentence and says in its Details fold that one with no stage at all is left alone',
     array(
         false !== strpos( $adv_html, '<p class="description">An institution at any of these stages is in the pipeline, and one moved to a stage outside the list has left it, so the list cannot be left empty.</p>' ),
         false !== strpos( $adv_html, 'An institution with no stage at all is left alone: the sync does not close its agreement or take its people off it.' ),
     ),
     array( true, true ) );
-
-ck( 'and the four rules\' answers begin with the same words, Remove and then Leave',
-    $first_words,
-    array_fill_keys( array_keys( $rules ), array( 'Remove', 'Leave' ) ) );
-
-// A screen reader entering a rule's answers hears the group's name first, the question the rule
-// answers, as core's forms name a group of radios: "Its people" and "Its accounts" name what two of
-// them decide, and the heading above says when, which the group then says itself.
-$legends = array();
-
-foreach ( $rules as $name => $tab ) {
-	$legends[ $name ] = legend_of( draw_settings( $tab ), $name );
-}
-
-ck( 'and each rule\'s answers are a group named for a screen reader by the question it answers',
-    $legends,
-    array(
-        'on_inactive'             => 'When a mentor is no longer active',
-        'student_on_inactive'     => 'When a student leaves the program',
-        'institution_on_inactive' => 'When an institution leaves the pipeline',
-        'sponsor_on_inactive'     => 'When a sponsor is no longer Approved',
-    ) );
-
-$rules_other = array(
-	'on_inactive'             => 'keep',
-	'student_on_inactive'     => 'keep',
-	'institution_on_inactive' => 'keep',
-	'sponsor_on_inactive'     => 'revoke',
-);
-
-store_settings( array_merge( $defaults, $rules_other ) );
-
-$other_drawn = rules_drawn( $rules );
-
-// What each tab's form posts for its rules, as a browser sends it: the ticked answer's value.
-$posted = array();
-
-foreach ( $rules as $name => $tab ) {
-	foreach ( (array) $other_drawn[ $name ] as $answer ) {
-		if ( $answer[2] ) {
-			$posted[ $tab ][ $name ] = $answer[0];
-		}
-	}
-}
-
-$saved_back = array();
-
-foreach ( $posted as $tab => $fields ) {
-	store_settings( array_merge( $defaults, $rules_other ) );
-	press_tab( $tab, $fields );
-
-	$saved_back = array_merge( $saved_back, array_intersect_key( WPCPM_Settings::get(), $fields ) );
-}
-
-ck( 'and with each rule stored at its other answer, that answer is the one ticked, and the tab\'s Save posts it back as stored',
-    array( $other_drawn, $saved_back ),
-    array( rules_ticked( $remove_then_leave, $rules_other ), $rules_other ) );
 
 $GLOBALS['umeta'] = array();
 
@@ -6444,7 +6457,7 @@ ck( 'the Mentor Status Checker\'s screen opens on its Settings section: after it
 // The token is not one of the checker's settings: that link still opens the Settings screen, where
 // the token is, and nothing else on the screen does.
 ck( 'and its one link to the Settings screen is the token\'s, which is kept there',
-    array( preg_match_all( '#href="[^"]*page=wpcpm-settings\b#', $checker_screen ), substr_count( $checker_screen, '<a href="https://example.test/wp-admin/admin.php?page=wpcpm-settings">Open settings</a>' ), substr_count( $checker_screen, 'id="settings"' ) ),
+    array( preg_match_all( '#href="[^"]*page=wpcpm-settings\b#', $checker_screen ), substr_count( $checker_screen, '<a href="' . esc_url( WPCPM_Settings_Screen::settings_url( 'connection' ) ) . '">Open settings</a>' ), substr_count( $checker_screen, 'id="settings"' ) ),
     array( 1, 1, 1 ) );
 
 // Since 1.122.33 the applications selected on this site are checked without Airtable.
@@ -6453,7 +6466,7 @@ preg_match( '#<button type="button" class="button" id="wpcpm-checker-run-apply"[
 preg_match( '#<button type="button" class="button" id="wpcpm-checker-promote-all"[^>]*>#', $checker_screen, $promote_all_button );
 ck( 'the Mentor Status Checker\'s screen with Airtable not connected says what is checked and what is not, and its run buttons are enabled; Promote all eligible waits for a row to promote',
     array(
-        1 === substr_count( $checker_screen, 'Airtable is not connected: the applications selected on this site are checked, Airtable&#039;s mentors are not, and a mentor made from an application gets no Airtable row until it is. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-settings">Open settings</a>' ),
+        1 === substr_count( $checker_screen, 'Airtable is not connected: the applications selected on this site are checked, Airtable&#039;s mentors are not, and a mentor made from an application gets no Airtable row until it is. <a href="' . esc_url( WPCPM_Settings_Screen::settings_url( 'connection' ) ) . '">Open settings</a>' ),
         false === strpos( $run_dry_button[0], 'disabled' ),
         false === strpos( $run_apply_button[0], 'disabled' ),
         false !== strpos( $promote_all_button[0], 'disabled' ),
@@ -6679,77 +6692,45 @@ ck( 'guide 31 has no Tools tab and says the tools keep their settings on their o
     array( 1 === preg_match( '/^### The Tools tab$/m', $guide_31 ), false !== strpos( $guide_31, 'eighth' ), false !== strpos( $guide_31, 'The tools keep their own settings on their screens' ), $tool_parts ),
     array( false, false, true, array_fill_keys( array( 'Mentor Status Checker', 'Need help?', 'Emails' ), true ) ) );
 
-echo "\n=== The Sponsors tab keeps the tiers' switch and grace date, and saves them in its own scope ===\n";
+echo "\n=== The Sponsor tiers card holds the switch and the grace date, and saves them alone ===\n";
 
-// The switch that launches the sponsor tiers and the grace date the daily run waits for, drawn by the
-// Sponsors tab in a section of their own, last, as its other rows are drawn: one sentence under each
-// control and the rest in its Details fold, the switch's fold holding the list of everything it turns
-// on. Each is saved by the Sponsors tab alone: a save of any other tab, or of a tool's Settings
-// section, leaves both as they were, whatever its request holds.
+// The switch and the day the tiers count from. Each is saved by this card alone: a save of any other card, tab or tool
+// leaves both as they were, whatever its request holds.
 store_settings( $defaults );
-$tiers_tab = draw_settings( 'sponsors' );
-$tiers_at  = strpos( $tiers_tab, '<h2>Tiers</h2>' );
-$tiers_end = false === $tiers_at ? false : strpos( $tiers_tab, '</table>', $tiers_at );
-$tiers_row = false === $tiers_end ? array() : array_column( rows_of( substr( $tiers_tab, $tiers_at, $tiers_end - $tiers_at ) ), 'label' );
+$tiers_said = card_says( draw_card( 'sponsor-tiers' ) );
 
-ck( 'the Sponsors tab ends on the Tiers section: the switch, then the grace date',
-    array( $tiers_row, false !== $tiers_end && false === strpos( substr( $tiers_tab, $tiers_end ), '<h2>' ) ),
-    array( array( 'Sponsor tiers', 'Tier grace date' ), true ) );
-
-ck( 'the switch is a box labeled as the launch it is, off by default, and the old label is gone',
+ck( 'the card is the switch, off by default, and the day, each with what it does',
+    $tiers_said,
     array(
-        false !== strpos( $tiers_tab, '<tr><th scope="row">Sponsor tiers</th><td><label><input type="checkbox" name="sponsor_tiers_live" value="1"> Launch the sponsor tiers</label>' ),
-        strpos( $screen_source, 'Show sponsors their tier' ),
-    ),
-    array( true, false ) );
-
-// The box is the launch: ticking it publishes the Partners page, whose theme template prints the
-// tiers and their amounts, and turns on every surface the tiers have. The one sentence says what it does to the page; the fold
-// names each other surface, each sponsor's record among them, whose tiers no sponsor sees until then. The
-// Sponsor Dashboard's cards are named by the titles they carry since 27 September 2026, Sponsorship
-// and Badge without "Your", and the At a glance tiles the switch gates beside them: the tier's and
-// the returned event's (Institutions release 3; the next event's and the reports' left the strip).
-ck( 'and says in one sentence what turning it on and off does to the Partners page, its fold naming every other surface the switch gates, and where the tiers are set until then',
-    help_of( $tiers_tab, 'Sponsor tiers' ),
-    array(
-        array( 'Turning this on is the launch: it publishes the Partners page, and turning it off returns the page to draft.' ),
-        array(
-            'It also turns on the Sponsors block and its strip on the landing page, the badge a sponsor puts on its own site, the application form\'s tier question, the handbook listing for Administrators, the partnership tiles a track\'s students see and the offers its partners keep for them, the description for the partner page, the caps a tier puts on posts, and the dormant state; on the Sponsor Dashboard, the At a glance tiles for the tier and for a returned event, the Sponsorship card, the Badge card and the badge in the Sponsor Dashboard\'s header, the Reports card and the reports a sponsor\'s members open there, and the Events card with its planner; and the events lists on the Student Report Card, the Mentor Report Card and the Institution Dashboard, with the Administrator Dashboard\'s Events card and the Overview\'s count of the events waiting, and the reminders the day before each approved event.',
-            'Off until the program announces the tiers: while it is off, Administrators set tiers, terms and funded lines in each sponsor\'s record, and no sponsor sees them.',
+        'sponsor_tiers_live'       => array(
+            'name'    => 'Use the sponsor tiers',
+            'hint'    => 'Turning this off hides the Partners page, the Sponsors block, the badges, the sponsors\' events and each sponsor\'s "Your sponsorship" page. Nothing is deleted.',
+            'answers' => array( array( '1', 'Use the sponsor tiers', false ) ),
+        ),
+        'sponsor_tier_grace_until' => array(
+            'name'    => 'Tier grace date',
+            'hint'    => 'Until this day ends, every post from a sponsor stays on the site. After it, a sponsor with too many posts for its tier has the newest ones hidden, not deleted.',
+            'answers' => array(),
         ),
     ) );
+ck( 'the day is a date field holding the one stored',
+    1 === preg_match( '#<input type="date"[^>]*name="sponsor_tier_grace_until"[^>]*value="2026-12-31"#', draw_card( 'sponsor-tiers' ) ), true );
 
 store_settings( array_merge( $defaults, array( 'sponsor_tiers_live' => true ) ) );
-ck( 'and is drawn ticked while the switch is on',
-    false !== strpos( draw_settings( 'sponsors' ), '<input type="checkbox" name="sponsor_tiers_live" value="1" checked=\'checked\'> Launch the sponsor tiers' ),
-    true );
+ck( 'and the switch is drawn ticked while the tiers are on',
+    card_says( draw_card( 'sponsor-tiers' ) )['sponsor_tiers_live']['answers'][0][2], true );
 store_settings( $defaults );
 
-// "Until this day, included" is not how US English says a day belongs to a period: "Through".
-ck( 'the grace date is a date field holding the day stored, and says through which day nothing goes dormant, in US English, its fold what happens from the day after',
-    array(
-        false !== strpos( $tiers_tab, '<input type="date" id="wpcpm-sponsor_tier_grace_until" name="sponsor_tier_grace_until" value="2026-12-31" class="regular-text" autocomplete="off" />' ),
-        help_of( $tiers_tab, 'Tier grace date' ),
-        strpos( $screen_source, 'Until this day, included' ),
-    ),
-    array(
-        true,
-        array( array( 'Through this day, nothing a sponsor\'s tier does not cover goes dormant.' ), array( 'From the day after, the daily run applies the tiers as set.' ) ),
-        false,
-    ) );
+// Every mail meant for a sponsor's Administrator takes one road, the assigned one, else these addresses, else every
+// Administrator (`WPCPM_Sponsor_Interests::mail_manager()`).
+ck( 'the sponsors\' list says it gets every new application, and the news of a sponsor with no Administrator of its own',
+    card_says( draw_card( 'who-is-emailed' ) )['sponsor_notify']['hint'],
+    'A new sponsor application, and any news of a sponsor that has no Administrator of its own.' );
 
-// Every mail meant for a sponsor's program manager takes one road, the assigned manager, else the
-// Interest mail's addresses, else every manager (WPCPM_Sponsor_Interests::mail_manager()); the
-// row's fold names each mail on that road, the tiers run's term-end mail and the event planner's
-// among them.
-ck( 'the Interest mail\'s row says in its fold every mail meant for a sponsor\'s Administrator, the thirty-day mail of a term\'s end and the mails about the events it plans among them, and that a new application comes here too',
-    help_of( $tiers_tab, 'Who is mailed' )[1],
-    array( 'A sponsor\'s interests, a mentor it would like to sponsor, its signed agreement, a problem reported with one of its codes, a warning that its codes are running low, the mail thirty days before its term ends and the mails about the events it plans, changes or cancels go to its assigned Administrator, and to these addresses when it has none. Every new sponsor application comes here too, since a new application has no Administrator yet.' ) );
-
-// Each key, through the real handler: the Sponsors tab's Save writes it, by its own rule, and the Save
-// of every other tab and of each tool's Settings section leaves it as stored, though its request
-// carries it. The switch is a box, so the Sponsors tab's Save with the box unticked turns it off.
-$other_scopes = array_values( array_diff( array_keys( WPCPM_Settings::scopes() ), array( 'sponsors' ) ) );
+// Each key, through the real handler: the card's Save writes it, by its own rule, and the Save of every other card
+// and tab and of each tool's Settings section leaves it as stored, though its request carries it. The switch is a
+// box, so the card's Save with the box unticked turns it off.
+$other_scopes = array_values( array_diff( array_keys( WPCPM_Settings::scopes() ), array( 'sponsor-tiers' ) ) );
 $switch_kept  = array();
 $grace_kept   = array();
 
@@ -6766,22 +6747,22 @@ foreach ( $other_scopes as $scope ) {
 }
 
 store_settings( $defaults );
-press_tab( 'sponsors', array( 'sponsor_tiers_live' => '1' ) );
+press_tab( 'sponsor-tiers', array( 'sponsor_tiers_live' => '1' ) );
 $switched_on_here = WPCPM_Settings::get()['sponsor_tiers_live'];
-press_tab( 'sponsors', array() );
+press_tab( 'sponsor-tiers', array() );
 $switched_off_here = WPCPM_Settings::get()['sponsor_tiers_live'];
 
-ck( 'sponsor_tiers_live is written by the Sponsors tab\'s Save, on with the box ticked and off with it unticked, and left as stored by every other tab\'s and tool\'s Save',
+ck( 'sponsor_tiers_live is written by the Sponsor tiers card\'s Save, on with the box ticked and off with it unticked, and left as stored by every other card\'s, tab\'s and tool\'s Save',
     array( $switched_on_here, $switched_off_here, $switch_kept ),
     array( true, false, array_fill_keys( $other_scopes, array( true, false ) ) ) );
 
 store_settings( $defaults );
-press_tab( 'sponsors', array( 'sponsor_tier_grace_until' => '2027-06-30' ) );
+press_tab( 'sponsor-tiers', array( 'sponsor_tier_grace_until' => '2027-06-30' ) );
 $grace_here = WPCPM_Settings::get()['sponsor_tier_grace_until'];
-press_tab( 'sponsors', array( 'sponsor_tier_grace_until' => '2027-02-30' ) );
+press_tab( 'sponsor-tiers', array( 'sponsor_tier_grace_until' => '2027-02-30' ) );
 $grace_refused = WPCPM_Settings::get()['sponsor_tier_grace_until'];
 
-ck( 'sponsor_tier_grace_until is written by the Sponsors tab\'s Save, a day that is not real leaving the stored one, and left as stored by every other tab\'s and tool\'s Save',
+ck( 'sponsor_tier_grace_until is written by the Sponsor tiers card\'s Save, a day that is not real leaving the stored one, and left as stored by every other card\'s, tab\'s and tool\'s Save',
     array( $grace_here, $grace_refused, $grace_kept ),
     array( '2027-06-30', '2027-06-30', array_fill_keys( $other_scopes, '2026-12-31' ) ) );
 
@@ -7275,14 +7256,14 @@ $GLOBALS['users'] = array(
 );
 $GLOBALS['manage'] = array( 11, 12 );
 $POLAND = 'recPOLAND00000001';
-$EGYPT  = 'recEGYPT00000001';
+$EGYPT  = 'recEGYPT000000001';
 
 ck( 'the areas and the region overrides are settings, empty to start with',
     array( $defaults['institution_areas'], $defaults['institution_regions'] ),
     array( array( 'countries' => array(), 'regions' => array() ), array() ) );
-ck( 'and in the Institutions scope alone',
+ck( 'and in the set of their own card alone',
     array_keys( array_filter( array_map( static function ( $scope ) { return in_array( 'institution_areas', WPCPM_Settings::scope_keys( $scope ), true ) && in_array( 'institution_regions', WPCPM_Settings::scope_keys( $scope ), true ); }, array_combine( array_keys( $scopes ), array_keys( $scopes ) ) ) ) ),
-    array( 'institutions' ) );
+    array( 'areas' ) );
 
 $GLOBALS['opts'] = array();
 $before = WPCPM_Settings::get();
@@ -7293,42 +7274,41 @@ $saved  = WPCPM_Settings::save(
 		'agreement_review_days' => '9',
 		'mail_contact'        => 'someone@example.org',
 	),
-	'institutions'
+	'areas'
 );
-ck( 'a save of the Institutions scope writes the areas and the moves',
+ck( 'a save of the card writes the areas and the moves',
     array( $saved['institution_areas'], $saved['institution_regions'] ),
     array( array( 'countries' => array( $POLAND => 11 ), 'regions' => array( 'europe' => 12 ) ), array( $EGYPT => 'middle-east' ) ) );
-ck( 'and the scope\'s other settings, and no other scope\'s', array( $saved['agreement_review_days'], $saved['mail_contact'] ), array( 9, $before['mail_contact'] ) );
+ck( 'and no other card\'s or tab\'s settings, though the request holds them', array( $saved['agreement_review_days'], $saved['mail_contact'] ), array( $before['agreement_review_days'], $before['mail_contact'] ) );
 
 $GLOBALS['opts'] = array();
-WPCPM_Settings::save( array( 'institution_areas' => array( 'regions' => array( 'europe' => '12' ) ) ), 'institutions' );
-$other = WPCPM_Settings::save( array( 'institution_areas' => array( 'regions' => array( 'asia' => '11' ) ) ), 'people' );
-ck( 'a save of another scope leaves the areas alone', $other['institution_areas'], array( 'countries' => array(), 'regions' => array( 'europe' => 12 ) ) );
+WPCPM_Settings::save( array( 'institution_areas' => array( 'regions' => array( 'europe' => '12' ) ) ), 'areas' );
+$other = WPCPM_Settings::save( array( 'institution_areas' => array( 'regions' => array( 'asia' => '11' ) ) ), 'school-accounts' );
+ck( 'a save of another card leaves the areas alone', $other['institution_areas'], array( 'countries' => array(), 'regions' => array( 'europe' => 12 ) ) );
 
 $kept = WPCPM_Settings::save(
 	array(
-		'institution_areas'     => array( 'regions' => array( 'europe' => '13' ) ),
-		'agreement_review_days' => '11',
+		'institution_areas'   => array( 'regions' => array( 'europe' => '13' ) ),
+		'institution_regions' => array( 'move_country' => $EGYPT, 'move_region' => 'asia' ),
 	),
-	'institutions'
+	'areas'
 );
-ck( 'a refused areas post keeps the stored areas and saves the scope\'s other settings',
-    array( $kept['institution_areas'], $kept['agreement_review_days'] ),
-    array( array( 'countries' => array(), 'regions' => array( 'europe' => 12 ) ), 11 ) );
+ck( 'a refused areas post keeps the stored areas and saves the country\'s move',
+    array( $kept['institution_areas'], $kept['institution_regions'] ),
+    array( array( 'countries' => array(), 'regions' => array( 'europe' => 12 ) ), array( $EGYPT => 'asia' ) ) );
 ck( 'and last_refused() names the sentence',
     WPCPM_Settings::last_refused(),
     array( 'institution_areas' => 'That account is not an Administrator, so the areas were not saved.' ) );
 
-$twice = WPCPM_Settings::save( array( 'institution_areas' => array( 'countries' => array( $POLAND => '12' ), 'add_country' => $POLAND, 'add_user' => '11' ) ), 'institutions' );
+$twice = WPCPM_Settings::save( array( 'institution_areas' => array( 'countries' => array( $POLAND => '12' ), 'add_country' => $POLAND, 'add_user' => '11' ) ), 'areas' );
 ck( 'a country given twice is refused and the refusal names it',
     array( $twice['institution_areas']['countries'], WPCPM_Settings::last_refused() ),
     array( array(), array( 'institution_areas' => 'Poland is already given to Bo Boss. Change it in its own row, so the country has one Administrator.' ) ) );
 
-$drawn = draw_settings( 'institutions' );
-ck( 'the Institutions tab draws the Areas section after Applications and enrollment, before the Landing page',
-    array( strpos( $drawn, 'Applications and enrollment' ) < strpos( $drawn, 'Areas of responsibility' ), strpos( $drawn, 'Areas of responsibility' ) < strpos( $drawn, 'Landing page' ) ),
-    array( true, true ) );
-ck( 'in the settings form, with the areas\' own fields', array( false !== strpos( $drawn, 'name="institution_areas[regions][europe]"' ), false !== strpos( $drawn, 'name="institution_regions[move_region]"' ) ), array( true, true ) );
+$drawn = draw_card( 'areas' );
+ck( 'the card draws the areas\' own fields, the regions, the country to give away and the country to move, under the anchor their links have always had',
+    array( substr_count( $drawn, 'id="wpcpm-areas"' ), substr_count( $drawn, 'name="institution_areas[regions][europe]"' ), substr_count( $drawn, 'name="institution_areas[add_country]"' ), substr_count( $drawn, 'name="institution_areas[add_user]"' ), substr_count( $drawn, 'name="institution_regions[move_country]"' ), substr_count( $drawn, 'name="institution_regions[move_region]"' ) ),
+    array( 1, 1, 1, 1, 1, 1 ) );
 
 echo "\n=== The whole-branch review: turning people_shadow off clears the fill's staging (item 160) ===\n";
 
@@ -7368,9 +7348,9 @@ function w1b_cleared( $from, $to, $students = null, $mentors = null, $how = 'tab
 	if ( 'patch' === $how ) {
 		WPCPM_Settings::patch( array( 'people_shadow' => $to ) );
 	} elseif ( 'scope' === $how ) {
-		WPCPM_Settings::save( array( 'people_shadow' => $to ? '1' : '' ), 'advanced' );
+		WPCPM_Settings::save( array( 'people_shadow' => $to ? '1' : '' ), 'advanced-options' );
 	} else {
-		press_tab( 'advanced', $to ? array( 'people_shadow' => '1' ) : array() );
+		press_tab( 'advanced-options', $to ? array( 'people_shadow' => '1' ) : array() );
 	}
 	$cleared = WPCPM_People_Fill::$cleared;
 	unset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ], $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] );
@@ -7504,23 +7484,24 @@ unset( $GLOBALS['signed_in'] );
 echo "\n=== The Settings screen once the site keeps both records ===\n";
 
 $GLOBALS['signed_in'] = 71;
-$old_base_tabs        = array( 'connection', 'people', 'institutions', 'advanced' );
+$old_base_tabs        = array( 'connection', 'program', 'advanced' );
+$old_base_forms       = array_merge( array( 'connection' ), $the_cards, array( 'advanced' ) );
 $old_base_said        = array();
 $old_base_drawn       = array();
 
 foreach ( array( 'before' => false, 'after' => true ) as $old_base_when => $old_base_on ) {
 	foreach ( $old_base_tabs as $old_base_tab ) {
 		store_settings( array_merge( $defaults, array( 'people_on_site' => $old_base_on, 'institutions_on_site' => $old_base_on ) ) );
-		$old_base_drawn[ $old_base_when ][ $old_base_tab ] = draw_settings( $old_base_tab );
+		$old_base_drawn[ $old_base_when ][ $old_base_tab ] = 'program' === $old_base_tab ? draw_program() : draw_settings( $old_base_tab );
 		$old_base_said[ $old_base_when ][ $old_base_tab ]  = substr_count( $old_base_drawn[ $old_base_when ][ $old_base_tab ], 'Airtable' ) > 0;
 	}
 }
 
-ck( 'before the switch the four tabs say Airtable; once the site keeps both records only the Connection tab does',
+ck( 'before the switch the three tabs say Airtable; once the site keeps both records only the Connection tab does',
 	$old_base_said,
 	array(
-		'before' => array( 'connection' => true, 'people' => true, 'institutions' => true, 'advanced' => true ),
-		'after'  => array( 'connection' => true, 'people' => false, 'institutions' => false, 'advanced' => false ),
+		'before' => array( 'connection' => true, 'program' => true, 'advanced' => true ),
+		'after'  => array( 'connection' => true, 'program' => false, 'advanced' => false ),
 	) );
 ck( 'the connection section is named for the old connection and opens with one sentence: the site works from its own records, and nothing here needs changing; before the switch it is the Airtable section it was',
 	array(
@@ -7530,12 +7511,13 @@ ck( 'the connection section is named for the old connection and opens with one s
 		substr_count( $old_base_drawn['before']['connection'], 'How the plugin reaches the program&#039;s Airtable base: the token it reads and writes with, the token that creates columns, and the base.' ),
 	),
 	array( 1, 1, 0, 1 ) );
-ck( 'the three controls that do nothing once the site keeps the record are drawn before the switch and not after it',
+ck( 'the two controls that do nothing once the site keeps the record are drawn before the switch and not after it, and no card draws either',
 	array(
-		array( substr_count( $old_base_drawn['before']['people'], 'type="checkbox" name="auto_sync"' ), substr_count( $old_base_drawn['before']['people'], 'name="mentor_status"' ), substr_count( $old_base_drawn['before']['advanced'], 'type="checkbox" name="people_shadow"' ) ),
-		array( substr_count( $old_base_drawn['after']['people'], 'type="checkbox" name="auto_sync"' ), substr_count( $old_base_drawn['after']['people'], 'name="mentor_status"' ), substr_count( $old_base_drawn['after']['advanced'], 'type="checkbox" name="people_shadow"' ) ),
+		array( substr_count( $old_base_drawn['before']['connection'], 'name="mentor_status"' ), substr_count( $old_base_drawn['before']['advanced'], 'type="checkbox" name="people_shadow"' ) ),
+		array( substr_count( $old_base_drawn['after']['connection'], 'name="mentor_status"' ), substr_count( $old_base_drawn['after']['advanced'], 'type="checkbox" name="people_shadow"' ) ),
+		preg_match( '#name="(?:mentor_status|people_shadow)"#', $old_base_drawn['before']['program'] . $old_base_drawn['after']['program'] ),
 	),
-	array( array( 1, 1, 1 ), array( 0, 0, 0 ) ) );
+	array( array( 1, 1 ), array( 0, 0 ), 0 ) );
 ck( 'the box that keeps the students\' and mentors\' record on the site is drawn ticked, and says to keep it ticked, what an untick does, and that this screen cannot tick it again',
 	array(
 		1 === preg_match( '#name="people_on_site" value="1" checked#', $old_base_drawn['after']['advanced'] ),
@@ -7553,32 +7535,69 @@ ck( 'the institutions\' record has no box then: the form carries it',
 $old_base_kept = array();
 
 foreach ( array( 'on' => true, 'off' => false ) as $old_base_case => $old_base_switch ) {
-	foreach ( $old_base_tabs as $old_base_tab ) {
+	foreach ( $old_base_forms as $old_base_tab ) {
 		store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true, 'auto_sync' => $old_base_switch, 'people_shadow' => $old_base_switch, 'mentor_status' => 'Active probe' ) ) );
 		$old_base_before = WPCPM_Settings::get();
-		press_tab( $old_base_tab, posted_untouched( draw_settings( $old_base_tab ) ) );
+		press_tab( null, posted_untouched( in_array( $old_base_tab, $the_cards, true ) ? draw_card( $old_base_tab ) : draw_settings( $old_base_tab ) ) );
 		$old_base_kept[ $old_base_case ][ $old_base_tab ] = array_merge( settings_changed_since( $old_base_before ), array_keys( array_diff_key( $old_base_before, WPCPM_Settings::get() ) ) );
 	}
 
 	$old_base_kept[ $old_base_case ]['stored'] = array( WPCPM_Settings::get()['auto_sync'], WPCPM_Settings::get()['people_shadow'], WPCPM_Settings::get()['mentor_status'] );
 }
 
-$old_base_none = array( 'connection' => array(), 'people' => array(), 'institutions' => array(), 'advanced' => array() );
-ck( 'once the site keeps both records, a Save of any of the four tabs with nothing touched changes no setting: the automatic sync and the filling, not drawn, stay on or off as stored, and the mentor status stays',
+$old_base_none = array_fill_keys( $old_base_forms, array() );
+ck( 'once the site keeps both records, a Save of any card or tab with nothing touched changes no setting: the scheduled check stays on or off as stored, and so does the filling, not drawn, and the mentor status stays',
 	$old_base_kept,
 	array( 'on' => $old_base_none + array( 'stored' => array( true, true, 'Active probe' ) ), 'off' => $old_base_none + array( 'stored' => array( false, false, 'Active probe' ) ) ) );
 
 // The same with a drawn field changed: that one alone moves.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true, 'auto_sync' => true, 'people_shadow' => true, 'mentor_status' => 'Active probe' ) ) );
 $old_base_before = WPCPM_Settings::get();
-$old_base_post   = posted_untouched( draw_settings( 'people' ) );
+$old_base_post   = posted_untouched( draw_card( 'mentors-on-program' ) );
 $old_base_sent   = array_key_exists( 'mentor_home', $old_base_post );
 unset( $old_base_post['mentor_home'] );
-press_tab( 'people', $old_base_post );
-press_tab( 'advanced', array_merge( posted_untouched( draw_settings( 'advanced' ) ), array( 'agreement_max_mb' => '23' ) ) );
-ck( 'and with one box unticked on the Students and mentors tab and one number typed on the Advanced tab, those two alone change',
+press_tab( null, $old_base_post );
+press_tab( 'advanced-options', array_merge( posted_untouched( draw_settings( 'advanced' ) ), array( 'agreement_max_mb' => '23' ) ) );
+ck( 'and with one box unticked on the Mentors on the program card and one number typed on the Advanced tab, those two alone change',
 	array( $old_base_sent, settings_changed_since( $old_base_before ) ),
 	array( true, array( 'agreement_max_mb', 'mentor_home' ) ) );
+
+// The schedule's switch was a hidden field once the site kept the records, so nobody could see it or turn it off. It is a
+// box of the Advanced tab now, in the words of what it still runs.
+$check_seen = array();
+
+foreach ( array( 'on' => true, 'off' => false ) as $check_case => $check_on ) {
+	store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true, 'auto_sync' => $check_on ) ) );
+	$check_page   = draw_settings( 'advanced' );
+	$check_before = WPCPM_Settings::get();
+	$check_post   = posted_untouched( $check_page );
+
+	if ( $check_on ) {
+		unset( $check_post['auto_sync'] );
+	} else {
+		$check_post['auto_sync'] = '1';
+	}
+
+	press_tab( null, $check_post );
+	$check_seen[ $check_case ] = array(
+		preg_match( '#<tr><th scope="row">Institutions check</th><td><label><input type="checkbox" name="auto_sync" value="1"( checked=\'checked\')?> Check the institutions every three hours</label>#', $check_page, $check_box ),
+		isset( $check_box[1] ),
+		substr_count( $check_page, '<input type="hidden" name="auto_sync"' ),
+		settings_changed_since( $check_before ),
+		WPCPM_Settings::get()['auto_sync'],
+	);
+}
+
+ck( 'once the site keeps the records, the three-hourly check of the institutions is a box of the Advanced tab, ticked as stored, and a Save with it changed changes it alone',
+	$check_seen,
+	array( 'on' => array( 1, true, 0, array( 'auto_sync' ), false ), 'off' => array( 1, false, 0, array( 'auto_sync' ), true ) ) );
+ck( 'and says what the check does, what stops while it is off, and where to run it by hand, naming no old base',
+	array(
+		substr_count( $check_page, 'The check gives a new institution its Administrator, makes first accounts while that is on, and closes the agreement of an institution that has left.' ),
+		substr_count( $check_page, 'While this is off, none of it happens until somebody runs the check, under Scheduled tasks and health on the Administrator Dashboard.' ),
+		substr_count( $check_page, 'Read Airtable on a schedule' ),
+	),
+	array( 1, 1, 0 ) );
 
 // The notice of a list put back to its default gives the reason that holds.
 $old_base_notice = array();
@@ -7640,8 +7659,8 @@ foreach ( $sight_states as $sight_state => $sight_settings ) {
 			preg_match_all( '#<a href="([^"]*)">([^<]*)</a>#', $sight_lede[0], $sight_found, PREG_SET_ORDER );
 			$sight_links[ $sight_state ][ $sight_tab ] = array_column( $sight_found, 1 );
 
-			// The line opens the tab: inside its form, above its first heading.
-			$sight_first[ $sight_state ][ $sight_tab ] = 1 === preg_match( '#</nav>\s*<form\b[^>]*>(?:(?!<h2).)*<p class="wpcpm-lede">#s', $sight_html );
+			// The line opens the tab: above its first heading, and inside its form where the tab is one form.
+			$sight_first[ $sight_state ][ $sight_tab ] = 1 === preg_match( '#</nav>\s*(?:<form\b[^>]*>(?:(?!<h2).)*)?<p class="wpcpm-lede">#s', $sight_html );
 		}
 	}
 
@@ -7694,12 +7713,12 @@ foreach ( array_keys( $sight_states ) as $sight_state ) {
 ck( 'the bar lists Connection until the site keeps both records; then no tab lists it but Connection itself, opened by its address, which lists and marks it',
 	$sight_bars,
 	$sight_want_bars );
-ck( 'an address that names no tab, or one the screen does not have, opens Connection until the site keeps both records, and Students and mentors then',
+ck( 'an address that names no tab, or one the screen does not have, opens Connection until the site keeps both records, and the program\'s settings then',
 	$sight_opens,
 	array(
 		'neither'     => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Connection' ), array( 'connection', null ) ) ),
 		'people only' => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Connection' ), array( 'connection', null ) ) ),
-		'both'        => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Students and mentors' ), array( 'people' ) ) ),
+		'both'        => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Program' ), array( 'public-forms' ) ) ),
 	) );
 
 $sight_four  = 'The Mentor Status Checker, the Student Duplicate Finder, Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
@@ -7711,12 +7730,12 @@ ck( 'the line on the tools\' settings opens the first tab of the bar, once, and 
 		array(
 			'neither'     => array( 'connection' => array( $sight_four ) ),
 			'people only' => array( 'connection' => array( $sight_three ) ),
-			'both'        => array( 'connection' => array( $sight_three ), 'people' => array( $sight_three ) ),
+			'both'        => array( 'connection' => array( $sight_three ), 'program' => array( $sight_three ) ),
 		),
 		array(
 			'neither'     => array( 'connection' => true ),
 			'people only' => array( 'connection' => true ),
-			'both'        => array( 'connection' => true, 'people' => true ),
+			'both'        => array( 'connection' => true, 'program' => true ),
 		),
 	) );
 
@@ -7727,7 +7746,7 @@ ck( 'and each tool it names is a link to the Settings section of its screen, the
 	array(
 		'neither'     => array( 'connection' => array( $keeping['mentor-status-checker'] . '#settings', $keeping['duplicate-finder'] . '#settings', $keeping['handbook'] . '#settings', $keeping['emails'] . '#settings' ) ),
 		'people only' => array( 'connection' => $sight_three_links ),
-		'both'        => array( 'connection' => $sight_three_links, 'people' => $sight_three_links ),
+		'both'        => array( 'connection' => $sight_three_links, 'program' => $sight_three_links ),
 	) );
 ck( 'once the site keeps both records, the Details of the students\' and mentors\' record end with where the old connection\'s token and base ID are, a link to the Connection tab; before, they say nothing of it',
 	$sight_back,
@@ -7761,13 +7780,12 @@ foreach ( $sight_states as $sight_state => $sight_settings ) {
 	$sight_guide[ $sight_state ] = array(
 		array_column( sections_of( draw_settings( 'connection' ) ), 'href' ),
 		substr_count( draw_settings( 'connection' ), 'wpcpm-settings__intro' ),
-		array_values( array_unique( array_column( sections_of( draw_settings( 'people' ) ), 'href' ) ) ),
 		array_values( array_unique( array_column( sections_of( draw_settings( 'advanced' ) ), 'href' ) ) ),
 	);
 }
 
 $GLOBALS['pages']  = array();
-$sight_guide_links = array( array( 'https://example.test/administrator-guide/#the-connection-tab', 'https://example.test/administrator-guide/#the-connection-tab' ), 2, array( 'https://example.test/administrator-guide/#the-students-and-mentors-tab' ), array( 'https://example.test/administrator-guide/#the-advanced-tab' ) );
+$sight_guide_links = array( array( 'https://example.test/administrator-guide/#the-connection-tab', 'https://example.test/administrator-guide/#the-connection-tab' ), 2, array( 'https://example.test/administrator-guide/#the-advanced-tab' ) );
 
 ck( 'the Connection tab\'s two sections link their part of the Administrator guide until the site keeps both records, and say their sentence with no link then; the other tabs\' sections link theirs in every state',
 	$sight_guide,
@@ -7850,7 +7868,7 @@ store_settings( $defaults );
 
 echo "\n=== The Institutions check, in Settings' words ===\n";
 
-// Five sentences on three tabs name the run that reads the institutions, and one notice does. Each says sync while
+// One sentence of the Advanced tab names the run that reads the institutions, and one notice does. Each says sync while
 // Airtable keeps the institutions' record and the Institutions check once the site does, whoever keeps the students'.
 $check_states = array(
 	'neither'           => array( 'people_on_site' => false, 'institutions_on_site' => false ),
@@ -7859,17 +7877,10 @@ $check_states = array(
 	'both'              => array( 'people_on_site' => true, 'institutions_on_site' => true ),
 );
 $check_words  = array(
-	'people'       => array(
-		array( 'A new partner appears after the next institutions sync, every three hours.', 'A new partner appears after the next Institutions check, every three hours.' ),
-	),
-	'institutions' => array(
-		array( 'enrollment lists, and accounts the sync creates.', 'enrollment lists, and accounts the Institutions check creates.' ),
-		array( 'Let the sync create the first account for a Confirmed institution', 'Let the Institutions check create the first account for a Confirmed institution' ),
-		array( 'An institution with no stage at all has not left: the sync leaves it and its people alone.', 'An institution with no stage at all has not left: the Institutions check leaves it and its people alone.' ),
-	),
-	'advanced'     => array(
+	'advanced' => array(
 		array( 'An institution with no stage at all is left alone: the sync does not close its agreement or take its people off it.', 'An institution with no stage at all is left alone: the Institutions check does not close its agreement or take its people off it.' ),
 	),
+	'program'  => array(),
 );
 $check_said   = array();
 $check_left   = array();
@@ -7879,7 +7890,7 @@ foreach ( $check_states as $check_state => $check_set ) {
 	store_settings( array_merge( $defaults, $check_set ) );
 
 	foreach ( $check_words as $check_tab => $check_pairs ) {
-		$check_text = html_entity_decode( strip_tags( (string) preg_replace( '#<(script|style)\b.*?</\1>#s', '', draw_settings( $check_tab ) ) ), ENT_QUOTES );
+		$check_text = html_entity_decode( strip_tags( (string) preg_replace( '#<(script|style)\b.*?</\1>#s', '', 'program' === $check_tab ? draw_program() : draw_settings( $check_tab ) ) ), ENT_QUOTES );
 
 		foreach ( $check_pairs as $check_pair ) {
 			$check_said[ $check_state ][] = array( substr_count( $check_text, $check_pair[0] ), substr_count( $check_text, $check_pair[1] ) );
@@ -7907,25 +7918,24 @@ foreach ( $check_states as $check_state => $check_set ) {
 
 store_settings( $defaults );
 
-$check_old = array_fill( 0, 5, array( 1, 0 ) );
-$check_new = array_fill( 0, 5, array( 0, 1 ) );
+$check_old = array( array( 1, 0 ) );
+$check_new = array( array( 0, 1 ) );
 
-ck( 'the five sentences that name the institutions\' run say sync while Airtable keeps the institutions\' record, and the Institutions check once the site does, whoever keeps the students\'',
+ck( 'the sentence that names the institutions\' run says sync while Airtable keeps the institutions\' record, and the Institutions check once the site does, whoever keeps the students\'',
 	$check_said,
 	array( 'neither' => $check_old, 'people only' => $check_old, 'institutions only' => $check_new, 'both' => $check_new ) );
 ck( 'and so does the notice of the pipeline\'s stages put back to their default',
 	$check_notice,
 	array( 'neither' => array( 1, 0 ), 'people only' => array( 1, 0 ), 'institutions only' => array( 0, 1 ), 'both' => array( 0, 1 ) ) );
-ck( 'with both records on the site the three tabs say sync in one sentence only, the way back, which is about the students\' and mentors\' syncs reading the old base again',
+ck( 'with both records on the site the cards never say sync, and the Advanced tab in one sentence only, the way back, which is about the students\' and mentors\' syncs reading the old base again',
 	$check_left['both'],
 	array(
-		'people'       => array(),
-		'institutions' => array(),
-		'advanced'     => array( 'If you untick it and save, the students and mentors syncs read the old base again.' ),
+		'advanced' => array( 'If you untick it and save, the students and mentors syncs read the old base again.' ),
+		'program'  => array(),
 	) );
-ck( 'and with neither there each of the three tabs says it, as it did',
+ck( 'and with neither there both say it',
 	array_map( static function ( $found ) { return count( $found ) > 0; }, $check_left['neither'] ),
-	array( 'people' => true, 'institutions' => true, 'advanced' => true ) );
+	array( 'advanced' => true, 'program' => true ) );
 
 unset( $GLOBALS['signed_in'] );
 

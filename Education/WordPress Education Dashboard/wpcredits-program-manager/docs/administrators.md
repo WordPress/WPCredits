@@ -29,8 +29,9 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
+| None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. |
 
-The links under **In wp-admin** open the screens for tracks, tools and settings.
+The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
@@ -492,7 +493,7 @@ If an applicant writes that they are not going on, open the application and pres
 
 To check every applicant's profile at once, open `WPCredits Program > Tools > Mentor Status Checker`, press **Run check (report only)**, then **Promote all eligible**.
 
-**If it goes wrong:** No button? Tick **Make mentors from applications** in Settings, tab **Students and mentors**.
+**If it goes wrong:** No button? Tick **Make mentors from applications** in **Settings**, on the page **Mentors**.
 
 ### Bring back an application
 
@@ -641,7 +642,7 @@ An offer with no code or link left cannot be approved. Return it.
 ### Review a sponsor's event
 
 You get the email "{company} planned an event".
-Sponsors can plan events once **Launch the sponsor tiers** is ticked in Settings.
+Sponsors can plan events once **Use the sponsor tiers** is ticked in Settings.
 
 1. On **Overview**, press **Review** on **Events**.
 2. Press **Approve**, or **Return with a note**.
@@ -673,6 +674,16 @@ Save before you press **Mark final**, or you lose the text. No email goes out, s
 
 The sponsor is not emailed. If you only corrected a wrong date, press **Not a renewal**.
 
+### Publish or hide the Partners page
+
+1. On the Administrator Dashboard, choose **Settings**, then **Sponsors**. The card **Partners page** says if visitors can read the page.
+2. Press **Look at it before you publish it** and read the page.
+3. Tick **Publish the Partners page now** and press **Save**. Visitors can read it at once.
+
+To hide it, press **WordPress editor** on the same card and set the page to **Draft**.
+
+**If it goes wrong:** No box to tick? Open the card **Sponsor tiers** first, tick **Use the sponsor tiers** and press its **Save**.
+
 ### Give somebody a new code
 
 You get the email "A code from {offer} did not work", or a person asks.
@@ -694,41 +705,28 @@ Nobody is emailed.
 
 ### Open or close a public form
 
-1. Go to `WPCredits Program > Settings` and find the form in this table.
-2. Tick or untick its box and press **Save settings**.
-
-| Who fills it in | Tab | Row |
-| --- | --- | --- |
-| Students at a school in the program | **Students and mentors** | **Registrations from students** |
-| Students whose school is not in it yet | **Students and mentors** | **Student interest form** |
-| People who want to mentor | **Students and mentors** | **Applications from mentors** |
-| Schools | **Institutions** | **Applications from institutions** |
-| Sponsors | **Sponsors** | **Applications from sponsors** |
+1. On the Administrator Dashboard, choose **Settings**. It opens on **Public forms**.
+2. Tick the form to open it, or untick it to close it.
+3. Press **Save**. The form on the site changes at once.
 
 **If it goes wrong:** The form still says it is closed? Open it while you are signed in. Administrators see the reason there.
 
 ### Choose who is emailed
 
-1. Go to `WPCredits Program > Settings` and find the list in this table.
-2. Untick **Mail every Administrator account instead of the people below**.
-3. Tick the Administrators to email, and type anybody else under **Other addresses**.
-4. Press **Save settings**.
+1. On the Administrator Dashboard, choose **Settings**, then **Who is emailed**.
+2. Open the list. Its heading says who gets the emails now.
+3. Untick **Every Administrator**.
+4. Tick the Administrators to email, and type anybody else under **Other addresses**.
+5. Press **Save**.
 
-| News about | Tab | List |
-| --- | --- | --- |
-| Schools | **Institutions** | **Who is emailed about institutions** |
-| Semester report drafts | **Institutions** | **Who reviews reports** |
-| Mentor applications | **Students and mentors** | **Who is mailed** |
-| Students' interests | **Students and mentors** | **Who hears of a new interest** |
-| Sponsors | **Sponsors** | **Who is mailed** |
-
-A student registration goes to the Administrator of the school's country or region.
+A student registration has no list. It goes to the Administrator of the school's country or region.
 
 ### Give a country or a region to an Administrator
 
-1. Go to `WPCredits Program > Settings`, tab **Institutions**, section **Areas of responsibility**.
-2. For a region, choose the Administrator beside it. For one country, use **Add a country**.
-3. Press **Save settings**.
+1. On the Administrator Dashboard, choose **Settings**, then **Areas**.
+2. For a region, choose the Administrator under its name.
+3. For one country, open **Countries with their own Administrator** and use **Add a country**.
+4. Press **Save**.
 
 New applications from that place go to that Administrator. **Partnerships** names the countries that have schools and no Administrator. Schools that already have an Administrator keep them. To change one, open the school from **Partnerships**.
 
@@ -821,10 +819,10 @@ The program's original tracks have no such button.
 
 ### Switch quiet-student reminders on or off
 
-1. Go to `WPCredits Program > Settings`, tab **Students and mentors**, section **Quiet students**.
-2. Set **Days of quiet**.
-3. Under **Daily list**, choose **Preview** to see the list without sending anything, **On** to send, or **Off**.
-4. Press **Save settings**.
+1. On the Administrator Dashboard, choose **Settings**, then **Students**, and open **Quiet students**.
+2. Under **Daily list**, choose **Preview** to see the list without sending anything, **On** to send, or **Off**.
+3. Set **Days of quiet**.
+4. Press **Save**.
 
 With **On**, a student gets one reminder each time they go quiet, and the mentor gets a list.
 
@@ -900,7 +898,7 @@ Deactivating the plugin deletes nothing. Deleting it deletes the record of stude
 
 ## The plugin in wp-admin
 
-You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for sponsors, the accounts of Administrators, and the settings. Only Administrators see them.
+You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for the accounts of Administrators, the tools, and three groups of settings: **Security**, **Mail** and **Advanced**. Only Administrators see them.
 
 ### The words the screens use
 
@@ -1036,48 +1034,163 @@ Step by step: [Give a sponsor an account](#give-a-sponsor-an-account), [Review a
 
 ## Settings
 
-Settings are at `WPCredits Program > Settings`, in six tabs. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
+On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its seven pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**.
 
-- **Save settings** saves the tab you are on, and only what you changed.
+- **Save** saves the card it is on and nothing else. If you change two cards, save each one.
+- If you leave a page with a change you did not save, your browser asks first.
+- A closed list or card says in its heading what is chosen. Press the heading to open it.
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
-- A value the site cannot use is not saved. The old one stays, and the box says why.
+- A value the site cannot use is not saved. The old one stays, and the card says why.
 
-The tables below list only what the screen does not tell you. The column *Starts as* is the value on a new site.
+Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
 
-Step by step: [Open or close a public form](#open-or-close-a-public-form), [Choose who is emailed](#choose-who-is-emailed).
+Below is only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
-### The Students and mentors tab
+### Settings: public forms
+
+| Setting | Starts as |
+| --- | --- |
+| **Student registration is open** | Not ticked |
+| **Interest from students is open** | Ticked |
+| **Mentor application is open** | Not ticked |
+| **Institution application is open** | Not ticked |
+| **Sponsor application is open** | Not ticked |
+| **Institutions a student can choose** | **Confirmed** |
+
+Step by step: [Open or close a public form](#open-or-close-a-public-form).
+
+### Settings: who is emailed
+
+**Who is emailed**
+
+All five lists start as **Every Administrator**. A list with nobody on it is not saved.
+
+**Emails to students and mentors**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Email each new student a link to set a password when their account is made** | Not ticked | A new mentor made from an application always gets the link |
+| **Email a mentor when a student is assigned to them** | Ticked | Its words are in `WPCredits Program > Tools > Emails` |
+
+Step by step: [Choose who is emailed](#choose-who-is-emailed), [See what the site sent to someone](#see-what-the-site-sent-to-someone).
+
+### Settings: students
+
+**Students on the program**
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
 | **Currently mentoring**, **Past students** | The program's statuses | A student whose status is in neither list is on no mentor's list |
 | **When a student leaves the program** | Remove the role | The role stays while the student has another current enrollment |
-| **Invitation emails** | Off | Nobody new is invited until you press **Send invite**. New mentors made from an application always are |
-| **Students per mentor** | 3 | Only the cohort timeline uses it. It does not stop you from giving a mentor more |
-| **Selected applications lapse after (days)** | 90 | From 14 to 365 |
 
-Step by step: [Switch quiet-student reminders on or off](#switch-quiet-student-reminders-on-or-off), [Make the applicant a mentor](#make-the-applicant-a-mentor), [Read the cohort timeline: do we need more mentors?](#read-the-cohort-timeline-do-we-need-more-mentors).
+**Student Report Card**
 
-### The Institutions tab
+| Setting | Starts as |
+| --- | --- |
+| **Open the Student Report Card when a student logs in** | Ticked |
+| **Show new students the "Your first weeks" card** | Not ticked |
+
+**Quiet students**
+
+| Setting | Starts as |
+| --- | --- |
+| **Daily list** | **Off** |
+| **Days of quiet** | 14 |
+
+A student who is quiet already when you choose **On** gets no reminder until the next time they go quiet.
+
+Step by step: [Switch quiet-student reminders on or off](#switch-quiet-student-reminders-on-or-off), [Follow up students who have gone quiet](#follow-up-students-who-have-gone-quiet).
+
+### Settings: mentors
+
+**Mentor applications**
+
+| Setting | Starts as |
+| --- | --- |
+| **Make mentors from applications** | Not ticked |
+| **Mentors' course invitation link** | Empty |
+| **Days before a selected application lapses** | 90 |
+
+**Mentors on the program**
+
+| Setting | Starts as |
+| --- | --- |
+| **Open the Mentor Report Card when a mentor logs in** | Ticked |
+| **Students per mentor** | 3 |
+| **When a mentor is no longer active** | Remove the role |
+
+Step by step: [Make the applicant a mentor](#make-the-applicant-a-mentor), [Bring back an application](#bring-back-an-application), [Read the cohort timeline: do we need more mentors?](#read-the-cohort-timeline-do-we-need-more-mentors).
+
+### Settings: institutions
+
+**Institution accounts**
+
+| Setting | Starts as |
+| --- | --- |
+| **Let an institution enroll its students** | Not ticked |
+| **Make the first account of a Confirmed institution automatically** | Not ticked |
+| **Open the Institution Dashboard when an institution's person logs in** | Ticked |
+| **When an institution's stage says it has left the program** | Remove its people |
+
+- The site makes a first account at its next check, within three hours.
+- When a school that left is back at a pipeline stage, its agreement counts again. Add its people again.
+
+**Agreements and reports**
+
+| Setting | Starts as |
+| --- | --- |
+| **Days for review** | 3 |
+| **The agreement's wording** | Empty |
+| **Draft each institution's semester report when the semester ends** | Ticked |
+| **Days to wait for the last students** | 45 |
+
+- Requests from institutions have their own limit, 14 days.
+- The site drafts ten reports a day at most.
+
+Step by step: [Give a school its first account](#give-a-school-its-first-account), [Make a semester report](#make-a-semester-report).
+
+### Settings: areas
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
-| **Agreement review** | 3 days | Requests from institutions have their own limit, 14 days |
-| **Create accounts automatically** | Off | When on, the site makes the account at its next check, within three hours |
-| **Its people** | Remove them | When the school is back at a pipeline stage, its agreement counts again. Add its people again |
-| **Drafting grace** | 45 days | From 7 to 365 |
+| **Regions**, **Countries with their own Administrator** | Nobody | News of an application from a place nobody has goes to the list **Institutions** under **Who is emailed** |
+| **Countries by region** | The usual regions | Use it when the program counts a country in another region |
 
-Step by step: [Give a country or a region to an Administrator](#give-a-country-or-a-region-to-an-administrator), [Give a school its first account](#give-a-school-its-first-account), [Make a semester report](#make-a-semester-report).
+Step by step: [Give a country or a region to an Administrator](#give-a-country-or-a-region-to-an-administrator).
 
-### The Sponsors tab
+### Settings: sponsors
+
+**Sponsors' accounts and offers**
+
+| Setting | Starts as |
+| --- | --- |
+| **Open the Sponsor Dashboard when a sponsor's person logs in** | Ticked |
+| **When a sponsor is no longer Approved** | Leave their access |
+| **Largest logo, in KB** | 1024 |
+| **Warn when fewer codes than this are left** | 10 |
+
+- A sponsor's offers stay live when it is no longer Approved, whatever you choose here.
+- When you change the number for the warning, offers you already have keep their own.
+
+**Tools from our sponsors**
+
+| Setting | Starts as |
+| --- | --- |
+| **Show them on the Student Report Card** | Ticked |
+| **Show them on the Mentor Report Card** | Not ticked |
+
+**Sponsor tiers**
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
-| **Its accounts** | Leave their access | A sponsor's offers stay live either way |
-| **Low-stock warning** | 10 codes | Offers you already have keep their own number |
-| **Tier grace date** | 31 December 2026 | Check this date before you turn on **Sponsor tiers** |
+| **Use the sponsor tiers** | Not ticked | Ticking it does not publish the Partners page |
+| **Tier grace date** | 31 December 2026 | Check this date before you tick **Use the sponsor tiers** |
 
-Step by step: [Pause or stop a sponsorship](#pause-or-stop-a-sponsorship), [Set a sponsor's tier, term and mentors](#set-a-sponsor-s-tier-term-and-mentors).
+**Partners page**
+
+The page starts as a draft. The site never publishes it by itself.
+
+Step by step: [Publish or hide the Partners page](#publish-or-hide-the-partners-page), [Set a sponsor's tier, term and mentors](#set-a-sponsor-s-tier-term-and-mentors), [Pause or stop a sponsorship](#pause-or-stop-a-sponsorship).
 
 ### The Security tab
 
@@ -1458,7 +1571,7 @@ The list holds the languages in which at least 80 percent of the text is transla
 | **Events** | Yes | No | No |
 | **For Administrators** | No | No | Yes |
 
-- **Enroll students** shows only while **Enrollment lists from institutions** is on in **Settings**.
+- **Enroll students** shows only while **Let an institution enroll its students** is ticked in **Settings**.
 - **Events** shows only while there is an event to join.
 - Before you accept or record the school's agreement, its representatives see only **Overview** and **Agreement**. Its tutors see no page.
 
@@ -1513,7 +1626,7 @@ See [Change where a school's partnership stands](#change-where-a-school-s-partne
 | `/become-a-mentor/` | Mentors apply |
 | `/institution-application/` | Schools apply |
 | `/sponsor-application/` | Sponsors apply |
-| `/partners/` | The public list of sponsors, while **Sponsor tiers** is on |
+| `/partners/` | The public list of sponsors, while **Use the sponsor tiers** is ticked in Settings and the page is published |
 | `/administrator-guide/` | This guide |
 
 If a page is missing, deactivate the plugin and activate it again. For the form for students whose school is not in the program, add the **Student Interest Form** block to a page of your own.
@@ -1539,7 +1652,7 @@ See [Check these things before you delete the plugin](#check-these-things-before
 
 ## Semester reports
 
-- The site drafts a report when every student of the semester has finished, or 45 days after it ended. **Drafting grace** in Settings changes the 45.
+- The site drafts a report when every student of the semester has finished, or 45 days after it ended. **Days to wait for the last students** in Settings changes the 45.
 - It drafts ten reports a day at most. To have one sooner, press **Draft now** in **Semester reports**, under **Due for drafting**.
 - **Ask the students** writes to each student once in 30 days at most.
 - If the school has no account, nobody is emailed. Send the PDF yourself.
@@ -1588,7 +1701,7 @@ See [Follow up students who have gone quiet](#follow-up-students-who-have-gone-q
 
 ### The sponsor's record
 
-Only a sponsor with the status **Approved** can get an account. A sponsor that stops being approved keeps its accounts, unless you change **Its accounts** in Settings.
+Only a sponsor with the status **Approved** can get an account. A sponsor that stops being approved keeps its accounts, unless you change **When a sponsor is no longer Approved** in Settings.
 
 ### The sponsor application form
 
@@ -1625,7 +1738,7 @@ See [Review a sponsor's offer or post](#review-a-sponsor-s-offer-or-post).
 
 ### How the sponsor tiers work
 
-Tiers do nothing until **Sponsor tiers** is on in Settings.
+Tiers do nothing until **Use the sponsor tiers** is ticked in Settings.
 
 | Tier | Posts at a time | Report | Events |
 |---|---|---|---|
@@ -1640,7 +1753,7 @@ Tiers do nothing until **Sponsor tiers** is on in Settings.
 - A sponsor with too many posts for its tier has the newest ones hidden after the **Tier grace date**.
 - Students on a Partner's track see only that Partner's offers. You choose a track's partners in the Track Builder.
 
-See [Set a sponsor's tier, term and mentors](#set-a-sponsor-s-tier-term-and-mentors).
+See [Set a sponsor's tier, term and mentors](#set-a-sponsor-s-tier-term-and-mentors) and [Publish or hide the Partners page](#publish-or-hide-the-partners-page).
 
 ### Sponsor events
 

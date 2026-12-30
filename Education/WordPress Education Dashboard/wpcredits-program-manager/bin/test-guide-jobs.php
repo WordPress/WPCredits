@@ -64,7 +64,7 @@ foreach ( $m as $h ) {
 }
 
 // 1.123.104 adds the Partnership card and a lead's page (G5).
-ck( 'the list holds the twenty-one jobs', count( WPCPM_Guide_Jobs::JOBS ), 21 );
+ck( 'the list holds the twenty-one jobs and the seven pages of Settings', count( WPCPM_Guide_Jobs::JOBS ), 28 );
 ck( 'the two of 1.123.104 are the Partnership card\'s and a lead\'s', array( WPCPM_Guide_Jobs::JOBS['talks-change']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['lead-close']['anchor'] ?? null ), array( 'change-where-a-school-s-partnership-stands', 'close-reopen-or-delete-a-lead' ) );
 foreach ( WPCPM_Guide_Jobs::JOBS as $key => $job ) {
 	ck( "$key: the anchor is an h3 of the guide", isset( $headings[ $job['anchor'] ] ), true );
@@ -127,6 +127,14 @@ foreach ( $it as $f ) {
 	}
 	preg_match_all( "/WPCPM_Guide_Jobs::link\(\s*'([^']*)'/", (string) file_get_contents( $f->getPathname() ), $c );
 	foreach ( $c[1] as $key ) {
+		// Settings names its pages' parts by the page's key: one call, a key for each page.
+		if ( 'settings-' === $key ) {
+			require_once $f->getPathname();
+			foreach ( array_keys( WPCPM_Settings_Cards::GROUPS ) as $group ) {
+				$used[ 'settings-' . $group ] = true;
+			}
+			continue;
+		}
 		$used[ $key ] = true;
 	}
 }
