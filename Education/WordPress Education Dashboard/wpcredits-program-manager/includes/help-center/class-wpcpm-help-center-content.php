@@ -55,6 +55,9 @@ class WPCPM_Help_Center_Content {
 		),
 	);
 
+	/** Where the steps for joining Slack stand on the FAQ page. */
+	const JOIN_SLACK_ANCHOR = 'join-slack';
+
 	/** How many Recommended guides the panel lists. */
 	const RECOMMENDED_MAX = 5;
 
@@ -281,8 +284,8 @@ class WPCPM_Help_Center_Content {
 
 	/**
 	 * The More resources: the account's own guide, Program updates (students and mentors, while there is one),
-	 * Frequently asked questions (while the FAQ page is published and the account may read it), and the account's
-	 * Slack channel, as `WPCPM_Handbook_Assistant::guides()` names them.
+	 * Frequently asked questions (while the FAQ page is published and the account may read it), the account's Slack
+	 * channel, as `WPCPM_Handbook_Assistant::guides()` names them, and under the channel how to join Slack.
 	 *
 	 * @param string     $guide  The account's own guide, an audience or ''.
 	 * @param string[]   $reads  The audiences it reads.
@@ -324,6 +327,7 @@ class WPCPM_Help_Center_Content {
 
 		if ( '' !== $entry['slack'] && '' !== $entry['chat'] ) {
 			$out[] = self::link( $entry['chat'], $entry['slack'], true );
+			$out[] = self::join_slack( $user );
 		}
 
 		return $out;
@@ -491,6 +495,24 @@ class WPCPM_Help_Center_Content {
 		}
 
 		return '';
+	}
+
+	/**
+	 * How to join Slack, for a reader who has no account there yet: the steps on the FAQ page while the reader may
+	 * open it, and the WordPress community's own page about its Slack until then. The one place that says where the
+	 * steps are: the dashboards' menus, the Help Center and the page a student registers on all ask here.
+	 *
+	 * @param WP_User|null $user The reader; the current one, signed in or not, when none is given.
+	 * @return array{label: string, url: string, external: bool}
+	 */
+	public static function join_slack( ?WP_User $user = null ): array {
+		$faq = self::faq_url( null !== $user ? $user : wp_get_current_user() );
+
+		return self::link(
+			__( 'Join the WordPress Slack', 'wpcredits-program-manager' ),
+			'' !== $faq ? $faq . '#' . self::JOIN_SLACK_ANCHOR : 'https://make.wordpress.org/chat/',
+			'' === $faq
+		);
 	}
 
 	/**

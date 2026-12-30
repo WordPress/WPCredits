@@ -245,6 +245,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assign
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-activity.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-flags.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-assistant.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-dashboard.php';
 
 $fail   = 0;

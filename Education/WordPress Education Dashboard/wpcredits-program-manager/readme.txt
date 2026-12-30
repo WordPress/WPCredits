@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.141
+Stable tag: 1.123.142
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.142 =
+
+The way into Slack, where the WordPress community talks, is easy to find.
+
+* **Join the WordPress Slack** is a new line in the menu of every dashboard and Report Card, under **Help** and directly under the Slack channel. It opens the steps on the FAQ page, or WordPress.org's own page about Slack while the FAQ page is not public. The channel alone opens a sign-in page, which is no help to somebody who has no account there yet.
+* The Sponsor Dashboard has the Slack channel in its menu too.
+* The **Help Center** has the same line under **More resources**.
+* When a student has registered and confirmed their email address, the message on the page also leads to the steps for joining Slack.
+* On the Student Report Card, the mentor's WordPress.org name is a link whenever the site knows the name.
 
 = 1.123.141 =
 

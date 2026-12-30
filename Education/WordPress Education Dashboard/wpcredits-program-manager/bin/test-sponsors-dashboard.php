@@ -43,9 +43,9 @@
  * - **The identity never prints an Airtable URL.** The logo is the site's own attachment or
  *   initials; no view names a student; no head prints the website, the contact person or an address,
  *   which are the profile card's.
- * - **Help is the menu's (1.123.78):** the Sponsor guide while its page is published, and Write to the
- *   program, a mail link to the company's contact at the program while that account is a program
- *   manager. The Resources block and the program contact block are gone, and with them the contact's
+ * - **Help is the menu's (1.123.78):** the Sponsor guide while its page is published, the program's Slack
+ *   channel and how to join Slack (1.123.142), and Write to the program, a mail link to the company's contact
+ *   at the program while that account is a program manager. The Resources block and the program contact block are gone, and with them the contact's
  *   name and booking link: a contact who lost the capability is named nowhere.
  * - **The four movable sections are gone with the arrows (1.123.78):** a view per section leaves nothing
  *   to arrange. No view prints a module's markup, init() hooks no mover, and a company's saved order,
@@ -373,6 +373,8 @@ class WPCPM_Two_Factor { public static function prompt( $user ) { echo '<div cla
 class WPCPM_Handbook_Assistant {
 	const ARG        = 'wpcpm_ask';
 	const MAX_LENGTH = 400;
+	// The sponsors' entry, as the menu reads it: its Slack channel, which a check can take away.
+	public static function guides() { return array( 'sponsor' => array( 'label' => 'Sponsor guide', 'url' => 'https://example.test/sponsor-guide/', 'slack' => (string) ( $GLOBALS['sponsor_channel'] ?? 'https://example.test/slack/program' ), 'chat' => 'Ask in the WordPress Credits Slack channel' ) ); }
 	// The Ask box's three questions, answered from `$GLOBALS['ask_url']`: none, and the frame draws no box,
 	// unless a check names the Need help? page's address.
 	public static function is_available() { return '' !== (string) ( $GLOBALS['ask_url'] ?? '' ); }
@@ -503,6 +505,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
 require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
 require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-frame.php';
+require_once __DIR__ . '/stubs/join-slack.php';
 require_once __DIR__ . '/stubs/sponsor-card-url.php';
 function get_theme_support( $feature ) { return $GLOBALS['theme_support'][ $feature ] ?? false; }
 function get_avatar( $id, $size = 96, $default = '', $alt = '', $args = array() ) { return '<img class="' . ( $args['class'] ?? 'avatar' ) . '" alt="" width="' . (int) $size . '" height="' . (int) $size . '">'; }
@@ -970,14 +973,14 @@ ck( 'the Overview head is the company\'s name, trimmed; the website and the cont
 ck( 'the type of product the row holds is printed nowhere: not in a head, not on the profile card, on no view', array( WPCPM_Sponsors_Index::row( $A )['product_type'], strpos( $all_heads, 'Hosting' ), strpos( $all_off, 'Hosting' ), strpos( $all_off, 'Type of product' ) ), array( 'Hosting', false, false, false ) );
 // The program contact is the menu's Write to the program (1.123.78): a mail link to the address, named for
 // what it does; the contact's name and booking link, which the Resources block printed, are on no view.
-ck( 'the menu\'s Help writes to the program contact, a mail link to the manager\'s address, and no view names the manager or prints their booking link', array( help_items( $out ), strpos( $all_off, 'Program Administrator' ), strpos( $all_off, 'calendly.example/administrator' ) ), array( array( 'Write to the program' => array( 'url' => 'mailto:administrator@example.test', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ) ), false, false ) );
+ck( 'the menu\'s Help holds the program\'s Slack channel, how to join Slack directly under it, and Write to the program, a mail link to the manager\'s address, and no view names the manager or prints their booking link', array( help_items( $out ), strpos( $all_off, 'Program Administrator' ), strpos( $all_off, 'calendly.example/administrator' ) ), array( array( 'Ask in the WordPress Credits Slack channel' => array( 'url' => 'https://example.test/slack/program', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ), 'Join the WordPress Slack' => array( 'url' => 'https://example.test/faq/#join-slack', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ), 'Write to the program' => array( 'url' => 'mailto:administrator@example.test', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ) ), false, false ) );
 // The same manager once the account is no program manager: still on A's row, and nobody's contact.
 $GLOBALS['manage'] = array();
 $demoted           = implode( '', every_view() );
 $GLOBALS['manage'] = array( 1 );
 // The manager's address is also A's contact address in this fixture, which the profile card holds, so the
 // address is looked for as a link to write to.
-ck( 'a manager who lost the program capability is named nowhere on the member\'s views: no Write to the program, no Help in the menu at all, no name, no link to their address, no booking link', array( help_items( $demoted ), strpos( $demoted, 'wpcpm-frame__group--help' ), strpos( $demoted, 'Write to the program' ), strpos( $demoted, 'Program Administrator' ), strpos( $demoted, 'mailto:' ), strpos( $demoted, 'calendly.example/administrator' ) ), array( array(), false, false, false, false, false ) );
+ck( 'a manager who lost the program capability is named nowhere on the member\'s views: no Write to the program, no name, no link to their address, no booking link; the two lines about Slack stay', array( array_keys( help_items( $demoted ) ), strpos( $demoted, 'Write to the program' ), strpos( $demoted, 'Program Administrator' ), strpos( $demoted, 'mailto:' ), strpos( $demoted, 'calendly.example/administrator' ) ), array( array( 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ), false, false, false, false ) );
 ck( 'no switcher for a member, on any view', strpos( $all_off, 'wpcpm-dashboard__switcher' ), false );
 ck( 'nor the script that narrows one', in_array( 'wpcpm-switcher', $GLOBALS['scripts'], true ), false );
 ck( 'no heading unless the block asks for one', strpos( $all_off, 'wpcpm-dashboard__title' ), false );
@@ -1118,7 +1121,7 @@ unset( $GLOBALS['posts'][ $c_post ], $GLOBALS['pmeta'][ $c_post ] );
 WPCPM_Sponsors_Index::forget();
 ck( 'and the third sponsor is gone again, so the checks after it see the two', array( $c_post > 0, array_keys( WPCPM_Sponsors_Index::rows() ) ), array( true, array( $A, $B ) ) );
 ck( 'B has no logo: initials stand in', false !== strpos( heads_of( $out ), '<span class="wpcpm-sponsor__initials" aria-hidden="true">W</span>' ), true );
-ck( 'B has no manager: no Write to the program, and with no guide no Help in the menu at all', array( help_items( $out ), strpos( $out, 'wpcpm-frame__group--help' ), strpos( $out, 'mailto:' ) ), array( array(), false, false ) );
+ck( 'B has no manager: no Write to the program, and with no guide the two lines about Slack are all of Help', array( array_keys( help_items( $out ) ), strpos( $out, 'mailto:' ) ), array( array( 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ), false ) );
 // The record's status is the Administrators' to read (1.123.78): it follows the thanks in the head, and a
 // member's head never prints it.
 ck( 'a manager reads the sponsor\'s status in the Overview head, after the thanks, and a member never does', array( 1 === preg_match( '#<p class="wpcpm-head__lede">[^<]*</p><p class="wpcpm-head__facts">Status: Approved</p>#', heads_of( $out ) ), strpos( $all_off, 'Status:' ), strpos( $all_off, 'wpcpm-head__facts' ) ), array( true, false, false ) );
@@ -2372,10 +2375,10 @@ foreach ( $framed as $view => $html ) {
 	$frames[ $view ] = array( 0 === strpos( $html, '<div class="wpcpm-frame wpcpm-frame--sponsor" data-wpcpm-frame>' ), view_drawn( $html ), substr_count( $html, '<div class="wpcpm-frame__main"><div class="wpcpm-dashboard wpcpm-sponsor wpcpm-sponsor--' . $view . '">' ), substr( $html, -strlen( '</div></div></div></div>' ) ) );
 }
 ck( 'every view is drawn in the frame, the sponsor\'s, its own box once in the main area, named for the view, and closed with the main area, the body and the frame', $frames, array_map( static function ( $view ) { return array( true, $view, 1, '</div></div></div></div>' ); }, array_combine( the_views(), the_views() ) ) );
-ck( 'the member\'s menu lists the views in the concept\'s order, then the help: Your sponsorship after Overview only while the tiers are launched, and Write to the program under Help', array( array_keys( menu_items( $framed['overview'] ) ), array_keys( menu_items( $views_off['overview'] ) ), array_keys( help_items( $framed['overview'] ) ) ), array(
-	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Write to the program' ),
-	array( 'Overview', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Write to the program' ),
-	array( 'Write to the program' ),
+ck( 'the member\'s menu lists the views in the concept\'s order, then the help: Your sponsorship after Overview only while the tiers are launched, and Slack, how to join it and Write to the program under Help', array( array_keys( menu_items( $framed['overview'] ) ), array_keys( menu_items( $views_off['overview'] ) ), array_keys( help_items( $framed['overview'] ) ) ), array(
+	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Overview', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
 ) );
 $marked = array();
 foreach ( $framed as $view => $html ) {
@@ -2396,6 +2399,8 @@ ck( 'each view is at the page\'s own address, the Overview at the page itself an
 	'Mentors to sponsor'   => $page . '?wpcpm_view=mentors',
 	'Your company'         => $page . '?wpcpm_view=company',
 	'Agreement'            => $page . '?wpcpm_view=agreement',
+	'Ask in the WordPress Credits Slack channel' => 'https://example.test/slack/program',
+	'Join the WordPress Slack' => 'https://example.test/faq/#join-slack',
 	'Write to the program' => 'mailto:administrator@example.test',
 ) );
 // An Administrator moving between views keeps the sponsor they look at: every view's link carries it.
@@ -2412,6 +2417,8 @@ ck( 'an Administrator\'s menu carries the sponsor being viewed on every view\'s 
 	'Mentors to sponsor'   => $page . '?wpcpm_view=mentors&wpcpm_sponsor_view=' . $A,
 	'Your company'         => $page . '?wpcpm_view=company&wpcpm_sponsor_view=' . $A,
 	'Agreement'            => $page . '?wpcpm_view=agreement&wpcpm_sponsor_view=' . $A,
+	'Ask in the WordPress Credits Slack channel' => 'https://example.test/slack/program',
+	'Join the WordPress Slack' => 'https://example.test/faq/#join-slack',
 	'Write to the program' => 'mailto:administrator@example.test',
 ), true ) );
 // The page's name is its one H1 only while the theme draws the page as a bare canvas for the frame
@@ -2454,36 +2461,41 @@ $draft_help              = help_items( $D::render() );
 $guide_page->post_status = 'publish';
 $guide_views             = every_view();
 $guide_help              = help_items( $guide_views['overview'] );
-ck( 'the Sponsor guide is under Help only while its page is published, before Write to the program, at the page\'s address, on every view and marked current on none', array( array_keys( $draft_help ), $guide_help, array_values( array_map( static function ( $html ) { return array_keys( help_items( $html ) ); }, $guide_views ) ) ), array(
-	array( 'Write to the program' ),
+ck( 'the Sponsor guide is under Help only while its page is published, first, with the two lines about Slack and Write to the program after it, at the page\'s address, on every view and marked current on none', array( array_keys( $draft_help ), $guide_help, array_values( array_map( static function ( $html ) { return array_keys( help_items( $html ) ); }, $guide_views ) ) ), array(
+	array( 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
 	array(
 		'Sponsor guide'        => array( 'url' => 'https://example.test/sponsor-guide/', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ),
+		'Ask in the WordPress Credits Slack channel' => array( 'url' => 'https://example.test/slack/program', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ),
+		'Join the WordPress Slack' => array( 'url' => 'https://example.test/faq/#join-slack', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ),
 		'Write to the program' => array( 'url' => 'mailto:administrator@example.test', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ),
 	),
-	array_fill( 0, count( the_views() ), array( 'Sponsor guide', 'Write to the program' ) ),
+	array_fill( 0, count( the_views() ), array( 'Sponsor guide', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ) ),
 ) );
 // An assigned Administrator who has since lost the program's capability (Review Focus 5): the row keeps
-// the id, `manager_of()` answers null, and the menu draws no Write to the program, the guide alone under
-// Help; the tier card's Talk to your program contact is still on Your sponsorship, which mails whoever the
+// the id, `manager_of()` answers null, and the menu draws no Write to the program, the guide and Slack alone
+// under Help; the tier card's Talk to your program contact is still on Your sponsorship, which mails whoever the
 // interests road falls back to.
 $GLOBALS['manage'] = array();
 $demoted_views     = every_view();
 $GLOBALS['manage'] = array( 1 );
-ck( 'an assigned Administrator without the program\'s capability draws no Write to the program: the guide is Help\'s one item, and no view names the manager, links to their address or prints their booking link', array(
+ck( 'an assigned Administrator without the program\'s capability draws no Write to the program: the guide and the two lines about Slack are all of Help, and no view names the manager, links to their address or prints their booking link', array(
 	array_keys( help_items( $demoted_views['overview'] ) ),
 	strpos( implode( '', $demoted_views ), 'mailto:' ),
 	strpos( implode( '', $demoted_views ), 'Program Administrator' ),
 	strpos( implode( '', $demoted_views ), 'calendly.example/administrator' ),
 	false !== strpos( $demoted_views['sponsorship'], 'Talk to your program contact' ),
-), array( array( 'Sponsor guide' ), false, false, false, true ) );
-// An assigned id whose account is gone is nobody's contact either; with no guide published either, the
-// menu has no Help at all, rather than an empty heading.
+), array( array( 'Sponsor guide', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ), false, false, false, true ) );
+// An assigned id whose account is gone is nobody's contact either; with no guide published either, and
+// a site that takes the Slack channel away, the menu has no Help at all, rather than an empty heading: how to join
+// Slack stands under a channel, never alone.
 WPCPM_Sponsors_Index::patch( $A, array( 'manager' => '9999' ) );
 $gone_page = $D::render();
 unset( $GLOBALS['posts'][777] );
+$GLOBALS['sponsor_channel'] = '';
 $gone_bare = $D::render();
+unset( $GLOBALS['sponsor_channel'] );
 WPCPM_Sponsors_Index::patch( $A, array( 'manager' => '1' ) );
-ck( 'and so is an assigned id whose account no longer exists; with no guide either, the menu has no Help at all', array( array_keys( help_items( $gone_page ) ), help_items( $gone_bare ), strpos( $gone_bare, 'wpcpm-frame__group--help' ), strpos( $gone_bare, '>Help<' ) ), array( array( 'Sponsor guide' ), array(), false, false ) );
+ck( 'and so is an assigned id whose account no longer exists; with no guide and no Slack channel either, the menu has no Help at all', array( array_keys( help_items( $gone_page ) ), help_items( $gone_bare ), strpos( $gone_bare, 'wpcpm-frame__group--help' ), strpos( $gone_bare, '>Help<' ) ), array( array( 'Sponsor guide', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ), array(), false, false ) );
 ck( 'and neither the program contact block\'s sentence, old or new, is on any view', strpos( implode( '', $framed ) . implode( '', $guide_views ), 'They look after' ), false );
 
 // Program updates: after the views, the newest update a sponsor may read (`WPCPM_Updates::posts()` with
@@ -2507,9 +2519,9 @@ $with_updates               = menu_items( $D::render() );
 $GLOBALS['sponsor_updates'] = array();
 unset( $GLOBALS['posts'][778] );
 ck( 'Program updates follows the views only while a sponsor may read an update, at the newest one\'s address and not marked current, and not at all before the updates exist', array( $no_updates_class, $no_updates, array_keys( $with_updates ), $with_updates['Program updates'] ?? null ), array(
-	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Write to the program' ),
-	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Write to the program' ),
-	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Program updates', 'Write to the program' ),
+	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Program updates', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
 	array( 'url' => 'https://example.test/a-word-for-sponsors/', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ),
 ) );
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );

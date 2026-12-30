@@ -143,6 +143,7 @@ class WP_Post {
 
 class WPCPM_Settings_Screen { const GUIDE_PAGE_PATH = 'administrator-guide'; }
 class WPCPM_Handbook_Assistant {
+	const SLACK_PROGRAM = 'https://example.test/slack/program';
 	const MENTOR_GUIDE_PATH = 'mentor-guide';
 	const STUDENT_GUIDE_PATH = 'student-guide';
 	const INSTITUTION_GUIDE_PATH = 'institution-guide';

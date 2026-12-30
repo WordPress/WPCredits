@@ -1003,6 +1003,8 @@ class WPCPM_Updates {
 }
 
 class WPCPM_Handbook_Assistant {
+	// The Administrators' entry, as the menu reads it: the handbook and the program's Slack channel.
+	public static function guides() { return array( 'administrator' => array( 'label' => 'WordPress Credits handbook', 'url' => 'https://make.wordpress.org/community/handbook/education/credits/', 'slack' => 'https://wordpress.slack.com/archives/C0959D2M3T8', 'chat' => 'Ask in the WordPress Credits Slack channel' ) ); }
 	// Prints nothing while the suite sets `resources_quiet`, as the Tools stand-in below does with
 	// `tools_quiet`: the page's heading over the two sections is printed only over something.
 	public static function render_resources( $audience = '', $extra = '' ) { $GLOBALS['resources'][] = $audience; return empty( $GLOBALS['resources_quiet'] ) ? '<section class="wpcpm-handbook__resources" data-audience="' . esc_attr( $audience ) . '"></section>' : ''; }
@@ -1273,6 +1275,7 @@ if ( ! class_exists( 'WPCPM_Form_Errors' ) ) {
 // after (Task 18a), and the suite's last block draws under the real switch, with no set_live() at all.
 WPCPM_UI::set_live( array() );
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once __DIR__ . '/stubs/join-slack.php';
 if ( ! function_exists( 'get_theme_support' ) ) {
 	function get_theme_support( $feature ) { return $GLOBALS['theme_support'][ $feature ] ?? false; }
 }
@@ -3940,7 +3943,7 @@ $GLOBALS['tt_shown'] = true;
 $icons_rows          = menu_icons( WPCPM_Administrators_Dashboard::render( array() ) );
 unset( $GLOBALS['talks_on'], $GLOBALS['tt_shown'] );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $icons_kept;
-ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ) );
+ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
 ck( 'no row of the menu is drawn without an icon', array_values( array_filter( $icons_rows, static function ( $row ) { return '' === $row[1]; } ) ), array() );
 ck( 'a section\'s icon is not the icon of its first page, so the two tell apart where the menu shows icons alone', array( $icons_rows[2] ?? null, $icons_rows[3] ?? null, $icons_rows[5] ?? null, $icons_rows[6] ?? null, $icons_rows[7] ?? null, $icons_rows[8] ?? null ), array( array( 'Students', 'people' ), array( 'All students', 'profile' ), array( 'Mentors', 'award' ), array( 'All mentors', 'profile' ), array( 'Institutions', 'building' ), array( 'Partnerships', 'chat' ) ) );
 ck( 'the people icon is a line drawing of the menu\'s set, as its neighbours are: stroked in the text\'s color, not filled, hidden from a screen reader', array(
@@ -4225,9 +4228,10 @@ ck( 'the menu lists the page\'s views, Overview, Watch, Students and Reference (
 	array_keys( $menu ),
 	array_keys( array_filter( $menu, static function ( $item ) { return $item['external']; } ) ),
 ), array(
-	array( 'Overview', 'Watch', 'All students', 'The program', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ),
+	array( 'Overview', 'Watch', 'All students', 'The program', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ),
 	array( 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ),
 ) );
+ck( 'the help\'s last two lines: the program\'s Slack channel, and directly under it the steps for joining Slack', array( $menu['#wpcredits on Slack']['url'] ?? null, $menu['Join the WordPress Slack']['url'] ?? null ), array( 'https://wordpress.slack.com/archives/C0959D2M3T8', 'https://example.test/faq/#join-slack' ) );
 $current_of = static function ( array $items, $key ) {
 	return array_keys( array_filter( $items, static function ( $item ) use ( $key ) { return $item[ $key ]; } ) );
 };

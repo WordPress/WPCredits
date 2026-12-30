@@ -1328,7 +1328,7 @@ Every signed-in person has a round **Help Center** button at the bottom right of
 |---|---|
 | **Search the guides** | The guides, the FAQ and the handbook the person may read. The search runs on this site and asks no AI service |
 | **Recommended guides** | Five tasks of the person's own guide |
-| **More resources** | Their guide, Program updates, the FAQ and their Slack channel |
+| **More resources** | Their guide, Program updates, the FAQ, their Slack channel and how to join Slack |
 | **Ask the AI Mentor** | For a student who can use the AI Mentor, and for Administrators. Other people who may ask get **Ask about the program**, which opens Need help? |
 
 A student with a mentor also sees **Book a call with your mentor** at the top.

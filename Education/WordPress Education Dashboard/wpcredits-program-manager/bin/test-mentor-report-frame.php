@@ -6,7 +6,7 @@
  * - The page opens `WPCPM_Dashboard_Frame` and draws one root, `wpcpm-dashboard wpcpm-mentor wpcpm-mentor--<view>`;
  *   one `<h1` while the theme owns the page, none while it does not.
  * - The menu: Overview, My students, Calls, Availability, Events, Tools (the last two while the
- *   mentor has them), Program updates, then Help with the Mentor guide, the Slack link and the Ask box. An
+ *   mentor has them), Program updates, then Help with the Mentor guide, the Slack link, how to join Slack and the Ask box. An
  *   Administrator viewing a mentor gets no Events and no Tools, and every view address keeps the mentor.
  * - Each view draws its own cards: My students the list and the triage, Calls the calls, Availability the editor,
  *   Events and Tools the sponsors' lists. A view the reader may not open draws the Overview. No Resources
@@ -278,6 +278,7 @@ class WPCPM_Language {
 }
 /** The handbook: the guides' entries, and the Ask box on. */
 class WPCPM_Handbook_Assistant {
+	const SLACK_PROGRAM = 'https://example.test/slack/program';
 	const ARG        = 'wpcpm_ask';
 	const MAX_LENGTH = 300;
 	public static function guides() {
@@ -320,6 +321,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-contribution-teams.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
@@ -487,7 +489,7 @@ $out                = page( 100 );
 ck(
 	'the labels in order, for a mentor with an event and an offer',
 	menu_labels( $out ),
-	array( 'Overview', 'My students', 'Calls', 'Availability', 'Events', 'Tools', 'Program updates', 'Mentor guide', 'Ask in the mentors Slack channel' )
+	array( 'Overview', 'My students', 'Calls', 'Availability', 'Events', 'Tools', 'Program updates', 'Mentor guide', 'Ask in the mentors Slack channel', 'Join the WordPress Slack' )
 );
 ck( 'Availability is named exactly that, which the calendar\'s editor sentence points to', in_array( 'Availability', menu_labels( $out ), true ) );
 ck( 'the Ask box is in the menu, under Help', has( $out, 'class="wpcpm-frame__ask"' ) && strpos( $out, 'wpcpm-frame__ask"' ) > strpos( $out, 'wpcpm-frame-menu-help' ) );
@@ -504,13 +506,14 @@ ck( 'each view goes to its own address', array( $hrefs['My students'], $hrefs['C
 ck( 'Program updates opens the newest update', $hrefs['Program updates'], 'https://example.test/updates/newest/' );
 ck( 'the Mentor guide goes to the guide', $hrefs['Mentor guide'], 'https://example.test/mentor-guide/' );
 ck( 'the Slack link goes to the channel, as the guide has it', $hrefs['Ask in the mentors Slack channel'], 'https://example.test/slack/mentors' );
+ck( 'and the line under it to the steps for joining Slack', $hrefs['Join the WordPress Slack'] ?? null, 'https://example.test/faq/#join-slack' );
 ck( 'the Overview is the current item', has( $out, 'wpcpm-frame__item is-current' ) || has( $out, 'aria-current="page"' ) );
 $sum = $M::waiting_by_view( $GLOBALS['users'][100], $GLOBALS['users'][100], false )['overview'];
 ck( 'the Overview carries the sum of what waits, in words', array( $sum > 0, has( $out, '>' . WPCPM_Report_Card_Frame::badge( $sum ) . '<' ) ), array( true, true ) );
 
 world();
 $out = page( 100 );
-ck( 'with no event, no offer and no update the labels shrink to match', menu_labels( $out ), array( 'Overview', 'My students', 'Calls', 'Availability', 'Mentor guide', 'Ask in the mentors Slack channel' ) );
+ck( 'with no event, no offer and no update the labels shrink to match', menu_labels( $out ), array( 'Overview', 'My students', 'Calls', 'Availability', 'Mentor guide', 'Ask in the mentors Slack channel', 'Join the WordPress Slack' ) );
 
 echo "\n=== The badges ===\n";
 $counts = $M::waiting_by_view( $GLOBALS['users'][100], $GLOBALS['users'][100], false );
@@ -659,7 +662,7 @@ ck( 'no student list and no calls are drawn', array( has( $choice, 'wpcpm-group'
 ck( 'the switcher is the choice, with no mentor chosen: only its blank option is selected', array( has( $choice, 'wpcpm-mentor-switcher' ), substr_count( $choice, "selected='selected'" ) ), array( true, 1 ) );
 ck( 'the switcher is asked for a blank option, "Choose a mentor"', 1 === substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-dashboard.php' ), "'blank'   => __( 'Choose a mentor', 'wpcredits-program-manager' )," ) );
 ck( 'the choice keeps the view the address asked for, so a pick opens that view', has( page( 60, array( 'wpcpm_view' => 'students' ) ), 'name="wpcpm_view" value="students"' ), true );
-ck( 'the menu holds Overview, Program updates and Help only', menu_labels( $choice ), array( 'Overview', 'Mentor guide', 'Ask in the mentors Slack channel' ) );
+ck( 'the menu holds Overview, Program updates and Help only', menu_labels( $choice ), array( 'Overview', 'Mentor guide', 'Ask in the mentors Slack channel', 'Join the WordPress Slack' ) );
 ck( 'one H1 while owned', substr_count( $choice, '<h1' ), 1 );
 ck( 'the choice root is the Overview\'s', has( $choice, 'wpcpm-mentor wpcpm-mentor--overview' ) );
 ck( 'no mentor is on the head', has( $choice, '<h2 class="wpcpm-head__title">Example Mentor' ), false );
@@ -823,15 +826,15 @@ wpcpm_check_report_card_viewing(
 			'choice'        => '92a6b50a323525a81abaec7f91f50ba7',
 		),
 		'draw_pins'         => static function (): array {
-			$overview = page( 60, array( 'wpcpm_mentor' => '100' ) );
-			$students = page( 60, array( 'wpcpm_view' => 'students', 'wpcpm_mentor' => '100' ) );
+			$overview = without_join_slack( page( 60, array( 'wpcpm_mentor' => '100' ) ) );
+			$students = without_join_slack( page( 60, array( 'wpcpm_view' => 'students', 'wpcpm_mentor' => '100' ) ) );
 			return array(
 				'overview_head' => md5( substr( $overview, 0, (int) strpos( $overview, '</header>' ) + 9 ) ),
 				'students_head' => md5( substr( $students, 0, (int) strpos( $students, '</header>' ) + 9 ) ),
-				'calls'         => md5( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ) ) ),
-				'availability'  => md5( page( 60, array( 'wpcpm_view' => 'availability', 'wpcpm_mentor' => '100' ) ) ),
-				'bare_calls'    => md5( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ), array() ) ),
-				'choice'        => md5( page( 60, array( 'wpcpm_view' => 'students' ) ) ),
+				'calls'         => md5( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ) ) ) ),
+				'availability'  => md5( without_join_slack( page( 60, array( 'wpcpm_view' => 'availability', 'wpcpm_mentor' => '100' ) ) ) ),
+				'bare_calls'    => md5( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ), array() ) ) ),
+				'choice'        => md5( without_join_slack( page( 60, array( 'wpcpm_view' => 'students' ) ) ) ),
 			);
 		},
 		'subject'           => static function () {

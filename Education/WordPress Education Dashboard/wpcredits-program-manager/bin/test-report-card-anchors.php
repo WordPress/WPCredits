@@ -460,6 +460,7 @@ class WPCPM_Manager_Booking {
 }
 
 class WPCPM_Handbook_Assistant {
+	const SLACK_PROGRAM = 'https://example.test/slack/program';
 	const ARG                = 'wpcpm_ask';
 	const MAX_LENGTH         = 300;
 	const STUDENT_GUIDE_PATH = 'student-guide';

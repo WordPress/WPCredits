@@ -89,6 +89,13 @@ class WPCPM_Handbook_Assistant {
 	const STUDENT_GUIDE_PATH = 'student-guide';
 
 	/**
+	 * The program's channel in the WordPress community's Slack, and the mentors' own. Each address is written here
+	 * and nowhere else (bin/test-slack-addresses.php counts them): `guides()` says which one a reader gets.
+	 */
+	const SLACK_PROGRAM = 'https://wordpress.slack.com/archives/C0959D2M3T8';
+	const SLACK_MENTORS = 'https://wordpress.slack.com/archives/C09KYQLS7F1';
+
+	/**
 	 * Hooks.
 	 */
 	public static function init() {
@@ -862,7 +869,7 @@ class WPCPM_Handbook_Assistant {
 				'student'       => array(
 					'label' => __( 'Student guide', 'wpcredits-program-manager' ),
 					'url'   => self::published_guide_url( self::STUDENT_GUIDE_PATH, 'https://make.wordpress.org/community/handbook/education/credits/student-guide/' ),
-					'slack' => 'https://wordpress.slack.com/archives/C0959D2M3T8',
+					'slack' => self::SLACK_PROGRAM,
 					// Named for a screen reader, which gets no help at all from the icon.
 					'chat'  => __( 'Ask in the WordPress Credits Slack channel', 'wpcredits-program-manager' ),
 				),
@@ -871,7 +878,7 @@ class WPCPM_Handbook_Assistant {
 				'mentor'        => array(
 					'label' => __( 'Mentor guide', 'wpcredits-program-manager' ),
 					'url'   => self::published_guide_url( self::MENTOR_GUIDE_PATH, 'https://make.wordpress.org/community/handbook/education/credits/mentor-guide/' ),
-					'slack' => 'https://wordpress.slack.com/archives/C09KYQLS7F1',
+					'slack' => self::SLACK_MENTORS,
 					'chat'  => __( 'Ask in the mentors Slack channel', 'wpcredits-program-manager' ),
 				),
 				// This site's own Institution guide once its page is published, and the institutions page
@@ -881,7 +888,7 @@ class WPCPM_Handbook_Assistant {
 				'institution'   => array(
 					'label' => __( 'Institution guide', 'wpcredits-program-manager' ),
 					'url'   => self::published_guide_url( self::INSTITUTION_GUIDE_PATH, 'https://make.wordpress.org/community/handbook/education/credits/institutions/' ),
-					'slack' => 'https://wordpress.slack.com/archives/C0959D2M3T8',
+					'slack' => self::SLACK_PROGRAM,
 					'chat'  => __( 'Ask in the WordPress Credits Slack channel', 'wpcredits-program-manager' ),
 				),
 				// Program managers: the handbook's education section is theirs as a whole, and
@@ -889,7 +896,7 @@ class WPCPM_Handbook_Assistant {
 				'administrator' => array(
 					'label' => __( 'WordPress Credits handbook', 'wpcredits-program-manager' ),
 					'url'   => 'https://make.wordpress.org/community/handbook/education/credits/',
-					'slack' => 'https://wordpress.slack.com/archives/C0959D2M3T8',
+					'slack' => self::SLACK_PROGRAM,
 					'chat'  => __( 'Ask in the WordPress Credits Slack channel', 'wpcredits-program-manager' ),
 				),
 				// This site's own Sponsor guide once its page is published, and the sponsors' guide of the
@@ -898,7 +905,7 @@ class WPCPM_Handbook_Assistant {
 				'sponsor'       => array(
 					'label' => __( 'Sponsor guide', 'wpcredits-program-manager' ),
 					'url'   => self::published_guide_url( self::SPONSOR_GUIDE_PATH, 'https://make.wordpress.org/community/handbook/education/credits/sponsor-guide/' ),
-					'slack' => 'https://wordpress.slack.com/archives/C0959D2M3T8',
+					'slack' => self::SLACK_PROGRAM,
 					'chat'  => __( 'Ask in the WordPress Credits Slack channel', 'wpcredits-program-manager' ),
 				),
 			)

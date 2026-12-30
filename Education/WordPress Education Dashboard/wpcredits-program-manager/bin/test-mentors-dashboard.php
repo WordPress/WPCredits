@@ -167,6 +167,7 @@ class WPCPM_Two_Factor {
 	public static function prompt( $user ) {}
 }
 class WPCPM_Handbook_Assistant {
+	const SLACK_PROGRAM = 'https://example.test/slack/program';
 	public static function render_resources( $audience ) { return ''; }
 	public static function guides() { return array(); }
 }

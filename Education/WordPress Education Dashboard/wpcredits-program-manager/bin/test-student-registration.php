@@ -92,6 +92,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registrati
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/stubs/guide-jobs.php';
+require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-field-value.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-stash.php';
@@ -6596,7 +6597,9 @@ function confirm_const( $name ) {
 $check_said     = 'Check your email: we sent a link to confirm your address. It works for three days.';
 $check_html     = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $check_said ) . '</h3></div></div>';
 $confirmed_said = 'Your address is confirmed. Your registration is sent, and you will hear from us by email.';
-$confirmed_html = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $confirmed_said ) . '</h3></div></div>';
+// The registration is in the program's hands then, so the message also leads to the steps for joining Slack. The message
+// before it (`$check_html`) does not: there the one next step is the email.
+$confirmed_html = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $confirmed_said ) . '</h3><p>To ask questions and meet the community, see <a href="https://example.test/faq/#join-slack">how to join us on Slack</a>. You need a free WordPress.org account first.</p></div></div>';
 $ended_said     = 'This link does not work any more. Register again and use the new link within three days.';
 $busy_said      = 'This link could not be used at this moment. Open it again in a minute.';
 

@@ -845,8 +845,8 @@ class WPCPM_Students_Dashboard {
 	/**
 	 * The menu: the reader's views in their order beside the count of what waits in each, in the frame's red tag, the
 	 * Overview's the sum; then Program updates while students have one; under Help the Student guide, Start here
-	 * while that page is published, and the program's Slack channel in the guide's own words. The Ask box is the
-	 * frame's. An Administrator's links keep the student they look at; a student's name none.
+	 * while that page is published, and the program's Slack channel in the guide's own words with how to join it. The
+	 * Ask box is the frame's. An Administrator's links keep the student they look at; a student's name none.
 	 *
 	 * @param string       $current    The view being read, a `VIEW_*` key, `VIEW_GUIDE` or `VIEW_UPDATES`.
 	 * @param WP_User|null $student    Whose card it is, or null while none is chosen.
@@ -913,10 +913,8 @@ class WPCPM_Students_Dashboard {
 
 		$slack = isset( $guide['slack'] ) ? trim( (string) $guide['slack'] ) : '';
 
-		if ( '' !== $slack ) {
-			$chat   = isset( $guide['chat'] ) && '' !== (string) $guide['chat'] ? (string) $guide['chat'] : __( 'Ask in the WordPress Credits Slack channel', 'wpcredits-program-manager' );
-			$help[] = WPCPM_Dashboard_Frame::item( $chat, $slack, 'slack' );
-		}
+		$chat = isset( $guide['chat'] ) && '' !== (string) $guide['chat'] ? (string) $guide['chat'] : __( 'Ask in the WordPress Credits Slack channel', 'wpcredits-program-manager' );
+		$help = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( $chat, $slack ) );
 
 		$pages = array(
 			self::VIEW_GUIDE   => self::FRAME_PAGE . '-guide',
@@ -2875,7 +2873,7 @@ class WPCPM_Students_Dashboard {
 			array(
 				'label'    => __( 'WordPress.org', 'wpcredits-program-manager' ),
 				'value'    => '' !== $username ? '@' . $username : '',
-				'url'      => trim( $get( 'profile' ) ),
+				'url'      => WPCPM_Mentors_Dashboard::wporg_profile_url( $username, $get( 'profile' ) ),
 				'external' => true,
 			),
 			array(

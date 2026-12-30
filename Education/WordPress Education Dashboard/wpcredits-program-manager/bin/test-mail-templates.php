@@ -151,6 +151,7 @@ require_once __DIR__ . '/../includes/mail/class-wpcpm-mail-templates.php';
 require_once __DIR__ . '/../includes/mail/class-wpcpm-mail-capture.php';
 // What the examples of the Mentor calls and the Semester reports are worked out with, as their emails
 // are: a call's times on a clock, and a semester and its report's address.
+require_once __DIR__ . '/../includes/tools/class-wpcpm-handbook-assistant.php';
 require_once __DIR__ . '/../includes/class-wpcpm-cohort.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-availability.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-calls.php';

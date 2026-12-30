@@ -669,8 +669,9 @@ final class WPCPM_Sponsors_Dashboard {
 	/**
 	 * The menu (1.123.78): Overview, Your sponsorship while the tiers are launched, Offers, Students reached,
 	 * Mentors to sponsor, Your company and Agreement, each its own view, and Program updates while a sponsor
-	 * may read one; under Help the Sponsor guide and the company's contact at the program. A view's count is
-	 * the status tag of what waits in it, as the Administrator Dashboard's.
+	 * may read one; under Help the Sponsor guide, the program's Slack channel with how to join it, and the
+	 * company's contact at the program. A view's count is the status tag of what waits in it, as the
+	 * Administrator Dashboard's.
 	 *
 	 * @param string $view    The view being read, a `VIEW_*` key.
 	 * @param string $record  Sponsor key.
@@ -735,6 +736,12 @@ final class WPCPM_Sponsors_Dashboard {
 			// The sponsor an Administrator is looking at travels to the guide too, so its menu leads back to it.
 			$help[] = WPCPM_Dashboard_Frame::item( __( 'Sponsor guide', 'wpcredits-program-manager' ), self::keep_sponsor( (string) get_permalink( $guide ), $managed ), 'book', array( 'current' => self::VIEW_GUIDE === $view ) );
 		}
+
+		$guides = class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array();
+		$entry  = isset( $guides['sponsor'] ) && is_array( $guides['sponsor'] ) ? $guides['sponsor'] : array();
+		$slack  = isset( $entry['slack'] ) ? trim( (string) $entry['slack'] ) : '';
+		$chat   = isset( $entry['chat'] ) ? trim( (string) $entry['chat'] ) : '';
+		$help   = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( $chat, $slack ) );
 
 		// Write to the program: the company's own contact there, when one is assigned and has an address.
 		$manager = '' !== $record ? WPCPM_Sponsors_Index::manager_of( $record ) : null;

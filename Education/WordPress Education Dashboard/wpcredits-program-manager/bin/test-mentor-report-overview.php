@@ -284,6 +284,7 @@ class WPCPM_Language {
 }
 /** The handbook: the guides' entries, and the Ask box on. */
 class WPCPM_Handbook_Assistant {
+	const SLACK_PROGRAM = 'https://example.test/slack/program';
 	const ARG        = 'wpcpm_ask';
 	const MAX_LENGTH = 300;
 	public static function guides() {

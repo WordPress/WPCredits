@@ -501,6 +501,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 // The frame the page is drawn in (Task 5), its icons, and the flash its cards take their messages from.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 // The real helper and not a stand-in: it is where the empty-page wording lives now, and a
 // copy of the sentence here would let the page ship one wording while the suite pinned
@@ -1782,7 +1783,7 @@ $GLOBALS['resources'] = array();
 $out = render_as( 4, array( 'wpcpm_institution_view' => $krakow ) );
 
 ck( 'the Resources section is no longer drawn: the menu replaces it', array( $GLOBALS['resources'], false !== strpos( $out, 'wpcpm-handbook__resources' ) ), array( array(), false ) );
-ck( 'Help names the guide, the channel and the assigned Administrator\'s address', array( help_labels( $out ), menu_url( $out, 'Write to the program' ) ), array( array( 'Institution guide', '#wpcredits on Slack', 'Write to the program' ), 'mailto:ola@example.org' ) );
+ck( 'Help names the guide, the channel, how to join Slack and the assigned Administrator\'s address', array( help_labels( $out ), menu_url( $out, 'Write to the program' ) ), array( array( 'Institution guide', '#wpcredits on Slack', 'Join the WordPress Slack', 'Write to the program' ), 'mailto:ola@example.org' ) );
 ck( 'and nothing of the Countries table\'s contact for the country', array(
 	false !== strpos( $out, 'Old Contact' ),
 	false !== strpos( $out, 'old.contact@example.org' ),
@@ -1791,7 +1792,7 @@ ck( 'and nothing of the Countries table\'s contact for the country', array(
 
 // An institution nobody is assigned to has nobody to write to, whatever the Countries table says for its country.
 $out = render_as( 4, array( 'wpcpm_institution_view' => $institute ) );
-ck( 'an unassigned institution still gets Help, without Write to the program', help_labels( $out ), array( 'Institution guide', '#wpcredits on Slack' ) );
+ck( 'an unassigned institution still gets Help, without Write to the program', help_labels( $out ), array( 'Institution guide', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
 
 // An Administrator who has lost the capability is not offered as the contact.
 $GLOBALS['manage'] = array( 4 );
@@ -1802,7 +1803,7 @@ $GLOBALS['manage'] = array( 4, 12 );
 // The locked account is the one most likely to need somebody to ask.
 delete_option( 'wpcpm_agreement_' . $krakow );
 $locked = render_as( 2 );
-ck( 'a locked account gets Help too, with its own contact in it', array( help_labels( $locked ), menu_url( $locked, 'Write to the program' ) ), array( array( 'Institution guide', '#wpcredits on Slack', 'Write to the program' ), 'mailto:ola@example.org' ) );
+ck( 'a locked account gets Help too, with its own contact in it', array( help_labels( $locked ), menu_url( $locked, 'Write to the program' ) ), array( array( 'Institution guide', '#wpcredits on Slack', 'Join the WordPress Slack', 'Write to the program' ), 'mailto:ola@example.org' ) );
 $GLOBALS['opts'][ 'wpcpm_agreement_' . $krakow ] = array( 'v' => 1, 'settled' => true, 'site_state' => WPCPM_Institution_Agreement::SUMMARY_ACCEPTED, 'airtable_status' => 'Accepted' );
 
 $GLOBALS['kept']    = array();
@@ -2448,7 +2449,7 @@ ck( 'the Overview calls no card', $GLOBALS['card_calls'], array() );
 ck( 'the Overview is the current item, inside the page\'s root, in the frame\'s main', array( current_item( $html ), 0 === strpos( main_html( $html ), '<div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on"><!-- 2fa -->' ) ), array( 'Overview', true ) );
 ck( 'its head is the school\'s name, and no H1 while the theme draws the page', array( h2s( $html ), false !== strpos( $html, '<h1' ) ), array( array( 'Exampleinstituteforappliedwebengineerings', 'Waiting for you', 'Your contact at the program' ), false ) );
 ck( 'every view item is the view\'s own address, the Overview the bare page', array_column( menu_items( $html ), 'url' ), array( $page, $page . '?wpcpm_view=students', $page . '?wpcpm_view=enroll', $page . '?wpcpm_view=reports', $page . '?wpcpm_view=institution', $page . '?wpcpm_view=agreement', $page . '?wpcpm_view=events' ) );
-ck( 'the icons, as design 15 names them', array( substr_count( menu_html( $html ), 'wpcpm-icon--home' ), substr_count( menu_html( $html ), 'wpcpm-icon--users' ), substr_count( menu_html( $html ), 'wpcpm-icon--profile' ), substr_count( menu_html( $html ), 'wpcpm-icon--chart' ), substr_count( menu_html( $html ), 'wpcpm-icon--building' ), substr_count( menu_html( $html ), 'wpcpm-icon--file' ), substr_count( menu_html( $html ), 'wpcpm-icon--calendar' ), substr_count( menu_html( $html ), 'wpcpm-icon--book' ), substr_count( menu_html( $html ), 'wpcpm-icon--slack' ), substr_count( menu_html( $html ), 'wpcpm-icon--email' ) ), array( 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 ) );
+ck( 'the icons, as design 15 names them, the open book twice: the guide, and the steps for joining Slack', array( substr_count( menu_html( $html ), 'wpcpm-icon--home' ), substr_count( menu_html( $html ), 'wpcpm-icon--users' ), substr_count( menu_html( $html ), 'wpcpm-icon--profile' ), substr_count( menu_html( $html ), 'wpcpm-icon--chart' ), substr_count( menu_html( $html ), 'wpcpm-icon--building' ), substr_count( menu_html( $html ), 'wpcpm-icon--file' ), substr_count( menu_html( $html ), 'wpcpm-icon--calendar' ), substr_count( menu_html( $html ), 'wpcpm-icon--book' ), substr_count( menu_html( $html ), 'wpcpm-icon--slack' ), substr_count( menu_html( $html ), 'wpcpm-icon--email' ) ), array( 1, 1, 1, 1, 1, 1, 1, 2, 1, 1 ) );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Institution Dashboard, representative: menu', menu_case( $html ) );
 	wpcpm_layout_keep( 'Institution Dashboard, representative: Overview', main_html( $html ) );
@@ -2625,8 +2626,8 @@ ck( 'counts on the menu', menu_badges( page_as_with_waiting( $admin, $rec2, WPCP
 ck( 'and a representative\'s, for the list', menu_badges( page_as_with_waiting( $rep, $rec ) ), array( 'Overview' => '1 pending', 'Enroll students' => '1 pending' ) );
 ck( 'the agreement waiting for a locked school is counted on its menu', menu_badges( page_as_with_waiting( $locked, $rec2 ) ), array( 'Overview' => '1 pending', 'Agreement' => '1 pending' ) );
 ck( 'with nothing waiting, no count', menu_badges( page_as( $rep, array() ) ), array() );
-ck( 'Help', help_labels( page_as( $rep, array() ) ), array( 'Institution guide', '#wpcredits on Slack', 'Write to the program' ) );
-ck( 'Help\'s addresses: the handbook\'s guide while the site has none, the channel, the assigned Administrator', array( menu_url( $html = page_as( $rep, array() ), 'Institution guide' ), menu_url( $html, '#wpcredits on Slack' ), menu_url( $html, 'Write to the program' ) ), array( 'https://make.wordpress.org/community/handbook/education/credits/institutions/', 'https://wordpress.slack.com/archives/C0959D2M3T8', 'mailto:ola@example.org' ) );
+ck( 'Help', help_labels( page_as( $rep, array() ) ), array( 'Institution guide', '#wpcredits on Slack', 'Join the WordPress Slack', 'Write to the program' ) );
+ck( 'Help\'s addresses: the handbook\'s guide while the site has none, the channel, the steps for joining Slack, the assigned Administrator', array( menu_url( $html = page_as( $rep, array() ), 'Institution guide' ), menu_url( $html, '#wpcredits on Slack' ), menu_url( $html, 'Join the WordPress Slack' ), menu_url( $html, 'Write to the program' ) ), array( 'https://make.wordpress.org/community/handbook/education/credits/institutions/', 'https://wordpress.slack.com/archives/C0959D2M3T8', 'https://example.test/faq/#join-slack', 'mailto:ola@example.org' ) );
 $html = page_as_with_update( $rep );
 ck( 'Program updates while one exists', in_array( 'Program updates', menu_labels( $html ), true ), true );
 ck( 'the newest update for institutions, after the views', array( $GLOBALS['updates_asked'], array_slice( menu_labels( $html ), -1 ), menu_url( $html, 'Program updates' ) ), array( array( 'institution' ), array( 'Program updates' ), 'https://example.test/an-update/' ) );
@@ -2706,7 +2707,7 @@ ck( 'the menu, no counts', array( menu_labels( $html ), menu_badges( $html ) ), 
 ck( 'the Overview is the current item', current_item( $html ), 'Overview' );
 ck( 'each lands on the choice', menu_urls_name_no_school( $html ), true );
 ck( 'the views\' addresses', array_column( menu_items( $html ), 'url' ), array( $page, $page . '?wpcpm_view=students', $page . '?wpcpm_view=enroll', $page . '?wpcpm_view=reports', $page . '?wpcpm_view=institution', $page . '?wpcpm_view=agreement', $page . '?wpcpm_view=administrators' ) );
-ck( 'no Write to the program, since no school is assigned to anybody here', help_labels( $html ), array( 'Institution guide', '#wpcredits on Slack' ) );
+ck( 'no Write to the program, since no school is assigned to anybody here', help_labels( $html ), array( 'Institution guide', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
 ck( 'the switcher is the main area\'s one field, after the head', array( substr_count( $html, 'id="wpcpm-institution-switcher"' ), strpos( $html, '</header>' ) < strpos( $html, 'class="wpcpm-ui-viewing"' ) ), array( 1, true ) );
 ck( 'it posts the field the roster reads, nothing selected but the empty first choice', array( false !== strpos( $html, 'name="wpcpm_institution_view" id="wpcpm-institution-switcher"' ), substr_count( $html, 'selected=' ), false !== strpos( $html, '<option value="" data-wpcpm-blank selected=\'selected\'>Choose an institution</option>' ) ), array( true, 1, true ) );
 ck( 'on the Overview it keeps no view', hidden_inputs( $html, 'wpcpm-institution-switcher' ), array() );

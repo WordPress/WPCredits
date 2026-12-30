@@ -730,25 +730,53 @@ ck( 'a guide the index does not hold gives none, and a guide the account may not
 echo "\n=== More resources ===\n";
 
 $resources = holds( 1 )['resources'];
-ck( 'a student\'s: the Student guide, Program updates, Frequently asked questions and the Slack channel, which alone leaves the site',
+ck( 'a student\'s: the Student guide, Program updates, Frequently asked questions, the Slack channel, which alone leaves the site, and under it how to join Slack',
     array( labels( $resources ), array_column( $resources, 'external' ), $resources[1]['url'], $resources[2]['url'] ),
-    array( array( 'Student guide', 'Program updates', 'Frequently asked questions', 'Ask in the WordPress Credits Slack channel' ), array( false, false, false, true ), 'https://example.test/?p=901', 'https://example.test/?p=2746' ) );
+    array( array( 'Student guide', 'Program updates', 'Frequently asked questions', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ), array( false, false, false, true, false ), 'https://example.test/?p=901', 'https://example.test/?p=2746' ) );
 ck( 'a mentor\'s: their own guide, updates and channel',
-    labels( holds( 3 )['resources'] ), array( 'Mentor guide', 'Program updates', 'Frequently asked questions', 'Ask in the mentors Slack channel' ) );
+    labels( holds( 3 )['resources'] ), array( 'Mentor guide', 'Program updates', 'Frequently asked questions', 'Ask in the mentors Slack channel', 'Join the WordPress Slack' ) );
 ck( 'Program updates only for students and mentors',
     array( labels( holds( 4 )['resources'] ), labels( holds( 6 )['resources'] ) ),
-    array( array( 'Institution guide', 'Frequently asked questions', 'Ask in the WordPress Credits Slack channel' ), array( 'Administrator guide', 'WordPress Credits handbook', 'Frequently asked questions', 'Ask in the WordPress Credits Slack channel' ) ) );
+    array( array( 'Institution guide', 'Frequently asked questions', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ), array( 'Administrator guide', 'WordPress Credits handbook', 'Frequently asked questions', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ) ) );
 $admin = holds( 6 );
 ck( 'H: an Administrator\'s own guide is this site\'s Administrator guide page, named Administrator guide, in More resources, the More menu and the button; the WordPress Credits handbook is one more line in More resources, and leaves the site',
     array( array_column( $admin['resources'], 'url' ), array_column( $admin['resources'], 'external' ), labels( $admin['more'] ), $admin['more'][0]['url'], $admin['guide_url'] ),
-    array( array( 'https://example.test/administrator-guide/', 'https://make.wordpress.org/community/handbook/education/credits/', 'https://example.test/?p=2746', 'https://wordpress.slack.com/archives/C0959D2M3T8' ), array( false, true, false, true ), array( 'Administrator guide' ), 'https://example.test/administrator-guide/', 'https://example.test/administrator-guide/' ) );
+    array( array( 'https://example.test/administrator-guide/', 'https://make.wordpress.org/community/handbook/education/credits/', 'https://example.test/?p=2746', 'https://wordpress.slack.com/archives/C0959D2M3T8', 'https://example.test/?p=2746#join-slack' ), array( false, true, false, true, false ), array( 'Administrator guide' ), 'https://example.test/administrator-guide/', 'https://example.test/administrator-guide/' ) );
 unset( $GLOBALS['updates']['student'] );
 $GLOBALS['faq_closed'] = true;
 ck( 'and only while there is one; the FAQ only while the account may read it',
-    labels( holds( 1 )['resources'] ), array( 'Student guide', 'Ask in the WordPress Credits Slack channel' ) );
+    labels( holds( 1 )['resources'] ), array( 'Student guide', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ) );
 $GLOBALS['faq_closed'] = false;
 $GLOBALS['pages']['faq'] = new WP_Post( 2746, 'draft' );
-ck( 'and while it is published', labels( holds( 1 )['resources'] ), array( 'Student guide', 'Ask in the WordPress Credits Slack channel' ) );
+ck( 'and while it is published', labels( holds( 1 )['resources'] ), array( 'Student guide', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ) );
+world();
+
+echo "\n=== How to join Slack ===\n";
+
+/** The address of the joining steps, for an account or for the visitor. */
+function join_url( ?WP_User $user = null ) {
+	return WPCPM_Help_Center_Content::join_slack( $user )['url'];
+}
+
+$steps = 'https://example.test/?p=2746#join-slack';
+$outer = 'https://make.wordpress.org/chat/';
+$last  = holds( 1 )['resources'];
+$last  = end( $last );
+ck( 'the line leads to the steps on the FAQ page, which is this site\'s, so it stays in the tab',
+    WPCPM_Help_Center_Content::join_slack( new WP_User( 1 ) ), array( 'label' => 'Join the WordPress Slack', 'url' => $steps, 'external' => false ) );
+ck( 'the Help Center\'s line is the same one', $last, array( 'label' => 'Join the WordPress Slack', 'url' => $steps, 'external' => false ) );
+$GLOBALS['uid'] = 0;
+ck( 'a visitor who is not signed in gets the steps too', join_url(), $steps );
+$GLOBALS['faq_closed'] = true;
+$last                  = holds( 1 )['resources'];
+$last                  = end( $last );
+ck( 'with an FAQ page the reader may not open, the page of the WordPress community about its Slack, which leaves the site',
+    array( join_url( new WP_User( 1 ) ), $last ), array( $outer, array( 'label' => 'Join the WordPress Slack', 'url' => $outer, 'external' => true ) ) );
+$GLOBALS['faq_closed']   = false;
+$GLOBALS['pages']['faq'] = new WP_Post( 2746, 'draft' );
+ck( 'the same while the FAQ page is a draft', join_url( new WP_User( 1 ) ), $outer );
+unset( $GLOBALS['pages']['faq'] );
+ck( 'and while there is none', join_url( new WP_User( 1 ) ), $outer );
 world();
 
 echo "\n=== The More menu ===\n";
@@ -981,8 +1009,9 @@ ck( 'then the card, the Recommended guides and the More resources, in that order
         has( $page, '<a class="wpcpm-hc__card-link" href="https://example.test/student-report-card/?wpcpm_view=mentor">Book a call' ),
         has( $page, '<li><a class="wpcpm-hc__link" href="https://example.test/student-guide/#start-here"><span class="wpcpm-hc__link-text">Start here</span>' ),
         has( $page, '<a class="wpcpm-hc__link" href="https://wordpress.slack.com/archives/C0959D2M3T8" rel="noopener" target="_blank"><span class="wpcpm-hc__link-text">Ask in the WordPress Credits Slack channel</span><span class="screen-reader-text">(opens in a new tab)</span>' ),
+        has( $page, '<a class="wpcpm-hc__link" href="https://example.test/?p=2746#join-slack"><span class="wpcpm-hc__link-text">Join the WordPress Slack</span>' ),
     ),
-    array( true, true, true, true, true, true ) );
+    array( true, true, true, true, true, true, true ) );
 world();
 $GLOBALS['uid'] = 2;
 $plain          = WPCPM_Help_Center::render_block();

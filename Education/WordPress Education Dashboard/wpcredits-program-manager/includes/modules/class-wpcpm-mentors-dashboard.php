@@ -91,7 +91,7 @@ class WPCPM_Mentors_Dashboard {
 	 * every handle points at the place a mentor would go to use it. The same target
 	 * for every student, by design.
 	 */
-	const SLACK_URL = 'https://wordpress.slack.com/archives/C0959D2M3T8';
+	const SLACK_URL = WPCPM_Handbook_Assistant::SLACK_PROGRAM;
 
 	/**
 	 * Hook up the shortcode, block and styles.
@@ -1384,9 +1384,7 @@ class WPCPM_Mentors_Dashboard {
 		$slack = isset( $guide['slack'] ) ? trim( (string) $guide['slack'] ) : '';
 		$chat  = isset( $guide['chat'] ) ? trim( (string) $guide['chat'] ) : '';
 
-		if ( '' !== $slack && '' !== $chat ) {
-			$help[] = WPCPM_Dashboard_Frame::item( $chat, $slack, 'slack' );
-		}
+		$help = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( $chat, $slack ) );
 
 		$pages = array(
 			self::VIEW_GUIDE   => self::FRAME_PAGE . '-guide',
@@ -3242,13 +3240,14 @@ class WPCPM_Mentors_Dashboard {
 	 * The canonical profile URL for a username, falling back to the raw value.
 	 *
 	 * Rebuilt from the handle because the Airtable column holds a few malformed
-	 * hosts that would otherwise produce a dead link.
+	 * hosts that would otherwise produce a dead link. The Student Report Card
+	 * links a mentor's name with it too, so both cards lead to the same page.
 	 *
 	 * @param string $username Parsed username.
 	 * @param string $raw      Raw profile value.
 	 * @return string
 	 */
-	private static function wporg_profile_url( $username, $raw ) {
+	public static function wporg_profile_url( $username, $raw ) {
 		if ( '' !== trim( (string) $username ) ) {
 			return 'https://profiles.wordpress.org/' . rawurlencode( $username ) . '/';
 		}

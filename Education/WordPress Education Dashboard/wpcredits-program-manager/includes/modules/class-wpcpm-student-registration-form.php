@@ -1291,7 +1291,7 @@ final class WPCPM_Student_Registration_Form {
 		if ( 'sent' === $outcome ) {
 			self::render_confirmation( (string) $atts['thanks'] );
 		} elseif ( isset( $done[ $outcome ] ) ) {
-			self::render_done( $done[ $outcome ] );
+			self::render_done( $done[ $outcome ], 'confirmed' === $outcome );
 		} else {
 			self::render_message( $outcome );
 		}
@@ -1400,11 +1400,13 @@ final class WPCPM_Student_Registration_Form {
 
 	/**
 	 * One sentence in the thank-you's place, in one heading, and the Team Matcher's line under it when its page is
-	 * published.
+	 * published. Once the address is confirmed the student has nothing left to do here, so a last line leads to the
+	 * steps for joining Slack; before that the one next step is the email, and the line would only stand in its way.
 	 *
 	 * @param string $sentence What to say.
+	 * @param bool   $join     Whether to say how to join Slack.
 	 */
-	private static function render_done( $sentence ) {
+	private static function render_done( $sentence, $join = false ) {
 		echo '<div class="wpcpm-application__done">';
 		echo '<h3>' . esc_html( $sentence ) . '</h3>';
 
@@ -1418,6 +1420,17 @@ final class WPCPM_Student_Registration_Form {
 				'<a href="' . esc_url( $matcher ) . '">' . esc_html__( 'Team Matcher', 'wpcredits-program-manager' ) . '</a>'
 			) . '</p>';
 		}
+
+		if ( $join && class_exists( 'WPCPM_Help_Center_Content' ) ) {
+			$slack = WPCPM_Help_Center_Content::join_slack();
+
+			echo '<p>' . sprintf(
+				/* translators: %s: a link to the steps for joining Slack, reading "how to join us on Slack". */
+				esc_html__( 'To ask questions and meet the community, see %s. You need a free WordPress.org account first.', 'wpcredits-program-manager' ),
+				'<a href="' . esc_url( $slack['url'] ) . '">' . esc_html__( 'how to join us on Slack', 'wpcredits-program-manager' ) . '</a>'
+			) . '</p>';
+		}
+
 		echo '</div>';
 	}
 

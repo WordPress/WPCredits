@@ -177,6 +177,10 @@ class WPCPM_Mentors_Dashboard {
 		return '' !== trim( (string) $email ) ? 'https://secure.gravatar.com/avatar/example?s=' . (int) $size . '&d=mm' : '';
 	}
 	public static function slack_url() { return 'https://make.wordpress.org/chat/'; }
+	// As the real one: the address of the username's page, or the address kept when there is no username.
+	public static function wporg_profile_url( $username, $raw ) {
+		return '' !== trim( (string) $username ) ? 'https://profiles.wordpress.org/' . rawurlencode( (string) $username ) . '/' : trim( (string) $raw );
+	}
 	public static function __callStatic( $n, $a ) { return ''; }
 }
 class WPCPM_Mentors_Sync { public static function resolve_stored( $v, $k = '' ) { return ''; } }
@@ -432,6 +436,17 @@ ck( 'partial links: only Slack and WordPress.org print, none of the absent three
 	has( $html, 'GitHub ' ),
 ), array( true, true, false, false, false ) );
 keep( 'My mentor: no call, bookable, minimal links', $html );
+
+echo "\n=== The WordPress.org name is a link whenever it is known ===\n";
+$wporg_link = 'WordPress.org <a href="https://profiles.wordpress.org/mentor-example/" target="_blank" rel="noopener noreferrer">@mentor-example</a>';
+foreach ( array( 'no address kept' => null, 'an empty one' => '', 'an address with a mistake in it' => 'https://profiles.wordpres.org/mentor-example' ) as $kept => $address ) {
+	reset_world();
+	$GLOBALS['mentor'] = array_filter( array( 'name' => 'Example Mentor', 'username' => 'mentor-example', 'profile' => $address ), 'is_string' );
+	ck( 'a mentor with a WordPress.org name and ' . $kept . ': the name leads to their profile', has( render_mentor_view( 30, false ), $wporg_link ), true );
+}
+reset_world();
+$GLOBALS['mentor'] = array( 'name' => 'Example Mentor', 'username' => '', 'profile' => 'https://profiles.wordpress.org/mentor-example/' );
+ck( 'a mentor with no WordPress.org name has no such line, as today', has( render_mentor_view( 30, false ), 'WordPress.org' ), false );
 
 echo "\n=== Booked call callout, reader timezone, meeting link and Book another call ===\n";
 reset_world();

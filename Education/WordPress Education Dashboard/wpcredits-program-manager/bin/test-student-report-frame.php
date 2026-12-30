@@ -9,7 +9,8 @@
  * - Every `wpcpm-module-<key>` a view draws belongs to that view; no mover form, no `wpcpm-modules` script, no
  *   resources box, no tools count line.
  * - A view the reader may not open draws the Overview.
- * - The menu: the views, the updates, the guide, "Start here" while it is published, the Slack link; counts in words.
+ * - The menu: the views, the updates, the guide, "Start here" while it is published, the Slack link and how to join
+ *   Slack; counts in words.
  * - "Choose a student" for an Administrator with nobody chosen, who is not a student, with more than one to choose.
  * - The language picker: once in the frame's top bar when the theme owns the page, once at the top of the
  *   page when it does not, never for an Administrator.
@@ -299,6 +300,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
 
@@ -488,11 +490,11 @@ ck( 'and its address, the Overview the bare page', col( $items, 'url' ), array(
 ) );
 ck( 'the Overview is where the reader is', col( $items, 'current' ), array( true, false, false, false, false, false, false ) );
 ck( 'counts in words: the Overview holds all that waits, a view what waits in it', col( $items, 'badge' ), array( '3 pending', '', '1 pending', '', '', '', '' ) );
-ck( 'under Help: the guide, Start here, the Slack channel in the guide\'s words', help_labels( $args ), array( 'Student guide', 'Start here', 'Ask in the WordPress Credits Slack channel' ) );
+ck( 'under Help: the guide, Start here, the Slack channel in the guide\'s words, and directly under it how to join Slack', help_labels( $args ), array( 'Student guide', 'Start here', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ) );
 $help = isset( $args['help'] ) ? $args['help'] : array();
-ck( 'with their icons and addresses', array( col( $help, 'icon' ), col( $help, 'url' ) ), array( array( 'book', 'route', 'slack' ), array( 'https://example.test/student-guide/', 'https://example.test/start-here/', 'https://example.test/slack/students' ) ) );
+ck( 'with their icons and addresses', array( col( $help, 'icon' ), col( $help, 'url' ) ), array( array( 'book', 'route', 'slack', 'book' ), array( 'https://example.test/student-guide/', 'https://example.test/start-here/', 'https://example.test/slack/students', 'https://example.test/faq/#join-slack' ) ) );
 $GLOBALS['start_url'] = '';
-ck( 'Start here only while it is published', help_labels( as_student() ), array( 'Student guide', 'Ask in the WordPress Credits Slack channel' ) );
+ck( 'Start here only while it is published', help_labels( as_student() ), array( 'Student guide', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ) );
 $GLOBALS['start_url'] = 'https://example.test/start-here/';
 $GLOBALS['updates_on'] = false;
 ck( 'no Program updates while there is none', in_array( 'Program updates', labels( as_student() ), true ), false );
@@ -507,7 +509,7 @@ ck( 'Events and Tools only while they are on', labels( as_student() ), array( 'O
 $GLOBALS['events_on'] = true;
 $GLOBALS['tools_on']  = true;
 $guide = as_student( 'guide' );
-ck( 'the guide\'s menu is the student guide\'s page, no view is current, the guide is', array( $guide['page'] ?? null, array_values( array_unique( col( items_of( $guide ), 'current' ) ) ), col( help_of( $guide ), 'current' ) ), array( 'student-guide', array( false ), array( true, false, false ) ) );
+ck( 'the guide\'s menu is the student guide\'s page, no view is current, the guide is', array( $guide['page'] ?? null, array_values( array_unique( col( items_of( $guide ), 'current' ) ) ), col( help_of( $guide ), 'current' ) ), array( 'student-guide', array( false ), array( true, false, false, false ) ) );
 $updates = as_student( 'updates' );
 ck( 'the updates\' menu is the student updates page, with the updates item the current one', array( $updates['page'] ?? null, col( items_of( $updates ), 'current' ) ), array( 'student-updates', array( false, false, false, false, false, false, true ) ) );
 $GLOBALS['uid']  = 1;
@@ -526,7 +528,7 @@ ck( 'an Administrator viewing a student: no Events, no Tools, and every link kee
 		'https://example.test/updates/student-welcome/?wpcpm_student_view=30',
 	),
 ) );
-ck( 'and the guide too, while this site\'s own page is the guide', col( help_of( $admin_args ), 'url' ), array( 'https://example.test/student-guide/?wpcpm_student_view=30', 'https://example.test/start-here/', 'https://example.test/slack/students' ) );
+ck( 'and the guide too, while this site\'s own page is the guide', col( help_of( $admin_args ), 'url' ), array( 'https://example.test/student-guide/?wpcpm_student_view=30', 'https://example.test/start-here/', 'https://example.test/slack/students', 'https://example.test/faq/#join-slack' ) );
 ck( 'nothing waits for an Administrator on a student\'s card, so no count', array_values( array_unique( col( $admin_items, 'badge' ) ) ), array( '' ) );
 $_GET = array();
 
@@ -696,12 +698,12 @@ wpcpm_check_report_card_viewing(
 		),
 		'draw_pins'         => static function (): array {
 			return array(
-				'overview' => md5( page( 1, true, array( 'wpcpm_student_view' => '40' ), array( 'student' ) ) ),
-				'program'  => md5( page( 1, true, array( 'wpcpm_view' => 'program', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ),
-				'report'   => md5( page( 1, true, array( 'wpcpm_view' => 'report', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ),
-				'mentor'   => md5( page( 1, true, array( 'wpcpm_view' => 'mentor', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ),
-				'bare'     => md5( page( 1, true, array( 'wpcpm_view' => 'report', 'wpcpm_student_view' => '40' ), array() ) ),
-				'choice'   => md5( page( 1, true, array( 'wpcpm_view' => 'report' ), array( 'student' ) ) ),
+				'overview' => md5( without_join_slack( page( 1, true, array( 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ),
+				'program'  => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'program', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ),
+				'report'   => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ),
+				'mentor'   => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'mentor', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ),
+				'bare'     => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report', 'wpcpm_student_view' => '40' ), array() ) ) ),
+				'choice'   => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report' ), array( 'student' ) ) ) ),
 			);
 		},
 		'subject'           => static function () {

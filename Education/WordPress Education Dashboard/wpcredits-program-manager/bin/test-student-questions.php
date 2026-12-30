@@ -220,9 +220,10 @@ class WPCPM_Mentors_Dashboard {
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return 'https://example.test/student-report-card/'; }
 }
-/** The one limit the question box has. */
+/** The one limit the question box has, and the channel an email of the registry names. */
 class WPCPM_Handbook_Assistant {
-	const MAX_LENGTH = 400;
+	const MAX_LENGTH    = 400;
+	const SLACK_PROGRAM = 'https://example.test/slack/program';
 }
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';

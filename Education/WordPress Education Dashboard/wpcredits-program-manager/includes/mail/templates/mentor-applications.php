@@ -235,7 +235,8 @@ return array(
 				sprintf(
 					/* translators: 1: the WordPress Credits Slack channel's address, 2: the GitHub repository's address. */
 					__( 'While we would have been delighted to welcome you to the team, after reviewing your application, we found that the information available in your WordPress.org profile was not sufficient to confirm your eligibility to serve as a mentor at this time. We genuinely value the time and effort you invested, and we encourage you to stay involved with the WordPress Credits initiative by contributing in other ways, such as joining discussions in the WordPress Credits Slack channel (%1$s) or helping out with specific tasks in our GitHub repository (%2$s).', 'wpcredits-program-manager' ),
-					'https://wordpress.slack.com/archives/C0959D2M3T8',
+					// Uninstalling loads the registry without this class, and sends none of these emails.
+					class_exists( 'WPCPM_Handbook_Assistant' ) ? WPCPM_Handbook_Assistant::SLACK_PROGRAM : '',
 					'https://github.com/WordPress/WPCredits-Tracker'
 				),
 				__( 'If you would like to appeal this decision or share additional details about your background, experience, and reasons why you\'d be a great fit as a mentor, please reply to this email and provide more context about your involvement with WordPress and any mentoring or teaching experience you may have.', 'wpcredits-program-manager' ),

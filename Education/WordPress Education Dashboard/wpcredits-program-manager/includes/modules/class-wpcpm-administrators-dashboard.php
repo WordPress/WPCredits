@@ -1108,7 +1108,10 @@ final class WPCPM_Administrators_Dashboard {
 		}
 
 		$help[] = WPCPM_Dashboard_Frame::item( __( 'WordPress Credits handbook', 'wpcredits-program-manager' ), 'https://make.wordpress.org/community/handbook/education/credits/', 'file' );
-		$help[] = WPCPM_Dashboard_Frame::item( __( '#wpcredits on Slack', 'wpcredits-program-manager' ), 'https://wordpress.slack.com/archives/C0959D2M3T8', 'slack' );
+
+		$guides = class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array();
+		$slack  = isset( $guides['administrator']['slack'] ) ? trim( (string) $guides['administrator']['slack'] ) : '';
+		$help   = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( __( '#wpcredits on Slack', 'wpcredits-program-manager' ), $slack ) );
 
 		// No `context`: it named the page again above the menu, under the page's own H1 (the owner, 11
 		// November 2026: "Duplicated"). The menu's label still names it for a screen reader.

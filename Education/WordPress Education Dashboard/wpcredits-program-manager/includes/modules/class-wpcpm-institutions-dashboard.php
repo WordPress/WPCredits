@@ -1591,9 +1591,9 @@ class WPCPM_Institutions_Dashboard {
 	/**
 	 * The menu: the reader's views in their order (`views_for()`), each beside the count of what waits in it as the
 	 * frame's red tag, the Overview's the sum; then Program updates while institutions may read one; under Help the
-	 * Institution guide, the program's Slack channel and the assigned Administrator's address. The Ask box is the
-	 * frame's own. An Administrator's links keep the school they look at; a member's name none. The Sponsor
-	 * Dashboard's twin is `WPCPM_Sponsors_Dashboard::frame_args()`.
+	 * Institution guide, the program's Slack channel with how to join it, and the assigned Administrator's address.
+	 * The Ask box is the frame's own. An Administrator's links keep the school they look at; a member's name none.
+	 * The Sponsor Dashboard's twin is `WPCPM_Sponsors_Dashboard::frame_args()`.
 	 *
 	 * @param string   $view       The view being read, a `VIEW_*` key, `VIEW_GUIDE` or `VIEW_UPDATES`.
 	 * @param string   $record     The school's Institutions record ID.
@@ -1669,9 +1669,7 @@ class WPCPM_Institutions_Dashboard {
 
 		$slack = isset( $guide['slack'] ) ? trim( (string) $guide['slack'] ) : '';
 
-		if ( '' !== $slack ) {
-			$help[] = WPCPM_Dashboard_Frame::item( __( '#wpcredits on Slack', 'wpcredits-program-manager' ), $slack, 'slack' );
-		}
+		$help = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( __( '#wpcredits on Slack', 'wpcredits-program-manager' ), $slack ) );
 
 		// Write to the program: the Administrator the school is assigned to, while one is and has an address.
 		$contact = '' !== $record ? WPCPM_Institution_Assignment::contact_of( $record ) : null;
