@@ -110,6 +110,15 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * In wp-admin's menu until the screen has moved to the Administrator Dashboard.
+	 *
+	 * @return bool
+	 */
+	public function in_menu(): bool {
+		return ! WPCPM_Admin_Redirects::mentors_moved();
+	}
+
+	/**
 	 * Managed role.
 	 *
 	 * @return string
@@ -896,7 +905,7 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 				)
 			),
 			esc_url( WPCPM_Mentor_Application_Queue::view_url( 'active' ) ),
-			esc_html__( 'Write the Airtable row again is on each, under Activated on the Waiting for review tab.', 'wpcredits-program-manager' )
+			esc_html__( 'Write the Airtable row again is on each, under Made a mentor on the Waiting for review tab.', 'wpcredits-program-manager' )
 		);
 	}
 

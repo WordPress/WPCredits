@@ -1,6 +1,6 @@
 ## The plugin in wp-admin
 
-You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for the accounts of mentors, sponsors and Administrators, and for the settings. Only Administrators see them.
+You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for sponsors, the accounts of Administrators, and the settings. Only Administrators see them.
 
 ### The words the screens use
 
@@ -30,7 +30,7 @@ Step by step: [[Read Scheduled tasks and health]].
 
 ### The audience screens
 
-**Mentors**, **Sponsors** and **Administrators** each have a list of accounts.
+**Sponsors** and **Administrators** each have a list of accounts.
 
 - A search looks at the name, the username and the email address.
 - A list shows 20 rows. Change that under **Screen Options**.
@@ -54,9 +54,9 @@ On the Administrator Dashboard, **Registrations** says what happened to each reg
 
 The site deletes interest from students marked as spam after 30 days, and closed interest after a year. The same student asking about the same school within 30 days counts as a repeat.
 
-The **Engagement** tab of **Mentors** counts active mentors. Administrators who mentor are listed apart.
+On the Administrator Dashboard, **All mentors** finds who to write to, under **Follow up**:
 
-| View | Who is in it |
+| Choice | Who it finds |
 | --- | --- |
 | **No program action** | No note, no saved hours, no group session and no canceled call |
 | **Not seen in 30 days** | Visited the site before, but not in the last 30 days |
@@ -77,13 +77,14 @@ Step by step: [[Invite students]], [[Review a registration]], [[Answer a student
 
 | What | Rule |
 | --- | --- |
-| The list | Shows the oldest 50 in each view. **Find by reference** finds any other |
+| The list | Opens with those that need you. **All** has every one, except spam |
+| **Course pending** | The line over the list says if the site makes mentors by itself. That is the **Daily check** in [[Mentor Status Checker]] |
 | **Second opinion**, **Withdraw** | Need a note of 10 to 2,000 characters |
-| An applicant whose username matches an account, but not the email address | The invitation waits. Check that it is the same person, then send it from their row on **Accounts** |
+| An applicant whose username matches an account, but not the email address | The invitation waits. Check that it is the same person, then press **Send invite** on their page under **Mentors** |
 | An applicant who is an Administrator | Becomes a mentor and gets no invitation |
 | An applicant whose data was erased | Cannot be made a mentor. They have to apply again |
 
-Step by step: [[Review a mentor application]], [[Make the applicant a mentor]], [[Bring back an application]].
+Step by step: [[Review a mentor application]], [[Make the applicant a mentor]], [[Bring back an application]], [[Invite mentors]].
 
 ### Institutions
 

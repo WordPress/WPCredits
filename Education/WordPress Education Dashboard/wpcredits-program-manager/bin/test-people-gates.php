@@ -800,11 +800,12 @@ $expected = array(
 	'class-wpcpm-mentors-dashboard.php:openable_mentors:M8',
 	'class-wpcpm-mentors-dashboard.php:openable_mentors:M8',
 	'class-wpcpm-ability-answers.php:mentor_card:M8',
+	'class-wpcpm-mentor-card.php:report_card:M8',
 	'class-wpcpm-mentors-dashboard.php:is_active_mentor:M9',
 );
 sort( $expected );
 
-ck( 'each of the 29 places that ask passes the gate of its own row, and the narrowing of the mentors a page opens passes M8', $passed, $expected );
+ck( 'each of the 30 places that ask passes the gate of its own row, and the narrowing of the mentors a page opens passes M8', $passed, $expected );
 
 // ---- Site mode, every gate ----------------------------------------------------------------------
 

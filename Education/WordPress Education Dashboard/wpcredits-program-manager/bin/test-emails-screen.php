@@ -472,12 +472,14 @@ $paged = screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'log', 'module' 
 ck( '50 a page, and the next page\'s link keeps the Log tab and the filter', array( substr_count( $paged, 'many@example.test' ), 1 === preg_match( "#class='next-page button' href='[^']*\?page=wpcpm-tool-emails&tab=log&module=sponsors&paged=2'#", $paged ) ), array( 50, true ) );
 
 // Once the students' screen has moved, its list holds enrollments: a student's account with one is found there, one
-// with none is on no list, so its user editor is where it is.
+// with none is on no list, so its user editor is where it is. The mentors' screen moves with it: a mentor's account leads
+// to the mentor's own page, by their record's key, and one with no record to its user editor.
 // Inside a condition, so that they are there from here on alone.
 if ( ! class_exists( 'WPCPM_People' ) ) {
 	class WPCPM_People { public static function on_site() { return true; } }
 	class WPCPM_Program { const STATUS_PENDING = 'Pending graduation'; public static function track( $status ) { return ''; } }
 	class WPCPM_Administrators_Dashboard {
+		const ARG_MENTOR = 'wpcpm_mentor';
 		public static function page_url() { return 'https://example.test/administrator-dashboard/'; }
 		public static function is_view( $view ) { return true; }
 		public static function view_url( $view ) { return self::page_url() . '?wpcpm_view=' . $view; }
@@ -486,10 +488,14 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 		public static function by_person( $user_id ) { return 7 === (int) $user_id ? array( 501 ) : array(); }
 		public static function by_email( $email ) { return 'kim@example.test' === $email ? array( 502 ) : array(); }
 	}
+	class WPCPM_Mentor_Records {
+		public static function for_user( $user_id ) { return 8 === (int) $user_id ? 601 : 0; }
+		public static function get( $post_id ) { return 601 === (int) $post_id ? array( 'key' => 'mntSITE0000000001' ) : null; }
+	}
 }
 $GLOBALS['users'][15] = new WP_User( 15, 'Jo None', 'jnone', array( WPCPM_Roles::ROLE_STUDENT ), array(), 'jo@example.test' );
 $GLOBALS['users'][16] = new WP_User( 16, 'Kim Address', 'kaddress', array( WPCPM_Roles::ROLE_STUDENT ), array(), 'kim@example.test' );
-foreach ( array( array( 7, 'Ada Lin' ), array( 15, 'Jo None' ), array( 16, 'Kim Address' ) ) as $one ) {
+foreach ( array( array( 7, 'Ada Lin' ), array( 15, 'Jo None' ), array( 16, 'Kim Address' ), array( 8, 'Ben Ode' ), array( 10, 'Eli Park' ) ) as $one ) {
 	WPCPM_Mail_Log::add( array( 'sent_at' => '2026-10-06 12:00:00', 'to_email' => 'x@example.test', 'user_id' => $one[0], 'to_name' => $one[1], 'recipient_type' => 'student', 'module' => 'students', 'template' => 'other', 'subject' => 'Moved', 'status' => 'sent' ) );
 }
 $moved_html = screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'log', 's' => 'Moved' ) );
@@ -499,6 +505,7 @@ ck( 'with the screen moved, a student\'s account leads to the list of students, 
 	'https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_students_show=all&wpcpm_students_find=kim%40example.test',
 	'https://example.test/wp-admin/user-edit.php?user_id=15',
 ) );
+ck( 'and a mentor\'s account to the mentor\'s own page, or with no record to its user editor', array( $moved_link( 'Ben Ode' ), $moved_link( 'Eli Park' ) ), array( 'https://example.test/administrator-dashboard/?wpcpm_view=mentors&wpcpm_mentor=mntSITE0000000001', 'https://example.test/wp-admin/user-edit.php?user_id=10' ) );
 
 // No table: the screen says the log is not ready, and draws no table.
 $GLOBALS['wpdb']->drop_mail_log();

@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.140
+Stable tag: 1.123.141
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,7 +15,7 @@ Runs the WPCredits program on WordPress for five audiences - Students, Mentors, 
 The plugin is organized around five audiences:
 
 1. **Students** - the Student role, the registration form, account creation, and the Student Report Card, a private page with each student's program details and their assigned mentor. **Built.**
-2. **Mentors** - the Mentor role, account creation, the Mentor Report Card, a private page listing each mentor's assigned students, and the public mentor application form with its review queue on the Mentors screen. **Built.**
+2. **Mentors** - the Mentor role, account creation, the Mentor Report Card, a private page listing each mentor's assigned students, and the public mentor application form with its review on the Administrator Dashboard. **Built.**
 3. **Institutions** - the Institution role, the institution records, account creation, the Institution Dashboard with its roster, student imports and semester reports, the public institution application form, the Collaboration Agreement, and the institution queues on the Administrator Dashboard. **Built.**
 4. **Sponsors** - the Sponsor role, the sponsor records kept on the site, account creation, the Sponsor Dashboard, the public sponsor application form, the sponsors' guide, the public sponsors feed, and the sponsor queues on the Administrator Dashboard. **Built.**
 5. **Administrators** - the people who manage the program: the built-in WordPress Administrator role, granted the program capabilities.
@@ -206,11 +206,29 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 == Screenshots ==
 
 1. The Overview, with what waits for a decision, the syncs, the tools and the way to Settings.
-2. The Mentors screen's Accounts tab, with the invitations and the Mentor accounts list.
+2. The Mentors list on the Administrator Dashboard, with what to do for the mentors you select.
 3. A mentor's *Mentor Report Card*.
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.141 =
+
+Everything about mentors is on the Administrator Dashboard, and the **Mentors** screen leaves wp-admin.
+
+* The Administrator Dashboard's menu has sections: **Students**, **Mentors**, **Institutions** and **In wp-admin**. Press one to open or close it. The section of the page you are on opens by itself, and the browser remembers the others you opened. A closed section shows how many things wait inside it. The lists are now called **All students** and **All mentors**.
+* **Mentor applications** is a new page in the menu, under **Mentors**. It opens with the applications that need you. The others are one press away: those whose course is pending, those made mentors, and the lapsed, declined and spam ones. Search it by name, email address or reference.
+* An application has a page of its own, with the answers, the history and the buttons for what you can decide now. Each button says before you press it if the applicant gets an email. **Select** is now called **Select for the course**, because that is what it does.
+* Several applicants who completed the course become mentors in one go. Select them and press **The course is completed**. The next page shows who it is for, who is left out and why, and nothing happens before you press the button there.
+* **Mentors** shows what you can do with several mentors as buttons over the list: send invites, and make them inactive or active. All the buttons are there from the start, and one that fits nobody you selected is gray.
+* When a list has several pages, you can select everyone on all of them: on **Mentors** and on **Mentor applications**. The filters decide who that is, and clearing a box leaves one out.
+* **Invitation** and **Follow up** are new fields over the list of mentors. **Never invited** finds who to send an invitation to, and **Follow up** finds who to write to, for example mentors with students and no weekly hours.
+* Only active mentors can be invited, and Administrators are not, because they can sign in already. The list and the mentor's page say why.
+* A mentor's page has **Send invite** or **Resend invite**, the way to the Mentor Report Card as the mentor sees it, the application the mentor came from, and the email address the site writes to.
+* The red count in the menu of every dashboard and Report Card says **1 pending**, and no longer **1 waits**. The red tag on a row under **Waiting for you** says **Pending**. The menu is a little wider, so a name and its count stay on one line.
+* The history of an application says what the applicant did as the applicant's, no longer as the site's.
+* Overview and **Mentors** say the same number of active mentors. Overview used to leave out the Administrators who also mentor.
+* Old links and bookmarks to the wp-admin screen open the matching page. A new email about an application links to that application. The link in an email already sent opens the list.
 
 = 1.123.140 =
 

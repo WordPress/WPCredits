@@ -1812,14 +1812,14 @@ class WPCPM_Settings_Screen {
 				? esc_html__( 'Email each new student a password-reset link as their account is created', 'wpcredits-program-manager' )
 				: esc_html__( 'Email each new mentor and student a password-reset link as their account is created, and each mentor whose account already existed when the sync makes them an active mentor', 'wpcredits-program-manager' ),
 			$site
-				? esc_html__( 'Off by default; while it is off, invite people yourself: students under Students on the Administrator Dashboard, mentors on the Mentors screen.', 'wpcredits-program-manager' )
+				? esc_html__( 'Off by default; while it is off, invite people yourself: students under Students and mentors under Mentors, both on the Administrator Dashboard.', 'wpcredits-program-manager' )
 				: esc_html__( 'Off by default: a first sync creates around ninety accounts at once, so leave this off unless you mean to email all of them.', 'wpcredits-program-manager' )
 		);
 		WPCPM_Settings_Rows::close_row(
 			$invitations,
 			array(
 				$site
-					? __( 'Invitations are queued and sent a few at a time, so a mail limit cannot swallow half of them unnoticed. You can also invite people yourself, one or several at once: students under Students and institutions\' people under Accounts, both on the Administrator Dashboard, and mentors on the Mentors screen. Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.', 'wpcredits-program-manager' )
+					? __( 'Invitations are queued and sent a few at a time, so a mail limit cannot swallow half of them unnoticed. You can also invite people yourself, one or several at once: students under Students, mentors under Mentors and institutions\' people under Accounts, all on the Administrator Dashboard. Sponsors\' people are invited one at a time, from the Accounts tab of the Sponsors screen.', 'wpcredits-program-manager' )
 					: __( 'Invitations are queued and sent a few at a time rather than all inside the sync, so a mail limit cannot swallow half of them unnoticed. You can also invite people one at a time from the Mentors and Students screens and from the Accounts tabs of the Institutions and Sponsors screens, or tick several in the Students or Mentors screen\'s list and invite them together.', 'wpcredits-program-manager' ),
 				$site
 					? ''
@@ -2151,7 +2151,7 @@ class WPCPM_Settings_Screen {
 			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
 		);
 		WPCPM_Settings_Rows::page_line( $apply_url );
-		WPCPM_Settings_Rows::close_row( $applications, array( self::site_keeps_people() ? __( 'Every application is stored for an Administrator to decide on the Mentors screen\'s Waiting for review tab. While this is off the page shows one sentence saying applications are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'Every application is stored for an Administrator to decide on the Mentors screen\'s Waiting for review tab, and the form writes nothing to Airtable. While this is off the page shows one sentence saying applications are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
+		WPCPM_Settings_Rows::close_row( $applications, array( self::site_keeps_people() ? __( 'Every application is stored for an Administrator to decide under Mentor applications on the Administrator Dashboard. While this is off the page shows one sentence saying applications are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ) : __( 'Every application is stored for an Administrator to decide on the Mentors screen\'s Waiting for review tab, and the form writes nothing to Airtable. While this is off the page shows one sentence saying applications are closed, and an Administrator a second saying why.', 'wpcredits-program-manager' ), self::policy_note() ) );
 
 		// Make mentors from applications (1.122.33): off until the launch (owner item 1), the one switch
 		// `WPCPM_Mentor_Activation::enabled()` reads before it makes anybody a mentor.
@@ -2164,14 +2164,14 @@ class WPCPM_Settings_Screen {
 			esc_html__( 'Make a mentor of each selected applicant whose course shows, or for whom The course is completed is pressed', 'wpcredits-program-manager' ),
 			esc_html__( 'Off by default.', 'wpcredits-program-manager' )
 		);
-		WPCPM_Settings_Rows::close_row( $activation, __( 'While it is off, an applicant whose course shows waits under Selected (course pending).', 'wpcredits-program-manager' ) );
+		WPCPM_Settings_Rows::close_row( $activation, __( 'While it is off, an applicant whose course shows waits under Course pending.', 'wpcredits-program-manager' ) );
 
 		WPCPM_Settings_Rows::reviewers_row(
 			'mentor_notify',
 			__( 'Who is mailed', 'wpcredits-program-manager' ),
 			isset( $settings['mentor_notify'] ) ? (string) $settings['mentor_notify'] : '',
 			__( 'Addresses told of each new mentor application; with none here, every Administrator is written to.', 'wpcredits-program-manager' ),
-			__( 'The email names the applicant and their WordPress.org profile and links the Waiting for review tab. It carries none of their other answers, which are read on the tab.', 'wpcredits-program-manager' ),
+			__( 'The email names the applicant and their WordPress.org profile and links the application. It carries none of their other answers, which are read on the site.', 'wpcredits-program-manager' ),
 			'',
 			true
 		);

@@ -102,9 +102,9 @@ $wpcpm_placeholders = static function () {
 			'body_only' => true,
 		),
 		'queue_link'      => array(
-			'means'   => __( 'The Waiting for review tab of the Mentors screen, where the application waits for an Administrator.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The application\'s own page on the Administrator Dashboard, where an Administrator reads it and decides.', 'wpcredits-program-manager' ),
 			'example' => static function () {
-				return admin_url( 'admin.php?page=wpcpm-mentors&tab=queue' );
+				return WPCPM_Admin_Redirects::mentors( 'queue' );
 			},
 		),
 	);
@@ -262,7 +262,7 @@ return array(
 					'{applicant_name}',
 					'{profile_link}'
 				),
-				__( 'It is on the queue here:', 'wpcredits-program-manager' ),
+				__( 'Read it and decide here:', 'wpcredits-program-manager' ),
 				'{queue_link}',
 			)
 		),

@@ -230,7 +230,7 @@ return array(
 	),
 	'invite-mentor'              => array(
 		'trigger'      => $wpcpm_site
-			? __( 'When a mentor is sent the invitation to their account: when an application to mentor is activated, or from the Mentors screen.', 'wpcredits-program-manager' )
+			? __( 'When a mentor is sent the invitation to their account: when an application makes them a mentor, or from Mentors on the Administrator Dashboard.', 'wpcredits-program-manager' )
 			: __( 'When a mentor is sent the invitation to their account: when an application to mentor is activated, from the Mentors screen, or as the sync creates the account, or makes an existing account an active mentor, with invitation emails on.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: %s: site name. */

@@ -5783,7 +5783,7 @@ ck( 'the Mentor applications section draws Make mentors from applications after 
         strpos( $states['people'], '>Applications from mentors</th>' ) < strpos( $states['people'], '>Make mentors from applications</th>' ) && strpos( $states['people'], '>Make mentors from applications</th>' ) < strpos( $states['people'], 'Who is mailed' ),
     ),
     array(
-        '<tr><th scope="row">Make mentors from applications</th><td><label><input type="checkbox" name="mentor_activation_enabled" value="1"> Make a mentor of each selected applicant whose course shows, or for whom The course is completed is pressed</label><p class="description">Off by default.</p><details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Make mentors from applications</span></summary><p>While it is off, an applicant whose course shows waits under Selected (course pending).</p></details></td></tr>',
+        '<tr><th scope="row">Make mentors from applications</th><td><label><input type="checkbox" name="mentor_activation_enabled" value="1"> Make a mentor of each selected applicant whose course shows, or for whom The course is completed is pressed</label><p class="description">Off by default.</p><details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Make mentors from applications</span></summary><p>While it is off, an applicant whose course shows waits under Course pending.</p></details></td></tr>',
         true,
     ) );
 

@@ -104,9 +104,9 @@ $F = 'WPCPM_Report_Card_Frame';
 echo "--- the badge\n";
 ck( 'no badge for nothing', $F::badge( 0 ), '' );
 ck( 'no badge for less', $F::badge( -2 ), '' );
-ck( 'one waits', $F::badge( 1 ), '1 waits' );
-ck( 'three wait', $F::badge( 3 ), '3 wait' );
-ck( 'a thousand are written as the site writes numbers', $F::badge( 1200 ), '1,200 wait' );
+ck( 'one waits', $F::badge( 1 ), '1 pending' );
+ck( 'three wait', $F::badge( 3 ), '3 pending' );
+ck( 'a thousand are written as the site writes numbers', $F::badge( 1200 ), '1,200 pending' );
 
 echo "--- the page's name\n";
 $GLOBALS['support'] = array( 'mentor' );

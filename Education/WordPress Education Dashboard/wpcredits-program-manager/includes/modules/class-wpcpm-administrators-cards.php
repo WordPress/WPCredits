@@ -432,13 +432,12 @@ final class WPCPM_Administrators_Cards {
 				'n'     => self::graduation_real( isset( $data['graduation'] ) ? (array) $data['graduation'] : array() ),
 				'card'  => 'graduation',
 			),
-			// Beside the other two kinds of application (1.122.31), between the institutions' tiles
-			// and the sponsors', opening the queue they are decided in, as no card here lists them.
+			// Beside the other two kinds of application (1.122.31), between the institutions' tiles and the sponsors'. Its
+			// card is on this page once the site keeps the record; until then it opens the queue they are decided in.
 			'mentor_applications'  => array(
 				'label' => __( 'Mentor applications waiting', 'wpcredits-program-manager' ),
 				'n'     => isset( $data['mentor_applications'] ) ? (int) $data['mentor_applications'] : 0,
-				'url'   => admin_url( 'admin.php?page=wpcpm-mentors&tab=queue' ),
-			),
+			) + ( self::site_keeps_record() ? array( 'card' => 'mentor-applications' ) : array( 'url' => WPCPM_Admin_Redirects::mentors( 'queue' ) ) ),
 			'sponsor_applications' => array(
 				'label' => __( 'Sponsor applications waiting', 'wpcredits-program-manager' ),
 				'n'     => (int) $totals['applications'],
@@ -2855,7 +2854,7 @@ final class WPCPM_Administrators_Cards {
 				'last'     => (int) get_option( WPCPM_Mentors_Sync::OPT_LAST, 0 ),
 				'next'     => (int) wp_next_scheduled( WPCPM_Mentors_Sync::CRON_DAILY ),
 				// The Mentors screen's Sync tab, as the Students screen's above.
-				'screen'   => admin_url( 'admin.php?page=wpcpm-mentors&tab=sync' ),
+				'screen'   => WPCPM_Admin_Redirects::mentors( 'sync' ),
 			),
 			'institutions' => array(
 				// Named for what it does once it syncs with nothing (`site_keeps_all()`).
@@ -5008,15 +5007,15 @@ final class WPCPM_Administrators_Cards {
 	/**
 	 * How the mentors use the site: six tiles in the Programs running card's markup, so the two look
 	 * alike with no rule of their own, the Administrators who mentor counted apart, and the way to
-	 * the Mentors screen's Engagement tab, where every mentor is listed. Read-only; nothing when the
-	 * summary is empty.
+	 * the Mentors view, where every mentor is listed and the field Follow up picks those a figure
+	 * counts (the Mentors screen's Engagement tab until that screen has moved). Read-only; nothing when
+	 * the summary is empty.
 	 *
 	 * It sits in the Reference group right after Programs running and is drawn folded, as that card
 	 * is: the count beside its title is the active mentors, and the phrase after it says how many of
-	 * them were seen in the last 30 days. Its home in wp-admin is the Engagement tab, so it links
-	 * there as every card with a home in wp-admin links its tab: its row action while it is folded,
-	 * and the line its body ends with, in the same words to the same address. The label names the
-	 * tab, so it needs no hidden words after it. On the shared parts the line that counts the
+	 * them were seen in the last 30 days. It links the view as every card with a view of its own does:
+	 * its row action while it is folded, and the line its body ends with, in the same words to the same
+	 * address. The label names the view, so it needs no hidden words after it. On the shared parts the line that counts the
 	 * Administrators apart is the parts' muted line; the tiles stay the card's own.
 	 *
 	 * @param array $summary What `WPCPM_Mentor_Engagement::report()` returned as `summary`.
@@ -5026,10 +5025,11 @@ final class WPCPM_Administrators_Cards {
 			return;
 		}
 
-		$active = (int) $summary['active'];
-		$tab    = array(
-			'label' => __( 'Open the Mentors screen\'s Engagement tab', 'wpcredits-program-manager' ),
-			'href'  => admin_url( 'admin.php?page=wpcpm-mentors&tab=engagement' ),
+		// The row counts every active mentor, as Overview and the list do; the tiles leave the Administrators out and say so.
+		$everyone = WPCPM_Mentor_Engagement::everyone( $summary );
+		$tab      = array(
+			'label' => WPCPM_Admin_Redirects::mentors_moved() ? __( 'Open the Mentors view', 'wpcredits-program-manager' ) : __( 'Open the Mentors screen\'s Engagement tab', 'wpcredits-program-manager' ),
+			'href'  => WPCPM_Admin_Redirects::mentors( 'engagement' ),
 		);
 
 		WPCPM_Dashboard_Card::open(
@@ -5038,9 +5038,9 @@ final class WPCPM_Administrators_Cards {
 				array(
 					'key'    => 'mentor-engagement',
 					'title'  => __( 'Mentor engagement', 'wpcredits-program-manager' ),
-					'count'  => $active,
+					'count'  => $everyone['active'],
 					'open'   => false,
-					'state'  => self::mentor_engagement_phrase( $active, (int) $summary['seen_30'] ),
+					'state'  => self::mentor_engagement_phrase( $everyone['active'], $everyone['seen_30'] ),
 					'action' => $tab,
 				)
 			)
@@ -5771,13 +5771,13 @@ final class WPCPM_Administrators_Cards {
 	 * The phrase on Mentor engagement's row: how many mentors are active, the count beside its title,
 	 * and how many of them were seen on the site in the last 30 days, the card's second tile.
 	 *
-	 * @param int $active The active mentors, Administrators who also mentor left out.
+	 * @param int $active Every active mentor, Administrators who also mentor among them.
 	 * @param int $seen   Of those, the mentors seen in the last 30 days.
 	 * @return string
 	 */
 	private static function mentor_engagement_phrase( $active, $seen ) {
 		return sprintf(
-			/* translators: 1: how many mentors are active, Administrators who also mentor left out, 2: how many of them were seen on the site in the last 30 days. */
+			/* translators: 1: how many mentors are active, 2: how many of them were seen on the site in the last 30 days. */
 			_n( '%1$s active mentor, %2$s seen in the last 30 days', '%1$s active mentors, %2$s seen in the last 30 days', (int) $active, 'wpcredits-program-manager' ),
 			number_format_i18n( (int) $active ),
 			number_format_i18n( (int) $seen )

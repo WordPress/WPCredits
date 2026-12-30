@@ -146,6 +146,7 @@ function get_user_by( $field, $value ) { return 'id' === $field ? get_userdata( 
 function get_current_user_id() { return (int) $GLOBALS['uid']; }
 function wp_get_current_user() { return $GLOBALS['users'][ (int) $GLOBALS['uid'] ] ?? new WP_User( 0 ); }
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/plain-address.php';
 require_once __DIR__ . '/stubs/specialchars.php';
 function wp_insert_post( $a, $wp_error = false ) {
 	$id            = $GLOBALS['next']++;
@@ -330,7 +331,7 @@ class WPCPM_Institutions_Dashboard {
 }
 class WPCPM_Administrators_Dashboard {
 	const VIEW_ARG = 'wpcpm_view';
-	public static function view_url( $view = 'overview' ) { return 'https://example.test/administrator-dashboard/?wpcpm_view=' . $view; }
+	public static function view_url( $view = 'overview' ) { return wpcpm_test_view_address( 'https://example.test/administrator-dashboard/?wpcpm_view=' . $view, (string) $view ); }
 	public static function page_url() { return 'https://example.test/administrator-dashboard/'; }
 }
 class WPCPM_Institution_Request {
@@ -736,6 +737,7 @@ world();
 $found = view( 7, array( 'wpcpm_talks_find' => 'lodz' ) );
 ck( 'Find "lodz" finds Łódzka Szkoła Przykładowa without regard to case or Polish letters, in all the talks, its stage its first fact as text', array( has( $found, '<p class="wpcpm-ui-list-head__count">1 school matches, among all schools</p>' ), has( row_of( $found, 'Łódzka Szkoła Przykładowa' ), '<span class="wpcpm-ui-list__facts"><span class="wpcpm-ui-item__fact">First Contact Made</span>' ), has( row_of( $found, 'Łódzka Szkoła Przykładowa' ), 'wpcpm-status' ), groups_of( $found ) ), array( true, true, false, array() ) );
 ck( 'the list\'s form is a GET form: the view, the switch, the search the Students and Mentors lists have, first among the fields, and one Show; under it what is chosen, while anything is (1.123.133)', array( has( $found, '<input type="hidden" name="wpcpm_view" value="talks" />' ), has( $found, '<div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-talks-find">Find a school</label><input type="search"' ), substr_count( substr( $found, 0, (int) strpos( $found, '</form>' ) ), '<button' ), has( $found, '<span class="wpcpm-ui-chosen__words">Find a school: lodz</span>' ), has( $found, '>Clear all</a>' ), has( view( 7 ), 'wpcpm-ui-chosen' ), has( view( 7 ), '>Clear all</a>' ) ), array( true, true, 1, true, true, false, false ) );
+ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return view( 7, array( 'wpcpm_talks_who' => 'all' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'talks', 'wpcpm_talks_who' => 'all' ) );
 ck( 'the form stands directly over what it filters: what is chosen, the count with the file, the bar that changes several, the schools', 1 === preg_match( '#role="search">.*?</form><div class="wpcpm-ui-chosen">.*?</div><div class="wpcpm-ui-list-head">.*?</div><div class="wpcpm-ui-picks"><form [^>]*class="wpcpm-ui-pick-bar"[^>]*>.*?</form><section class="wpcpm-talks-view__found">#s', $found ), true );
 $two = view( 7, array( 'wpcpm_talks_find' => 'szkoła' ) );
 ck( 'more than one: "N schools match, among all schools", whatever Mine says (Piotr finds Ana\'s)', array( 1 === preg_match( '#<p class="wpcpm-ui-list-head__count">\d+ schools match, among all schools</p>#', $two ), has( view( 11, array( 'wpcpm_talks_find' => 'lodz' ) ), 'Łódzka' ) ), array( true, true ) );
@@ -959,7 +961,7 @@ $csv_heads = array( 'School', 'Part of', 'Stage', 'Country', 'Administrator', 'F
 world();
 $GLOBALS['hooks'] = array();
 if ( is_callable( array( 'WPCPM_Institution_Talks_View', 'init' ) ) ) { WPCPM_Institution_Talks_View::init(); }
-ck( 'init() hooks admin_post_wpcpm_talks_csv to handle_csv() and nothing else, and the plugin calls it once, beside the other two lists', array( $GLOBALS['hooks'], 1 === preg_match( '/WPCPM_Mentors_View::init\(\);\s+(?:\/\/[^\n]*\s+)*WPCPM_Institution_Talks_View::init\(\);/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'wpcredits-program-manager.php' ) ) ), array( array( array( 'admin_post_wpcpm_talks_csv', array( 'WPCPM_Institution_Talks_View', 'handle_csv' ) ) ), true ) );
+ck( 'init() hooks admin_post_wpcpm_talks_csv to handle_csv() and nothing else, and the plugin calls it once, beside the other two lists', array( $GLOBALS['hooks'], 1 === preg_match( '/WPCPM_Mentors_View::init\(\);\s+(?:(?:\/\/[^\n]*|WPCPM_Mentor_Invites::init\(\);|WPCPM_Mentor\w+_Bulk_View::init\(\);)\s+)*WPCPM_Institution_Talks_View::init\(\);/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'wpcredits-program-manager.php' ) ) ), array( array( array( 'admin_post_wpcpm_talks_csv', array( 'WPCPM_Institution_Talks_View', 'handle_csv' ) ) ), true ) );
 
 $foot_pat  = '#<form method="get" action="https://example\.test/wp-admin/admin-post\.php">(.*?)</form>#s';
 $foot_page = view( 7, array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_find' => 'szkoła', 'wpcpm_talks_admin' => '7', 'wpcpm_talks_country' => 'Polska', 'wpcpm_talks_stage' => 'info-sent' ) );

@@ -2847,7 +2847,7 @@ class WPCPM_Ability_Answers {
 					'format'      => 'date-time',
 					'description' => __( 'The time the figures were counted as of, ISO 8601 in UTC.', 'wpcredits-program-manager' ),
 				),
-				'summary' => self::object( $summary, null, __( 'The Engagement tab\'s figures: active mentors, how many signed in, were seen in 30 and in 7 days, have no sign-in on record, acted or stayed idle, those with students and what they set up, the calls and group sessions held, upcoming and noted, and the staff.', 'wpcredits-program-manager' ) ),
+				'summary' => self::object( $summary, null, __( 'The figures of the Mentor engagement card: active mentors, how many signed in, were seen in 30 and in 7 days, have no sign-in on record, acted or stayed idle, those with students and what they set up, the calls and group sessions held, upcoming and noted, and the staff.', 'wpcredits-program-manager' ) ),
 			)
 		);
 	}
@@ -3107,14 +3107,14 @@ class WPCPM_Ability_Answers {
 	private static function mentor_schema() {
 		$mentor = self::object(
 			array(
-				'record_id'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The mentor\'s Mentors record ID. Search it in the Mentor accounts list or on the Engagement tab (the Mentors screen) to find the mentor\'s account. Null for an account that holds none, a mentor made by hand.', 'wpcredits-program-manager' ) ),
-				'active'          => self::described( array( 'type' => 'boolean' ), __( 'Whether the mentor is active, as the Engagement tab counts it: false for a mentor who stopped mentoring.', 'wpcredits-program-manager' ) ),
+				'record_id'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The mentor\'s Mentors record ID. Search it under Mentors on the Administrator Dashboard, with All shown, to find the mentor. Null for an account that holds none, a mentor made by hand.', 'wpcredits-program-manager' ) ),
+				'active'          => self::described( array( 'type' => 'boolean' ), __( 'Whether the mentor is active, as the Mentor engagement card counts it: false for a mentor who stopped mentoring.', 'wpcredits-program-manager' ) ),
 				'view'            => self::described(
 					array(
 						'type' => 'string',
 						'enum' => array( 'all', 'active', 'students', 'never', 'quiet', 'idle', 'no-hours', 'staff' ),
 					),
-					__( 'The Engagement tab\'s view the mentor is filed under, one of `all`, `active`, `students`, `never`, `quiet`, `idle`, `no-hours` or `staff`: `staff` for an Administrator who mentors, else the first follow-up that holds the mentor (`never` with no sign-in on record, `quiet` for 30 days, `idle` with no program action, `no-hours` with students and no weekly hours), else `students` for a mentor with students now, `active`, and `all` for a mentor who stopped mentoring.', 'wpcredits-program-manager' )
+					__( 'What the site files the mentor under, one of `all`, `active`, `students`, `never`, `quiet`, `idle`, `no-hours` or `staff`: `staff` for an Administrator who mentors, else the first follow-up that holds the mentor (`never` with no sign-in on record, `quiet` for 30 days, `idle` with no program action, `no-hours` with students and no weekly hours), else `students` for a mentor with students now, `active`, and `all` for a mentor who stopped mentoring.', 'wpcredits-program-manager' )
 				),
 				'last_sign_in'    => self::date_of_day( __( 'The day of the mentor\'s last sign-in, as Y-m-d in UTC; null when no sign-in has been recorded for them since the site began keeping the record.', 'wpcredits-program-manager' ) ),
 				'last_visit'      => self::date_of_day( __( 'The day of the mentor\'s last visit to the site, as Y-m-d in UTC; null when they never visited.', 'wpcredits-program-manager' ) ),
@@ -3158,7 +3158,7 @@ class WPCPM_Ability_Answers {
 	private static function applications_schema() {
 		$item = self::object(
 			array(
-				'reference'      => self::text_of( __( 'The application\'s reference, such as MAPP-2026-0007, the one the applicant was shown on the thank-you page and the Mentors screen prints over the answers of each application. Find the application by it in the Find by reference field on the Mentors screen\'s Waiting for review tab; no one is named here.', 'wpcredits-program-manager' ) ),
+				'reference'      => self::text_of( __( 'The application\'s reference, such as MAPP-2026-0007, the one the applicant was shown on the thank-you page. Find the application by it under Mentor applications on the Administrator Dashboard, with All shown; no one is named here.', 'wpcredits-program-manager' ) ),
 				'received'       => self::date_of_day( __( 'The day the application was received, as Y-m-d in UTC; null when the site holds no time for it.', 'wpcredits-program-manager' ) ),
 				'state'          => self::described(
 					array(
@@ -3211,7 +3211,7 @@ class WPCPM_Ability_Answers {
 				),
 				'totals'       => self::object(
 					array(
-						'open'     => self::integer( __( 'How many applications are open (new, held, asked for more information or waiting for a second opinion), the number the Mentors screen and the Administrator Dashboard print.', 'wpcredits-program-manager' ) ),
+						'open'     => self::integer( __( 'How many applications are open (new, held, asked for more information or waiting for a second opinion), the number the Administrator Dashboard prints.', 'wpcredits-program-manager' ) ),
 						'selected' => self::integer( __( 'How many applications are selected and waiting for the course.', 'wpcredits-program-manager' ) ),
 						'lapsed'   => self::integer( __( 'How many applications have lapsed.', 'wpcredits-program-manager' ) ),
 					),

@@ -2730,12 +2730,12 @@ ck( 'the card comes right after Programs running in the Reference group, below S
 // ends with links in the same words while it is open, as every card with a home in wp-admin does
 // here; the label names the tab, so no hidden words follow it.
 $to_engagement = tab_url( 'wpcpm-mentors', 'engagement' );
-ck( 'the card wears the shell: its badge the active mentors, its way to the Mentors screen\'s Engagement tab as its row action and its body\'s last line, in the same words, with no hidden words', array(
+ck( 'the card wears the shell: its badge every active mentor, the Administrators among them, its way to the Mentors screen\'s Engagement tab as its row action and its body\'s last line, in the same words, with no hidden words', array(
 	card_badge( $me ),
 	ends_with( $me, card_foot( $to_engagement, 'Open the Mentors screen&#039;s Engagement tab' ) ),
 	hidden_words( static function () use ( $me_summary ) { WPCPM_Administrators_Cards::render_mentor_engagement( $me_summary ); } ),
 	has( $me, 'wpcpm-administrator__read' ),
-), array( 9, true, array( null, null ), false ) );
+), array( 10, true, array( null, null ), false ) );
 
 /* ---- the Students gone quiet card (student automation, first line) ------- */
 
@@ -3221,10 +3221,19 @@ ck( 'under the title the page opens with its head, no longer a sentence and the 
 	array( substr_count( $out, '<header class="wpcpm-head">' ), substr_count( $out, '<section class="wpcpm-figures' ), substr_count( $out, 'data-wpcpm-card-message' ), substr_count( $out, '<div class="wpcpm-overview wpcpm-overview--' ) ),
 	array( has( $out, 'wpcpm-dashboard__intro' ), has( $out, 'id="wpcpm-attention"' ), has( $out, 'wpcpm-attention__tile' ) ),
 ), array( true, true, array( 1, 1, 1, 1 ), array( false, false, false ) ) );
-ck( 'the head\'s count is the sum of what counts() gives the queues waiting for a decision, the mentor applications among them and the cards to watch not, and the menu says the same number beside Overview', array( $out_waiting, menu_items( $out )['Overview']['badge'] ?? null ), array( 16, '16 wait' ) );
+ck( 'the head\'s count is the sum of what counts() gives the queues waiting for a decision, the mentor applications among them and the cards to watch not, and the menu says the same number beside Overview', array( $out_waiting, menu_items( $out )['Overview']['badge'] ?? null ), array( 16, '16 pending' ) );
 // The figures the homepage draws, as far as the fixture holds them: no shares are published here, so
 // the band holds the active mentors and the programs running, and its line says they are today's.
 ck( 'the figures band holds what the site can say: with no shares published, the active mentors with how many were seen lately, the programs running with the institutions they run at, and one line saying when they were read', has( $out, '<section class="wpcpm-figures wpcpm-figures--2" aria-label="The program&#039;s numbers"><div class="wpcpm-figure"><p class="wpcpm-figure__value">0</p><p class="wpcpm-figure__label">active mentors</p><p class="wpcpm-figure__base">0 seen in the last 30 days</p></div><div class="wpcpm-figure"><p class="wpcpm-figure__value">3</p><p class="wpcpm-figure__label">programs running</p><p class="wpcpm-figure__base">at 1 institution</p></div><p class="wpcpm-figures__source">Mentors and programs as of today, from the program&#039;s records.</p></section>' ), true );
+$band_mentor = static function ( $id, $roles, $seen ) {
+	return array( 'id' => $id, 'name' => 'Example ' . $id, 'login' => 'example' . $id, 'email' => 'example' . $id . '@example.test', 'roles' => $roles, 'active' => true, 'students_now' => 0, 'students_past' => 0, 'last_sign_in' => $seen, 'last_visit' => $seen, 'schedule_saved' => false, 'weekly_hours' => false, 'meeting_link' => false );
+};
+WPCPM_Mentor_Engagement::for_tests( array( 'accounts' => array( $band_mentor( 601, array( 'wpcpm_mentor' ), 0 ), $band_mentor( 602, array( 'administrator' ), time() - 60 ) ), 'notes' => array(), 'calls' => array(), 'no_account' => 1 ) );
+$band_prompted = $GLOBALS['prompted'];
+$band_page     = WPCPM_Administrators_Dashboard::render( array( 'title' => 'Today' ) );
+$GLOBALS['prompted'] = $band_prompted;
+WPCPM_Mentor_Engagement::for_tests( array( 'accounts' => array(), 'notes' => array(), 'calls' => array() ) );
+ck( 'the band counts the active mentors the list of mentors counts: an Administrator who mentors and one with no account too, and those seen are of the same people', has( $band_page, '<p class="wpcpm-figure__value">3</p><p class="wpcpm-figure__label">active mentors</p><p class="wpcpm-figure__base">1 seen in the last 30 days</p>' ), true );
 ck( 'the two-factor prompt is for the viewer', $GLOBALS['prompted'], array( 3 ) );
 ck( 'the flash on the institutions channel is drawn in the queue\'s words', has( $out, 'The application is approved.' ) && has( $out, 'wpcpm-dashboard__message--success' ), true );
 ck( 'and taken, so it shows once', isset( $GLOBALS['flash']['institutions'] ), false );
@@ -3285,7 +3294,7 @@ $talks_nav = menu_items( $talks_on );
 $talks_html = $talks_on;
 $talks_at  = array_search( 'Partnerships', array_keys( $talks_nav ), true );
 ck( 'Partnerships: in site mode the view is drawn in the page\'s root, named talks, with the page\'s name and its messages and card slot', array( has( $talks_on, 'wpcpm-administrator--talks' ), has( $talks_on, 'data-talks-view="' . (int) $GLOBALS['uid'] . '"' ), substr_count( $talks_on, '<!-- wpcpm-card-message -->' ) ), array( true, true, 0 ) );
-ck( 'Partnerships: the first item of the menu\'s Institutions group, after the page\'s own views (1.123.139), current on the view, the viewer\'s own due count in amber', array( array_keys( $talks_nav )[ $talks_at - 1 ] ?? null, $talks_nav['Partnerships']['current'] ?? null, $talks_nav['Partnerships']['badge'] ?? null, $talks_nav['Partnerships']['tone'] ?? null, $talks_nav['Partnerships']['url'] ?? null, array_values( array_unique( $GLOBALS['talks_due_for'] ) ) ), array( 'The program', true, '3', 'amber', WPCPM_Administrators_Dashboard::page_url() . '?wpcpm_view=talks', array( (int) $GLOBALS['uid'] ) ) );
+ck( 'Partnerships: the first item of the menu\'s Institutions section, after the sections of students and mentors, current on the view, the viewer\'s own due count in amber', array( array_keys( $talks_nav )[ $talks_at - 1 ] ?? null, $talks_nav['Partnerships']['current'] ?? null, $talks_nav['Partnerships']['badge'] ?? null, $talks_nav['Partnerships']['tone'] ?? null, $talks_nav['Partnerships']['url'] ?? null, array_values( array_unique( $GLOBALS['talks_due_for'] ) ) ), array( 'All students', true, '3', 'amber', WPCPM_Administrators_Dashboard::page_url() . '?wpcpm_view=talks', array( (int) $GLOBALS['uid'] ) ) );
 ck( 'Partnerships: its icon is the chat bubble', has( $talks_on, WPCPM_Icons::svg( 'chat', 20 ) ) || has( $talks_on, 'M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z' ), true );
 $GLOBALS['talks_due'] = 0;
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
@@ -3343,7 +3352,7 @@ ck( 'with nothing chosen the page is as it was: every decision, every card', arr
 ck( 'one Administrator: the head says how many of all are shown, and only the cards about schools are drawn', array( work_head( $twelve )[0], work_cards( $twelve ) ), array( '4 of 16 decisions shown', array( 'applications', 'agreements', 'reports', 'requests' ) ) );
 ck( 'what was left out is said, with how many', has( $twelve, 'Mentor applications and sponsors have no Administrator or country, so they are not shown here: 9 more wait there.' ), true );
 ck( 'and what is chosen is named, with the way to take it off and to clear all', array( has( $twelve, 'Clear all' ), 1 === preg_match( '#wpcpm-ui-chosen.*Administrator: #s', $twelve ) ), array( true, true ) );
-ck( 'the menu keeps the number of all of them', array( menu_items( $twelve )['Overview']['badge'], menu_items( $whole )['Overview']['badge'] ), array( '16 wait', '16 wait' ) );
+ck( 'the menu keeps the number of all of them', array( menu_items( $twelve )['Overview']['badge'], menu_items( $whole )['Overview']['badge'] ), array( '16 pending', '16 pending' ) );
 $mine = work_page( array( 'wpcpm_work_admin' => '3' ) );
 ck( 'your own: the cards that hold something of yours', array( work_head( $mine )[0], work_cards( $mine ) ), array( '2 of 16 decisions shown', array( 'reports', 'requests' ) ) );
 $brazil = work_page( array( 'wpcpm_work_country' => 'Brazil' ) );
@@ -3463,53 +3472,38 @@ $GLOBALS['mentor_impact'] = $mi;
 ck( 'collect() hands on what the reader answers, as it answered it', WPCPM_Administrators_Cards::collect()['mentor_impact'], $mi );
 unset( $GLOBALS['mentor_impact'] );
 
-/**
- * The page with the Students view's item taken out of its menu, as the page was drawn before the view existed.
- *
- * @param string $html The page.
- * @return string
- */
-function without_view_items( $html ) {
-	return (string) preg_replace( '#<li><a class="wpcpm-frame__item[^"]*" href="[^"]*wpcpm_view=(?:students|mentors)"[^>]*>.*?</a></li>#s', '', (string) $html );
-}
 // Repinned 18 Dec 2026 (Codex rvlb1): the old add_query_arg() stand-in put a new argument after the address's
 // fragment (`?wpcpm_report=2026-H1#wpcpm-report&wpcpm_institution_view=...`), which WordPress never does; with the
 // stand-in now as WordPress builds it, the Overview's report links read `...&wpcpm_institution_view=...#wpcpm-report`.
 // Same length, only those links moved; nothing the page prints changed.
 /**
- * The page with its menu as it was before the Institutions group (1.123.139): Partnerships after Watch, and no group.
+ * The page without its menu: from 1.123.141 the menu's links stand in sections, which the checks below read.
  *
  * @param string $html The page.
  * @return string
  */
-function menu_before_139( $html ) {
-	if ( 1 !== preg_match( '#<div class="wpcpm-frame__group"><span class="wpcpm-frame__heading" id="wpcpm-frame-menu-2">Institutions</span><ul[^>]*>(<li>.*?</li>).*?</ul></div>#s', (string) $html, $group ) ) {
-		return 'no Institutions group: ' . $html;
-	}
-
-	return (string) preg_replace( '#(<li><a class="wpcpm-frame__item[^"]*" href="[^"]*wpcpm_view=watch"[^>]*>.*?</a></li>)#s', '$1' . str_replace( '$', '\\$', $group[1] ), str_replace( array( $group[0], 'wpcpm-frame-menu-3' ), array( '', 'wpcpm-frame-menu-2' ), (string) $html ), 1 );
+function without_menu( $html ) {
+	return (string) preg_replace( '#<nav class="wpcpm-frame__menu".*?</nav>#s', '', (string) $html );
 }
 // The third was repinned 29 Dec 2026: its menu says Partnerships where it said Talks, and with that word put back it is as before.
-ck( 'Off: the Overview and Watch views and the Partnerships view draw byte for byte as before the Students view, but for its one menu item (the hashes of the drawings taken on the unchanged page, as any day draws them)', array(
-	md5( on_any_day( without_view_items( card_before_139( $out ) ), clock_days() ) ),
-	md5( on_any_day( without_view_items( $out_watch ), clock_days() ) ),
-	md5( on_any_day( without_view_items( menu_before_139( $talks_html ) ), clock_days() ) ),
-	strlen( on_any_day( without_view_items( card_before_139( $out ) ), clock_days() ) ),
-	strlen( $out ) - strlen( without_view_items( $out ) ) > 0,
-), array( '73faed39123049aadff0c73e29f6369c', '8b5589f5fdb6cd72372b81b1012f9ddf', 'dea32075807bf2cde578eeb536328839', 58368, true ) );
+ck( 'the Overview, Watch and Partnerships views draw byte for byte as before the menu had sections, the menu left out (hashes taken on the page before them, 30 December 2026, as any day draws them)', array(
+	md5( on_any_day( without_menu( card_before_139( $out ) ), clock_days() ) ),
+	md5( on_any_day( without_menu( $out_watch ), clock_days() ) ),
+	md5( on_any_day( without_menu( $talks_html ), clock_days() ) ),
+), array( '4a06a3ca8679f611dc52bd65280c14e3', '900f631ab7bad91cc4426adf79b5070e', '8439747ce9b2f04bdf81d374ce7abcb3' ) );
 ck( 'the dashboard\'s names for the two views and their cards\' arguments', array_map( static function ( $name ) { return defined( 'WPCPM_Administrators_Dashboard::' . $name ) ? constant( 'WPCPM_Administrators_Dashboard::' . $name ) : null; }, array( 'VIEW_STUDENTS', 'VIEW_MENTORS', 'ARG_ENROLLMENT', 'ARG_MENTOR' ) ), array( 'students', 'mentors', 'wpcpm_enrollment', 'wpcpm_mentor' ) );
 $sm_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-dashboard.php' );
 ck( 'view_url()\'s docblock names the two new views', 1 === preg_match( '#@param string \$view `overview`, `watch`, `cohort-timeline`, `ai-mentor`, `reference`, `students` or `mentors`\.#', $sm_source ), true );
 $students_menu = menu_items( $out );
-ck( 'Students: the view\'s item stands after Watch and before The program, its icon is the people icon, no badge, not current on the Overview, at the page\'s address with the view; the wp-admin Students and Mentors stay under In wp-admin', array(
+ck( 'Students: the view\'s item, All students, opens the section after Watch and before The program, no badge, not current on the Overview, at the page\'s address with the view; the wp-admin Students and Mentors stay under In wp-admin', array(
 	array_slice( array_keys( $students_menu ), 0, 5 ),
-	$students_menu['Students']['url'] ?? null,
-	$students_menu['Students']['badge'] ?? null,
-	$students_menu['Students']['current'] ?? null,
-	$students_menu['Students']['external'] ?? null,
-	array( $students_menu['Students (in wp-admin)']['external'] ?? null, $students_menu['Mentors']['external'] ?? null ),
-	has( $out, '<li><a class="wpcpm-frame__item" href="' . $admin_page_url . '?wpcpm_view=students">' . WPCPM_Icons::svg( 'people', 20 ) . '<span class="wpcpm-frame__label">Students</span></a></li>' ),
-), array( array( 'Overview', 'Watch', 'Students', 'The program', 'Students (in wp-admin)' ), $admin_page_url . '?wpcpm_view=students', '', false, false, array( true, true ), true ) );
+	$students_menu['All students']['url'] ?? null,
+	$students_menu['All students']['badge'] ?? null,
+	$students_menu['All students']['current'] ?? null,
+	$students_menu['All students']['external'] ?? null,
+	array( $students_menu['Students']['external'] ?? null, $students_menu['Mentors']['external'] ?? null ),
+	has( $out, '<li><a class="wpcpm-frame__item" href="' . $admin_page_url . '?wpcpm_view=students">' . WPCPM_Icons::svg( 'profile', 20 ) . '<span class="wpcpm-frame__label">All students</span></a></li>' ),
+), array( array( 'Overview', 'Watch', 'All students', 'The program', 'Students' ), $admin_page_url . '?wpcpm_view=students', '', false, false, array( true, true ), true ) );
 ck( 'Mentors: while the Mentors view\'s class is not loaded, the menu has no item for it, and ?wpcpm_view=mentors draws the Overview', array(
 	class_exists( 'WPCPM_Mentors_View' ),
 	array_keys( array_filter( $students_menu, static function ( $item ) { return ! $item['external'] && false !== strpos( $item['url'], 'wpcpm_view=mentors' ); } ) ),
@@ -3546,9 +3540,9 @@ ck( 'Students: the view is drawn in the page\'s root, named students, with the p
 	has( $students_page, 'wpcpm-administrator--students' ),
 	has( $students_page, 'data-students-view="1"' ),
 	WPCPM_Students_View::$calls,
-	$students_nav['Students']['current'] ?? null,
+	$students_nav['All students']['current'] ?? null,
 	$students_nav['Overview']['current'] ?? null,
-	$students_nav['Students (in wp-admin)']['current'] ?? null,
+	$students_nav['Students']['current'] ?? null,
 	substr_count( $students_page, '<!-- wpcpm-card-message -->' ),
 	has( $students_page, 'wpcpm-administrator--overview' ),
 ), array( true, true, array( array( array( 'page_name', 'messages' ), '', true ) ), true, false, false, 0, false ) );
@@ -3645,6 +3639,24 @@ ck( 'Accounts (1.123.139): a view once the site keeps the record, drawn in the p
 	WPCPM_Institution_Accounts_View::$calls,
 ), array( false, true, true, true, array( array( array( 'page_name', 'messages' ), true ) ) ) );
 ck( 'is_view(): Registrations is none while its class is not loaded', $drawn( 'student-registrations' ), false );
+ck( 'is_view(): nor is Mentor applications', $drawn( 'mentor-applications' ), false );
+if ( ! class_exists( 'WPCPM_Mentor_Applications_View' ) ) {
+	class WPCPM_Mentor_Applications_View {
+		const ARG_SHOW = 'wpcpm_mentor_applications_show';
+		public static $calls = array();
+		public static function shown(): bool { return ! empty( $GLOBALS['mapps_on'] ); }
+		public static function render( array $frame = array() ): void {
+			self::$calls[] = array( array_keys( $frame ), is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-mentor-applications-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+		public static function render_card( array $posts ): void {
+			WPCPM_Dashboard_Card::open( array_merge( WPCPM_Administrators_Cards::SHELL, array( 'key' => 'mentor-applications', 'title' => 'Mentor applications', 'count' => count( $posts ), 'open' => true ) ) );
+			echo '<p data-mentor-applications-card="' . count( $posts ) . '"></p>';
+			WPCPM_Dashboard_Card::close();
+		}
+	}
+}
 if ( ! class_exists( 'WPCPM_Student_Registrations_View' ) ) {
 	class WPCPM_Student_Registrations_View {
 		const ARG_SHOW = 'wpcpm_registrations_show';
@@ -3688,19 +3700,19 @@ ck( 'Registrations (1.123.140): a view once the site keeps the record, drawn in 
 	WPCPM_Student_Registrations_View::$calls,
 	has( $regs_page, 'The registration made an enrollment.' ),
 ), array( false, true, true, true, array( array( array( 'page_name', 'messages' ), true ) ), false ) );
-ck( 'Registrations stands right under Students in the menu, and only while its view is drawn', array(
+ck( 'Registrations stands right under All students in the menu, and only while its view is drawn', array(
 	in_array( 'Registrations', $regs_menu_off, true ),
-	array_slice( $regs_menu, (int) array_search( 'Students', $regs_menu, true ), 2 ),
-), array( false, array( 'Students', 'Registrations' ) ) );
+	array_slice( $regs_menu, (int) array_search( 'All students', $regs_menu, true ), 2 ),
+), array( false, array( 'All students', 'Registrations' ) ) );
 
 unset( $GLOBALS['regs_on'] );
-ck( 'show_arg(): the argument of a view with several lists, none for the others', array_map( array( 'WPCPM_Administrators_Dashboard', 'show_arg' ), array( 'institution-agreements', 'institution-reports', 'institution-accounts', 'student-registrations', 'students', 'nope' ) ), array( 'wpcpm_agreements_show', 'wpcpm_reports_show', 'wpcpm_accounts_show', 'wpcpm_registrations_show', '', '' ) );
+ck( 'show_arg(): the argument of a view with several lists, none for the others', array_map( array( 'WPCPM_Administrators_Dashboard', 'show_arg' ), array( 'institution-agreements', 'institution-reports', 'institution-accounts', 'student-registrations', 'mentor-applications', 'students', 'nope' ) ), array( 'wpcpm_agreements_show', 'wpcpm_reports_show', 'wpcpm_accounts_show', 'wpcpm_registrations_show', 'wpcpm_mentor_applications_show', '', '' ) );
 unset( $GLOBALS['talks_on'] );
 $GLOBALS['talks_on']  = true;
 $GLOBALS['talks_due'] = 0;
 $talks_students       = menu_items( WPCPM_Administrators_Dashboard::render( array() ) );
 unset( $GLOBALS['talks_on'], $GLOBALS['talks_due'] );
-ck( 'Students: with Partnerships shown, the item stays after Watch', array_slice( array_keys( $talks_students ), 0, 4 ), array( 'Overview', 'Watch', 'Students', 'The program' ) );
+ck( 'Students: with Partnerships shown, the item stays after Watch', array_slice( array_keys( $talks_students ), 0, 4 ), array( 'Overview', 'Watch', 'All students', 'Partnerships' ) );
 if ( ! class_exists( 'WPCPM_Mentors_View' ) ) {
 	class WPCPM_Mentors_View {
 		public static $calls = array();
@@ -3719,18 +3731,29 @@ ck( 'Mentors: with its class loaded, the view is drawn named mentors, with the s
 	has( $mentors_page, 'wpcpm-administrator--mentors' ),
 	has( $mentors_page, 'data-mentors-view="1"' ),
 	WPCPM_Mentors_View::$calls,
-	$mentors_nav['Mentors']['current'] ?? null,
-	$mentors_nav['Students']['current'] ?? null,
+	$mentors_nav['All mentors']['current'] ?? null,
+	$mentors_nav['All students']['current'] ?? null,
 ), array( true, true, array( array( array( 'page_name', 'messages' ), '', true ) ), true, false ) );
-ck( 'Mentors: the item after Students, its icon the award, no badge, at the page\'s address with the view; the wp-admin Mentors keeps its badge and its place', array(
+ck( 'Mentors: the item, All mentors, after All students, its section\'s icon the award, no badge, at the page\'s address with the view; the wp-admin Mentors keeps its badge and its place', array(
 	array_slice( array_keys( $mentors_nav ), 0, 5 ),
-	$mentors_nav['Mentors']['url'] ?? null,
-	$mentors_nav['Mentors']['badge'] ?? null,
+	$mentors_nav['All mentors']['url'] ?? null,
+	$mentors_nav['All mentors']['badge'] ?? null,
 	has( $mentors_page, WPCPM_Icons::svg( 'award', 20 ) ),
-	$mentors_nav['Mentors (in wp-admin)']['external'] ?? null,
-	$mentors_nav['Mentors (in wp-admin)']['badge'] ?? null,
-	$mentors_nav['Students (in wp-admin)']['external'] ?? null,
-), array( array( 'Overview', 'Watch', 'Students', 'Mentors', 'The program' ), $admin_page_url . '?wpcpm_view=mentors', '', true, true, '4', true ) );
+	$mentors_nav['Mentors']['external'] ?? null,
+	$mentors_nav['Mentors']['badge'] ?? null,
+	$mentors_nav['Students']['external'] ?? null,
+), array( array( 'Overview', 'Watch', 'All students', 'All mentors', 'The program' ), $admin_page_url . '?wpcpm_view=mentors', '', true, true, '4', true ) );
+// The Mentor applications view (its own suite: bin/test-mentor-applications-view.php); here the page's part.
+$mapps_menu_off      = array_keys( menu_items( WPCPM_Administrators_Dashboard::render( array() ) ) );
+$mapps_off           = $drawn( 'mentor-applications' );
+$GLOBALS['mapps_on'] = true;
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'mentor-applications';
+$mapps_page          = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+$mapps_menu = menu_items( $mapps_page );
+ck( 'Mentor applications (1.123.141): a view once the site keeps the record, drawn in the page\'s root with the frame the other views get', array( $mapps_off, $drawn( 'mentor-applications' ), has( $mapps_page, 'wpcpm-administrator--mentor-applications' ), has( $mapps_page, 'data-mentor-applications-view="1"' ), WPCPM_Mentor_Applications_View::$calls ), array( false, true, true, true, array( array( array( 'page_name', 'messages' ), true ) ) ) );
+ck( 'its item stands right under All mentors, with the applications that wait in red, the number its wp-admin screen had beside it, and only while the view is drawn', array( in_array( 'Mentor applications', $mapps_menu_off, true ), array_slice( array_keys( $mapps_menu ), (int) array_search( 'All mentors', array_keys( $mapps_menu ), true ), 2 ), array( $mapps_menu['Mentor applications']['badge'] ?? null, $mapps_menu['Mentor applications']['tone'] ?? null ), $mapps_menu['Mentor applications']['current'] ?? null, $mapps_menu['Mentor applications']['url'] ?? null ), array( false, array( 'All mentors', 'Mentor applications' ), array( '4', 'red' ), true, $admin_page_url . '?wpcpm_view=mentor-applications' ) );
+unset( $GLOBALS['mapps_on'] );
 // The Mentor impact view (its own suite: bin/test-mentor-impact-view.php); here the page's part. The view's class is not
 // loaded yet, so the address draws the Overview and the menu has no row.
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'mentor-impact';
@@ -3756,8 +3779,8 @@ $GLOBALS['impact_shown'] = true;
 $impact_page             = WPCPM_Administrators_Dashboard::render( array() );
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
 $impact_nav = menu_items( $impact_page );
-ck( 'Mentor impact: the view is drawn named mentor-impact, with the frame the Mentors view gets, its row current', array( has( $impact_page, 'wpcpm-administrator--mentor-impact' ), has( $impact_page, 'data-mentor-impact-view="1"' ), WPCPM_Mentor_Impact_View::$calls, $impact_nav['Mentor impact']['current'] ?? null, $impact_nav['Mentors']['current'] ?? null, has( $impact_page, 'wpcpm-administrator--overview' ) ), array( true, true, array( array( array( 'page_name', 'messages' ), '', true ) ), true, false, false ) );
-ck( 'Mentor impact: the row after Mentors, its icon the route, no badge, at the page\'s address with the view', array( array_slice( array_keys( $impact_nav ), 0, 6 ), $impact_nav['Mentor impact']['url'] ?? null, $impact_nav['Mentor impact']['badge'] ?? null, has( $impact_page, WPCPM_Icons::svg( 'route', 20 ) ) ), array( array( 'Overview', 'Watch', 'Students', 'Mentors', 'Mentor impact', 'The program' ), $admin_page_url . '?wpcpm_view=mentor-impact', '', true ) );
+ck( 'Mentor impact: the view is drawn named mentor-impact, with the frame the Mentors view gets, its row current', array( has( $impact_page, 'wpcpm-administrator--mentor-impact' ), has( $impact_page, 'data-mentor-impact-view="1"' ), WPCPM_Mentor_Impact_View::$calls, $impact_nav['Mentor impact']['current'] ?? null, $impact_nav['All mentors']['current'] ?? null, has( $impact_page, 'wpcpm-administrator--overview' ) ), array( true, true, array( array( array( 'page_name', 'messages' ), '', true ) ), true, false, false ) );
+ck( 'Mentor impact: the row after All mentors, its icon the chart, no badge, at the page\'s address with the view', array( array_slice( array_keys( $impact_nav ), 0, 6 ), $impact_nav['Mentor impact']['url'] ?? null, $impact_nav['Mentor impact']['badge'] ?? null, has( $impact_page, 'wpcpm_view=mentor-impact" aria-current="page">' . WPCPM_Icons::svg( 'chart', 20 ) ) ), array( array( 'Overview', 'Watch', 'All students', 'All mentors', 'Mentor impact', 'The program' ), $admin_page_url . '?wpcpm_view=mentor-impact', '', true ) );
 ck( 'the dashboard\'s name for the view, the view\'s own', WPCPM_Administrators_Dashboard::VIEW_MENTOR_IMPACT, 'mentor-impact' );
 ck( 'Mentor impact: on another view the row is there and not current, and the page is that view\'s', array( menu_items( WPCPM_Administrators_Dashboard::render( array() ) )['Mentor impact']['current'] ?? null, has( WPCPM_Administrators_Dashboard::render( array() ), 'wpcpm-administrator--overview' ) ), array( false, true ) );
 $GLOBALS['uid'] = 21;
@@ -3814,6 +3837,86 @@ list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $tt_kept;
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ], $GLOBALS['tt_shown'] );
 WPCPM_Administrators_Dashboard::register_assets();
 ck( 'AI Mentor transcripts: the page registers the view\'s stylesheet', ( $GLOBALS['tt_registered'] ?? 0 ) > 0, true );
+// The menu's sections (the owner, 30 December 2026: "The sidebar needs to be organized into collapsible sections related
+// to modules, because now mentors have multiple links").
+echo "\n=== The menu's sections ===\n";
+/**
+ * The menu's rows in order: a link's label, or a section as its label with its links' labels in a list.
+ *
+ * @param string $html The page.
+ * @return array<int, string|array{0: string, 1: string[]}>
+ */
+function menu_shape( $html ) {
+	$nav = (string) strstr( (string) strstr( (string) strstr( (string) $html, '<nav class="wpcpm-frame__menu"' ), '</nav>', true ), 'wpcpm-frame__group--help', true );
+	preg_match_all( '#<li>(?:<details class="wpcpm-frame__section.*?<span class="wpcpm-frame__label">([^<]*).*?<ul[^>]*>(.*?)</ul></details>|<a class="wpcpm-frame__item.*?<span class="wpcpm-frame__label">([^<]*).*?)</li>#s', $nav, $rows, PREG_SET_ORDER );
+	return array_map(
+		static function ( $row ) {
+			if ( isset( $row[3] ) && '' !== $row[3] ) {
+				return $row[3];
+			}
+			preg_match_all( '#<span class="wpcpm-frame__label">([^<]*)#', $row[2], $links );
+			return array( $row[1], $links[1] );
+		},
+		$rows
+	);
+}
+/**
+ * The menu's sections by name, each whether it is drawn open, marked as the one with the page, and the count on its row.
+ *
+ * @param string $html The page.
+ * @return array<string, array{0: bool, 1: bool, 2: string, 3: string}>
+ */
+function menu_sections( $html ) {
+	preg_match_all( '#<li><details class="wpcpm-frame__section( has-current)?" data-section="([a-z-]+)"( open)?><summary class="wpcpm-frame__item wpcpm-frame__section-head">(.*?)</summary>#s', (string) $html, $found, PREG_SET_ORDER );
+	$out = array();
+	foreach ( $found as $one ) {
+		preg_match( '#class="wpcpm-frame__badge wpcpm-frame__badge--([a-z]+)">([^<]*)#', $one[4], $badge );
+		$out[ $one[2] ] = array( '' !== $one[3], '' !== $one[1], $badge[2] ?? '', $badge[1] ?? '' );
+	}
+	return $out;
+}
+$sections_kept          = array( $GLOBALS['uid'], $GLOBALS['manage'], $GLOBALS['talks_due'] ?? 0 );
+$GLOBALS['uid']         = 3;
+$GLOBALS['manage']      = array( 3 );
+$GLOBALS['talks_on']    = true;
+$GLOBALS['talks_due']   = 3;
+$GLOBALS['tt_shown']    = true;
+$GLOBALS['mapps_on']    = true;
+$sections_page          = WPCPM_Administrators_Dashboard::render( array() );
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'mentor-applications';
+$sections_inside        = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ], $GLOBALS['talks_on'], $GLOBALS['tt_shown'], $GLOBALS['mapps_on'] );
+list( $GLOBALS['uid'], $GLOBALS['manage'], $GLOBALS['talks_due'] ) = $sections_kept;
+ck( 'the pages about students, mentors and institutions and the screens in wp-admin each stand in a section, between the pages about the whole program', menu_shape( $sections_page ), array(
+	'Overview',
+	'Watch',
+	array( 'Students', array( 'All students', 'AI Mentor transcripts' ) ),
+	array( 'Mentors', array( 'All mentors', 'Mentor applications' ) ),
+	array( 'Institutions', array( 'Partnerships', 'Accounts', 'Semester reports', 'Agreements' ) ),
+	'The program',
+	array( 'In wp-admin', array( 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ) ),
+) );
+ck( 'on the Overview every section is closed, and a closed one carries the count of what waits inside it', menu_sections( $sections_page ), array(
+	'students'     => array( false, false, '', '' ),
+	'mentors'      => array( false, false, '4', 'red' ),
+	'institutions' => array( false, false, '3', 'amber' ),
+	'wp-admin'     => array( false, false, '', '' ),
+) );
+ck( 'the section with the page the reader is on is drawn open, and no other', array_map( static function ( $one ) { return array( $one[0], $one[1] ); }, menu_sections( $sections_inside ) ), array(
+	'students'     => array( false, false ),
+	'mentors'      => array( true, true ),
+	'institutions' => array( false, false ),
+	'wp-admin'     => array( false, false ),
+) );
+ck( 'the count is in the row\'s name for a screen reader, and the links\' list has the section\'s name', array( has( $sections_page, 'Institutions<span class="screen-reader-text wpcpm-frame__section-count">, 3</span></span>' ), has( $sections_page, '<ul class="wpcpm-frame__list" aria-label="Institutions">' ) ), array( true, true ) );
+ck( 'closed by the reader over the page they are on, the section says so to a screen reader too; open, its marked link does', array(
+	has( $sections_inside, 'Mentors<span class="screen-reader-text wpcpm-frame__section-count">, 4</span><span class="screen-reader-text wpcpm-frame__section-here">, with the page you are on</span></span>' ),
+	substr_count( $sections_inside, 'wpcpm-frame__section-here' ),
+	substr_count( $sections_page, 'wpcpm-frame__section-here' ),
+	has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/dashboard-frame.css' ), '.wpcpm-frame__section[open] > .wpcpm-frame__section-head .wpcpm-frame__section-here {' ),
+), array( true, 1, 0, true ) );
+ck( 'the sections the reader left open are opened before the first paint, and the script that remembers them uses the same name', array( substr_count( $sections_page, 'localStorage.getItem("wpcpm-frame-sections")' ), has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/js/dashboard-frame.js' ), "'wpcpm-frame-sections'" ) ), array( 1, true ) );
+
 // Every row of the menu draws an icon. The Students row drew none: it asked the menu's line icons for `people`, a name
 // only the Mentor Report Card's filled glyphs had, and the frame prints whatever the set answers, nothing included.
 // Read off the drawn page, with every row this suite can show (Talks, Mentors and AI Mentor transcripts stood in above).
@@ -3826,7 +3929,7 @@ echo "\n=== Every row of the menu draws its icon ===\n";
  */
 function menu_icons( $html ) {
 	$nav = (string) strstr( (string) strstr( (string) $html, '<nav class="wpcpm-frame__menu"' ), '</nav>', true );
-	preg_match_all( '#<li><a class="wpcpm-frame__item[^"]*"[^>]*>(?:<svg class="wpcpm-icon wpcpm-icon--([a-z-]+)" width="20" height="20"[^>]*>.+?</svg>)?<span class="wpcpm-frame__label">([^<]*)#s', $nav, $found, PREG_SET_ORDER );
+	preg_match_all( '#<(?:a|summary) class="wpcpm-frame__item[^"]*"[^>]*>(?:<svg class="wpcpm-icon wpcpm-icon--([a-z-]+)" width="20" height="20"[^>]*>.+?</svg>)?<span class="wpcpm-frame__label">([^<]*)#s', $nav, $found, PREG_SET_ORDER );
 	return array_map( static function ( $row ) { return array( html_entity_decode( $row[2], ENT_QUOTES ), (string) $row[1] ); }, $found );
 }
 $icons_kept          = array( $GLOBALS['uid'], $GLOBALS['manage'] );
@@ -3837,9 +3940,9 @@ $GLOBALS['tt_shown'] = true;
 $icons_rows          = menu_icons( WPCPM_Administrators_Dashboard::render( array() ) );
 unset( $GLOBALS['talks_on'], $GLOBALS['tt_shown'] );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $icons_kept;
-ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views, the screens in wp-admin, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Students', 'Mentors', 'AI Mentor transcripts', 'The program', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ) );
+ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ) );
 ck( 'no row of the menu is drawn without an icon', array_values( array_filter( $icons_rows, static function ( $row ) { return '' === $row[1]; } ) ), array() );
-ck( 'the Students view\'s row draws the people icon and the Mentors view\'s the award, neither the icon of its screen in wp-admin (users, profile)', array( $icons_rows[2] ?? null, $icons_rows[3] ?? null, $icons_rows[10] ?? null, $icons_rows[11] ?? null ), array( array( 'Students', 'people' ), array( 'Mentors', 'award' ), array( 'Students', 'users' ), array( 'Mentors', 'profile' ) ) );
+ck( 'a section\'s icon is not the icon of its first page, so the two tell apart where the menu shows icons alone', array( $icons_rows[2] ?? null, $icons_rows[3] ?? null, $icons_rows[5] ?? null, $icons_rows[6] ?? null, $icons_rows[7] ?? null, $icons_rows[8] ?? null ), array( array( 'Students', 'people' ), array( 'All students', 'profile' ), array( 'Mentors', 'award' ), array( 'All mentors', 'profile' ), array( 'Institutions', 'building' ), array( 'Partnerships', 'chat' ) ) );
 ck( 'the people icon is a line drawing of the menu\'s set, as its neighbours are: stroked in the text\'s color, not filled, hidden from a screen reader', array(
 	1 === preg_match( '#^<svg class="wpcpm-icon wpcpm-icon--people" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1\.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">(?:<(?:circle|path) [^>]+/>)+</svg>$#', WPCPM_Icons::svg( 'people', 20 ) ),
 	WPCPM_Icons::svg( 'people', 20 ) === WPCPM_Icons::svg( 'users', 20 ),
@@ -3990,10 +4093,10 @@ ck( 'every card is drawn in the approved order: on the Overview the head, the fi
 // shared two. None in the Sponsor Dashboard's, whose anchor is on the disclosure. The Overview draws
 // the queues' cards and the cards to watch, the Reference view the cards of the program's numbers, so
 // the two together draw every card; the strip is no card and is not drawn, the Events card is not
-// drawn while Sponsor tiers is off, Students gone quiet only while its switch is on, and Registrations to check, Students waiting for a decision and Interest from students
-// only once the site keeps the record (drawn in its own block at the end of this suite), as Mentor impact is (drawn
+// drawn while Sponsor tiers is off, Students gone quiet only while its switch is on, and Registrations to check, Students waiting for a decision, Interest from students
+// and the Mentor applications card, a row till then, only once the site keeps the record (drawn in its own block at the end of this suite), as Mentor impact is (drawn
 // right after this check).
-$page_cards = array_values( array_diff( WPCPM_Return::ANCHORS, array( 'attention', 'sponsor-events', 'quiet-students', 'registrations', 'enrollments', 'student-interests', 'mentor-impact' ) ) );
+$page_cards = array_values( array_diff( WPCPM_Return::ANCHORS, array( 'attention', 'sponsor-events', 'quiet-students', 'registrations', 'enrollments', 'student-interests', 'mentor-applications', 'mentor-impact' ) ) );
 $shaped     = array();
 foreach ( $page_cards as $anchor ) {
 	$shaped[ $anchor ] = substr_count( $out_full . $out_ref, '<section class="wpcpm-administrator__card" id="wpcpm-' . $anchor . '"><details class="wpcpm-administrator__disclosure wpcpm-group wpcpm-group__disclosure"' );
@@ -4107,7 +4210,7 @@ $menu     = menu_items( $out );
 $ref_menu = menu_items( $out_ref );
 // The Sponsors card names this semester's first day, which moves each half-year; the drawing was pinned in the second half of 2026.
 $ref_since  = 'since ' . gmdate( 'j F Y', (int) strtotime( WPCPM_Cohort::range( WPCPM_Cohort::current() )['from'] . ' 00:00:00 UTC' ) ) . ', on every offer';
-$ref_pinned = str_replace( $ref_since, 'since 1 July 2026, on every offer', without_view_items( $out_ref ), $ref_named );
+$ref_pinned = str_replace( $ref_since, 'since 1 July 2026, on every offer', without_menu( $out_ref ), $ref_named );
 ck( 'Off: the Reference view names this semester\'s first day once', $ref_named, 1 );
 // Programs running's headings sort since 1.123.137: with each link read as its plain words, and Sort by's form taken
 // out, the view is the one it was.
@@ -4116,13 +4219,14 @@ $ref_pinned = (string) preg_replace( '~<li class="wpcpm-programs__tile"><span cl
 ck( 'Off: the Reference view has one box more, for Pending graduation (1.123.137)', $ref_apart, 1 );
 $ref_pinned = preg_replace( array( '~(?:<span id="wpcpm-programs-list"></span>)?<form method="get" action="[^"]*" class="wpcpm-ui-sort-by .*?</form>~s', '~(<th [^>]*?)(?: aria-sort="[a-z]+")?><a class="wpcpm-ui-sort[^>]*>.*?</a><span class="wpcpm-ui-sort__plain">([^<]*)</span></th>~' ), array( '', '$1>$2</th>' ), $ref_pinned, -1, $ref_sorts );
 ck( 'Off: the Reference view sorts one table, by its seven headings and by Sort by', $ref_sorts, 8 );
-ck( 'Off: the Reference view draws byte for byte as before the Students view, but for its one menu item', array( md5( $ref_pinned ), has( $out_ref, 'wpcpm_view=students' ) ), array( '9ccfbe718538dcf36081c888f4abd345', true ) );
+// The page before the menu's sections (30 December 2026), hashed the same way without its menu, gives this very hash.
+ck( 'Off: the Reference view draws byte for byte as before the Students view, the menu left out', array( md5( $ref_pinned ), has( $out_ref, 'wpcpm_view=students' ) ), array( 'd01a77434adfdff5022f7797360182b9', true ) );
 ck( 'the menu lists the page\'s views, Overview, Watch, Students and Reference (the Students view since the Students view was built, the wp-admin screens of the same name kept under In wp-admin), then the screens in wp-admin, each marked as leaving the dashboard, then the help', array(
 	array_keys( $menu ),
 	array_keys( array_filter( $menu, static function ( $item ) { return $item['external']; } ) ),
 ), array(
-	array( 'Overview', 'Watch', 'Students', 'The program', 'Students (in wp-admin)', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ),
-	array( 'Students (in wp-admin)', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ),
+	array( 'Overview', 'Watch', 'All students', 'The program', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ),
+	array( 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ),
 ) );
 $current_of = static function ( array $items, $key ) {
 	return array_keys( array_filter( $items, static function ( $item ) use ( $key ) { return $item[ $key ]; } ) );
@@ -4142,12 +4246,12 @@ ck( 'each view is at the page\'s own address, Watch at its own since 1.123.71; t
 	false,
 ) );
 // Beside what waits, a count in words, in a tone of its own; part of the item's name for a screen
-// reader, so it hears "Overview, 16 wait".
+// reader, so it hears "Overview, 16 pending".
 ck( 'beside what waits the menu says how much: the decisions waiting beside Overview in red, the number the head says, how many cards to watch have something to look at beside Watch in amber, Syncs and health once for its syncs and its locked accounts, and the mentor applications waiting beside Mentors, plain; no other item carries a badge', array(
 	array_filter( array_map( static function ( $item ) { return '' === $item['badge'] ? '' : $item['badge'] . ( '' !== $item['tone'] ? ' (' . $item['tone'] . ')' : '' ); }, $menu ) ),
-	has( $out, '<span class="wpcpm-frame__label">Overview<span class="screen-reader-text">, 16 wait</span></span>' ),
+	has( $out, '<span class="wpcpm-frame__label">Overview<span class="screen-reader-text">, 16 pending</span></span>' ),
 ), array(
-	array( 'Overview' => '16 wait (red)', 'Watch' => '3 (amber)', 'Mentors' => '4' ),
+	array( 'Overview' => '16 pending (red)', 'Watch' => '3 (amber)', 'Mentors' => '4' ),
 	true,
 ) );
 // The page's name is its one H1 only while the theme draws the page as a bare canvas for the frame
@@ -4844,7 +4948,7 @@ ck( 'a card of the program\'s numbers never opens itself, whatever it counts, it
 				'semester' => '',
 			) );
 		},
-		'mentor-engagement' => static function () use ( $me_summary ) { WPCPM_Administrators_Cards::render_mentor_engagement( array_merge( $me_summary, array( 'active' => 1, 'seen_30' => 1 ) ) ); },
+		'mentor-engagement' => static function () use ( $me_summary ) { WPCPM_Administrators_Cards::render_mentor_engagement( array_merge( $me_summary, array( 'active' => 1, 'seen_30' => 1, 'staff' => 0 ) ) ); },
 	) ),
 	rows_of( array(
 		'sponsors'          => static function () { WPCPM_Administrators_Cards::render_sponsors_strip( array() ); },
@@ -4855,7 +4959,7 @@ ck( 'a card of the program\'s numbers never opens itself, whatever it counts, it
 	array(
 		'sponsors'          => array( 'open' => false, 'state' => '2 Approved sponsors, 3 live offers', 'action' => $to_sponsors( 'sponsors' ) ),
 		'programs'          => array( 'open' => false, 'state' => '3 programs running, 1 institution', 'action' => null ),
-		'mentor-engagement' => array( 'open' => false, 'state' => '9 active mentors, 5 seen in the last 30 days', 'action' => $to_engagement_row ),
+		'mentor-engagement' => array( 'open' => false, 'state' => '10 active mentors, 5 seen in the last 30 days', 'action' => $to_engagement_row ),
 	),
 	array(
 		'sponsors'          => array( 'open' => false, 'state' => '1 Approved sponsor, 1 live offer', 'action' => $to_sponsors( 'sponsors' ) ),
@@ -6493,7 +6597,11 @@ $on_page                 = menu_items( WPCPM_Administrators_Dashboard::render( a
 $guide_args              = WPCPM_Administrators_Dashboard::menu_args( WPCPM_Administrators_Dashboard::VIEW_GUIDE );
 unset( $GLOBALS['posts'][99560] );
 $guide_items = array();
+$guide_rows  = array();
 foreach ( array_merge( array_merge( ...array_column( $guide_args['groups'], 'items' ) ), $guide_args['help'] ) as $item ) {
+	$guide_rows = array_merge( $guide_rows, isset( $item['section'] ) ? $item['items'] : array( $item ) );
+}
+foreach ( $guide_rows as $item ) {
 	// A label the menu holds twice (a view and the wp-admin screen of the same name) is named as menu_items() names it.
 	$guide_items[ isset( $guide_items[ $item['label'] ] ) ? $item['label'] . ' (in wp-admin)' : $item['label'] ] = $item;
 }
@@ -6561,7 +6669,7 @@ ck( 'Program updates follows The program, linking the newest update an Administr
 	array_keys( array_filter( array_column( $updates_items, 'current', 'label' ) ) ),
 	$updates_args['page'],
 ), array(
-	array( 'Overview', 'Watch', 'Students', 'Mentors', 'The program', 'Program updates' ),
+	array( 'Overview', 'Watch', 'All students', 'All mentors', 'The program', 'Program updates' ),
 	'https://example.test/site-update-24-oct-to-6-nov/',
 	false,
 	array( 1, 'administrator' ),
@@ -9604,20 +9712,20 @@ ck( 'off: the graduation card has no action column and today\'s intro, and its f
 ), array( false, true, false, true, true ) );
 // The pictures taken on the code before this change, as hashes: the Overview page, the counts, the graduation card with rows and with none.
 // Repinned 18 Dec 2026 for the same stand-in fix (the Overview's report links, as above).
-// The menu's Students row drew no icon when they were taken: the page is hashed without that one icon, which it holds once.
+// Repinned 30 Dec 2026 (1.123.141): the page is hashed without its menu, whose links stand in sections since; the page
+// before the sections, hashed the same way, gives this very hash.
 // Repinned 30 Dec 2026 (1.123.139): sixty applications are decided here, and their fold draws them another way, the last
 // received first and in pages, so the page is hashed without that fold, which it holds once. The released 1.123.138,
 // hashed the same way, gives this very hash.
 function without_decided( $html ) {
 	return (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: id="wpcpm-applications-decided")?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">\d+ (?:rejected or spam|decided) applications?</span>.*?</details>(?=<p class="wpcpm-ui-fold__foot">)#s', '', (string) $html, 1, $GLOBALS['decided_cut'] );
 }
-ck( 'off: the Overview, the counts and the graduation card are byte for byte what they were, as any day draws them, but for the icon the menu\'s Students row has gained since', array(
-	md5( on_any_day( str_replace( WPCPM_Icons::svg( 'people', 20 ), '', without_decided( card_before_139( $dq_off_page ) ) ), clock_days() ) ),
+ck( 'off: the Overview, the counts and the graduation card are byte for byte what they were, as any day draws them, the menu left out', array(
+	md5( on_any_day( without_decided( card_before_139( without_menu( $dq_off_page ) ) ), clock_days() ) ),
 	md5( json_encode( $dq_off_counts ) ),
 	md5( $dq_off_grad ),
 	md5( $dq_off_none ),
-	substr_count( $dq_off_page, WPCPM_Icons::svg( 'people', 20 ) ),
-), array( '0e8fd0ce9a4475605f4f4f84a402864b', '7f4dc0965eb125e8b182de7af7c59169', 'dddba9688d0f204a3373d82bf9484d66', '554513645aa8c2c9ee051d5f77a36a75', 1 ) );
+), array( '993d6bfb7b45f0b10924cf1893906c7b', '7f4dc0965eb125e8b182de7af7c59169', 'dddba9688d0f204a3373d82bf9484d66', '554513645aa8c2c9ee051d5f77a36a75' ) );
 
 // ---- Site mode, three registrations waiting.
 $GLOBALS['people_on_site'] = true;
@@ -9982,6 +10090,22 @@ $GLOBALS['flash'] = $regs_flash;
 ck( 'a press on it says what it did in the card, once', array( substr_count( $wants_said, 'The interest is marked as contacted.' ), is_int( strpos( $wants_said, 'id="wpcpm-student-interests"' ) ) && strpos( $wants_said, 'The interest is marked as contacted.' ) > strpos( $wants_said, 'id="wpcpm-student-interests"' ) ), array( 1, true ) );
 $GLOBALS['people_on_site'] = false;
 ck( 'and none of it while the site does not keep the record', array( array_key_exists( 'student_interests', WPCPM_Administrators_Cards::collect() ), has( $wants_page(), 'Interest from students' ) ), array( false, false ) );
+
+// ---- Mentor applications: a card of its own once its view is there.
+$mapps_kept                   = array( $GLOBALS['mentor_waiting'] ?? null, $GLOBALS['mentor_open_posts'] ?? null );
+$GLOBALS['people_on_site']    = true;
+$GLOBALS['mapps_on']          = true;
+$GLOBALS['mentor_waiting']    = 1;
+$GLOBALS['mentor_open_posts'] = array( $wants_post );
+$mapps_one                    = $wants_page();
+$mapps_tile                   = WPCPM_Administrators_Cards::counts( WPCPM_Administrators_Cards::collect() )['mentor_applications'];
+$GLOBALS['mentor_waiting']    = 0;
+$GLOBALS['mentor_open_posts'] = array();
+$mapps_none                   = $wants_page();
+ck( 'Mentor applications: one that waits is on a card of this page, with how long it has waited, and its tile leads to the card', array( $mapps_tile, has( $mapps_one, 'data-mentor-applications-card="1"' ), row_marks( $mapps_one )['mentor-applications']['age'] ?? null, has( $mapps_one, 'page=wpcpm-mentors&tab=queue' ) || has( $mapps_one, 'page=wpcpm-mentors&amp;tab=queue' ) ), array( array( 'label' => 'Mentor applications waiting', 'n' => 1, 'card' => 'mentor-applications' ), true, '6 days waiting', false ) );
+ck( 'with none, its name among the queues where nothing waits leads to the view', array( has( $mapps_none, 'data-mentor-applications-card' ), 1 === preg_match( '#<a [^>]*href="' . preg_quote( esc_url( $admin_page_url . '?wpcpm_view=mentor-applications' ), '#' ) . '"[^>]*>Mentor applications</a>#', (string) strstr( $mapps_none, 'wpcpm-ui-group__note' ) ) ), array( false, true ) );
+list( $GLOBALS['mentor_waiting'], $GLOBALS['mentor_open_posts'] ) = $mapps_kept;
+unset( $GLOBALS['mapps_on'] );
 $GLOBALS['people_on_site'] = $regs_site;
 unset( $GLOBALS['regs_on'], $GLOBALS['regs_needing'], $GLOBALS['wants'] );
 
@@ -10000,9 +10124,15 @@ ck( 'an old email\'s link opens a decided application even when no application w
 ), array( 1, false ) );
 $mv_groups = array();
 foreach ( WPCPM_Administrators_Dashboard::menu_args( WPCPM_Administrators_Dashboard::VIEW_GUIDE )['groups'] as $mv_group ) {
-	$mv_groups[ $mv_group['heading'] ] = array_column( $mv_group['items'], 'label' );
+	foreach ( $mv_group['items'] as $mv_item ) {
+		if ( isset( $mv_item['section'] ) ) {
+			$mv_groups[ $mv_item['label'] ] = array_column( $mv_item['items'], 'label' );
+		}
+	}
 }
-ck( 'and the menu\'s wp-admin list has no Institutions and no Students', $mv_groups['In wp-admin'] ?? null, array( 'Mentors', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ) );
+ck( 'and the menu\'s wp-admin list has no Institutions, no Students and no Mentors', $mv_groups['In wp-admin'] ?? null, array( 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ) );
+$mv_engaged = capture( static function () use ( $me_summary ) { WPCPM_Administrators_Cards::render_mentor_engagement( $me_summary ); } );
+ck( 'the Mentor engagement card leads to the Mentors view, and names no screen of wp-admin', array( ends_with( $mv_engaged, card_foot( $admin_page_url . '?wpcpm_view=mentors', 'Open the Mentors view' ) ), has( $mv_engaged, 'wp-admin' ), has( $mv_engaged, 'Engagement tab' ) ), array( true, false, false ) );
 $mv_cards = array(
 	capture( static function () { WPCPM_Administrators_Cards::render_applications( array() ); } ),
 	capture( static function () { WPCPM_Administrators_Cards::render_agreements( array() ); } ),

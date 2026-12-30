@@ -33,7 +33,7 @@ final class WPCPM_Report_Card_Frame {
 	const KIND_NEWS = 'news';
 
 	/**
-	 * The words the menu's red count carries: "1 waits", "3 wait".
+	 * The words the menu's red count carries: "1 pending", "3 pending".
 	 *
 	 * @param int $count How many rows wait.
 	 * @return string The words, or '' for none.
@@ -43,8 +43,8 @@ final class WPCPM_Report_Card_Frame {
 			return '';
 		}
 
-		/* translators: %s: how many things wait for the reader. */
-		return sprintf( _n( '%s waits', '%s wait', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ) );
+		/* translators: %s: how many things the reader has to act on, 1 or more. The same words stand for every number. */
+		return sprintf( __( '%s pending', 'wpcredits-program-manager' ), number_format_i18n( $count ) );
 	}
 
 	/**

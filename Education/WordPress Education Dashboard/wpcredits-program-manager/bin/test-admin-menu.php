@@ -1120,7 +1120,8 @@ $moved_now = $moved_pages();
 $GLOBALS['moved_page'] = 0;
 $moved_no_page = $moved_pages();
 list( $GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['opts'], $GLOBALS['people_on_site'] ) = $moved_kept;
-ck( 'once the Institutions and the Students screens have moved their lines are gone and the others stay as they were; while the dashboard has no page both are there', array( in_array( 'wpcpm-institutions', $moved_was, true ), in_array( 'wpcpm-students', $moved_was, true ), $moved_now, $moved_no_page ), array( true, true, array_values( array_diff( $moved_was, array( 'wpcpm-institutions', 'wpcpm-students' ) ) ), $moved_was ) );
+$moved_three = array( 'wpcpm-institutions', 'wpcpm-students', 'wpcpm-mentors' );
+ck( 'once the Institutions, the Students and the Mentors screens have moved their lines are gone and the others stay as they were; while the dashboard has no page all three are there', array( array_values( array_diff( $moved_three, $moved_was ) ), $moved_now, $moved_no_page ), array( array(), array_values( array_diff( $moved_was, $moved_three ) ), $moved_was ) );
 
 $six_tools  = array( 'wpcpm-tool-header-notices', 'wpcpm-tool-emails', 'wpcpm-tool-handbook', 'wpcpm-tool-mentor-status-checker', $finder_slug, 'wpcpm-tool-track-builder' );
 $six_names  = array( 'Header notices', 'Emails', 'Need help?', 'Mentor Status Checker', 'Student Duplicate Finder', 'Track Builder' );

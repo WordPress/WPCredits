@@ -574,6 +574,7 @@ ck( 'nothing in any list: each says so in its own words', array( has( plain( pag
 // The old wp-admin address of a search leads to this view by names of its own, so that it loads nothing to send a browser on.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 ck( 'the redirects write this view\'s own address names', array( WPCPM_Admin_Redirects::ARG_ACCOUNTS_SHOW, WPCPM_Admin_Redirects::ACCOUNTS_ALL, WPCPM_Admin_Redirects::ARG_ACCOUNTS_FIND ), array( View::ARG_SHOW, View::EVERY, View::ARG_FIND ) );
+ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return page( array( 'wpcpm_accounts_show' => 'all' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'institution-accounts', 'wpcpm_accounts_show' => 'all' ) );
 
 printf( "\n%s\n", $fails ? "{$fails} FAILED ({$total} checks)" : "ALL PASS ({$total} checks)" );
 exit( $fails ? 1 : 0 );

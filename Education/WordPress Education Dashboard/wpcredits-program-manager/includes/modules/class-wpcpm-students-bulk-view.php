@@ -10,368 +10,89 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The screens of `WPCPM_Students_Bulk` (1.123.140), drawn by `WPCPM_Students_View`: a box on every row, the bar with each
- * action as a button from the start, and the page a press opens in the list's place.
- *
- * Every form carries the list's own choices, so each answer comes back to the list as it stood. The bar works without the
- * script: Select all is a link that opens the list with its students selected, and a press with nobody selected says so.
- * With it, a button works once a selected student can take its action.
- *
- * A list of several pages can be selected whole. Its other pages have no boxes here, so the bar posts what stands for them
- * (`BASE`) and which rows its own page drew (`DRAWN`): a box cleared on the page takes that student out, and nobody else.
+ * The screens of `WPCPM_Students_Bulk` (1.123.140), drawn by `WPCPM_Students_View`: the students' names, words and table for
+ * `WPCPM_Bulk_Screen`, which draws the boxes, the bar and the page to check.
  */
-final class WPCPM_Students_Bulk_View {
+final class WPCPM_Students_Bulk_View extends WPCPM_Bulk_Screen {
 
-	/** The admin-post actions, and the actions of their nonces (the second with the draft's id). */
-	const ACTION_CHECK = 'wpcpm_students_bulk_check';
-	const ACTION_DO    = 'wpcpm_students_bulk_do';
+	/** The names of its arguments and fields begin with this, as the list's own do. */
+	const PREFIX = 'wpcpm_students';
 
-	/** The page of a draft, the list with a draft's students selected again, and the list with all selected: of its page, or
-	 * with `EVERY` of every page. */
-	const ARG_CHECK = 'wpcpm_students_check';
-	const ARG_BACK  = 'wpcpm_students_back';
-	const ARG_ALL   = 'wpcpm_students_select';
+	/** The bar's form, and its engine. */
+	const FORM   = 'wpcpm-students-bulk';
+	const ENGINE = 'WPCPM_Students_Bulk';
 
-	/** All the filters leave, on every page: a value of `ARG_ALL` and of `BASE`. */
-	const EVERY = 'every';
+	/** What the page to check may post. */
+	const TYPED = array( 'mentor', 'start', 'welcome', 'graduates_on', 'reason', 'note', 'why' );
 
-	/** What the bar posts of the students selected on other pages: `EVERY` or a draft's id; and the rows its page drew. */
-	const BASE  = 'wpcpm_students_base';
-	const DRAWN = 'wpcpm_students_drawn';
-
-	/** The students the page to check listed, as its form posts them. */
-	const LISTED = 'wpcpm_students_listed';
-
-	/** The bar's form, its id, which each row's box names. */
-	const FORM = 'wpcpm-students-bulk';
-
-	/** The boxes' field, a list of keys, and the name of the bar's buttons, whose value is the action. */
-	const FIELD = 'wpcpm_students_selected';
-	const ACT   = 'wpcpm_students_do';
-
-	/** The flash of an outcome. */
-	const FLASH = 'students_bulk';
-
-	/** The most students whose page has its two buttons under the list alone. */
-	const LONG = 10;
-
-	/** How many students a sentence names before it says how many more: of those done, and of those left out. */
-	const NAMED = 5;
-	const OUT   = 20;
+	/** Fourteen actions, and a set of the list fits only some: a bar with them all would be mostly gray (1.123.140). */
+	const WHOLE_BAR = false;
 
 	/** What an enrollment's key can hold; whose it is, the record says. */
-	private const KEY = '/^[A-Za-z0-9]{1,40}\z/';
+	const KEY = '/^[A-Za-z0-9]{1,40}\z/';
 
 	/**
-	 * Hook the two presses.
-	 */
-	public static function init(): void {
-		add_action( 'admin_post_' . self::ACTION_CHECK, array( __CLASS__, 'handle_check' ) );
-		add_action( 'admin_post_' . self::ACTION_DO, array( __CLASS__, 'handle_do' ) );
-	}
-
-	/*
-	 * The list
-	 * --------------------------------------------------------------------
-	 */
-
-	/**
-	 * Which students of the whole list are selected as it is drawn: none, a page's, everybody's, or a draft's gone back from.
+	 * The words of the list.
 	 *
-	 * @param string[] $page The keys of the page's rows.
-	 * @param string[] $all  Those of every page, in the list's order.
-	 * @return string[] Keys.
+	 * @return array<string, string>
 	 */
-	public static function chosen( array $page, array $all ): array {
-		$asked = self::asked( self::ARG_ALL );
-
-		if ( '' !== $asked ) {
-			return self::EVERY === $asked ? $all : $page;
-		}
-
-		$draft = WPCPM_Students_Bulk::drafted( self::asked( self::ARG_BACK ) );
-
-		return null === $draft ? array() : array_values( array_intersect( $all, array_map( 'strval', array_keys( $draft['rows'] ) ) ) );
-	}
-
-	/**
-	 * A row's box.
-	 *
-	 * @param string   $key  The enrollment's key.
-	 * @param string   $name The student's name.
-	 * @param string[] $can  The actions the row can be selected for (`WPCPM_Students_Bulk::can()`).
-	 * @param bool     $on   Whether it is drawn selected.
-	 * @return string Escaped markup.
-	 */
-	public static function box( string $key, string $name, array $can, bool $on ): string {
-		return WPCPM_UI::pick(
-			array(
-				'form'  => self::FORM,
-				'name'  => self::FIELD,
-				'value' => $key,
-				/* translators: %s: a school's or a person's name. What a screen reader says for the box that selects it. */
-				'label' => sprintf( __( 'Select %s', 'wpcredits-program-manager' ), $name ),
-				'on'    => $on,
-				'off'   => array() === $can,
-				'can'   => $can,
-			)
+	protected static function words(): array {
+		return array(
+			'bar'     => __( 'What you can do with several students at once', 'wpcredits-program-manager' ),
+			'hint'    => __( 'Select them in the list below, then press a button. You check everything on the next page before it is done.', 'wpcredits-program-manager' ),
+			'next'    => __( 'Press a button. You check everything on the next page before it is done. A gray button fits none of the students you selected.', 'wpcredits-program-manager' ),
+			'nothing' => __( 'Nothing to do for the students you selected', 'wpcredits-program-manager' ),
+			'table'   => __( 'The students this is for', 'wpcredits-program-manager' ),
+			'gone'    => __( 'That page is out of date, so nothing was done. Select the students again.', 'wpcredits-program-manager' ),
+			'off'     => __( 'Students are changed here only once the site keeps the record of students.', 'wpcredits-program-manager' ),
 		);
 	}
 
 	/**
-	 * The bar over the list, with every action a student of this page can take, and one selected on another page.
+	 * The bar's groups, in order.
 	 *
-	 * @param array[] $cans  For each row of the page, by its key, the actions it can be selected for.
-	 * @param int     $on    How many of them are drawn selected.
-	 * @param array[] $rest  The same for each student selected on another page.
-	 * @param string  $here  The list's address.
-	 * @param int     $whole How many students of the whole list can be selected.
-	 * @param int     $pages How many pages the list has.
-	 * @param string  $also  What else to say while nobody is selected.
-	 * @return string Escaped markup; '' when no row can be selected.
+	 * @return array<string, string>
 	 */
-	public static function bar( array $cans, int $on, array $rest, string $here, int $whole, int $pages, string $also = '' ): string {
-		$total = count( array_filter( $cans ) );
-		$more  = array_keys( array_fill_keys( array_merge( array(), ...array_values( $rest ) ), true ) );
-		$can   = array_fill_keys( array_merge( $more, ...array_values( $cans ) ), true );
-		$other = array() === $rest ? array() : array(
-			self::BASE  => '' !== self::asked( self::ARG_ALL ) ? self::EVERY : self::asked( self::ARG_BACK ),
-			self::DRAWN => implode( ' ', array_keys( $cans ) ),
-		);
-		$names = array(
+	protected static function groups(): array {
+		return array(
 			WPCPM_Students_Bulk::ENROLLMENT => __( 'Enrollment', 'wpcredits-program-manager' ),
 			WPCPM_Students_Bulk::EMAIL      => __( 'Email', 'wpcredits-program-manager' ),
 			WPCPM_Students_Bulk::LEAVING    => __( 'Leaving', 'wpcredits-program-manager' ),
 		);
-		$acts  = array();
-
-		if ( $total < 1 ) {
-			return '';
-		}
-
-		foreach ( WPCPM_Students_Bulk::actions() as $action => $one ) {
-			if ( isset( $can[ $action ] ) ) {
-				$acts[ $one['group'] ]['label']     = $names[ $one['group'] ];
-				$acts[ $one['group'] ]['buttons'][] = array(
-					'value' => $action,
-					'label' => $one['label'],
-					'kind'  => $one['kind'],
-				);
-			}
-		}
-
-		$hint = __( 'Select them in the list below, then press a button. You check everything on the next page before it is done.', 'wpcredits-program-manager' );
-
-		$links = WPCPM_List_State::pick_links(
-			$here,
-			self::ARG_ALL,
-			self::FORM,
-			array(
-				'page'  => $total,
-				'on'    => $on,
-				'rest'  => count( $rest ),
-				'whole' => $whole,
-				'pages' => $pages,
-			)
-		);
-
-		if ( $whole > WPCPM_Students_Bulk::MAX ) {
-			$links['every'] = '';
-		}
-
-		return WPCPM_UI::pick_bar(
-			array(
-				'id'        => self::FORM,
-				'action'    => admin_url( 'admin-post.php' ),
-				'label'     => __( 'What you can do with several students at once', 'wpcredits-program-manager' ),
-				'hint'      => trim( $hint . ' ' . $also ),
-				'next'      => __( 'Press a button. You check everything on the next page before it is done. A gray button fits none of the students you selected.', 'wpcredits-program-manager' ),
-				'hidden'    => self::carried( self::ACTION_CHECK, self::ACTION_CHECK, $here, $other ),
-				'most'      => $total,
-				'rest_can'  => $more,
-				'acts_name' => self::ACT,
-				'acts'      => array_values( $acts ),
-			) + $links
-		);
 	}
 
 	/**
-	 * After the list, the way back to the bar on a phone.
+	 * The list's address from the choices a form carried.
 	 *
-	 * @return string Escaped markup.
+	 * @param array $from The fields posted, whose nonce the handler has checked.
+	 * @return string Not escaped.
 	 */
-	public static function jump(): string {
-		return WPCPM_UI::pick_jump(
-			array(
-				'id'    => self::FORM,
-				'label' => __( 'Choose what to do', 'wpcredits-program-manager' ),
-			)
-		);
+	protected static function address_from( array $from ): string {
+		return WPCPM_Students_View::address_from( $from );
 	}
 
 	/**
-	 * What a form of this view posts besides its fields: the action, its nonce and the list's own choices, by which it
-	 * comes back.
+	 * The keys of every enrollment the choices a form carried leave.
 	 *
-	 * @param string $action The admin-post action.
-	 * @param string $nonce  The nonce's action.
-	 * @param string $here   The list's address.
-	 * @param array  $fields What it posts besides.
-	 * @return string Escaped markup.
+	 * @param array $from The fields posted, whose nonce the handler has checked.
+	 * @return string[]
 	 */
-	private static function carried( string $action, string $nonce, string $here, array $fields = array() ): string {
-		return sprintf( '<input type="hidden" name="action" value="%s" />', esc_attr( $action ) ) . WPCPM_UI::nonce( $nonce, '_wpnonce', false ) . WPCPM_UI::hidden_fields( $here, $fields );
-	}
-
-	/*
-	 * The page to check first
-	 * --------------------------------------------------------------------
-	 */
-
-	/**
-	 * Draw the page of the draft the address names, in the list's place.
-	 *
-	 * @param string   $here      The list's address.
-	 * @param string   $page_name The page's H1, escaped, or ''.
-	 * @param callable $shape     Takes an enrollment and answers its row as the list words it: name, track, institution.
-	 * @return bool False when the address names none, or one that is gone: the list is drawn, and says so.
-	 */
-	public static function render_check( string $here, string $page_name, callable $shape ): bool {
-		$draft = WPCPM_Students_Bulk::drafted( self::asked( self::ARG_CHECK ) );
-
-		if ( null === $draft ) {
-			return false;
-		}
-
-		$action = $draft['action'];
-		$sorted = WPCPM_Students_Bulk::sorted( $draft );
-		$rows   = $sorted['fits'];
-		$n      = count( $rows );
-		$emails = array();
-
-		foreach ( $rows as $key => $record ) {
-			$emails[ $key ] = self::email_of( $action, $record );
-		}
-
-		// One sentence for everybody is said over the list, and a column says it only where it differs.
-		$differs = count( array_unique( $emails ) ) > 1;
-
-		$one   = $differs ? '' : (string) reset( $emails );
-		$ledes = array_filter( array( $n > 0 ? self::what( $action ) : '', $n > 0 ? $one : '' ) );
-
-		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">' . $page_name; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The dashboard's own H1, escaped.
-		printf( '<p class="wpcpm-head__title">%s</p>', esc_html( $n > 0 ? self::act( $action, $n ) : __( 'Nothing to do for the students you selected', 'wpcredits-program-manager' ) ) );
-
-		if ( array() !== $ledes ) {
-			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html( implode( ' ', $ledes ) ) );
-			/* translators: %s: the words on the button, as "Graduate 2 students". */
-			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html( sprintf( __( 'Nothing is done until you press %s.', 'wpcredits-program-manager' ), self::act( $action, $n ) ) ) );
-		}
-
-		echo '</div></header>';
-
-		self::render_outcome();
-
-		$back = WPCPM_UI::button(
-			array(
-				'label' => __( 'Go back', 'wpcredits-program-manager' ),
-				'kind'  => 'secondary',
-				'href'  => WPCPM_List_State::address( $here, array( self::ARG_BACK => $draft['id'] ) ) . '#' . self::FORM,
-				'side'  => 'front',
-			)
-		);
-
-		$left   = '';
-		$spared = array_column( WPCPM_People::enrollments( $draft['spared'] ), 'name' );
-
-		if ( array() !== $sorted['changed'] ) {
-			$sorted['out'][] = array(
-				'why'   => WPCPM_Students_Bulk::changed(),
-				'names' => $sorted['changed'],
-			);
-		}
-
-		foreach ( $sorted['out'] as $out ) {
-			$long  = count( $out['names'] ) > self::OUT;
-			$left .= WPCPM_UI::note( str_replace( WPCPM_Students_Bulk::NAMES, self::some( $out['names'], $long ? self::NAMED : self::OUT ), $out['why'] ) );
-
-			if ( $long ) {
-				/* translators: %s: how many names the line above cuts short, more than 20. */
-				$left .= '<details class="wpcpm-students-check__all"><summary>' . esc_html( sprintf( __( 'Show all %s names', 'wpcredits-program-manager' ), number_format_i18n( count( $out['names'] ) ) ) ) . '</summary>' . WPCPM_UI::note( implode( ', ', $out['names'] ) ) . '</details>';
-			}
-		}
-
-		if ( '' !== $left ) {
-			$many = array_sum( array_map( 'count', array_column( $sorted['out'], 'names' ) ) );
-			$head = $n > 0
-				/* translators: 1: how many of the selected students are left out, 2: how many were selected. */
-				? sprintf( _n( '%1$s of the %2$s you selected is left out', '%1$s of the %2$s you selected are left out', $many, 'wpcredits-program-manager' ), number_format_i18n( $many ), number_format_i18n( $many + $n ) )
-				: __( 'Why', 'wpcredits-program-manager' );
-
-			$left = '<p class="wpcpm-students-check__heading">' . esc_html( $head ) . '</p>' . $left;
-		}
-
-		if ( array() !== $spared ) {
-			/* translators: %s: students' names, with commas. */
-			$left .= WPCPM_UI::note( sprintf( __( 'Not selected, because you cleared their box: %s.', 'wpcredits-program-manager' ), self::some( $spared, self::OUT ) ) );
-		}
-
-		if ( '' !== $left ) {
-			echo '<div class="wpcpm-students-check__out">' . $left . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-		}
-
-		if ( 0 === $n ) {
-			echo WPCPM_UI::actions( array( $back ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-
-			return true;
-		}
-
-		$press = WPCPM_UI::button(
-			array(
-				'label' => self::act( $action, $n ),
-				'kind'  => 'danger' === WPCPM_Students_Bulk::actions()[ $action ]['kind'] ? 'danger' : 'primary',
-				'type'  => 'submit',
-				'side'  => 'front',
-			)
-		);
-		$press = WPCPM_UI::actions( array( $press, $back ) );
-
-		$posts = self::carried(
-			self::ACTION_DO,
-			self::ACTION_DO . '_' . $draft['id'],
-			$here,
-			array(
-				'draft'      => $draft['id'],
-				self::LISTED => implode( ' ', array_keys( $rows ) ),
-			)
-		);
-
-		// A long list has the two buttons over it as well: nobody scrolls past a hundred students to press one.
-		printf(
-			'<form method="post" action="%1$s" class="wpcpm-students-check" data-wpcpm-once data-wpcpm-busy="%2$s">%3$s%4$s%5$s%6$s%7$s</form>',
-			esc_url( admin_url( 'admin-post.php' ) ),
-			esc_attr__( 'Saving', 'wpcredits-program-manager' ),
-			$posts, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in carried().
-			self::fields( $action, $draft['typed'], $draft['problems'] ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-			$n > self::LONG ? $press : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-			self::table( $action, $rows, $differs ? $emails : array(), $shape ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-			$press // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-		);
-
-		return true;
+	protected static function keys_from( array $from ): array {
+		return WPCPM_Students_View::keys( $from );
 	}
 
 	/**
 	 * The students an action is for: who, and their state now and after it, or when they were invited.
 	 *
-	 * @param string   $action The action.
-	 * @param array[]  $rows   The enrollments, by key.
-	 * @param string[] $emails Who gets an email, by key, where it differs from one to another; empty for one sentence.
-	 * @param callable $shape  Answers a row as the list words it.
+	 * @param string  $action The action.
+	 * @param array[] $rows   The enrollments, by key.
 	 * @return string Escaped markup.
 	 */
-	private static function table( string $action, array $rows, array $emails, callable $shape ): string {
-		$invites = in_array( $action, array( WPCPM_Students_Bulk::INVITE, WPCPM_Students_Bulk::RESEND ), true );
+	protected static function table( string $action, array $rows ): string {
+		$invites = WPCPM_Bulk::invites( $action );
+		// One sentence for everybody is said over the list (`what()`), and a column says it only where it differs.
+		$emails  = self::emails( $action, $rows );
+		$emails  = count( array_unique( $emails ) ) > 1 ? $emails : array();
 		$facts   = $invites ? WPCPM_Invites::facts( array_column( $rows, 'user_id' ) ) : array();
 		$none    = esc_html__( 'Not recorded', 'wpcredits-program-manager' );
 		$student = array(
@@ -417,10 +138,10 @@ final class WPCPM_Students_Bulk_View {
 			$columns[] = $email;
 		}
 
-		$out = WPCPM_UI::table_open( $columns, array( 'label' => __( 'The students this is for', 'wpcredits-program-manager' ) ) );
+		$out = WPCPM_UI::table_open( $columns, array( 'label' => self::words()['table'] ) );
 
 		foreach ( $rows as $key => $record ) {
-			$row  = $shape( $record );
+			$row  = WPCPM_Students_View::shaped( $record, false );
 			$name = WPCPM_UI::breakable( '' !== $row['name'] ? $row['name'] : (string) $key ) . ( '' !== $row['institution'] ? WPCPM_UI::cell_sub( $row['institution'] ) : '' );
 			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $student, $name );
 			$out .= '' === $row['track'] ? WPCPM_UI::cell( $track, $none, 'empty' ) : WPCPM_UI::cell( $track, esc_html( $row['track'] ) );
@@ -459,7 +180,7 @@ final class WPCPM_Students_Bulk_View {
 	 * @param array<string, string> $problems What a field needs, by field.
 	 * @return string Escaped markup; '' for an action that asks nothing.
 	 */
-	private static function fields( string $action, array $typed, array $problems ): string {
+	protected static function fields( string $action, array $typed, array $problems ): string {
 		$field = static function ( string $name, string $label, string $type, string $value, array $more ) use ( $typed, $problems ): string {
 			return WPCPM_UI::field(
 				array(
@@ -566,17 +287,20 @@ final class WPCPM_Students_Bulk_View {
 				);
 		}
 
-		return '' === $out ? '' : '<div class="wpcpm-students-check__fields">' . $out . '</div>';
+		return $out;
 	}
 
 	/**
-	 * What an action does to each student, in a sentence.
+	 * What an action does to each student, and who is emailed when that is the same for all.
 	 *
-	 * @param string $action The action.
+	 * @param string  $action The action.
+	 * @param array[] $rows   The enrollments, by key.
 	 * @return string
 	 */
-	private static function what( string $action ): string {
-		$words = array(
+	protected static function what( string $action, array $rows ): string {
+		$emails = array_unique( self::emails( $action, $rows ) );
+		$email  = count( $emails ) > 1 ? '' : (string) reset( $emails );
+		$words  = array(
 			'enroll'                    => __( 'Each student is enrolled in their own track.', 'wpcredits-program-manager' ),
 			'graduate'                  => __( 'They graduate on the day you choose.', 'wpcredits-program-manager' ),
 			'resume'                    => __( 'Each enrollment goes on.', 'wpcredits-program-manager' ),
@@ -593,7 +317,7 @@ final class WPCPM_Students_Bulk_View {
 			'spam'                      => __( 'Their registrations are marked as spam.', 'wpcredits-program-manager' ),
 		);
 
-		return $words[ $action ] ?? '';
+		return implode( ' ', array_filter( array( $words[ $action ] ?? '', $email ) ) );
 	}
 
 	/**
@@ -603,7 +327,7 @@ final class WPCPM_Students_Bulk_View {
 	 * @param int    $n      For how many students.
 	 * @return string
 	 */
-	private static function act( string $action, int $n ): string {
+	protected static function act( string $action, int $n ): string {
 		switch ( $action ) {
 			case 'enroll':
 				/* translators: %s: how many students. */
@@ -679,208 +403,30 @@ final class WPCPM_Students_Bulk_View {
 	}
 
 	/**
-	 * Who gets an email for one student; '' where the page says it elsewhere.
+	 * Who gets an email for each student; '' where the page says it elsewhere.
 	 *
-	 * @param string $action The action.
-	 * @param array  $record The enrollment.
-	 * @return string
+	 * @param string  $action The action.
+	 * @param array[] $rows   The enrollments, by key.
+	 * @return string[] By key.
 	 */
-	private static function email_of( string $action, array $record ): string {
-		return in_array( $action, array( 'enroll', WPCPM_Students_Bulk::INVITE, WPCPM_Students_Bulk::RESEND ), true ) ? '' : WPCPM_Enrollment_Card::email_words( $action, $record );
-	}
-
-	/*
-	 * The presses
-	 * --------------------------------------------------------------------
-	 */
-
-	/**
-	 * A button of the bar: keep the draft and open its page, or say at the bar what is missing.
-	 */
-	public static function handle_check(): void {
-		check_admin_referer( self::ACTION_CHECK );
-		self::refuse_unless_allowed();
-
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked above; each choice is cleaned where it is read.
-		$here = WPCPM_Students_View::address_from( (array) $_POST );
-		self::refuse_while_frozen( $here );
-
-		$back = $here;
-		$base = WPCPM_Request::posted_text( self::BASE );
-		$keys = WPCPM_Request::posted_list( self::FIELD, self::KEY );
-		$not  = array();
-
-		if ( '' !== $base ) {
-			$with = self::with_other_pages( $keys, $base );
-			$keys = $with['keys'] ?? null;
-			$not  = $with['spared'] ?? array();
-			// A refusal below goes back to the list with the other pages selected still.
-			$back = null === $keys ? $here : WPCPM_List_State::address( $here, array( self::EVERY === $base ? self::ARG_ALL : self::ARG_BACK => $base ) );
-		}
-
-		$id = null === $keys ? new WP_Error( 'wpcpm_bulk_gone', self::gone() ) : WPCPM_Students_Bulk::draft( WPCPM_Request::posted_text( self::ACT ), $keys, $not );
-
-		if ( is_wp_error( $id ) ) {
-			self::say( array( array( 'error', $id->get_error_message() ) ) );
-			self::leave( $back . '#' . self::FORM );
-		}
-
-		self::leave( WPCPM_List_State::address( $here, array( self::ARG_CHECK => $id ) ) );
-	}
-
-	/**
-	 * The students of a press of the bar whose selection goes over more pages than the one it was made on: those of the
-	 * other pages, and of its own the ones still ticked.
-	 *
-	 * @param string[] $ticked The boxes ticked on the page.
-	 * @param string   $base   `EVERY`, or the id of the draft gone back from.
-	 * @return array{keys: string[], spared: string[]}|null `keys` in the list's order; `spared`: those whose box was
-	 *                                                      cleared, then or now. Null when that draft is gone.
-	 */
-	private static function with_other_pages( array $ticked, string $base ): ?array {
-		$spared = array();
-
-		if ( self::EVERY === $base ) {
-			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked by the handler; each choice is cleaned where it is read.
-			$all = WPCPM_Students_View::keys( (array) $_POST );
-		} else {
-			$draft = WPCPM_Students_Bulk::drafted( $base );
-
-			if ( null === $draft ) {
-				return null;
-			}
-
-			$all    = array_map( 'strval', array_keys( $draft['rows'] ) );
-			$spared = $draft['spared'];
-		}
-
-		$cleared = array_diff( explode( ' ', WPCPM_Request::posted_text( self::DRAWN ) ), $ticked );
-
-		return array(
-			'keys'   => array_values( array_unique( array_merge( array_diff( $all, $cleared ), $ticked ) ) ),
-			'spared' => array_values( array_unique( array_diff( array_merge( $spared, array_intersect( $all, $cleared ) ), $ticked ) ) ),
-		);
-	}
-
-	/**
-	 * The page's own button: carry the draft out and say, on the list, what came of it; or on the page again, what a
-	 * field needs or how many are still to do.
-	 */
-	public static function handle_do(): void {
-		$id = WPCPM_Request::posted_text( 'draft' );
-
-		check_admin_referer( self::ACTION_DO . '_' . $id );
-		self::refuse_unless_allowed();
-
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked above; each choice is cleaned where it is read.
-		$here  = WPCPM_Students_View::address_from( (array) $_POST );
-		$page  = WPCPM_List_State::address( $here, array( self::ARG_CHECK => $id ) );
-		$typed = array();
-
-		foreach ( array( 'mentor', 'start', 'welcome', 'graduates_on', 'reason', 'note', 'why' ) as $field ) {
-			$value = WPCPM_Request::posted_raw( $field, null );
-
-			if ( null !== $value ) {
-				$typed[ $field ] = $value;
-			}
-		}
-
-		$draft = WPCPM_Students_Bulk::drafted( $id );
-
-		// What was typed waits with the draft while the record takes no change.
-		if ( null !== $draft && class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
-			WPCPM_Students_Bulk::hold( $draft, $typed );
-		}
-
-		self::refuse_while_frozen( $page );
-
-		$done = WPCPM_Students_Bulk::press( $id, explode( ' ', WPCPM_Request::posted_text( self::LISTED ) ), $typed, get_current_user_id() );
-
-		if ( null === $done ) {
-			self::say( array( array( 'error', self::gone() ) ) );
-			self::leave( $here );
-		}
-
-		if ( array() !== $done['problems'] ) {
-			self::say( array( array( 'error', (string) reset( $done['problems'] ) ) ) );
-			self::leave( $page );
-		}
-
-		self::say( self::outcome( $done['action'], $done ) );
-		self::leave( $done['left'] > 0 ? WPCPM_List_State::address( $here, array( self::ARG_CHECK => $done['id'] ) ) : $here );
-	}
-
-	/**
-	 * What came of a press, as the messages the next page prints: what was done, then who was not reached and why, then
-	 * whom the page had left out.
-	 *
-	 * @param string $action The action.
-	 * @param array  $done   `WPCPM_Students_Bulk::press()`'s answer.
-	 * @return array[] Each a tone and its words.
-	 */
-	private static function outcome( string $action, array $done ): array {
+	private static function emails( string $action, array $rows ): array {
 		$out = array();
 
-		if ( array() !== $done['queued'] ) {
-			$sent = WPCPM_Invites::sent_several( (string) $done['queued'][0], (array) $done['queued'][1] );
-
-			if ( array() !== $done['asked'] ) {
-				/* translators: %s: students' names, with commas. */
-				$sent[1] .= ' ' . sprintf( __( 'They go to: %s.', 'wpcredits-program-manager' ), self::some( $done['asked'] ) );
-			}
-
-			$out[] = $sent;
+		foreach ( $rows as $key => $record ) {
+			$out[ $key ] = 'enroll' === $action || WPCPM_Bulk::invites( $action ) ? '' : WPCPM_Enrollment_Card::email_words( $action, $record );
 		}
 
-		if ( array() !== $done['done'] ) {
-			$out[] = array( 'success', implode( ' ', self::done_words( $action, $done['done'] ) ) );
-		}
-
-		// A queue that took nobody has said to press again.
-		if ( $done['left'] > 0 && ( array() === $done['queued'] || array() !== $done['asked'] ) ) {
-			/* translators: 1: how many students, 2: the words on the button, as "Graduate 40 students". */
-			$out[] = array( 'info', sprintf( _n( '%1$s student is still to do. Press %2$s to go on.', '%1$s students are still to do. Press %2$s to go on.', $done['left'], 'wpcredits-program-manager' ), number_format_i18n( $done['left'] ), self::act( $action, $done['left'] ) ) );
-		}
-
-		$not = array();
-
-		foreach ( array( $done['warned'], $done['refused'] ) as $by ) {
-			foreach ( $by as $why => $names ) {
-				$names = self::some( $names, self::OUT );
-				$not[] = false !== strpos( $why, WPCPM_Students_Bulk::NAMES )
-					? str_replace( WPCPM_Students_Bulk::NAMES, $names, $why )
-					/* translators: 1: students' names, with commas, 2: a sentence that says what to know about them. */
-					: sprintf( __( '%1$s: %2$s', 'wpcredits-program-manager' ), $names, $why );
-			}
-		}
-
-		if ( array() !== $not ) {
-			$out[] = array( 'warning', implode( ' ', $not ) );
-		}
-
-		if ( array() !== $done['left_out'] ) {
-			$left = array();
-
-			foreach ( $done['left_out'] as $one ) {
-				$left[] = str_replace( WPCPM_Students_Bulk::NAMES, self::some( $one['names'] ), $one['why'] );
-			}
-
-			$many = array_sum( array_map( 'count', array_column( $done['left_out'], 'names' ) ) );
-			/* translators: 1: how many of the selected students nothing was done for, 2: sentences that say why, with their names. */
-			$out[] = array( 'info', sprintf( __( 'Left out: %1$s. %2$s', 'wpcredits-program-manager' ), number_format_i18n( $many ), implode( ' ', $left ) ) );
-		}
-
-		return array() !== $out ? $out : array( array( 'error', self::gone() ) );
+		return $out;
 	}
 
 	/**
 	 * What was done, with the students named, and how many of them were emailed.
 	 *
 	 * @param string  $action The action.
-	 * @param array[] $done   `WPCPM_Students_Bulk::press()`'s `done`.
+	 * @param array[] $done   What `WPCPM_Students_Bulk` answered of each.
 	 * @return string[] Sentences.
 	 */
-	private static function done_words( string $action, array $done ): array {
+	protected static function done_words( string $action, array $done ): array {
 		$by    = array();
 		$said  = array();
 		$mails = count( array_filter( array_column( $done, 'mailed' ) ) );
@@ -935,112 +481,14 @@ final class WPCPM_Students_Bulk_View {
 	}
 
 	/**
-	 * Some students by name: all of them up to a number, else the first ones and how many more.
+	 * That some students are still to do, and what to press.
 	 *
-	 * @param string[] $names The names.
-	 * @param int      $most  The number.
+	 * @param string $action The action.
+	 * @param int    $left   How many.
 	 * @return string
 	 */
-	private static function some( array $names, int $most = self::NAMED ): string {
-		$more = count( $names ) - $most;
-
-		if ( $more < 1 ) {
-			return implode( ', ', $names );
-		}
-
-		/* translators: 1: some names, with commas, 2: how many more there are, 1 or more. */
-		return sprintf( __( '%1$s and %2$s more', 'wpcredits-program-manager' ), implode( ', ', array_slice( $names, 0, $most ) ), number_format_i18n( $more ) );
-	}
-
-	/**
-	 * What the reader's last press did, once; or that the page the address names is gone.
-	 *
-	 * @param bool $gone Whether the address names a draft that is no more.
-	 */
-	public static function render_outcome( bool $gone = false ): void {
-		$said = WPCPM_Flash::take( self::FLASH );
-
-		if ( ! is_array( $said ) ) {
-			$said = $gone ? array( array( 'error', self::gone() ) ) : array();
-		}
-
-		foreach ( $said as $one ) {
-			if ( is_array( $one ) && isset( $one[0], $one[1] ) && '' !== (string) $one[1] ) {
-				echo WPCPM_Dashboard_Card::message( (string) $one[0], (string) $one[1] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message().
-			}
-		}
-	}
-
-	/**
-	 * Whether the address names a draft's page.
-	 *
-	 * @return bool
-	 */
-	public static function is_asked(): bool {
-		return '' !== self::asked( self::ARG_CHECK );
-	}
-
-	/**
-	 * The sentence for a page whose draft was used, is another Administrator's or is over an hour old.
-	 *
-	 * @return string
-	 */
-	private static function gone(): string {
-		return __( 'That page is out of date, so nothing was done. Select the students again.', 'wpcredits-program-manager' );
-	}
-
-	/**
-	 * Only who manages the program, and only while the site keeps the record of students.
-	 */
-	private static function refuse_unless_allowed(): void {
-		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
-			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
-		}
-
-		if ( ! WPCPM_People::on_site() ) {
-			wp_die( esc_html__( 'Students are changed here only once the site keeps the record of students.', 'wpcredits-program-manager' ), 403 );
-		}
-	}
-
-	/**
-	 * Go back, and say so, while the record takes no change.
-	 *
-	 * @param string $to Where to.
-	 */
-	private static function refuse_while_frozen( string $to ): void {
-		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
-			self::say( array( array( 'warning', WPCPM_People_Freeze::card_line() ) ) );
-			self::leave( $to );
-		}
-	}
-
-	/**
-	 * Keep an outcome for the page the press comes back to.
-	 *
-	 * @param array[] $said Each a tone and its words.
-	 */
-	private static function say( array $said ): void {
-		WPCPM_Flash::set( self::FLASH, $said );
-	}
-
-	/**
-	 * Go to a page of the view. **This does not return.**
-	 *
-	 * @param string $to Its address, made by the view.
-	 */
-	private static function leave( string $to ): void {
-		wp_safe_redirect( $to );
-		exit;
-	}
-
-	/**
-	 * An argument of the page's address, as text.
-	 *
-	 * @param string $name Its name.
-	 * @return string
-	 */
-	private static function asked( string $name ): string {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view to read, which changes nothing.
-		return isset( $_GET[ $name ] ) && is_scalar( $_GET[ $name ] ) ? trim( sanitize_text_field( wp_unslash( (string) $_GET[ $name ] ) ) ) : '';
+	protected static function left_words( string $action, int $left ): string {
+		/* translators: 1: how many students, 2: the words on the button, as "Graduate 40 students". */
+		return sprintf( _n( '%1$s student is still to do. Press %2$s to go on.', '%1$s students are still to do. Press %2$s to go on.', $left, 'wpcredits-program-manager' ), number_format_i18n( $left ), self::act( $action, $left ) );
 	}
 }

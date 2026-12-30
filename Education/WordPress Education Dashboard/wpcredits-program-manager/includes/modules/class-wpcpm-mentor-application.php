@@ -119,7 +119,7 @@ final class WPCPM_Mentor_Application {
 
 	/**
 	 * Post meta: when the application was made a mentor (1.122.33), a Unix time: the index the
-	 * Activated list orders by, and the moment its invitation line counts from.
+	 * Made a mentor list orders by, and the moment its invitation line counts from.
 	 */
 	const META_ACTIVATED_AT = '_wpcpm_mapp_activated';
 
@@ -129,7 +129,7 @@ final class WPCPM_Mentor_Application {
 	 * or, for the account linked by its record id to the Mentors row that holds the address, `record`
 	 * when another account answered for the applicant and `row` when none did. A `login` or a `record`
 	 * account is sent no invitation until a person confirms it is the person's (rulings R5 and P9b),
-	 * and the Activated list says so by this.
+	 * and the Made a mentor list says so by this.
 	 */
 	const META_LINKED_BY = '_wpcpm_mapp_linked_by';
 

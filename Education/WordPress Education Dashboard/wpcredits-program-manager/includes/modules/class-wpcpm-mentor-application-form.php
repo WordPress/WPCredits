@@ -2028,7 +2028,7 @@ final class WPCPM_Mentor_Application_Form {
 
 	/**
 	 * Tell the Administrators there is an application to read: who applied, their profile and the
-	 * way to the queue, and none of their other answers. To the addresses the `mentor_notify`
+	 * way to the application, and none of their other answers. To the addresses the `mentor_notify`
 	 * setting names, or to every Administrator when it names none.
 	 *
 	 * @param int $post_id The application.
@@ -2046,7 +2046,7 @@ final class WPCPM_Mentor_Application_Form {
 			'reference'      => WPCPM_Mentor_Application::reference_of( $post ),
 			'applicant_name' => WPCPM_Mentor_Application::name_of( $post ),
 			'profile_link'   => WPCPM_Mentor_Application::profile_url( WPCPM_Mentor_Application::handle_of( $post ) ),
-			'queue_link'     => admin_url( 'admin.php?page=wpcpm-mentors&tab=queue' ),
+			'queue_link'     => WPCPM_Admin_Redirects::mentors( 'queue', array( 'mapp_ref' => WPCPM_Mentor_Application::reference_of( $post ) ) ),
 		);
 
 		$build = static function () use ( $values ) {

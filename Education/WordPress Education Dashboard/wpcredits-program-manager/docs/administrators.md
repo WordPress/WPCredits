@@ -10,22 +10,25 @@ Sign in with your own account and open the Administrator Dashboard at /administr
 
 A red number in the side menu counts decisions that wait for you. An amber number counts things to look at.
 
-| Menu | What you do there |
-| --- | --- |
-| **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
-| **Watch** | Look at what may need care. Nothing here waits for a decision. |
-| **Students** | Find a student, enroll, change, graduate, invite. |
-| **Registrations** | Look up who registered through the form, and what happened to each registration. |
-| **Mentors** | Find a mentor and see how many students each one has. |
-| **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
-| **Cohort timeline** | See if there are enough mentors for the next twelve months. |
-| **The program** | See sponsors, tracks and mentor engagement. |
-| **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
-| **Accounts** | Give a school its first account, and send an invitation again. |
-| **Semester reports** | Review the schools' reports, and draft one early. |
-| **Agreements** | Record an agreement, take one out of force or put it back. |
+The side menu has sections. Press **Students**, **Mentors**, **Institutions** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
 
-The last four are under **Institutions** in the menu. The links under **In wp-admin** open the screens for mentors, sponsors, tracks, tools and settings.
+| Section | Page | What you do there |
+| --- | --- | --- |
+| None | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
+| None | **Watch** | Look at what may need care. Nothing here waits for a decision. |
+| **Students** | **All students** | Find a student, enroll, change, graduate, invite. |
+| **Students** | **Registrations** | Look up who registered through the form, and what happened to each registration. |
+| **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
+| **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
+| **Mentors** | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
+| **Mentors** | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
+| **Institutions** | **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
+| **Institutions** | **Accounts** | Give a school its first account, and send an invitation again. |
+| **Institutions** | **Semester reports** | Review the schools' reports, and draft one early. |
+| **Institutions** | **Agreements** | Record an agreement, take one out of force or put it back. |
+| None | **The program** | See sponsors, tracks and mentor engagement. |
+
+The links under **In wp-admin** open the screens for sponsors, tracks, tools and settings.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
@@ -39,27 +42,28 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 ### Find, sort and download a long list
 
-**Students**, **Registrations**, **Mentors**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports** and **Agreements** work the same way.
+**All students**, **Registrations**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports** and **Agreements** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
 4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and has no headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
-6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations** has no file.
+6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations** and **Mentor applications** have no file.
 
 | List | You can narrow it by |
 | --- | --- |
-| **Students** | Track, institution, mentor, country, Administrator, invitation, start date |
+| **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
 | **Registrations** | Name or email address |
 | **Partnerships** | Administrator, country, stage |
-| **Mentors** | Country, language, with or without current students |
+| **All mentors** | Country, language, with or without current students, invitation, follow up |
+| **Mentor applications** | Name, email address or reference |
 | **Mentor impact** | Name |
 | **Accounts** | Administrator, country, and the state of the account |
 | **Semester reports** | Administrator, country, semester |
 | **Agreements** | Administrator, country |
 
-To find students of no school, open **Students** and choose **No institution** under **Institution**.
+To find students of no school, open **All students** and choose **No institution** under **Institution**.
 
 **Administrator** shows the schools a person looks after: the ones assigned to them, and the unassigned ones in their countries. In **Partnerships**, **Not assigned** shows the schools nobody has taken. Your own list also holds the unassigned schools of countries that nobody looks after.
 
@@ -74,7 +78,7 @@ The page's address holds your choices. Send it to another Administrator, and the
 
 A school that has not applied yet is a lead. Leads and schools are both in **Partnerships**.
 
-To open a school's page, choose **Partnerships**, type the school's name in **Find a school** and press its name in the list.
+The pages for schools are under **Institutions** in the menu. To open a school's page, choose **Partnerships**, type the school's name in **Find a school** and press its name in the list.
 
 ### Review a school's application
 
@@ -279,11 +283,11 @@ To have a report before the site drafts it, choose **Semester reports**, then **
 4. The student works with the mentor and records hours.
 5. You press **Graduate**, and the site sends the certificate email.
 
-Each student has an enrollment card. To open it, choose **Students** on the Administrator Dashboard, type a name in **Find a student**, press **Show** and press the name. Press **All** to include students who finished or left.
+The pages for students are under **Students** in the menu of the Administrator Dashboard. Each student has an enrollment card. To open it, choose **All students**, type a name in **Find a student**, press **Show** and press the name. Press **All** to include students who finished or left.
 
 ### See who acts next on a student
 
-Read the **State** column in **Students**.
+Read the **State** column in **All students**.
 
 | State | Who acts |
 |---|---|
@@ -319,7 +323,7 @@ The last two are also on **Overview**, in **Registrations to check**. Not a real
 
 You can enroll, graduate, pause, invite or close several students together.
 
-1. In **Students**, narrow the list, for example by **Institution**, and select the students. **Select all** takes everyone on the page. When the list has several pages, a second link takes everyone on all of them.
+1. In **All students**, narrow the list, for example by **Institution**, and select the students. **Select all** takes everyone on the page. When the list has several pages, a second link takes everyone on all of them.
 2. Press the button for what you want to do, such as **Graduate**. A gray button fits none of the students you selected.
 3. The next page shows who it is for, who is left out and why, and who gets an email. Fill in what it asks.
 4. Press the button on that page.
@@ -393,7 +397,7 @@ On that date the student gets the certificate email, with the mentor in copy.
 
 A student needs the invitation to set a password.
 
-1. Choose **Students** on the Administrator Dashboard.
+1. Choose **All students** on the Administrator Dashboard.
 2. For one student, press their name, then **Send invite** or **Resend invite**.
 3. For several, choose **Never invited** under **Invitation** and press **Show**. For one school, choose it under **Institution** first.
 4. Select the students in the list and press **Send invites**.
@@ -445,58 +449,76 @@ The student gets an email that removes it from their calendar.
 ## Mentors
 
 1. A person applies and confirms their email address.
-2. You press **Select**. They get the link to the mentors' course.
+2. You press **Select for the course**. They get the link to the mentors' course.
 3. They finish the course, and you make them a mentor. The site makes the account and sends the invitation.
 4. You choose them on a student's card.
 
-Applications are in `WPCredits Program > Mentors > Waiting for review`. Mentors are on the Administrator Dashboard, under **Mentors**.
+The pages for mentors are under **Mentors** in the menu of the Administrator Dashboard: **All mentors**, **Mentor applications**, **Mentor impact** and **Cohort timeline**.
 
 ### Review a mentor application
 
 You get the email "New mentor application".
 
-1. Open `WPCredits Program > Mentors > Waiting for review` and read the application.
-2. Press the button that fits:
+1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row.
+2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
 
 | Button | What happens |
 |---|---|
-| **Select** | You approve the applicant, who gets the course link |
+| **Select for the course** | You approve the applicant, who gets the course link |
 | **Ask for more information** | The applicant gets an email and replies to you |
-| **Second opinion** | The application waits under that name. Nobody is emailed, so tell a colleague. Write a note first |
+| **Second opinion** | The application waits, with your note for a colleague. Nobody is emailed, so tell them |
 | **Decline** | The applicant gets a short email |
 | **Mark as spam** | Nobody is emailed |
 
-**If it goes wrong:** **address not confirmed** means the applicant has not opened the link in their email. Press **Send the confirmation link again** and decide once they have.
+**If it goes wrong:** **Address not confirmed** means the applicant has not opened the link in their email. Press **Send the confirmation link again** and decide once they have.
 
 ### Make the applicant a mentor
 
 The applicant writes that they finished the course.
 
-1. In `WPCredits Program > Mentors > Waiting for review`, open **Selected (course pending)**.
-2. Read the course line. If the course does not show, check it with the applicant.
-3. Press **The course is completed**, with a note on how you know.
+1. In **Mentor applications**, press **Course pending**, then the applicant's name.
+2. Read what the site found on their profile. If the course does not show, check it with the applicant.
+3. Press **The course is completed**, write how you know, and press the button under the note.
 
 The mentor gets an email with a link to set a password.
 
-To check many applicants at once, open `WPCredits Program > Tools > Mentor Status Checker`, press **Run check (report only)**, then **Promote all eligible**.
+For several applicants, select them in the list one by one or with **Select all**, and press **The course is completed**. The next page shows who becomes a mentor. Press the button at its end.
+
+If an applicant writes that they are not going on, open the application and press **Withdraw**.
+
+To check every applicant's profile at once, open `WPCredits Program > Tools > Mentor Status Checker`, press **Run check (report only)**, then **Promote all eligible**.
 
 **If it goes wrong:** No button? Tick **Make mentors from applications** in Settings, tab **Students and mentors**.
 
 ### Bring back an application
 
-Open `WPCredits Program > Mentors > Waiting for review`. Look under **Lapsed**, or under **Recently decided** for declined and spam ones.
+In **Mentor applications**, press **Lapsed**, **Declined** or **Spam**, then the applicant's name.
 
-- Declined or lapsed: press **Select**. The course link goes out again.
+- Declined or lapsed: press **Select for the course**. The course link goes out again.
 - Spam: press **Put back in the queue**, then decide.
 
 The site deletes spam after 30 days, and declined or lapsed applications after a year.
 
 ### Change a mentor's details
 
-1. On the Administrator Dashboard, choose **Mentors** and press the name. Press **All** to include inactive mentors.
+1. On the Administrator Dashboard, choose **All mentors** and press the name. Press **All** to include inactive mentors.
 2. Open **Change the details**, make the change and press **Save the details**.
 
-To see the mentor's own page, go to `WPCredits Program > Mentors > Accounts` and press **View page**.
+To see what the mentor sees, press **Open the Mentor Report Card** on the same page.
+
+### Invite mentors
+
+A mentor needs the invitation to set a password. Somebody you make a mentor gets it by itself.
+
+Only active mentors can be invited. A mentor who is also an Administrator gets no invitation, because they can sign in already.
+
+1. Choose **All mentors** on the Administrator Dashboard.
+2. For one mentor, press their name, then **Send invite** or **Resend invite**.
+3. For several, choose **Never invited** under **Invitation** and press **Show**.
+4. Select the mentors in the list and press **Send invites**. A gray button fits none of the mentors you selected. **Select all** takes everyone on the page. When the list has several pages, a second link takes everyone on all of them.
+5. The next page shows who gets an email. Press the button at its end.
+
+To invite people again, choose **Invited** in step 3 and press **Resend invites** in step 4. The link in the earlier email stops working.
 
 ### Pause or end a mentor's work
 
@@ -507,10 +529,12 @@ To see the mentor's own page, go to `WPCredits Program > Mentors > Accounts` and
 
 The mentor keeps the account and can no longer open the Mentor Report Card. To bring them back, press **Make active**.
 
+For several mentors, select them in the list and press **Make inactive**. The next page shows how many current students each one has.
+
 ### Find mentors students cannot book
 
-1. Go to `WPCredits Program > Mentors` and open the **Engagement** tab.
-2. Open **Students, no weekly hours** and **Not seen in 30 days**.
+1. Choose **All mentors** on the Administrator Dashboard.
+2. Under **Follow up**, choose **Students, no weekly hours** and press **Show**. Do the same with **Not seen in 30 days**.
 3. Write to those mentors. The site does not remind them.
 
 If a mentor does not answer, give their students another mentor.
@@ -519,7 +543,7 @@ If a mentor does not answer, give their students another mentor.
 
 1. On the Administrator Dashboard, choose **Mentor impact**.
 2. Read the totals at the top, for example **With students now**, **The longest list** and **Students with no active mentor**.
-3. In the table, read a mentor's row: **In the program** counts their students now, then **To date**, **Graduated**, **Left** and **Schools**. **Calls**, **Group sessions** and **Notes** come from the **Engagement** tab.
+3. In the table, read a mentor's row: **In the program** counts their students now, then **To date**, **Graduated**, **Left** and **Schools**. **Calls**, **Group sessions** and **Notes** are counted from the mentor's account.
 4. To see fewer rows, choose a filter such as **Without a student** or **More than five students**, or type a name under **Find a mentor by name** and press **Show**.
 5. To sort the table, press a column's heading. To save it, press **Download as CSV**.
 
@@ -855,14 +879,14 @@ Do this after the site moves to a new host.
 Deactivating the plugin deletes nothing. Deleting it deletes the record of students, mentors, schools and sponsors.
 
 1. Ask the host for a full backup, and check that you have it.
-2. On the Administrator Dashboard, open **Students**, choose **All** and press **Download as CSV**.
+2. On the Administrator Dashboard, open **All students**, choose **All** and press **Download as CSV**.
 3. Make every post and page for one group private. Without the plugin, everyone can read them.
 4. Ask everyone with Claude access to delete their application password. Without the plugin, it opens their whole account.
 5. In `Plugins`, deactivate the plugin and press **Delete**.
 
 ## The plugin in wp-admin
 
-You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for the accounts of mentors, sponsors and Administrators, and for the settings. Only Administrators see them.
+You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for sponsors, the accounts of Administrators, and the settings. Only Administrators see them.
 
 ### The words the screens use
 
@@ -892,7 +916,7 @@ Step by step: [Read Scheduled tasks and health](#read-scheduled-tasks-and-health
 
 ### The audience screens
 
-**Mentors**, **Sponsors** and **Administrators** each have a list of accounts.
+**Sponsors** and **Administrators** each have a list of accounts.
 
 - A search looks at the name, the username and the email address.
 - A list shows 20 rows. Change that under **Screen Options**.
@@ -916,9 +940,9 @@ On the Administrator Dashboard, **Registrations** says what happened to each reg
 
 The site deletes interest from students marked as spam after 30 days, and closed interest after a year. The same student asking about the same school within 30 days counts as a repeat.
 
-The **Engagement** tab of **Mentors** counts active mentors. Administrators who mentor are listed apart.
+On the Administrator Dashboard, **All mentors** finds who to write to, under **Follow up**:
 
-| View | Who is in it |
+| Choice | Who it finds |
 | --- | --- |
 | **No program action** | No note, no saved hours, no group session and no canceled call |
 | **Not seen in 30 days** | Visited the site before, but not in the last 30 days |
@@ -939,13 +963,14 @@ Step by step: [Invite students](#invite-students), [Review a registration](#revi
 
 | What | Rule |
 | --- | --- |
-| The list | Shows the oldest 50 in each view. **Find by reference** finds any other |
+| The list | Opens with those that need you. **All** has every one, except spam |
+| **Course pending** | The line over the list says if the site makes mentors by itself. That is the **Daily check** in [Mentor Status Checker](#mentor-status-checker) |
 | **Second opinion**, **Withdraw** | Need a note of 10 to 2,000 characters |
-| An applicant whose username matches an account, but not the email address | The invitation waits. Check that it is the same person, then send it from their row on **Accounts** |
+| An applicant whose username matches an account, but not the email address | The invitation waits. Check that it is the same person, then press **Send invite** on their page under **Mentors** |
 | An applicant who is an Administrator | Becomes a mentor and gets no invitation |
 | An applicant whose data was erased | Cannot be made a mentor. They have to apply again |
 
-Step by step: [Review a mentor application](#review-a-mentor-application), [Make the applicant a mentor](#make-the-applicant-a-mentor), [Bring back an application](#bring-back-an-application).
+Step by step: [Review a mentor application](#review-a-mentor-application), [Make the applicant a mentor](#make-the-applicant-a-mentor), [Bring back an application](#bring-back-an-application), [Invite mentors](#invite-mentors).
 
 ### Institutions
 
@@ -1152,7 +1177,7 @@ Some emails have a second version, for example for a mentor with no meeting link
 |---|---|---|
 | **Mentor application received** | The applicant | They apply |
 | **New mentor application** | Administrators | The application passes the checks |
-| **Selected to mentor** | The applicant | You press **Select** |
+| **Selected to mentor** | The applicant | You press **Select for the course** |
 | **More information asked of a mentor applicant** | The applicant | You press **Ask for more information** |
 | **Mentor application declined** | The applicant | You press **Decline** |
 
@@ -1247,7 +1272,7 @@ See [Edit an email](#edit-an-email) and [See what the site sent to someone](#see
 
 ### Mentor Status Checker
 
-The checker reads WordPress.org profiles and looks for the mentors' course. It reads only applications under **Selected (course pending)**.
+The checker reads WordPress.org profiles and looks for the mentors' course. It reads only applications under **Course pending**.
 
 | Result | What it means |
 |---|---|

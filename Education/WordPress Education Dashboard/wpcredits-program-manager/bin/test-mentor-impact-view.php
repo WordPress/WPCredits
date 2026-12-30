@@ -62,6 +62,8 @@ function get_user_meta( $id, $key = '', $single = false ) { return array(); }
 function update_user_meta( $id, $key, $value ) { return true; }
 function admin_url( $path = '' ) { return 'https://example.org/wp-admin/' . $path; }
 function wp_create_nonce( $action = -1 ) { return 'nonce-' . $action; }
+function wp_parse_url( $url, $part = -1 ) { return parse_url( (string) $url, $part ); }
+function wp_parse_str( $input, &$result ) { parse_str( (string) $input, $result ); }
 function add_query_arg( $args, $url_or_value = null, $url = null ) {
 	if ( ! is_array( $args ) ) {
 		$args = array( $args => $url_or_value );
@@ -83,6 +85,7 @@ function remove_accents( $text, $locale = '' ) {
 $GLOBALS['manage'] = array( 7 );
 $GLOBALS['uid']    = 7;
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/plain-address.php';
 
 /** The dashboard's address of a view, as the page prints it, and its argument for a mentor's card. */
 class WPCPM_Administrators_Dashboard {
@@ -90,7 +93,7 @@ class WPCPM_Administrators_Dashboard {
 	const ARG_MENTOR = 'wpcpm_mentor';
 
 	public static function view_url( $view = 'overview' ) {
-		return 'https://example.org/administrator-dashboard/?wpcpm_view=' . $view;
+		return wpcpm_test_view_address( 'https://example.org/administrator-dashboard/?wpcpm_view=' . $view, (string) $view );
 	}
 }
 
@@ -298,10 +301,10 @@ ck( 'the areas, the small one marked, a name as text', array( table_rows( $table
 ck( 'the muted line on who counts, and how the count differs from the Mentors view\'s, once, between the totals and the bar', array( substr_count( $page, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">A student counts here once, from Enrolled on and from their start day, and test schools are left out. The Mentors view also counts registered students and students at test schools, so its count of mentors with no current student can differ.</p>' ), strpos( $page, '</table>' ) < strpos( $page, 'A student counts here' ), strpos( $page, 'A student counts here' ) < strpos( $page, '<form' ) ), array( 1, true, true ) );
 // Design, section 14: To date counts a student whatever the start, and no column says how many are still to start.
 // From the release review of 1.123.127: Left counts whatever the start as well, so the line names it.
-ck( 'the muted line on the students To date holds who are still to start, once, after the first one and before the bar', array( substr_count( $page, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">To date also counts a mentor&#039;s students who have not started yet. Until their start day they are in no other column, except Left when they have already left.</p>' ), strpos( $page, 'A student counts here' ) < strpos( $page, 'To date also counts' ), strpos( $page, 'To date also counts' ) < strpos( $page, 'They are blank for a record' ) ), array( 1, true, true ) );
+ck( 'the muted line on the students To date holds who are still to start, once, after the first one and before the bar', array( substr_count( $page, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">To date also counts a mentor&#039;s students who have not started yet. Until their start day they are in no other column, except Left when they have already left.</p>' ), strpos( $page, 'A student counts here' ) < strpos( $page, 'To date also counts' ), strpos( $page, 'To date also counts' ) < strpos( $page, 'so they are blank for a record' ) ), array( 1, true, true ) );
 // From the final review: a blank engagement cell is not a nought, and the page has to say what it means. The design
 // asked for a mark in the cell; a hyphen alone would be drawn as a dash, so one muted line says it, above the table.
-ck( 'the muted line on what a blank under Calls, Group sessions and Notes means, once, after the first one and before the bar', array( substr_count( $page, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Calls, Group sessions and Notes are the Engagement tab&#039;s figures for the mentor&#039;s account. They are blank for a record with no account, or with an account the tab has no row for.</p>' ), strpos( $page, 'A student counts here' ) < strpos( $page, 'They are blank for a record' ), strpos( $page, 'They are blank for a record' ) < strpos( $page, '<form' ) ), array( 1, true, true ) );
+ck( 'the muted line on what a blank under Calls, Group sessions and Notes means, once, after the first one and before the bar', array( substr_count( $page, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Calls, Group sessions and Notes are counted from the mentor&#039;s account, so they are blank for a record with no account.</p>' ), strpos( $page, 'A student counts here' ) < strpos( $page, 'so they are blank for a record' ), strpos( $page, 'so they are blank for a record' ) < strpos( $page, '<form' ) ), array( 1, true, true ) );
 ck( 'read-only: two forms, which get: the bar, which keeps the view, and the file; no button but Show and Download as CSV', array( substr_count( $page, '<form' ), substr_count( $page, 'method="get"' ), substr_count( $page, '<button' ), has( $page, '<input type="hidden" name="wpcpm_view" value="mentor-impact" />' ), has( $page, 'name="wpcpm_impact_show" value="all"' ), has( $page, '>Show<' ), ! has( $page, 'A name.' ), has( $page, 'Find a mentor by name' ) ), array( 2, 2, 2, true, true, true, true, true ) );
 ck( 'the bar is the one div the filter sits in', array( substr_count( $page, '<div class="wpcpm-ui-bar">' ), strpos( $page, '<div class="wpcpm-ui-bar">' ) < strpos( $page, 'data-wpcpm-filter="all"' ) ), array( 1, true ) );
 
@@ -455,6 +458,7 @@ ck( 'the file: the table\'s columns, figures as numbers, blanks kept blank, a me
 	array( 'mB', 'Active', '0', '2', '0', '2', '1', '', '', '' ),
 ) );
 $GLOBALS['report'] = $base_report;
+ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return draw(); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'mentor-impact', 'wpcpm_impact_show' => 'all' ) );
 
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	foreach ( $cases as $name => $html ) {

@@ -1014,7 +1014,7 @@ final class WPCPM_Institution_Talks_View {
 		};
 
 		echo '<form method="get" role="search">';
-		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Administrators_Dashboard::VIEW_ARG ), esc_attr( WPCPM_Institution_Talks::VIEW_TALKS ) );
+		echo WPCPM_UI::hidden_fields( (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Institution_Talks::VIEW_TALKS ), array( WPCPM_Administrators_Dashboard::VIEW_ARG => WPCPM_Institution_Talks::VIEW_TALKS ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::hidden_fields().
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_WHO ), esc_attr( $who ) );
 		echo WPCPM_UI::narrow( $fields ) . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::narrow().
 		echo WPCPM_UI::chosen( $fields, $without, self::address( $who, '', array_fill_keys( array_keys( $narrow ), '' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().

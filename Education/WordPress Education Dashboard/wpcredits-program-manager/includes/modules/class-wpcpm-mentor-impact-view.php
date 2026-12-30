@@ -126,7 +126,7 @@ final class WPCPM_Mentor_Impact_View {
 		self::render_totals( $totals, $mentoring );
 		echo WPCPM_UI::intro( __( 'A student counts here once, from Enrolled on and from their start day, and test schools are left out. The Mentors view also counts registered students and students at test schools, so its count of mentors with no current student can differ.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		echo WPCPM_UI::intro( __( 'To date also counts a mentor\'s students who have not started yet. Until their start day they are in no other column, except Left when they have already left.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
-		echo WPCPM_UI::intro( __( 'Calls, Group sessions and Notes are the Engagement tab\'s figures for the mentor\'s account. They are blank for a record with no account, or with an account the tab has no row for.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		echo WPCPM_UI::intro( __( 'Calls, Group sessions and Notes are counted from the mentor\'s account, so they are blank for a record with no account.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		$state   = self::list_state( get_current_user_id() );
 		$engaged = self::engagement();
 		$page    = WPCPM_List_State::slice( self::ordered( self::matching( $rows, $show, $find ), $state, $engaged ), $state );
@@ -652,7 +652,7 @@ final class WPCPM_Mentor_Impact_View {
 
 		// The list is far down its page: the form, like each of the list's addresses, comes back to it.
 		echo '<form method="get" action="' . esc_url( '#' . self::LIST_ID ) . '" role="search">';
-		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Administrators_Dashboard::VIEW_ARG ), esc_attr( self::VIEW ) );
+		echo WPCPM_UI::hidden_fields( (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW ), array( WPCPM_Administrators_Dashboard::VIEW_ARG => self::VIEW ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::hidden_fields().
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_SHOW ), esc_attr( $show ) );
 		echo '<div class="wpcpm-ui-bar">' . WPCPM_UI::filter( array( 'items' => $items ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::filter().
 

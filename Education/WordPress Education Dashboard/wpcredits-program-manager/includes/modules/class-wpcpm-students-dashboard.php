@@ -464,7 +464,7 @@ class WPCPM_Students_Dashboard {
 				'why'    => $why,
 				'action' => $action,
 				'kind'   => $own ? WPCPM_Report_Card_Frame::KIND_WAITS : WPCPM_Report_Card_Frame::KIND_NEUTRAL,
-				'tag'    => $own ? __( 'Waits', 'wpcredits-program-manager' ) : __( 'With the student', 'wpcredits-program-manager' ),
+				'tag'    => $own ? __( 'Pending', 'wpcredits-program-manager' ) : __( 'With the student', 'wpcredits-program-manager' ),
 				'tone'   => $own ? 'red' : '',
 				'count'  => $own ? 1 : 0,
 				'markup' => '',

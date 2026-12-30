@@ -342,7 +342,7 @@ foreach ( array( 'mentor' => 1, 'student' => 2 ) as $audience => $owner ) {
 		ck( "$audience guide current menu reader $id", current_menu_label( $html ), ucfirst( $audience ) . ' guide' );
 		ck( "$audience guide surface reader $id", array_values( array_unique( $GLOBALS['surfaces'] ) ), array( 'report-cards' ) );
 		ck( "$audience guide restores surface reader $id", WPCPM_UI::surface(), '' );
-		ck( "$audience guide menu waiting count reader $id", has( $html, 'mentor' === $audience ? '>13 wait<' : '>3 wait<' ), $id === $owner );
+		ck( "$audience guide menu waiting count reader $id", has( $html, 'mentor' === $audience ? '>13 pending<' : '>3 pending<' ), $id === $owner );
 		keep_case( "$audience-guide-reader-$id", $html, $audience );
 	}
 }
@@ -385,7 +385,7 @@ foreach ( array( 'mentor' => array( 1, 'wpcpm_mentor', $mentor ), 'student' => a
 			ck( "$audience update selected account link $n reader $id", has( $url, $arg . '=' . $owner ), 3 === $id );
 		}
 		ck( "$audience update keeps one heading reader $id", substr_count( $html, '<h1' ), 1 );
-		ck( "$audience update menu waiting count reader $id", has( $html, 'mentor' === $audience ? '>13 wait<' : '>3 wait<' ), $id === $owner );
+		ck( "$audience update menu waiting count reader $id", has( $html, 'mentor' === $audience ? '>13 pending<' : '>3 pending<' ), $id === $owner );
 		keep_case( "$audience-updates-reader-$id", $html, $audience );
 	}
 	reader( $owner, array(), false );

@@ -207,11 +207,7 @@ final class WPCPM_Students_View {
 		$here = $to( $find, $narrow, WPCPM_List_State::args( $state ) );
 
 		// A press for several students opens its own page in the list's place, to check before it is done.
-		$shape = static function ( array $record ): array {
-			return self::shaped( $record, false );
-		};
-
-		if ( WPCPM_People::on_site() && WPCPM_Students_Bulk_View::render_check( $here, (string) $frame['page_name'], $shape ) ) {
+		if ( WPCPM_People::on_site() && WPCPM_Students_Bulk_View::render_check( $here, (string) $frame['page_name'] ) ) {
 			return;
 		}
 
@@ -831,11 +827,12 @@ final class WPCPM_Students_View {
 	/**
 	 * One enrollment as the view draws it.
 	 *
-	 * @param array $row  A row of the list view.
-	 * @param bool  $full False for the file, which holds neither the hours nor the address note: neither is worked out.
+	 * @param array $row  A row of the list view, or an enrollment.
+	 * @param bool  $full False for the file and the page to check, which hold neither the hours nor the address note:
+	 *                    neither is worked out.
 	 * @return array See `rows()`.
 	 */
-	private static function shaped( array $row, bool $full = true ): array {
+	public static function shaped( array $row, bool $full = true ): array {
 		$key    = (string) $row['key'];
 		$track  = self::text( $row['track'] ?? '' );
 		$state  = self::text( $row['state'] ?? '' );
@@ -1308,7 +1305,7 @@ final class WPCPM_Students_View {
 		}
 
 		echo '<form method="get" role="search">';
-		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Administrators_Dashboard::VIEW_ARG ), esc_attr( self::VIEW ) );
+		echo WPCPM_UI::hidden_fields( (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW ), array( WPCPM_Administrators_Dashboard::VIEW_ARG => self::VIEW ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::hidden_fields().
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_SHOW ), esc_attr( $show ) );
 		echo '<div class="wpcpm-ui-bar">' . WPCPM_UI::filter( array( 'items' => $items ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::filter().
 
@@ -1728,11 +1725,7 @@ final class WPCPM_Students_View {
 		$also = 'current' === self::shown() ? __( 'To enroll students, open Waiting for a decision above.', 'wpcredits-program-manager' ) : '';
 		$bar  = WPCPM_Students_Bulk_View::bar( $cans, count( array_intersect_key( array_filter( $cans ), $on ) ), self::elsewhere( $picked, array_diff_key( $on, $cans ) ), $here, $whole, (int) $page['pages'], $also );
 
-		if ( '' !== $bar ) {
-			$out = WPCPM_UI::picks_open() . $bar . $out . WPCPM_Students_Bulk_View::jump() . WPCPM_UI::picks_close();
-		}
-
-		echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, in WPCPM_UI::paging() and in WPCPM_Students_Bulk_View.
+		echo WPCPM_Students_Bulk_View::around( $bar, $out ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, in WPCPM_UI::paging() and in WPCPM_Students_Bulk_View.
 	}
 
 	/**

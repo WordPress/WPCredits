@@ -204,7 +204,7 @@ foreach ( $old_tokens as $t ) {
 	$name = substr( $t, 0, strpos( $t, ':' ) );
 	ck( "dashboard-frame.css declares no $name", 1 === preg_match( '/' . preg_quote( $name, '/' ) . '\s*:/', preg_replace( '#/\*.*?\*/#s', '', $frame_css ) ), false );
 }
-foreach ( array( '--wpcpm-f-menu: 256px', '--wpcpm-f-rail: 64px', '--wpcpm-f-top: var( --wp-admin--admin-bar--height, 0px )' ) as $keep ) {
+foreach ( array( '--wpcpm-f-menu: 272px', '--wpcpm-f-rail: 64px', '--wpcpm-f-top: var( --wp-admin--admin-bar--height, 0px )' ) as $keep ) {
 	ck( "dashboard-frame.css keeps $keep", in_array( $keep, $frame_map['.wpcpm-frame'] ?? array(), true ), true );
 }
 

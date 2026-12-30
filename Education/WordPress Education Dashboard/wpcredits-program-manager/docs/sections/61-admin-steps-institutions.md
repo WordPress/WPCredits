@@ -7,7 +7,7 @@
 
 A school that has not applied yet is a lead. Leads and schools are both in **Partnerships**.
 
-To open a school's page, choose **Partnerships**, type the school's name in **Find a school** and press its name in the list.
+The pages for schools are under **Institutions** in the menu. To open a school's page, choose **Partnerships**, type the school's name in **Find a school** and press its name in the list.
 
 ### Review a school's application
 

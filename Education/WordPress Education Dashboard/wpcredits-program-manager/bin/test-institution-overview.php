@@ -4,7 +4,7 @@
  *
  * What each block pins, and why it is worth pinning:
  *
- * - "Waits" means the reader has to act: the agreement while the school is the one to act (none
+ * - "Pending" means the reader has to act: the agreement while the school is the one to act (none
  *   recorded, generated and not uploaded, returned, revoked), and a checked list of students not yet
  *   created or a creation in progress. A signed copy waiting for review waits for an Administrator, so
  *   it is no row for the school.
@@ -255,7 +255,7 @@ echo "=== What waits: the agreement, while the school is the one to act ===\n";
 
 $GLOBALS['summary'] = array( 'state' => 'returned', 'airtable_status' => '' );
 $items = items( $rec_locked, $locked, false );
-ck( 'a returned agreement waits', array( field( $items, 0, 'title' ), field( $items, 0, 'tag' ), field( $items, 0, 'card' ), field( $items, 0, 'action' ) ), array( 'Collaboration Agreement returned', 'Waits', 'agreement', 'Open the agreement' ) );
+ck( 'a returned agreement waits', array( field( $items, 0, 'title' ), field( $items, 0, 'tag' ), field( $items, 0, 'card' ), field( $items, 0, 'action' ) ), array( 'Collaboration Agreement returned', 'Pending', 'agreement', 'Open the agreement' ) );
 ck( 'its why is the panel\'s own sentence', field( $items, 0, 'why' ), state_sentence( 'returned' ) );
 ck( 'and the row is whole: counted once, red, no query arguments, it waits', array( count( $items ), field( $items, 0, 'count' ), field( $items, 0, 'tone' ), field( $items, 0, 'args' ), field( $items, 0, 'news' ), field( $items, 0, 'kind' ) ), array( 1, 1, 'red', array(), false, 'waits' ) );
 ck( 'its keys are the ones the Overview reads, in this order', is_array( $items[0] ) ? array_keys( $items[0] ) : null, array( 'card', 'count', 'title', 'why', 'action', 'kind', 'tag', 'tone', 'args', 'news' ) );
@@ -303,11 +303,11 @@ foreach ( array( 'none', 'generated', 'submitted', 'returned', 'revoked', 'accep
 ck( 'an Administrator in each agreement state: one row, waiting and counted only for a copy to review or the two sources disagreeing', $admin_states, array(
 	'none'      => array( array( 'neutral:With the school' ), array() ),
 	'generated' => array( array( 'neutral:With the school' ), array() ),
-	'submitted' => array( array( 'waits:Waits' ), array( 'agreement' => 1 ) ),
+	'submitted' => array( array( 'waits:Pending' ), array( 'agreement' => 1 ) ),
 	'returned'  => array( array( 'neutral:With the school' ), array() ),
 	'revoked'   => array( array( 'neutral:With the school' ), array() ),
-	'accepted'  => array( array( 'waits:Waits' ), array( 'agreement' => 1 ) ),
-	'on_file'   => array( array( 'waits:Waits' ), array( 'agreement' => 1 ) ),
+	'accepted'  => array( array( 'waits:Pending' ), array( 'agreement' => 1 ) ),
+	'on_file'   => array( array( 'waits:Pending' ), array( 'agreement' => 1 ) ),
 ) );
 $GLOBALS['summary'] = array( 'state' => 'none', 'airtable_status' => 'Awaiting review' );
 ck( 'the banner\'s sentences: the state in words, then what Airtable records', $has( 'banner_sentences' ) ? WPCPM_Institutions_Dashboard::banner_sentences( $rec_locked ) : null, array(
@@ -371,7 +371,7 @@ $GLOBALS['outcome']      = array( 'state' => 'declined', 'closed_at' => NOW - 2 
 $GLOBALS['open_details'] = 0;
 $GLOBALS['filters']      = array();
 $i = items( $rec, $rep, false );
-ck( 'order and tags', array_map( static function ( $x ) { return is_array( $x ) ? $x['card'] . ':' . $x['tag'] : $x; }, $i ), array( 'import:Waits', 'report:New', 'details:New' ) );
+ck( 'order and tags', array_map( static function ( $x ) { return is_array( $x ) ? $x['card'] . ':' . $x['tag'] : $x; }, $i ), array( 'import:Pending', 'report:New', 'details:New' ) );
 ck( 'the list row: its title, the form\'s own sentence, its action', array( field( $i, 0, 'title' ), field( $i, 0, 'why' ), field( $i, 0, 'action' ), field( $i, 0, 'count' ), field( $i, 0, 'tone' ) ), array( 'A checked list of students waits to be created', waiting_sentence( 7, $rec ), 'Open the list', 1, 'red' ) );
 ck( 'and the form\'s sentence for a checked list is how many of its rows can be created', waiting_sentence( 7, $rec ), '1 of 2 rows can be created.' );
 ck( 'and for another school\'s batch the form says nothing', waiting_sentence( 7, $rec_locked ), '' );
@@ -397,7 +397,7 @@ $GLOBALS['open_details'] = 0;
 // Fix round 1, Important 2: news is the school's own. An Administrator looking at the school gets the list, no news,
 // and the reports and requests are not read for them.
 $GLOBALS['q'] = array();
-ck( 'an Administrator gets no news row', kinds( items( $rec, $admin, true ) ), array( array( 'waits:Waits' ), array( 'enroll' => 1 ) ) );
+ck( 'an Administrator gets no news row', kinds( items( $rec, $admin, true ) ), array( array( 'waits:Pending' ), array( 'enroll' => 1 ) ) );
 ck( 'and nothing is read for news', array( isset( $GLOBALS['q']['reports_of'] ), isset( $GLOBALS['q']['latest_details_outcome'] ) ), array( false, false ) );
 
 echo "\n=== Worked out once a request (Fix round 1, Important 3) ===\n";

@@ -207,7 +207,7 @@ $own_all = rows( $student, $student );
 $own = array_slice( $own_all, 0, 4 );
 ck( 'the four waiting rows are ordered', array_column( $own, 'title' ), array( 'Your first weeks', 'Half way', 'Start your report form', 'Book your first call' ) );
 ck( 'the waiting counts', array_column( $own, 'count' ), array( 4, 1, 1, 1 ) );
-ck( 'the waiting kinds and tags', array( array_column( $own, 'kind' ), array_column( $own, 'tag' ) ), array( array_fill( 0, 4, 'waits' ), array_fill( 0, 4, 'Waits' ) ) );
+ck( 'the waiting kinds and tags', array( array_column( $own, 'kind' ), array_column( $own, 'tag' ) ), array( array_fill( 0, 4, 'waits' ), array_fill( 0, 4, 'Pending' ) ) );
 ck( 'the reasons reuse the checklist summary', array_column( $own, 'why' ), array( '2 of 8 done. The site ticks what it can see; you tick the rest.', 'Unlocked and not sent yet.', 'Nothing is saved in it yet.', 'Your mentor has open times on the calendar.' ) );
 ck( 'the actions', array_column( $own, 'action' ), array( 'See the list', 'Open the form', 'Open the report form', 'Book a call' ) );
 ck( 'each action opens its view and anchor', array_column( $own, 'href' ), array( 'https://example.test/student/#wpcpm-checklist', 'https://example.test/student/?wpcpm_view=report#wpcpm-feedback-f2', 'https://example.test/student/?wpcpm_view=report#wpcpm-report-form', 'https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls' ) );

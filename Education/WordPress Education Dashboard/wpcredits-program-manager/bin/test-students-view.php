@@ -464,13 +464,14 @@ $GLOBALS['mine']       = array(
 $GLOBALS['talk_reads'] = 0;
 $GLOBALS['umeta']      = array();
 require_once __DIR__ . '/stubs/caps.php';
+require_once __DIR__ . '/stubs/plain-address.php';
 
 /** The dashboard's address of a view, as the page prints it. */
 class WPCPM_Administrators_Dashboard {
 	const VIEW_ARG = 'wpcpm_view';
 
 	public static function view_url( $view = 'overview' ) {
-		return 'https://example.org/administrator-dashboard/?wpcpm_view=' . $view;
+		return wpcpm_test_view_address( 'https://example.org/administrator-dashboard/?wpcpm_view=' . $view, (string) $view );
 	}
 }
 
@@ -644,9 +645,12 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
 // The field Invitation and what it adds, whose own suite is bin/test-student-invites.php.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-invites.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-invites.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-invites.php';
 // The boxes and the bar for several, whose own suite is bin/test-students-bulk.php.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-emails.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-bulk.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-bulk-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk-view.php';
 
@@ -966,7 +970,7 @@ if ( class_exists( 'WPCPM_Students_View' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are render, rows, keys, counts, queue_url, invited_last, address_from and forget, init and handle_csv', $methods, array( 'address_from', 'counts', 'forget', 'handle_csv', 'init', 'invited_last', 'keys', 'queue_url', 'render', 'rows' ) );
+	ck( 'the public methods are render, rows, shaped, keys, counts, queue_url, invited_last, address_from and forget, init and handle_csv', $methods, array( 'address_from', 'counts', 'forget', 'handle_csv', 'init', 'invited_last', 'keys', 'queue_url', 'render', 'rows', 'shaped' ) );
 	$signature = array();
 	foreach ( array( 'render', 'rows', 'counts' ) as $name ) {
 		$params = array();
@@ -1308,6 +1312,7 @@ keep_list( $base_students, $base_mentors );
 
 // ------------------------------------------------------------------ the search
 echo "--- the search\n";
+ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return draw( array( 'wpcpm_students_show' => 'all' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'students', 'wpcpm_students_show' => 'all' ) );
 ck( 'one form: a GET form, the search landmark, holding the hidden view and show, the bar with the filter, then the fields that narrow', 1 === preg_match( '#<form method="get" role="search"><input type="hidden" name="wpcpm_view" value="students" /><input type="hidden" name="wpcpm_students_show" value="current" /><div class="wpcpm-ui-bar"><div class="wpcpm-ui-filter" role="group" aria-label="Show">(?:(?!wpcpm-ui-narrow).)*</div></div><div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">.*</button></div></div></form>#s', $site ), true );
 // What can be done with a student, while the site keeps the record.
 $can = '<p class="wpcpm-ui-list-head__note">Press a name to open one student and change their track, mentor or dates.</p>';

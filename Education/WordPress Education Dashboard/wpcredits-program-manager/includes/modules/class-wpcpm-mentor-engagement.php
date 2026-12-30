@@ -109,13 +109,35 @@ final class WPCPM_Mentor_Engagement {
 	public static function report( $now = 0 ) {
 		$input = self::read();
 
-		return self::compute( $input['accounts'], $input['notes'], $input['calls'], (int) $now > 0 ? (int) $now : time() );
+		$report = self::compute( $input['accounts'], $input['notes'], $input['calls'], (int) $now > 0 ? (int) $now : time() );
+
+		$report['summary']['no_account'] = (int) ( $input['no_account'] ?? 0 );
+
+		return $report;
 	}
 
 	/**
-	 * The site's facts, as `compute()` takes them.
+	 * Every active mentor, as the list of mentors counts them: the ones the figures are about, the Administrators who
+	 * mentor and the ones with no account yet. And how many of them were seen in the last 30 days.
 	 *
-	 * @return array{accounts: array[], notes: array[], calls: array[]}
+	 * @param array $summary The summary.
+	 * @return array{active: int, seen_30: int}
+	 */
+	public static function everyone( array $summary ): array {
+		$n = static function ( string $key ) use ( $summary ): int {
+			return self::int( $summary[ $key ] ?? 0 );
+		};
+
+		return array(
+			'active'  => $n( 'active' ) + $n( 'staff' ) + $n( 'no_account' ),
+			'seen_30' => $n( 'seen_30' ) + $n( 'staff_seen_30' ),
+		);
+	}
+
+	/**
+	 * The site's facts, as `compute()` takes them, and how many active mentors have no account.
+	 *
+	 * @return array{accounts: array[], notes: array[], calls: array[], no_account?: int}
 	 */
 	public static function read() {
 		if ( null !== self::$input ) {
@@ -124,10 +146,31 @@ final class WPCPM_Mentor_Engagement {
 
 		$posts = self::read_posts();
 
+		// In site mode every live mentor record, read once for the accounts and for those with none.
+		$records = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? WPCPM_People::mentors() : null;
+
 		return array(
-			'accounts' => self::read_accounts(),
-			'notes'    => $posts['notes'],
-			'calls'    => $posts['calls'],
+			'accounts'   => self::read_accounts( $records ),
+			'notes'      => $posts['notes'],
+			'calls'      => $posts['calls'],
+			'no_account' => self::without_account( (array) $records ),
+		);
+	}
+
+	/**
+	 * How many active mentor records name no account. 0 until the site keeps the record: before that a mentor is an account.
+	 *
+	 * @param array[] $records Every live mentor record.
+	 * @return int
+	 */
+	private static function without_account( array $records ): int {
+		return count(
+			array_filter(
+				$records,
+				static function ( $row ) {
+					return WPCPM_Mentor_Records::ACTIVE === $row['state'] && (int) $row['user_id'] < 1;
+				}
+			)
 		);
 	}
 
@@ -148,17 +191,18 @@ final class WPCPM_Mentor_Engagement {
 	 * In site mode the accounts are those of every live mentor record (`WPCPM_People::mentors()`), and `active` is
 	 * the record's state; each row's other fields are read as before.
 	 *
+	 * @param array[]|null $records Every live mentor record in site mode, else null.
 	 * @return array[]
 	 */
-	private static function read_accounts() {
+	private static function read_accounts( $records ) {
 		$record_active = null;
 
-		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+		if ( null !== $records ) {
 			// The accounts of every live mentor record, as `all_mentors()` takes them: an account is active
 			// when its record's state says so, whatever the stamp holds.
 			$record_active = array();
 
-			foreach ( WPCPM_People::mentors() as $row ) {
+			foreach ( $records as $row ) {
 				$id = (int) $row['user_id'];
 
 				if ( $id > 0 ) {
@@ -327,6 +371,28 @@ final class WPCPM_Mentor_Engagement {
 			self::VIEW_NO_HOURS => __( 'Students, no weekly hours', 'wpcredits-program-manager' ),
 			self::VIEW_STAFF    => __( 'Administrators', 'wpcredits-program-manager' ),
 		);
+	}
+
+	/**
+	 * When each of some accounts was last seen: its last sign-in or its last visit, whichever is later.
+	 *
+	 * @param int[] $ids The accounts.
+	 * @return array<int, int> Account => a Unix time, 0 for one with neither on record.
+	 */
+	public static function last_seen( array $ids ): array {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) );
+		$out = array();
+
+		if ( array() !== $ids ) {
+			// The accounts and their meta, in one query each.
+			cache_users( $ids );
+		}
+
+		foreach ( $ids as $id ) {
+			$out[ $id ] = max( self::int( get_user_meta( $id, WPCPM_Sign_Ins::META_SIGN_IN, true ) ), self::int( get_user_meta( $id, WPCPM_Sign_Ins::META_VISIT, true ) ) );
+		}
+
+		return $out;
 	}
 
 	/**
@@ -690,6 +756,9 @@ final class WPCPM_Mentor_Engagement {
 			0
 		);
 
+		// Beside the figures the answers for Claude access give (`WPCPM_Ability_Answers::ENGAGEMENT_KEYS`): for `everyone()` alone.
+		$s['staff_seen_30'] = 0;
+
 		foreach ( $rows as $row ) {
 			if ( ! $row['active'] ) {
 				continue;
@@ -697,6 +766,7 @@ final class WPCPM_Mentor_Engagement {
 
 			if ( $row['staff'] ) {
 				++$s['staff'];
+				$s['staff_seen_30'] += $row['seen_30'] ? 1 : 0;
 				continue;
 			}
 

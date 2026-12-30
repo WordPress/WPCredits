@@ -10,16 +10,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The old addresses, in one table (1.123.139), the Students screen's among them (1.123.140).
+ * The old addresses, in one table (1.123.139), the Students screen's (1.123.140) and the Mentors screen's (1.123.141)
+ * among them.
  *
  * Emails sent before a screen moved, bookmarks and the program's own notes hold its old address, so each
  * form of it has one new place on the Administrator Dashboard. `target()` only answers where that is, and
- * `handle_denied_page()` takes an Administrator there. `institutions()` and `students()` are the addresses the plugin
- * itself writes, in its emails, links and ways back: no other file builds one, so a part of a screen has one address.
+ * `handle_denied_page()` takes an Administrator there. `institutions()`, `students()` and `mentors()` are the addresses the
+ * plugin itself writes, in its emails, links and ways back: no other file builds one, so a part of a screen has one address.
  *
  * The Institutions screen has moved once the site keeps both records and the dashboard's page is published
- * (`institutions_moved()`), the Students screen once the site keeps the students' and mentors' record
- * (`students_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
+ * (`institutions_moved()`), the Students and Mentors screens once the site keeps the students' and mentors' record
+ * (`students_moved()`, `mentors_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
  *
  * Nothing in the address is carried as it came: a school's record is checked as a record, an application's ID
  * is read as a number, a search is cleaned as text, and every address is made by the dashboard itself.
@@ -29,6 +30,8 @@ final class WPCPM_Admin_Redirects {
 	const PAGE_INSTITUTIONS = 'wpcpm-institutions';
 	/** The Students screen. */
 	const PAGE_STUDENTS = 'wpcpm-students';
+	/** The Mentors screen. */
+	const PAGE_MENTORS = 'wpcpm-mentors';
 	/** The argument that opened one application, `WPCPM_Institution_Application::QUERY_QUEUE`. */
 	const ARG_APPLICATION = 'wpcpm_app_id';
 	/** The argument that searched the Accounts tab. */
@@ -71,6 +74,29 @@ final class WPCPM_Admin_Redirects {
 		'Graduate'    => 'graduated',
 		'Dropped out' => 'left',
 	);
+	/** The arguments of the Mentors screen's applications: the view, and the reference of one. */
+	const ARG_MENTOR_FORMS = 'mapp_view';
+	const ARG_REFERENCE    = 'mapp_ref';
+	/** That tab's views, each with the set of the Mentor applications view it became; any other was the ones to decide. */
+	const MENTOR_FORMS = array(
+		'info'     => 'info',
+		'second'   => 'second',
+		'selected' => 'course',
+		'active'   => 'made',
+		'lapsed'   => 'lapsed',
+	);
+	/** The Accounts tab's one view of its own: the mentors with no current student. */
+	const MENTORS_FREE = 'no-students';
+	/** The argument that narrowed the Engagement tab, and its views, each with the choices of the Mentors view it became. */
+	const ARG_ENGAGEMENT   = 'engagement_view';
+	const ENGAGEMENT_LISTS = array(
+		'all'      => array( 'wpcpm_mentors_show' => 'all' ),
+		'students' => array( 'wpcpm_mentors_students' => 'with' ),
+		'never'    => array( 'wpcpm_mentors_follow' => 'never' ),
+		'quiet'    => array( 'wpcpm_mentors_follow' => 'quiet' ),
+		'idle'     => array( 'wpcpm_mentors_follow' => 'idle' ),
+		'no-hours' => array( 'wpcpm_mentors_follow' => 'no-hours' ),
+	);
 	/** The Interests tab's lists that are the fold of the answered ones on the card. */
 	const ANSWERED_INTERESTS = array( 'contacted', 'closed', 'spam' );
 
@@ -104,6 +130,16 @@ final class WPCPM_Admin_Redirects {
 	 */
 	public static function students_moved(): bool {
 		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Administrators_Dashboard' ) && '' !== (string) WPCPM_Administrators_Dashboard::page_url();
+	}
+
+	/**
+	 * Whether the Mentors screen has moved to the Administrator Dashboard: as `students_moved()`, since one record holds
+	 * both, and the mentors and their applications are views of the dashboard once the site keeps it.
+	 *
+	 * @return bool
+	 */
+	public static function mentors_moved(): bool {
+		return self::students_moved();
 	}
 
 	/**
@@ -145,6 +181,21 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
+	 * The address of a part of the Mentors screen: its new place once the screen has moved, else its own.
+	 *
+	 * @param string $tab    The screen's tab, or '' for the screen as it opened.
+	 * @param array  $args   More arguments of the screen's address, unencoded.
+	 * @param string $anchor The anchor on the old screen, which the new place has none of.
+	 * @return string Not escaped.
+	 */
+	public static function mentors( string $tab = '', array $args = array(), string $anchor = '' ): string {
+		$query = array( 'page' => self::PAGE_MENTORS ) + ( '' !== $tab ? array( 'tab' => $tab ) : array() ) + $args;
+		$place = self::mentors_moved() ? self::target( $query ) : '';
+
+		return '' !== $place ? $place : self::old( $query, $anchor );
+	}
+
+	/**
 	 * A screen's own address in wp-admin.
 	 *
 	 * @param array  $query  Its arguments, unencoded, the page first.
@@ -171,7 +222,9 @@ final class WPCPM_Admin_Redirects {
 	public static function handle_denied_page(): void {
 		$asked = isset( $GLOBALS['plugin_page'] ) && is_string( $GLOBALS['plugin_page'] ) ? $GLOBALS['plugin_page'] : '';
 
-		$moved = ( self::PAGE_INSTITUTIONS === $asked && self::institutions_moved() ) || ( self::PAGE_STUDENTS === $asked && self::students_moved() );
+		$moved = ( self::PAGE_INSTITUTIONS === $asked && self::institutions_moved() )
+			|| ( self::PAGE_STUDENTS === $asked && self::students_moved() )
+			|| ( self::PAGE_MENTORS === $asked && self::mentors_moved() );
 
 		if ( ! $moved || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
@@ -204,9 +257,84 @@ final class WPCPM_Admin_Redirects {
 				return self::institutions_target( $query );
 			case self::PAGE_STUDENTS:
 				return self::students_target( $query );
+			case self::PAGE_MENTORS:
+				return 'queue' === self::word( $query, 'tab' ) ? self::mentor_forms_target( $query ) : self::mentors_target( $query );
 		}
 
 		return '';
+	}
+
+	/**
+	 * The new address of the Mentors screen and of its two lists of people, the accounts and the engagement: the Mentors
+	 * view, which is both. The Sync tab ran nothing any more, so it is the mentors too.
+	 *
+	 * @param array $query The old address's arguments, unslashed.
+	 * @return string '' for a view the site does not draw.
+	 */
+	private static function mentors_target( array $query ): string {
+		if ( ! WPCPM_Administrators_Dashboard::is_view( 'mentors' ) ) {
+			return '';
+		}
+
+		$url  = (string) WPCPM_Administrators_Dashboard::view_url( 'mentors' );
+		$tab  = self::word( $query, 'tab' );
+		$find = array_diff( array( 'wpcpm_mentors_find' => rawurlencode( self::text( $query, self::ARG_SEARCH ) ) ), array( '' ) );
+
+		if ( 'engagement' === $tab ) {
+			$choice = self::ENGAGEMENT_LISTS[ self::word( $query, self::ARG_ENGAGEMENT ) ] ?? array();
+
+			// That tab's views held the active mentors, and its search looked in all of them.
+			return (string) add_query_arg( $choice + ( array() !== $find && array() === $choice ? array( 'wpcpm_mentors_show' => 'all' ) : array() ) + $find, $url );
+		}
+
+		$list   = self::word( $query, self::ARG_LIST );
+		$narrow = array_diff(
+			array(
+				'wpcpm_mentors_invite'   => self::INVITED_LISTS[ $list ] ?? '',
+				'wpcpm_mentors_students' => self::MENTORS_FREE === $list ? 'without' : '',
+			),
+			array( '' )
+		) + $find;
+
+		// The tab listed every account, whatever its mentor's state, so one narrowed by anything opens the list of them all.
+		return array() === $narrow ? $url : (string) add_query_arg( array( 'wpcpm_mentors_show' => 'all' ) + $narrow, $url );
+	}
+
+	/**
+	 * The new address of the Mentors screen's applications: a view of their own, and one looked up by its reference on its
+	 * own page. A reference that nobody has, or that is of an application taken for spam, is a search in that view, which
+	 * finds neither.
+	 *
+	 * @param array $query The old address's arguments, unslashed.
+	 * @return string '' for a view the site does not draw.
+	 */
+	private static function mentor_forms_target( array $query ): string {
+		if ( ! WPCPM_Administrators_Dashboard::is_view( 'mentor-applications' ) ) {
+			return '';
+		}
+
+		$url       = (string) WPCPM_Administrators_Dashboard::view_url( 'mentor-applications' );
+		$reference = self::text( $query, self::ARG_REFERENCE );
+
+		if ( '' !== $reference ) {
+			$found = class_exists( 'WPCPM_Mentor_Application' ) ? WPCPM_Mentor_Application::by_reference( $reference ) : null;
+
+			if ( $found instanceof WP_Post && WPCPM_Mentor_Application::STATE_SPAM !== WPCPM_Mentor_Application::state_of( $found ) ) {
+				return (string) add_query_arg( array( 'wpcpm_mentor_applications_one' => (int) $found->ID ), $url );
+			}
+
+			return (string) add_query_arg(
+				array(
+					'wpcpm_mentor_applications_show' => 'all',
+					'wpcpm_mentor_applications_find' => rawurlencode( $reference ),
+				),
+				$url
+			);
+		}
+
+		$set = self::MENTOR_FORMS[ self::word( $query, self::ARG_MENTOR_FORMS ) ] ?? '';
+
+		return '' === $set ? $url : (string) add_query_arg( array( 'wpcpm_mentor_applications_show' => $set ), $url );
 	}
 
 	/**

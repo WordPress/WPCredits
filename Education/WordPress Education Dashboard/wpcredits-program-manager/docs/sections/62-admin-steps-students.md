@@ -6,11 +6,11 @@
 4. The student works with the mentor and records hours.
 5. You press **Graduate**, and the site sends the certificate email.
 
-Each student has an enrollment card. To open it, choose **Students** on the Administrator Dashboard, type a name in **Find a student**, press **Show** and press the name. Press **All** to include students who finished or left.
+The pages for students are under **Students** in the menu of the Administrator Dashboard. Each student has an enrollment card. To open it, choose **All students**, type a name in **Find a student**, press **Show** and press the name. Press **All** to include students who finished or left.
 
 ### See who acts next on a student
 
-Read the **State** column in **Students**.
+Read the **State** column in **All students**.
 
 | State | Who acts |
 |---|---|
@@ -46,7 +46,7 @@ The last two are also on **Overview**, in **Registrations to check**. Not a real
 
 You can enroll, graduate, pause, invite or close several students together.
 
-1. In **Students**, narrow the list, for example by **Institution**, and select the students. **Select all** takes everyone on the page. When the list has several pages, a second link takes everyone on all of them.
+1. In **All students**, narrow the list, for example by **Institution**, and select the students. **Select all** takes everyone on the page. When the list has several pages, a second link takes everyone on all of them.
 2. Press the button for what you want to do, such as **Graduate**. A gray button fits none of the students you selected.
 3. The next page shows who it is for, who is left out and why, and who gets an email. Fill in what it asks.
 4. Press the button on that page.
@@ -120,7 +120,7 @@ On that date the student gets the certificate email, with the mentor in copy.
 
 A student needs the invitation to set a password.
 
-1. Choose **Students** on the Administrator Dashboard.
+1. Choose **All students** on the Administrator Dashboard.
 2. For one student, press their name, then **Send invite** or **Resend invite**.
 3. For several, choose **Never invited** under **Invitation** and press **Show**. For one school, choose it under **Institution** first.
 4. Select the students in the list and press **Send invites**.

@@ -96,6 +96,11 @@ final class WPCPM_Administrators_Dashboard {
 	 * students sent through the registration form, and what each one needs, once the site keeps the record (1.123.140).
 	 */
 	const VIEW_REGISTRATIONS = 'student-registrations';
+	/**
+	 * The Mentor applications view, at `?wpcpm_view=mentor-applications`, drawn by `WPCPM_Mentor_Applications_View`: what
+	 * people who want to mentor wrote, and the decision on each, once the site keeps the record (1.123.141).
+	 */
+	const VIEW_MENTOR_APPLICATIONS = 'mentor-applications';
 	/** The argument that opens an enrollment's card inside the Students view. */
 	const ARG_ENROLLMENT = 'wpcpm_enrollment';
 	/** A queue's card asked for by its key, so it is drawn while nothing waits in it (`asked_queue()`). */
@@ -433,6 +438,8 @@ final class WPCPM_Administrators_Dashboard {
 				WPCPM_Institution_Reports_View::render( self::people_frame() );
 			} elseif ( self::VIEW_REGISTRATIONS === $view ) {
 				WPCPM_Student_Registrations_View::render( self::people_frame() );
+			} elseif ( self::VIEW_MENTOR_APPLICATIONS === $view ) {
+				WPCPM_Mentor_Applications_View::render( self::people_frame() );
 			} else {
 				self::render_overview( $data, $wait );
 			}
@@ -488,10 +495,11 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	public static function show_arg( $view ): string {
 		$args = array(
-			self::VIEW_AGREEMENTS    => WPCPM_Institution_Agreements_View::ARG_SHOW,
-			self::VIEW_REPORTS       => WPCPM_Institution_Reports_View::ARG_SHOW,
-			self::VIEW_ACCOUNTS      => WPCPM_Institution_Accounts_View::ARG_SHOW,
-			self::VIEW_REGISTRATIONS => WPCPM_Student_Registrations_View::ARG_SHOW,
+			self::VIEW_AGREEMENTS          => WPCPM_Institution_Agreements_View::ARG_SHOW,
+			self::VIEW_REPORTS             => WPCPM_Institution_Reports_View::ARG_SHOW,
+			self::VIEW_ACCOUNTS            => WPCPM_Institution_Accounts_View::ARG_SHOW,
+			self::VIEW_REGISTRATIONS       => WPCPM_Student_Registrations_View::ARG_SHOW,
+			self::VIEW_MENTOR_APPLICATIONS => WPCPM_Mentor_Applications_View::ARG_SHOW,
 		);
 
 		return $args[ (string) $view ] ?? '';
@@ -525,6 +533,8 @@ final class WPCPM_Administrators_Dashboard {
 				return class_exists( 'WPCPM_Institution_Reports_View' ) && WPCPM_Institution_Reports_View::shown();
 			case self::VIEW_REGISTRATIONS:
 				return class_exists( 'WPCPM_Student_Registrations_View' ) && WPCPM_Student_Registrations_View::shown();
+			case self::VIEW_MENTOR_APPLICATIONS:
+				return class_exists( 'WPCPM_Mentor_Applications_View' ) && WPCPM_Mentor_Applications_View::shown();
 		}
 
 		return false;
@@ -742,7 +752,7 @@ final class WPCPM_Administrators_Dashboard {
 			'mentor_applications'  => array(
 				'card'   => 'mentor-applications',
 				'title'  => __( 'Mentor applications', 'wpcredits-program-manager' ),
-				'screen' => admin_url( 'admin.php?page=wpcpm-mentors&tab=queue' ),
+				'screen' => WPCPM_Admin_Redirects::mentors( 'queue' ),
 				// Read only while some wait, as posts, so the oldest counts among the queues' oldest.
 				'rows'   => class_exists( 'WPCPM_Mentor_Application' ) && ! empty( $data['mentor_applications'] ) ? WPCPM_Mentor_Application::applications( WPCPM_Mentor_Application::open_states() ) : array(),
 				'draw'   => null,
@@ -861,6 +871,15 @@ final class WPCPM_Administrators_Dashboard {
 
 		if ( ! class_exists( 'WPCPM_Mentor_Application' ) ) {
 			unset( $queues['mentor_applications'] );
+		} elseif ( self::is_view( self::VIEW_MENTOR_APPLICATIONS ) ) {
+			// Decided on this page once the site keeps the record (1.123.141): a card that names who waits, each with the way
+			// to their own page, and the view behind it. Before that, the row that opens the Mentors screen.
+			$waiting = $queues['mentor_applications']['rows'];
+
+			$queues['mentor_applications']['screen'] = self::view_url( self::VIEW_MENTOR_APPLICATIONS );
+			$queues['mentor_applications']['draw']   = static function () use ( $waiting ) {
+				WPCPM_Mentor_Applications_View::render_card( $waiting );
+			};
 		}
 
 		return $queues;
@@ -994,8 +1013,9 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The menu: the Overview with the decisions that wait, Watch, the cohort timeline and Reference; the
-	 * screens in wp-admin; and the help for Administrators.
+	 * The menu: the Overview with the decisions that wait and Watch; a section each for the pages about students,
+	 * mentors and institutions (1.123.141); The program and Program updates; a section for the screens in wp-admin; and
+	 * the help for Administrators.
 	 *
 	 * @param string $view   The view drawn, or `VIEW_GUIDE` on the Administrator guide.
 	 * @param array  $wait   What `waiting()` returned.
@@ -1011,8 +1031,8 @@ final class WPCPM_Administrators_Dashboard {
 				'home',
 				array(
 					'current' => 'overview' === $view,
-					/* translators: %s: how many decisions wait. */
-					'badge'   => $wait['total'] > 0 ? sprintf( _n( '%s waits', '%s wait', $wait['total'], 'wpcredits-program-manager' ), number_format_i18n( $wait['total'] ) ) : '',
+					/* translators: %s: how many things the reader has to act on, 1 or more. The same words stand for every number. */
+					'badge'   => $wait['total'] > 0 ? sprintf( __( '%s pending', 'wpcredits-program-manager' ), number_format_i18n( $wait['total'] ) ) : '',
 					'tone'    => 'red',
 				)
 			),
@@ -1028,32 +1048,9 @@ final class WPCPM_Administrators_Dashboard {
 			),
 		);
 
-		// Students and Mentors (People release 2), after Watch: no badge. Mentors only while its view is loaded.
-		$items[] = WPCPM_Dashboard_Frame::item( __( 'Students', 'wpcredits-program-manager' ), self::view_url( self::VIEW_STUDENTS ), 'people', array( 'current' => self::VIEW_STUDENTS === $view ) );
-
-		// Registrations, right under Students (1.123.140): no badge, since the ones that need somebody are a card on Overview.
-		if ( self::is_view( self::VIEW_REGISTRATIONS ) ) {
-			$items[] = WPCPM_Dashboard_Frame::item( __( 'Registrations', 'wpcredits-program-manager' ), self::view_url( self::VIEW_REGISTRATIONS ), 'inbox', array( 'current' => self::VIEW_REGISTRATIONS === $view ) );
-		}
-
-		if ( class_exists( 'WPCPM_Mentors_View' ) ) {
-			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentors', 'wpcredits-program-manager' ), self::view_url( self::VIEW_MENTORS ), 'award', array( 'current' => self::VIEW_MENTORS === $view ) );
-		}
-
-		// Mentor impact, after Mentors: no badge, and only while the site keeps the record.
-		if ( self::mentor_impact_shown() ) {
-			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentor impact', 'wpcredits-program-manager' ), self::view_url( self::VIEW_MENTOR_IMPACT ), 'route', array( 'current' => self::VIEW_MENTOR_IMPACT === $view ) );
-		}
-
-		if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) ) {
-			$items[] = WPCPM_Dashboard_Frame::item( __( 'Cohort timeline', 'wpcredits-program-manager' ), self::view_url( 'cohort-timeline' ), 'timeline', array( 'current' => 'cohort-timeline' === $view ) );
-		}
-
-		// AI Mentor transcripts (AI Mentor R3), after Cohort timeline: while the setting lists a login or a conversation is kept.
-		if ( class_exists( 'WPCPM_Tutor_Transcripts_View' ) && WPCPM_Tutor_Transcripts_View::shown() ) {
-			$items[] = WPCPM_Dashboard_Frame::item( __( 'AI Mentor transcripts', 'wpcredits-program-manager' ), self::view_url( self::VIEW_AI_MENTOR ), 'inbox', array( 'current' => self::VIEW_AI_MENTOR === $view ) );
-		}
-
+		$items[] = WPCPM_Dashboard_Frame::section( 'students', __( 'Students', 'wpcredits-program-manager' ), 'people', self::student_items( (string) $view ) );
+		$items[] = WPCPM_Dashboard_Frame::section( 'mentors', __( 'Mentors', 'wpcredits-program-manager' ), 'award', self::mentor_items( (string) $view, isset( $counts['mentor_applications']['n'] ) ? (int) $counts['mentor_applications']['n'] : 0 ) );
+		$items[] = WPCPM_Dashboard_Frame::section( 'institutions', __( 'Institutions', 'wpcredits-program-manager' ), 'building', self::institution_items( (string) $view ) );
 		$items[] = WPCPM_Dashboard_Frame::item( __( 'The program', 'wpcredits-program-manager' ), self::view_url( self::VIEW_REFERENCE ), 'chart', array( 'current' => self::VIEW_REFERENCE === $view ) );
 
 		// The program's updates (1.123.71), after The program: the newest an Administrator may read, which opens in the frame
@@ -1066,12 +1063,11 @@ final class WPCPM_Administrators_Dashboard {
 		}
 
 		$mentors = isset( $counts['mentor_applications']['n'] ) ? (int) $counts['mentor_applications']['n'] : 0;
-		$schools = self::institution_items( (string) $view );
 		$admin   = array(
 			WPCPM_Dashboard_Frame::item( __( 'Students', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::students(), 'users', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item(
 				__( 'Mentors', 'wpcredits-program-manager' ),
-				admin_url( 'admin.php?page=wpcpm-mentors' ),
+				WPCPM_Admin_Redirects::mentors(),
 				'profile',
 				array(
 					'external' => true,
@@ -1085,15 +1081,21 @@ final class WPCPM_Administrators_Dashboard {
 			WPCPM_Dashboard_Frame::item( __( 'Settings', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-settings' ), 'sliders', array( 'external' => true ) ),
 		);
 
-		// A screen leaves the list once it has moved to the menu above it: Institutions (1.123.139), Students (1.123.140).
-		// The later one first, so that the earlier one's place still holds.
+		// A screen leaves the list once it has moved to the menu above it: Institutions (1.123.139), Students (1.123.140),
+		// Mentors (1.123.141). The later one first, so that the earlier one's place still holds.
 		if ( WPCPM_Admin_Redirects::institutions_moved() ) {
 			array_splice( $admin, 2, 1 );
+		}
+
+		if ( WPCPM_Admin_Redirects::mentors_moved() ) {
+			array_splice( $admin, 1, 1 );
 		}
 
 		if ( WPCPM_Admin_Redirects::students_moved() ) {
 			array_splice( $admin, 0, 1 );
 		}
+
+		$items[] = WPCPM_Dashboard_Frame::section( 'wp-admin', __( 'In wp-admin', 'wpcredits-program-manager' ), 'sliders', $admin );
 
 		// What the page is for, at length, is in the Administrator guide, which bin/build-docs.php builds from
 		// docs/sections/ and which is published as the site's own /administrator-guide/ page: the menu's help
@@ -1118,26 +1120,11 @@ final class WPCPM_Administrators_Dashboard {
 		return array(
 			'page'     => isset( $pages[ $view ] ) ? $pages[ $view ] : 'administrator',
 			'label'    => self::title(),
-			'groups'   => array_values(
-				array_filter(
-					array(
-						array(
-							'heading' => '',
-							'items'   => $items,
-						),
-						array(
-							'heading' => __( 'Institutions', 'wpcredits-program-manager' ),
-							'items'   => $schools,
-						),
-						array(
-							'heading' => __( 'In wp-admin', 'wpcredits-program-manager' ),
-							'items'   => $admin,
-						),
-					),
-					static function ( array $group ): bool {
-						return array() !== $group['items'];
-					}
-				)
+			'groups'   => array(
+				array(
+					'heading' => '',
+					'items'   => $items,
+				),
 			),
 			'help'     => $help,
 			// Whose guide the frame's Ask box has a question answered from first.
@@ -1146,7 +1133,68 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The menu's Institutions group (1.123.139): Partnerships, with the viewer's own follow-ups due beside it in amber
+	 * The menu's Students section (1.123.141): the list, Registrations while its view is drawn, and the AI Mentor's
+	 * transcripts while the setting lists a login or a conversation is kept. No counts: what needs somebody is a card on
+	 * Overview.
+	 *
+	 * @param string $view The view drawn.
+	 * @return array[] Menu items.
+	 */
+	private static function student_items( string $view ): array {
+		$items = array( WPCPM_Dashboard_Frame::item( __( 'All students', 'wpcredits-program-manager' ), self::view_url( self::VIEW_STUDENTS ), 'profile', array( 'current' => self::VIEW_STUDENTS === $view ) ) );
+
+		if ( self::is_view( self::VIEW_REGISTRATIONS ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Registrations', 'wpcredits-program-manager' ), self::view_url( self::VIEW_REGISTRATIONS ), 'inbox', array( 'current' => self::VIEW_REGISTRATIONS === $view ) );
+		}
+
+		if ( class_exists( 'WPCPM_Tutor_Transcripts_View' ) && WPCPM_Tutor_Transcripts_View::shown() ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'AI Mentor transcripts', 'wpcredits-program-manager' ), self::view_url( self::VIEW_AI_MENTOR ), 'chat', array( 'current' => self::VIEW_AI_MENTOR === $view ) );
+		}
+
+		return $items;
+	}
+
+	/**
+	 * The menu's Mentors section (1.123.141): the list, Mentor applications, Mentor impact and Cohort timeline, each only
+	 * while its view is drawn. The applications to decide are counted in red, as they were beside the wp-admin screen.
+	 *
+	 * @param string $view    The view drawn.
+	 * @param int    $waiting How many applications wait for a decision.
+	 * @return array[] Menu items.
+	 */
+	private static function mentor_items( string $view, int $waiting ): array {
+		$items = array();
+
+		if ( class_exists( 'WPCPM_Mentors_View' ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'All mentors', 'wpcredits-program-manager' ), self::view_url( self::VIEW_MENTORS ), 'profile', array( 'current' => self::VIEW_MENTORS === $view ) );
+		}
+
+		if ( self::is_view( self::VIEW_MENTOR_APPLICATIONS ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item(
+				__( 'Mentor applications', 'wpcredits-program-manager' ),
+				self::view_url( self::VIEW_MENTOR_APPLICATIONS ),
+				'inbox',
+				array(
+					'current' => self::VIEW_MENTOR_APPLICATIONS === $view,
+					'badge'   => $waiting > 0 ? number_format_i18n( $waiting ) : '',
+					'tone'    => 'red',
+				)
+			);
+		}
+
+		if ( self::mentor_impact_shown() ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentor impact', 'wpcredits-program-manager' ), self::view_url( self::VIEW_MENTOR_IMPACT ), 'chart', array( 'current' => self::VIEW_MENTOR_IMPACT === $view ) );
+		}
+
+		if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Cohort timeline', 'wpcredits-program-manager' ), self::view_url( 'cohort-timeline' ), 'calendar', array( 'current' => 'cohort-timeline' === $view ) );
+		}
+
+		return $items;
+	}
+
+	/**
+	 * The menu's Institutions section (1.123.139): Partnerships, with the viewer's own follow-ups due beside it in amber
 	 * and nothing when none is, then Accounts, Semester reports and Agreements. Each only while its view is drawn.
 	 *
 	 * @param string $view The view drawn.
@@ -1484,11 +1532,13 @@ final class WPCPM_Administrators_Dashboard {
 		$mentors = isset( $data['mentor_engagement'] ) ? (array) $data['mentor_engagement'] : array();
 
 		if ( isset( $mentors['active'] ) ) {
+			// As the list of mentors counts them, so the two pages say one number.
+			$mentors = WPCPM_Mentor_Engagement::everyone( $mentors );
 			$cells[] = array(
-				'value' => number_format_i18n( (int) $mentors['active'] ),
-				'label' => _n( 'active mentor', 'active mentors', (int) $mentors['active'], 'wpcredits-program-manager' ),
+				'value' => number_format_i18n( $mentors['active'] ),
+				'label' => _n( 'active mentor', 'active mentors', $mentors['active'], 'wpcredits-program-manager' ),
 				/* translators: %s: a number of mentors. */
-				'base'  => sprintf( _n( '%s seen in the last 30 days', '%s seen in the last 30 days', (int) $mentors['seen_30'], 'wpcredits-program-manager' ), number_format_i18n( (int) $mentors['seen_30'] ) ),
+				'base'  => sprintf( _n( '%s seen in the last 30 days', '%s seen in the last 30 days', $mentors['seen_30'], 'wpcredits-program-manager' ), number_format_i18n( $mentors['seen_30'] ) ),
 			);
 		}
 
@@ -1601,7 +1651,7 @@ final class WPCPM_Administrators_Dashboard {
 				continue;
 			}
 
-			// The mentor applications: decided on the Mentors screen, a row that opens it.
+			// The mentor applications while the site does not keep the record: decided on the Mentors screen, a row that opens it.
 			self::render_mentor_row( $queue, $age );
 		}
 

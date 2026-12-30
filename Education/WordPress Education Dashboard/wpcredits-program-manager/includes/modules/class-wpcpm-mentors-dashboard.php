@@ -859,7 +859,7 @@ class WPCPM_Mentors_Dashboard {
 		$today   = (string) wp_date( 'Y-m-d', $now );
 		$own     = (int) $mentor->ID === (int) $viewer->ID;
 		$who     = self::managed_mentor( (int) $mentor->ID );
-		$waits   = __( 'Waits', 'wpcredits-program-manager' );
+		$waits   = __( 'Pending', 'wpcredits-program-manager' );
 		$aside   = __( 'With the mentor', 'wpcredits-program-manager' );
 		$flags   = class_exists( 'WPCPM_Student_Flags' );
 		$said    = $flags ? WPCPM_Student_Flags::said() : null;

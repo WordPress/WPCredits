@@ -217,26 +217,22 @@ class WPCPM_Dashboards {
 		}
 
 		// The Students and Mentors screens at their Sync tab, where the sync the sentence asks for runs,
-		// rather than the Accounts tab each opens on; the Institutions screen at its Accounts tab,
+		// rather than the Accounts tab each opens on, or once the site keeps the record the Students view and the
+		// Mentor applications view, which the sentence then names; the Institutions screen at its Accounts tab,
 		// where the accounts the sentence asks for are made, rather than the queue it opens on; the
 		// Sponsors screen at its Accounts tab, where the accounts the sentence asks for are made; every
 		// other screen at its own address.
 		$screens = array(
-			'mentors'        => 'admin.php?page=wpcpm-mentors&tab=sync',
 			'administrators' => 'admin.php?page=wpcpm-administrators',
 			'sponsors'       => 'admin.php?page=wpcpm-sponsors&tab=accounts',
 		);
 
 		$site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 
-		// Once the site keeps the students' and mentors' record neither of their screens has a Sync tab
-		// (`WPCPM_Students::tabs()`, `WPCPM_Mentors::tabs()`), so each is opened at its own address.
-		if ( $site ) {
-			$screens['mentors'] = 'admin.php?page=wpcpm-mentors';
-		}
-
 		if ( 'students' === $module ) {
 			$screen = WPCPM_Admin_Redirects::students( $site ? '' : 'sync' );
+		} elseif ( 'mentors' === $module ) {
+			$screen = WPCPM_Admin_Redirects::mentors( $site ? 'queue' : 'sync' );
 		} elseif ( 'institutions' === $module ) {
 			$screen = WPCPM_Admin_Redirects::institutions( 'accounts' );
 		} else {
@@ -267,7 +263,7 @@ class WPCPM_Dashboards {
 				? __( 'No student accounts yet, so there is nothing to show. A student gets an account when they are enrolled, and is then listed under Students on the Administrator Dashboard.', 'wpcredits-program-manager' )
 				: __( 'No student accounts have been synced yet, so there is nothing to show. Run a sync on the Students screen and they will appear here.', 'wpcredits-program-manager' ),
 			'mentors'        => $site
-				? __( 'No mentor accounts yet, so there is nothing to show. A mentor gets an account from their application, on the Mentors screen.', 'wpcredits-program-manager' )
+				? __( 'No mentor accounts yet, so there is nothing to show. A mentor gets an account from their application, under Mentor applications on the Administrator Dashboard.', 'wpcredits-program-manager' )
 				: __( 'No mentor accounts have been synced yet, so there is nothing to show. Run a sync on the Mentors screen and they will appear here.', 'wpcredits-program-manager' ),
 			// Not "run a sync": the pipeline index can hold every institution in the base and
 			// this page still resolve to nothing, because a manager falls back to the first

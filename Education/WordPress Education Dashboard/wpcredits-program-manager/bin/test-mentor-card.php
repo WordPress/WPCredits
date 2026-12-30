@@ -12,8 +12,8 @@
  *   key draw the head and the one line that says so, and no item.
  * - **The head and the item:** the head says "Mentors" and does not repeat the name; the item's header holds the name
  *   (linked to the profile the record names, never the account's login), the key, the state's tag and the facts (a
- *   country kept as a Countries record ID is never drawn); the key and value table holds nine rows in their order, an
- *   empty value "Not recorded", muted; then two closed folds, Students and History.
+ *   country kept as a Countries record ID is never drawn); the key and value table holds eleven rows in their order, an
+ *   empty value "Not recorded", muted, the last two when the mentor was last seen and when they were invited; then two closed folds, Students and History.
  * - **The Students fold:** the list view's enrollments whose mentor is the key, the current ones first, each group by start
  *   newest first, none last, then by key; a removed enrollment in none; the name linked to the enrollment's card; no
  *   address.
@@ -55,6 +55,7 @@ $GLOBALS['umeta']          = array();
 $GLOBALS['umeta_writes']   = array();
 $GLOBALS['umeta_deletes']  = array();
 $GLOBALS['user_emails']    = array();
+function is_email( $e ) { return false !== filter_var( (string) $e, FILTER_VALIDATE_EMAIL ) ? $e : false; }
 $GLOBALS['user_roles']     = array();
 $GLOBALS['deleted_user_keys'] = array();
 $GLOBALS['transients']     = array();
@@ -777,10 +778,31 @@ require_once __DIR__ . '/stubs/caps.php';
 
 /** The dashboard's address of a view, as the page prints it. */
 class WPCPM_Administrators_Dashboard {
-	const VIEW_ARG = 'wpcpm_view';
+	const VIEW_ARG                 = 'wpcpm_view';
+	const VIEW_MENTOR_APPLICATIONS = 'mentor-applications';
+
+	/** Whether the page draws a view: the applications' as the site has it, unless a check turns it off. */
+	public static function is_view( $view ) {
+		return self::VIEW_MENTOR_APPLICATIONS === $view && empty( $GLOBALS['no_applications_view'] );
+	}
 
 	public static function view_url( $view = 'overview' ) {
 		return 'https://example.org/administrator-dashboard/?wpcpm_view=' . $view;
+	}
+}
+
+/** The Mentor Report Card, published, and whether it opens to the mentor asked about, as a check sets it. */
+$GLOBALS['gate_open'] = true;
+class WPCPM_Mentors_Dashboard {
+	const MENTOR_ARG = 'wpcpm_mentor';
+	public static function page_url() { return 'https://example.org/mentor-report-card/'; }
+	public static function mentor_gate( $gate, $user = null ) { return 'M8' === $gate && $GLOBALS['gate_open']; }
+}
+
+/** The address of an application's own page, as its view makes it. */
+class WPCPM_Mentor_Applications_View {
+	public static function one_url( int $id ): string {
+		return WPCPM_Administrators_Dashboard::view_url( 'mentor-applications' ) . '&wpcpm_mentor_applications_one=' . $id;
 	}
 }
 
@@ -893,6 +915,23 @@ if ( ! class_exists( 'WPCPM_Sponsors_Index' ) ) {
 
 $card_file = WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-card.php';
 $card_here = file_exists( $card_file );
+
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-sign-ins.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-engagement.php';
+
+if ( ! function_exists( 'cache_users' ) ) {
+	function cache_users( $ids ) {}
+}
+
+/** The invitations of the Mentors view, told what to answer; their own suite is bin/test-mentors-bulk.php. */
+class WPCPM_Mentor_Invites {
+	public static function messages( $choice ) { echo $GLOBALS['invite_said'] ?? ''; }
+	public static function told( $id, $state ) { $GLOBALS['invite_asked'][] = array( $id, $state ); return $GLOBALS['invite_line']; }
+	public static function decision( $id, $here, $state ) { $GLOBALS['invite_asked'][] = array( $id, $here, $state ); return $GLOBALS['invite_form']; }
+}
+$GLOBALS['invite_asked'] = array();
+$GLOBALS['invite_line']  = '<b>Never</b>';
+$GLOBALS['invite_form']  = array();
 
 if ( $card_here ) {
 	require_once $card_file;
@@ -1246,7 +1285,7 @@ if ( class_exists( 'WPCPM_Mentor_Card' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are init, the three handlers and render', $methods, array( 'handle_details', 'handle_note', 'handle_state', 'init', 'render' ) );
+	ck( 'the public methods are init, the three handlers, render, and what several mentors at once share', $methods, array( 'change_state', 'handle_details', 'handle_note', 'handle_state', 'init', 'lines', 'render', 'too_long', 'too_long_line' ) );
 	ck( 'the three actions are public, named as the plan names them', array( $class->getConstant( 'ACTION_DETAILS' ), $class->hasConstant( 'ACTION_STATE' ) ? $class->getConstant( 'ACTION_STATE' ) : null, $class->hasConstant( 'ACTION_NOTE' ) ? $class->getConstant( 'ACTION_NOTE' ) : null ), array( 'wpcpm_mentor_details', 'wpcpm_mentor_state', 'wpcpm_mentor_note_add' ) );
 	$shape = static function ( $name ) use ( $class ) {
 		return $class->hasMethod( $name ) ? array( (string) $class->getMethod( $name )->getReturnType(), $class->getMethod( $name )->getNumberOfParameters() ) : array( 'none', -1 );
@@ -1344,10 +1383,12 @@ ck(
 echo "--- site mode, the first mentor\n";
 $site = draw( $m1 );
 
-/** A drawing without the fold "Change the details": the card as it was drawn before the form, for the pins that are about the rest. */
+/** A drawing without what is there only while the site keeps the record: the row Invitation sent, the folds that post and the Decide area with the line under it. */
 function without_change( $html ) {
+	$html = (string) preg_replace( '#<tr role="row"><th[^>]*>Invitation sent</th>.*?</tr>#s', '', $html );
 	$html = (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Change the details</span>.*?</details>#s', '', $html );
 	$html = (string) preg_replace( '#<li class="wpcpm-ui-folds__item"><details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Notes</span>.*?</details></li>#s', '', $html );
+	$html = (string) preg_replace( '#<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Make inactive asks .*?</p>#s', '', $html );
 	$area = decide_of( $html );
 
 	return null === $area ? $html : str_replace( $area, '', $html );
@@ -1391,8 +1432,8 @@ ck(
 	true
 );
 ck(
-	'the table: nine rows in order, each label a row header',
-	array( kv_rows( $site ), substr_count( $site, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">' ), 1 === preg_match( '#<td class="wpcpm-ui-cell--token" role="cell">padure@example.org</td>#', $site ) ),
+	'the table: twelve rows in order, each label a row header',
+	array( kv_rows( $site ), substr_count( $site, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">' ), 1 === preg_match( '#<td class="wpcpm-ui-cell--token" role="cell"><a href="mailto:padure@example.org">padure@example.org</a></td>#', $site ) ),
 	array(
 		array(
 			array( 'Email address', 'padure@example.org' ),
@@ -1404,13 +1445,20 @@ ck(
 			array( 'Sponsor', 'Firma Przykład' ),
 			array( 'Looking for a sponsor', 'Not recorded' ),
 			array( 'Application', 'MAPP-2026-0001' ),
+			array( 'Mentor Report Card', 'Open the Mentor Report Card' ),
+			array( 'Last seen', 'Not on record' ),
+			array( 'Invitation sent', 'Never' ),
 		),
-		9,
+		12,
 		true,
 	)
 );
-ck( 'the value of a row the record leaves empty is "Not recorded", muted, and nothing else is muted', array( substr_count( $site, 'wpcpm-ui-cell--empty' ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not recorded</td>#', $site ) ), array( 1, true ) );
-ck( 'no link in the table: the application is a reference alone, the email an address as typed', array( 1 === preg_match( '#<table.*?</table>#s', $site, $table ) && false === strpos( $table[0], '<a ' ), 1 === preg_match( '#<h2[^>]*><a href="https://profiles.wordpress.org/padure-example/">#', $site ) ), array( true, true ) );
+ck( 'the value of a row the record leaves empty is "Not recorded", and of a mentor never seen "Not on record", both muted, and nothing else is muted', array( substr_count( $site, 'wpcpm-ui-cell--empty' ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not recorded</td>#', $site ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not on record</td>#', $site ) ), array( 2, true, true ) );
+ck( 'three links in the table: the address opens the reader\'s mail, the application\'s reference the application, and the Mentor Report Card opens as this mentor', array( 1 === preg_match( '#<table.*?</table>#s', $site, $table ) ? array( substr_count( $table[0], '<a ' ), false !== strpos( html_entity_decode( $table[0] ), '<a href="https://example.org/administrator-dashboard/?wpcpm_view=mentor-applications&wpcpm_mentor_applications_one=901">MAPP-2026-0001</a>' ), false !== strpos( $table[0], '<a href="https://example.org/mentor-report-card/?wpcpm_mentor=' . (int) WPCPM_People::mentor( $m1, WPCPM_People::SOURCE_RECORD )['user_id'] . '">Open the Mentor Report Card</a>' ) ) : array(), 1 === preg_match( '#<h2[^>]*><a href="https://profiles.wordpress.org/padure-example/">#', $site ) ), array( array( 3, true, true ), true ) );
+$GLOBALS['gate_open'] = false;
+$shut_card            = kv_rows( draw( $m1 ) );
+$GLOBALS['gate_open'] = true;
+ck( 'a mentor whose Mentor Report Card is closed to them has the reason in place of the link', array_column( $shut_card, 1, 0 )['Mentor Report Card'] ?? null, 'Closed while the mentor is inactive' );
 
 $folds = array( fold_of( $site, 'Students' ), fold_of( $site, 'History' ) );
 ck( 'besides the change fold, two folds, in this order, each in a list item, both closed, and no Notes fold', array( 1 === preg_match( '#</table><ul class="wpcpm-ui-folds" role="list"><li class="wpcpm-ui-folds__item"><details[^>]*>.*Students.*</details></li><li class="wpcpm-ui-folds__item"><details[^>]*>.*History.*</details></li></ul></article>$#s', $core ), substr_count( $core, '<details' ), null !== $folds[0] ? $folds[0]['open'] : 'none', null !== $folds[1] ? $folds[1]['open'] : 'none', false === strpos( $core, 'Notes' ) ), array( true, 2, false, false, true ) );
@@ -1457,7 +1505,34 @@ echo "--- the second mentor\n";
 $two = draw( $m2 );
 $two_folds = array( fold_of( $two, 'Students' ), fold_of( $two, 'History' ) );
 ck( 'the country, kept as a Countries record ID, is left out of the facts and "Not recorded" in the table, and the ID is nowhere in the drawing', array( 1 === preg_match( '#<p class="wpcpm-ui-item__facts"><span class="wpcpm-status wpcpm-status--green">Active</span></p>#', $two ), ( kv_rows( $two )[1] ?? null ), false === strpos( $two, $country_id ) ), array( true, array( 'Country', 'Not recorded' ), true ) );
-ck( 'with no start, no "Since" in the facts; the empty rows say "Not recorded"; an empty list of students says so', array( false === strpos( $two, 'Since' ), array_column( kv_rows( $two ), 1 ), null !== $two_folds[0] ? $two_folds[0]['second'] : null, null !== $two_folds[0] ? $two_folds[0]['body'] : null ), array( true, array( 'zdzblo@example.org', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded' ), '0 current students', '<p class="wpcpm-ui-list__empty">No student has this mentor.</p>' ) );
+/**
+ * What the row Email address holds.
+ *
+ * @param string $key The mentor.
+ * @return string Its markup.
+ */
+function mail_cell( $key ) {
+	return 1 === preg_match( '#>Email address</th><td[^>]*>(.*?)</td>#s', draw( $key ), $m ) ? $m[1] : 'NO ROW';
+}
+
+$mail_before = $GLOBALS['user_emails'];
+$mail_cells  = array( mail_cell( $m1 ) );
+foreach ( array( 'PADURE@example.org', 'other@example.org', 'odd?name+tag@example.org' ) as $of_account ) {
+	$GLOBALS['user_emails'][21] = $of_account;
+	$mail_cells[]               = mail_cell( $m1 );
+}
+$GLOBALS['user_emails'] = $mail_before;
+ck(
+	'Email address is the one the mentor is written to, a link: the record\'s while the account holds none; the account\'s, and the record\'s named when it is another; an unusual one whole in the link',
+	$mail_cells,
+	array(
+		'<a href="mailto:padure@example.org">padure@example.org</a>',
+		'<a href="mailto:padure@example.org">padure@example.org</a>',
+		'<a href="mailto:other@example.org">other@example.org</a>. The record has another one: padure@example.org',
+		'<a href="mailto:odd%3Fname%2Btag@example.org">odd?name+tag@example.org</a>. The record has another one: padure@example.org',
+	)
+);
+ck( 'with no start, no "Since" in the facts; the empty rows say "Not recorded", and what is not known of the account in its own words; an empty list of students says so', array( false === strpos( $two, 'Since' ), array_column( kv_rows( $two ), 1 ), null !== $two_folds[0] ? $two_folds[0]['second'] : null, null !== $two_folds[0] ? $two_folds[0]['body'] : null ), array( true, array( 'zdzblo@example.org', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Not recorded', 'Open the Mentor Report Card', 'Not on record', 'Never' ), '0 current students', '<p class="wpcpm-ui-list__empty">No student has this mentor.</p>' ) );
 $two_rows = null !== $two_folds[1] ? list_rows( $two_folds[1]['body'] ) : array();
 ck( 'fifty history rows, the latest first (Entry 51 to Entry 2), and the oldest not drawn', array( count( $two_rows ), $two_rows[0]['name'] ?? '', $two_rows[49]['name'] ?? '', false === strpos( $two, 'Entry 1.' ) ), array( 50, 'Entry 51.', 'Entry 2.', true ) );
 ck( 'and the muted line "Showing the latest 50." right after the list, once', array( substr_count( $two, 'Showing the latest 50.' ), null !== $two_folds[1] && 1 === preg_match( '#</ul><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Showing the latest 50\.</p>$#', $two_folds[1]['body'] ) ), array( 1, true ) );
@@ -1485,7 +1560,7 @@ echo "--- escaping, and the inactive mentor\n";
 $z = draw( $m5 );
 ck( 'a name with markup is printed escaped, in the title and nowhere raw, and so is a country', array( false !== strpos( $z, '<h2 class="wpcpm-ui-item__title" id="wpcpm-mentor-record-title">&lt;b&gt;Z&lt;/b&gt;<code' ), false === strpos( $z, '<b>Z</b>' ), false !== strpos( $z, '&lt;i&gt;Nowhere&lt;/i&gt;' ), false === strpos( $z, '<i>' ) ), array( true, true, true, true ) );
 $inactive = draw( $m3 );
-ck( 'an inactive mentor: a neutral "Inactive" tag, "Held by no account" first, the country and the start; no students, no history', array( 1 === preg_match( '#<p class="wpcpm-ui-item__facts"><span class="wpcpm-status">Inactive</span><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Held by no account</span><span class="wpcpm-ui-item__fact">Poland</span><span class="wpcpm-ui-item__fact">Since ' . $since_day . '</span></span></p>#', $inactive ), false === strpos( $inactive, 'wpcpm-status--green' ), null !== fold_of( $inactive, 'Students' ) ? fold_of( $inactive, 'Students' )['second'] : null, substr_count( $inactive, '<p class="wpcpm-ui-list__empty">' ), false !== strpos( $inactive, '<p class="wpcpm-ui-list__empty">Nothing has been recorded for this mentor yet.</p>' ), false === strpos( $inactive, '<a href="' ) ), array( true, true, '0 current students', 3, true, true ) );
+ck( 'an inactive mentor: a neutral "Inactive" tag, "Held by no account" first, the country and the start; no students, no history', array( 1 === preg_match( '#<p class="wpcpm-ui-item__facts"><span class="wpcpm-status">Inactive</span><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Held by no account</span><span class="wpcpm-ui-item__fact">Poland</span><span class="wpcpm-ui-item__fact">Since ' . $since_day . '</span></span></p>#', $inactive ), false === strpos( $inactive, 'wpcpm-status--green' ), null !== fold_of( $inactive, 'Students' ) ? fold_of( $inactive, 'Students' )['second'] : null, substr_count( $inactive, '<p class="wpcpm-ui-list__empty">' ), false !== strpos( $inactive, '<p class="wpcpm-ui-list__empty">Nothing has been recorded for this mentor yet.</p>' ), 1 === substr_count( $inactive, '<a href="' ) && false !== strpos( $inactive, '<a href="mailto:alwaha@example.org">' ) ), array( true, true, '0 current students', 3, true, true ) );
 ck( 'the title of a mentor with no name is the key, and unlinked when the profile names no username', array( false !== strpos( draw( $m3 ), '<h2 class="wpcpm-ui-item__title" id="wpcpm-mentor-record-title">الواحة الخضراء<code' ) ), array( true ) );
 
 // ------------------------------------------------------------------ the rows the record leaves unusual
@@ -2346,6 +2421,7 @@ $a  = draw( $m1 );
 $ad = (string) decide_of( $a );
 ck( 'the active mentor: one Decide area, its id by the key, an h3, after the details fold and before the folds', array( 1 === substr_count( $a, '<div class="wpcpm-ui-decide"' ), 1 === substr_count( $a, 'id="wpcpm-decide-mrec-' . $m1 . '"' ), 1 === preg_match( '#<h3[^>]*>Decide</h3>#', $ad ), strpos( $a, 'Change the details' ) < strpos( $a, 'wpcpm-decide-mrec-' ), strpos( $a, 'wpcpm-decide-mrec-' ) < strpos( $a, '<ul class="wpcpm-ui-folds"' ) ), array( true, true, true, true, true ) );
 ck( 'one danger opener "Make inactive", its confirming button "Make the mentor inactive", the Cancel, and no primary button', array( buttons_of( $ad ), substr_count( $ad, 'class="wpcpm-btn"' ) ), array( array( array( 'wpcpm-btn wpcpm-btn--danger', 'Make inactive' ), array( 'wpcpm-btn wpcpm-btn--danger', 'Make the mentor inactive' ), array( 'wpcpm-btn wpcpm-btn--quiet', 'Cancel' ) ), 0 ) );
+ck( 'under them, before anything is pressed: that Make inactive asks first, and what becomes of the students', false !== strpos( $a, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Make inactive asks you to confirm first. The mentor&#039;s current students keep them as their mentor until you change it on each enrollment.</p>' ), true );
 $box = 1 === preg_match( '#<textarea[^>]*>#', $ad, $tag ) ? $tag[0] : '';
 ck(
 	'its panel: the box "Note", Optional, id and name, at most 5,000 characters, and the hint letter for letter',
@@ -2359,6 +2435,26 @@ ck(
 	array( true, true, true, true, true )
 );
 ck( 'no question on the active mentor\'s button: the panel is the confirmation', 0, substr_count( $ad, 'data-wpcpm-confirm' ) );
+
+// --- the invitation and when they were last seen (1.123.141)
+$holder                  = (int) WPCPM_People::mentor( $m1, WPCPM_People::SOURCE_RECORD )['user_id'];
+$cell_of                 = static function ( $html, $label ) { return array_column( kv_rows( $html ), 1, 0 )[ $label ] ?? null; };
+$GLOBALS['invite_asked'] = array();
+$GLOBALS['invite_form']  = array( 'key' => 'invite', 'label' => 'Send invite', 'kind' => 'secondary', 'confirm' => 'Send it?', 'form_attrs' => array( 'method' => 'post' ), 'hidden' => static function () { echo '<i>posts</i>'; } );
+$GLOBALS['invite_said']  = '<!--invited-->';
+$with                    = draw( $m1 );
+$GLOBALS['invite_said']  = '';
+ck( 'the row Invitation sent and the button are asked for the mentor\'s account and state, and the press comes back to this page', $GLOBALS['invite_asked'], array( array( $holder, 'active' ), array( $holder, 'https://example.org/administrator-dashboard/?wpcpm_view=mentors&wpcpm_mentor=' . $m1, 'active' ) ) );
+ck( 'its words are the invitation\'s own markup, and what the last press did is said once', array( false !== strpos( $with, '<b>Never</b>' ), substr_count( $with, '<!--invited-->' ) ), array( true, 1 ) );
+ck( 'its button stands in Decide with the other one, before the red one', array_column( buttons_of( (string) decide_of( $with ) ), 1 ), array( 'Send invite', 'Make inactive', 'Make the mentor inactive', 'Cancel' ) );
+$GLOBALS['invite_form'] = array();
+$GLOBALS['invite_line'] = 'An Administrator, who needs no invitation';
+ck( 'a mentor who is not invited: the row says why, and there is no button', array( $cell_of( draw( $m1 ), 'Invitation sent' ), array_column( buttons_of( (string) decide_of( draw( $m1 ) ) ), 1 ) ), array( 'An Administrator, who needs no invitation', array( 'Make inactive', 'Make the mentor inactive', 'Cancel' ) ) );
+$GLOBALS['umeta'][ $holder ][ WPCPM_Sign_Ins::META_VISIT ] = 1798423200;
+ck( 'Last seen: the day of the last visit or sign-in, whichever is later', $cell_of( draw( $m1 ), 'Last seen' ), WPCPM_Dates::day( 1798423200 ) );
+unset( $GLOBALS['umeta'][ $holder ][ WPCPM_Sign_Ins::META_VISIT ] );
+ck( 'while the site does not keep the record, the page has neither the row Invitation sent nor its button', array( $cell_of( draw( $m1, 7, false ), 'Invitation sent' ), null === decide_of( draw( $m1, 7, false ) ) ), array( null, true ) );
+$GLOBALS['invite_line'] = '<b>Never</b>';
 
 // --- the inactive mentor
 $i  = draw( $m3 );

@@ -1,58 +1,76 @@
 ## Mentors
 
 1. A person applies and confirms their email address.
-2. You press **Select**. They get the link to the mentors' course.
+2. You press **Select for the course**. They get the link to the mentors' course.
 3. They finish the course, and you make them a mentor. The site makes the account and sends the invitation.
 4. You choose them on a student's card.
 
-Applications are in `WPCredits Program > Mentors > Waiting for review`. Mentors are on the Administrator Dashboard, under **Mentors**.
+The pages for mentors are under **Mentors** in the menu of the Administrator Dashboard: **All mentors**, **Mentor applications**, **Mentor impact** and **Cohort timeline**.
 
 ### Review a mentor application
 
 You get the email "New mentor application".
 
-1. Open `WPCredits Program > Mentors > Waiting for review` and read the application.
-2. Press the button that fits:
+1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row.
+2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
 
 | Button | What happens |
 |---|---|
-| **Select** | You approve the applicant, who gets the course link |
+| **Select for the course** | You approve the applicant, who gets the course link |
 | **Ask for more information** | The applicant gets an email and replies to you |
-| **Second opinion** | The application waits under that name. Nobody is emailed, so tell a colleague. Write a note first |
+| **Second opinion** | The application waits, with your note for a colleague. Nobody is emailed, so tell them |
 | **Decline** | The applicant gets a short email |
 | **Mark as spam** | Nobody is emailed |
 
-**If it goes wrong:** **address not confirmed** means the applicant has not opened the link in their email. Press **Send the confirmation link again** and decide once they have.
+**If it goes wrong:** **Address not confirmed** means the applicant has not opened the link in their email. Press **Send the confirmation link again** and decide once they have.
 
 ### Make the applicant a mentor
 
 The applicant writes that they finished the course.
 
-1. In `WPCredits Program > Mentors > Waiting for review`, open **Selected (course pending)**.
-2. Read the course line. If the course does not show, check it with the applicant.
-3. Press **The course is completed**, with a note on how you know.
+1. In **Mentor applications**, press **Course pending**, then the applicant's name.
+2. Read what the site found on their profile. If the course does not show, check it with the applicant.
+3. Press **The course is completed**, write how you know, and press the button under the note.
 
 The mentor gets an email with a link to set a password.
 
-To check many applicants at once, open `WPCredits Program > Tools > Mentor Status Checker`, press **Run check (report only)**, then **Promote all eligible**.
+For several applicants, select them in the list one by one or with **Select all**, and press **The course is completed**. The next page shows who becomes a mentor. Press the button at its end.
+
+If an applicant writes that they are not going on, open the application and press **Withdraw**.
+
+To check every applicant's profile at once, open `WPCredits Program > Tools > Mentor Status Checker`, press **Run check (report only)**, then **Promote all eligible**.
 
 **If it goes wrong:** No button? Tick **Make mentors from applications** in Settings, tab **Students and mentors**.
 
 ### Bring back an application
 
-Open `WPCredits Program > Mentors > Waiting for review`. Look under **Lapsed**, or under **Recently decided** for declined and spam ones.
+In **Mentor applications**, press **Lapsed**, **Declined** or **Spam**, then the applicant's name.
 
-- Declined or lapsed: press **Select**. The course link goes out again.
+- Declined or lapsed: press **Select for the course**. The course link goes out again.
 - Spam: press **Put back in the queue**, then decide.
 
 The site deletes spam after 30 days, and declined or lapsed applications after a year.
 
 ### Change a mentor's details
 
-1. On the Administrator Dashboard, choose **Mentors** and press the name. Press **All** to include inactive mentors.
+1. On the Administrator Dashboard, choose **All mentors** and press the name. Press **All** to include inactive mentors.
 2. Open **Change the details**, make the change and press **Save the details**.
 
-To see the mentor's own page, go to `WPCredits Program > Mentors > Accounts` and press **View page**.
+To see what the mentor sees, press **Open the Mentor Report Card** on the same page.
+
+### Invite mentors
+
+A mentor needs the invitation to set a password. Somebody you make a mentor gets it by itself.
+
+Only active mentors can be invited. A mentor who is also an Administrator gets no invitation, because they can sign in already.
+
+1. Choose **All mentors** on the Administrator Dashboard.
+2. For one mentor, press their name, then **Send invite** or **Resend invite**.
+3. For several, choose **Never invited** under **Invitation** and press **Show**.
+4. Select the mentors in the list and press **Send invites**. A gray button fits none of the mentors you selected. **Select all** takes everyone on the page. When the list has several pages, a second link takes everyone on all of them.
+5. The next page shows who gets an email. Press the button at its end.
+
+To invite people again, choose **Invited** in step 3 and press **Resend invites** in step 4. The link in the earlier email stops working.
 
 ### Pause or end a mentor's work
 
@@ -63,10 +81,12 @@ To see the mentor's own page, go to `WPCredits Program > Mentors > Accounts` and
 
 The mentor keeps the account and can no longer open the Mentor Report Card. To bring them back, press **Make active**.
 
+For several mentors, select them in the list and press **Make inactive**. The next page shows how many current students each one has.
+
 ### Find mentors students cannot book
 
-1. Go to `WPCredits Program > Mentors` and open the **Engagement** tab.
-2. Open **Students, no weekly hours** and **Not seen in 30 days**.
+1. Choose **All mentors** on the Administrator Dashboard.
+2. Under **Follow up**, choose **Students, no weekly hours** and press **Show**. Do the same with **Not seen in 30 days**.
 3. Write to those mentors. The site does not remind them.
 
 If a mentor does not answer, give their students another mentor.
@@ -75,7 +95,7 @@ If a mentor does not answer, give their students another mentor.
 
 1. On the Administrator Dashboard, choose **Mentor impact**.
 2. Read the totals at the top, for example **With students now**, **The longest list** and **Students with no active mentor**.
-3. In the table, read a mentor's row: **In the program** counts their students now, then **To date**, **Graduated**, **Left** and **Schools**. **Calls**, **Group sessions** and **Notes** come from the **Engagement** tab.
+3. In the table, read a mentor's row: **In the program** counts their students now, then **To date**, **Graduated**, **Left** and **Schools**. **Calls**, **Group sessions** and **Notes** are counted from the mentor's account.
 4. To see fewer rows, choose a filter such as **Without a student** or **More than five students**, or type a name under **Find a mentor by name** and press **Show**.
 5. To sort the table, press a column's heading. To save it, press **Download as CSV**.
 

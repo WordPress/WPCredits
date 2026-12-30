@@ -59,7 +59,7 @@ function bulk_press( $method, $html, $words, array $over, $uid = 7 ) {
 }
 /** A press of the bar. */
 function check( $action, array $keys, array $list = array( 'wpcpm_students_show' => 'all' ), $uid = 7 ) {
-	return bulk_press( 'handle_check', page( $list, $uid ), 'several students at once', array( Bulk::ACT => $action, Bulk::FIELD => $keys ), $uid );
+	return bulk_press( 'handle_check', page( $list, $uid ), 'several students at once', array( Bulk::name( 'do' ) => $action, Bulk::name( 'selected' ) => $keys ), $uid );
 }
 /** The address a press went to, as a request's arguments. */
 function way( $went ) {
@@ -112,7 +112,7 @@ ck( 'an action nobody of the page can take is no button: the welcome email once 
 ck( 'the students who left can be reopened, and those never invited still can be', acts_in( page( array( 'wpcpm_students_show' => 'left' ) ) ), array( 'Enrollment' => array( 'Reopen' ), 'Email' => array( 'Send invites' ) ) );
 ck( 'the boxes and the bar are the same under Never invited', array( array_keys( cans_in( page( array( 'wpcpm_students_invite' => 'never' ) ) ) ), array_keys( acts_in( page( array( 'wpcpm_students_invite' => 'never' ) ) ) ) ), array( array( 'ada', 'bob', 'dan', 'eve' ), array( 'Enrollment', 'Email', 'Leaving' ) ) );
 ck( 'where to change one student alone is said over the list', has( plain( $list ), 'Press a name to open one student and change their track, mentor or dates.' ), true );
-ck( 'Select all, with no script: the page drawn with every student selected, and the bar counts them', array( count( selected_in( page( array( 'wpcpm_students_show' => 'all', Bulk::ARG_ALL => '1' ) ) ) ), has( plain( page( array( 'wpcpm_students_show' => 'all', Bulk::ARG_ALL => '1' ) ) ), count( cans_in( $list ) ) . ' selected Press a button.' ) ), array( count( cans_in( $list ) ), true ) );
+ck( 'Select all, with no script: the page drawn with every student selected, and the bar counts them', array( count( selected_in( page( array( 'wpcpm_students_show' => 'all', Bulk::name( 'select' ) => '1' ) ) ) ), has( plain( page( array( 'wpcpm_students_show' => 'all', Bulk::name( 'select' ) => '1' ) ) ), count( cans_in( $list ) ) . ' selected Press a button.' ) ), array( count( cans_in( $list ) ), true ) );
 ck( 'nobody in the list: no bar', has( page( array( 'wpcpm_students_find' => 'nobody' ) ), 'wpcpm-ui-pick-bar' ), false );
 $GLOBALS['on_site'] = false;
 $off                = page();
@@ -136,7 +136,7 @@ here();
 $at   = array( 'wpcpm_students_show' => 'all', 'wpcpm_students_track' => 'track-dev', 'wpcpm_students_sort' => 'started' );
 $went = check( 'graduate', array( 'ada', 'cid', 'fay', 'hal' ), $at );
 $way  = way( $went );
-ck( 'a press of the bar does nothing but open the page, whose address holds the list as it stood', array( $GLOBALS['performed'], array_diff_key( $way, array( Bulk::ARG_CHECK => 1 ) ), strlen( $way[ Bulk::ARG_CHECK ] ?? '' ) ), array( array(), $at, 20 ) );
+ck( 'a press of the bar does nothing but open the page, whose address holds the list as it stood', array( $GLOBALS['performed'], array_diff_key( $way, array( Bulk::name( 'check' ) => 1 ) ), strlen( $way[ Bulk::name( 'check' ) ] ?? '' ) ), array( array(), $at, 20 ) );
 $page = page( $way );
 ck( 'its title says the act and for how many, then what happens and that nothing has yet', array( title_in( $page ), ledes_in( $page ) ), array( 'Graduate 2 students', array( 'They graduate on the day you choose.', 'Nothing is done until you press Graduate 2 students.' ) ) );
 ck( 'who is left out, and why, by name', out_in( $page ), array( '2 of the 4 you selected are left out', 'Waiting for a decision now, so this does not fit: Example Fay.', 'Dropped out now, so this does not fit: Example Hal.' ) );
@@ -256,6 +256,29 @@ $GLOBALS['enrollments'][1]['state'] = 'paused';
 bulk_press( 'handle_do', $page, 'Pause 3 enrollments', array() );
 ck( 'one somebody else changed while the page was open is left as it is, and named', array( told_in( page() ), array_column( $GLOBALS['performed'], 1 ) ), array( array( 'success: 2 students are now Paused: Example Ada, Example Cid. Nobody was emailed.', 'warning: Changed by somebody else in the meantime, so nothing was done for them: Example Bob.' ), array( 'ada', 'cid' ) ) );
 
+here();
+$page                                = opened( 'invite', array( 'ada', 'bob' ) );
+$GLOBALS['users'][202]->user_email = 'other@example.test';
+$GLOBALS['queued']                   = array();
+bulk_press( 'handle_do', $page, 'Send 2 invitations', array() );
+ck( 'one whose account got another address since the page was drawn is sent nothing, and is named', array( $GLOBALS['queued'], told_in( page() ) ), array( array( array( array( 201 ), false ) ), array( 'success: Queued 1, resend 0. They go to: Example Ada.', 'warning: Changed by somebody else in the meantime, so nothing was done for them: Example Bob.' ) ) );
+here();
+student( 220, 'Example Zoe' );
+$page                                 = opened( 'graduate', array( 'ada', 'cid' ) );
+$GLOBALS['enrollments'][0]['user_id'] = 220;
+bulk_press( 'handle_do', $page, 'Graduate 2 students', array( 'graduates_on' => gmdate( 'Y-m-d' ) ) );
+ck( 'and one whose enrollment got another account is not graduated, since the certificate email would go there', array( array_column( $GLOBALS['performed'], 1 ), told_in( page() )[1] ?? '' ), array( array( 'cid' ), 'warning: Changed by somebody else in the meantime, so nothing was done for them: Example Ada.' ) );
+here();
+$GLOBALS['enrollments'][0]['user_id'] = 0;
+$page                                 = opened( 'pause', array( 'ada' ) );
+$GLOBALS['enrollments'][0]['email']   = 'other@example.test';
+bulk_press( 'handle_do', $page, 'Pause 1 enrollment', array() );
+ck( 'with no account it is the enrollment\'s own address that counts', array( $GLOBALS['performed'], has( told_in( page() )[0] ?? '', 'Changed by somebody else in the meantime, so nothing was done for them: Example Ada.' ) ), array( array(), true ) );
+
+here();
+WPCPM_Flash::keep( WPCPM_Students_Bulk::KEPT, array( 'id' => 'before', 'action' => 'pause', 'rows' => array( 'ada enrolled' ), 'spared' => array() ), array(), HOUR_IN_SECONDS );
+ck( 'a page drawn before 1.123.141, which kept no account and no address, is out of date', WPCPM_Students_Bulk::drafted( 'before' ), null );
+
 echo "\n=== Everybody the filters leave, on every page ===\n";
 
 /** The bar's links: words => the request each opens. */
@@ -279,8 +302,8 @@ $whole = page( $every );
 ck( 'chosen: the page\'s rows are selected, and the bar counts everybody and says where the others are', array( count( selected_in( $whole ) ), has( plain( $whole ), '70 selected, 20 of them on other pages To leave one out, clear the box; the others stay selected. Press a button.' ) ), array( 50, true ) );
 ck( 'what the script needs to go on counting: how many are on other pages, and what they can take', 1 === preg_match( '#data-wpcpm-rest="20" data-wpcpm-rest-can="([^"]*)"#', $whole, $m ) ? array_values( array_diff( explode( ' ', $m[1] ), array( 'graduate', 'pause', 'pending', 'welcome', 'drop_out', 'not_continuing', 'failed' ) ) ) : 'none', array( 'resume' ) );
 ck( 'an action only a student of another page can take is a button too', array( in_array( 'Resume', acts_in( $list )['Enrollment'], true ), in_array( 'Resume', acts_in( $whole )['Enrollment'], true ) ), array( false, true ) );
-ck( 'the page alone, and nobody, are one press away again', array( links_in( $whole )['Select only the 50 on this page'] ?? null, links_in( $whole )['Clear selection'] ?? null, isset( links_in( $whole )['Select all 70 on all 2 pages'] ) ), array( $all + array( Bulk::ARG_ALL => '1' ), $all, false ) );
-$press = static function ( $html, $act, array $keys ) { return bulk_press( 'handle_check', $html, 'Clear selection', array( Bulk::ACT => $act, Bulk::FIELD => $keys ) ); };
+ck( 'the page alone, and nobody, are one press away again', array( links_in( $whole )['Select only the 50 on this page'] ?? null, links_in( $whole )['Clear selection'] ?? null, isset( links_in( $whole )['Select all 70 on all 2 pages'] ) ), array( $all + array( Bulk::name( 'select' ) => '1' ), $all, false ) );
+$press = static function ( $html, $act, array $keys ) { return bulk_press( 'handle_check', $html, 'Clear selection', array( Bulk::name( 'do' ) => $act, Bulk::name( 'selected' ) => $keys ) ); };
 $went  = $press( $whole, 'pause', selected_in( $whole ) );
 $page  = page( way( $went ) );
 ck( 'the page to check is for everybody of every page it fits, and names who is left out', array( title_in( $page ), count( rows_in( $page ) ), out_in( $page )[0] ?? '' ), array( 'Pause 62 enrollments', 62, '8 of the 70 you selected are left out' ) );
@@ -305,24 +328,24 @@ ck( 'one who came since the list was drawn is on the page to check with the othe
 
 crowd();
 foreach ( range( 61, 170 ) as $n ) { $GLOBALS['enrollments'][] = enrollment( 'z' . $n, 0, 'Example Zoe ' . $n ); }
-$whole = page( array( 'wpcpm_students_find' => 'zoe', Bulk::ARG_ALL => 'every' ) );
+$whole = page( array( 'wpcpm_students_find' => 'zoe', Bulk::name( 'select' ) => 'every' ) );
 $page  = page( way( $press( $whole, 'graduate', selected_in( $whole ) ) ) );
 ck( 'the page to check lists every one of them, however many', array( title_in( $page ), count( rows_in( $page ) ) ), array( 'Graduate 165 students', 165 ) );
 bulk_press( 'handle_do', $page, 'Graduate 165 students', array( 'graduates_on' => gmdate( 'Y-m-d' ) ) );
 ck( 'and each of them is graduated', array( count( $GLOBALS['performed'] ), told_in( page() )[0] ), array( 165, 'success: 165 students are now Graduated: Example Zoe 01, Example Zoe 02, Example Zoe 03, Example Zoe 04, Example Zoe 05 and 160 more. The certificate email went to each of them.' ) );
 crowd();
-$whole = page( array( 'wpcpm_students_show' => 'all', Bulk::ARG_ALL => 'every' ) );
+$whole = page( array( 'wpcpm_students_show' => 'all', Bulk::name( 'select' ) => 'every' ) );
 $page  = page( way( $press( $whole, 'resume', selected_in( $whole ) ) ) );
 ck( 'more than twenty left out: a few are named, then counted', 1 === preg_match( '#Enrolled now, so this does not fit: ([^.]*)\.#', implode( ' ', out_in( $page ) ), $m ) ? array( substr_count( $m[1], 'Example' ), 1 === preg_match( '# and \d+ more$#', $m[1] ) ) : 'not said', array( 5, true ) );
 ck( 'and all of them are one press away, before anything is done', preg_match_all( '#<details class="wpcpm-students-check__all"><summary>([^<]*)</summary><p[^>]*>([^<]*)</p></details>#', $page, $m, PREG_SET_ORDER ) ? array( count( $m ), $m[0][1], substr_count( $m[0][2], ', ' ) + 1, false !== strpos( $m[0][2], 'Example Zoe 55' ) ) : 'none', array( 1, 'Show all 62 names', 62, true ) );
 here();
 $GLOBALS['enrollments'] = array();
 foreach ( range( 1, WPCPM_Students_Bulk::MAX + 1 ) as $n ) { $GLOBALS['enrollments'][] = enrollment( 'k' . $n, 0, 'Example K' . $n ); }
-$whole = page( array( Bulk::ARG_ALL => 'every' ) );
+$whole = page( array( Bulk::name( 'select' ) => 'every' ) );
 $press( $whole, 'pause', selected_in( $whole ) );
 ck( 'more than one press can hold: nothing is cut off, and it says what to do', told_in( page() ), array( 'error: You selected 5001 students, and 5000 is the most at once. Narrow the list first, for example by institution.' ) );
 here();
-ck( 'a selection that is gone, or is another\'s, says so', array( bulk_press( 'handle_check', page(), 'several students at once', array( Bulk::ACT => 'pause', Bulk::BASE => 'gone', Bulk::DRAWN => '', Bulk::FIELD => array( 'ada' ) ) ), told_in( page() ) ), array( 'redirect:' . HERE . '#wpcpm-students-bulk', array( 'error: That page is out of date, so nothing was done. Select the students again.' ) ) );
+ck( 'a selection that is gone, or is another\'s, says so', array( bulk_press( 'handle_check', page(), 'several students at once', array( Bulk::name( 'do' ) => 'pause', Bulk::name( 'base' ) => 'gone', Bulk::name( 'drawn' ) => '', Bulk::name( 'selected' ) => array( 'ada' ) ) ), told_in( page() ) ), array( 'redirect:' . HERE . '#wpcpm-students-bulk', array( 'error: That page is out of date, so nothing was done. Select the students again.' ) ) );
 
 echo "\n=== What the page listed, and nothing else ===\n";
 
@@ -362,7 +385,7 @@ ck( 'nobody selected: back at the bar, saying so', array( $none = check( 'gradua
 ck( 'an action the bar does not have', array( check( 'erase', array( 'ada' ) ), told_in( page() ) ), array( 'redirect:' . HERE . '&wpcpm_students_show=all#wpcpm-students-bulk', array( 'error: Press one of the buttons of the bar.' ) ) );
 $list = page();
 $page = opened( 'pause', array( 'ada' ) );
-$bar  = array( Bulk::ACT => 'pause', Bulk::FIELD => array( 'ada' ) );
+$bar  = array( Bulk::name( 'do' ) => 'pause', Bulk::name( 'selected' ) => array( 'ada' ) );
 ck( 'no nonce; no Administrator; and while the site does not keep the record', array(
 	has( bulk_press( 'handle_check', $list, 'several students at once', array( '_wpnonce' => 'bad' ) + $bar ), 'nonce:' ),
 	has( bulk_press( 'handle_do', $page, 'Pause 1 enrollment', array( '_wpnonce' => 'bad' ) ), 'nonce:' ),

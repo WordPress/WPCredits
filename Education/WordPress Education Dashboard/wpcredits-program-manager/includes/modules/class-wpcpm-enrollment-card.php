@@ -603,26 +603,10 @@ final class WPCPM_Enrollment_Card {
 	 * @return string Escaped markup; '' for none.
 	 */
 	private static function mail_line( array $record ): string {
-		$user    = (int) $record['user_id'] > 0 ? get_userdata( (int) $record['user_id'] ) : false;
-		$kept    = strtolower( self::text( $record['email'] ) );
-		$address = $user ? strtolower( trim( (string) $user->user_email ) ) : '';
-		$address = is_email( $address ) ? $address : $kept;
-
-		if ( ! is_email( $address ) ) {
-			return '';
-		}
-
-		// The name before the @ is encoded: a question mark there would otherwise end the address in the link.
-		$at   = (int) strrpos( $address, '@' );
-		$link = 'mailto:' . rawurlencode( substr( $address, 0, $at ) ) . substr( $address, $at );
-		$line = '<a href="' . esc_url( $link ) . '">' . esc_html( $address ) . '</a>';
-
-		if ( $kept === $address || ! is_email( $kept ) ) {
-			return $line;
-		}
+		$user = (int) $record['user_id'] > 0 ? get_userdata( (int) $record['user_id'] ) : false;
 
 		/* translators: %s: an email address, the one kept with the enrollment, when the student's account has another. */
-		return $line . '. ' . esc_html( sprintf( __( 'The enrollment has another one: %s', 'wpcredits-program-manager' ), $kept ) );
+		return WPCPM_UI::mail_line( $user ? (string) $user->user_email : '', self::text( $record['email'] ), __( 'The enrollment has another one: %s', 'wpcredits-program-manager' ) );
 	}
 
 	/*

@@ -754,7 +754,7 @@ class WPCPM_Institutions_Dashboard {
 				'news'   => self::KIND_NEWS === $kind,
 			);
 		};
-		$waits = __( 'Waits', 'wpcredits-program-manager' );
+		$waits = __( 'Pending', 'wpcredits-program-manager' );
 		$items = array();
 		$news  = array();
 		$first = 'news' !== $part;
@@ -1606,8 +1606,8 @@ class WPCPM_Institutions_Dashboard {
 		// The school an Administrator is looking at travels with every link; a member's own page needs none.
 		$managed = $can_manage ? $record : '';
 		$badge   = static function ( int $n ): string {
-			/* translators: %s: how many things wait for the school's people. */
-			return $n > 0 ? sprintf( _n( '%s waits', '%s wait', $n, 'wpcredits-program-manager' ), number_format_i18n( $n ) ) : '';
+			/* translators: %s: how many things the reader has to act on, 1 or more. The same words stand for every number. */
+			return $n > 0 ? sprintf( __( '%s pending', 'wpcredits-program-manager' ), number_format_i18n( $n ) ) : '';
 		};
 		$names   = array(
 			self::VIEW_OVERVIEW       => array( __( 'Overview', 'wpcredits-program-manager' ), 'home' ),

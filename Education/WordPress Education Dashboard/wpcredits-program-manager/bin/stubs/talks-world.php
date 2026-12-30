@@ -131,6 +131,7 @@ function get_user_by( $field, $value ) { return 'id' === $field ? get_userdata( 
 function get_current_user_id() { return (int) $GLOBALS['uid']; }
 function wp_get_current_user() { return $GLOBALS['users'][ (int) $GLOBALS['uid'] ] ?? new WP_User( 0 ); }
 require_once __DIR__ . '/caps.php';
+require_once __DIR__ . '/plain-address.php';
 require_once __DIR__ . '/specialchars.php';
 function wp_insert_post( $a, $wp_error = false ) {
 	$id            = $GLOBALS['next']++;
@@ -286,6 +287,8 @@ function remove_accents( $s ) { return strtr( (string) $s, array( 'ó' => 'o', '
 class WPCPM_Mentors_Sync {
 	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); }
 	public static function typed_username( $v ) { return strtolower( ltrim( trim( (string) $v ), '@' ) ); }
+	public static function wporg_username( $v ) { return strtolower( basename( rtrim( (string) $v, '/' ) ) ); }
+	public static function send_invite( $id ) { $GLOBALS['mentors_invited'][] = (int) $id; return $GLOBALS['send_answer'] ?? true; }
 }
 class WPCPM_Test_Institutions {
 	const MARK_DASHBOARD = 'wpcpm-badge wpcpm-badge--test';
@@ -398,7 +401,7 @@ class WPCPM_Institutions_Dashboard {
 class WPCPM_Administrators_Dashboard {
 	const VIEW_ARG        = 'wpcpm_view';
 	const ARG_INSTITUTION = 'wpcpm_institution';
-	public static function view_url( $view = 'overview' ) { return 'https://example.test/administrator-dashboard/?wpcpm_view=' . $view; }
+	public static function view_url( $view = 'overview' ) { return wpcpm_test_view_address( 'https://example.test/administrator-dashboard/?wpcpm_view=' . $view, (string) $view ); }
 	public static function is_view( $view ) { return in_array( $view, $GLOBALS['views'] ?? array(), true ); }
 	public static function show_arg( $view ) { return array( 'institution-reports' => 'wpcpm_reports_show', 'institution-accounts' => 'wpcpm_accounts_show' )[ $view ] ?? ''; }
 	public static function card_url( $card, $item = '' ) { return 'https://example.test/administrator-dashboard/#' . ( '' !== $item ? $item : 'wpcpm-' . $card ); }

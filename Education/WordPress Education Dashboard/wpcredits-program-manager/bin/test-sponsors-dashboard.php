@@ -1650,7 +1650,7 @@ function wait_row( $kind, $n = 1, $day = '', $record = '' ) {
 		'profile'            => array( 'profile', $num . ( $one ? 'company profile detail missing' : 'company profile details missing' ), 'Fill in what is missing on the company profile.', 'Complete the profile' ),
 	);
 	$row   = $kinds[ $kind ];
-	return '<div class="wpcpm-sponsor__wait"><span class="wpcpm-status wpcpm-status--red">Waits</span><p class="wpcpm-sponsor__wait-text"><strong>' . esc_html( $row[1] ) . '</strong> <span>' . esc_html( $row[2] ) . '</span></p><a class="wpcpm-btn wpcpm-btn--secondary" href="' . wpcpm_test_sponsor_card_url( WPCPM_Sponsors_Dashboard::page_url(), $row[0], $record ) . '">' . esc_html( $row[3] ) . '</a></div>';
+	return '<div class="wpcpm-sponsor__wait"><span class="wpcpm-status wpcpm-status--red">Pending</span><p class="wpcpm-sponsor__wait-text"><strong>' . esc_html( $row[1] ) . '</strong> <span>' . esc_html( $row[2] ) . '</span></p><a class="wpcpm-btn wpcpm-btn--secondary" href="' . wpcpm_test_sponsor_card_url( WPCPM_Sponsors_Dashboard::page_url(), $row[0], $record ) . '">' . esc_html( $row[3] ) . '</a></div>';
 }
 /**
  * What waits as waiting_items() answers it, each the card that holds it and how many, in order.
@@ -1937,7 +1937,7 @@ ck( 'the switch off, one offer returned with a note: that row alone waits, its r
 	rows_without_card( $one_waiting ),
 	strpos( $one_waiting, 'Nothing waits for you' ),
 	menu_counts( $one_waiting ),
-), array( waiting_section( array( wait_row( 'returned' ) ) ), array(), false, array( 'Overview' => '1 waits (red)', 'Offers' => '1 waits (red)' ) ) );
+), array( waiting_section( array( wait_row( 'returned' ) ) ), array(), false, array( 'Overview' => '1 pending (red)', 'Offers' => '1 pending (red)' ) ) );
 
 // Each kind has its row, in the order the owner approved, a kind at 0 has none, and a company with two
 // details missing counts them: offers returned (two, so plural), one running low and three not switched on
@@ -1962,7 +1962,7 @@ ck( 'the switch off, every kind waiting: the offers returned, running low and no
 	wait_row( 'agreement returned' ),
 	wait_row( 'profile', 2 ),
 ) ), array(), array( 'offers 2', 'offers 1', 'offers 3', 'posts 1', 'agreement 1', 'profile 2' ) ) );
-ck( 'and the menu counts them in red beside the views that hold them: seven beside Offers, two beside Your company, one beside Agreement, and the ten beside Overview, which a screen reader hears with the item\'s name', array( menu_counts( $every_off ), false !== strpos( $every_off, '<span class="wpcpm-frame__label">Overview<span class="screen-reader-text">, 10 wait</span></span><span aria-hidden="true" class="wpcpm-frame__badge wpcpm-frame__badge--red">10 wait</span>' ) ), array( array( 'Overview' => '10 wait (red)', 'Offers' => '7 wait (red)', 'Your company' => '2 wait (red)', 'Agreement' => '1 waits (red)' ), true ) );
+ck( 'and the menu counts them in red beside the views that hold them: seven beside Offers, two beside Your company, one beside Agreement, and the ten beside Overview, which a screen reader hears with the item\'s name', array( menu_counts( $every_off ), false !== strpos( $every_off, '<span class="wpcpm-frame__label">Overview<span class="screen-reader-text">, 10 pending</span></span><span aria-hidden="true" class="wpcpm-frame__badge wpcpm-frame__badge--red">10 pending</span>' ) ), array( array( 'Overview' => '10 pending (red)', 'Offers' => '7 pending (red)', 'Your company' => '2 pending (red)', 'Agreement' => '1 pending (red)' ), true ) );
 // The singular and the plural of each label: one returned offer and two running low, one not switched
 // on yet, the agreement out of force, not sent back, and one profile detail missing.
 $GLOBALS['offers_waiting']    = array( $A => offers_waiting( 1, 2, 1 ) );
@@ -1985,7 +1985,7 @@ $GLOBALS['agreement_waiting'] = array();
 $GLOBALS['posts_returned']    = array();
 WPCPM_Sponsors_Index::patch( $A, array( 'contact_email' => $A_email ) );
 $many = $D::render();
-ck( 'a kind at zero draws no row, and a count reads as the site writes numbers: fifteen hundred offers not switched on yet, alone, in the row and in the menu', array( waiting_of( $many ), menu_counts( $many ) ), array( waiting_section( array( wait_row( 'draft', 1500 ) ) ), array( 'Overview' => '1,500 wait (red)', 'Offers' => '1,500 wait (red)' ) ) );
+ck( 'a kind at zero draws no row, and a count reads as the site writes numbers: fifteen hundred offers not switched on yet, alone, in the row and in the menu', array( waiting_of( $many ), menu_counts( $many ) ), array( waiting_section( array( wait_row( 'draft', 1500 ) ) ), array( 'Overview' => '1,500 pending (red)', 'Offers' => '1,500 pending (red)' ) ) );
 // Posts: the row is drawn only while the Posts card is, asked the card's own way (draws()), however
 // many posts it counts as returned.
 $GLOBALS['offers_waiting'] = array();
@@ -2026,7 +2026,7 @@ foreach ( $tier_cases as $case ) {
 	), array(
 		null === $case[3] ? nothing_waits() : waiting_section( array( wait_row( $case[3][0], 1, $case[3][1] ) ) ),
 		array(),
-		null === $case[3] ? array() : array( 'Overview' => '1 waits (red)', 'Your sponsorship' => '1 waits (red)' ),
+		null === $case[3] ? array() : array( 'Overview' => '1 pending (red)', 'Your sponsorship' => '1 pending (red)' ),
 	) );
 }
 // The Sponsorship card's own note says the same of the same term: the thirty-day note is drawn exactly
@@ -2097,7 +2097,7 @@ ck( 'the latest event returned with a note: one row that says so, linked to the 
 	rows_without_card( $event_page ),
 	false !== strpos( $events_card, 'Your last plan was returned: Please add an agenda.' ),
 	menu_counts( $event_page ),
-), array( 'Please add an agenda.', waiting_section( array( wait_row( 'event' ) ) ), array(), true, array( 'Overview' => '1 waits (red)', 'Your sponsorship' => '1 waits (red)' ) ) );
+), array( 'Please add an agenda.', waiting_section( array( wait_row( 'event' ) ) ), array(), true, array( 'Overview' => '1 pending (red)', 'Your sponsorship' => '1 pending (red)' ) ) );
 // The note belongs to the running term (1.123.40). The plan returned above is dated November 2, in the
 // term that began on October 1, the day after the last day of the final report (`WPCPM_Sponsor_Event::term_from()`).
 // Dated September 25 instead it is the term before's, and a renewal has left it behind: neither the
@@ -2236,14 +2236,14 @@ ck( 'all eight at once, in the approved order, each a row that lands on a card i
 // retired strip's tiles is printed. The tag is the frame's, a rule of its sheet, the row the page's own.
 $eight_views = implode( '', every_view() );
 ck( 'every row of the eight carries the red status tag in words, and no row a class of its own; nothing of the strip\'s tiles is on any view, and the tag and the row are dressed by the parts\' sheet and the page\'s', array(
-	substr_count( waiting_of( $eight ), '<span class="wpcpm-status wpcpm-status--red">Waits</span>' ),
+	substr_count( waiting_of( $eight ), '<span class="wpcpm-status wpcpm-status--red">Pending</span>' ),
 	preg_match_all( '#<div class="wpcpm-sponsor__wait">#', $eight ),
 	preg_match_all( '#class="wpcpm-sponsor__wait [^"]*"#', $eight_views ),
 	strpos( $eight_views, 'wpcpm-attention' ),
 	isset( sheet_rules( 'parts.css' )['|.wpcpm-status--red'] ),
 	isset( sheet_rules( 'sponsor.css' )['|.wpcpm-sponsor__wait'] ),
 ), array( 8, 8, 0, false, true, true ) );
-ck( 'and the menu counts what waits in each view: eight beside Overview, the term and the event beside Your sponsorship, the three offers and the post beside Offers, the profile beside Your company and the agreement beside Agreement, each in red, on every view alike', array( menu_counts( $eight ), menu_counts( in_view( 'company' ) ) === menu_counts( $eight ) ), array( array( 'Overview' => '8 wait (red)', 'Your sponsorship' => '2 wait (red)', 'Offers' => '4 wait (red)', 'Your company' => '1 waits (red)', 'Agreement' => '1 waits (red)' ), true ) );
+ck( 'and the menu counts what waits in each view: eight beside Overview, the term and the event beside Your sponsorship, the three offers and the post beside Offers, the profile beside Your company and the agreement beside Agreement, each in red, on every view alike', array( menu_counts( $eight ), menu_counts( in_view( 'company' ) ) === menu_counts( $eight ) ), array( array( 'Overview' => '8 pending (red)', 'Your sponsorship' => '2 pending (red)', 'Offers' => '4 pending (red)', 'Your company' => '1 pending (red)', 'Agreement' => '1 pending (red)' ), true ) );
 // Each view draws the cards VIEW_CARDS lists for it, which is what card_url() routes by, so a link to a
 // card always lands where the card is: every card here, the Usage card's view aside, whose card this
 // suite does not load.

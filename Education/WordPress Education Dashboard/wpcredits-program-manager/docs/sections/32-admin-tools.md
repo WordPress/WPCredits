@@ -63,7 +63,7 @@ Some emails have a second version, for example for a mentor with no meeting link
 |---|---|---|
 | **Mentor application received** | The applicant | They apply |
 | **New mentor application** | Administrators | The application passes the checks |
-| **Selected to mentor** | The applicant | You press **Select** |
+| **Selected to mentor** | The applicant | You press **Select for the course** |
 | **More information asked of a mentor applicant** | The applicant | You press **Ask for more information** |
 | **Mentor application declined** | The applicant | You press **Decline** |
 
@@ -158,7 +158,7 @@ See [[Edit an email]] and [[See what the site sent to someone]].
 
 ### Mentor Status Checker
 
-The checker reads WordPress.org profiles and looks for the mentors' course. It reads only applications under **Selected (course pending)**.
+The checker reads WordPress.org profiles and looks for the mentors' course. It reads only applications under **Course pending**.
 
 | Result | What it means |
 |---|---|

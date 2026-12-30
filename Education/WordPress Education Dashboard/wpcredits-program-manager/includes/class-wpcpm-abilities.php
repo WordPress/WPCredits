@@ -264,7 +264,7 @@ class WPCPM_Abilities {
 			),
 			'wpcpm/mentor-engagement-summary' => array(
 				__( 'Mentor engagement', 'wpcredits-program-manager' ),
-				__( 'How many active mentors signed in, were seen, acted or stayed idle, as the Engagement tab counts them, as of a day.', 'wpcredits-program-manager' ),
+				__( 'How many active mentors signed in, were seen, acted or stayed idle, as the Mentor engagement card counts them, as of a day.', 'wpcredits-program-manager' ),
 				'engagement',
 			),
 			'wpcpm/institution-summary'       => array(

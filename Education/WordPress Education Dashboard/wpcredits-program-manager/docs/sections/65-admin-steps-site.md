@@ -201,7 +201,7 @@ Do this after the site moves to a new host.
 Deactivating the plugin deletes nothing. Deleting it deletes the record of students, mentors, schools and sponsors.
 
 1. Ask the host for a full backup, and check that you have it.
-2. On the Administrator Dashboard, open **Students**, choose **All** and press **Download as CSV**.
+2. On the Administrator Dashboard, open **All students**, choose **All** and press **Download as CSV**.
 3. Make every post and page for one group private. Without the plugin, everyone can read them.
 4. Ask everyone with Claude access to delete their application password. Without the plugin, it opens their whole account.
 5. In `Plugins`, deactivate the plugin and press **Delete**.

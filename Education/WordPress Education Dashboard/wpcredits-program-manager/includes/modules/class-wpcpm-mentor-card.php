@@ -272,30 +272,20 @@ final class WPCPM_Mentor_Card {
 			);
 		}
 
-		if ( mb_strlen( trim( $note ), 'UTF-8' ) > WPCPM_Person_Notes::MAX_LENGTH ) {
+		if ( self::too_long( $note ) ) {
 			self::keep_note( $form, $key, $note, array( 'note' => self::too_long_line() ) );
 			self::leave( $key, 'error', '', self::OPEN_STATE );
 		}
 
-		$done = WPCPM_Mentor_Records::set_state(
-			$key,
-			$to,
-			array(
-				'actor'  => get_current_user_id(),
-				'ground' => 'manager',
-				'note'   => $note,
-			)
-		);
+		$came = self::change_state( $key, $to, $note, get_current_user_id() );
 
-		if ( is_wp_error( $done ) ) {
-			$made = self::made_but_not_written( $done );
-
+		if ( '' !== $came['said'] ) {
 			// A state that did change has no panel to draw the note in; one that did not keeps it for the next drawing.
-			if ( ! $made && WPCPM_Mentor_Records::INACTIVE === $to ) {
+			if ( ! $came['made'] && WPCPM_Mentor_Records::INACTIVE === $to ) {
 				self::keep_note( $form, $key, $note );
 			}
 
-			self::leave( $key, 'error', self::state_refusal_line( $done, (int) $record['post_id'] ), ! $made && WPCPM_Mentor_Records::INACTIVE === $to ? self::OPEN_STATE : '' );
+			self::leave( $key, 'error', $came['said'], ! $came['made'] && WPCPM_Mentor_Records::INACTIVE === $to ? self::OPEN_STATE : '' );
 		}
 
 		self::leave(
@@ -306,6 +296,51 @@ final class WPCPM_Mentor_Card {
 				: __( 'The mentor is active again.', 'wpcredits-program-manager' ),
 			''
 		);
+	}
+
+	/**
+	 * Make a mentor active or inactive: what the card's Decide area and the list's bar (`WPCPM_Mentors_Bulk`) both do.
+	 * The caller has checked the nonce, the capability, the mode, the freeze and the note's length.
+	 *
+	 * @param string $key   The mentor's key.
+	 * @param string $to    The state to go to.
+	 * @param string $note  What the history keeps with it; '' for nothing.
+	 * @param int    $actor The Administrator.
+	 * @return array{made: bool, said: string} Whether the state changed, and what to say of it: '' when all went well, why
+	 *                                         not when it did not, or what is missing when it did.
+	 */
+	public static function change_state( string $key, string $to, string $note, int $actor ): array {
+		$done = WPCPM_Mentor_Records::set_state(
+			$key,
+			$to,
+			array(
+				'actor'  => $actor,
+				'ground' => 'manager',
+				'note'   => $note,
+			)
+		);
+
+		if ( ! is_wp_error( $done ) ) {
+			return array(
+				'made' => true,
+				'said' => '',
+			);
+		}
+
+		return array(
+			'made' => self::made_but_not_written( $done ),
+			'said' => self::state_refusal_line( $done, WPCPM_Mentor_Records::find_by_key( $key, true ) ),
+		);
+	}
+
+	/**
+	 * Whether a note is longer than the history keeps.
+	 *
+	 * @param string $note The note.
+	 * @return bool
+	 */
+	public static function too_long( string $note ): bool {
+		return mb_strlen( trim( $note ), 'UTF-8' ) > WPCPM_Person_Notes::MAX_LENGTH;
 	}
 
 	/**
@@ -440,7 +475,7 @@ final class WPCPM_Mentor_Card {
 	 * @param string $text The words posted.
 	 * @return string
 	 */
-	private static function lines( string $text ): string {
+	public static function lines( string $text ): string {
 		return str_replace( "\r\n", "\n", $text );
 	}
 
@@ -570,7 +605,7 @@ final class WPCPM_Mentor_Card {
 	 *
 	 * @return string
 	 */
-	private static function too_long_line(): string {
+	public static function too_long_line(): string {
 		/* translators: %s: the longest note, in characters, formatted for the site's language. */
 		return sprintf( __( 'A note is at most %s characters.', 'wpcredits-program-manager' ), number_format_i18n( WPCPM_Person_Notes::MAX_LENGTH ) );
 	}
@@ -1013,6 +1048,8 @@ final class WPCPM_Mentor_Card {
 			call_user_func( $frame['messages'] );
 		}
 
+		WPCPM_Mentor_Invites::messages( '' );
+
 		if ( ! WPCPM_People::on_site() ) {
 			echo WPCPM_UI::intro( __( 'Read only: the site does not keep the record now. Change students and mentors in Airtable.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
@@ -1199,6 +1236,22 @@ final class WPCPM_Mentor_Card {
 	}
 
 	/**
+	 * The application's reference as the way to the application, where the Administrator Dashboard has its page.
+	 *
+	 * @param array $record The mentor record.
+	 * @return string Escaped markup; '' for a mentor with no application, and while its page is not there.
+	 */
+	private static function application_link( array $record ): string {
+		$reference = self::application( $record );
+
+		if ( '' === $reference || ! WPCPM_Administrators_Dashboard::is_view( WPCPM_Administrators_Dashboard::VIEW_MENTOR_APPLICATIONS ) ) {
+			return '';
+		}
+
+		return '<a href="' . esc_url( WPCPM_Mentor_Applications_View::one_url( (int) $record['application'] ) ) . '">' . esc_html( $reference ) . '</a>';
+	}
+
+	/**
 	 * The words of a yes or no answer the record keeps as text.
 	 *
 	 * @param string $text The cell's text.
@@ -1315,7 +1368,7 @@ final class WPCPM_Mentor_Card {
 			'kind'  => 'token',
 		);
 		$rows  = array(
-			array( __( 'Email address', 'wpcredits-program-manager' ), $token, is_scalar( $record['email'] ) ? trim( (string) $record['email'] ) : '' ),
+			array_merge( array( __( 'Email address', 'wpcredits-program-manager' ), $token ), self::mail_line( $record ) ),
 			array( __( 'Country', 'wpcredits-program-manager' ), $text, self::country( $record ) ),
 			array( __( 'Languages', 'wpcredits-program-manager' ), $text, self::listed( $record['languages'] ) ),
 			array( __( 'Expertise', 'wpcredits-program-manager' ), $text, self::listed( $record['expertise'] ) ),
@@ -1323,7 +1376,9 @@ final class WPCPM_Mentor_Card {
 			array( __( 'Sponsored', 'wpcredits-program-manager' ), $text, self::yes_no( self::sponsorship( $record, 'sponsored' ) ) ),
 			array( __( 'Sponsor', 'wpcredits-program-manager' ), $text, self::sponsor( $record ) ),
 			array( __( 'Looking for a sponsor', 'wpcredits-program-manager' ), $text, self::yes_no( self::sponsorship( $record, 'sponsor_list' ) ) ),
-			array( __( 'Application', 'wpcredits-program-manager' ), $text, self::application( $record ) ),
+			array( __( 'Application', 'wpcredits-program-manager' ), $text, self::application( $record ), null, self::application_link( $record ) ),
+			array_merge( array( __( 'Mentor Report Card', 'wpcredits-program-manager' ), $text ), self::report_card( (int) $record['user_id'] ) ),
+			array( __( 'Last seen', 'wpcredits-program-manager' ), $text, self::last_seen( (int) $record['user_id'] ), __( 'Not on record', 'wpcredits-program-manager' ) ),
 		);
 		$out   = WPCPM_UI::table_open(
 			array( $label, $text ),
@@ -1336,12 +1391,74 @@ final class WPCPM_Mentor_Card {
 		foreach ( $rows as $row ) {
 			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $label, esc_html( $row[0] ) );
 			$out .= '' === $row[2]
-				? WPCPM_UI::cell( $row[1], esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' )
-				: WPCPM_UI::cell( $row[1], esc_html( $row[2] ) );
+				? WPCPM_UI::cell( $row[1], esc_html( $row[3] ?? __( 'Not recorded', 'wpcredits-program-manager' ) ), 'empty' )
+				: WPCPM_UI::cell( $row[1], empty( $row[4] ) ? esc_html( $row[2] ) : $row[4] );
+			$out .= WPCPM_UI::row_close();
+		}
+
+		if ( WPCPM_People::on_site() ) {
+			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $label, esc_html__( 'Invitation sent', 'wpcredits-program-manager' ) );
+			$out .= WPCPM_UI::cell( $text, WPCPM_Mentor_Invites::told( (int) $record['user_id'], (string) $record['state'] ) );
 			$out .= WPCPM_UI::row_close();
 		}
 
 		return $out . WPCPM_UI::table_close();
+	}
+
+	/**
+	 * The address the mentor is written to: their account's, and the record's while no account holds one. A record that keeps
+	 * another address names it, since the mentor may write from it. A student's page says it the same way.
+	 *
+	 * @param array $record The mentor record.
+	 * @return array{0: string, 1: null, 2: string} The words, '' for none; nothing of its own for an empty row; the escaped markup.
+	 */
+	private static function mail_line( array $record ): array {
+		$user = (int) $record['user_id'] > 0 ? get_userdata( (int) $record['user_id'] ) : false;
+		$kept = is_scalar( $record['email'] ) ? trim( (string) $record['email'] ) : '';
+		/* translators: %s: an email address, the one kept with the mentor's record, when the mentor's account has another. */
+		$line = WPCPM_UI::mail_line( $user ? (string) $user->user_email : '', $kept, __( 'The record has another one: %s', 'wpcredits-program-manager' ) );
+
+		// What is kept and is no address is shown as it is, so that somebody can put it right.
+		return array( '' !== $line ? $line : $kept, null, $line );
+	}
+
+	/**
+	 * The way to the Mentor Report Card as this mentor sees it, or why there is none.
+	 *
+	 * @param int $id The mentor's account; 0 for none.
+	 * @return array{0: string, 1: string|null, 2: string} The words, '' for none; what the row says then; the escaped link.
+	 */
+	private static function report_card( int $id ): array {
+		$page = (string) WPCPM_Mentors_Dashboard::page_url();
+		$user = $id > 0 ? get_userdata( $id ) : false;
+
+		if ( ! $user instanceof WP_User ) {
+			return array( '', __( 'No account', 'wpcredits-program-manager' ), '' );
+		}
+
+		if ( '' === $page ) {
+			return array( '', __( 'The page is not published', 'wpcredits-program-manager' ), '' );
+		}
+
+		if ( ! WPCPM_Mentors_Dashboard::mentor_gate( 'M8', $user ) ) {
+			return array( '', __( 'Closed while the mentor is inactive', 'wpcredits-program-manager' ), '' );
+		}
+
+		$words = __( 'Open the Mentor Report Card', 'wpcredits-program-manager' );
+
+		return array( $words, null, '<a href="' . esc_url( add_query_arg( WPCPM_Mentors_Dashboard::MENTOR_ARG, $id, $page ) ) . '">' . esc_html( $words ) . '</a>' );
+	}
+
+	/**
+	 * The day the mentor's account last signed in or opened the site, whichever is later.
+	 *
+	 * @param int $id The account; 0 for none.
+	 * @return string '' for a mentor with no account, and for one with neither on record.
+	 */
+	private static function last_seen( int $id ): string {
+		$time = WPCPM_Mentor_Engagement::last_seen( array( $id ) )[ $id ] ?? 0;
+
+		return $time > 0 ? WPCPM_Dates::day( $time ) : '';
 	}
 
 	/**
@@ -1639,9 +1756,10 @@ final class WPCPM_Mentor_Card {
 	 */
 
 	/**
-	 * The Decide area: the one decision the mentor's state allows. An active mentor gets Make inactive, a danger decision
-	 * with a panel that holds an optional note; an inactive mentor gets Make active, the primary, at once, with its question.
-	 * The panel is open when a refusal kept the note typed for it.
+	 * The Decide area: the one decision the mentor's state allows, and the invitation. An active mentor gets Make inactive, a
+	 * danger decision with a panel that holds an optional note; an inactive mentor gets Make active, the primary, at once,
+	 * with its question. The panel is open when a refusal kept the note typed for it. Send invite, or Resend invite, stands
+	 * beside it for a mentor who is invited (`WPCPM_Mentor_Invites::barred()`).
 	 *
 	 * @param string $key    The mentor's key.
 	 * @param array  $record The mentor record.
@@ -1714,14 +1832,18 @@ final class WPCPM_Mentor_Card {
 			);
 		}
 
+		$invite = WPCPM_Mentor_Invites::decision( (int) $record['user_id'], add_query_arg( self::ARG_MENTOR, $key, WPCPM_Administrators_Dashboard::view_url( self::VIEW_MENTORS ) ), (string) $record['state'] );
+
+		$hint = 'inactive' === $decision['key'] ? WPCPM_UI::intro( __( 'Make inactive asks you to confirm first. The mentor\'s current students keep them as their mentor until you change it on each enrollment.', 'wpcredits-program-manager' ), 'muted' ) : '';
+
 		return WPCPM_UI::decide(
 			array(
 				'id'        => 'wpcpm-decide-mrec-' . $key,
 				'level'     => 'h3',
 				'side'      => 'front',
-				'decisions' => array( $decision ),
+				'decisions' => array_values( array_filter( array( $decision, $invite ) ) ),
 			)
-		);
+		) . $hint;
 	}
 
 	/**

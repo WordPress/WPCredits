@@ -803,6 +803,7 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-student-registrations-tab.php'         => array( 'admin' ),
 	// Delete for good, on the Registrations view (1.123.140).
 	'includes/modules/class-wpcpm-student-registrations-view.php'        => array( 'administrator-dashboard' ),
+	'includes/modules/class-wpcpm-mentor-applications-view.php'          => array( 'administrator-dashboard' ),
 	// Delete for good, on the Interest from students card (1.123.140).
 	'includes/modules/class-wpcpm-student-interests-card.php'            => array( 'administrator-dashboard' ),
 	// The Interests tab's Delete asks its question on the Students screen (1.123.64).

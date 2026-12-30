@@ -192,7 +192,7 @@ class WPCPM_Mentor_Engagement_Table extends WP_List_Table {
 	 */
 	protected function get_views() {
 		$current = $this->current_view();
-		$base    = admin_url( 'admin.php?page=wpcpm-mentors&tab=engagement' );
+		$base    = WPCPM_Admin_Redirects::mentors( 'engagement' );
 		$links   = array();
 
 		foreach ( WPCPM_Mentor_Engagement::views() as $view => $label ) {

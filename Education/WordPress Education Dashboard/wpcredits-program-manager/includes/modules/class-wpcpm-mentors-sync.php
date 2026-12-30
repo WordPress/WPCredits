@@ -2045,7 +2045,7 @@ class WPCPM_Mentors_Sync {
 			if ( WPCPM_Mail::is_held( $user_id ) ) {
 				$state['notices'][] = sprintf(
 					/* translators: %s: WordPress username. */
-					__( 'No invitation was sent to %s: its invitation is held. Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab sends it.', 'wpcredits-program-manager' ),
+					__( 'No invitation was sent to %s: its invitation is held. Send invite or Resend invite for them under Mentors sends it.', 'wpcredits-program-manager' ),
 					$account->user_login
 				);
 
@@ -2105,8 +2105,8 @@ class WPCPM_Mentors_Sync {
 				sprintf(
 					/* translators: 1: how many mentors whose accounts already existed became active in one run, 2: their WordPress usernames, separated by commas. */
 					_n(
-						'%1$s mentor whose account already existed became active in one run, so none was sent the welcome: %2$s. Its invitation waits in the Mentors screen\'s Accounts tab, where Send invite or Resend invite on its row sends it.',
-						'%1$s mentors whose accounts already existed became active in one run, so none was sent the welcome: %2$s. Their invitations wait in the Mentors screen\'s Accounts tab, where Send invite or Resend invite on each row sends it.',
+						'%1$s mentor whose account already existed became active in one run, so none was sent the welcome: %2$s. Its invitation waits: Send invite or Resend invite for them under Mentors sends it.',
+						'%1$s mentors whose accounts already existed became active in one run, so none was sent the welcome: %2$s. Their invitations wait: Send invite or Resend invite for each of them under Mentors sends it.',
 						count( $ids ),
 						'wpcredits-program-manager'
 					),
@@ -2145,8 +2145,8 @@ class WPCPM_Mentors_Sync {
 				sprintf(
 					/* translators: %s: how many invitations could not be queued. */
 					_n(
-						'%s invitation could not be queued: the queue was busy. Send it from the Accounts tab.',
-						'%s invitations could not be queued: the queue was busy. Send them from the Accounts tab.',
+						'%s invitation could not be queued: the queue was busy. Send it under Mentors.',
+						'%s invitations could not be queued: the queue was busy. Send them under Mentors.',
 						$refused,
 						'wpcredits-program-manager'
 					),

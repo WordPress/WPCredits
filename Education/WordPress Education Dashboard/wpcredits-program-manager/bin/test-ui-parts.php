@@ -999,6 +999,8 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	// the head's one small control in the Viewing as control's classes, its label and a quiet link.
 	'includes/modules/class-wpcpm-institution-talks-bulk-view.php' => array( 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	'includes/modules/class-wpcpm-institution-talks-view.php'   => array( 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
+	// The Mentor applications view (1.123.141): the one div its sets and its search sit in.
+	'includes/modules/class-wpcpm-mentor-applications-view.php' => array( 'wpcpm-ui-bar' ),
 	// The editor's disclosure shell and field sets are containers for shared fields.
 	'includes/modules/class-wpcpm-mentor-availability.php'      => array( 'wpcpm-ui-choices', 'wpcpm-ui-choices--set', 'wpcpm-ui-fold', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-h' ),
 	// The Mentor impact view: the one div its filter and its search sit in, as the Mentors view's (the part prints neither).
@@ -1067,9 +1069,9 @@ ck( 'cell_sub: with markup it prints the markup the caller escaped; with none, t
 // school name (Institutions off Airtable, release 2, Task 15: a 40-character word in it), and the Partnerships view's names, places
 // and next steps (Task 16); no other file. A later task that needs it elsewhere changes this pin on purpose and says so.
 // The departments release adds the institution's name in "Part of <institution>", which a person typed.
-ck( 'breakable: called by what is read before an application is decided (the applicant\'s address), the Accounts view, the Agreements view, the Semester reports view, the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Partnership card, the Partnerships view and its review of a change to several schools, the Students view and its review of a change to several students, the Mentors view (its names and addresses), the mentor card (a student\'s name), the Mentor impact view (a mentor\'s name and an area\'s), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, the Calls agenda, and the line that says which institution a department is part of', array_values( array_filter( array_map( static function ( $file ) {
+ck( 'breakable: called by what is read before an application is decided (the applicant\'s address), the Accounts view, the Agreements view, the Semester reports view, the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Partnership card, the Partnerships view and its review of a change to several schools, the Students view and its review of a change to several students, the Mentors view (its names and addresses) and its review of a change to several mentors, the Mentor applications view (an applicant\'s name) and its page to check, the mentor card (a student\'s name), the Mentor impact view (a mentor\'s name and an area\'s), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, the Calls agenda, and the line that says which institution a department is part of', array_values( array_filter( array_map( static function ( $file ) {
 	return preg_match( '/WPCPM_UI::breakable\(/', (string) file_get_contents( $file ) ) ? basename( $file ) : '';
-}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-accounts-view.php', 'class-wpcpm-institution-agreements-view.php', 'class-wpcpm-institution-groups.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-reports-view.php', 'class-wpcpm-institution-talks-bulk-view.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-institutions.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentor-impact-view.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-student-registrations-view.php', 'class-wpcpm-students-bulk-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php' ) );
+}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-accounts-view.php', 'class-wpcpm-institution-agreements-view.php', 'class-wpcpm-institution-groups.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-reports-view.php', 'class-wpcpm-institution-talks-bulk-view.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-institutions.php', 'class-wpcpm-mentor-applications-bulk-view.php', 'class-wpcpm-mentor-applications-view.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentor-impact-view.php', 'class-wpcpm-mentors-bulk-view.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-student-registrations-view.php', 'class-wpcpm-students-bulk-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php' ) );
 
 // Institution Dashboard, Task 18 fix round 2: note() may print a quotation (a student's released words) and intro() may
 // carry a class of the caller's (a line the print sheet hides). Without the new argument each prints the bytes it printed
@@ -1122,6 +1124,25 @@ ck( 'choices(): a group\'s hint under its legend and its refusal under its optio
 ck( 'choices(): a hint, a group refusal and columns are a group\'s alone: a checkbox alone prints as before', array(
 	md5( WPCPM_UI::choices( array( 'id' => 'x', 'name' => 'x', 'options' => array( '1' => 'One' ), 'need' => 'required', 'hint' => 'H', 'group_problem' => 'P', 'columns' => true ) ) ),
 ), array( '285eca76d9a7d3394ca9ced9bcfde144' ) );
+
+if ( ! function_exists( 'is_email' ) ) {
+	function is_email( $e ) { return false !== filter_var( (string) $e, FILTER_VALIDATE_EMAIL ) ? $e : false; }
+}
+ck( 'mail_line(): the account\'s address in small letters, linked to the reader\'s own mail, else the one kept; the one kept as well when it is another; the name part of the link encoded, the words not; neither is an address: nothing', array(
+	WPCPM_UI::mail_line( ' Ana@Example.org ', 'ana@example.org', 'Another: %s' ),
+	WPCPM_UI::mail_line( '', 'Ana@example.org', 'Another: %s' ),
+	WPCPM_UI::mail_line( 'ana@example.org', 'old+1@example.org', 'Another <b>: %s' ),
+	WPCPM_UI::mail_line( 'ana@example.org', 'no address', 'Another: %s' ),
+	WPCPM_UI::mail_line( 'odd?name+tag@example.org', '', 'Another: %s' ),
+	WPCPM_UI::mail_line( 'no address', 'none', 'Another: %s' ),
+), array(
+	'<a href="mailto:ana@example.org">ana@example.org</a>',
+	'<a href="mailto:ana@example.org">ana@example.org</a>',
+	'<a href="mailto:ana@example.org">ana@example.org</a>. Another &lt;b&gt;: old+1@example.org',
+	'<a href="mailto:ana@example.org">ana@example.org</a>',
+	'<a href="mailto:odd%3Fname%2Btag@example.org">odd?name+tag@example.org</a>',
+	'',
+) );
 
 echo "\n" . ( $fail ? "$fail of $checks checks failed" : "all $checks checks passed" ) . "\n";
 exit( $fail ? 1 : 0 );

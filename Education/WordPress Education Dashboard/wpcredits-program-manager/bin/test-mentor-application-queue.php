@@ -191,6 +191,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-test-institutions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-queue.php';
 
 $fails = 0;
@@ -676,14 +678,14 @@ ck(
 	array_intersect_key( $words, array_flip( array( 'mapp-activated', 'mapp-activated-refused', 'mapp-activated-linked', 'mapp-activated-linked-refused', 'mapp-already', 'mapp-already-mentor', 'mapp-off', 'mapp-busy', 'mapp-no-account', 'mapp-airtable-written', 'mapp-airtable-refused', 'mapp-airtable-not-needed', 'mapp-airtable-gone', 'mapp-acknowledged' ) ) ),
 	array(
 		'mapp-activated'           => array( 'success', 'The applicant is a mentor now: their account is made, the Airtable row written, and the invitation with the welcome is on its way.' ),
-		'mapp-activated-refused'   => array( 'warning', 'The applicant is a mentor now: their account is made and the invitation with the welcome is on its way. Airtable refused the row, so Write the Airtable row again waits on it under Activated.' ),
+		'mapp-activated-refused'   => array( 'warning', 'The applicant is a mentor now: their account is made and the invitation with the welcome is on its way. Airtable refused the row, so Write the Airtable row again waits on it under Made a mentor.' ),
 		'mapp-activated-linked'    => array( 'success', 'The applicant is a mentor now: their existing account is linked, the Airtable row written, and the invitation with the welcome is on its way.' ),
-		'mapp-activated-linked-refused' => array( 'warning', 'The applicant is a mentor now: their existing account is linked and the invitation with the welcome is on its way. Airtable refused the row, so Write the Airtable row again waits on it under Activated.' ),
+		'mapp-activated-linked-refused' => array( 'warning', 'The applicant is a mentor now: their existing account is linked and the invitation with the welcome is on its way. Airtable refused the row, so Write the Airtable row again waits on it under Made a mentor.' ),
 		'mapp-already'             => array( 'warning', 'That application was made a mentor already. Nothing was changed.' ),
-		'mapp-already-mentor'      => array( 'success', 'That applicant is a mentor on this site already: the application is filed under Activated with a note, and nothing was sent or written to Airtable.' ),
+		'mapp-already-mentor'      => array( 'success', 'That applicant is a mentor on this site already: the application is filed under Made a mentor with a note, and nothing was sent or written to Airtable.' ),
 		'mapp-off'                 => array( 'error', 'Nothing was done: Make mentors from applications is off, under Mentor applications on the Students and mentors tab of Settings.' ),
 		'mapp-busy'                => array( 'warning', 'Another request is making that applicant a mentor at this moment. Reload the page in a minute to see where it got to.' ),
-		'mapp-no-account'          => array( 'error', 'The account could not be made, so the application waits under Selected (course pending), with the reason on it.' ),
+		'mapp-no-account'          => array( 'error', 'The account could not be made, so the application waits under Course pending, with the reason on it.' ),
 		'mapp-airtable-written'    => array( 'success', 'The Airtable row is written, and the mentor\'s account holds its record.' ),
 		'mapp-airtable-refused'    => array( 'error', 'Airtable refused the row again. The reason is on the application; nothing else changed.' ),
 		'mapp-airtable-not-needed' => array( 'success', 'Nothing was written: the mentor\'s account holds its Airtable record already.' ),
@@ -704,12 +706,12 @@ ck(
 	'and an invitation held, or not sent to an Administrator, never reads as on its way: the reason, what to do, and the Airtable row\'s fate after it',
 	array_intersect_key( $words, array_flip( array( 'mapp-activated-login', 'mapp-activated-login-refused', 'mapp-activated-record', 'mapp-activated-record-refused', 'mapp-activated-admin', 'mapp-activated-admin-refused' ) ) ),
 	array(
-		'mapp-activated-login'          => array( 'warning', 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. The Airtable row is written.' ),
-		'mapp-activated-login-refused'  => array( 'warning', 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. Airtable refused the row, so Write the Airtable row again waits on it under Activated.' ),
-		'mapp-activated-record'         => array( 'warning', 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. The Airtable row is written.' ),
-		'mapp-activated-record-refused' => array( 'warning', 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. Airtable refused the row, so Write the Airtable row again waits on it under Activated.' ),
+		'mapp-activated-login'          => array( 'warning', 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite for them under Mentors. The Airtable row is written.' ),
+		'mapp-activated-login-refused'  => array( 'warning', 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite for them under Mentors. Airtable refused the row, so Write the Airtable row again waits on it under Made a mentor.' ),
+		'mapp-activated-record'         => array( 'warning', 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors. The Airtable row is written.' ),
+		'mapp-activated-record-refused' => array( 'warning', 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors. Airtable refused the row, so Write the Airtable row again waits on it under Made a mentor.' ),
 		'mapp-activated-admin'          => array( 'success', 'The applicant is a mentor now. No invitation was sent: the account is an Administrator\'s, which signs in already. The Airtable row is written.' ),
-		'mapp-activated-admin-refused'  => array( 'warning', 'The applicant is a mentor now. No invitation was sent: the account is an Administrator\'s, which signs in already. Airtable refused the row, so Write the Airtable row again waits on it under Activated.' ),
+		'mapp-activated-admin-refused'  => array( 'warning', 'The applicant is a mentor now. No invitation was sent: the account is an Administrator\'s, which signs in already. Airtable refused the row, so Write the Airtable row again waits on it under Made a mentor.' ),
 	)
 );
 
@@ -856,18 +858,18 @@ ck( 'the retry is the refused row\'s, asks nothing and has no note box', array( 
 $GLOBALS['log_rows'] = array( array( 'status' => 'failed', 'error' => 'Could not instantiate mail function.', 'sent_at' => gmdate( 'Y-m-d H:i:s', $GLOBALS['now'] + 60 ) ) );
 ck( 'a refused welcome reads as refused, with what to do',
 	WPCPM_Mentor_Application_Queue::invitation_line( get_post( $made ) ),
-	'The invitation with the welcome went to the mail host on October 16, 2026. ' . WPCPM_Mail::invite_refused_message( 'administrator' ) . ' Send invite or Resend invite is on its row in the Mentors screen\'s Accounts tab.' );
+	'The invitation with the welcome went to the mail host on October 16, 2026. ' . WPCPM_Mail::invite_refused_message( 'administrator' ) . ' Press Send invite or Resend invite for them under Mentors.' );
 ck( 'the mail log is asked for the newest mentor invitation to the account\'s own address', end( WPCPM_Mail_Log::$asked ), array( array( 'exact_email' => 'ada@example.test', 'template' => 'invite-mentor' ), 1, 1 ) );
 an_account( 73, 'Bo Example', '', array( 'wpcpm_mentor' ) );
 update_post_meta( $made, WPCPM_Mentor_Application::META_USER, 73 );
 WPCPM_Mail_Log::$asked = array();
-ck( 'an account with no address asks the log nothing, which would read an empty address as anybody\'s', array( WPCPM_Mentor_Application_Queue::invitation_line( get_post( $made ) ), WPCPM_Mail_Log::$asked ), array( 'No invitation has gone since this applicant was made a mentor. Send invite or Resend invite is on its row in the Mentors screen\'s Accounts tab.', array() ) );
+ck( 'an account with no address asks the log nothing, which would read an empty address as anybody\'s', array( WPCPM_Mentor_Application_Queue::invitation_line( get_post( $made ) ), WPCPM_Mail_Log::$asked ), array( 'No invitation has gone since this applicant was made a mentor. Press Send invite or Resend invite for them under Mentors.', array() ) );
 update_post_meta( $made, WPCPM_Mentor_Application::META_USER, 70 );
 $GLOBALS['log_rows']       = array( array( 'status' => 'sent', 'error' => '', 'sent_at' => gmdate( 'Y-m-d H:i:s', $GLOBALS['now'] - 30 * DAY_IN_SECONDS ) ) );
 $GLOBALS['invited_at'][70] = $GLOBALS['now'] - 30 * DAY_IN_SECONDS;
 ck( 'an invitation older than the activation is never read as the welcome: a sent row and a stamp from before it say nothing went since',
 	WPCPM_Mentor_Application_Queue::invitation_line( get_post( $made ) ),
-	'No invitation has gone since this applicant was made a mentor. Send invite or Resend invite is on its row in the Mentors screen\'s Accounts tab.' );
+	'No invitation has gone since this applicant was made a mentor. Press Send invite or Resend invite for them under Mentors.' );
 $GLOBALS['log_rows'] = array( array( 'status' => 'sent', 'error' => '', 'sent_at' => gmdate( 'Y-m-d H:i:s', $GLOBALS['now'] ) ) );
 ck( 'one sent at the activation\'s own second is the welcome', WPCPM_Mentor_Application_Queue::invitation_line( get_post( $made ) ), 'The invitation with the welcome was sent on October 16, 2026.' );
 $GLOBALS['log_rows']       = array();
@@ -888,10 +890,10 @@ foreach ( array( 'login', 'record', 'row', 'email' ) as $how ) {
 ck( 'an invitation the activation held, for an account linked by username alone or while another account also answered, says why and what to do, and an account found any other way reads as one nothing has gone to since',
 	$linked,
 	array(
-		'login'  => 'No invitation has gone since this applicant was made a mentor: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.',
-		'record' => 'No invitation has gone since this applicant was made a mentor: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.',
-		'row'    => 'No invitation has gone since this applicant was made a mentor. Send invite or Resend invite is on its row in the Mentors screen\'s Accounts tab.',
-		'email'  => 'No invitation has gone since this applicant was made a mentor. Send invite or Resend invite is on its row in the Mentors screen\'s Accounts tab.',
+		'login'  => 'No invitation has gone since this applicant was made a mentor: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite for them under Mentors.',
+		'record' => 'No invitation has gone since this applicant was made a mentor: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors.',
+		'row'    => 'No invitation has gone since this applicant was made a mentor. Press Send invite or Resend invite for them under Mentors.',
+		'email'  => 'No invitation has gone since this applicant was made a mentor. Press Send invite or Resend invite for them under Mentors.',
 	) );
 update_post_meta( $made, WPCPM_Mentor_Application::META_LINKED_BY, 'login' );
 $GLOBALS['log_rows'] = array( array( 'status' => 'sent', 'error' => '', 'sent_at' => gmdate( 'Y-m-d H:i:s', $GLOBALS['now'] + DAY_IN_SECONDS ) ) );
@@ -1356,7 +1358,7 @@ ck( 'at exactly fifty, all fifty are listed and nothing says it was cut', array(
 
 echo "\n=== The marks: a row whose acknowledgement never went says so once ===\n";
 
-$none = ' The applicant has no link to confirm the address with, so Select, Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.';
+$none = ' The applicant has no link to confirm the address with, so Select for the course, Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.';
 $mark = function ( $cause ) use ( $none ) {
 	return array( 'unacknowledged', 'acknowledgement not sent', 'The acknowledgement was not sent, because ' . $cause . '.' . $none );
 };
@@ -1388,7 +1390,7 @@ $rows = array(
 		array( 'held', false, array( 'links' ) ),
 		array(
 			array( 'held', 'held', 'The form\'s checks held it for a person to read first. Nobody was refused, and the applicant was acknowledged.' ),
-			array( 'unconfirmed', 'address not confirmed', 'The applicant has not followed the link in the acknowledgement yet, so Select, Ask for more information and Decline wait.' ),
+			array( 'unconfirmed', 'address not confirmed', 'The applicant has not followed the link in the acknowledgement yet, so Select for the course, Ask for more information and Decline wait.' ),
 		),
 	),
 	'acknowledged and confirmed'             => array( array( 'new', true, array() ), array() ),
@@ -1458,14 +1460,14 @@ ck( 'the queue ends its sentence with one help link to the mentor application jo
 
 preg_match_all( '#<li class="([a-z]+)"><a href="([^"]*)"( class="current" aria-current="page")?>([^<]*) <span class="count">\((\d+)\)</span>#', $waiting, $views, PREG_SET_ORDER );
 ck(
-	'six views, each at its own address with its count; Waiting is the queue, its four open states, and Activated comes between Selected and Lapsed',
+	'six views, each at its own address with its count; Needs you is the queue, its four open states, and Made a mentor comes between Course pending and Lapsed',
 	array_map( function ( $v ) { return array( $v[1], $v[4], $v[5], '' !== $v[3] ); }, $views ),
-	array( array( 'waiting', 'Waiting', '3', true ), array( 'info', 'Asked for more information', '1', false ), array( 'second', 'Second opinion', '1', false ), array( 'selected', 'Selected (course pending)', '1', false ), array( 'active', 'Activated', '1', false ), array( 'lapsed', 'Lapsed', '1', false ) )
+	array( array( 'waiting', 'Needs you', '3', true ), array( 'info', 'Asked for more information', '1', false ), array( 'second', 'Second opinion', '1', false ), array( 'selected', 'Course pending', '1', false ), array( 'active', 'Made a mentor', '1', false ), array( 'lapsed', 'Lapsed', '1', false ) )
 );
 ck( 'Activated is at its own address', WPCPM_Mentor_Application_Queue::view_url( 'active' ), 'https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue&mapp_view=active' );
 ck(
 	'the tab says what each decision sends, and how a selected applicant is made a mentor',
-	false !== strpos( $waiting, '<p class="description">People who applied to mentor through the form on the site, oldest first. Select sends the mentors&#039; course invitation link; Ask for more information and Decline send their emails; Second opinion, Mark as spam and Withdraw send nothing. A decision that emails the applicant waits until they have confirmed the address. The course is completed, or the daily check finding the course on the profile, makes a selected applicant a mentor once Make mentors from applications is on.</p>' ),
+	false !== strpos( $waiting, '<p class="description">People who applied to mentor through the form on the site, oldest first. Select for the course sends the mentors&#039; course invitation link; Ask for more information and Decline send their emails; Second opinion, Mark as spam and Withdraw send nothing. A decision that emails the applicant waits until they have confirmed the address. The course is completed, or the daily check finding the course on the profile, makes a selected applicant a mentor once Make mentors from applications is on.</p>' ),
 	true
 );
 preg_match_all( '#<li class="wpcpm-queue-item" id="wpcpm-mentor-application-(\d+)">#', view_part( $waiting ), $listed );
@@ -1482,7 +1484,7 @@ ck(
 );
 ck(
 	'the history names each decision, its day, who took it and the note',
-	array( false !== strpos( $waiting, ': applied, by the site.' ), false !== strpos( $waiting, ': asked for more information, Ida Admin.' ), false !== strpos( $waiting, ': confirmed the address, by the site.' ) ),
+	array( false !== strpos( $waiting, ': applied, by the applicant.' ), false !== strpos( $waiting, ': asked for more information, Ida Admin.' ), false !== strpos( $waiting, ': confirmed the address, by the applicant.' ) ),
 	array( true, true, true )
 );
 preg_match_all( '#<input type="hidden" name="action" value="(wpcpm_mapp_[a-z]+)" /><input type="hidden" name="wpcpm_mapp_app" value="' . $first . '" />#', $waiting, $first_forms );
@@ -1580,7 +1582,7 @@ ck( 'white space around the reference is forgiven',
 	array( $fifty_first ) );
 
 // Every application the tab lists is found, whatever its age and the view it is listed under: the open ones, selected,
-// lapsed, declined (under Recently decided) and made a mentor (under Activated). One filed as spam is never found.
+// lapsed, declined (under Recently decided) and made a mentor (under Made a mentor). One filed as spam is never found.
 $states = array();
 
 foreach ( array( 'new', 'held', 'info', 'second', 'selected', 'lapsed', 'spam', 'declined', 'active' ) as $state ) {
@@ -1612,7 +1614,7 @@ ck( 'and the rest of Recently decided is as it was, the spam row still in it',
 	row_ids( decided_part( $declined ) ),
 	array_values( array_diff( $decided_before, array( $states['declined'] ) ) ) );
 
-// Made a mentor: the row sits under Activated, so the view is set to it, and it is drawn once, in the answer.
+// Made a mentor: the row sits under Made a mentor, so the view is set to it, and it is drawn once, in the answer.
 WPCPM_Mentor_Activation::$activated = array( get_post( $states['active'] ) );
 $activated_view                     = tab_for( reference_for( $states['active'] ), 'active' );
 $activated_part                     = found_part( $activated_view );
@@ -1851,7 +1853,7 @@ ck( 'a refused note lands on its row, its box marked and its typing kept',
 	array( 'mapp-note-short', '#wpcpm-mentor-application-' . $refused_row, true, true, true ) );
 
 reset_world();
-ck( 'a view with nothing in it says so', false !== strpos( tab(), 'Nothing here. New applications appear in Waiting.' ), true );
+ck( 'a view with nothing in it says so', false !== strpos( tab(), 'Nothing here. New applications appear under Needs you.' ), true );
 $GLOBALS['manage'] = array();
 an_application();
 ck( 'and somebody without the capability is shown nothing', tab(), '' );
@@ -1921,6 +1923,10 @@ function queue_days_named( array $recording ) {
 	}
 
 	$days[ 'MAPP-' . wp_date( 'Y' ) . '-' ] = 'MAPP-2026-';
+	// The history names the applicant for what the applicant did since 1.123.141; the recording said the site.
+	$days['by the applicant'] = 'by the site';
+	// The button says what it selects for since 1.123.141; the recording had its first word.
+	$days['Select for the course'] = 'Select';
 
 	array_walk_recursive(
 		$recording,
@@ -1936,9 +1942,9 @@ function queue_days_named( array $recording ) {
 
 $queue_recording = queue_off_recording();
 
-ck( 'with the setting off and no freeze, the Selected and Activated views, every notice and where each press lands are the recording taken on the code before the record was kept on the site',
+ck( 'with the setting off and no freeze, the Course pending and Made a mentor views, every notice and where each press lands are the recording taken on the code before the record was kept on the site, but for the views\' names and the applicant in the history (1.123.141)',
 	array( md5( serialize( queue_days_named( $queue_recording ) ) ), substr_count( $queue_recording['active'], 'Write the Airtable row again' ), count( $queue_recording['presses'] ) ),
-	array( '44c084479550719ee038369ea1c43f21', 1, 15 ) );
+	array( 'ea31a176ae94ad01a09c1abb92e5e8f4', 1, 15 ) );
 
 /*
  * The freeze is the plugin's own class; the mode is stood in, read from the suite's settings, only
@@ -2172,10 +2178,10 @@ ck( 'in site mode the notices of an activation say the record is made, and nothi
 	array(
 		'mapp-activated'           => 'The applicant is a mentor now: their account is made, their record is made, and the invitation with the welcome is on its way.',
 		'mapp-activated-linked'    => 'The applicant is a mentor now: their existing account is linked, their record is made, and the invitation with the welcome is on its way.',
-		'mapp-activated-login'     => 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. The mentor\'s record is made.',
-		'mapp-activated-record'    => 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. The mentor\'s record is made.',
+		'mapp-activated-login'     => 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite for them under Mentors. The mentor\'s record is made.',
+		'mapp-activated-record'    => 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors. The mentor\'s record is made.',
 		'mapp-activated-admin'     => 'The applicant is a mentor now. No invitation was sent: the account is an Administrator\'s, which signs in already. The mentor\'s record is made.',
-		'mapp-already-mentor'      => 'That applicant is a mentor on this site already: the application is filed under Activated with a note, and nothing was sent or changed.',
+		'mapp-already-mentor'      => 'That applicant is a mentor on this site already: the application is filed under Made a mentor with a note, and nothing was sent or changed.',
 		'mapp-airtable-not-needed' => 'There is nothing to write: the mentor\'s record is on the site already.',
 	) );
 $site_sel = an_application( 'selected' );

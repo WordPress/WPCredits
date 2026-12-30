@@ -48,6 +48,10 @@ function esc_url( $url ) {
 	return str_replace( array( '&', "'" ), array( '&#038;', '&#039;' ), $url );
 }
 function is_admin() { return $GLOBALS['admin']; }
+// PHP 7.4, the oldest the plugin runs on, has no str_contains(); WordPress brings its own there.
+if ( ! function_exists( 'str_contains' ) ) {
+	function str_contains( $h, $n ) { return '' === $n || false !== strpos( $h, $n ); }
+}
 function __( $s ) { return $s; }
 function esc_html__( $s ) { return esc_html( $s ); }
 function esc_attr__( $s ) { return esc_attr( $s ); }

@@ -108,7 +108,7 @@ final class WPCPM_Dashboard_Frame {
 	 *                           the page's own head does not already say, such as whose record a page is
 	 *                           when one person may hold several: the Administrator Dashboard passes none
 	 *                           (1.123.70), since it named the page a second time under the page's H1.
-	 *     @type array  $groups  Each `heading` ('' for none) and `items`.
+	 *     @type array  $groups  Each `heading` ('' for none) and `items`, built by `item()` and `section()`.
 	 *     @type array  $help    The help items, under the heading Help.
 	 *     @type string $audience `student`, `mentor`, `institution`, `sponsor` or `administrator`: whose
 	 *                           dashboard this is, which the Ask box sends along so the question is answered
@@ -224,6 +224,27 @@ final class WPCPM_Dashboard_Frame {
 				'external' => false,
 			),
 			$extra
+		);
+	}
+
+	/**
+	 * A section of the menu: a row that opens and closes the rows under it, for a menu with several pages about one
+	 * thing (the owner, 30 December 2026: "organized into collapsible sections related to modules"). It stands among a
+	 * group's `items`, as an item does. The section of the page the reader is on is drawn open; the browser remembers
+	 * the others the reader opens.
+	 *
+	 * @param string $key   The section's name in the browser's memory, which stays when its label changes.
+	 * @param string $label The words.
+	 * @param string $icon  A key of `WPCPM_Icons`.
+	 * @param array  $items The items, as `item()` builds them. With none the section is not drawn.
+	 * @return array
+	 */
+	public static function section( $key, $label, $icon, array $items ) {
+		return array(
+			'section' => sanitize_key( (string) $key ),
+			'label'   => (string) $label,
+			'icon'    => (string) $icon,
+			'items'   => $items,
 		);
 	}
 
@@ -436,7 +457,30 @@ final class WPCPM_Dashboard_Frame {
 			esc_attr__( 'Expand menu', 'wpcredits-program-manager' )
 		);
 
+		// The sections the reader left open are opened before the first paint, so the menu does not move after it.
+		if ( self::has_section( (array) $args['groups'] ) ) {
+			echo '<script>try{var o=(window.localStorage.getItem("wpcpm-frame-sections")||"").split(",");document.currentScript.parentNode.querySelectorAll("details[data-section]").forEach(function(d){if(o.indexOf(d.getAttribute("data-section"))>-1){d.open=true}})}catch(e){}</script>';
+		}
+
 		echo '</div></nav>';
+	}
+
+	/**
+	 * Whether a menu has a section to open.
+	 *
+	 * @param array $groups The menu's groups.
+	 * @return bool
+	 */
+	private static function has_section( array $groups ): bool {
+		foreach ( $groups as $group ) {
+			foreach ( isset( $group['items'] ) ? (array) $group['items'] : array() as $item ) {
+				if ( ! empty( $item['section'] ) && ! empty( $item['items'] ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -468,33 +512,101 @@ final class WPCPM_Dashboard_Frame {
 		}
 
 		foreach ( $items as $item ) {
-			$item = array_merge( self::item( '', '', '' ), (array) $item );
-
-			if ( '' === $item['label'] || '' === $item['url'] ) {
-				continue;
-			}
-
-			$badge = '';
-
-			if ( '' !== (string) $item['badge'] ) {
-				$tone  = in_array( (string) $item['tone'], array( 'red', 'amber', 'blue' ), true ) ? ' wpcpm-frame__badge--' . $item['tone'] : '';
-				$badge = sprintf( '<span class="wpcpm-frame__badge%1$s">%2$s</span>', esc_attr( $tone ), esc_html( (string) $item['badge'] ) );
-			}
-
-			printf(
-				'<li><a class="wpcpm-frame__item%1$s" href="%2$s"%3$s>%4$s<span class="wpcpm-frame__label">%5$s%6$s</span>%7$s%8$s</a></li>',
-				$item['current'] ? ' is-current' : '',
-				esc_url( (string) $item['url'] ),
-				$item['current'] ? ' aria-current="page"' : '',
-				WPCPM_Icons::svg( (string) $item['icon'], 20 ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed icon from WPCPM_Icons.
-				esc_html( (string) $item['label'] ),
-				// The count is part of the link's name, so a screen reader hears "Overview, 2 wait".
-				'' !== $badge ? '<span class="screen-reader-text">, ' . esc_html( (string) $item['badge'] ) . '</span>' : '',
-				$badge ? str_replace( 'class="wpcpm-frame__badge', 'aria-hidden="true" class="wpcpm-frame__badge', $badge ) : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The badge's markup, escaped where it was built above.
-				$item['external'] ? WPCPM_Icons::svg( 'external', 16 ) . '<span class="screen-reader-text"> ' . esc_html__( '(in wp-admin)', 'wpcredits-program-manager' ) . '</span>' : '' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed icon and escaped words.
-			);
+			echo empty( $item['section'] ) ? self::link_row( (array) $item ) : self::section_row( $item ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A row's markup, escaped where it is built.
 		}
 
 		echo '</ul></div>';
+	}
+
+	/**
+	 * One link of the menu.
+	 *
+	 * @param array $item The item, as `item()` builds it.
+	 * @return string The list item, escaped; '' for an item without a label or an address.
+	 */
+	private static function link_row( array $item ): string {
+		$item = array_merge( self::item( '', '', '' ), $item );
+
+		if ( '' === $item['label'] || '' === $item['url'] ) {
+			return '';
+		}
+
+		return sprintf(
+			'<li><a class="wpcpm-frame__item%1$s" href="%2$s"%3$s>%4$s<span class="wpcpm-frame__label">%5$s%6$s</span>%7$s%8$s</a></li>',
+			$item['current'] ? ' is-current' : '',
+			esc_url( (string) $item['url'] ),
+			$item['current'] ? ' aria-current="page"' : '',
+			WPCPM_Icons::svg( (string) $item['icon'], 20 ),
+			esc_html( (string) $item['label'] ),
+			// The count is part of the link's name, so a screen reader hears "Overview, 2 pending".
+			'' !== (string) $item['badge'] ? '<span class="screen-reader-text">, ' . esc_html( (string) $item['badge'] ) . '</span>' : '',
+			self::badge( (string) $item['badge'], (string) $item['tone'] ),
+			$item['external'] ? WPCPM_Icons::svg( 'external', 16 ) . '<span class="screen-reader-text"> ' . esc_html__( '(in wp-admin)', 'wpcredits-program-manager' ) . '</span>' : ''
+		);
+	}
+
+	/**
+	 * One section of the menu: its row, which opens and closes it, and its links. While it is closed, the row carries
+	 * the count of what waits inside it, so a closed section never hides one.
+	 *
+	 * @param array $section The section, as `section()` builds it.
+	 * @return string The list item, escaped; '' for a section with nothing in it.
+	 */
+	private static function section_row( array $section ): string {
+		$rows    = '';
+		$count   = 0;
+		$tone    = '';
+		$current = false;
+
+		foreach ( $section['items'] as $item ) {
+			$rows   .= self::link_row( (array) $item );
+			$current = $current || ! empty( $item['current'] );
+
+			if ( ! empty( $item['badge'] ) ) {
+				$count += (int) preg_replace( '/\D/', '', (string) $item['badge'] );
+				$tone   = '' === $tone || 'red' === $item['tone'] ? (string) $item['tone'] : $tone;
+			}
+		}
+
+		if ( '' === $rows ) {
+			return '';
+		}
+
+		$badge = $count > 0 ? number_format_i18n( $count ) : '';
+
+		return sprintf(
+			'<li><details class="wpcpm-frame__section%1$s" data-section="%2$s"%3$s><summary class="wpcpm-frame__item wpcpm-frame__section-head">%4$s<span class="wpcpm-frame__label">%5$s%6$s</span>%7$s%8$s</summary><ul class="wpcpm-frame__list" aria-label="%9$s">%10$s</ul></details></li>',
+			$current ? ' has-current' : '',
+			esc_attr( (string) $section['section'] ),
+			$current ? ' open' : '',
+			WPCPM_Icons::svg( (string) $section['icon'], 20 ),
+			esc_html( (string) $section['label'] ),
+			// What the open section's links say themselves: the count, and that the reader is on one of them.
+			( '' !== $badge ? '<span class="screen-reader-text wpcpm-frame__section-count">, ' . esc_html( $badge ) . '</span>' : '' )
+				. ( $current ? '<span class="screen-reader-text wpcpm-frame__section-here">, ' . esc_html__( 'with the page you are on', 'wpcredits-program-manager' ) . '</span>' : '' ),
+			self::badge( $badge, $tone ),
+			WPCPM_Icons::svg( 'chevron-down', 16 ),
+			esc_attr( (string) $section['label'] ),
+			$rows
+		);
+	}
+
+	/**
+	 * The count at the end of a row, for the eye alone: the row's name says it too.
+	 *
+	 * @param string $words The words, or '' for none.
+	 * @param string $tone  `red`, `amber` or `blue`, or '' for a plain count.
+	 * @return string Markup, escaped, or ''.
+	 */
+	private static function badge( string $words, string $tone ): string {
+		if ( '' === $words ) {
+			return '';
+		}
+
+		return sprintf(
+			'<span aria-hidden="true" class="wpcpm-frame__badge%1$s">%2$s</span>',
+			in_array( $tone, array( 'red', 'amber', 'blue' ), true ) ? ' wpcpm-frame__badge--' . esc_attr( $tone ) : '',
+			esc_html( $words )
+		);
 	}
 }

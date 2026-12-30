@@ -10,6 +10,7 @@
  */
 
 require_once __DIR__ . '/mentor-applications.php';
+require_once __DIR__ . '/plain-address.php';
 
 $GLOBALS['settings'] = array();
 
@@ -94,7 +95,7 @@ class WPCPM_Administrators_Dashboard {
 	public static function page_url() { return 'https://example.test/administrator-dashboard/'; }
 	const ARG_CARD       = 'wpcpm_card';
 	public static function is_view( $view ) { return in_array( $view, array( 'students', 'student-registrations' ), true ); }
-	public static function view_url( $view ) { return self::page_url() . '?wpcpm_view=' . $view; }
+	public static function view_url( $view ) { return wpcpm_test_view_address( self::page_url() . '?wpcpm_view=' . $view, (string) $view ); }
 	public static function show_arg( $view ) { return 'student-registrations' === $view ? 'wpcpm_registrations_show' : ''; }
 	public static function card_url( $card ) { return self::page_url() . '?wpcpm_card=' . $card; }
 	public static function asked_card_url( $card, array $args = array(), $item = '' ) { return add_query_arg( array( 'wpcpm_card' => $card ) + $args, self::page_url() ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card ); }

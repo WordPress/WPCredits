@@ -280,7 +280,7 @@ function pass( $state = null ) {
 	return $state;
 }
 
-$welcome_held = 'No invitation was sent, since a match by username alone may be somebody else: once that is confirmed, press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.';
+$welcome_held = 'No invitation was sent, since a match by username alone may be somebody else: once that is confirmed, press Send invite or Resend invite for them under Mentors.';
 
 echo "\n=== An account that was an active mentor ===\n";
 fresh();
@@ -385,7 +385,7 @@ for ( $i = 1; $i <= 6; $i++ ) {
 }
 $GLOBALS['pages'] = array( array_slice( $rows, 0, 3 ), array_slice( $rows, 3 ) );
 $state            = pass();
-$brake_notice = '6 mentors whose accounts already existed became active in one run, so none was sent the welcome: mentor-1, mentor-2, mentor-3, mentor-4, mentor-5, mentor-6. Their invitations wait in the Mentors screen\'s Accounts tab, where Send invite or Resend invite on each row sends it.';
+$brake_notice = '6 mentors whose accounts already existed became active in one run, so none was sent the welcome: mentor-1, mentor-2, mentor-3, mentor-4, mentor-5, mentor-6. Their invitations wait: Send invite or Resend invite for each of them under Mentors sends it.';
 ck( 'six accounts that would each be invited in one run, over two requests: none is queued, and the run says so once, naming all six by username',
 	array( $GLOBALS['queued'], $state['stats']['relinked_invited'], array_slice( $state['notices'], 0, 1 ), count( array_filter( $state['notices'], static function ( $n ) { return false !== strpos( $n, 'became active in one run' ); } ) ) ),
 	array( array(), 0, array( $brake_notice ), 1 ) );
@@ -431,7 +431,7 @@ WPCPM_Mail::$after_queue = null;
 $busy_said               = array_values( array_filter( $state['notices'], static function ( $n ) { return false !== strpos( $n, 'the queue was busy' ); } ) );
 ck( 'with the queue\'s lock held by another request after the first, the run counts the one it queued and says the other two could not be queued',
 	array( $GLOBALS['queued'], $state['stats']['relinked_invited'], $busy_said ),
-	array( array( 101 ), 1, array( '2 invitations could not be queued: the queue was busy. Send them from the Accounts tab.' ) ) );
+	array( array( 101 ), 1, array( '2 invitations could not be queued: the queue was busy. Send them under Mentors.' ) ) );
 
 fresh();
 account( 101, 'mentor-1', 'mentor-1@example.test', array( 'wpcpm_student' ) );
@@ -441,7 +441,7 @@ $state                                      = pass();
 $busy_said                                  = array_values( array_filter( $state['notices'], static function ( $n ) { return false !== strpos( $n, 'the queue was busy' ); } ) );
 ck( 'and with it held throughout, the one is counted under nothing and named in the singular',
 	array( $GLOBALS['queued'], $state['stats']['relinked_invited'], $busy_said ),
-	array( array(), 0, array( '1 invitation could not be queued: the queue was busy. Send it from the Accounts tab.' ) ) );
+	array( array(), 0, array( '1 invitation could not be queued: the queue was busy. Send it under Mentors.' ) ) );
 
 // A run that has said a hundred things already: the report keeps the first hundred notices, so the
 // busy notice goes first, where it is kept.
@@ -453,8 +453,8 @@ $crowded                                    = state();
 $crowded['notices']                         = array_fill( 0, 100, 'Something the run said before.' );
 $state                                      = pass( $crowded );
 ck( 'with a hundred notices said already, the busy notice is first, inside the hundred the report keeps',
-	array( array_slice( $state['notices'], 0, 1 ), in_array( '1 invitation could not be queued: the queue was busy. Send it from the Accounts tab.', array_slice( $state['notices'], 0, 100 ), true ) ),
-	array( array( '1 invitation could not be queued: the queue was busy. Send it from the Accounts tab.' ), true ) );
+	array( array_slice( $state['notices'], 0, 1 ), in_array( '1 invitation could not be queued: the queue was busy. Send it under Mentors.', array_slice( $state['notices'], 0, 100 ), true ) ),
+	array( array( '1 invitation could not be queued: the queue was busy. Send it under Mentors.' ), true ) );
 
 fresh();
 $rows = array();
@@ -515,7 +515,7 @@ $state            = pass();
 ck( 'an account whose invitation is held already is queued for nothing, counted under nothing, and its hold is left as it was',
 	array( $GLOBALS['queued'], $state['stats']['relinked_invited'], meta( 71, WPCPM_Mentor_Provision::USER_INVITE_HELD ) ), array( array(), 0, 'record' ) );
 ck( 'and the run names it, since the drain would have passed it over without a word',
-	welcome_notices( $state ), array( 'No invitation was sent to ada-example: its invitation is held. Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab sends it.' ) );
+	welcome_notices( $state ), array( 'No invitation was sent to ada-example: its invitation is held. Send invite or Resend invite for them under Mentors sends it.' ) );
 
 fresh();
 $rows = array();

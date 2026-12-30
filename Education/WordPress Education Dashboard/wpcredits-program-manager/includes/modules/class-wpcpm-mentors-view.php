@@ -11,14 +11,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Where the Administrators see every live mentor record: a view of the Administrator Dashboard's frame, at
- * `?wpcpm_view=mentors`, with each mentor's country, current students, start and state, shown by state (Active, Inactive,
- * All), found by name, address or WordPress.org username, narrowed by country, language and whether a mentor has
- * current students, sorted by a column and drawn a page at a time.
+ * `?wpcpm_view=mentors`, with each mentor's country, current students, start, when they were last seen and state, shown by
+ * state (Active, Inactive, All), found by name, address or WordPress.org username, narrowed by country, language, whether
+ * a mentor has current students, the invitation (`WPCPM_Mentor_Invites`) and what to follow up (`FOLLOW`), sorted by a
+ * column and drawn a page at a time.
+ *
+ * **Several at once:** once the site keeps the record each row has a box, and the bar over the list has every action a
+ * mentor can take (`WPCPM_Mentors_Bulk_View`). A press opens a page to check, in the list's place.
  *
  * **The view:** the head says how many mentors are active and how many of them have no current student; the bar holds the
  * filter (each choice with its count, which neither a search nor a narrowing changes) and the search, and under them the
  * fields that narrow the list, always in view; then one table, a mentor a row, the name the row's one link to the mentor's card
- * (`ARG_MENTOR`), three of its headings links that sort, and under it the paging line; or one line when nothing matches.
+ * (`ARG_MENTOR`), its headings but two links that sort, and under it the paging line; or one line when nothing matches.
  * Once the site keeps the record, a foot offers the list as a CSV file (`handle_csv()`): every page of what the choices
  * leave, with no address in it. With the setting off the view reads the same record and says in one muted line that it
  * is read only until the site keeps the record.
@@ -27,6 +31,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * a time. A mentor's current students are counted from the list's enrollments. The address and the profile are matched
  * and never carried into a row. The languages are not in the list view: they are read from the records in one query of
  * their own meta key (`languages()`), so no other value of a record is loaded for them.
+ *
+ * **To follow up** are the mentors a figure of the card Mentor engagement counts, by the card's own rule
+ * (`WPCPM_Mentor_Engagement::in_view()`), so the card and the list name the same people.
  *
  * The view changes no record and asks Airtable nothing. It keeps one thing, the rows a page a reader chose
  * (`WPCPM_List_State`), and hooks one action, the file's.
@@ -54,11 +61,25 @@ final class WPCPM_Mentors_View {
 	/** Narrow to the mentors `with` current students, or `without`. */
 	private const ARG_STUDENTS = 'wpcpm_mentors_students';
 
+	/** Narrow to the mentors never invited, or to the invited. */
+	private const ARG_INVITE = WPCPM_Mentor_Invites::ARG;
+
+	/** Narrow to the mentors of one of `FOLLOW`. */
+	private const ARG_FOLLOW = 'wpcpm_mentors_follow';
+
+	/** What there is to follow up, each a view of `WPCPM_Mentor_Engagement`. */
+	private const FOLLOW = array(
+		WPCPM_Mentor_Engagement::VIEW_NO_HOURS,
+		WPCPM_Mentor_Engagement::VIEW_QUIET,
+		WPCPM_Mentor_Engagement::VIEW_NEVER,
+		WPCPM_Mentor_Engagement::VIEW_IDLE,
+	);
+
 	/** The list's prefix in the address: its sort, its direction, its page and its rows a page (`WPCPM_List_State`). */
 	private const PREFIX = 'wpcpm_mentors';
 
-	/** The columns the list sorts by; it opens sorted by the first. */
-	private const SORTS = array( 'mentor', 'country', 'current' );
+	/** The sort, and the column, that the list has while the field Invitation holds a choice: the day each was invited. */
+	private const INVITED = 'invited';
 
 	/** The action that sends the list as a CSV file, and the action of its nonce. */
 	private const ACTION_CSV = 'wpcpm_mentors_csv';
@@ -94,6 +115,20 @@ final class WPCPM_Mentors_View {
 	private static $tongues = null;
 
 	/**
+	 * When each mentor's account was last seen, by the account, read once for the request; null until read.
+	 *
+	 * @var array<int, int>|null
+	 */
+	private static $seen = null;
+
+	/**
+	 * The accounts of each of `FOLLOW`, read once for the request; null until read.
+	 *
+	 * @var array<string, array<int, true>>|null
+	 */
+	private static $follows = null;
+
+	/**
 	 * Hook the CSV's handler.
 	 */
 	public static function init(): void {
@@ -107,6 +142,8 @@ final class WPCPM_Mentors_View {
 		self::$list    = null;
 		self::$primed  = false;
 		self::$tongues = null;
+		self::$seen    = null;
+		self::$follows = null;
 	}
 
 	/**
@@ -142,19 +179,6 @@ final class WPCPM_Mentors_View {
 		$counts = self::counts();
 		$state  = self::list_state( get_current_user_id() );
 
-		self::render_head( $counts, (string) $frame['page_name'] );
-
-		if ( is_callable( $frame['messages'] ) ) {
-			call_user_func( $frame['messages'] );
-		}
-
-		if ( ! WPCPM_People::on_site() ) {
-			echo WPCPM_UI::intro( self::read_only_line(), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
-		}
-
-		// The mentors the choices leave, in the order asked, and of them the page asked.
-		$page = WPCPM_List_State::slice( self::ordered( self::picked( $show, $find, $narrow ), $state ), $state );
-
 		// The list's address with some choices: the state shown (left out when it is the one the list opens with), the
 		// search and the narrowing, then the sort, the page and the rows.
 		$to   = static function ( string $words, array $by, array $list_args ) use ( $show ): string {
@@ -163,6 +187,30 @@ final class WPCPM_Mentors_View {
 		$link = static function ( array $list_args ) use ( $to, $find, $narrow ): string {
 			return $to( $find, $narrow, $list_args );
 		};
+		$here = $link( WPCPM_List_State::args( $state ) );
+
+		// A press for several mentors opens its own page in the list's place, to check before it is done.
+		if ( WPCPM_People::on_site() && WPCPM_Mentors_Bulk_View::render_check( $here, (string) $frame['page_name'] ) ) {
+			return;
+		}
+
+		self::render_head( $counts, (string) $frame['page_name'] );
+
+		if ( is_callable( $frame['messages'] ) ) {
+			call_user_func( $frame['messages'] );
+		}
+
+		WPCPM_Mentors_Bulk_View::render_outcome( WPCPM_Mentors_Bulk_View::is_asked() );
+		WPCPM_Mentor_Invites::messages( $narrow['invite'], $here );
+
+		if ( ! WPCPM_People::on_site() ) {
+			echo WPCPM_UI::intro( self::read_only_line(), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+
+		// The mentors the choices leave, in the order asked, and of them the page asked.
+		$picked = self::ordered( self::picked( $show, $find, $narrow ), $state );
+		$page   = WPCPM_List_State::slice( $picked, $state );
+
 		// One choice taken off, or all of them: the state and the sort stay, and the list starts at its first page.
 		$first   = WPCPM_List_State::args( $state, array( 'page' => 1 ) );
 		$without = static function ( string $key ) use ( $to, $find, $narrow, $first ): string {
@@ -177,11 +225,12 @@ final class WPCPM_Mentors_View {
 		if ( $total > 0 ) {
 			/* translators: %s: how many mentors the list holds. */
 			$count = sprintf( _n( '%s mentor', '%s mentors', $total, 'wpcredits-program-manager' ), number_format_i18n( $total ) );
+			$note  = WPCPM_People::on_site() ? __( 'Press a name to open one mentor and change their details, or to write a note.', 'wpcredits-program-manager' ) : '';
 
-			echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $narrow, $state, $page ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in file_form().
+			echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $narrow, $state, $page ), $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in file_form().
 		}
 
-		self::render_list( array_column( $page['rows'], 'row' ), $state, $page, $link );
+		self::render_list( $page['rows'], $state, $page, $link, $narrow['invite'], $picked );
 	}
 
 	/**
@@ -198,9 +247,10 @@ final class WPCPM_Mentors_View {
 	 * name. The address's sort, page and rows a page are the drawing's and the file's, never this answer's.
 	 *
 	 * @param string $show   `active`, `inactive` or `all`; anything else is `active`.
-	 * @param string $find   Words, an address or a WordPress.org username; '' for none.
-	 * @param array  $narrow `country` (a country's name, or `none`), `language` (a language's name, or `none`) and
-	 *                       `students` (`with` or `without`); each '' or left out for none.
+	 * @param string $find   Words, an address, a WordPress.org username or a record's ID; '' for none.
+	 * @param array  $narrow `country` (a country's name, or `none`), `language` (a language's name, or `none`),
+	 *                       `students` (`with` or `without`), `invite` (`WPCPM_Mentor_Invites::choice()`) and `follow` (one
+	 *                       of `FOLLOW`); each '' or left out for none.
 	 * @return array[] Each: key, name, state, country, since (a Unix time, 0 for none), current (the current students).
 	 */
 	public static function rows( $show = 'active', $find = '', array $narrow = array() ): array {
@@ -218,8 +268,8 @@ final class WPCPM_Mentors_View {
 	 * @param mixed $show   See `rows()`.
 	 * @param mixed $find   See `rows()`.
 	 * @param array $narrow See `rows()`.
-	 * @return array[] Each: `fold` (the name as two names are compared), `post` (the record's post ID, 0 for none) and
-	 *                 `row` (a row of `rows()`).
+	 * @return array[] Each: `fold` (the name as two names are compared), `post` (the record's post ID, 0 for none),
+	 *                 `account` (the mentor's account, 0 for none) and `row` (a row of `rows()`).
 	 */
 	private static function picked( $show, $find, array $narrow ): array {
 		$show = in_array( $show, self::SHOW, true ) ? $show : 'active';
@@ -248,13 +298,32 @@ final class WPCPM_Mentors_View {
 		$country  = self::narrow_value( $narrow, 'country' );
 		$language = self::narrow_value( $narrow, 'language' );
 		$students = self::narrow_value( $narrow, 'students' );
+		$invite   = WPCPM_Mentor_Invites::choice( self::narrow_value( $narrow, 'invite' ) );
+		$follow   = self::follow( self::narrow_value( $narrow, 'follow' ) );
 		$tongues  = '' !== $language ? self::languages() : array();
 		$current  = self::current_students( $list );
-		$out      = array();
+		// The accounts a choice of the last two fields holds; one with no account is in none.
+		$among = array();
+		$out   = array();
+
+		if ( '' !== $invite ) {
+			$among[] = WPCPM_Mentor_Invites::holds( $invite );
+		}
+
+		if ( '' !== $follow ) {
+			$among[] = self::follows()[ $follow ];
+		}
 
 		foreach ( $have as $row ) {
-			$count = (int) ( $current[ (string) $row['key'] ] ?? 0 );
-			$post  = is_numeric( $row['post_id'] ?? null ) ? (int) $row['post_id'] : 0;
+			$count   = (int) ( $current[ (string) $row['key'] ] ?? 0 );
+			$post    = is_numeric( $row['post_id'] ?? null ) ? (int) $row['post_id'] : 0;
+			$account = is_numeric( $row['user_id'] ?? null ) ? (int) $row['user_id'] : 0;
+
+			foreach ( $among as $accounts ) {
+				if ( ! isset( $accounts[ $account ] ) ) {
+					continue 2;
+				}
+			}
 
 			if ( ! self::narrows( $country, self::place( $row['country'] ?? '' ) ) ) {
 				continue;
@@ -276,9 +345,11 @@ final class WPCPM_Mentors_View {
 
 			// The name is folded once here, beside the row, and the sort compares the folded values.
 			$out[] = array(
-				'fold' => self::fold( $name ),
-				'post' => $post,
-				'row'  => array(
+				'fold'    => self::fold( $name ),
+				'post'    => $post,
+				'account' => $account,
+				'state'   => (string) ( $row['state'] ?? '' ),
+				'row'     => array(
 					'key'     => (string) $row['key'],
 					'name'    => $name,
 					'state'   => (string) ( $row['state'] ?? '' ),
@@ -469,6 +540,60 @@ final class WPCPM_Mentors_View {
 	}
 
 	/**
+	 * How many current students each mentor has, by the mentor's key; a mentor with none is not in the answer.
+	 *
+	 * @return array<string, int>
+	 */
+	public static function current(): array {
+		return self::current_students( self::read() );
+	}
+
+	/**
+	 * When each mentor's account was last seen: a sign-in or a visit, whichever is later. Read once a request.
+	 *
+	 * @return array<int, int> Account => a Unix time, 0 for one with neither on record.
+	 */
+	private static function seen(): array {
+		if ( null === self::$seen ) {
+			self::$seen = WPCPM_Mentor_Engagement::last_seen( array_column( self::read()['mentors'], 'user_id' ) );
+		}
+
+		return self::$seen;
+	}
+
+	/**
+	 * The accounts of each of `FOLLOW`, by the rule of the card Mentor engagement. Read once a request, and only when one
+	 * is asked: it reads the mentors' notes and calls.
+	 *
+	 * @return array<string, array<int, true>>
+	 */
+	private static function follows(): array {
+		if ( null === self::$follows ) {
+			self::$follows = array_fill_keys( self::FOLLOW, array() );
+
+			foreach ( WPCPM_Mentor_Engagement::report()['rows'] as $row ) {
+				foreach ( self::FOLLOW as $view ) {
+					if ( WPCPM_Mentor_Engagement::in_view( $row, $view ) ) {
+						self::$follows[ $view ][ (int) $row['id'] ] = true;
+					}
+				}
+			}
+		}
+
+		return self::$follows;
+	}
+
+	/**
+	 * A choice of the field Follow up, '' for none and for one it does not have.
+	 *
+	 * @param string $value What was asked.
+	 * @return string
+	 */
+	private static function follow( string $value ): string {
+		return in_array( $value, self::FOLLOW, true ) ? $value : '';
+	}
+
+	/**
 	 * The languages of every mentor in the list, by the record's post ID: one query of the languages' own meta key for
 	 * each lot of records, so no other value of a record (an address, an answer, a sponsorship) is loaded. Read once a
 	 * request, and only when a language is asked, the fields are drawn or the file is made.
@@ -538,7 +663,7 @@ final class WPCPM_Mentors_View {
 
 	/**
 	 * The rows whose name holds the words (accents and letter case aside), or whose address holds them (letter case aside),
-	 * or whose WordPress.org profile is the username typed. The profiles are read from the mentor posts' meta, primed once.
+	 * or whose WordPress.org profile is the username typed, or whose record has the ID typed. The profiles are read from the mentor posts' meta, primed once.
 	 *
 	 * @param array[] $rows The list view's mentor rows.
 	 * @param string  $find The words, trimmed and not empty.
@@ -557,7 +682,9 @@ final class WPCPM_Mentors_View {
 		$kept = array();
 
 		foreach ( $rows as $row ) {
-			$hold = false !== strpos( self::fold( (string) ( $row['name'] ?? '' ) ), $words )
+			// A record's ID finds its mentor too: an answer to an Administrator's question gives the ID and never the name.
+			$hold = (string) $row['key'] === $find
+				|| false !== strpos( self::fold( (string) ( $row['name'] ?? '' ) ), $words )
 				|| false !== strpos( self::fold_case( (string) ( $row['email'] ?? '' ) ), $address );
 
 			if ( ! $hold && '' !== $username ) {
@@ -601,43 +728,45 @@ final class WPCPM_Mentors_View {
 	/**
 	 * The state asked for, `active` when none or an unknown one is.
 	 *
+	 * @param array|null $from Where the choices are: the address, or the fields a press carried them in.
 	 * @return string
 	 */
-	private static function shown(): string {
-		$asked = self::asked( self::ARG_SHOW );
+	private static function shown( ?array $from = null ): string {
+		$asked = self::asked( self::ARG_SHOW, $from );
 
 		return in_array( $asked, self::SHOW, true ) ? $asked : 'active';
 	}
 
 	/**
-	 * A GET argument, a view to read, which changes nothing.
+	 * An argument of the list, a view to read, which changes nothing.
 	 *
-	 * @param string $name The argument.
+	 * @param string     $name The argument.
+	 * @param array|null $from Where it is: the address, or the fields a press carried it in.
 	 * @return string The value as typed, cleaned and trimmed; '' when it is not asked.
 	 */
-	private static function asked( string $name ): string {
+	private static function asked( string $name, ?array $from = null ): string {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view to read, which changes nothing.
-		if ( ! isset( $_GET[ $name ] ) || ! is_scalar( $_GET[ $name ] ) ) {
-			return '';
-		}
+		$from = null === $from ? $_GET : $from;
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- As above; cleaned below.
-		return trim( sanitize_text_field( wp_unslash( (string) $_GET[ $name ] ) ) );
+		return isset( $from[ $name ] ) && is_scalar( $from[ $name ] ) ? trim( sanitize_text_field( wp_unslash( (string) $from[ $name ] ) ) ) : '';
 	}
 
 	/**
 	 * The narrowing asked for.
 	 *
-	 * @return string[] `country`, `language` and `students`, each '' for none asked; a `students` value that is neither
-	 *                  `with` nor `without` is none asked.
+	 * @param array|null $from Where the choices are.
+	 * @return string[] `country`, `language`, `students`, `invite` and `follow`, each '' for none asked, and for a value
+	 *                  its field does not have.
 	 */
-	private static function narrowed(): array {
-		$students = self::asked( self::ARG_STUDENTS );
+	private static function narrowed( ?array $from = null ): array {
+		$students = self::asked( self::ARG_STUDENTS, $from );
 
 		return array(
-			'country'  => self::asked( self::ARG_COUNTRY ),
-			'language' => self::asked( self::ARG_LANGUAGE ),
+			'country'  => self::asked( self::ARG_COUNTRY, $from ),
+			'language' => self::asked( self::ARG_LANGUAGE, $from ),
 			'students' => in_array( $students, array( 'with', 'without' ), true ) ? $students : '',
+			'invite'   => WPCPM_Mentor_Invites::choice( self::asked( self::ARG_INVITE, $from ) ),
+			'follow'   => self::follow( self::asked( self::ARG_FOLLOW, $from ) ),
 		);
 	}
 
@@ -645,7 +774,7 @@ final class WPCPM_Mentors_View {
 	 * One value of a narrowing: its words, trimmed; '' for none, and for a value that is no word.
 	 *
 	 * @param array  $narrow The narrowing given to `rows()`.
-	 * @param string $name   `country`, `language` or `students`.
+	 * @param string $name   `country`, `language`, `students`, `invite` or `follow`.
 	 * @return string
 	 */
 	private static function narrow_value( array $narrow, string $name ): string {
@@ -670,16 +799,18 @@ final class WPCPM_Mentors_View {
 	/**
 	 * What the list is sorted by, its page and its rows a page, from the address.
 	 *
-	 * @param int $user_id The reader whose rows a page are read and kept; 0 for nobody (the file).
+	 * @param int        $user_id The reader whose rows a page are read and kept; 0 for nobody (the file, a press).
+	 * @param array|null $from    Where the choices are.
 	 * @return array `WPCPM_List_State::read()`.
 	 */
-	private static function list_state( int $user_id ): array {
-		return WPCPM_List_State::read( self::PREFIX, self::SORTS, 'mentor', 'asc', null, $user_id );
+	private static function list_state( int $user_id, ?array $from = null ): array {
+		return WPCPM_List_State::read( self::PREFIX, array_keys( self::sort_names( self::narrowed( $from )['invite'] ) ), 'mentor', 'asc', $from, $user_id );
 	}
 
 	/**
 	 * The mentors in the order asked. They come by name, then by key, and mentors the sort holds equal stay so, both
-	 * ways; a mentor with no country recorded comes last, both ways. No current student is a number, 0, and sorts as one.
+	 * ways; a mentor with no country recorded, never seen or never invited comes last, both ways. No current student is a
+	 * number, 0, and sorts as one.
 	 *
 	 * @param array[] $picked `picked()`.
 	 * @param array   $state  `list_state()`.
@@ -694,16 +825,26 @@ final class WPCPM_Mentors_View {
 			$picked,
 			$state,
 			array(
-				'mentor'  => static function ( array $one ) {
+				'mentor'      => static function ( array $one ) {
 					return $one['fold'];
 				},
-				'country' => static function ( array $one ) {
+				'country'     => static function ( array $one ) {
 					$place = self::place( $one['row']['country'] );
 
 					return '' === $place ? null : self::fold( $place );
 				},
-				'current' => static function ( array $one ) {
+				'current'     => static function ( array $one ) {
 					return (int) $one['row']['current'];
+				},
+				'seen'        => static function ( array $one ) {
+					$at = self::seen()[ $one['account'] ] ?? 0;
+
+					return $at > 0 ? $at : null;
+				},
+				self::INVITED => static function ( array $one ) {
+					$at = WPCPM_Invites::last( $one['account'] );
+
+					return $at > 0 ? $at : null;
 				},
 			)
 		);
@@ -712,14 +853,24 @@ final class WPCPM_Mentors_View {
 	/**
 	 * The columns the list sorts by, each with its heading and what it holds.
 	 *
+	 * @param string $invite The choice of the field Invitation: with one, the day each was invited is a column, and the
+	 *                       country is none.
 	 * @return array[] A sort's key => the column's name, then 'text', 'date' or 'number'.
 	 */
-	private static function sort_names(): array {
-		return array(
+	private static function sort_names( string $invite ): array {
+		$names = array(
 			'mentor'  => array( __( 'Mentor', 'wpcredits-program-manager' ), 'text' ),
 			'country' => array( __( 'Country', 'wpcredits-program-manager' ), 'text' ),
 			'current' => array( __( 'Current students', 'wpcredits-program-manager' ), 'number' ),
+			'seen'    => array( __( 'Last seen', 'wpcredits-program-manager' ), 'date' ),
 		);
+
+		if ( '' !== $invite ) {
+			unset( $names['country'] );
+			$names[ self::INVITED ] = array( __( 'Invitation sent', 'wpcredits-program-manager' ), 'date' );
+		}
+
+		return $names;
 	}
 
 	/**
@@ -750,8 +901,70 @@ final class WPCPM_Mentors_View {
 				self::ARG_COUNTRY  => $narrow['country'],
 				self::ARG_LANGUAGE => $narrow['language'],
 				self::ARG_STUDENTS => $narrow['students'],
+				self::ARG_INVITE   => $narrow['invite'],
+				self::ARG_FOLLOW   => $narrow['follow'],
 			) + $list_args
 		);
+	}
+
+	/**
+	 * The list's address with some choices, as other places link to it: a card, an old address, an email.
+	 *
+	 * @param array $choices `show`, `find`, and any of `rows()`'s narrowing; each left out for none.
+	 * @return string Not escaped.
+	 */
+	public static function list_url( array $choices = array() ): string {
+		$choices += array_fill_keys( array( 'show', 'find', 'country', 'language', 'students', 'invite', 'follow' ), '' );
+
+		return self::address( (string) $choices['show'], (string) $choices['find'], $choices );
+	}
+
+	/**
+	 * The address of everybody invited, the ones an invitation went to last first.
+	 *
+	 * @return string Not escaped.
+	 */
+	public static function invited_last(): string {
+		return WPCPM_List_State::address(
+			self::list_url(
+				array(
+					'show'   => 'all',
+					'invite' => WPCPM_Mentor_Invites::SENT,
+				)
+			),
+			array(
+				self::PREFIX . '_sort' => self::INVITED,
+				self::PREFIX . '_dir'  => 'desc',
+			)
+		);
+	}
+
+	/**
+	 * The list a press was made on, as it stood, or the mentor's card it was made on: built from the choices its form
+	 * carried, never from an address.
+	 *
+	 * @param array $from The fields posted, whose nonce the handler has checked.
+	 * @return string Not escaped.
+	 */
+	public static function address_from( array $from ): string {
+		$key  = self::asked( self::ARG_MENTOR, $from );
+		$show = self::shown( $from );
+
+		if ( '' !== $key ) {
+			return self::url( array( self::ARG_MENTOR => $key ) );
+		}
+
+		return self::address( 'active' === $show ? '' : $show, self::asked( self::ARG_FIND, $from ), self::narrowed( $from ), WPCPM_List_State::args( self::list_state( 0, $from ) ) );
+	}
+
+	/**
+	 * Everybody the filters of a press leave, on every page of its list, who can be selected.
+	 *
+	 * @param array $from The fields posted, whose nonce the handler has checked.
+	 * @return string[] Mentor keys, in the list's order.
+	 */
+	public static function keys( array $from ): array {
+		return array_column( array_column( self::takes( self::ordered( self::picked( self::shown( $from ), self::asked( self::ARG_FIND, $from ), self::narrowed( $from ) ), self::list_state( 0, $from ) ) ), 'row' ), 'key' );
 	}
 
 	/*
@@ -815,7 +1028,7 @@ final class WPCPM_Mentors_View {
 		}
 
 		echo '<form method="get" role="search">';
-		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Administrators_Dashboard::VIEW_ARG ), esc_attr( self::VIEW ) );
+		echo WPCPM_UI::hidden_fields( (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW ), array( WPCPM_Administrators_Dashboard::VIEW_ARG => self::VIEW ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::hidden_fields().
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_SHOW ), esc_attr( $show ) );
 		echo '<div class="wpcpm-ui-bar">' . WPCPM_UI::filter( array( 'items' => $items ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::filter().
 
@@ -823,7 +1036,7 @@ final class WPCPM_Mentors_View {
 			array(
 				'id'      => 'wpcpm-mentors-sort',
 				'name'    => self::PREFIX . '_sort',
-				'options' => self::sort_names(),
+				'options' => self::sort_names( $narrow['invite'] ),
 				'value'   => $state['sort'],
 				'dir'     => $state['dir'],
 			)
@@ -833,10 +1046,10 @@ final class WPCPM_Mentors_View {
 	}
 
 	/**
-	 * The list's fields, each once: the search, then a country, a language and whether a mentor has current students.
-	 * The countries and the languages are the ones the list's mentors hold, whatever state is shown, each in the one
-	 * combobox; the third is a short fixed list, a select. `WPCPM_UI::narrow()` prints them and `WPCPM_UI::chosen()`
-	 * says which hold a choice.
+	 * The list's fields, each once: the search, then a country, a language, whether a mentor has current students, the
+	 * invitation and what to follow up. The countries and the languages are the ones the list's mentors hold, whatever
+	 * state is shown, each in the one combobox; the others are short fixed lists, selects. `WPCPM_UI::narrow()` prints
+	 * them and `WPCPM_UI::chosen()` says which hold a choice.
 	 *
 	 * @param string   $find   The words asked for.
 	 * @param string[] $narrow The narrowing asked for.
@@ -847,6 +1060,7 @@ final class WPCPM_Mentors_View {
 		$none  = __( 'Not recorded', 'wpcredits-program-manager' );
 		$lands = array();
 		$held  = array();
+		$views = WPCPM_Mentor_Engagement::views();
 
 		foreach ( self::read()['mentors'] as $row ) {
 			if ( ! is_array( $row ) || ! isset( $row['key'] ) ) {
@@ -866,7 +1080,7 @@ final class WPCPM_Mentors_View {
 			}
 		}
 
-		return array(
+		$fields = array(
 			array(
 				'key'   => 'find',
 				'id'    => 'wpcpm-mentors-find',
@@ -907,6 +1121,22 @@ final class WPCPM_Mentors_View {
 				),
 				'value'   => $narrow['students'],
 			),
+		);
+
+		return array_merge(
+			$fields,
+			WPCPM_Mentor_Invites::field( $narrow['invite'] ),
+			array(
+				array(
+					'key'     => 'follow',
+					'id'      => 'wpcpm-mentors-follow',
+					'name'    => self::ARG_FOLLOW,
+					'label'   => __( 'Follow up', 'wpcredits-program-manager' ),
+					'type'    => 'select',
+					'options' => array( '' => $all ) + array_intersect_key( array_replace( array_fill_keys( self::FOLLOW, '' ), $views ), array_flip( self::FOLLOW ) ),
+					'value'   => $narrow['follow'],
+				),
+			)
 		);
 	}
 
@@ -965,6 +1195,8 @@ final class WPCPM_Mentors_View {
 			self::ARG_COUNTRY      => $narrow['country'],
 			self::ARG_LANGUAGE     => $narrow['language'],
 			self::ARG_STUDENTS     => $narrow['students'],
+			self::ARG_INVITE       => $narrow['invite'],
+			self::ARG_FOLLOW       => $narrow['follow'],
 			self::PREFIX . '_sort' => $state['sort'],
 			self::PREFIX . '_dir'  => $state['dir'],
 		);
@@ -979,15 +1211,29 @@ final class WPCPM_Mentors_View {
 	}
 
 	/**
-	 * The table, a mentor a row, three of its headings links that sort the list, and under it the paging line; or the
-	 * one line that says none matches.
+	 * The state as the list and the page to check draw it.
 	 *
-	 * @param array[]  $rows    The page's rows, as `rows()` shapes them.
+	 * @param string $state The record's state.
+	 * @return string Escaped markup.
+	 */
+	public static function state_tag( string $state ): string {
+		return WPCPM_Mentor_Records::ACTIVE === $state ? WPCPM_UI::tag( __( 'Active', 'wpcredits-program-manager' ), 'green' ) : WPCPM_UI::tag( __( 'Inactive', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * The table, a mentor a row, its headings links that sort the list but for Since and State, and under it the paging
+	 * line; or the one line that says none matches. Once the site keeps the record each row has its box, and the bar with
+	 * every action is over the table.
+	 *
+	 * @param array[]  $rows    The page's mentors, as `picked()` shapes them.
 	 * @param array    $chosen  `list_state()`.
 	 * @param array    $page    `WPCPM_List_State::slice()`: the page drawn, the pages and the mentors the choices leave.
 	 * @param callable $address The list's address for some `WPCPM_List_State::args()`, not escaped.
+	 * @param string   $invite  The choice of the field Invitation: with one, the day each was invited and a button stand in
+	 *                          the place of the country and the start.
+	 * @param array[]  $picked  The mentors of every page, in the order asked.
 	 */
-	private static function render_list( array $rows, array $chosen, array $page, callable $address ): void {
+	private static function render_list( array $rows, array $chosen, array $page, callable $address, string $invite, array $picked ): void {
 		if ( array() === $rows ) {
 			echo WPCPM_UI::list_empty( __( 'No mentor matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
 
@@ -1006,7 +1252,7 @@ final class WPCPM_Mentors_View {
 			'kind'  => 'text',
 		);
 		$students = array(
-			'key'   => 'students',
+			'key'   => 'current',
 			'label' => __( 'Current students', 'wpcredits-program-manager' ),
 			'kind'  => 'num',
 		);
@@ -1015,50 +1261,92 @@ final class WPCPM_Mentors_View {
 			'label' => __( 'Since', 'wpcredits-program-manager' ),
 			'kind'  => 'date',
 		);
+		$seen     = array(
+			'key'   => 'seen',
+			'label' => __( 'Last seen', 'wpcredits-program-manager' ),
+			'kind'  => 'date',
+		);
+		$invited  = array(
+			'key'   => self::INVITED,
+			'label' => __( 'Invitation sent', 'wpcredits-program-manager' ),
+			'kind'  => 'date',
+		);
 		$state    = array(
 			'key'   => 'state',
 			'label' => __( 'State', 'wpcredits-program-manager' ),
 			'kind'  => 'short',
 			'joins' => true,
 		);
-		$columns  = array( $mentor, $country, $students, $since, $state );
+		$action   = array(
+			'key'   => 'action',
+			'label' => '',
+			'kind'  => 'action',
+		);
+		$invites  = '' !== $invite;
+		$columns  = $invites ? array( $mentor, $students, $seen, $invited, $state, $action ) : array( $mentor, $country, $students, $since, $seen, $state );
+		$sorts    = self::sort_names( $invite );
 
-		// The first three headings sort by their column: ascending, and descending on the column the list is sorted by
-		// ascending. Since and State are plain words.
-		foreach ( self::SORTS as $at => $sort ) {
-			$columns[ $at ]['sort'] = array(
-				'href' => $address(
-					WPCPM_List_State::args(
-						$chosen,
-						array(
-							'sort' => $sort,
-							'dir'  => WPCPM_List_State::heading_dir( $chosen, $sort ),
+		// A heading sorts by its column: ascending, and descending on the column the list is sorted by ascending.
+		foreach ( $columns as $at => $column ) {
+			if ( isset( $sorts[ $column['key'] ] ) ) {
+				$columns[ $at ]['sort'] = array(
+					'href' => $address(
+						WPCPM_List_State::args(
+							$chosen,
+							array(
+								'sort' => $column['key'],
+								'dir'  => WPCPM_List_State::heading_dir( $chosen, $column['key'] ),
+							)
 						)
-					)
-				),
-				'now'  => $chosen['sort'] === $sort ? $chosen['dir'] : '',
-			);
+					),
+					'now'  => $chosen['sort'] === $column['key'] ? $chosen['dir'] : '',
+				);
+			}
 		}
 
-		$out = WPCPM_UI::table_open( $columns, array( 'caption' => __( 'Mentors', 'wpcredits-program-manager' ) ) );
+		$here  = $address( WPCPM_List_State::args( $chosen ) );
+		$site  = WPCPM_People::on_site();
+		$facts = $site ? WPCPM_Mentor_Invites::of_rows( $rows ) : array();
+		$cans  = $site ? self::cans( $rows, $facts ) : array();
+		$on    = $site ? array_flip( WPCPM_Mentors_Bulk_View::chosen( array_keys( $cans ), array_column( array_column( $picked, 'row' ), 'key' ) ) ) : array();
+		$times = self::seen();
+		$out   = WPCPM_UI::table_open( $columns, array( 'caption' => __( 'Mentors', 'wpcredits-program-manager' ) ) );
 
-		foreach ( $rows as $row ) {
+		foreach ( $rows as $i => $one ) {
+			$row   = $one['row'];
+			$fact  = $facts[ $i ] ?? array();
 			$name  = '' !== trim( $row['name'] ) ? $row['name'] : $row['key'];
 			$link  = '<a href="' . esc_url( add_query_arg( self::ARG_MENTOR, $row['key'], WPCPM_Administrators_Dashboard::view_url( self::VIEW ) ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>';
+			$link  = $site ? WPCPM_UI::pick_cell( WPCPM_Mentors_Bulk_View::box( $row['key'], $name, $cans[ $row['key'] ], isset( $on[ $row['key'] ] ) ), $link ) : $link;
 			$place = trim( $row['country'] );
 			$out  .= WPCPM_UI::row_open() . WPCPM_UI::cell( $mentor, $link );
-			$out  .= '' === $place || WPCPM_Airtable::is_record_id( $place )
-				? WPCPM_UI::cell( $country, esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' )
-				: WPCPM_UI::cell( $country, esc_html( $row['country'] ) );
-			$out  .= WPCPM_UI::cell( $students, esc_html( number_format_i18n( $row['current'] ) ) );
-			$out  .= $row['since'] > 0
-				? WPCPM_UI::cell( $since, WPCPM_UI::whole( WPCPM_Dates::day( (int) $row['since'] ) ) )
-				: WPCPM_UI::cell( $since, esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' );
-			$out  .= WPCPM_UI::cell( $state, WPCPM_Mentor_Records::ACTIVE === $row['state'] ? WPCPM_UI::tag( __( 'Active', 'wpcredits-program-manager' ), 'green' ) : WPCPM_UI::tag( __( 'Inactive', 'wpcredits-program-manager' ) ) );
-			$out  .= WPCPM_UI::row_close();
+
+			if ( ! $invites ) {
+				$out .= '' === $place || WPCPM_Airtable::is_record_id( $place )
+					? WPCPM_UI::cell( $country, esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' )
+					: WPCPM_UI::cell( $country, esc_html( $row['country'] ) );
+			}
+
+			$out .= WPCPM_UI::cell( $students, esc_html( number_format_i18n( $row['current'] ) ) );
+
+			if ( ! $invites ) {
+				$out .= $row['since'] > 0
+					? WPCPM_UI::cell( $since, WPCPM_UI::whole( WPCPM_Dates::day( (int) $row['since'] ) ) )
+					: WPCPM_UI::cell( $since, esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' );
+			}
+
+			$out .= self::seen_cell( $seen, $times, $one['account'] );
+
+			if ( $invites ) {
+				$out .= array() === $fact ? WPCPM_UI::cell( $invited, esc_html__( 'No account', 'wpcredits-program-manager' ), 'empty' ) : WPCPM_UI::cell( $invited, WPCPM_Mentor_Invites::cell( $fact ) );
+			}
+
+			$out .= WPCPM_UI::cell( $state, self::state_tag( $row['state'] ) );
+			$out .= $invites ? WPCPM_UI::cell( $action, array() === $fact ? '' : WPCPM_Mentor_Invites::action( $fact, $here ) ) : '';
+			$out .= WPCPM_UI::row_close();
 		}
 
-		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		$out .= WPCPM_UI::table_close();
 
 		$sizes = array();
 
@@ -1092,6 +1380,76 @@ final class WPCPM_Mentors_View {
 			)
 		);
 
-		echo $paging; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::paging().
+		$whole = $site ? count( self::takes( $picked ) ) : 0;
+		$bar   = WPCPM_Mentors_Bulk_View::bar( $cans, count( array_intersect_key( array_filter( $cans ), $on ) ), self::elsewhere( $picked, array_diff_key( $on, $cans ) ), $here, $whole, (int) $page['pages'] );
+
+		echo WPCPM_Mentors_Bulk_View::around( $bar, $out . $paging ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, in WPCPM_UI::paging() and in WPCPM_Mentors_Bulk_View.
+	}
+
+	/**
+	 * The day a mentor was last seen, or why there is none.
+	 *
+	 * @param array $column  The column.
+	 * @param int[] $times   `seen()`.
+	 * @param int   $account The mentor's account, 0 for none.
+	 * @return string Escaped markup.
+	 */
+	private static function seen_cell( array $column, array $times, int $account ): string {
+		if ( ( $times[ $account ] ?? 0 ) > 0 ) {
+			return WPCPM_UI::cell( $column, WPCPM_UI::whole( WPCPM_Dates::day( $times[ $account ] ) ) );
+		}
+
+		return WPCPM_UI::cell( $column, $account > 0 ? esc_html__( 'Not on record', 'wpcredits-program-manager' ) : esc_html__( 'No account', 'wpcredits-program-manager' ), 'empty' );
+	}
+
+	/**
+	 * What the mentors selected on other pages can be selected for.
+	 *
+	 * @param array[] $picked The mentors of every page.
+	 * @param array   $on     The keys of those selected on other pages, as keys.
+	 * @return array[] By the mentor's key, their actions.
+	 */
+	private static function elsewhere( array $picked, array $on ): array {
+		$rows = array();
+
+		foreach ( array() === $on ? array() : self::takes( $picked ) as $one ) {
+			if ( isset( $on[ $one['row']['key'] ] ) ) {
+				$rows[] = $one;
+			}
+		}
+
+		return self::cans( $rows, WPCPM_Mentor_Invites::of_rows( $rows ) );
+	}
+
+	/**
+	 * Of some mentors, those that can be selected.
+	 *
+	 * @param array[] $picked As `picked()` shapes them.
+	 * @return array[]
+	 */
+	private static function takes( array $picked ): array {
+		return array_filter(
+			$picked,
+			static function ( array $one ): bool {
+				return WPCPM_Mentors_Bulk::takes( $one['row']['state'] );
+			}
+		);
+	}
+
+	/**
+	 * What each of some mentors can be selected for.
+	 *
+	 * @param array[] $rows  As `picked()` shapes them.
+	 * @param array[] $facts For each, in order, `WPCPM_Mentor_Invites::of_rows()`.
+	 * @return array[] By the mentor's key, their actions.
+	 */
+	private static function cans( array $rows, array $facts ): array {
+		$out = array();
+
+		foreach ( $rows as $i => $one ) {
+			$out[ $one['row']['key'] ] = WPCPM_Mentors_Bulk::can( $one['row']['state'], $facts[ $i ] ?? array() );
+		}
+
+		return $out;
 	}
 }

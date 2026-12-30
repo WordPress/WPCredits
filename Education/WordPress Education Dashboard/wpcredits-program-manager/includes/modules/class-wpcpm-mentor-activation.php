@@ -344,9 +344,9 @@ final class WPCPM_Mentor_Activation {
 		if ( $is_admin ) {
 			$notes[] = __( 'The account is an Administrator\'s, which signs in already: no invitation was sent.', 'wpcredits-program-manager' );
 		} elseif ( 'login' === $held ) {
-			$notes[] = __( 'No invitation was sent, since a match by username alone may be somebody else: once that is confirmed, press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.', 'wpcredits-program-manager' );
+			$notes[] = __( 'No invitation was sent, since a match by username alone may be somebody else: once that is confirmed, press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		} elseif ( 'record' === $held ) {
-			$notes[] = __( 'No invitation was sent: once it is confirmed which of the two accounts is the person\'s, press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.', 'wpcredits-program-manager' );
+			$notes[] = __( 'No invitation was sent: once it is confirmed which of the two accounts is the person\'s, press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		}
 
 		WPCPM_Mentor_Application::decide( $post_id, WPCPM_Mentor_Application::STATE_ACTIVE, WPCPM_Mentor_Application::EVENT_ACTIVATED, $actor, self::joined( $notes ) );
@@ -856,13 +856,13 @@ final class WPCPM_Mentor_Activation {
 		$sentences = array();
 
 		if ( 'login' === $held ) {
-			$sentences[] = __( 'Made a mentor, but the invitation is held: the account was matched by its username alone. Confirm it is the same person, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.', 'wpcredits-program-manager' );
+			$sentences[] = __( 'Made a mentor, but the invitation is held: the account was matched by its username alone. Confirm it is the same person, then press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		} elseif ( 'record' === $held && 'login' === $other_by ) {
-			$sentences[] = __( 'Made a mentor, but the invitation is held: another account is named after the applicant\'s WordPress.org username. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.', 'wpcredits-program-manager' );
+			$sentences[] = __( 'Made a mentor, but the invitation is held: another account is named after the applicant\'s WordPress.org username. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		} elseif ( 'record' === $held && 'profile' === $other_by ) {
-			$sentences[] = __( 'Made a mentor, but the invitation is held: another account holds the applicant\'s WordPress.org profile. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.', 'wpcredits-program-manager' );
+			$sentences[] = __( 'Made a mentor, but the invitation is held: another account holds the applicant\'s WordPress.org profile. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		} elseif ( 'record' === $held ) {
-			$sentences[] = __( 'Made a mentor, but the invitation is held: another account holds the applicant\'s address. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.', 'wpcredits-program-manager' );
+			$sentences[] = __( 'Made a mentor, but the invitation is held: another account holds the applicant\'s address. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		}
 
 		if ( '' !== $error && array() === $sentences ) {
@@ -1334,7 +1334,7 @@ final class WPCPM_Mentor_Activation {
 	}
 
 	/**
-	 * The Activated list: every application still waiting for its Mentors row first, oldest first,
+	 * The Made a mentor list: every application still waiting for its Mentors row first, oldest first,
 	 * then the other active applications, the newest made a mentor first, the ID descending on a
 	 * tie; at most `$limit`. It may settle rows as it reads them, as a screen draws them.
 	 *

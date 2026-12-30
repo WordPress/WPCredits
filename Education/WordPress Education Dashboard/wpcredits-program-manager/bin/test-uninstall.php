@@ -800,6 +800,9 @@ $GLOBALS['opts']['wpcpm_institution_copy_lock_recSEED0000000001']     = (string)
 // The lock a lead is promoted under (Institutions release 2), left by a request that died holding it.
 $GLOBALS['opts']['wpcpm_lead_lock_41']                                 = (string) ( time() + 60 );
 $GLOBALS['opts']['wpcpm_lead_lock_add']                                = (string) ( time() + 60 );
+// The locks a change for several students, mentors or applicants is taken under, each left the same way.
+$bulk_locks = array( 'wpcpm_students_bulk_lock_7', 'wpcpm_mentors_bulk_lock_7', 'wpcpm_mapp_bulk_lock_7' );
+foreach ( $bulk_locks as $bulk_lock ) { $GLOBALS['opts'][ $bulk_lock ] = (string) ( time() + 60 ); }
 // And the index changes the agreement path owes (Institutions release 2, Task 13), with the lock their list is
 // written under, left by a request that died holding it.
 $GLOBALS['opts']['wpcpm_agreement_index_owed']      = array( 'recSEED0000000001' => array( 'block' => array( 'status' => 'Accepted' ), 'confirm' => '2026-11-19', 'ground' => 'manager', 'actor' => 7 ) );
@@ -1275,6 +1278,7 @@ ck( 'the partnership notes go with their meta, whatever their status', array( nu
 ck( 'the mentor records and the person notes go with their meta, a removed one of each included (People release 1)', array( null === get_post( $mentor_rec ), null === get_post( $removed_mentor_rec ), null === get_post( $person_note ), null === get_post( $removed_note ), isset( $GLOBALS['pmeta'][ $mentor_rec ] ), isset( $GLOBALS['pmeta'][ $removed_mentor_rec ] ), isset( $GLOBALS['pmeta'][ $person_note ] ), isset( $GLOBALS['pmeta'][ $removed_note ] ) ), array( true, true, true, true, false, false, false, false ) );
 ck( 'the enrollments go with their meta, a removed one included (People release 1)', array( null === get_post( $enrollment ), null === get_post( $removed_enrollment ), isset( $GLOBALS['pmeta'][ $enrollment ] ), isset( $GLOBALS['pmeta'][ $removed_enrollment ] ) ), array( true, true, false, false ) );
 ck( 'and so do the list view, a fill\'s staging page, a person\'s lock and the fill\'s lock (People release 1)', array( get_option( 'wpcpm_people_list', 'gone' ), get_option( 'wpcpm_people_stage_reports_1', 'gone' ), get_option( 'wpcpm_person_12', 'gone' ), get_option( 'wpcpm_people_fill', 'gone' ) ), array( 'gone', 'gone', 'gone', 'gone' ) );
+ck( 'so do the locks of a change for several people, by the names the lists give them', array( array_intersect( $bulk_locks, array_keys( $GLOBALS['opts'] ) ), array( WPCPM_Students_Bulk::LOCK, WPCPM_Mentors_Bulk::LOCK, WPCPM_Mentor_Applications_Bulk::LOCK ) ), array( array(), array( 'wpcpm_students_bulk_lock_', 'wpcpm_mentors_bulk_lock_', 'wpcpm_mapp_bulk_lock_' ) ) );
 ck( 'an abandoned account deletion guard is swept', get_option( 'wpcpm_account_delete_12', 'gone' ), 'gone' );
 ck( 'and a mentor record\'s lock (People release 2)', get_option( 'wpcpm_mrec_recMNTa000000000A', 'gone' ), 'gone' );
 ck( 'and the freeze of the record for the move (People release 2)', get_option( 'wpcpm_people_freeze', 'gone' ), 'gone' );

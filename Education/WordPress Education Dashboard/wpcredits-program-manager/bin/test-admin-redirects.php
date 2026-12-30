@@ -1,8 +1,9 @@
 <?php
 /**
- * Where an address of a retired wp-admin screen leads now (1.123.139, and the Students screen since 1.123.140).
+ * Where an address of a retired wp-admin screen leads now (1.123.139; the Students screen since 1.123.140, the Mentors
+ * screen since 1.123.141).
  *
- * What this pins: every form of the Institutions screen's address and of the Students screen's, from its tabs, its
+ * What this pins: every form of the Institutions, the Students and the Mentors screen's address, from its tabs, its
  * emails and its links, has one new place on the Administrator Dashboard; a value in the address that is no record and
  * no number is dropped, never carried; an address the table does not know answers '', so the caller
  * changes nothing; and nothing is answered while the dashboard's page is missing, or while the site does
@@ -49,6 +50,14 @@ class WPCPM_Administrators_Dashboard {
 	public static function view_url( $view = 'overview' ) { return 'overview' === $view ? self::page_url() : self::page_url() . '?wpcpm_view=' . $view; }
 	public static function card_url( $card, $item = '' ) { require_once __DIR__ . '/stubs/card-url.php'; return wpcpm_test_card_url( self::page_url(), $card, $item ); }
 	public static function asked_card_url( $card, array $args = array(), $item = '' ) { return add_query_arg( array( 'wpcpm_card' => $card ) + $args, self::page_url() ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card ); }
+}
+
+class WP_Post { public $ID = 0; public $state = ''; public function __construct( $id = 0, $state = '' ) { $this->ID = $id; $this->state = $state; } }
+/** Two applications to mentor: one that waits for the course, one taken for spam. */
+class WPCPM_Mentor_Application {
+	const STATE_SPAM = 'spam';
+	public static function by_reference( $reference ) { return array( 'MAPP-2026-0007' => new WP_Post( 907, 'selected' ), 'MAPP-2026-0008' => new WP_Post( 908, 'spam' ) )[ $reference ] ?? null; }
+	public static function state_of( $post ) { return $post->state; }
 }
 
 class WPCPM_Institutions_Dashboard {
@@ -164,7 +173,7 @@ ck( 'an Administrator is taken to the new place', $open( 'wpcpm-institutions', $
 $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 $GLOBALS['manages'] = true;
-ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
+ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-sponsors', array( 'page' => 'wpcpm-sponsors' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
 $GLOBALS['on_site'] = false;
 ck( 'and the screen itself while it has not moved', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 
@@ -222,26 +231,85 @@ ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-students', array( 'p
 $GLOBALS['manages'] = true;
 ck( 'the page WordPress named is the one answered, whatever the address says', $open( 'wpcpm-students', array( 'page' => 'wpcpm-institutions', 'tab' => 'reports' ) ), 'left to WordPress' );
 
-// No other file of the plugin writes either screen's address, so none can be left behind; and no text sends anybody to
-// the Institutions screen but the two an Airtable sync needs, which the site says only while that sync still runs.
+// The Mentors screen: its accounts and its engagement are the Mentors view, its applications a view of their own.
+$to_m    = static function ( array $query ) { return WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-mentors' ) + $query ); };
+$mentors = $page . '?wpcpm_view=mentors';
+$applied = $page . '?wpcpm_view=mentor-applications';
+ck( 'the bare Mentors screen, its accounts, its engagement, its sync and a tab nobody knows are the Mentors view', array_map( $to_m, array( array(), array( 'tab' => 'accounts' ), array( 'tab' => 'engagement' ), array( 'tab' => 'sync' ), array( 'tab' => 'nope' ) ) ), array_fill( 0, 5, $mentors ) );
+ck( 'a search was over every account, so it opens the list of every mentor, its plus kept', $to_m( array( 'tab' => 'accounts', 's' => ' mentor+one@example.org ' ) ), $mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_find=mentor%2Bone%40example.org' );
+ck( 'the never invited, the invited and those with no student are choices in the list, with the search', array_map( $to_m, array( array( 'wpcpm_view' => 'never-invited' ), array( 'tab' => 'accounts', 'wpcpm_view' => 'invited' ), array( 'wpcpm_view' => 'no-students' ), array( 'wpcpm_view' => 'no-students', 's' => 'ada' ), array( 'wpcpm_view' => 'other' ) ) ), array(
+	$mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_invite=never',
+	$mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_invite=sent',
+	$mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_students=without',
+	$mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_students=without&wpcpm_mentors_find=ada',
+	$mentors,
+) );
+$engaged = static function ( $view, $s = '' ) use ( $to_m ) { return $to_m( array( 'tab' => 'engagement', 'engagement_view' => $view ) + ( '' !== $s ? array( 's' => $s ) : array() ) ); };
+ck( 'each view of the engagement opens as itself, over the active mentors as it was', array_map( $engaged, array( 'all', 'active', 'students', 'never', 'quiet', 'idle', 'no-hours', 'staff' ) ), array(
+	$mentors . '&wpcpm_mentors_show=all',
+	$mentors,
+	$mentors . '&wpcpm_mentors_students=with',
+	$mentors . '&wpcpm_mentors_follow=never',
+	$mentors . '&wpcpm_mentors_follow=quiet',
+	$mentors . '&wpcpm_mentors_follow=idle',
+	$mentors . '&wpcpm_mentors_follow=no-hours',
+	$mentors,
+) );
+ck( 'its search looked in every mentor, and in a view in that view', array( $engaged( '', 'ada' ), $engaged( 'idle', 'ada' ) ), array( $mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_find=ada', $mentors . '&wpcpm_mentors_follow=idle&wpcpm_mentors_find=ada' ) );
+$form = static function ( array $more ) use ( $to_m ) { return $to_m( array( 'tab' => 'queue' ) + $more ); };
+ck( 'the applications, which the email of a new one names, are their own view, and each of their lists its set there', array_map( $form, array( array(), array( 'mapp_view' => 'waiting' ), array( 'mapp_view' => 'info' ), array( 'mapp_view' => 'second' ), array( 'mapp_view' => 'selected' ), array( 'mapp_view' => 'active' ), array( 'mapp_view' => 'lapsed' ) ) ), array( $applied, $applied, $applied . '&wpcpm_mentor_applications_show=info', $applied . '&wpcpm_mentor_applications_show=second', $applied . '&wpcpm_mentor_applications_show=course', $applied . '&wpcpm_mentor_applications_show=made', $applied . '&wpcpm_mentor_applications_show=lapsed' ) );
+ck( 'one looked up by its reference opens on its own page', $form( array( 'mapp_ref' => ' MAPP-2026-0007 ', 'mapp_view' => 'lapsed' ) ), $applied . '&wpcpm_mentor_applications_one=907' );
+ck( 'one taken for spam gets the answer a reference nobody has gets: a search', array( $form( array( 'mapp_ref' => 'MAPP-2026-0008' ) ), $form( array( 'mapp_ref' => 'MAPP-2026-0009' ) ) ), array( $applied . '&wpcpm_mentor_applications_show=all&wpcpm_mentor_applications_find=MAPP-2026-0008', $applied . '&wpcpm_mentor_applications_show=all&wpcpm_mentor_applications_find=MAPP-2026-0009' ) );
+ck( 'a list in place of a word is read as nothing', array( $form( array( 'mapp_ref' => array( 'x' ), 'mapp_view' => array( 'lapsed' ) ) ), $to_m( array( 'tab' => array( 'queue' ), 's' => array( 'x' ), 'wpcpm_view' => array( 'invited' ) ) ) ), array( $applied, $mentors ) );
+$GLOBALS['views_off'] = array( 'mentors', 'mentor-applications' );
+ck( 'a view the site does not draw is no new place', array( $to_m( array() ), $form( array() ) ), array( '', '' ) );
+$GLOBALS['views_off'] = array();
+
+$is   = 'https://example.test/wp-admin/admin.php?page=wpcpm-mentors';
+$asks = static function () {
+	return array(
+		WPCPM_Admin_Redirects::mentors(),
+		WPCPM_Admin_Redirects::mentors( 'sync' ),
+		WPCPM_Admin_Redirects::mentors( 'engagement', array( 'engagement_view' => 'idle' ) ),
+		WPCPM_Admin_Redirects::mentors( 'queue' ),
+		WPCPM_Admin_Redirects::mentors( 'queue', array( 'mapp_ref' => 'MAPP-2026-0007' ) ),
+		WPCPM_Admin_Redirects::mentors( 'accounts', array( 's' => 'mentor+one@example.org' ), 'wpcpm-accounts-list' ),
+	);
+};
+$were = array( $is, $is . '&tab=sync', $is . '&tab=engagement&engagement_view=idle', $is . '&tab=queue', $is . '&tab=queue&mapp_ref=MAPP-2026-0007', $is . '&tab=accounts&s=mentor%2Bone%40example.org#wpcpm-accounts-list' );
+$GLOBALS['people'] = false;
+ck( 'while the site does not keep the record the Mentors screen has not moved, and the plugin\'s links lead to it', array( WPCPM_Admin_Redirects::mentors_moved(), $asks(), $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors' ) ) ), array( false, $were, 'left to WordPress' ) );
+$GLOBALS['people'] = true;
+ck( 'once it has moved, every link leads to the new place', array( WPCPM_Admin_Redirects::mentors_moved(), $asks() ), array( true, array( $mentors, $mentors, $mentors . '&wpcpm_mentors_follow=idle', $applied, $applied . '&wpcpm_mentor_applications_one=907', $mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_find=mentor%2Bone%40example.org' ) ) );
+ck( 'and an old address opened leads to the new place, for an Administrator', $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors', 'tab' => 'queue', 'mapp_ref' => 'MAPP-2026-0007' ) ), '302 ' . $applied . '&wpcpm_mentor_applications_one=907' );
+$GLOBALS['manages'] = false;
+ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors' ) ), 'left to WordPress' );
+$GLOBALS['manages'] = true;
+
+// No other file of the plugin writes one of the three screens' addresses, so none can be left behind; and no text sends
+// anybody to one of them but those the site says only while the screen is still there: an Airtable sync's, by its words,
+// and the two named below.
 $written = array();
 $named   = array();
 $sent    = array();
+$mentored = array();
 $read    = 0;
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 	if ( 'php' !== $file->getExtension() ) { continue; }
 	++$read;
 	foreach ( token_get_all( (string) file_get_contents( $file->getPathname() ) ) as $token ) {
 		if ( ! is_array( $token ) || ! in_array( $token[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) ) { continue; }
-		if ( 1 === preg_match( '/wpcpm-(?:institutions|students)(?![\w-])/', $token[1] ) ) { $written[] = $file->getBasename(); }
+		if ( 1 === preg_match( '/wpcpm-(?:institutions|students|mentors)(?![\w-])/', $token[1] ) ) { $written[] = $file->getBasename(); }
 		if ( 1 === preg_match( '/Students (?:and \w+ )?screen|and Students screens|Students > |(?:Interests|Registrations) tab/', $token[1] ) && 1 !== preg_match( '/Airtable|\bsync|mentors run/', $token[1] ) ) { $sent[] = $token[1]; }
+		if ( 1 === preg_match( '/Mentors (?:and \w+ )?screen|and Mentors screens|Mentors > |Engagement tab/', $token[1] ) && 1 !== preg_match( '/Airtable|\bsync|\bA run\b/', $token[1] ) ) { $mentored[] = $token[1]; }
 		if ( false !== strpos( $token[1], 'Institutions screen' ) && false === strpos( $token[1], 'Sync and storage tab' ) ) { $named[] = $token[1]; }
 	}
 }
 ck( 'the whole plugin is read', $read > 200, true );
-ck( 'no other file writes either screen\'s address', array_values( array_unique( $written ) ), array( 'class-wpcpm-admin-redirects.php' ) );
+ck( 'no other file writes one of the three screens\' addresses', array_values( array_unique( $written ) ), array( 'class-wpcpm-admin-redirects.php' ) );
 ck( 'and the one text that names the screen is its own link, drawn only until it has moved', $named, array( "'Open on the Institutions screen'" ) );
 ck( 'and so is the Students screen, but in the texts that speak of the sync or the base, said only while they are in use', $sent, array( "'Open on the Students screen'" ) );
+ck( 'and the Mentors screen: the row that opens it and the way to its engagement, both drawn only until it has moved', $mentored, array( "'on the Mentors screen'", "'Open the Mentors screen\\'s Engagement tab'" ) );
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

@@ -175,7 +175,7 @@ class WPCPM_Mail_Log_Table extends WP_List_Table {
 
 		$screens = array(
 			WPCPM_Mail_Catalog::TYPE_STUDENT     => WPCPM_Admin_Redirects::PAGE_STUDENTS,
-			WPCPM_Mail_Catalog::TYPE_MENTOR      => 'wpcpm-mentors',
+			WPCPM_Mail_Catalog::TYPE_MENTOR      => WPCPM_Admin_Redirects::PAGE_MENTORS,
 			WPCPM_Mail_Catalog::TYPE_INSTITUTION => WPCPM_Admin_Redirects::PAGE_INSTITUTIONS,
 			WPCPM_Mail_Catalog::TYPE_SPONSOR     => 'wpcpm-sponsors',
 			WPCPM_Mail_Catalog::TYPE_ADMIN       => 'wpcpm-administrators',
@@ -198,6 +198,16 @@ class WPCPM_Mail_Log_Table extends WP_List_Table {
 			}
 
 			return WPCPM_Admin_Redirects::students( 'accounts', array( 's' => (string) $user->user_email ), 'wpcpm-accounts-list' );
+		}
+
+		if ( WPCPM_Mail_Catalog::TYPE_MENTOR === $type && WPCPM_Admin_Redirects::mentors_moved() ) {
+			// The mentor's own page, by their record's key: the list is searched by the record's address, which need not
+			// be the account's. An account with no record is on no page of the dashboard.
+			$record = WPCPM_Mentor_Records::get( WPCPM_Mentor_Records::for_user( (int) $user->ID ) );
+
+			return null === $record
+				? (string) get_edit_user_link( (int) $user->ID )
+				: (string) add_query_arg( WPCPM_Administrators_Dashboard::ARG_MENTOR, rawurlencode( (string) $record['key'] ), WPCPM_Administrators_Dashboard::view_url( 'mentors' ) );
 		}
 
 		$args = array(

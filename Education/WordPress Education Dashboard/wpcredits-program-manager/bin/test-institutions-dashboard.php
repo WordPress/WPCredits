@@ -2618,12 +2618,12 @@ ck( 'and Your institution of that school prints it once', substr_count( page_as(
 $GLOBALS['manage']    = array_values( array_diff( $GLOBALS['manage'], array( 45 ) ) );
 $GLOBALS['flash_for'] = 23;
 
-// The counts are the Sponsor Dashboard's own words: `_n( '%s waits', '%s wait', $n )`, so one reads "1 waits" and two
-// "2 wait". A school's representative is the one to act on a checked list; an agreement that waits for them locks
+// The counts are the Sponsor Dashboard's own words: `__( '%s pending' )`, so one reads "1 pending" and two
+// "2 pending". A school's representative is the one to act on a checked list; an agreement that waits for them locks
 // their page, so the two together wait only for an Administrator (a signed copy to review, and the list).
-ck( 'counts on the menu', menu_badges( page_as_with_waiting( $admin, $rec2, WPCPM_Institution_Agreement::SUMMARY_SUBMITTED ) ), array( 'Overview' => '2 wait', 'Enroll students' => '1 waits', 'Agreement' => '1 waits' ) );
-ck( 'and a representative\'s, for the list', menu_badges( page_as_with_waiting( $rep, $rec ) ), array( 'Overview' => '1 waits', 'Enroll students' => '1 waits' ) );
-ck( 'the agreement waiting for a locked school is counted on its menu', menu_badges( page_as_with_waiting( $locked, $rec2 ) ), array( 'Overview' => '1 waits', 'Agreement' => '1 waits' ) );
+ck( 'counts on the menu', menu_badges( page_as_with_waiting( $admin, $rec2, WPCPM_Institution_Agreement::SUMMARY_SUBMITTED ) ), array( 'Overview' => '2 pending', 'Enroll students' => '1 pending', 'Agreement' => '1 pending' ) );
+ck( 'and a representative\'s, for the list', menu_badges( page_as_with_waiting( $rep, $rec ) ), array( 'Overview' => '1 pending', 'Enroll students' => '1 pending' ) );
+ck( 'the agreement waiting for a locked school is counted on its menu', menu_badges( page_as_with_waiting( $locked, $rec2 ) ), array( 'Overview' => '1 pending', 'Agreement' => '1 pending' ) );
 ck( 'with nothing waiting, no count', menu_badges( page_as( $rep, array() ) ), array() );
 ck( 'Help', help_labels( page_as( $rep, array() ) ), array( 'Institution guide', '#wpcredits on Slack', 'Write to the program' ) );
 ck( 'Help\'s addresses: the handbook\'s guide while the site has none, the channel, the assigned Administrator', array( menu_url( $html = page_as( $rep, array() ), 'Institution guide' ), menu_url( $html, '#wpcredits on Slack' ), menu_url( $html, 'Write to the program' ) ), array( 'https://make.wordpress.org/community/handbook/education/credits/institutions/', 'https://wordpress.slack.com/archives/C0959D2M3T8', 'mailto:ola@example.org' ) );
@@ -2806,12 +2806,12 @@ function while_waiting( $record, $state, callable $draw ) {
 // Ruling 2: the guide's menu is the dashboard's own for the same reader, counts and all.
 list( $guide, $own ) = while_waiting( $rec, '', function () use ( $rep ) { return array( guide_menu_as( $rep ), page_as( $rep, array() ) ); } );
 ck( 'a representative: the guide\'s menu is the dashboard\'s, all but which item is current', menu_but_current( $guide ), menu_but_current( $own ) );
-ck( 'with the representative\'s own counts', menu_badges( $guide ), array( 'Overview' => '1 waits', 'Enroll students' => '1 waits' ) );
+ck( 'with the representative\'s own counts', menu_badges( $guide ), array( 'Overview' => '1 pending', 'Enroll students' => '1 pending' ) );
 ck( 'the Institution guide is current, and no view', array( current_help( $guide ), current_item( $guide ) ), array( 'Institution guide', '' ) );
 ck( 'the frame is the guide\'s page', substr_count( $guide, 'class="wpcpm-frame wpcpm-frame--institution-guide' ), 1 );
 list( $guide, $own ) = while_waiting( $rec2, WPCPM_Institution_Agreement::SUMMARY_SUBMITTED, function () use ( $admin, $rec2 ) { return array( guide_menu_as( $admin, array( 'wpcpm_institution_view' => $rec2 ) ), page_as( $admin, array( 'wpcpm_institution_view' => $rec2 ) ) ); } );
 ck( 'an Administrator naming a school: the guide\'s menu is the dashboard\'s', menu_but_current( $guide ), menu_but_current( $own ) );
-ck( 'with the Administrator\'s counts, and every view keeping the school', array( menu_badges( $guide ), all_menu_urls_hold( $guide, 'wpcpm_institution_view=' . $rec2 ) ), array( array( 'Overview' => '2 wait', 'Enroll students' => '1 waits', 'Agreement' => '1 waits' ), true ) );
+ck( 'with the Administrator\'s counts, and every view keeping the school', array( menu_badges( $guide ), all_menu_urls_hold( $guide, 'wpcpm_institution_view=' . $rec2 ) ), array( array( 'Overview' => '2 pending', 'Enroll students' => '1 pending', 'Agreement' => '1 pending' ), true ) );
 foreach ( array( 'tutor' => $tutor, 'locked representative' => $locked ) as $who => $uid ) {
 	ck( "a $who: the guide's menu is the dashboard's", menu_but_current( guide_menu_as( $uid ) ), menu_but_current( page_as( $uid, array() ) ) );
 }
@@ -3103,7 +3103,7 @@ ck( 'nothing waits', strpos( overview_nothing( $rep ), 'Nothing waits for you.' 
 ck( 'said in one quiet line, under the group\'s heading', false !== strpos( overview_nothing( $rep ), '<section class="wpcpm-institution__waiting" aria-labelledby="wpcpm-institution-overview-waiting"><h2 class="wpcpm-ui-h" id="wpcpm-institution-overview-waiting">Waiting for you</h2><p class="wpcpm-overview__quiet">Nothing waits for you.</p></section>' ), true );
 ck( 'all empty: one group, the line, no second heading', array( groups_of( overview_nothing( $rep ) ), strpos( overview_nothing( $rep ), 'Good to know' ) ), array( array( 'Waiting for you' => array( 'Nothing waits for you.' ) ), false ) );
 // Fix round 1: "Waiting for you" holds only what waits; what is said without waiting and the news are "Good to know".
-ck( 'only waits: one group, its rows', groups_of( overview_with_rows( $rep, false, null, true, false ) ), array( 'Waiting for you' => array( 'Waits: A checked list of students waits to be created' ) ) );
+ck( 'only waits: one group, its rows', groups_of( overview_with_rows( $rep, false, null, true, false ) ), array( 'Waiting for you' => array( 'Pending: A checked list of students waits to be created' ) ) );
 ck( 'only news: nothing waits, and the news is good to know', groups_of( overview_with_rows( $rep, false, null, false, true ) ), array( 'Waiting for you' => array( 'Nothing waits for you.' ), 'Good to know' => array( 'New: Your semester report for January to June 2026 is ready', 'New: Your semester report for July to December 2025 is ready' ) ) );
 ck( 'only a neutral row: nothing waits, and the list in progress is good to know', groups_of( overview_with_rows( $rep, true, null, true, false ) ), array( 'Waiting for you' => array( 'Nothing waits for you.' ), 'Good to know' => array( 'In progress: A list of students is being created' ) ) );
 ck( 'the second group\'s markup: the same heading and rows, after the first', false !== strpos( overview_with_rows( $rep, false, null, false, true ), '</section><section class="wpcpm-institution__news" aria-labelledby="wpcpm-institution-overview-news"><h2 class="wpcpm-ui-h" id="wpcpm-institution-overview-news">Good to know</h2><ul class="wpcpm-ui-list"><li class="wpcpm-ui-list__row">' ), true );
@@ -3112,10 +3112,10 @@ $with_school = overview_with_rows( $admin, false, $rec2, false, false );
 ck( 'an Administrator\'s "With the school" row is good to know, and counted nowhere', array( groups_of( $with_school ), menu_badges( $with_school ) ), array( array( 'Waiting for you' => array( 'Nothing waits for you.' ), 'Good to know' => array( 'With the school: The agreement is not settled' ) ), array() ) );
 delete_option( 'wpcpm_agreement_' . $rec2 );
 $rows = overview_with_rows( $rep );
-ck( 'a row: tag, title, why, one secondary', row_parts( $rows, 0 ), array( 'Waits', 'A checked list of students waits to be created', WPCPM_Institution_Import_Form::waiting_sentence( 7, $rec ), 'Open the list' ) );
+ck( 'a row: tag, title, why, one secondary', row_parts( $rows, 0 ), array( 'Pending', 'A checked list of students waits to be created', WPCPM_Institution_Import_Form::waiting_sentence( 7, $rec ), 'Open the list' ) );
 ck( 'what waits is red', tag_classes( $rows, 0 ), 'wpcpm-status wpcpm-status--red' );
 ck( 'a news row is neutral', tag_classes( $rows, 1 ), 'wpcpm-status' );
-ck( 'the rows: what waits, then the news, newest first', row_titles( $rows ), array( 'Waits: A checked list of students waits to be created', 'New: Your semester report for January to June 2026 is ready', 'New: Your semester report for July to December 2025 is ready' ) );
+ck( 'the rows: what waits, then the news, newest first', row_titles( $rows ), array( 'Pending: A checked list of students waits to be created', 'New: Your semester report for January to June 2026 is ready', 'New: Your semester report for July to December 2025 is ready' ) );
 ck( 'a news row opens its report', row_href( $rows, 1 ), $page . '?wpcpm_view=reports&wpcpm_report=2026-H1#wpcpm-report' );
 ck( 'under the section\'s heading', false !== strpos( $rows, '<section class="wpcpm-institution__waiting" aria-labelledby="wpcpm-institution-overview-waiting"><h2 class="wpcpm-ui-h" id="wpcpm-institution-overview-waiting">Waiting for you</h2><ul class="wpcpm-ui-list">' ), true );
 ck( 'with no quiet line beside it', strpos( $rows, 'Nothing waits for you.' ), false );
@@ -3125,10 +3125,10 @@ ck( 'a list being created is In progress, neutral', array( row_parts( overview_w
 // rows came in. For an Administrator a school's unsettled agreement it has to act on is "With the school".
 $GLOBALS['opts'][ 'wpcpm_agreement_' . $rec2 ] = array( 'v' => 1, 'settled' => false, 'site_state' => WPCPM_Institution_Agreement::SUMMARY_NONE, 'airtable_status' => '' );
 $mixed = overview_with_rows( $admin, false, $rec2 );
-ck( 'waits first, then neutral', row_titles( $mixed ), array( 'Waits: A checked list of students waits to be created', 'With the school: The agreement is not settled' ) );
-ck( 'each in its group', groups_of( $mixed ), array( 'Waiting for you' => array( 'Waits: A checked list of students waits to be created' ), 'Good to know' => array( 'With the school: The agreement is not settled' ) ) );
+ck( 'waits first, then neutral', row_titles( $mixed ), array( 'Pending: A checked list of students waits to be created', 'With the school: The agreement is not settled' ) );
+ck( 'each in its group', groups_of( $mixed ), array( 'Waiting for you' => array( 'Pending: A checked list of students waits to be created' ), 'Good to know' => array( 'With the school: The agreement is not settled' ) ) );
 ck( 'and the news after the neutral rows', groups_of( overview_with_rows( $rep, true ) )['Good to know'] ?? null, array( 'In progress: A list of students is being created', 'New: Your semester report for January to June 2026 is ready', 'New: Your semester report for July to December 2025 is ready' ) );
-ck( 'and the count is what waits alone', menu_badges( $mixed ), array( 'Overview' => '1 waits', 'Enroll students' => '1 waits' ) );
+ck( 'and the count is what waits alone', menu_badges( $mixed ), array( 'Overview' => '1 pending', 'Enroll students' => '1 pending' ) );
 delete_option( 'wpcpm_agreement_' . $rec2 );
 ck( 'the contact card', contact_parts( $html ), array( 'Your contact at the program', 'Alex Example', 'mailto:alex.example@example.org', 'Book a call', 'They look after your institution. Write to them about anything the guide does not answer.' ) );
 ck( 'its address and its booking link, as before', false !== strpos( $html, '<p class="wpcpm-institution__contact-links"><a href="mailto:alex.example@example.org">alex.example@example.org</a> &middot; <a href="https://booking.example.org/alex-example" target="_blank" rel="noopener noreferrer">Book a call</a></p>' ), true );

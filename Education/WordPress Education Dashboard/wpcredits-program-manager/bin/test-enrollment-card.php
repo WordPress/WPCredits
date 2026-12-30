@@ -783,6 +783,7 @@ function wpcpm_test_user( $id, $email ) {
 	);
 }
 
+function cache_users( $ids ) {}
 function get_userdata( $id ) {
 	if ( isset( $GLOBALS['guard_user_copies'][ (int) $id ] ) ) {
 		return $GLOBALS['guard_user_copies'][ (int) $id ];
@@ -4506,6 +4507,7 @@ ck( 'the engine is built', file_exists( $bulk_file ), true );
 
 if ( file_exists( $bulk_file ) ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-invites.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-bulk.php';
 	require_once $bulk_file;
 	if ( ! function_exists( 'wp_generate_password' ) ) {
 		function wp_generate_password( $length = 12, $special = true ) { return substr( str_repeat( bin2hex( random_bytes( 16 ) ), 4 ), 0, $length ); }

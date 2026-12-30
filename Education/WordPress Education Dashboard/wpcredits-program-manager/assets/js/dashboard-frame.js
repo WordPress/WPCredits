@@ -3,13 +3,15 @@
  *
  * On a phone the Menu button opens the menu as a drawer from the side a reader starts from; Close menu,
  * Escape or a press outside closes it, and focus stays inside while it is open and goes back to the button
- * after. On a wide window Collapse menu folds the menu to its icons and the browser remembers it.
+ * after. On a wide window Collapse menu folds the menu to its icons and the browser remembers it. A menu with
+ * sections (the Administrator Dashboard's, 1.123.141) remembers which ones the reader left open.
  * Without this script the menu is a plain list of links above the page on a phone.
  */
 ( function () {
 	'use strict';
 
 	var KEY = 'wpcpm-frame-folded';
+	var SECTIONS = 'wpcpm-frame-sections';
 
 	function remember( folded ) {
 		try {
@@ -21,9 +23,23 @@
 		} catch ( e ) {}
 	}
 
+	function rememberSection( name, open ) {
+		try {
+			var names = ( window.localStorage.getItem( SECTIONS ) || '' ).split( ',' ).filter( function ( one ) {
+				return one && one !== name;
+			} );
+
+			if ( open ) {
+				names.push( name );
+			}
+
+			window.localStorage.setItem( SECTIONS, names.join( ',' ) );
+		} catch ( e ) {}
+	}
+
 	function focusable( root ) {
 		return Array.prototype.slice.call(
-			root.querySelectorAll( 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])' )
+			root.querySelectorAll( 'a[href], button:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex="-1"])' )
 		).filter( function ( el ) {
 			return el.offsetWidth > 0 || el.offsetHeight > 0;
 		} );
@@ -97,6 +113,14 @@
 				}
 			} );
 		}
+
+		// The reader's own press alone is remembered: the section of the page they are on opens by itself. The press
+		// comes before the browser opens or closes the section, so the state after it is the opposite.
+		Array.prototype.forEach.call( frame.querySelectorAll( '.wpcpm-frame__section' ), function ( section ) {
+			section.querySelector( 'summary' ).addEventListener( 'click', function () {
+				rememberSection( section.getAttribute( 'data-section' ), ! section.open );
+			} );
+		} );
 
 		// A press on the shade outside the drawer closes it.
 		frame.addEventListener( 'click', function ( event ) {

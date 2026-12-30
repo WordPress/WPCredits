@@ -12,6 +12,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-export.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-invites.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-invites.php';
 
 /** The record, as far as the view asks. */
 class WPCPM_People {
@@ -120,6 +121,8 @@ function wp_nonce_ays( $action ) { throw new Exception( 'ays:' . $action ); }
 function nocache_headers() {}
 
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-invites.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-bulk.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-bulk-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-view.php';

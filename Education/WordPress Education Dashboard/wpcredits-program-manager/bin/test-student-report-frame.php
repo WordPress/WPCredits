@@ -487,7 +487,7 @@ ck( 'and its address, the Overview the bare page', col( $items, 'url' ), array(
 	'https://example.test/updates/student-welcome/',
 ) );
 ck( 'the Overview is where the reader is', col( $items, 'current' ), array( true, false, false, false, false, false, false ) );
-ck( 'counts in words: the Overview holds all that waits, a view what waits in it', col( $items, 'badge' ), array( '3 wait', '', '1 waits', '', '', '', '' ) );
+ck( 'counts in words: the Overview holds all that waits, a view what waits in it', col( $items, 'badge' ), array( '3 pending', '', '1 pending', '', '', '', '' ) );
 ck( 'under Help: the guide, Start here, the Slack channel in the guide\'s words', help_labels( $args ), array( 'Student guide', 'Start here', 'Ask in the WordPress Credits Slack channel' ) );
 $help = isset( $args['help'] ) ? $args['help'] : array();
 ck( 'with their icons and addresses', array( col( $help, 'icon' ), col( $help, 'url' ) ), array( array( 'book', 'route', 'slack' ), array( 'https://example.test/student-guide/', 'https://example.test/start-here/', 'https://example.test/slack/students' ) ) );

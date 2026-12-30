@@ -243,6 +243,15 @@ ck( 'calls count every call on the site, a deleted mentor\'s and a mentorless on
 ck( 'sessions: held, upcoming, noted', array( $s['sessions_held'], $s['sessions_upcoming'], $s['sessions_noted'] ), array( 2, 1, 1 ) );
 ck( 'Administrators who mentor are counted apart, and only active ones (account 7 is not Active)', $s['staff'], 1 );
 ck( 'every figure is an int', array_unique( array_map( 'gettype', array_values( $s ) ) ), array( 'integer' ) );
+ck( 'everyone active, as the list of mentors counts them: with the Administrators who mentor, and those with no account yet; who was seen counts the same people', array(
+	WPCPM_Mentor_Engagement::everyone( $s ),
+	WPCPM_Mentor_Engagement::everyone( array_merge( $s, array( 'staff' => 2, 'staff_seen_30' => 1, 'no_account' => 3 ) ) ),
+	WPCPM_Mentor_Engagement::everyone( array() ),
+), array(
+	array( 'active' => 5, 'seen_30' => 2 + $s['staff_seen_30'] ),
+	array( 'active' => 9, 'seen_30' => 3 ),
+	array( 'active' => 0, 'seen_30' => 0 ),
+) );
 
 echo "\n=== Malformed input (Review Focus 2 and 3) ===\n";
 

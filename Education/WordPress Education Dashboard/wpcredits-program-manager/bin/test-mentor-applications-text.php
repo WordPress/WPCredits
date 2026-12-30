@@ -39,7 +39,8 @@
  * it is compared, and the suite checks it fell on all twenty-two. And in 1.123.26 the
  * acknowledgement says its link is needed: bin/stubs/mail-since-1-123-26.php puts the sentence
  * into each recorded acknowledgement, after the footer's line, and the suite checks it fell on all
- * seven and nowhere else.
+ * seven and nowhere else. And in 1.123.141 the Administrators' notice leads to the application itself:
+ * bin/stubs/mail-since-1-123-141.php puts that into each recorded notice, all ten.
  *
  * Run from the plugin root:  php bin/test-mentor-applications-text.php
  * Record (once, against 1.122.31):  php bin/test-mentor-applications-text.php --record
@@ -53,6 +54,7 @@ require_once __DIR__ . '/stubs/mentor-applications.php';
 require_once __DIR__ . '/stubs/options-lock-wpdb.php';
 require_once __DIR__ . '/stubs/mail-since-1-123-24.php';
 require_once __DIR__ . '/stubs/mail-since-1-123-26.php';
+require_once __DIR__ . '/stubs/mail-since-1-123-141.php';
 
 $GLOBALS['sent']       = array();
 $GLOBALS['settings']   = array();
@@ -118,7 +120,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-queue.php';
 
 $fails = 0;
@@ -437,7 +441,7 @@ foreach ( cases() as $name => $case ) {
 
 		ck( $name . ' #' . $n . ': logged under its own id', $sent['context'], $mail['context'] );
 		ck( $name . ' #' . $n . ': the subject, byte for byte', $sent['subject'], $mail['subject'] );
-		ck( $name . ' #' . $n . ': the body, byte for byte, the signature and footer included, the site\'s address in it as 1.123.24 adds it', $sent['body'], wpcpm_mail_since_1_123_26( wpcpm_mail_since_1_123_24( $mail['body'] ) ) );
+		ck( $name . ' #' . $n . ': the body, byte for byte, the signature and footer included, the site\'s address in it as 1.123.24 adds it', $sent['body'], wpcpm_mail_since_1_123_26( wpcpm_mail_since_1_123_24( wpcpm_mail_since_1_123_141( $mail )['body'] ) ) );
 		ck( $name . ' #' . $n . ': the headers, byte for byte, and no file attached', array( $sent['headers'], $sent['files'] ), array( $mail['headers'], 0 ) );
 	}
 }
@@ -448,6 +452,8 @@ ck( 'every recorded email ends with the site\'s address in its footer, as 1.123.
 // 1.123.26: the acknowledgement says its link is needed, in the seven recorded acknowledgements and
 // in no other email.
 ck( 'the acknowledgement says its link is needed, in the seven recorded emails that are one, as 1.123.26 sends it', $GLOBALS['wpcpm_since_1_123_26'], array( 'confirm_link' => 7 ) );
+// 1.123.141: the Administrators' notice leads to the application, in the ten recorded notices and in no other email.
+ck( 'the notice leads to the application by its reference, in the ten recorded emails that are one, as 1.123.141 sends it', $GLOBALS['wpcpm_since_1_123_141'], array( 'application_link' => 10 ) );
 
 echo "\n=== What the cases say, apart from the recording ===\n";
 

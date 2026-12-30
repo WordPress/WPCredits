@@ -953,6 +953,20 @@ ck( 'no enrollment drawn: no link', strpos( freeze_pages()['manager'], 'Open the
 $GLOBALS['people_on_site'] = false;
 unset( $GLOBALS['switcher_marker'], $GLOBALS['enrollments'], $GLOBALS['drawn_key'], $GLOBALS['admin_page'] );
 
+/**
+ * The page with the words the menu's red count had before 1.123.141: "1 waits" and "3 wait" for "1 pending" and "3 pending".
+ *
+ * @param string $html The page.
+ * @return string
+ */
+function count_before_141( $html ) {
+	return (string) preg_replace_callback(
+		'#((?:<span class="screen-reader-text">, |class="wpcpm-frame__badge[^>]*>)([\d,]+)) pending(?=</span>)#',
+		static function ( $m ) { return $m[1] . ( '1' === $m[2] ? ' waits' : ' wait' ); },
+		(string) $html
+	);
+}
+
 echo "\n=== My program on the shared parts and legacy pin ===\n";
 $GLOBALS['people_on_site']  = true;
 $GLOBALS['drawn_key'][30]   = 'enrLUEXAMPLECUR30';
@@ -963,23 +977,23 @@ $GLOBALS['partners_line']   = array();
 
 WPCPM_UI::set_live( $report_cards_off );
 $site_before = freeze_pages( 'program' );
-ck( 'My program legacy bytes for student match base', md5( $site_before['student'] ), '9043333a7fc2f0f57ff1290da4d71c4b' );
-ck( 'My program legacy bytes for Administrator match base', md5( $site_before['manager'] ), '13b194a7ebfac7da9fd20c13824b201d' );
+ck( 'My program legacy bytes for student match base', md5( count_before_141( $site_before['student'] ) ), '9043333a7fc2f0f57ff1290da4d71c4b' );
+ck( 'My program legacy bytes for Administrator match base', md5( count_before_141( $site_before['manager'] ) ), '13b194a7ebfac7da9fd20c13824b201d' );
 
 $GLOBALS['people_on_site'] = false;
 $off_before                = freeze_pages( 'program' );
-ck( 'My program off site mode legacy bytes match base', md5( $off_before['student'] ), '800c430339ba989e56b057c51a481bf5' );
+ck( 'My program off site mode legacy bytes match base', md5( count_before_141( $off_before['student'] ) ), '800c430339ba989e56b057c51a481bf5' );
 
 $GLOBALS['people_on_site'] = true;
 $GLOBALS['program']        = array( 'status' => 'Marketing Track', 'link' => 'https://airtable.example.org/form' );
 $hours_before              = freeze_pages( 'program' );
-ck( 'My hours legacy bytes match base', md5( $hours_before['student'] ), '5bf0ae04654c05f1c811f38ce325d334' );
+ck( 'My hours legacy bytes match base', md5( count_before_141( $hours_before['student'] ) ), '5bf0ae04654c05f1c811f38ce325d334' );
 
 $GLOBALS['program']       = array( 'status' => 'Marketing Track', 'no_hours' => true );
 $GLOBALS['tiers_live']    = true;
 $GLOBALS['partners_line'] = array( 'marketing' => '<div class="wpcpm-student__partners"><p class="wpcpm-student__partners-lead">In partnership with</p></div>' );
 $partners_before          = freeze_pages( 'program' );
-ck( 'Partners of your track legacy bytes match base', md5( $partners_before['student'] ), '1d010fe5af5c3dd303df457377342c84' );
+ck( 'Partners of your track legacy bytes match base', md5( count_before_141( $partners_before['student'] ) ), '1d010fe5af5c3dd303df457377342c84' );
 
 // Restore full site-mode fixture with course, hours and three enrollments.
 $GLOBALS['program']       = array( 'status' => 'WordPress Credits Program 150h', 'link' => 'https://airtable.example.org/form', 'email' => 'lu.example@example.org', 'username' => 'luexample' );

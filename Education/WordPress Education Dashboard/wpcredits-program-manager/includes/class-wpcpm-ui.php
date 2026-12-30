@@ -1814,6 +1814,32 @@ final class WPCPM_UI {
 	}
 
 	/**
+	 * A person's email address as a link to the reader's own mail: the account's, else the one kept with the record; and
+	 * the one kept as well, in a sentence, when it is another (1.123.141).
+	 *
+	 * @param string $account The account's address; '' for a person with none.
+	 * @param string $kept    The address kept with the record.
+	 * @param string $another The sentence, with `%s` where the one kept goes; not escaped.
+	 * @return string Escaped markup; '' when neither is an address.
+	 */
+	public static function mail_line( string $account, string $kept, string $another ): string {
+		$kept    = strtolower( trim( $kept ) );
+		$address = strtolower( trim( $account ) );
+		$address = is_email( $address ) ? $address : $kept;
+
+		if ( ! is_email( $address ) ) {
+			return '';
+		}
+
+		// The name before the @ is encoded: a question mark there would otherwise end the address in the link.
+		$at   = (int) strrpos( $address, '@' );
+		$link = 'mailto:' . rawurlencode( substr( $address, 0, $at ) ) . substr( $address, $at );
+		$line = '<a href="' . esc_url( $link ) . '">' . esc_html( $address ) . '</a>';
+
+		return $kept === $address || ! is_email( $kept ) ? $line : $line . '. ' . esc_html( sprintf( $another, $kept ) );
+	}
+
+	/**
 	 * Words a person typed, escaped, with a break opportunity (`<wbr>`) after every 10 characters inside any run of 21
 	 * characters or more that holds no white space and no hyphen (1.123.93): a long unbroken run in a name may then
 	 * break, at those points only, rather than widen its table past the card, and every shorter word keeps its line as

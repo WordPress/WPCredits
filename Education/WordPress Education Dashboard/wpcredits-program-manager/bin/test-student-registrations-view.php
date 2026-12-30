@@ -204,6 +204,7 @@ ck( 'by a part of the name, in any letters', names_in( $by( 'exaMPLE a' ) ), arr
 ck( 'by the address', names_in( $by( 'fay@example' ) ), array( 'Fay' ) );
 ck( 'one that is not there', array( names_in( $by( 'nobody' ) ), says( $by( 'nobody' ), 'No registration matches.' ) ), array( array(), true ) );
 $spam = $by( 'gus' );
+ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return page( array( 'wpcpm_registrations_show' => 'needs' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'student-registrations', 'wpcpm_registrations_show' => 'needs' ) );
 ck( 'one the site took for spam is pointed to, with the search kept', array( names_in( $spam ), says( $spam, '1 more matches under Spam' ), false !== strpos( $spam, esc_url( HERE . '&wpcpm_registrations_show=spam&wpcpm_registrations_find=gus' ) ) ), array( array(), true, true ) );
 $fail = $by( 'ada', 'needs' );
 ck( 'a search in one set says what All holds', array( says( $fail, '1 more matches under All' ), false !== strpos( $fail, esc_url( HERE . '&wpcpm_registrations_find=ada' ) ) ), array( true, true ) );

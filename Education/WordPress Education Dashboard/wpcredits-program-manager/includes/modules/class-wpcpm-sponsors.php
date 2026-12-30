@@ -4334,7 +4334,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 				printf(
 					'<tr><th scope="row">%1$s</th><td><p class="description">%2$s</p></td></tr>',
 					esc_html__( 'Sponsored mentors', 'wpcredits-program-manager' ),
-					esc_html__( 'No mentor can be chosen until the mentors index holds one. It is filled on the Mentors screen.', 'wpcredits-program-manager' )
+					esc_html__( 'There is no mentor to choose yet. The mentors of the program are listed here once there is one.', 'wpcredits-program-manager' )
 				);
 			} else {
 				self::checkboxes_row( 'mentors', __( 'Sponsored mentors', 'wpcredits-program-manager' ), $mentors, $ticked( 'mentors', $linked ) );

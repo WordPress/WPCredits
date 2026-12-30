@@ -683,8 +683,8 @@ final class WPCPM_Sponsors_Dashboard {
 		$managed = ! empty( $context['can_manage'] ) ? $record : '';
 		$counts  = self::waiting_by_view( self::waiting_items( $record, $row ) );
 		$badge   = static function ( $n ) {
-			/* translators: %s: how many things wait for the sponsor's people. */
-			return $n > 0 ? sprintf( _n( '%s waits', '%s wait', $n, 'wpcredits-program-manager' ), number_format_i18n( $n ) ) : '';
+			/* translators: %s: how many things the reader has to act on, 1 or more. The same words stand for every number. */
+			return $n > 0 ? sprintf( __( '%s pending', 'wpcredits-program-manager' ), number_format_i18n( $n ) ) : '';
 		};
 
 		$views = array(
@@ -1351,7 +1351,7 @@ final class WPCPM_Sponsors_Dashboard {
 		foreach ( $items as $item ) {
 			printf(
 				'<div class="wpcpm-sponsor__wait"><span class="wpcpm-status wpcpm-status--red">%1$s</span><p class="wpcpm-sponsor__wait-text"><strong>%2$s</strong> <span>%3$s</span></p><a class="wpcpm-btn wpcpm-btn--secondary" href="%4$s">%5$s</a></div>',
-				esc_html__( 'Waits', 'wpcredits-program-manager' ),
+				esc_html__( 'Pending', 'wpcredits-program-manager' ),
 				esc_html( (string) $item['title'] ),
 				esc_html( (string) $item['why'] ),
 				esc_url( self::card_url( (string) $item['card'], $managed ) ),

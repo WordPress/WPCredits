@@ -450,6 +450,9 @@ $others_139 = array(
 	// And two that named the Interests tab of the Students screen, which left in 1.123.140.
 	'The page where an Administrator answers the interest.' => 'The Interests tab of the Students screen.',
 	'See the student and the representative to write to:'   => 'The student and the representative to write to are on the Interests tab:',
+	// And two that named the Mentors screen or its queue, which left in 1.123.141.
+	"The application\\'s own page on the Administrator Dashboard, where an Administrator reads it and decides." => 'The Waiting for review tab of the Mentors screen, where the application waits for an Administrator.',
+	'Read it and decide here:'                             => 'It is on the queue here:',
 );
 ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 
@@ -1435,7 +1438,7 @@ ck(
 	)
 );
 ck(
-	'the mentors\' course link of the example is the site\'s own, with a fake invitation in it, and the queue the Mentors screen\'s Waiting for review tab',
+	'the mentors\' course link of the example is the site\'s own, with a fake invitation in it, and the application\'s own address the list of applications: the Mentors screen\'s until that screen has moved',
 	array( WPCPM_Mail_Templates::example_values( 'mentor-selected' )['course_link'], WPCPM_Mail_Templates::example_values( 'mentor-application-notice' )['queue_link'] ),
 	array( 'https://example.test/mentors-course/?invite=EXAMPLE-NOT-A-REAL-CODE', 'https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue' )
 );
@@ -2524,7 +2527,7 @@ ck(
 	array(
 		array(
 			'invite-student'          => 'When a student is sent the invitation to their account: from Students on the Administrator Dashboard, or as the site creates the account of an enrolled student with invitation emails on.',
-			'invite-mentor'           => 'When a mentor is sent the invitation to their account: when an application to mentor is activated, or from the Mentors screen.',
+			'invite-mentor'           => 'When a mentor is sent the invitation to their account: when an application makes them a mentor, or from Mentors on the Administrator Dashboard.',
 			'student-assigned-mentor' => 'About a minute after a current student is assigned to a mentor who has not been emailed about them: one email per mentor, listing every such student.',
 		),
 		array(),

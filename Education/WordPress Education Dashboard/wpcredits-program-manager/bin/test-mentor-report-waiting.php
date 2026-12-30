@@ -513,7 +513,7 @@ the_page();
 $rows = rows_for( 100 );
 $wait = array_values( array_filter( $rows, static function ( $r ) { return 'waits' === $r['kind']; } ) );
 ck( 'three rows wait, in order: a call, the quiet student, availability', col( $wait, 'title' ), array( 'Example Student One', 'Example Student Two', 'Your availability is not published' ) );
-ck( 'each is tagged Waits and counts once', array( col( $wait, 'tag' ), col( $wait, 'count' ) ), array( array( 'Waits', 'Waits', 'Waits' ), array( 1, 1, 1 ) ) );
+ck( 'each is tagged Pending and counts once', array( col( $wait, 'tag' ), col( $wait, 'count' ) ), array( array( 'Pending', 'Pending', 'Pending' ), array( 1, 1, 1 ) ) );
 ck( 'the call row says No notes, and offers Add a note at the student\'s card', array( $wait[0]['why'], $wait[0]['action'], $wait[0]['card'], $wait[0]['item'], $wait[0]['args'], $wait[0]['href'] ), array( 'No notes', 'Add a note', 'student', 'wpcpm-student-recEXAMPLE001', array( 'wpcpm_student' => 'recEXAMPLE001' ), 'https://example.test/mentor/?wpcpm_view=students&wpcpm_student=recEXAMPLE001#wpcpm-student-recEXAMPLE001' ) );
 ck( 'the quiet row says how long, and holds the button', array( $wait[1]['why'], false !== strpos( $wait[1]['markup'], 'name="action" value="wpcpm_student_talked"' ), false !== strpos( $wait[1]['markup'], 'name="student" value="2"' ), $wait[1]['card'], $wait[1]['item'] ), array( 'Not seen on the site for 20 days.', true, true, 'student', 'wpcpm-student-recEXAMPLE002' ) );
 ck( 'the availability row says what the page says, unescaped once', array( $wait[2]['why'], $wait[2]['action'], $wait[2]['card'], $wait[2]['href'] ), array( 'No availability set, so students can\'t book & call yet.', 'Set your availability', 'availability', 'https://example.test/mentor/?wpcpm_view=availability#wpcpm-availability' ) );
@@ -555,7 +555,7 @@ ck( 'the student who needs a call is With the mentor, counted nowhere', array( $
 $avail = $byTitle['Your availability is not published|availability'];
 ck( 'and so is availability', array( $avail['kind'], $avail['tag'], $avail['count'] ), array( 'neutral', 'With the mentor', 0 ) );
 $quiet = $byTitle['Example Student Two|student'];
-ck( 'the quiet student waits for an Administrator, who may press the button', array( $quiet['kind'], $quiet['tag'], $quiet['count'], false !== strpos( $quiet['markup'], '<form' ) ), array( 'waits', 'Waits', 1, true ) );
+ck( 'the quiet student waits for an Administrator, who may press the button', array( $quiet['kind'], $quiet['tag'], $quiet['count'], false !== strpos( $quiet['markup'], '<form' ) ), array( 'waits', 'Pending', 1, true ) );
 ck( 'an Administrator the student\'s card refuses sees the quiet row With the mentor, with no button the handler would refuse', ( function () {
 	$GLOBALS['gate_refused'] = array( 2 );
 	WPCPM_Mentors_Dashboard::forget();

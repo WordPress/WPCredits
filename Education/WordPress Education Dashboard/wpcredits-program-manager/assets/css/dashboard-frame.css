@@ -7,12 +7,12 @@
  * right, and the few things it cannot turn around (the icons that point, the red edge drawn as a shadow)
  * are turned at the end of this sheet.
  *
- * Widths: above 1,100px the full menu, 256px, which can fold to its icons; 783px to 1,100px the icons
+ * Widths: above 1,100px the full menu, 272px, which can fold to its icons; 783px to 1,100px the icons
  * alone; 782px and below, wp-admin's own breakpoint, a drawer behind the Menu button.
  */
 
 .wpcpm-frame {
-	--wpcpm-f-menu: 256px;
+	--wpcpm-f-menu: 272px;
 	--wpcpm-f-rail: 64px;
 	--wpcpm-f-top: var( --wp-admin--admin-bar--height, 0px );
 
@@ -374,7 +374,7 @@
 }
 
 /* A menu item's count is the status tag the page draws (`.wpcpm-status`, below), value for value: the same
-   2px corners, 12px uppercase words and tones, so "2 wait" in the menu and "67 days waiting" on a row read as
+   2px corners, 12px uppercase words and tones, so "2 pending" in the menu and "67 days waiting" on a row read as
    one mark (the owner, 10 November 2026: "Not consistent styling"). */
 .wpcpm-frame__badge {
 	background: var( --wpcpm-f-band );
@@ -407,6 +407,56 @@
 	color: var( --wpcpm-f-ink );
 }
 
+/* A section of the menu: its row opens and closes the links under it, which stand in line with the row's words and
+   without icons, so the eye reads the sections first. Closed, the row carries the count of what waits inside. */
+.wpcpm-frame__section-head {
+	list-style: none;
+}
+
+.wpcpm-frame__section-head::-webkit-details-marker {
+	display: none;
+}
+
+.wpcpm-frame__section-head > .wpcpm-icon--chevron-down {
+	color: var( --wpcpm-f-icon );
+	flex: none;
+}
+
+.wpcpm-frame__section[open] > .wpcpm-frame__section-head > .wpcpm-icon--chevron-down {
+	transform: rotate( 180deg );
+}
+
+.wpcpm-frame__section[open] > .wpcpm-frame__section-head > .wpcpm-frame__badge,
+.wpcpm-frame__section[open] > .wpcpm-frame__section-head .wpcpm-frame__section-count,
+.wpcpm-frame__section[open] > .wpcpm-frame__section-head .wpcpm-frame__section-here {
+	display: none;
+}
+
+/* Closed by the reader over the page they are on: the row says where they are. */
+.wpcpm-frame__section.has-current:not( [open] ) > .wpcpm-frame__section-head {
+	background: var( --wpcpm-f-brand-tint );
+	color: var( --wpcpm-f-brand );
+	font-weight: 600;
+}
+
+.wpcpm-frame__section > .wpcpm-frame__list {
+	padding-block: 2px 8px;
+}
+
+.wpcpm-frame__section .wpcpm-frame__list .wpcpm-frame__item {
+	font-weight: 400;
+	min-height: 36px;
+	padding-inline-start: 44px;
+}
+
+.wpcpm-frame__section .wpcpm-frame__list .wpcpm-frame__item.is-current {
+	font-weight: 600;
+}
+
+.wpcpm-frame__section .wpcpm-frame__list .wpcpm-frame__item > .wpcpm-icon:not( .wpcpm-icon--external ) {
+	display: none;
+}
+
 .wpcpm-frame__foot {
 	border-top: 1px solid var( --wpcpm-f-line );
 	padding-top: 12px;
@@ -432,6 +482,10 @@
 @media ( prefers-reduced-motion: no-preference ) {
 	.wpcpm-frame__body {
 		transition: grid-template-columns 0.15s ease;
+	}
+
+	.wpcpm-frame__section-head > .wpcpm-icon--chevron-down {
+		transition: transform 0.15s ease;
 	}
 }
 
@@ -519,6 +573,13 @@
 
 	.wpcpm-frame__badge--red { background: var( --wpcpm-f-red ); }
 	.wpcpm-frame__badge--amber { background: var( --wpcpm-f-amber ); }
+
+	/* A section's icon opens it here too: its links' icons follow on one ground with it. */
+	.wpcpm-frame__section[open] { background: var( --wpcpm-f-band ); border-radius: 4px; }
+	.wpcpm-frame__section > .wpcpm-frame__list { padding-block: 0 4px; }
+	.wpcpm-frame__section .wpcpm-frame__list .wpcpm-frame__item { padding-inline-start: 0; }
+	.wpcpm-frame__section .wpcpm-frame__list .wpcpm-frame__item > .wpcpm-icon:not( .wpcpm-icon--external ) { display: block; }
+	.wpcpm-frame__section-head > .wpcpm-icon--chevron-down { height: 10px; inset-inline-end: 2px; position: absolute; width: 10px; }
 }
 
 @media ( min-width: 1101px ) {
@@ -569,6 +630,13 @@
 
 	.wpcpm-frame[data-folded] .wpcpm-frame__badge--red { background: var( --wpcpm-f-red ); }
 	.wpcpm-frame[data-folded] .wpcpm-frame__badge--amber { background: var( --wpcpm-f-amber ); }
+
+	/* A section's icon opens it here too: its links' icons follow on one ground with it. */
+	.wpcpm-frame[data-folded] .wpcpm-frame__section[open] { background: var( --wpcpm-f-band ); border-radius: 4px; }
+	.wpcpm-frame[data-folded] .wpcpm-frame__section > .wpcpm-frame__list { padding-block: 0 4px; }
+	.wpcpm-frame[data-folded] .wpcpm-frame__section .wpcpm-frame__list .wpcpm-frame__item { padding-inline-start: 0; }
+	.wpcpm-frame[data-folded] .wpcpm-frame__section .wpcpm-frame__list .wpcpm-frame__item > .wpcpm-icon:not( .wpcpm-icon--external ) { display: block; }
+	.wpcpm-frame[data-folded] .wpcpm-frame__section-head > .wpcpm-icon--chevron-down { height: 10px; inset-inline-end: 2px; position: absolute; width: 10px; }
 
 	/* Folded, the foot's button says Expand menu by pointing the other way. */
 	.wpcpm-frame[data-folded] .wpcpm-frame__fold .wpcpm-icon { transform: scaleX( -1 ); }

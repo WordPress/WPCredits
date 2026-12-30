@@ -215,6 +215,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-mail.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-capture.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-screen-tabs.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-module.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
@@ -2446,8 +2447,8 @@ $accounts_unwritten                 = html_of( page_for( screen() ) );
 ck( 'the Sync tab says how many mentors made from applications have no Airtable row yet, linking the Activated view',
 	$unwritten,
 	array(
-		2 => array( '<div class="notice notice-warning"><p>2 mentors made from applications have no Airtable row yet. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-mentors&#038;tab=queue&#038;mapp_view=active">Write the Airtable row again is on each, under Activated on the Waiting for review tab.</a></p></div>' ),
-		1 => array( '<div class="notice notice-warning"><p>1 mentor made from an application has no Airtable row yet. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-mentors&#038;tab=queue&#038;mapp_view=active">Write the Airtable row again is on each, under Activated on the Waiting for review tab.</a></p></div>' ),
+		2 => array( '<div class="notice notice-warning"><p>2 mentors made from applications have no Airtable row yet. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-mentors&#038;tab=queue&#038;mapp_view=active">Write the Airtable row again is on each, under Made a mentor on the Waiting for review tab.</a></p></div>' ),
+		1 => array( '<div class="notice notice-warning"><p>1 mentor made from an application has no Airtable row yet. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-mentors&#038;tab=queue&#038;mapp_view=active">Write the Airtable row again is on each, under Made a mentor on the Waiting for review tab.</a></p></div>' ),
 		0 => array(),
 	) );
 ck( 'and only the Sync tab', has( $accounts_unwritten, 'no Airtable row yet' ), false );
@@ -3665,14 +3666,14 @@ $unwritten_warning = static function ( $html ) {
 	preg_match_all( '#<div class="notice notice-warning"><p>[^<]*no Airtable row yet\..*?</p></div>#s', (string) $html, $found );
 	return $found[0];
 };
-$unwritten_line = '<div class="notice notice-warning"><p>1 mentor made from an application has no Airtable row yet. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-mentors&#038;tab=queue&#038;mapp_view=active">Write the Airtable row again is on each, under Activated on the Waiting for review tab.</a></p></div>';
+$unwritten_line = '<div class="notice notice-warning"><p>1 mentor made from an application has no Airtable row yet. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-mentors&#038;tab=queue&#038;mapp_view=active">Write the Airtable row again is on each, under Made a mentor on the Waiting for review tab.</a></p></div>';
 
 list( $unwritten_off, $unwritten_off_after ) = $unwritten_tab( 1006, false, false );
 ck( 'with the setting off the Sync tab says how many mentors made from applications have no Airtable row yet, and links the Activated view, as before',
 	array( $unwritten_warning( $unwritten_off ), $unwritten_off_after[2] ),
 	array( array( $unwritten_line ), 1 ) );
-// Taken on the code as it stood before site mode reached this count, and pinned.
-ck( 'and the tab is the one drawn before site mode reached the count, byte for byte', md5( $unwritten_off ), '90dd4813ce1c8d02cdce9b9d5601f894' );
+// Taken on the code as it stood before site mode reached this count, and pinned; the view was named Activated then.
+ck( 'and the tab is the one drawn before site mode reached the count, byte for byte', md5( str_replace( 'under Made a mentor', 'under Activated', $unwritten_off ) ), '90dd4813ce1c8d02cdce9b9d5601f894' );
 
 list( $unwritten_site, $unwritten_site_after ) = $unwritten_tab( 1007, true, false );
 list( $unwritten_none )                        = $unwritten_tab( 1007, true, false, 0 );

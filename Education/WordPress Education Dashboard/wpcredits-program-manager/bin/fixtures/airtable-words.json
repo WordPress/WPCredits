@@ -192,12 +192,12 @@
 			"Airtable refused the row",
 			"Airtable refused the row again. The reason is on the application; nothing else changed.",
 			"Airtable refused the row on %1$s: %2$s",
-			"Airtable refused the row, so Write the Airtable row again waits on it under Activated.",
+			"Airtable refused the row, so Write the Airtable row again waits on it under Made a mentor.",
 			"Airtable row written on %s.",
 			"Make %s a mentor now? It makes or links their account, writes or reactivates their Airtable row, and queues the invitation with the welcome unless the account must be confirmed first or is an Administrator's. If Airtable refuses the row, they are a mentor all the same. An applicant who is a mentor already is only filed as one.",
 			"Nothing was written: the mentor's account holds its Airtable record already.",
 			"Showing %1$s of %2$s: those still waiting for their Airtable row first, then the most recently made mentors.",
-			"That applicant is a mentor on this site already: the application is filed under Activated with a note, and nothing was sent or written to Airtable.",
+			"That applicant is a mentor on this site already: the application is filed under Made a mentor with a note, and nothing was sent or written to Airtable.",
 			"The Airtable row has not been written yet.",
 			"The Airtable row is written, and the mentor's account holds its record.",
 			"The Airtable row is written.",
@@ -237,7 +237,7 @@
 			"Field descriptions read from Airtable",
 			"Mentor accounts are created from the Airtable Mentors table, using each mentor's WordPress.org username. Every mentor gets a Mentor-level page listing the students assigned to them.",
 			"Students with no mentor in Airtable",
-			"Write the Airtable row again is on each, under Activated on the Waiting for review tab."
+			"Write the Airtable row again is on each, under Made a mentor on the Waiting for review tab."
 		],
 		"includes/modules/class-wpcpm-people-changes.php": [
 			"Airtable IDs"

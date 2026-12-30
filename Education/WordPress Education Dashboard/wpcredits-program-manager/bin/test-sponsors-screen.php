@@ -4033,7 +4033,7 @@ $GLOBALS['sponsorship'] = array();
 WPCPM_Sponsors_Index::patch( $Q, array( 'mentors' => array() ) );
 $html           = render_tab( 'sponsors', array( 'edit' => $Q ) );
 $GLOBALS['get'] = array();
-ck( 'with an empty mentors index and no linked mentor the form says why there is nothing to choose, and draws no list', array( false !== strpos( $html, 'No mentor can be chosen until the mentors index holds one. It is filled on the Mentors screen.' ), strpos( $html, 'wpcpm_mentors[]' ) ), array( true, false ) );
+ck( 'with an empty mentors index and no linked mentor the form says why there is nothing to choose, and draws no list', array( false !== strpos( $html, 'There is no mentor to choose yet. The mentors of the program are listed here once there is one.' ), strpos( $html, 'wpcpm_mentors[]' ) ), array( true, false ) );
 $GLOBALS['sponsorship'] = $saved_sponsorship;
 WPCPM_Sponsors_Index::patch( $Q, array( 'mentors' => $saved_mentors ) );
 
