@@ -13,6 +13,8 @@
 	<file>.</file>
 
 	<arg name="extensions" value="php"/>
+	<!-- Files are checked in eight processes at once: the same report, sooner. -->
+	<arg name="parallel" value="8"/>
 	<arg name="colors"/>
 	<arg value="ps"/>
 

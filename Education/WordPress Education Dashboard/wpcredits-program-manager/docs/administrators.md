@@ -14,14 +14,17 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 | --- | --- |
 | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
 | **Watch** | Look at what may need care. Nothing here waits for a decision. |
-| **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
 | **Students** | Find a student, enroll, change, graduate. |
 | **Mentors** | Find a mentor and see how many students each one has. |
 | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
 | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
 | **The program** | See sponsors, tracks and mentor engagement. |
+| **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
+| **Accounts** | Give a school its first account, and send an invitation again. |
+| **Semester reports** | Review the schools' reports, and draft one early. |
+| **Agreements** | Record an agreement, take one out of force or put it back. |
 
-The links under **In wp-admin** open the screens for accounts, applications, tracks, tools and settings.
+The last four are under **Institutions** in the menu. The links under **In wp-admin** open the screens for students, mentors, sponsors, tracks, tools and settings.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
@@ -35,12 +38,12 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 ### Find, sort and download a long list
 
-**Students**, **Partnerships**, **Mentors** and **Mentor impact** work the same way.
+**Students**, **Mentors**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports** and **Agreements** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
-4. To sort **Students**, **Mentors** or **Mentor impact**, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**.
+4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and has no headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
 6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is.
 
@@ -50,6 +53,11 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **Partnerships** | Administrator, country, stage |
 | **Mentors** | Country, language, with or without current students |
 | **Mentor impact** | Name |
+| **Accounts** | Administrator, country, and the state of the account |
+| **Semester reports** | Administrator, country, semester |
+| **Agreements** | Administrator, country |
+
+To find students of no school, open **Students** and choose **No institution** under **Institution**.
 
 **Administrator** shows the schools a person looks after: the ones assigned to them, and the unassigned ones in their countries. In **Partnerships**, **Not assigned** shows the schools nobody has taken. Your own list also holds the unassigned schools of countries that nobody looks after.
 
@@ -64,14 +72,15 @@ The page's address holds your choices. Send it to another Administrator, and the
 
 A school that has not applied yet is a lead. Leads and schools are both in **Partnerships**.
 
-To open a school's page, go to `WPCredits Program > Institutions > Pipeline`, find the school and press **Open its page**.
+To open a school's page, choose **Partnerships**, type the school's name in **Find a school** and press its name in the list.
 
 ### Review a school's application
 
 You get the email "New institution application from {school}" or "{school} is assigned to you".
 
-1. On **Overview**, press **Review** on **Institution applications** and open **Read the application**.
-2. Press the button that fits:
+1. On **Overview**, press **Review** on **Institution applications**.
+2. Read **Before you decide**. It says if the email address is confirmed and if the school is already on the site.
+3. Open **Read the application**, then press the button that fits:
 
 | Button | What happens |
 |---|---|
@@ -86,9 +95,9 @@ Once you approve, you cannot remove the school's record.
 
 ### Find an application that is not on the card
 
-The card lists the 50 oldest applications.
+The card lists the 50 oldest applications that wait for you. Below them, **decided applications** holds every approved, rejected and spam one, newest first.
 
-1. Open the link in the email about the application. It opens with the same buttons.
+1. For one that waits, open the link in the email about it. It opens with the same buttons.
 2. For a rejected or spam one, press **Put back in the queue** to decide again.
 
 **Delete for good** removes every answer. You cannot undo it.
@@ -97,13 +106,26 @@ The card lists the 50 oldest applications.
 
 You need this only for a school that did not apply on the site.
 
-1. Go to `WPCredits Program > Institutions > Accounts` and choose **No account**.
-2. Press **Create account**. It goes to the school's contact email.
-3. For another person, press **Manage members** and use **Add an account**.
-
-The person gets an email with a link to set a password.
+1. Choose **Accounts**. **No account** lists the *Confirmed* schools without one.
+2. Press **Create account** beside the school. Its contact gets an email with a link to set a password.
 
 **If it goes wrong:** The **Account** column says what is missing. Most often it is the agreement: accept or record it first.
+
+### Add a person to a school, or bring one back
+
+1. Open the school's page and choose **Your institution**.
+2. Open **Add a representative now**, type the **Name** and the **Email address** and press **Add account**.
+3. To bring back somebody who left, press **Re-add** beside their name under **Former members**.
+
+The person can act for the school at once. A new account gets an email with a link to set a password.
+
+### Send an account invitation again
+
+1. Choose **Accounts**.
+2. For somebody who never got one, choose **Never invited** and press **Send invite**.
+3. For anybody else, choose **All accounts**, find the person and press **Resend invite**. The link in the earlier email stops working.
+
+For several people, select them in the list and press the button above it.
 
 ### Review a signed Collaboration Agreement
 
@@ -115,21 +137,21 @@ You get the email "Signed agreement from {school} is waiting for review".
 
 The school is emailed either way. Once you accept, its Institution Dashboard opens.
 
-If the school emailed you the file, upload it first: on **Accounts**, press **Manage members** and use **Upload a signed agreement on the institution's behalf**. The site emails everyone at the school that it arrived.
+If the school emailed you the file, upload it first: open the school's page, choose **Agreement** and use **Upload the signed agreement**. The site emails everyone at the school that it arrived.
 
 ### Record an agreement the program already holds
 
-1. Go to `WPCredits Program > Institutions > Agreements` and press the school's name. The list shows only *Confirmed* schools with no agreement.
-2. Paste the **Drive link to the folder or the file**.
-3. Press **Record it**.
+1. Choose **Agreements**. **None in force** lists the *Confirmed* schools without one.
+2. Press **Record the agreement** beside the school. If its last one was revoked, press **Record or reinstate**, then **Record it on its Agreement page**.
+3. Paste the **Drive link to the folder or the file** and press **Record it**.
 
 The school's Institution Dashboard opens. Nobody is emailed.
 
 ### Take an agreement out of force, or put it back
 
-1. Go to `WPCredits Program > Institutions > Agreements`.
-2. To end one, open **Revoke this agreement**, write why and press the button. The school reads your words.
-3. To put one back, press **Reinstate** under **Revoked agreements**.
+1. Choose **Agreements**.
+2. To end one, choose **In force** and press **Revoke** beside the school. Open **Revoke this agreement**, write why and press **Revoke it with this note**. The school reads your words.
+3. To put one back, choose **Revoked**, press **Record or reinstate** beside the school, then **Reinstate this agreement**.
 
 The school is emailed either way. After a revoke, representatives see only the **Overview** and the **Agreement**, and tutors see nothing. Open invitations are canceled, and putting the agreement back does not bring them back.
 
@@ -237,10 +259,13 @@ Do not send these students to the registration form as well. That makes a second
 You get the email "Semester report drafted".
 
 1. On **Overview**, press **Review** on **Semester reports**, then **Review** beside the draft.
-2. Edit the text, tick the quotes to print and press **Save the report**.
-3. Press **Approve this report**.
+2. To print what the students wrote, press **Ask the students**. The line above the button says how many have not answered yet. Once they have answered, press **Check the students' answers again**.
+3. Edit the text, tick the quotes to print and press **Save the report**.
+4. Press **Approve this report**.
 
 The school is emailed and can read the report. To change it later, press **Reopen for editing**, which hides it from the school until you approve it again.
+
+To have a report before the site drafts it, choose **Semester reports**, then **Due for drafting**, and press **Draft now** beside the school.
 
 ## Students
 
@@ -638,7 +663,7 @@ A student registration goes to the Administrator of the school's country or regi
 2. For a region, choose the Administrator beside it. For one country, use **Add a country**.
 3. Press **Save settings**.
 
-New applications from that place go to that Administrator. Schools that already have an Administrator keep them. To change one, open the school from **Partnerships**.
+New applications from that place go to that Administrator. **Partnerships** names the countries that have schools and no Administrator. Schools that already have an Administrator keep them. To change one, open the school from **Partnerships**.
 
 ### Edit an email
 
@@ -782,7 +807,7 @@ A student who meets the rule sees the code on their Student Report Card.
 
 1. On the Administrator Dashboard, choose **Watch** and open **Scheduled tasks and health**.
 2. Read **State** and **Last error**.
-3. If you see an error, press **Open** and run the check again.
+3. If **Institutions check** shows an error, press **Run now** beside it.
 4. If emails failed, press **Show the failed emails** and read the reason.
 
 An account under **Locked accounts** opens again by itself the next day.
@@ -791,10 +816,10 @@ An account under **Locked accounts** opens again by itself the next day.
 
 Do this after the site moves to a new host.
 
-1. Go to `WPCredits Program > Institutions`, tab **Checks and storage**.
-2. Under **Storage**, press **Run probe**.
+1. On the Administrator Dashboard, choose **Watch** and open **Scheduled tasks and health**.
+2. Beside **Storage test**, press **Run now**.
 
-"The host refuses direct requests to the private directory" is the answer you want. If you read anything else, tell the host.
+**Passed** is the answer you want. If you read **Failed**, ask the host to block the folder named there, then run the test again.
 
 ### Check these things before you delete the plugin
 
@@ -888,14 +913,15 @@ Step by step: [Review a mentor application](#review-a-mentor-application), [Make
 
 ### Institutions
 
-| Tab | Good to know |
+Everything about schools is on the Administrator Dashboard.
+
+| Page | Good to know |
 | --- | --- |
-| **Waiting for review** | Lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14 |
-| **Pipeline** | Schools at **SPAM**, **Not Moving Forward**, **Revisit Later** or no stage are under **Not counted above** |
-| **Accounts** | Creates 25 accounts at a time. Press again for the rest |
+| **Overview** | Each card lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14 |
+| **Accounts** | Creates 25 accounts at a time. Press again for the rest. Creating several at once needs every *Confirmed* school to have its agreement recorded |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
-| **Checks and storage** | **Run probe** checks that nobody can open an agreement file by its address |
+| **Watch** | Under **Scheduled tasks and health**, the **Storage test** checks that nobody can open an agreement file by its address |
 
 **No account** gives one of these reasons:
 
@@ -903,7 +929,7 @@ Step by step: [Review a mentor application](#review-a-mentor-application), [Make
 - It has no contact email.
 - It has no recorded agreement.
 - Its contact email belongs to another account.
-- It has or had an account before. Add a person under **Manage members**.
+- It has or had an account before. Add a person on its page.
 
 Limits for a school:
 
@@ -916,7 +942,7 @@ Limits for a school:
 
 To try something out, use a test school. Its name starts with TEST in capitals, then a space. It is marked **Test**, and only Administrators see it in the registration form. The site sends no reminders to its students and no email to a mentor who gets one of them. Accepting its agreement does not move it to **Confirmed**.
 
-Step by step: [Give a school its first account](#give-a-school-its-first-account), [Take an agreement out of force, or put it back](#take-an-agreement-out-of-force-or-put-it-back), [Check that agreement files are safe](#check-that-agreement-files-are-safe).
+Step by step: [Give a school its first account](#give-a-school-its-first-account), [Add a person to a school, or bring one back](#add-a-person-to-a-school-or-bring-one-back), [Take an agreement out of force, or put it back](#take-an-agreement-out-of-force-or-put-it-back), [Check that agreement files are safe](#check-that-agreement-files-are-safe).
 
 ### Sponsors
 
@@ -1437,7 +1463,7 @@ See [Check these things before you delete the plugin](#check-these-things-before
 ## Semester reports
 
 - The site drafts a report when every student of the semester has finished, or 45 days after it ended. **Drafting grace** in Settings changes the 45.
-- It drafts ten reports a day at most. To have one sooner, press **Draft now** on the **Semester reports** tab.
+- It drafts ten reports a day at most. To have one sooner, press **Draft now** in **Semester reports**, under **Due for drafting**.
 - **Ask the students** writes to each student once in 30 days at most.
 - If the school has no account, nobody is emailed. Send the PDF yourself.
 

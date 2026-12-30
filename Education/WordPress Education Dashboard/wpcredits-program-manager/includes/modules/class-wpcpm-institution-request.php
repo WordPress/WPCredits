@@ -3339,7 +3339,7 @@ class WPCPM_Institution_Request {
 	private static function finish( $status ) {
 		WPCPM_Flash::set( WPCPM_Institutions::FLASH, (string) $status );
 
-		$queue = admin_url( 'admin.php?page=wpcpm-institutions' ) . '#wpcpm-queue';
+		$queue = WPCPM_Admin_Redirects::institutions( '', array(), 'requests', 'wpcpm-queue' );
 
 		// The Administrator Dashboard posts the same decision with a return field; the
 		// allowlist in `WPCPM_Return` decides, and a missing or foreign value is the queue.
@@ -3457,7 +3457,7 @@ class WPCPM_Institution_Request {
 	private static function requests_link() {
 		$page = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_ADMIN );
 
-		return '' !== $page ? $page . '#wpcpm-requests' : admin_url( 'admin.php?page=wpcpm-institutions' );
+		return '' !== $page ? $page . '#wpcpm-requests' : WPCPM_Admin_Redirects::institutions();
 	}
 
 	/**

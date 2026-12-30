@@ -755,6 +755,10 @@ $surfaces = array(
 	// The enrollment card's Decide area asks its questions on the Students view's card.
 	'includes/modules/class-wpcpm-enrollment-card.php'                   => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-group-sessions.php'                    => array( 'calendar' ),
+	// Create account, and the bar for several accounts or invitations, on the Accounts view (1.123.139).
+	'includes/modules/class-wpcpm-institution-accounts-view.php'         => array( 'administrator-dashboard' ),
+	// Revoke and Reinstate on a school's page of the Agreements view (1.123.139).
+	'includes/modules/class-wpcpm-institution-agreements-view.php'       => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-institution-import-form.php'           => array( 'institution-dashboard' ),
 	'includes/modules/class-wpcpm-institution-invite.php'                => array( 'institution-dashboard' ),
 	'includes/modules/class-wpcpm-institution-panel.php'                 => array( 'admin', 'administrator-dashboard', 'institution-dashboard' ),

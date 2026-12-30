@@ -224,7 +224,6 @@ class WPCPM_Dashboards {
 		$screens = array(
 			'students'       => 'admin.php?page=wpcpm-students&tab=sync',
 			'mentors'        => 'admin.php?page=wpcpm-mentors&tab=sync',
-			'institutions'   => 'admin.php?page=wpcpm-institutions&tab=accounts',
 			'administrators' => 'admin.php?page=wpcpm-administrators',
 			'sponsors'       => 'admin.php?page=wpcpm-sponsors&tab=accounts',
 		);
@@ -236,7 +235,9 @@ class WPCPM_Dashboards {
 			$screens['mentors']  = 'admin.php?page=wpcpm-mentors';
 		}
 
-		return esc_html( self::empty_sentence( $module ) ) . ' <a href="' . esc_url( admin_url( $screens[ $module ] ) ) . '">'
+		$screen = 'institutions' === $module ? WPCPM_Admin_Redirects::institutions( 'accounts' ) : admin_url( $screens[ $module ] );
+
+		return esc_html( self::empty_sentence( $module ) ) . ' <a href="' . esc_url( $screen ) . '">'
 			. esc_html__( 'Open that screen', 'wpcredits-program-manager' ) . '</a>';
 	}
 
@@ -265,7 +266,7 @@ class WPCPM_Dashboards {
 			// Not "run a sync": the pipeline index can hold every institution in the base and
 			// this page still resolve to nothing, because a manager falls back to the first
 			// institution with a live member. What is missing is an account, not a read.
-			'institutions'   => __( 'No institution has an account on this site yet, so there is nothing to show. Provision one on the Institutions screen and it will appear here.', 'wpcredits-program-manager' ),
+			'institutions'   => __( 'No institution has an account on this site yet, so there is nothing to show. Create one and it will appear here.', 'wpcredits-program-manager' ),
 			'administrators' => __( 'Nothing is waiting for an Administrator right now.', 'wpcredits-program-manager' ),
 			'sponsors'       => __( 'No sponsor has an account yet.', 'wpcredits-program-manager' ),
 		);

@@ -138,6 +138,7 @@ require __DIR__ . '/stubs/sqlite-wpdb.php';
 $GLOBALS['wpdb'] = new WPCPM_Test_Wpdb();
 $GLOBALS['wpdb']->create_mail_log();
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-screen-tabs.php';

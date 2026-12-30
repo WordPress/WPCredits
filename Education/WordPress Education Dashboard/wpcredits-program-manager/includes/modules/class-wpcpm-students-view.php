@@ -1235,7 +1235,10 @@ final class WPCPM_Students_View {
 
 		$tracks[ self::NONE ] = __( 'Not recorded', 'wpcredits-program-manager' );
 
-		$schools = array( '' => $all ) + self::sorted( self::schools(), array_unique( array_filter( array_map( array( __CLASS__, 'text' ), array_column( self::read()['enrollments'], 'institution' ) ) ) ) );
+		$schools = array(
+			''         => $all,
+			self::NONE => __( 'No institution', 'wpcredits-program-manager' ),
+		) + self::sorted( self::schools(), array_unique( array_filter( array_map( array( __CLASS__, 'text' ), array_column( self::read()['enrollments'], 'institution' ) ) ) ) );
 		$mentors = array(
 			''         => $all,
 			self::NONE => __( 'No mentor', 'wpcredits-program-manager' ),

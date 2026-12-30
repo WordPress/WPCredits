@@ -164,6 +164,9 @@ class WPCPM_Institutions {
 	public static function open_states() {
 		return array( WPCPM_Institution_Application::STATE_NEW, WPCPM_Institution_Application::STATE_HELD, WPCPM_Institution_Application::STATE_INFO );
 	}
+	public static function look_alikes( array $posts ) {
+		return array();
+	}
 }
 
 /**
@@ -250,6 +253,9 @@ class WPCPM_Sponsor_Report_Screen {
 	}
 }
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
+/** The schools' own page, as far as `WPCPM_Admin_Redirects::institutions_moved()` asks: published. */
+class WPCPM_Institutions_Dashboard { public static function page_url() { return 'https://example.test/institution-dashboard/'; } }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/stubs/guide-jobs.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
@@ -1394,12 +1400,23 @@ ck( 'site mode: every tile counts() can return has a place in the map, in the ti
 	array( array_values( array_intersect( array_keys( $site_targets ), $site_keys ) ), array_values( array_diff( array_keys( $site_targets ), $site_keys ) ) ),
 	array( $site_keys, array( 'duplicates' ) ) );
 
+// The two the Students view lists, and since 1.123.139 the institutions' counts, whose screen has moved to the dashboard.
+$site_moved = array_fill_keys( array( 'enrollments', 'graduation', 'applications', 'agreements', 'reports', 'requests', 'locked' ), 1 );
+$site_cards = array_intersect_key( $site_targets, array_flip( array( 'applications', 'agreements', 'reports', 'requests', 'locked' ) ) );
+ck( 'site mode: each institutions count opens its own card on the Administrator Dashboard, the locked accounts the health card', $site_cards, array(
+	'applications' => 'https://site.example/administrator-dashboard/#wpcpm-applications',
+	'agreements'   => 'https://site.example/administrator-dashboard/#wpcpm-agreements',
+	'reports'      => 'https://site.example/administrator-dashboard/#wpcpm-reports',
+	'requests'     => 'https://site.example/administrator-dashboard/#wpcpm-requests',
+	'locked'       => 'https://site.example/administrator-dashboard/?wpcpm_view=watch#wpcpm-health',
+) );
+
 ck( 'site mode: the map sends the students waiting for a decision to the Students view filtered by Waiting for a decision, and the students waiting to graduate to it filtered by Pending graduation, and nothing else changes',
 	array(
 		$site_targets['enrollments'] ?? null,
 		$site_targets['graduation'] ?? null,
 		array_diff_assoc( $site_targets, WPCPM_Overview::targets() ),
-		array_values( array_diff_key( $site_targets, array( 'enrollments' => 1, 'graduation' => 1 ) ) ) === array_values( array_diff_key( (function () { $GLOBALS['people_on_site'] = false; $off = WPCPM_Overview::targets(); $GLOBALS['people_on_site'] = true; return $off; })(), array( 'graduation' => 1 ) ) ),
+		array_values( array_diff_key( $site_targets, $site_moved ) ) === array_values( array_diff_key( (function () { $GLOBALS['people_on_site'] = false; $off = WPCPM_Overview::targets(); $GLOBALS['people_on_site'] = true; return $off; })(), $site_moved ) ),
 	),
 	array( $students_view . '&wpcpm_students_show=registered', $students_view . '&wpcpm_students_show=pending', array(), true ) );
 
@@ -1489,6 +1506,8 @@ foreach ( array( 'off' => false, 'on' => true ) as $sight_state => $sight_on ) {
 		has( $sight_html, 'page=wpcpm-students&#038;tab=sync' ) || has( $sight_html, 'page=wpcpm-students&tab=sync' ) || has( $sight_html, 'page=wpcpm-students&amp;tab=sync' ),
 		has( $sight_html, 'page=wpcpm-mentors&#038;tab=sync' ) || has( $sight_html, 'page=wpcpm-mentors&tab=sync' ) || has( $sight_html, 'page=wpcpm-mentors&amp;tab=sync' ),
 		has( $sight_html, 'page=wpcpm-institutions&#038;tab=sync' ) || has( $sight_html, 'page=wpcpm-institutions&tab=sync' ) || has( $sight_html, 'page=wpcpm-institutions&amp;tab=sync' ),
+		// The card that runs the check, on the Administrator Dashboard (1.123.139).
+		1 === preg_match( '/<a href="[^"]*#wpcpm-health">Institutions/', $sight_html ),
 	);
 	$sight_count[ $sight_state ] = isset( $sight_tiles['syncs'] ) ? array( $sight_tiles['syncs']['n'], $sight_tiles['syncs']['label'] ) : null;
 }
@@ -1499,9 +1518,9 @@ $GLOBALS['opts']           = $sight_kept_opts;
 ck( 'the Syncs card draws a row for the students\' and the mentors\' sync until the site keeps the record, and then the institutions\' and the outcome figures\' alone',
 	$sight_rows,
 	array( 'off' => array( 'Students', 'Mentors', 'Institutions', 'Outcome figures' ), 'on' => array( 'Institutions check', 'Outcome figures' ) ) );
-ck( 'then the screen says of no sync that it is not used and links neither Sync tab, and the institutions\' row keeps its link; before, the two rows link the two tabs',
+ck( 'then the screen says of no sync that it is not used and links neither Sync tab, and the institutions\' row leads to the dashboard card that runs the check; before, the three rows link the three tabs',
 	$sight_said,
-	array( 'off' => array( 0, true, true, true ), 'on' => array( 0, false, false, true ) ) );
+	array( 'off' => array( 0, true, true, true, false ), 'on' => array( 0, false, false, false, true ) ) );
 ck( 'the outcome figures\' row opens the Connection tab until the site keeps the record; then it names no screen, its name is drawn alone, and nothing on the screen leads to that tab',
 	$sight_link,
 	array(

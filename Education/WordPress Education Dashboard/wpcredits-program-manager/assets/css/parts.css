@@ -3493,6 +3493,11 @@
 	min-width: 0;
 }
 
+/* A row of fields that begins a form under its sentence stands as far from it as one field does. */
+.wpcpm-ui-intro + form > .wpcpm-ui-fields {
+	margin-top: var( --wpcpm-f-field );
+}
+
 .wpcpm-ui-fields > .wpcpm-ui-field {
 	flex: 0 1 auto;
 	margin-top: 0;
@@ -4402,6 +4407,32 @@
 	cursor: default;
 }
 
+/* The box in the cell that names a table's row: it stands on the name's first line, 16px from it, and what the cell holds
+   under the name stays under the name. A selected row is tinted, and the box says it too. */
+
+.wpcpm-ui-pick-cell {
+	align-items: flex-start;
+	display: flex;
+}
+
+.wpcpm-ui-pick-cell > .wpcpm-ui-pick {
+	align-items: center;
+	flex: none;
+	margin-block: -2px;
+	min-height: 24px;
+	padding: 0;
+	width: 32px;
+}
+
+.wpcpm-ui-pick-cell__name {
+	flex: 1;
+	min-width: 0;
+}
+
+.wpcpm-ui-table tr:has( .wpcpm-ui-pick__box:checked ) {
+	background: var( --wpcpm-f-brand-tint );
+}
+
 /* What a press did and the button that takes it back: one block, 12px between them. */
 
 .wpcpm-ui-outcome {
@@ -4422,6 +4453,12 @@
 	display: grid;
 	gap: var( --wpcpm-f-apart );
 	grid-template-columns: minmax( 0, 1fr );
+}
+
+/* A line in the bar's place, or over it, is as far from what follows as the bar is. */
+
+.wpcpm-ui-picks > .wpcpm-ui-intro {
+	margin: 0;
 }
 
 /* The bar over a list whose rows are selected: what it is for or how many are, what to do next and the two links; the

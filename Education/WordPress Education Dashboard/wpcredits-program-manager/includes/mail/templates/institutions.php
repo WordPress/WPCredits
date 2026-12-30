@@ -178,9 +178,9 @@ $wpcpm_placeholders = static function () use ( $wpcpm_sample_changes ) {
 			'body_only' => true,
 		),
 		'queue_link'         => array(
-			'means'   => __( 'The Institutions screen, where it waits for an Administrator.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The page where it waits for an Administrator.', 'wpcredits-program-manager' ),
 			'example' => static function () {
-				return admin_url( 'admin.php?page=wpcpm-institutions' );
+				return WPCPM_Admin_Redirects::institutions();
 			},
 		),
 		'question'           => array(
@@ -373,11 +373,11 @@ $wpcpm_placeholders = static function () use ( $wpcpm_sample_changes ) {
 			'body_only' => true,
 		),
 		'institution_link'   => array(
-			'means'   => __( 'The institution\'s page on the Institution Dashboard, where it can be reassigned; for a new application, the Institutions screen, where it waits. The email needs it, in its body.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The institution\'s page on the Institution Dashboard, where it can be reassigned; for a new application, the page where it waits. The email needs it, in its body.', 'wpcredits-program-manager' ),
 			'example' => static function () {
 				$page = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_INSTITUTION );
 
-				return '' !== $page ? $page : admin_url( 'admin.php?page=wpcpm-institutions' );
+				return '' !== $page ? $page : WPCPM_Admin_Redirects::institutions();
 			},
 		),
 		'request_link'       => array(
@@ -385,7 +385,7 @@ $wpcpm_placeholders = static function () use ( $wpcpm_sample_changes ) {
 			'example' => static function () {
 				$page = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_ADMIN );
 
-				return '' !== $page ? $page : admin_url( 'admin.php?page=wpcpm-institutions' );
+				return '' !== $page ? $page : WPCPM_Admin_Redirects::institutions();
 			},
 		),
 	);
@@ -892,7 +892,7 @@ return array(
 					'{ended_because}',
 					'{left_on}'
 				),
-				__( 'The institution\'s record, its agreement, its students and its history are untouched. A former member can be re-added in one click from the Institutions screen, or a new account created there.', 'wpcredits-program-manager' ),
+				__( 'The institution\'s record, its agreement, its students and its history are untouched. A former member can be re-added in one click on the institution\'s page, or a new account created there.', 'wpcredits-program-manager' ),
 			)
 		),
 		'eol'          => "\r\n",

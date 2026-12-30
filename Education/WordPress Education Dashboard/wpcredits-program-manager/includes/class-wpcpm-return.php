@@ -23,6 +23,15 @@ final class WPCPM_Return {
 	const FIELD = 'wpcpm_return';
 	/** The posted field naming the card to land on. */
 	const ANCHOR_FIELD = 'wpcpm_return_to';
+	/** The posted field naming the dashboard's view a press was made on, when that view is its own page (1.123.139). */
+	const VIEW_FIELD = 'wpcpm_return_view';
+	/** The posted field naming the one school that view showed, by its record. */
+	const RECORD_FIELD = 'wpcpm_return_record';
+	/** The posted field naming which of the view's lists the press was made on, as the view's filter names it. */
+	const SHOW_FIELD = 'wpcpm_return_show';
+
+	/** The field that holds what that list was narrowed to, sorted by and its page: the list's own arguments, by name. */
+	const LIST_FIELD = 'wpcpm_return_list';
 	/** The handler's own wp-admin screen, which is also what a missing value means. */
 	const ADMIN = 'admin';
 	/** The Administrator Dashboard. */
@@ -68,6 +77,64 @@ final class WPCPM_Return {
 	}
 
 	/**
+	 * Print the hidden fields that bring a press back to a view of the dashboard, and to the one school it showed.
+	 *
+	 * Nothing is printed for a view the dashboard does not draw: the press then goes back to its handler's own
+	 * screen, as a form with no fields does.
+	 *
+	 * @param string $view   One of the dashboard's views, as in `?wpcpm_view=`.
+	 * @param string $record The school's record ID, or '' for the view's own list.
+	 * @param string $show   Which of its lists, as its filter names it, or '' for the one it opens with.
+	 * @param array  $chosen What that list is narrowed to, sorted by and its page, as its address holds them.
+	 */
+	public static function view_field( string $view, string $record = '', string $show = '', array $chosen = array() ): void {
+		if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) || ! WPCPM_Administrators_Dashboard::is_view( $view ) ) {
+			return;
+		}
+
+		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD ), esc_attr( self::DASHBOARD ) );
+		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::VIEW_FIELD ), esc_attr( $view ) );
+
+		if ( WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::RECORD_FIELD ), esc_attr( $record ) );
+		}
+
+		if ( '' !== $show ) {
+			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::SHOW_FIELD ), esc_attr( $show ) );
+		}
+
+		foreach ( $chosen as $name => $value ) {
+			if ( '' !== (string) $value ) {
+				printf( '<input type="hidden" name="%1$s[%2$s]" value="%3$s" />', esc_attr( self::LIST_FIELD ), esc_attr( (string) $name ), esc_attr( (string) $value ) );
+			}
+		}
+	}
+
+	/**
+	 * What the list a press was made on was narrowed to, from its fields: that list's own arguments alone, one value
+	 * each, ready for an address. The list reads each value as it reads one from an address, so none is trusted here.
+	 *
+	 * @param string $arg The argument that names the list, as in `wpcpm_reports_show`.
+	 * @return array<string, string>
+	 */
+	private static function chosen( string $arg ): array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The handler has checked its nonce before it asks for the way back; each name and value is checked below.
+		$posted = isset( $_POST[ self::LIST_FIELD ] ) ? wp_unslash( $_POST[ self::LIST_FIELD ] ) : array();
+		$own    = '#^' . preg_quote( substr( $arg, 0, -strlen( 'show' ) ), '#' ) . '[a-z_]+\z#';
+		$out    = array();
+
+		foreach ( is_array( $posted ) ? $posted : array() as $name => $value ) {
+			$value = is_string( $value ) ? trim( sanitize_text_field( $value ) ) : '';
+
+			if ( '' !== $value && $arg !== $name && 1 === preg_match( $own, (string) $name ) ) {
+				$out[ (string) $name ] = rawurlencode( $value );
+			}
+		}
+
+		return $out;
+	}
+
+	/**
 	 * The URL a handler redirects to after its decision.
 	 *
 	 * @param string $default The handler's own screen.
@@ -90,6 +157,30 @@ final class WPCPM_Return {
 
 		if ( '' === $page ) {
 			return $default;
+		}
+
+		$view = WPCPM_Request::posted_key( self::VIEW_FIELD );
+
+		// A view of its own (1.123.139): its name is one the dashboard draws, never an address, and the view prints
+		// the outcome itself, so no card is named for it.
+		if ( '' !== $view && WPCPM_Administrators_Dashboard::is_view( $view ) ) {
+			$url    = (string) WPCPM_Administrators_Dashboard::view_url( $view );
+			$record = trim( WPCPM_Request::posted_text( self::RECORD_FIELD ) );
+			$show   = WPCPM_Request::posted_key( self::SHOW_FIELD );
+			$arg    = (string) WPCPM_Administrators_Dashboard::show_arg( $view );
+
+			if ( WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+				$url = (string) add_query_arg( WPCPM_Administrators_Dashboard::ARG_INSTITUTION, rawurlencode( $record ), $url );
+			}
+
+			if ( '' === $arg ) {
+				return $url;
+			}
+
+			// The view itself holds the lists it has: a name it does not know opens its first one.
+			$keep = ( '' !== $show ? array( $arg => rawurlencode( $show ) ) : array() ) + self::chosen( $arg );
+
+			return array() !== $keep ? (string) add_query_arg( $keep, $url ) : $url;
 		}
 
 		$anchor = WPCPM_Request::posted_key( self::ANCHOR_FIELD );

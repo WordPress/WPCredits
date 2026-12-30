@@ -435,6 +435,15 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * In wp-admin's menu until the screen has moved to the Administrator Dashboard.
+	 *
+	 * @return bool
+	 */
+	public function in_menu(): bool {
+		return ! WPCPM_Admin_Redirects::institutions_moved();
+	}
+
+	/**
 	 * Managed role.
 	 *
 	 * @return string
@@ -957,17 +966,31 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 		$this->verify( self::ACTION_PROVISION_ONE . '_' . $record_id );
 
-		$result = WPCPM_Institutions_Sync::provision( $record_id, get_current_user_id() );
+		$this->leave( $this->list_url(), ...self::provision_one( $record_id ) );
+	}
+
+	/**
+	 * Create one institution's account, and say what came of it as `provision_ticked()` does. The agreements other
+	 * institutions lack do not stop it: the record's own is asked for (`WPCPM_Institutions_Sync::provision()`).
+	 *
+	 * It checks neither the capability nor a nonce: the handler that calls it does, before.
+	 *
+	 * @param string $record_id Institutions record ID.
+	 * @return array{0: string, 1: array} The outcome and its detail.
+	 */
+	public static function provision_one( $record_id ) {
+		$record_id = (string) $record_id;
+		$result    = WPCPM_Institutions_Sync::provision( $record_id, get_current_user_id() );
 
 		if ( ! is_wp_error( $result ) ) {
-			$this->leave( $this->list_url(), 'provisioned', array( 'created' => 1 ) );
+			return array( 'provisioned', array( 'created' => 1 ) );
 		}
 
 		if ( WPCPM_Institutions_Sync::PROVISION_ERROR !== $result->get_error_code() ) {
-			$this->leave( $this->list_url(), 'provision-failed', self::named( array( self::failure_named( self::institution_name( $record_id ), $result ) ), 'failed', 'failed_more' ) );
+			return array( 'provision-failed', self::named( array( self::failure_named( self::institution_name( $record_id ), $result ) ), 'failed', 'failed_more' ) );
 		}
 
-		$this->leave( $this->list_url(), WPCPM_Institutions_Sync::BLOCK_HAS_MEMBER === self::refusal_reason( $result ) ? 'provision-already' : 'provision-refused' );
+		return array( WPCPM_Institutions_Sync::BLOCK_HAS_MEMBER === self::refusal_reason( $result ) ? 'provision-already' : 'provision-refused', array() );
 	}
 
 	/**
@@ -2632,6 +2655,54 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * Which applications are like each other, by the address the form stored, hashed, or by the name, trimmed and in
+	 * small letters: the pairs a person has to see before deciding either.
+	 *
+	 * @param WP_Post[] $posts The applications to compare.
+	 * @return array<int, int[]> An application's ID => the IDs of the others like it; one like none is not in it.
+	 */
+	public static function look_alikes( array $posts ) {
+		$groups = array();
+		$alike  = array();
+
+		foreach ( $posts as $post ) {
+			if ( ! $post instanceof WP_Post ) {
+				continue;
+			}
+
+			$email = trim( (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_EMAIL, true ) );
+			$name  = self::lower( $post->post_title );
+
+			if ( '' !== $email ) {
+				$groups[ 'email ' . $email ][] = (int) $post->ID;
+			}
+
+			if ( '' !== $name ) {
+				$groups[ 'name ' . $name ][] = (int) $post->ID;
+			}
+		}
+
+		foreach ( $groups as $ids ) {
+			foreach ( $ids as $id ) {
+				$others = array_values( array_diff( $ids, array( $id ) ) );
+
+				if ( array() !== $others ) {
+					$alike[ $id ] = array_values( array_unique( array_merge( $alike[ $id ] ?? array(), $others ) ) );
+				}
+			}
+		}
+
+		foreach ( $alike as $id => $others ) {
+			sort( $others );
+			$alike[ $id ] = $others;
+		}
+
+		ksort( $alike );
+
+		return $alike;
+	}
+
+	/**
 	 * Which of the open applications look like each other.
 	 *
 	 * Nothing is merged, ever: a stranger submitting first with a target's published address
@@ -3167,11 +3238,13 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		return array(
-			'started'   => array( 'success', __( 'Check started. Progress is shown below and updates as it runs.', 'wpcredits-program-manager' ) ),
-			'running'   => array( 'info', __( 'A check is already running. Its progress is shown below.', 'wpcredits-program-manager' ) ),
+			'started'      => array( 'success', __( 'The check has started. It goes on by itself for a few minutes. Reload the page to see how far it is.', 'wpcredits-program-manager' ) ),
+			'running'      => array( 'info', __( 'The check is running already. Reload the page to see how far it is.', 'wpcredits-program-manager' ) ),
 			/* translators: %s: how many accounts the check created. */
-			'finished'  => array( 'success', __( 'Check finished. Accounts created: %s.', 'wpcredits-program-manager' ) ),
-			'cancelled' => array( 'info', __( 'Check canceled.', 'wpcredits-program-manager' ) ),
+			'finished'     => array( 'success', __( 'Check finished. Accounts created: %s.', 'wpcredits-program-manager' ) ),
+			'cancelled'    => array( 'info', __( 'The check was stopped.', 'wpcredits-program-manager' ) ),
+			'probed'       => array( 'success', __( 'The storage test ran. Its row says what it found.', 'wpcredits-program-manager' ) ),
+			'probe-failed' => array( 'error', __( 'The storage test could not finish. Its row says why.', 'wpcredits-program-manager' ) ),
 		);
 	}
 
@@ -4130,6 +4203,199 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * What an Administrator reads before deciding an application, on the shared parts: the applicant's address and whether
+	 * they confirmed it, what the form's checks noticed, and, while it is open and the site keeps the record of institutions,
+	 * the schools and the leads that carry its name or its address already. One line each, the reasons under them. A
+	 * decided one says the first two alone, as its record.
+	 *
+	 * @param WP_Post $post  The application.
+	 * @param string  $state Its state.
+	 * @param array   $more  `joined`, the school an approval would join, by its record ID; `join`, what is said of it,
+	 *                       escaped markup; `twins`, the IDs of the other open applications like it (`look_alikes()`).
+	 */
+	public function render_application_checks( WP_Post $post, $state, array $more = array() ) {
+		$twins    = isset( $more['twins'] ) ? (array) $more['twins'] : array();
+		$open     = in_array( (string) $state, self::open_states(), true );
+		$address  = array_filter( array( WPCPM_UI::breakable( self::application_email( $post ) ), esc_html( self::address_words( $post, $open ) ) ) );
+		$rows     = array( array( __( 'Email address', 'wpcredits-program-manager' ), $address ) );
+		$rows[]   = array( __( 'Checks', 'wpcredits-program-manager' ), self::checks_html( $post, (string) $state, $twins ) );
+		$existing = $open && WPCPM_Institutions_Index::on_site() ? self::existing_html( $post, (string) ( $more['joined'] ?? '' ), (string) ( $more['join'] ?? '' ) ) : array();
+
+		if ( ! empty( $existing ) ) {
+			$rows[] = array( __( 'Already on the site', 'wpcredits-program-manager' ), $existing );
+		}
+
+		$heading = 'wpcpm-app-checks-' . (int) $post->ID;
+		$label   = array(
+			'key'    => 'label',
+			'label'  => '',
+			'kind'   => 'text',
+			'header' => true,
+		);
+		$value   = array(
+			'key'   => 'value',
+			'label' => '',
+			'kind'  => 'text',
+		);
+		$out     = WPCPM_UI::heading( $open ? __( 'Before you decide', 'wpcredits-program-manager' ) : __( 'On record', 'wpcredits-program-manager' ), 'h5', $heading ) . WPCPM_UI::table_open(
+			array( $label, $value ),
+			array(
+				'keyvalue'   => true,
+				'labelledby' => $heading,
+			)
+		);
+
+		foreach ( $rows as $row ) {
+			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $label, esc_html( $row[0] ) ) . WPCPM_UI::cell( $value, implode( '<br>', $row[1] ) ) . WPCPM_UI::row_close();
+		}
+
+		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above, line by line, and in the parts.
+	}
+
+	/**
+	 * Whether the applicant confirmed the address, and what that means for Approve.
+	 *
+	 * @param WP_Post $post The application.
+	 * @param bool    $open Whether it waits for a decision, so whether what comes before Approve is said.
+	 * @return string
+	 */
+	private static function address_words( WP_Post $post, $open ) {
+		$verified = trim( (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_VERIFIED, true ) );
+
+		if ( is_numeric( $verified ) ) {
+			/* translators: %s: a date. */
+			return sprintf( __( 'Confirmed on %s.', 'wpcredits-program-manager' ), WPCPM_Dates::day( wp_date( 'Y-m-d', (int) $verified ) ) );
+		}
+
+		if ( '' !== $verified ) {
+			return __( 'Confirmed.', 'wpcredits-program-manager' );
+		}
+
+		if ( ! $open ) {
+			return __( 'Not confirmed.', 'wpcredits-program-manager' );
+		}
+
+		return self::acknowledged( $post )
+			? __( 'Not confirmed yet. You can approve once the applicant follows the link in the email we sent.', 'wpcredits-program-manager' )
+			: __( 'Not confirmed, and the applicant has no link yet. Send the confirmation link first.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What the form's checks noticed: that a held one waits for a person, then each reason in the checks' own words, and
+	 * the other open applications like it, each a link. Those stand in place of the check that says there was one when
+	 * it arrived, which names none and which the earlier of the two never gets.
+	 *
+	 * @param WP_Post $post  The application.
+	 * @param string  $state Its state.
+	 * @param int[]   $twins The other open applications like it.
+	 * @return string[] Escaped lines.
+	 */
+	private static function checks_html( WP_Post $post, $state, array $twins ) {
+		$labels = self::signal_labels();
+		$out    = array();
+
+		// The address line says whether the link was sent since, so these two say only what happened on arrival.
+		$labels['mail-ceiling'] = __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached.', 'wpcredits-program-manager' );
+		$labels['mail-failed']  = __( 'No acknowledgement was sent when it arrived: the email could not be handed off.', 'wpcredits-program-manager' );
+
+		foreach ( self::signals( $post ) as $signal ) {
+			if ( self::SIGNAL_DUPLICATE === $signal && array() !== $twins ) {
+				continue;
+			}
+
+			$out[] = isset( $labels[ $signal ] ) ? $labels[ $signal ] : self::unnamed_signal( $signal );
+		}
+
+		$out = array_map( 'esc_html', $out );
+
+		if ( array() !== $twins ) {
+			$links = array();
+
+			foreach ( $twins as $twin ) {
+				$links[] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( WPCPM_Administrators_Dashboard::application_url( (int) $twin ) ), esc_html( WPCPM_Institution_Application::reference( (int) $twin ) ) );
+			}
+
+			$out[] = sprintf(
+				/* translators: %s: the references of the other applications, each a link to it, as a list. */
+				esc_html( _n( 'Another open application has this name or this address: %s. Nothing is merged: read both and decide.', 'Other open applications have this name or this address: %s. Nothing is merged: read them all and decide.', count( $links ), 'wpcredits-program-manager' ) ),
+				wp_sprintf_l( '%l', $links )
+			);
+		}
+
+		if ( WPCPM_Institution_Application::STATE_HELD === $state ) {
+			array_unshift( $out, array() === $out ? esc_html__( 'Held for a person to look at, and no check says why. Decide on what the application says.', 'wpcredits-program-manager' ) : esc_html__( 'Held for a person to look at. Nothing was refused.', 'wpcredits-program-manager' ) );
+		}
+
+		return array() !== $out ? $out : array( esc_html__( 'Nothing to report.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * What is said of a school that carries an application's name or its address: its stage, its members, how it matched.
+	 *
+	 * @param string $link    Its name, linked where it has a page: escaped markup.
+	 * @param string $stage   Its stage, as stored.
+	 * @param int    $members How many members it has.
+	 * @param string $by      How it matched, as `WPCPM_Institution_Approval::matched_by()` answers; '' says nothing of it.
+	 * @return string Escaped markup.
+	 */
+	public static function school_facts( $link, $stage, $members, $by ) {
+		$stage   = esc_html( self::stage_label( (string) $stage ) );
+		$members = esc_html( self::member_words( (int) $members ) );
+
+		if ( '' === (string) $by ) {
+			/* translators: 1: a school's name, linked, 2: its stage, 3: how many members it has, such as "no members". */
+			return sprintf( esc_html__( '%1$s (%2$s, %3$s).', 'wpcredits-program-manager' ), $link, $stage, $members );
+		}
+
+		/* translators: 1: a school's name, linked, 2: its stage, 3: how many members it has, such as "no members", 4: how it matched, such as "its name". */
+		return sprintf( esc_html__( '%1$s (%2$s, %3$s), matched by %4$s.', 'wpcredits-program-manager' ), $link, $stage, $members, esc_html( self::match_words( (string) $by ) ) );
+	}
+
+	/**
+	 * The schools and the leads that carry an application's name or its address already, the one an approval joins first,
+	 * in the words handed over; or that there is none, so that approving makes a new school.
+	 *
+	 * @param WP_Post $post   The application.
+	 * @param string  $joined The school an approval joins, by its record ID, or ''.
+	 * @param string  $join   What is said of it, escaped markup, or ''.
+	 * @return string[] Escaped lines.
+	 */
+	private static function existing_html( WP_Post $post, $joined, $join ) {
+		$name    = trim( (string) $post->post_title );
+		$email   = self::application_email( $post );
+		$matches = WPCPM_Institutions_Index::matching( $name, $email );
+		$out     = '' !== $join ? array( $join ) : array();
+
+		foreach ( $matches as $record_id => $row ) {
+			if ( 0 === strcmp( trim( (string) $record_id ), trim( $joined ) ) ) {
+				continue;
+			}
+
+			$held  = isset( $row['name'] ) ? trim( (string) $row['name'] ) : '';
+			$url   = WPCPM_Institution_Talks::url( (string) $record_id );
+			$words = esc_html( '' !== $held ? $held : __( '(no name)', 'wpcredits-program-manager' ) );
+			$out[] = self::school_facts(
+				'' !== $url ? '<a href="' . esc_url( $url ) . '">' . $words . '</a>' : $words,
+				isset( $row['stage'] ) ? trim( (string) $row['stage'] ) : '',
+				count( WPCPM_Institution_Members::members_of( (string) $record_id ) ),
+				WPCPM_Institution_Approval::matched_by( $held, isset( $row['contact_email'] ) && is_scalar( $row['contact_email'] ) ? trim( (string) $row['contact_email'] ) : '', $name, $email )
+			);
+		}
+
+		$leads = self::lead_matches_html( $name, $email, ! empty( $matches ) );
+
+		if ( '' !== $leads ) {
+			$out[] = (string) preg_replace( '#^<p>|</p>$#', '', $leads );
+		}
+
+		if ( array() === $out && empty( $matches ) ) {
+			$out[] = esc_html__( 'No school or lead has this name or address. Approving makes a new school.', 'wpcredits-program-manager' );
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Every check the form can raise, in the words a manager reads.
 	 *
 	 * Kept here rather than beside the checks that raise them, for the reason
@@ -4475,11 +4741,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * state allows. Which forms appear is the state's answer and the handlers ask it again: a form
 	 * nobody may post is a courtesy that saves a reader a refusal, never the check itself.
 	 *
-	 * This screen, where any application can be opened by its address (`render_application_here()`),
-	 * keeps what the card cannot reach: the four decisions on an open application past the card's
-	 * window, and the record-keeping on a closed one, Put back in the queue and Delete for good on a
-	 * rejected or spam one, since the dashboard folds in only the oldest of those, and Delete for
-	 * good on an approved one, which it never lists.
+	 * The card lists the decided ones too, in pages, so the record-keeping on a closed one is there as well: Put back in
+	 * the queue and Delete for good on a rejected or spam one, Delete for good on an approved one. This screen draws the
+	 * same for one application opened by its address (`render_application_here()`), while it is still in wp-admin
+	 * (`WPCPM_Admin_Redirects::institutions_moved()`).
 	 *
 	 * Public since 1.92.0 for the Administrator Dashboard, which draws the same queue.
 	 *
@@ -4675,12 +4940,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * An opened application on this screen: under a heading, what is done here and where the rest
 	 * is decided, by its state.
 	 *
-	 * A closed application's record-keeping stays here, with no link and nothing about the
-	 * Administrator Dashboard's page, since none of it is done there. A rejected or spam one keeps
-	 * Put back in the queue and Delete for good: the dashboard folds in only the oldest
-	 * `QUEUE_MAX` of them, oldest first, so a mistaken rejection or spam mark on a newer one would
-	 * otherwise be beyond reach until older rows aged out. An approved one keeps Delete for good
-	 * alone, as the dashboard never lists it.
+	 * A closed application's record-keeping is drawn here as on the Administrator Dashboard's list of decided ones: a
+	 * rejected or spam one keeps Put back in the queue and Delete for good, an approved one Delete for good alone.
 	 *
 	 * An open application the dashboard's applications card lists is decided there, linked to its
 	 * own item on the card, and the sentence says so. The card lists the oldest
@@ -4967,8 +5228,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * Delete for good, drawn alike on both pages: on the Administrator Dashboard for a rejected or
-	 * spam application, and here for those and for an approved one, which the dashboard never lists.
+	 * Delete for good, drawn alike on both pages, for a decided application of any kind.
 	 *
 	 * @param WP_Post $post  The application.
 	 * @param string  $name  Its name as the confirm prints it.

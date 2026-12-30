@@ -244,6 +244,7 @@ define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/' );
 define( 'WPCPM_VERSION', 'test' );
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/stubs/stamps.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
@@ -589,7 +590,7 @@ $GLOBALS['on_site'] = true;
 $a19_block          = render_manager_block( 1, $D );
 $GLOBALS['on_site'] = false;
 ck( 'A19: with the setting off the line names the contact Airtable names; in site mode the institution\'s contact, Airtable no longer', array( has( $block, 'Airtable names dana@example.test as the contact, and no member holds that address.' ), has( $a19_block, 'dana@example.test is the institution&#039;s contact, and no member holds that address. Add it below if that person should see the school&#039;s students here.' ), has( $a19_block, 'Airtable names' ) ), array( true, true, false ) );
-ck( 'a manager\'s card links Add or re-add to the institution\'s own Manage members view on the Institutions screen', has( $named, '<a href="https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts&wpcpm_institution=' . $D . '">Add or re-add an account on the Institutions screen</a>' ), true );
+ck( 'a manager\'s card holds Add an account itself, with no link to the Institutions screen', array( has( $named, 'id="wpcpm-people-add"' ), has( $named, 'Add or re-add an account on the Institutions screen</a>' ) ), array( true, false ) );
 
 echo "\n=== The institution's contact is marked, and the mark takes nothing away ===\n";
 
@@ -765,6 +766,12 @@ ck( 'the refusal names the account, so a manager can go and look', flash()['deta
 ck( 'nothing was created', $GLOBALS['inserted'], array() );
 ck( 'and nothing was attached', WPCPM_Institution_Members::institution_of( 11 ), '' );
 ck( 'it returns to the institution\'s Manage members view it was pressed on', $ending, 'redirect:https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts&wpcpm_institution=' . $A . '#wpcpm-people' );
+clear_flash();
+
+// Pressed on the school's own page (1.123.139): a refusal opens the page at the form, with what was typed kept.
+$_POST  = array( 'record' => $A, 'name' => 'Eve Editor', 'email' => 'eve@example.test' );
+$ending = run( 'handle_add_account' );
+ck( 'refused on the school\'s own page, it comes back to that school at the form', array( 0 === strpos( $ending, 'redirect:https://example.test/' ), has( $ending, 'wp-admin' ), has( $ending, $A ), substr( $ending, -strlen( '#wpcpm-people-add' ) ) ), array( true, false, true, '#wpcpm-people-add' ) );
 clear_flash();
 
 $_POST = array( 'record' => $A, 'name' => 'Frank Former', 'email' => 'frank@example.test', 'wpcpm_from' => 'admin' );
@@ -1135,7 +1142,7 @@ ck( 'and pressing Remove on the row that has already ended comes back to the ins
 clear_flash();
 
 $_POST = array( 'record' => $A, 'email' => 'not an address', $VIEW => $B );
-ck( 'the backstop posted without the Institutions screen\'s flag comes back to the institution it names', run( 'handle_add_account' ), 'redirect:https://example.test/?' . $VIEW . '=' . $A . '#wpcpm-people' );
+ck( 'the backstop posted without the Institutions screen\'s flag comes back to the institution it names, at the form that was refused', run( 'handle_add_account' ), 'redirect:https://example.test/?' . $VIEW . '=' . $A . '#wpcpm-people-add' );
 clear_flash();
 
 $_POST = array( 'member' => 99999, 'record' => $A, $VIEW => $B );
@@ -1301,7 +1308,8 @@ foreach ( explode( "\n", $src ) as $line ) {
 	$arities[] = substr_count( substr( $line, $open ), ',' ) + 1;
 }
 
-ck( 'every outcome is queued with the institution it is about', array_values( array_unique( $arities ) ), array( 3 ) );
+// A refused Add an account says so with a fourth argument, once (`refuse_add()`, 1.123.139).
+ck( 'every outcome is queued with the institution it is about', array_count_values( $arities ), array( 3 => count( $arities ) - 1, 4 => 1 ) );
 ck( 'and there were outcomes to count', count( $arities ) > 8, true );
 
 ck( 'no institution ID is compared with === anywhere in the file', preg_match( '/wpcpm_(student_)?institution(_record_id)?[^;]*===/', $src ), 0 );
@@ -1640,10 +1648,30 @@ function t20_rows( $html ) {
 	return $out;
 }
 
+/**
+ * An Administrator's card without what 1.123.139 put on it: Add an account and Former members gone, and the link that led
+ * to them on the Institutions screen back in its place, over the read line. The pins below hold every other byte.
+ */
+function t20_before_139( $html, $record ) {
+	$html = (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: open)? id="wpcpm-people-add">.*?</details>#s', '', (string) $html, -1, $added );
+	$html = (string) preg_replace( '#<h4 class="wpcpm-ui-h" id="wpcpm-people-former">.*?</ul>#s', '', $html );
+	$html = (string) preg_replace( '#<div class="wpcpm-ui-list__act"><a [^>]*wpcpm_people_add=contact[^>]*>.*?</a></div>#s', '', $html, -1, $linked );
+	if ( $linked ) {
+		$html = str_replace( 'with no account on this site yet.</p>', 'with no account on this site yet. An Administrator can add one so they can see this page.</p>', $html );
+	}
+	if ( 1 !== $added ) {
+		return $html;
+	}
+	$at = strrpos( $html, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">The institution&#039;s details ' );
+	return false === $at ? $html : substr( $html, 0, $at ) . '<p class="wpcpm-ui-intro"><a href="https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts&wpcpm_institution=' . $record . '">Add or re-add an account on the Institutions screen</a></p>' . substr( $html, $at );
+}
+
 // Draw every state.
 $t20_new = array();
+$t20_was = array();
 foreach ( $t20_states as $t20_name => $t20_state ) {
 	$t20_new[ $t20_name ] = t20_play( $t20_state, true );
+	$t20_was[ $t20_name ] = t20_before_139( $t20_new[ $t20_name ], has( $t20_new[ $t20_name ], T20_D ) ? T20_D : T20_A );
 }
 if ( getenv( 'T20_DUMP' ) ) {
 	file_put_contents( getenv( 'T20_DUMP' ), json_encode( array( 'new' => $t20_new ) ) );
@@ -2048,7 +2076,7 @@ $t20_forms_moved  = array();
 $t20_labels_moved = array();
 $t20_checks_moved = array();
 foreach ( $t20_states as $t20_name => $t20_state ) {
-	$t20_masked = t20_mask( $t20_new[ $t20_name ] );
+	$t20_masked = t20_mask( $t20_was[ $t20_name ] );
 	if ( md5( serialize( t20_forms( $t20_masked ) ) ) !== $t20_old_pins['forms'][ $t20_name ] ) {
 		$t20_forms_moved[] = $t20_name;
 	}
@@ -2103,7 +2131,7 @@ $t20_moves = array(
 );
 $t20_words_moved = array();
 foreach ( $t20_readers as $t20_reader => $t20_name ) {
-	if ( t20_word_set( $t20_new[ $t20_name ], $t20_moves[ $t20_reader ][0], $t20_moves[ $t20_reader ][1] ) !== $t20_old_pins['words'][ $t20_name ] ) {
+	if ( t20_word_set( $t20_was[ $t20_name ], $t20_moves[ $t20_reader ][0], $t20_moves[ $t20_reader ][1] ) !== $t20_old_pins['words'][ $t20_name ] ) {
 		$t20_words_moved[] = $t20_reader;
 	}
 }
@@ -2172,12 +2200,18 @@ ck( 'Leave on the reader\'s own row and Remove on every other, quiet red, the pe
 	has( $t20_long_new, '>Remove<span class="screen-reader-text"> Bob Example</span></button>' ),
 ), array( 1, 4 + 2, true ) );
 $t20_contact = $t20_new['Administrator, a named contact with no account'];
-ck( 'the named contact with no account: a row with its tag, its address as its fact, today\'s sentence as its note, and no action; the empty line after the list', array(
+ck( 'the named contact with no account: a row with its tag, its address as its fact, what the records say as its note, and no form; the empty line after the list', array(
 	t20_rows( $t20_contact ),
 	has( $t20_contact, 'title="The program writes to this person about the institution."' ),
 	has( $t20_contact, '</ul><p class="wpcpm-ui-list__empty">Nobody can act for this institution on this site right now.</p>' ),
 	count( t20_forms( t20_between( $t20_contact, '<ul class="wpcpm-ui-list', '</ul>' ) ) ),
-), array( array( array( 'Dana Example', 'the institution\'s contact', array( 'dana@example.org' ), 'Named in the program records, with no account on this site yet. An Administrator can add one so they can see this page.' ) ), true, true, 0 ) );
+), array( array( array( 'Dana Example', 'the institution\'s contact', array( 'dana@example.org' ), 'Named in the program records, with no account on this site yet.' ) ), true, true, 0 ) );
+ck( 'and the way to add them, for an Administrator: a link that opens the form with the contact in it, and names nobody in its address', array(
+	1 === preg_match( '#<div class="wpcpm-ui-list__act"><a [^>]*href="([^"]+)"[^>]*>Add an account<span class="screen-reader-text"> Dana Example</span></a></div>#', $t20_contact, $t20_way ),
+	has( $t20_way[1] ?? '', 'wpcpm_people_add=contact' ) && has( $t20_way[1] ?? '', '#wpcpm-people-add' ),
+	has( rawurldecode( $t20_way[1] ?? '' ), 'example.org' ),
+), array( true, true, false ) );
+ck( 'a contact with no address on record has no such link, for there is nothing to add', array( has( $t20_new['Administrator, the contact named by address alone'], 'wpcpm_people_add=contact' ), has( $s1_no_way = t20_play( static function () { t20_fresh(); $GLOBALS['index'][ T20_D ]['contact_email'] = ''; return array( 1, T20_D, true ); }, true ), 'wpcpm_people_add=contact' ), has( $s1_no_way, 'Dana Example' ) ), array( true, false, true ) );
 ck( 'a contact named by address alone is "Name not recorded", as today', t20_rows( $t20_new['Administrator, the contact named by address alone'] )[0][0], 'Name not recorded' );
 
 // S1 (1.123.99): a contact whose address belongs to a former member of THIS school is not told they have no account.
@@ -2197,16 +2231,17 @@ $s1_card_upper  = t20_play( static function () use ( $s1_removed ) { return $s1_
 $s1_card_other  = t20_play( static function () use ( $s1_removed ) { return $s1_removed( 'dana@example.org', T20_B ); }, true );
 $s1_admin       = t20_manager( static function () use ( $s1_removed ) { $s1_removed(); return T20_D; } );
 $s1_admin_other = t20_manager( static function () use ( $s1_removed ) { $s1_removed( 'dana@example.org', T20_B ); return T20_D; } );
-ck( 'S1: a contact whose address a removed member of this school holds: the row as before, the note the new sentence', t20_rows( $s1_card ), array( array( 'Dana Example', 'the institution\'s contact', array( 'dana@example.org' ), S1_GONE ) ) );
+ck( 'S1: a contact whose address a removed member of this school holds: the row as before, the note the new sentence', t20_rows( t20_between( $s1_card, '<ul class="wpcpm-ui-list', '</ul>' ) ), array( array( 'Dana Example', 'the institution\'s contact', array( 'dana@example.org' ), S1_GONE ) ) );
 ck( 'S1: the address is matched whatever its case', t20_rows( $s1_card_upper )[0][3], S1_GONE );
-ck( 'S1: a former member of another school leaves today\'s sentence', t20_rows( $s1_card_other )[0][3], S1_NONE );
-ck( 'S1: still not counted in the head, the empty line still after the list, no action, the account\'s own name never printed', array(
+ck( 'S1: a former member of another school is a contact with no account here, with the way to add them', array( t20_rows( $s1_card_other )[0][3], has( $s1_card_other, 'wpcpm_people_add=contact' ), has( $s1_card, 'wpcpm_people_add=contact' ) ), array( 'Named in the program records, with no account on this site yet.', true, false ) );
+ck( 'S1: still not counted in the head, the empty line still after the list, no action, the account\'s own name printed only among the former members, with Re-add', array(
 	has( $s1_card, '<span class="wpcpm-ui-fold__phrase">0 people</span>' ),
 	has( $s1_card, '</ul><p class="wpcpm-ui-list__empty">Nobody can act for this institution on this site right now.</p>' ),
 	count( t20_forms( t20_between( $s1_card, '<ul class="wpcpm-ui-list', '</ul>' ) ) ),
-	has( $s1_card, 'Dana Account' ),
-), array( true, true, 0, false ) );
-ck( 'S1: the card differs from the no-account card by the note alone', str_replace( esc_html( S1_GONE ), esc_html( S1_NONE ), $s1_card ), $t20_new['Administrator, a named contact with no account'] );
+	has( t20_before_139( $s1_card, T20_D ), 'Dana Account' ),
+	has( $s1_card, 'Re-add<span class="screen-reader-text"> Dana Account</span>' ),
+), array( true, true, 0, false, true ) );
+ck( 'S1: the card differs from the no-account card by the note alone', str_replace( esc_html( S1_GONE ), esc_html( S1_NONE ), t20_before_139( $s1_card, T20_D ) ), $t20_was['Administrator, a named contact with no account'] );
 ck( 'S1: on the Institutions screen\'s Accounts tab the contact\'s row says the same, and a former member of another school does not', array(
 	has( $s1_admin, '<span class="wpcpm-people__facts wpcpm-people__status">' . esc_html( S1_GONE ) . '</span>' ),
 	has( $s1_admin, esc_html( S1_NONE ) ),
@@ -2324,12 +2359,118 @@ ck( 'a refused tutor: the fold drawn open, the problem under Name or Email and t
 // ---- 7. The Administrator's link, the read line ----
 
 $t20_admin = $t20_new['Administrator, five people, three invitations'];
-ck( 'for an Administrator, "Add or re-add an account on the Institutions screen" as a quiet link in a line of its own (the student card\'s export link\'s way), to the school\'s Manage members, after Tutors; nobody else is drawn it', array(
-	has( $t20_admin, '<p class="wpcpm-ui-intro"><a href="https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts&wpcpm_institution=' . T20_A . '">Add or re-add an account on the Institutions screen</a></p>' ),
-	before( $t20_admin, 'id="wpcpm-tutors"', 'Add or re-add an account' ),
-	has( $t20_long_new, 'Add or re-add an account' ),
-	has( $t20_tutor_new, 'Add or re-add an account' ),
-), array( true, true, false, false ) );
+$t20_add   = t20_between( $t20_admin, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-people-add">', '</details>' );
+ck( 'an Administrator is offered Add an account on the card itself, a closed fold right after Invite a colleague and before Tutors; nobody else is, and no link leads to the Institutions screen', array(
+	before( $t20_admin, 'id="wpcpm-people-invite"', 'id="wpcpm-people-add"' ),
+	before( $t20_admin, 'id="wpcpm-people-add"', 'id="wpcpm-tutors"' ),
+	has( $t20_add, 'Add a representative now' ),
+	has( $t20_long_new, 'id="wpcpm-people-add"' ),
+	has( $t20_tutor_new, 'id="wpcpm-people-add"' ),
+	has( $t20_admin, 'page=wpcpm-institutions' ),
+), array( true, true, true, false, false, false ) );
+ck( 'the form posts what the Institutions screen\'s posts, and nothing that sends the press back there', array_map( static function ( $form ) { return array( $form['method'], $form['fields'], $form['submits'] ); }, t20_forms( $t20_add ) ), array(
+	array( 'post', array( '_wpnonce=nonce-wpcpm_add_institution_account_' . T20_A, '_wp_http_referer=/institution-dashboard/?wpcpm_view=institution', 'action=wpcpm_add_institution_account', 'record=' . T20_A, 'name=', 'email=' ), array( array( '', '', '' ) ) ),
+) );
+ck( 'its boxes: a name that may be left out, an address that may not, each with its own label', array(
+	t20_checks( $t20_add ),
+	has( $t20_add, 'for="wpcpm-people-name-' . T20_A . '">Name <span class="wpcpm-ui-field__need">Optional</span></label>' ),
+	has( $t20_add, 'for="wpcpm-people-email-' . T20_A . '">Email address <span class="wpcpm-ui-field__need">Required</span></label>' ),
+	t20_labels( $t20_add ),
+), array( array( array( 'name', 'text', false, '' ), array( 'email', 'email', true, '' ) ), true, true, array( 'Add account' ) ) );
+ck( 'and it says who sees it, what happens at the press, and which addresses are taken', array(
+	has( t20_plain( $t20_add ), 'Only Administrators see this.' ),
+	has( t20_plain( $t20_add ), 'The person can act for the institution right away, and a new account gets an email with a link to set a password.' ),
+	has( t20_plain( $t20_add ), 'An address that already has an account can be added only when that account belongs to a mentor or to a former member of this institution.' ),
+), array( true, true, true ) );
+
+// A refusal is said where the form is: the fold open, what was typed still in it, and nothing said at the card's head.
+$t20_add_refused = static function ( $status, $detail, array $typed ) {
+	return static function () use ( $status, $detail, $typed ) {
+		t20_fresh();
+		$GLOBALS['uid'] = 1;
+		WPCPM_Flash::keep( WPCPM_Institution_People::KEPT_ADD . T20_A, $typed );
+		t20_flash( 1, WPCPM_Institution_People::FLASH, array( 'status' => $status, 'detail' => $detail, 'record' => T20_A ) );
+		return array( 1, T20_A, true );
+	};
+};
+$t20_add_open = '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-people-add">';
+$t20_bad      = t20_play( $t20_add_refused( 'bad-email', '', array( 'name' => 'New "Person" Example', 'email' => 'new at example' ) ), true );
+$t20_bad_add  = t20_between( $t20_bad, $t20_add_open, '</details>' );
+ck( 'a refused address: the fold comes back open, what was typed is still there, the box is marked and the sentence stands over the form, once', array(
+	'' !== $t20_bad_add,
+	has( $t20_bad_add, 'value="New &quot;Person&quot; Example"' ) && has( $t20_bad_add, 'value="new at example"' ),
+	has( $t20_bad_add, 'id="wpcpm-people-email-' . T20_A . '-problem">That is not an address WordPress can create an account with.</' ),
+	substr_count( $t20_bad_add, 'data-wpcpm-card-message' ),
+	substr_count( $t20_bad, 'data-wpcpm-card-message' ),
+	before( $t20_bad_add, 'data-wpcpm-card-message', 'wpcpm-ui-field' ),
+), array( true, true, true, 1, 1, true ) );
+$t20_conflict = t20_play( $t20_add_refused( 'conflict', 'annaexample', array( 'name' => '', 'email' => 'anna@example.org' ) ), true );
+ck( 'an address in use: said in the form too, the account named', array( substr_count( t20_between( $t20_conflict, $t20_add_open, '</details>' ), 'An account already uses that address: ' ), substr_count( $t20_conflict, 'An account already uses that address: ' ) ), array( 1, 1 ) );
+t20_new_request();
+$GLOBALS['uid'] = 1;
+WPCPM_UI::set_live( T20_LIVE );
+WPCPM_UI::enter( 'institution' );
+$t20_after = render_card( 1, T20_A, true );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( null );
+ck( 'the next page has a closed, empty form', array( has( $t20_after, $t20_add_open ), has( $t20_after, 'id="wpcpm-people-add"' ), has( $t20_after, 'value="anna@example.org"' ) ), array( false, true, false ) );
+$t20_done = t20_play( static function () { t20_fresh(); t20_flash( 1, WPCPM_Institution_People::FLASH, array( 'status' => 'added', 'detail' => 'new@example.org', 'record' => T20_A ) ); return array( 1, T20_A, true ); }, true );
+ck( 'an account that was added is said at the card\'s head, over the list it joined, and the form is closed', array( before( $t20_done, 'The account was added and an invitation is queued. new@example.org', '<ul class="wpcpm-ui-list' ), has( $t20_done, $t20_add_open ) ), array( true, false ) );
+
+// The Accounts view's "Add an account" for a contact who has none: the form open with the contact in it, read from the
+// school's own record, for the address of the page names nobody.
+$t20_for_contact = static function ( $record, $asked, $said = null ) {
+	return static function () use ( $record, $asked, $said ) {
+		t20_fresh();
+		$_GET[ WPCPM_Institution_People::ARG_ADD ] = $asked;
+		if ( null !== $said ) { t20_flash( 1, WPCPM_Institution_People::FLASH, array( 'status' => $said, 'detail' => 'new@example.org', 'record' => $record ) ); }
+		return array( 1, $record, true );
+	};
+};
+$t20_person = (string) WPCPM_Institutions_Index::row( T20_D )['contact_person'];
+$t20_mail   = (string) WPCPM_Institutions_Index::row( T20_D )['contact_email'];
+$t20_filled = t20_between( t20_play( $t20_for_contact( T20_D, 'contact' ), true ), $t20_add_open, '</details>' );
+$t20_other  = t20_play( $t20_for_contact( T20_D, 'someone' ), true );
+$t20_member = t20_play( $t20_for_contact( T20_A, 'contact' ), true );
+$t20_joined = t20_play( $t20_for_contact( T20_D, 'contact', 'added' ), true );
+unset( $_GET[ WPCPM_Institution_People::ARG_ADD ] );
+ck( 'asked for the contact, the form is open with the name and the address on record in it', array( '' !== $t20_person && '' !== $t20_mail, has( $t20_filled, 'name="name" value="' . esc_attr( $t20_person ) . '"' ), has( $t20_filled, 'value="' . esc_attr( $t20_mail ) . '"' ) ), array( true, true, true ) );
+ck( 'anything else asked, or a contact who has an account, leaves it closed and empty', array( has( $t20_other, $t20_add_open ), has( $t20_member, $t20_add_open ) ), array( false, false ) );
+ck( 'what an earlier press did is said at the card\'s head still', before( $t20_joined, 'The account was added and an invitation is queued. new@example.org', $t20_add_open ), true );
+
+// Former members, with the way back: for an Administrator, and only for the people Re-add can put back.
+$t20_former_state = static function ( $uid, $manage ) {
+	return static function () use ( $uid, $manage ) {
+		t20_fresh();
+		$GLOBALS['users'][231] = new WP_User( 231, 'Fay ' . T20_BAD, 'fay@example.org', array( 'subscriber' ) );
+		$GLOBALS['users'][232] = new WP_User( 232, 'Gus Example', 'gus@example.org', array( 'subscriber' ) );
+		foreach ( array( 231, 232 ) as $id ) {
+			WPCPM_Institution_Members::attach( $id, T20_A, 'manager', 1 );
+			WPCPM_Institution_Members::detach( $id, WPCPM_Institution_Members::REASON_REMOVED, 1 );
+		}
+		WPCPM_Institution_Members::attach( 232, T20_B, 'manager', 1 );
+		update_user_meta( 232, WPCPM_Institution_Members::META_RECORD_ID_WAS, T20_A );
+		return array( $uid, T20_A, $manage );
+	};
+};
+$t20_former_page = t20_play( $t20_former_state( 1, true ), true );
+$t20_former      = t20_between( $t20_former_page, '<h4 class="wpcpm-ui-h" id="wpcpm-people-former">', '</ul>' );
+ck( 'Former members for an Administrator, after Add an account and before Tutors: each by name and address; one who acts for another institution now says so and has no button', array(
+	before( $t20_former_page, 'id="wpcpm-people-add"', 'id="wpcpm-people-former"' ) && before( $t20_former_page, 'id="wpcpm-people-former"', 'id="wpcpm-tutors"' ),
+	t20_rows( $t20_former ),
+	array_map( static function ( $form ) { return $form['fields']; }, t20_forms( $t20_former ) ),
+	has( $t20_former, 'Re-add<span class="screen-reader-text"> Fay ' ),
+), array(
+	true,
+	array( array( 'Fay ' . T20_BAD, '', array( 'fay@example.org' ), '' ), array( 'Gus Example', '', array( 'gus@example.org' ), 'Acts for another institution now, so they cannot be added back here.' ) ),
+	array( array( '_wpnonce=nonce-wpcpm_readd_institution_member_231', '_wp_http_referer=/institution-dashboard/?wpcpm_view=institution', 'action=wpcpm_readd_institution_member', 'member=231', 'record=' . T20_A ) ),
+	true,
+) );
+ck( 'no former member, no heading; and a representative is never told who left', array( has( $t20_admin, 'id="wpcpm-people-former"' ), has( t20_play( $t20_former_state( 201, false ), true ), 'fay@example.org' ) ), array( false, false ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Representatives and tutors: Add an account refused, what was typed kept', $t20_bad );
+	wpcpm_layout_keep( 'Representatives and tutors: former members, one who acts for another institution', $t20_former_page );
+}
 ck( 'the read line ends the body, muted, its moment whole; before the first read, today\'s other sentence', array(
 	has( $t20_long_new, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">The institution&#039;s details were read on <span class="wpcpm-ui-whole">' . gmdate( 'F j, Y g:i a', 1756000000 ) . '</span> (4 hours ago). The people above are as they are right now.</p></div></details></section>' ),
 	has( $t20_new['representative, nothing read yet'], '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">The institution&#039;s details have not been read from the program records yet. The people above are as they are right now.</p></div></details></section>' ),
@@ -2373,7 +2514,7 @@ foreach ( array( 'hostile, a representative', 'hostile, an Administrator', 'host
 	}
 }
 ck( 'a tag, a double quote and an ampersand in every name, address and tutor print escaped once: no raw tag, nothing escaped twice', $t20_hostile_bad, array() );
-ck( 'and every form still parses as the old card\'s forms, so no attribute broke', md5( serialize( t20_forms( t20_mask( $t20_new['hostile, an Administrator'] ) ) ) ), $t20_old_pins['forms']['hostile, an Administrator'] );
+ck( 'and every form still parses as the old card\'s forms, so no attribute broke', md5( serialize( t20_forms( t20_mask( $t20_was['hostile, an Administrator'] ) ) ) ), $t20_old_pins['forms']['hostile, an Administrator'] );
 ck( 'the hostile values are read back whole on the parts', array(
 	has( t20_plain( $t20_new['hostile, a representative'] ), 'Anna ' . T20_BAD ),
 	has( t20_plain( $t20_new['hostile, a representative'] ), 'Tutor ' . T20_BAD ),
@@ -2421,7 +2562,7 @@ ck( 'the rules the card reads are one helper each (an outcome and the kept typin
 	substr_count( $t20_src['tutors'], 'self::remove_fields(' ),
 	substr_count( $t20_src['tutors'], 'self::add_fields(' ),
 // 1.123.98, A9: the count is one helper the card and Manage members both call, two calls.
-), array( 1, 2, '1 and drawn by render_message() on both', 2, 2, 2, true, 1, 1, 2, '1, before the form', true, 1, 1 ) );
+), array( 1, 2, '2 and drawn by render_message() on both', 2, 2, 2, true, 1, 1, 2, '1, before the form', true, 1, 1 ) );
 
 // ---- 11. The labels the Enroll students hint names (ruling 7) ----
 
@@ -2460,7 +2601,7 @@ ck( 'an address that is not http or https prints no link; a stray percent sign n
 	'<p class="x x--info is-info" role="status" tabindex="-1" data-wpcpm-card-message>Nothing marked, 50% only.</p>',
 ) );
 ck( 'the card passes raw values: no markup is built for the outcome in the People class', array(
-	has( (string) method_body( $t20_src['people'] = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-people.php' ), 'render_message' ), 'self::account_parts(' ),
+	has( (string) method_body( $t20_src['people'] = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-people.php' ), 'message_html' ), 'self::account_parts(' ),
 	has( (string) method_body( $t20_src['people'], 'render_message' ), 'self::account_named(' ),
 ), array( true, true ) );
 ck( 'the conflict reads today\'s words to an Administrator and a representative', array(
@@ -2498,8 +2639,8 @@ ck( 'Leave or Remove is one is_self() both rows call (the card\'s and Manage mem
 	substr_count( $t20_src['people'], '$members || $contact_shown' ),
 	substr_count( $t20_src['people'], "\$shows['list']" ),
 	substr_count( $t20_src['people'], "\$shows['empty']" ),
-	substr_count( $t20_src['people'], "\$shows['link']" ),
-), array( 2, 1, true, 1, 2, 2, 1, 1, 1 ) );
+	substr_count( $t20_src['people'], "\$shows['accounts']" ),
+), array( 2, 1, true, 1, 2, 2, 1, 1, 3 ) );
 
 // 4. The parts' forms pass the caller's origin on, as the old branch does.
 $t20f_member = new ReflectionMethod( 'WPCPM_Institution_People', 'remove_form_parts' );

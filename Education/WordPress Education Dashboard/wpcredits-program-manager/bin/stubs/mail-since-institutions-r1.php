@@ -48,3 +48,14 @@ function wpcpm_mail_since_institutions_r1( array $mail ) {
 
 	return array( 'body' => substr( $body, 0, $edge + 4 ) . $sentence . "\r\n\r\n" . substr( $body, $edge + 4 ) ) + $mail;
 }
+
+/**
+ * One recorded email, as 1.123.139 sends it: a school's people are on its own page, so the notice of the last member who
+ * left names that page and no more the Institutions screen, which left wp-admin.
+ *
+ * @param array $mail The email after the changes of the releases before.
+ * @return array The same email, its body changed where this release changes it.
+ */
+function wpcpm_mail_since_1_123_139( array $mail ) {
+	return array( 'body' => str_replace( 'in one click from the Institutions screen, or', "in one click on the institution's page, or", (string) ( $mail['body'] ?? '' ) ) ) + $mail;
+}

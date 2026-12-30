@@ -139,6 +139,7 @@ function load_rewritten( $file ) {
  * The pieces the ways back ask, as their own classes have them: the roles, the request, the flash (over the suite's
  * user meta), the switch of the shared parts, the record shape, the cohort key, the roster's argument.
  */
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';

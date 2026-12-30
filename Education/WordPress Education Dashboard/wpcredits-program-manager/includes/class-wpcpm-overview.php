@@ -80,9 +80,8 @@ final class WPCPM_Overview {
 	 * Reports; and the offers running low at Offers and codes. The mentor applications open the
 	 * Mentors screen at Waiting for review (1.122.31). The duplicated students open the Student
 	 * Duplicate Finder. No one screen holds the four syncs, so the syncs that need a look
-	 * open this page's own Syncs card, which lists each sync with the way to its screen. Every count
-	 * opens a wp-admin screen, so none of them depends on the Administrator Dashboard's page being
-	 * there.
+	 * open this page's own Syncs card, which lists each sync with the way to its screen. The institutions' counts
+	 * open the Administrator Dashboard once their screen has moved there, and wp-admin until then.
 	 *
 	 * One map, so pointing a count at another screen, or at a tab of one, is an edit here and
 	 * nowhere else. Every tile `counts()` can return has a place in it and every place is a tile's,
@@ -92,18 +91,16 @@ final class WPCPM_Overview {
 	 * @return array<string, string> Tile key => full address, not escaped.
 	 */
 	public static function targets() {
-		$institution_queue    = admin_url( 'admin.php?page=wpcpm-institutions&tab=queue' );
-		$institution_reports  = admin_url( 'admin.php?page=wpcpm-institutions&tab=reports' );
-		$institution_accounts = admin_url( 'admin.php?page=wpcpm-institutions&tab=accounts' );
-		$sponsor_queue        = admin_url( 'admin.php?page=wpcpm-sponsors&tab=queue' );
-		$sponsor_reports      = admin_url( 'admin.php?page=wpcpm-sponsors&tab=reports' );
-		$sponsor_offers       = admin_url( 'admin.php?page=wpcpm-sponsors&tab=offers' );
+		$sponsor_queue   = admin_url( 'admin.php?page=wpcpm-sponsors&tab=queue' );
+		$sponsor_reports = admin_url( 'admin.php?page=wpcpm-sponsors&tab=reports' );
+		$sponsor_offers  = admin_url( 'admin.php?page=wpcpm-sponsors&tab=offers' );
 
 		$map = array(
-			'applications'         => $institution_queue,
-			'agreements'           => $institution_queue,
-			'reports'              => $institution_reports,
-			'requests'             => $institution_queue,
+			// The Institutions screen's tabs, or once that screen has moved, each count's own card on the dashboard.
+			'applications'         => WPCPM_Admin_Redirects::institutions( 'queue', array(), 'applications' ),
+			'agreements'           => WPCPM_Admin_Redirects::institutions( 'queue', array(), 'agreements' ),
+			'reports'              => WPCPM_Admin_Redirects::institutions( 'reports', array(), 'reports' ),
+			'requests'             => WPCPM_Admin_Redirects::institutions( 'queue', array(), 'requests' ),
 			'graduation'           => admin_url( 'admin.php?page=wpcpm-students&wpcpm_student_status=' . rawurlencode( WPCPM_Program::STATUS_PENDING ) ),
 			'mentor_applications'  => admin_url( 'admin.php?page=wpcpm-mentors&tab=queue' ),
 			// Each at its own card on the queue tab, the id the card carries there; the events' card
@@ -119,7 +116,7 @@ final class WPCPM_Overview {
 			// The Overview is the menu's top entry, so this is the page the count is printed on.
 			'syncs'                => admin_url( 'admin.php?page=' . WPCPM_Admin::MENU_SLUG ) . '#' . self::SYNCS_ANCHOR,
 			// Institution members, whose write path the roster's refusal ceiling locked for the day.
-			'locked'               => $institution_accounts,
+			'locked'               => WPCPM_Admin_Redirects::institutions( 'accounts', array(), 'health' ),
 		);
 
 		// Once the site keeps the record, the students waiting for a decision join the map after the requests, and the

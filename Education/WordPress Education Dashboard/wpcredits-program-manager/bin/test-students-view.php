@@ -1158,7 +1158,7 @@ ck(
 	'Institution and Mentor are the one combobox: the schools the list holds by record ID (named, sorted), and "No mentor" first, then the mentors the list holds',
 	array_slice( $fields, 0, 2 ),
 	array(
-		'wpcpm-students-institution' => array( 'wpcpm_students_institution', 'Institution', array( '' => 'All', $sa => 'School A', $sb => 'School B' ), '' ),
+		'wpcpm-students-institution' => array( 'wpcpm_students_institution', 'Institution', array( '' => 'All', 'none' => 'No institution', $sa => 'School A', $sb => 'School B' ), '' ),
 		'wpcpm-students-mentor'      => array( 'wpcpm_students_mentor', 'Mentor', array( '' => 'All', 'none' => 'No mentor', $m2 => 'Mentor B', $m1 => 'Źdźbło Łąkowe' ), '' ),
 	)
 );

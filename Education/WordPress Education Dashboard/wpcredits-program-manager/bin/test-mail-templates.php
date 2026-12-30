@@ -140,6 +140,7 @@ require_once __DIR__ . '/stubs/specialchars.php';
 require_once __DIR__ . '/stubs/cleaners.php';
 
 // The site's date format, which an invitation's example day is printed in.
+require_once __DIR__ . '/../includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dates.php';
 require_once __DIR__ . '/../includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/../includes/class-wpcpm-mail.php';
@@ -440,7 +441,14 @@ $fingerprint = static function ( array $entries ) {
 // The Monday email of follow-ups due says Partnerships where it said Talks, in its last line, its trigger and what its
 // placeholders mean; with those words put back it is as before.
 $others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return 'enrollments' !== $entry['module']; } ), array( 'student-registration-confirm' => true ) ) );
-ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( var_export( $others, true ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
+// Three sentences name the page an institution's application, or its people, are on, where they named the Institutions
+// screen, which left wp-admin in 1.123.139; with those words put back every template is as before.
+$others_139 = array(
+	'The page where it waits for an Administrator.'  => 'The Institutions screen, where it waits for an Administrator.',
+	'for a new application, the page where it waits.' => 'for a new application, the Institutions screen, where it waits.',
+	"in one click on the institution\\'s page, or"    => 'in one click from the Institutions screen, or',
+);
+ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 
 // Each area's file read alone, in a scope of its own, as the registry reads it: a file that leaned on a
 // variable another file set would find it unset here, and say so.
@@ -879,7 +887,7 @@ $said       = array(
 	),
 	'member-last'                  => array(
 		'{member_name} is no longer a member of {institution_name} as of {left_on} ({ended_because}). No account can act for this institution on the site now.',
-		'The institution\'s record, its agreement, its students and its history are untouched. A former member can be re-added in one click from the Institutions screen, or a new account created there.',
+		'The institution\'s record, its agreement, its students and its history are untouched. A former member can be re-added in one click on the institution\'s page, or a new account created there.',
 	),
 );
 $missing    = array();
@@ -1076,7 +1084,7 @@ ck( 'and the template notice names the institution, not a record', explode( "\r\
 $was_shipped = array(
 	'member-last'        => array(
 		'subject' => '[{site_name}] {institution_name} has no members left',
-		'body'    => "{member_name} is no longer a member of {institution_name} ({institution_record}) as of {left_on} ({ended_because}). No account can act for this institution on the site now.\n\nThe Airtable record, the agreement, the students and the history are untouched. A former member can be re-added in one click from the Institutions screen, or a new account created there.",
+		'body'    => "{member_name} is no longer a member of {institution_name} ({institution_record}) as of {left_on} ({ended_because}). No account can act for this institution on the site now.\n\nThe Airtable record, the agreement, the students and the history are untouched. A former member can be re-added in one click on the institution\'s page, or a new account created there.",
 		'values'  => array( 'member_name' => 'Ada Okonjo', 'institution_name' => 'Example University', 'institution_record' => 'recEXAMPLE0000001', 'left_on' => 'March 9, 2036', 'ended_because' => 'left' ),
 		'says'    => 'Ada Okonjo is no longer a member of Example University (recEXAMPLE0000001) as of March 9, 2036 (left).',
 	),

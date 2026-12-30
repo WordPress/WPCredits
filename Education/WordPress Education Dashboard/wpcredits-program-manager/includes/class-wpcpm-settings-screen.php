@@ -2240,7 +2240,7 @@ class WPCPM_Settings_Screen {
 			esc_html__( 'A public page anybody can post to.', 'wpcredits-program-manager' )
 		);
 		WPCPM_Settings_Rows::page_line( $apply_url );
-		WPCPM_Settings_Rows::close_row( $applications, array( __( 'Every submission is stored for an Administrator to read on the Institutions screen, and nothing is created until somebody approves it. While this is off the page shows one sentence saying applications are closed.', 'wpcredits-program-manager' ), self::policy_note() ) );
+		WPCPM_Settings_Rows::close_row( $applications, array( __( 'Every submission is stored for an Administrator to read on the Administrator Dashboard, and nothing is created until somebody approves it. While this is off the page shows one sentence saying applications are closed.', 'wpcredits-program-manager' ), self::policy_note() ) );
 
 		// Beside the applications switch, because the two are the same kind of decision: both
 		// open a route by which people outside the program put names into it, and a site that
@@ -2281,7 +2281,7 @@ class WPCPM_Settings_Screen {
 				? esc_html__( 'From the institution\'s contact email on the site, and only for a Confirmed institution whose agreement is recorded and that has never had a member.', 'wpcredits-program-manager' )
 				: esc_html__( 'From the Contact Email Airtable holds, and only for a Confirmed institution whose agreement is recorded and that has never had a member.', 'wpcredits-program-manager' )
 		);
-		WPCPM_Settings_Rows::close_row( $provision, __( 'An address that already belongs to an account is left alone, and the institution is listed with the reason on the No account view of the Institutions screen\'s Accounts tab. With this off, accounts are created only when somebody presses Create account there.', 'wpcredits-program-manager' ) );
+		WPCPM_Settings_Rows::close_row( $provision, __( 'An address that already belongs to an account is left alone, and the institution is listed with the reason under No account, in Accounts. With this off, accounts are created only when somebody presses Create account there.', 'wpcredits-program-manager' ) );
 
 		$this->close_section();
 
@@ -2381,7 +2381,7 @@ class WPCPM_Settings_Screen {
 			esc_html( $wording ),
 			esc_attr( (string) $settings['agreement_doc_url'] ),
 			esc_attr__( 'https://docs.google.com/document/d/...', 'wpcredits-program-manager' ),
-			esc_html__( 'The Google Doc the plugin\'s copy of the Collaboration Agreement came from, linked from the Institutions screen\'s Agreement template card; Google addresses only.', 'wpcredits-program-manager' ),
+			esc_html__( 'The Google Doc the plugin\'s copy of the Collaboration Agreement came from, linked from the template in Agreements; Google addresses only.', 'wpcredits-program-manager' ),
 			$notes['attrs'], // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
 			$notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
 		);

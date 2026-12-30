@@ -83,7 +83,6 @@
 			"When a student registers through the form on the site and the registration is written to Airtable: to the address the registration gives."
 		],
 		"includes/modules/class-wpcpm-administrators-cards.php": [
-			"At the stage \"%s\". Reinstate after it moves to an active stage in Airtable.",
 			"These students have finished and wait for an Administrator: read their Student Report Card, ask the mentor if something is unclear, and approve the quiz on Learn so the certificate goes out. Then set the graduation date in Airtable: the student leaves this list at the first students sync after that date."
 		],
 		"includes/modules/class-wpcpm-administrators-dashboard.php": [
@@ -95,6 +94,9 @@
 		"includes/modules/class-wpcpm-enrollment-card.php": [
 			"Read only: the site does not keep the record now. Change students and mentors in Airtable."
 		],
+		"includes/modules/class-wpcpm-institution-agreement.php": [
+			"At the stage \"%s\". Reinstate after it moves to an active stage in Airtable."
+		],
 		"includes/modules/class-wpcpm-institution-details.php": [
 			"Airtable did not take the change, so nothing was changed here either."
 		],
@@ -105,8 +107,8 @@
 			"That is not an Airtable record ID."
 		],
 		"includes/modules/class-wpcpm-institution-panel.php": [
-			"Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.",
-			"Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.",
+			"Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s people at the institution. You can revoke it later, in Agreements.",
+			"Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s person at the institution. You can revoke it later, in Agreements.",
 			"Airtable and the site record were both written, but this institution's state was being rebuilt at that moment. The account opens after the next institutions sync.",
 			"Airtable could not be updated, so nothing was recorded here either. The base is the record of this state, and the site does not open an account the base has not agreed to.",
 			"Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen's Sync and storage tab: the next reconcile completes it.",

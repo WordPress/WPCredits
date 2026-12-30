@@ -29,6 +29,9 @@ class WPCPM_Institution_Areas {
 	/** The setting holding each Administrator's countries and regions. */
 	const SETTING = 'institution_areas';
 
+	/** The section's id on Settings > Institutions, which a link to it ends with. */
+	const ANCHOR = 'wpcpm-areas';
+
 	/** The setting holding the per-country region overrides: country record ID => region key. */
 	const SETTING_REGIONS = 'institution_regions';
 
@@ -393,6 +396,9 @@ class WPCPM_Institution_Areas {
 		$countries = self::sorted( WPCPM_Countries::options() );
 
 		$admins = self::sorted( WPCPM_Settings_Choices::manager_accounts() );
+
+		// Partnerships links here from the countries nobody looks after.
+		printf( '<span id="%s"></span>', esc_attr( self::ANCHOR ) );
 
 		WPCPM_Settings_Screen::section_heading(
 			__( 'Areas of responsibility', 'wpcredits-program-manager' ),

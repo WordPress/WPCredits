@@ -286,6 +286,83 @@ final class WPCPM_List_State {
 	}
 
 	/**
+	 * A list's columns with their headings as links that sort: ascending, and descending on the column the list is sorted
+	 * by ascending. A column says what it sorts by in `sorts`; one that says nothing keeps a plain heading.
+	 *
+	 * @param array[]  $columns Columns as `WPCPM_UI::table_open()` takes them.
+	 * @param array    $state   `read()`.
+	 * @param callable $address The list's address for some `args()`, not escaped.
+	 * @return array[] The columns, `sorts` taken off.
+	 */
+	public static function columns( array $columns, array $state, callable $address ): array {
+		foreach ( $columns as $at => $column ) {
+			$sort = (string) ( $column['sorts'] ?? '' );
+			unset( $columns[ $at ]['sorts'] );
+
+			if ( '' === $sort ) {
+				continue;
+			}
+
+			$columns[ $at ]['sort'] = array(
+				'href' => $address(
+					self::args(
+						$state,
+						array(
+							'sort' => $sort,
+							'dir'  => self::heading_dir( $state, $sort ),
+						)
+					)
+				),
+				'now'  => $sort === (string) $state['sort'] ? (string) $state['dir'] : '',
+			);
+		}
+
+		return $columns;
+	}
+
+	/**
+	 * The line under a list: which rows are drawn of how many, the pages, and the rows a page.
+	 *
+	 * @param string   $label   The line's name for a screen reader.
+	 * @param array    $state   `read()`.
+	 * @param array    $page    `slice()`.
+	 * @param callable $address The list's address for some `args()`, not escaped.
+	 * @return string Escaped markup.
+	 */
+	public static function paging( string $label, array $state, array $page, callable $address ): string {
+		$to    = static function ( int $number ) use ( $address, $state ): string {
+			return $address( self::args( $state, array( 'page' => $number ) ) );
+		};
+		$sizes = array();
+
+		foreach ( self::SIZES as $size ) {
+			$sizes[] = array(
+				'size'    => $size,
+				'href'    => $address( self::args( $state, array( 'size' => $size ) ) ),
+				'current' => $size === (int) $state['size'],
+			);
+		}
+
+		return WPCPM_UI::paging(
+			array(
+				'label' => $label,
+				'from'  => $page['from'],
+				'to'    => $page['to'],
+				'total' => $page['total'],
+				'page'  => $page['page'],
+				'pages' => $page['pages'],
+				'hrefs' => array(
+					'first' => $page['page'] > 1 ? $to( 1 ) : '',
+					'prev'  => $page['page'] > 1 ? $to( $page['page'] - 1 ) : '',
+					'next'  => $page['page'] < $page['pages'] ? $to( $page['page'] + 1 ) : '',
+					'last'  => $page['page'] < $page['pages'] ? $to( $page['pages'] ) : '',
+				),
+				'sizes' => $sizes,
+			)
+		);
+	}
+
+	/**
 	 * A list's address with a reader's choices. Each value is encoded here: `add_query_arg()` encodes what an address
 	 * already holds and not what it adds, so a country's name or a search with "&" in it would be cut in two.
 	 *

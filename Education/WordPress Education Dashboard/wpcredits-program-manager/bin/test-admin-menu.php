@@ -135,6 +135,9 @@ class WPCPM_Notices {
 
 require_once __DIR__ . '/stubs/overview-reads.php';
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
+/** The schools' own page, as far as `WPCPM_Admin_Redirects::institutions_moved()` asks: published. */
+class WPCPM_Institutions_Dashboard { public static function page_url() { return 'https://example.test/institution-dashboard/'; } }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
@@ -1051,7 +1054,7 @@ class WPCPM_People_Views {
 
 /** The Administrator Dashboard's page, which the Overview's map asks for once the setting is on: this site has none. */
 function get_permalink( $post = 0 ) {
-	return false;
+	return ! empty( $GLOBALS['moved_page'] ) && (int) $post === (int) $GLOBALS['moved_page'] ? 'https://example.test/administrator-dashboard/' : false;
 }
 
 // What a press on a form of the finder's left, which the Tools screen reads while the finder is out of sight: nothing here
@@ -1098,6 +1101,26 @@ $GLOBALS['people_on_site'] = false;
 $GLOBALS['menu']           = array();
 $GLOBALS['submenu']        = array();
 ( new WPCPM_Admin() )->register_menu();
+
+// Once the Institutions screen has moved to the Administrator Dashboard (1.123.139) the menu has no line for it, and no
+// other line moves. WordPress then has no page at its address, which `WPCPM_Admin_Redirects` answers.
+if ( ! function_exists( 'get_post_status' ) ) { eval( 'function get_post_status( $id ) { return (int) $id === (int) ( $GLOBALS["moved_page"] ?? 0 ) ? "publish" : false; }' ); }
+$moved_kept  = array( $GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['opts'], $GLOBALS['people_on_site'] );
+$moved_pages = static function () {
+	$GLOBALS['submenu'] = array();
+	( new WPCPM_Admin() )->register_menu();
+	return array_column( $GLOBALS['submenu'], 2 );
+};
+$GLOBALS['people_on_site'] = true;
+$moved_was                 = $moved_pages();
+$GLOBALS['moved_page']     = 77;
+$GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ]                 = 77;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site']         = 1;
+$moved_now = $moved_pages();
+$GLOBALS['moved_page'] = 0;
+$moved_no_page = $moved_pages();
+list( $GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['opts'], $GLOBALS['people_on_site'] ) = $moved_kept;
+ck( 'once the Institutions screen has moved its line is gone and the others stay as they were; while the dashboard has no page it is there', array( in_array( 'wpcpm-institutions', $moved_was, true ), $moved_now, $moved_no_page ), array( true, array_values( array_diff( $moved_was, array( 'wpcpm-institutions' ) ) ), $moved_was ) );
 
 $six_tools  = array( 'wpcpm-tool-header-notices', 'wpcpm-tool-emails', 'wpcpm-tool-handbook', 'wpcpm-tool-mentor-status-checker', $finder_slug, 'wpcpm-tool-track-builder' );
 $six_names  = array( 'Header notices', 'Emails', 'Need help?', 'Mentor Status Checker', 'Student Duplicate Finder', 'Track Builder' );

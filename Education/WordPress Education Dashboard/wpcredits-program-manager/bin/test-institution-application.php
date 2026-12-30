@@ -491,6 +491,7 @@ WPCPM_Mail::$sender = static function ( $recipient, $context, $build ) {
 	return true;
 };
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
@@ -1177,7 +1178,7 @@ unset( $GLOBALS['settings']['institutions_on_site'] );
 ck( 'and which run to try, on which tab, in each state\'s words',
 	array(
 		false !== strpos( $empty_off, 'every application has to name a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.' ),
-		false !== strpos( $empty_on, 'every application has to name a country. Run the Institutions check on the Institutions screen\'s Checks and storage tab.' ),
+		false !== strpos( $empty_on, 'every application has to name a country. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard.' ),
 		1 === preg_match( '/sync/i', $empty_on ),
 	),
 	array( true, true, false ) );

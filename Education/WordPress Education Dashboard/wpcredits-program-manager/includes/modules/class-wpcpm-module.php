@@ -67,6 +67,17 @@ abstract class WPCPM_Module {
 	}
 
 	/**
+	 * Whether the module has a screen in wp-admin's menu: every module, but one whose screen has moved to the
+	 * Administrator Dashboard, which leaves the menu here. Its address then leads to the new place
+	 * (`WPCPM_Admin_Redirects`).
+	 *
+	 * @return bool
+	 */
+	public function in_menu(): bool {
+		return true;
+	}
+
+	/**
 	 * The user role this module manages.
 	 *
 	 * @return string

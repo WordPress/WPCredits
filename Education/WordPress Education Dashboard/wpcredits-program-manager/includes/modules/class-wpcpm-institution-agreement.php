@@ -1164,7 +1164,71 @@ class WPCPM_Institution_Agreement {
 	public static function summary( $record_id ) {
 		$record_id = trim( (string) $record_id );
 
-		$site   = self::site_summary( self::posts_for( $record_id ) );
+		return self::summary_of( $record_id, self::posts_for( $record_id ) );
+	}
+
+	/**
+	 * What `summary()` says of each school, for a list of them: every document is read once, and every school's stored row
+	 * with it, whatever the number of schools.
+	 *
+	 * @param string[] $record_ids Institutions record IDs; anything else is left out.
+	 * @return array<string, array> Record ID => `summary()`, with `revoked_id` (`latest_revoked_id()`) and
+	 *                              `template_version` (of the agreement in force, '' for none recorded).
+	 */
+	public static function summaries( array $record_ids ): array {
+		$ids  = array_values( array_unique( array_filter( array_map( 'strval', $record_ids ), array( 'WPCPM_Mentors_Sync', 'is_record_id' ) ) ) );
+		$held = array_fill_keys( $ids, array() );
+		$out  = array();
+
+		if ( array() === $ids ) {
+			return $out;
+		}
+
+		wp_prime_option_caches( array_map( array( __CLASS__, 'option_name' ), $ids ) );
+
+		// The order is `posts_for()`'s, so each school's documents come newest first as it gives them.
+		$posts = get_posts(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => self::POST_STATUS,
+				'numberposts'      => -1,
+				'orderby'          => array(
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				),
+				'suppress_filters' => false,
+			)
+		);
+
+		foreach ( $posts as $post ) {
+			$school = trim( (string) get_post_meta( $post->ID, self::META_INSTITUTION, true ) );
+
+			if ( isset( $held[ $school ] ) ) {
+				$held[ $school ][] = $post;
+			}
+		}
+
+		foreach ( $held as $id => $documents ) {
+			$summary = self::summary_of( (string) $id, $documents );
+
+			$summary['revoked_id']       = self::first_revoked( $documents );
+			$summary['template_version'] = $summary['agreement_id'] > 0 ? trim( (string) get_post_meta( $summary['agreement_id'], self::META_TEMPLATE_VERSION, true ) ) : '';
+
+			$out[ (string) $id ] = $summary;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * `summary()` from a school's documents already read.
+	 *
+	 * @param string    $record_id Institutions record ID.
+	 * @param WP_Post[] $posts     Its documents, newest first.
+	 * @return array As `summary()`.
+	 */
+	private static function summary_of( $record_id, array $posts ) {
+		$site   = self::site_summary( $posts );
 		$option = self::option( $record_id );
 
 		return array(
@@ -2780,6 +2844,29 @@ class WPCPM_Institution_Agreement {
 	}
 
 	/**
+	 * What is said in place of Reinstate (1.123.102): for a school not in the site's list, that it is not; for one outside
+	 * the active stages, its stage and where the stage is moved, Airtable or, once the site keeps the record, the
+	 * school's Partnership card.
+	 *
+	 * @param array $block `reinstate_block()`'s answer, with a reason.
+	 * @return string Plain text.
+	 */
+	public static function reinstate_blocked_line( array $block ) {
+		if ( 'unlisted' === $block['reason'] ) {
+			return __( 'Not in the site\'s list of institutions any more, so its agreement cannot be reinstated.', 'wpcredits-program-manager' );
+		}
+
+		return sprintf(
+			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+				/* translators: %s: the institution's stage. */
+				? __( 'At the stage "%s". Reinstate after it moves to an active stage on its Partnership card.', 'wpcredits-program-manager' )
+				/* translators: %s: the institution's Current Stage in Airtable. */
+				: __( 'At the stage "%s". Reinstate after it moves to an active stage in Airtable.', 'wpcredits-program-manager' ),
+			(string) $block['stage']
+		);
+	}
+
+	/**
 	 * Put the most recently revoked agreement back in force (T9).
 	 *
 	 * The abort that makes revoking a safe click. A manager who revokes the wrong institution,
@@ -3288,7 +3375,7 @@ class WPCPM_Institution_Agreement {
 		}
 
 		$site  = WPCPM_Mail::site_name();
-		$queue = admin_url( 'admin.php?page=wpcpm-institutions' );
+		$queue = WPCPM_Admin_Redirects::institutions( '', array(), 'agreements' );
 
 		$build = static function () use ( $site, $overdue, $real, $queue, $days ) {
 			// The count with its verb, in the subject's words and the first line's, and the days
@@ -3850,7 +3937,7 @@ class WPCPM_Institution_Agreement {
 
 		$back = wp_get_referer();
 
-		wp_safe_redirect( $back ? $back : admin_url( 'admin.php?page=wpcpm-institutions' ) );
+		wp_safe_redirect( $back ? $back : WPCPM_Admin_Redirects::institutions( '', array(), 'agreements' ) );
 		exit;
 	}
 
@@ -4074,7 +4161,17 @@ class WPCPM_Institution_Agreement {
 	 * @return int
 	 */
 	private static function latest_revoked( $record ) {
-		foreach ( self::posts_for( $record ) as $post ) {
+		return self::first_revoked( self::posts_for( $record ) );
+	}
+
+	/**
+	 * The first revoked document of some.
+	 *
+	 * @param WP_Post[] $posts Documents, newest first.
+	 * @return int Its post ID, or 0.
+	 */
+	private static function first_revoked( array $posts ) {
+		foreach ( $posts as $post ) {
 			if ( self::STATE_REVOKED === (string) get_post_meta( $post->ID, self::META_STATE, true ) ) {
 				return (int) $post->ID;
 			}
@@ -4710,7 +4807,7 @@ class WPCPM_Institution_Agreement {
 		}
 
 		$site  = WPCPM_Mail::site_name();
-		$queue = admin_url( 'admin.php?page=wpcpm-institutions' );
+		$queue = WPCPM_Admin_Redirects::institutions( '', array(), 'agreements' );
 		// What the courtesy scan noticed, or nothing: two emails in other words.
 		$id = $facts['flags'] ? self::MAIL_LANDED_FLAGGED : self::MAIL_LANDED;
 
@@ -4950,7 +5047,7 @@ class WPCPM_Institution_Agreement {
 		WPCPM_Flash::set( WPCPM_Institutions::FLASH, $status );
 
 		$back = wp_get_referer();
-		$back = $back ? $back : admin_url( 'admin.php?page=wpcpm-institutions' );
+		$back = $back ? $back : WPCPM_Admin_Redirects::institutions( '', array(), 'agreements' );
 
 		wp_safe_redirect( class_exists( 'WPCPM_Return' ) ? WPCPM_Return::url( $back ) : $back );
 		exit;

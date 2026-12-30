@@ -442,6 +442,7 @@ class WPCPM_Semester_Report_Screen {
 	public static function init() {}
 }
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 // The switch of the shared parts, which each screen and dashboard names itself to while it draws, as the plugin
 // loads it before its modules.
@@ -1635,7 +1636,7 @@ ck( 'A16 and A17: in site mode the warning names the institution\'s contact emai
 	has( $a16_html, '<p>Creating an account emails a password-set link to the institution&#039;s contact email. An invitation cannot be recalled once sent.</p>' ),
 	cell( record_row( $a16_html, DELTA ), 'account' ),
 	has( $a16_html, 'address Airtable holds' ),
-), array( true, esc_html( 'The contact email already belongs to an account on this site, which is a conflict and not a match. Under Manage members that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on its Institution Dashboard, or the account\'s address first.' ), false ) );
+), array( true, esc_html( 'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school\'s page, that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on the same page, or the account\'s address first.' ), false ) );
 
 $create = actions_in( $ecole );
 
@@ -2479,7 +2480,7 @@ $former_view = html_of( page_for( screen( array( 'wpcpm_institution' => ECOLE ) 
 ck( 'an institution that has had a member is not ready for an account: its row offers View page and sends the reader to Manage members, where that former member is listed with a Re-add',
 	array( cell( $former_row, 'account' ), array_keys( actions_in( $former_row ) ), form_fields_of( $former_view, 'wpcpm_readd_institution_member' ) ),
 	array(
-		'It has had a member before. Re-add the member, or add another account, under Manage members.',
+		'It has had a member before. Re-add the member, or add another account, on its page.',
 		array( 'view', 'members' ),
 		array( array( '_wpnonce' => wp_create_nonce( 'wpcpm_readd_institution_member_27' ), 'action' => 'wpcpm_readd_institution_member', 'member' => '27', 'record' => ECOLE, 'wpcpm_from' => 'admin' ) ),
 	) );

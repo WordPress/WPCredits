@@ -2975,7 +2975,7 @@ class WPCPM_Ability_Answers {
 								),
 								array( 'type' => array( 'object', 'null' ) )
 							),
-							'dashboard_url' => self::address_of( __( 'The address of the institution\'s page on the Institution Dashboard, as an Administrator opens it: the page the Administrator Dashboard and the Institutions screen link its name to. It is the site\'s own address, never text from a record. Null when the site has no published Institution Dashboard page.', 'wpcredits-program-manager' ) ),
+							'dashboard_url' => self::address_of( __( 'The address of the institution\'s page on the Institution Dashboard, as an Administrator opens it: the page the Administrator Dashboard links its name to. It is the site\'s own address, never text from a record. Null when the site has no published Institution Dashboard page.', 'wpcredits-program-manager' ) ),
 						)
 					),
 				),

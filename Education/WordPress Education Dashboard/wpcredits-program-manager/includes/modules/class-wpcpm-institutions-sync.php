@@ -1585,13 +1585,13 @@ class WPCPM_Institutions_Sync {
 				return __( 'It already has a member. After the first account, membership is managed on this site.', 'wpcredits-program-manager' );
 
 			case self::BLOCK_FORMER_MEMBER:
-				return __( 'It has had a member before. Re-add the member, or add another account, under Manage members.', 'wpcredits-program-manager' );
+				return __( 'It has had a member before. Re-add the member, or add another account, on its page.', 'wpcredits-program-manager' );
 
 			case self::BLOCK_CONFLICT:
 				// Asked after the former members, so the account is never one of this institution's
 				// former members, the other kind Manage members adopts (`WPCPM_Institution_People`).
 				return WPCPM_Institutions_Index::on_site()
-					? __( 'The contact email already belongs to an account on this site, which is a conflict and not a match. Under Manage members that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on its Institution Dashboard, or the account\'s address first.', 'wpcredits-program-manager' )
+					? __( 'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school\'s page, that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on the same page, or the account\'s address first.', 'wpcredits-program-manager' )
 					: __( 'The Contact Email already belongs to an account on this site, which is a conflict and not a match. Under Manage members that account is adopted only when it is a mentor\'s; for any other, correct the Contact Email in Airtable or the account\'s address first.', 'wpcredits-program-manager' );
 		}
 

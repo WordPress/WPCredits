@@ -835,7 +835,7 @@ reset_world();
 ck( 'closed with no countries to offer: an Administrator is told which run to try, on which tab, in each state\'s words',
 	array(
 		false !== strpos( $no_countries['off'], 'every application names a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.' ),
-		false !== strpos( $no_countries['on'], 'every application names a country. Run the Institutions check on the Institutions screen\'s Checks and storage tab.' ),
+		false !== strpos( $no_countries['on'], 'every application names a country. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard.' ),
 		1 === preg_match( '/sync/i', $no_countries['on'] ),
 	),
 	array( true, true, false ) );

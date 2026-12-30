@@ -41,8 +41,23 @@ class WPCPM_Flash {
 
 class WPCPM_Administrators_Dashboard {
 	public static function card_url( $card, $item = '' ) { require_once __DIR__ . '/stubs/card-url.php'; return wpcpm_test_card_url( self::page_url(), $card, $item ); }
+	const VIEW_ARG = 'wpcpm_view';
+	const ARG_INSTITUTION = 'wpcpm_institution';
 	public static function page_url() { return (string) $GLOBALS['admin_page']; }
+	public static function is_view( $view ) { return in_array( (string) $view, $GLOBALS['views_drawn'], true ); }
+	public static function view_url( $view = 'overview' ) { return self::page_url() . '?wpcpm_view=' . rawurlencode( (string) $view ); }
+	public static function show_arg( $view ) { return 'institution-accounts' === $view ? 'wpcpm_accounts_show' : ''; }
 }
+class WPCPM_Mentors_Sync {
+	public static function is_record_id( $v ) { return 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', (string) $v ); }
+}
+function add_query_arg( $a, $b, $c = null ) {
+	$args = is_array( $a ) ? $a : array( $a => $b );
+	$url  = is_array( $a ) ? $b : $c;
+	foreach ( $args as $k => $v ) { $url .= ( false === strpos( $url, '?' ) ? '?' : '&' ) . $k . '=' . $v; }
+	return $url;
+}
+$GLOBALS['views_drawn'] = array( 'talks', 'institution-accounts' );
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
@@ -109,6 +124,68 @@ $GLOBALS['admin_page'] = '';
 $_POST = array( 'wpcpm_return' => 'dashboard' );
 ck( 'no page is the default', WPCPM_Return::url( $default ), $default );
 $_POST = array();
+
+// A press made on a view of its own comes back to that view, and to the one school it was made for (1.123.139).
+$GLOBALS['admin_page'] = 'https://example.test/administrator-dashboard/';
+$school = 'recEXAMPLE0000001';
+$to     = static function ( array $posted ) use ( $default ) {
+	$_POST = array( 'wpcpm_return' => 'dashboard' ) + $posted;
+	return WPCPM_Return::url( $default );
+};
+ck( 'a view the dashboard draws is where the press goes back to',
+	$to( array( 'wpcpm_return_view' => 'institution-accounts' ) ),
+	'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts' );
+ck( 'and with a school\'s record, that school\'s page in it, its case kept',
+	$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_record' => $school ) ),
+	'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts&wpcpm_institution=' . $school );
+ck( 'a value that is no record names no school',
+	$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_record' => 'https://evil.example/' ) ),
+	'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts' );
+ck( 'and with the list it was made on, that list; a view with one list alone, and a value that is no list, name none',
+	array(
+		$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_show' => 'locked' ) ),
+		$to( array( 'wpcpm_return_view' => 'talks', 'wpcpm_return_show' => 'locked' ) ),
+		$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_show' => '&/?' ) ),
+	),
+	array(
+		'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts&wpcpm_accounts_show=locked',
+		'https://example.test/administrator-dashboard/?wpcpm_view=talks',
+		'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts',
+	) );
+ck( 'and what that list was narrowed to, sorted by and its page: the list\'s own arguments alone, one value each',
+	array(
+		$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_show' => 'locked', 'wpcpm_return_list' => array( 'wpcpm_accounts_country' => 'Côte & co', 'wpcpm_accounts_page' => '2', 'wpcpm_accounts_show' => 'x', 'wpcpm_accounts_find' => array( 'a' ), 'wpcpm_view' => 'watch', 'wpcpm_accounts_x"y' => '1', 'wpcpm_accounts_admin' => '' ) ) ),
+		$to( array( 'wpcpm_return_view' => 'talks', 'wpcpm_return_list' => array( 'wpcpm_accounts_country' => 'Polska' ) ) ),
+		$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_list' => 'wpcpm_accounts_page' ) ),
+	),
+	array(
+		'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts&wpcpm_accounts_show=locked&wpcpm_accounts_country=C%C3%B4te%20%26%20co&wpcpm_accounts_page=2',
+		'https://example.test/administrator-dashboard/?wpcpm_view=talks',
+		'https://example.test/administrator-dashboard/?wpcpm_view=institution-accounts',
+	) );
+ck( 'a view the dashboard does not draw, and an address in its place, are the dashboard itself',
+	array( $to( array( 'wpcpm_return_view' => 'nope' ) ), $to( array( 'wpcpm_return_view' => 'https://evil.example/' ) ) ),
+	array( 'https://example.test/administrator-dashboard/', 'https://example.test/administrator-dashboard/' ) );
+$_POST = array( 'wpcpm_return_view' => 'institution-accounts' );
+ck( 'a view without the dashboard named is the handler\'s own screen', WPCPM_Return::url( $default ), $default );
+WPCPM_Flash::take( WPCPM_Dashboard_Card::TARGET );
+$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_to' => 'reports' ) );
+ck( 'a press that goes back to a view names no card for its outcome', WPCPM_Flash::take( WPCPM_Dashboard_Card::TARGET ), '' );
+$_POST = array();
+
+function view_printed( $view, $record = '' ) { ob_start(); WPCPM_Return::view_field( $view, $record ); return (string) ob_get_clean(); }
+ck( 'the fields of a view name the dashboard, the view and the school',
+	view_printed( 'institution-accounts', $school ),
+	'<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_view" value="institution-accounts" /><input type="hidden" name="wpcpm_return_record" value="' . $school . '" />' );
+ck( 'no school, or a value that is no record, prints no school',
+	array( view_printed( 'talks' ), view_printed( 'talks', 'x' ) ),
+	array_fill( 0, 2, '<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_view" value="talks" />' ) );
+ck( 'and a view the dashboard does not draw prints nothing', view_printed( 'nope', $school ), '' );
+ck( 'the list a press was made on is one more field', ( static function () { ob_start(); WPCPM_Return::view_field( 'institution-accounts', '', 'locked' ); return (string) ob_get_clean(); } )(),
+	'<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_view" value="institution-accounts" /><input type="hidden" name="wpcpm_return_show" value="locked" />' );
+ck( 'and each choice made in that list, escaped; one not made is not printed', ( static function () { ob_start(); WPCPM_Return::view_field( 'institution-accounts', '', 'locked', array( 'wpcpm_accounts_country' => 'Côte "d', 'wpcpm_accounts_find' => '' ) ); return (string) strstr( (string) ob_get_clean(), '<input type="hidden" name="wpcpm_return_list' ); } )(),
+	'<input type="hidden" name="wpcpm_return_list[wpcpm_accounts_country]" value="Côte &quot;d" />' );
+$GLOBALS['admin_page'] = '';
 
 ck( 'the field prints nothing for the wp-admin default', printed( 'admin' ), '' );
 ck( 'and nothing for an empty target', printed( '' ), '' );

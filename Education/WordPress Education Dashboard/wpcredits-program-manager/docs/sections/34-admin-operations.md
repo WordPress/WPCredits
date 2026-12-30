@@ -74,7 +74,7 @@ See [[Check these things before you delete the plugin]].
 ## Semester reports
 
 - The site drafts a report when every student of the semester has finished, or 45 days after it ended. **Drafting grace** in Settings changes the 45.
-- It drafts ten reports a day at most. To have one sooner, press **Draft now** on the **Semester reports** tab.
+- It drafts ten reports a day at most. To have one sooner, press **Draft now** in **Semester reports**, under **Due for drafting**.
 - **Ask the students** writes to each student once in 30 days at most.
 - If the school has no account, nobody is emailed. Send the PDF yourself.
 

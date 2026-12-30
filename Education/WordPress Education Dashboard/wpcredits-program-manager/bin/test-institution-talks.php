@@ -243,6 +243,8 @@ ck(
 		'lead_owner'          => '',
 		'program_details'     => '',
 		'application_answers' => array( 'department' => 'Computer Science' ),
+		'consent'             => false,
+		'created'             => '',
 		'part_of'             => '',
 		'departments'         => array(),
 	)

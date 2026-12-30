@@ -1385,7 +1385,7 @@ class WPCPM_Institution_Application {
 		if ( empty( $countries ) ) {
 			// The run and its tab by the names they have on the Institutions screen in each state.
 			return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Run the Institutions check on the Institutions screen\'s Checks and storage tab.', 'wpcredits-program-manager' )
+				? __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard.', 'wpcredits-program-manager' )
 				: __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.', 'wpcredits-program-manager' );
 		}
 
@@ -3176,13 +3176,14 @@ class WPCPM_Institution_Application {
 	}
 
 	/**
-	 * Where the manager's queue opens one application.
+	 * Where one application is read and decided: the Administrator Dashboard, or the Institutions screen's queue until
+	 * that screen has moved.
 	 *
 	 * @param int $post_id Application post ID.
 	 * @return string
 	 */
 	public static function queue_url( $post_id ) {
-		return add_query_arg( self::QUERY_QUEUE, (int) $post_id, admin_url( 'admin.php?page=wpcpm-institutions' ) );
+		return WPCPM_Admin_Redirects::institutions( '', array( self::QUERY_QUEUE => (int) $post_id ) );
 	}
 
 	/**

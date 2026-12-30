@@ -287,6 +287,7 @@ define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/' );
 define( 'WPCPM_VERSION', 'test' );
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 // What the courtesy scan noticed, in words (`WPCPM_Pdf_Check::in_words()`).
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-pdf-check.php';
@@ -2010,7 +2011,7 @@ ck( 'the Accept confirm names the institution', false !== strpos( $template_revi
 ck( 'names Confirmed', false !== strpos( $template_review, 'sets Current Stage to Confirmed in Airtable' ), true );
 ck( 'names how many people it emails', false !== strpos( $template_review, 'emails the 3 people at the institution' ), true );
 ck( 'and says it can be undone, and where: the Agreements tab of the Institutions screen, which is true wherever the dialog is drawn', array(
-	false !== strpos( $template_review, 'and emails the 3 people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.' ),
+	false !== strpos( $template_review, 'and emails the 3 people at the institution. You can revoke it later, in Agreements.' ),
 	false !== strpos( $template_review, 'from here' ),
 ), array( true, false ) );
 
@@ -2018,7 +2019,7 @@ $GLOBALS['members'][ $rec_a ] = array( 'Anna Kowalska' );
 $one_member_review            = review( $review_id );
 ck( 'one member is one person, not one people', false !== strpos( $one_member_review, 'emails the 1 person at the institution' ), true );
 ck( 'and the singular dialog ends the same way, with no "from here" in it', array(
-	false !== strpos( $one_member_review, 'emails the 1 person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.' ),
+	false !== strpos( $one_member_review, 'emails the 1 person at the institution. You can revoke it later, in Agreements.' ),
 	false !== strpos( $one_member_review, 'from here' ),
 ), array( true, false ) );
 $GLOBALS['members'][ $rec_a ] = array( 'Anna Kowalska', 'Bo Nowak', 'Cy Wisniewski' );
@@ -3060,7 +3061,7 @@ $agr_posted = static function ( $action, $busy, array $boxes, $asks ) use ( $agr
 	);
 };
 ck( 'on, Accept and Return post exactly what the handlers read: the same address and encoding, the same guard and busy words, the same hidden fields in order with the nonce keyed to the document and its referer, the same box and bounds, the same question (posted fields)', review_posted( $on_one ), array(
-	WPCPM_Institution_Agreement::ACTION_ACCEPT => $agr_posted( 'wpcpm_agreement_accept', 'Accepting...', array(), 'Accept the signed agreement from ' . $rec_a . '? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 3 people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.' ),
+	WPCPM_Institution_Agreement::ACTION_ACCEPT => $agr_posted( 'wpcpm_agreement_accept', 'Accepting...', array(), 'Accept the signed agreement from ' . $rec_a . '? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 3 people at the institution. You can revoke it later, in Agreements.' ),
 	WPCPM_Institution_Agreement::ACTION_RETURN => $agr_posted( 'wpcpm_agreement_return', 'Returning...', array( 'wpcpm_agreement_note minlength=20 maxlength=2000 required' ), '' ),
 ) );
 
@@ -3964,10 +3965,20 @@ ck( 'Task 21: button() and checklist() without the new arguments print the base\
 
 /* -- the parts' branch -- */
 
-$t21_new = array();
+// 1.123.139: over the upload an Administrator reads what the Institutions screen's upload told them. It is checked here and
+// taken out of the drawings below, whose pins hold every other byte.
+$t21_new     = array();
+$t21_emailed = array();
+$t21_mail_p  = '<p class="wpcpm-ui-intro">For a signed copy that reached the program by email. It lands in the review queue exactly as an institution&#039;s own upload does, and everybody at the institution is emailed that it arrived.</p>';
 foreach ( $t21_cases as $t21_name => $t21_case ) {
-	$t21_new[ $t21_name ] = t21_parts( $t21_case[0], $t21_case[1], $t21_case[2], $t21_case[3] );
+	$t21_html = t21_parts( $t21_case[0], $t21_case[1], $t21_case[2], $t21_case[3] );
+	$t21_upl  = substr_count( $t21_html, 'name="action" value="wpcpm_agreement_upload"' );
+	if ( substr_count( $t21_html, $t21_mail_p ) !== ( 'administrator' === $t21_case[1] ? $t21_upl : 0 ) || ( $t21_upl && 'administrator' === $t21_case[1] && ! preg_match( '#name="action" value="wpcpm_agreement_upload"(?:(?!</form>).)*?' . preg_quote( $t21_mail_p, '#' ) . '(?:(?!</form>).)*?type="file"#s', $t21_html ) ) ) {
+		$t21_emailed[] = $t21_name;
+	}
+	$t21_new[ $t21_name ] = str_replace( $t21_mail_p, '', $t21_html );
 }
+ck( 'the upload tells an Administrator it is for a copy that came by email and that the whole institution is emailed, inside the form, over its boxes; nobody else reads it', $t21_emailed, array() );
 
 // The whole view on the real cards (Task 23, fix round 1): the panel and the agreement card as the Collaboration
 // Agreement view draws them, every state, reader, variant and message, under the view's own head
@@ -5196,14 +5207,14 @@ ck( 'Accept, Record it and the on-file lede: the old words with the setting off,
 	array(
 		'For an institution that signed before this site existed. Airtable is written first; the account opens on the next page load.',
 		'Record a signed agreement on file for Uni A? This opens their account on the site and sets Agreement Status to On file in Airtable.',
-		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 1 person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
-		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 3 people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 1 person at the institution. You can revoke it later, in Agreements.',
+		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 3 people at the institution. You can revoke it later, in Agreements.',
 	),
 	array(
 		'For an institution that signed before this site existed. The account opens on the next page load.',
 		'Record a signed agreement on file for Uni A? This opens their account on the site and sets its agreement status to On file.',
-		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 1 person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
-		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 3 people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 1 person at the institution. You can revoke it later, in Agreements.',
+		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 3 people at the institution. You can revoke it later, in Agreements.',
 	),
 ) );
 

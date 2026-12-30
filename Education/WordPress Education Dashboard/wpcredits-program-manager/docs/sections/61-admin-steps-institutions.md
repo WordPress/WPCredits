@@ -7,14 +7,15 @@
 
 A school that has not applied yet is a lead. Leads and schools are both in **Partnerships**.
 
-To open a school's page, go to `WPCredits Program > Institutions > Pipeline`, find the school and press **Open its page**.
+To open a school's page, choose **Partnerships**, type the school's name in **Find a school** and press its name in the list.
 
 ### Review a school's application
 
 You get the email "New institution application from {school}" or "{school} is assigned to you".
 
-1. On **Overview**, press **Review** on **Institution applications** and open **Read the application**.
-2. Press the button that fits:
+1. On **Overview**, press **Review** on **Institution applications**.
+2. Read **Before you decide**. It says if the email address is confirmed and if the school is already on the site.
+3. Open **Read the application**, then press the button that fits:
 
 | Button | What happens |
 |---|---|
@@ -29,9 +30,9 @@ Once you approve, you cannot remove the school's record.
 
 ### Find an application that is not on the card
 
-The card lists the 50 oldest applications.
+The card lists the 50 oldest applications that wait for you. Below them, **decided applications** holds every approved, rejected and spam one, newest first.
 
-1. Open the link in the email about the application. It opens with the same buttons.
+1. For one that waits, open the link in the email about it. It opens with the same buttons.
 2. For a rejected or spam one, press **Put back in the queue** to decide again.
 
 **Delete for good** removes every answer. You cannot undo it.
@@ -40,13 +41,26 @@ The card lists the 50 oldest applications.
 
 You need this only for a school that did not apply on the site.
 
-1. Go to `WPCredits Program > Institutions > Accounts` and choose **No account**.
-2. Press **Create account**. It goes to the school's contact email.
-3. For another person, press **Manage members** and use **Add an account**.
-
-The person gets an email with a link to set a password.
+1. Choose **Accounts**. **No account** lists the *Confirmed* schools without one.
+2. Press **Create account** beside the school. Its contact gets an email with a link to set a password.
 
 **If it goes wrong:** The **Account** column says what is missing. Most often it is the agreement: accept or record it first.
+
+### Add a person to a school, or bring one back
+
+1. Open the school's page and choose **Your institution**.
+2. Open **Add a representative now**, type the **Name** and the **Email address** and press **Add account**.
+3. To bring back somebody who left, press **Re-add** beside their name under **Former members**.
+
+The person can act for the school at once. A new account gets an email with a link to set a password.
+
+### Send an account invitation again
+
+1. Choose **Accounts**.
+2. For somebody who never got one, choose **Never invited** and press **Send invite**.
+3. For anybody else, choose **All accounts**, find the person and press **Resend invite**. The link in the earlier email stops working.
+
+For several people, select them in the list and press the button above it.
 
 ### Review a signed Collaboration Agreement
 
@@ -58,21 +72,21 @@ You get the email "Signed agreement from {school} is waiting for review".
 
 The school is emailed either way. Once you accept, its Institution Dashboard opens.
 
-If the school emailed you the file, upload it first: on **Accounts**, press **Manage members** and use **Upload a signed agreement on the institution's behalf**. The site emails everyone at the school that it arrived.
+If the school emailed you the file, upload it first: open the school's page, choose **Agreement** and use **Upload the signed agreement**. The site emails everyone at the school that it arrived.
 
 ### Record an agreement the program already holds
 
-1. Go to `WPCredits Program > Institutions > Agreements` and press the school's name. The list shows only *Confirmed* schools with no agreement.
-2. Paste the **Drive link to the folder or the file**.
-3. Press **Record it**.
+1. Choose **Agreements**. **None in force** lists the *Confirmed* schools without one.
+2. Press **Record the agreement** beside the school. If its last one was revoked, press **Record or reinstate**, then **Record it on its Agreement page**.
+3. Paste the **Drive link to the folder or the file** and press **Record it**.
 
 The school's Institution Dashboard opens. Nobody is emailed.
 
 ### Take an agreement out of force, or put it back
 
-1. Go to `WPCredits Program > Institutions > Agreements`.
-2. To end one, open **Revoke this agreement**, write why and press the button. The school reads your words.
-3. To put one back, press **Reinstate** under **Revoked agreements**.
+1. Choose **Agreements**.
+2. To end one, choose **In force** and press **Revoke** beside the school. Open **Revoke this agreement**, write why and press **Revoke it with this note**. The school reads your words.
+3. To put one back, choose **Revoked**, press **Record or reinstate** beside the school, then **Reinstate this agreement**.
 
 The school is emailed either way. After a revoke, representatives see only the **Overview** and the **Agreement**, and tutors see nothing. Open invitations are canceled, and putting the agreement back does not bring them back.
 
@@ -180,7 +194,10 @@ Do not send these students to the registration form as well. That makes a second
 You get the email "Semester report drafted".
 
 1. On **Overview**, press **Review** on **Semester reports**, then **Review** beside the draft.
-2. Edit the text, tick the quotes to print and press **Save the report**.
-3. Press **Approve this report**.
+2. To print what the students wrote, press **Ask the students**. The line above the button says how many have not answered yet. Once they have answered, press **Check the students' answers again**.
+3. Edit the text, tick the quotes to print and press **Save the report**.
+4. Press **Approve this report**.
 
 The school is emailed and can read the report. To change it later, press **Reopen for editing**, which hides it from the school until you approve it again.
+
+To have a report before the site drafts it, choose **Semester reports**, then **Due for drafting**, and press **Draft now** beside the school.

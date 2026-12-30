@@ -439,6 +439,7 @@ require_once __DIR__ . '/stubs/mail-since-1-123-26.php';
 require_once __DIR__ . '/stubs/mail-since-1-123-27.php';
 require_once __DIR__ . '/stubs/mail-since-institutions-r1.php';
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
@@ -2185,7 +2186,7 @@ foreach ( array( array( $cases, $recorded ), array( added_cases(), $more ) ) as 
 		foreach ( (array) $want as $n => $mail ) {
 			$now = isset( $got[ $n ] ) ? $got[ $n ] : array_fill_keys( array_keys( $mail ), null );
 
-			$since = wpcpm_mail_since_institutions_r1( wpcpm_mail_since_1_123_27( array( 'body' => wpcpm_mail_since_1_123_26( wpcpm_mail_since_1_123_24( $mail['body'] ) ) ) + $mail, $site ) );
+			$since = wpcpm_mail_since_1_123_139( wpcpm_mail_since_institutions_r1( wpcpm_mail_since_1_123_27( array( 'body' => wpcpm_mail_since_1_123_26( wpcpm_mail_since_1_123_24( $mail['body'] ) ) ) + $mail, $site ) ) );
 
 			ck( $name . ' #' . $n . ': logged under its own id' . $as, $now['context'], sent_as( $name, $n, $mail['context'] ) );
 			ck( $name . ' #' . $n . ': the subject, byte for byte' . $as, $now['subject'], $since['subject'] );

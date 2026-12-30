@@ -1644,6 +1644,12 @@ ck( 'the finished and the never-started are not on the program now',
 ck( "another institution's count is its own", WPCPM_Roster_Index::current_count( $B ), 1 );
 ck( 'a record ID nothing holds counts none', WPCPM_Roster_Index::current_count( $GHOST ), 0 );
 ck( 'and so does a value that is not one', WPCPM_Roster_Index::current_count( 'nonsense' ), 0 );
+$GLOBALS['primed'] = array();
+if ( ! function_exists( 'wp_prime_option_caches' ) ) { function wp_prime_option_caches( $options ) { $GLOBALS['primed'][] = $options; } }
+ck( 'current_counts(): the same figure for each of a list, a value that is no record left out (1.123.139)', WPCPM_Roster_Index::current_counts( array( $A, $B, $GHOST, 'nonsense', '' ) ), array( $A => 4, $B => 1, $GHOST => 0 ) );
+ck( 'and their rosters are asked of the database in one go', $GLOBALS['primed'], array( array( 'wpcpm_roster_' . $A, 'wpcpm_roster_' . $B, 'wpcpm_roster_' . $GHOST ) ) );
+$GLOBALS['primed'] = array();
+ck( 'none asked for reads nothing', array( WPCPM_Roster_Index::current_counts( array( 'nonsense' ) ), $GLOBALS['primed'] ), array( array(), array() ) );
 ck( 'narrowed to a semester, only that semester', WPCPM_Roster_Index::current_count( $A, '2026-H2' ), 1 );
 
 $GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $A ) ]['rows'][ $S_WAITING ]['start'] = '';

@@ -252,17 +252,16 @@ final class WPCPM_Work_Filter {
 		};
 
 		if ( isset( $data['applications'] ) ) {
-			$open   = self::applications( $asked, WPCPM_Institutions::open_states() );
-			$closed = self::applications( $asked, array( WPCPM_Institution_Application::STATE_REJECTED, WPCPM_Institution_Application::STATE_SPAM ) );
-
-			$data['applications'] = array_merge(
-				$data['applications'],
-				array(
-					'open'         => $open['rows'],
-					'open_total'   => $open['total'],
-					'closed'       => $closed['rows'],
-					'closed_total' => $closed['total'],
-				)
+			// Each by its own Administrator and country: an application is of no school yet.
+			$data['applications'] = WPCPM_Application_Lists::read(
+				static function ( $id ) use ( $asked ): bool {
+					return self::holds_one(
+						$asked,
+						(int) get_post_meta( $id, WPCPM_Institution_Application::META_ASSIGNED, true ),
+						(string) get_post_meta( $id, WPCPM_Institution_Application::META_COUNTRY, true ),
+						(string) get_post_meta( $id, WPCPM_Institution_Application::META_COUNTRY_NAME, true )
+					);
+				}
 			);
 		}
 
@@ -328,39 +327,6 @@ final class WPCPM_Work_Filter {
 		);
 
 		return array_slice( array_values( $held ), 0, WPCPM_Administrators_Cards::QUEUE );
-	}
-
-	/**
-	 * The applications in some states that the choice holds, each by its own Administrator and country: the oldest the
-	 * card draws, and how many there are, a test school's left out of the number.
-	 *
-	 * @param array    $asked  `asked()`.
-	 * @param string[] $states The states.
-	 * @return array{rows: WP_Post[], total: int}
-	 */
-	private static function applications( array $asked, array $states ): array {
-		$ids = WPCPM_Institution_Application::application_ids( $states );
-
-		update_meta_cache( 'post', $ids );
-
-		$held = array_values(
-			array_filter(
-				$ids,
-				static function ( $id ) use ( $asked ): bool {
-					return self::holds_one(
-						$asked,
-						(int) get_post_meta( $id, WPCPM_Institution_Application::META_ASSIGNED, true ),
-						(string) get_post_meta( $id, WPCPM_Institution_Application::META_COUNTRY, true ),
-						(string) get_post_meta( $id, WPCPM_Institution_Application::META_COUNTRY_NAME, true )
-					);
-				}
-			)
-		);
-
-		return array(
-			'rows'  => array_values( array_filter( array_map( 'get_post', array_slice( $held, 0, WPCPM_Administrators_Cards::LIMIT ) ) ) ),
-			'total' => count( WPCPM_Test_Institutions::real_application_ids( $held ) ),
-		);
 	}
 
 	/**

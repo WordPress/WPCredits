@@ -13,7 +13,7 @@
  *   Mine's.
  * - **The head** says the count once, in words, and the oldest; **Follow-ups due** is a table, oldest first; **by
  *   stage**, Lead to Confirmed open as headings with their count in words, No stage after them, Revisit Later, the
- *   closed stages and an unknown stage folded; no Student group; a closed lead in none; over 20 rows, "Show all N".
+ *   closed stages, an unknown stage and Student folded, Student last; a closed lead in none; over 20 rows, "Show all N".
  * - **Find** finds a name without regard to case or Polish letters, at any stage, a closed lead tagged Closed.
  * - **Add a lead:** the fold's form on the parts; a post makes the lead (and its note) and lands on its page; each
  *   refusal over the form, linked to its box, the typing kept; a member's post and a post outside site mode answer 403
@@ -101,6 +101,7 @@ class WP_User {
 
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
 function __( $s, $d = null ) { return $s; }
+function _x( $s, $c = '', $d = null ) { return $s; }
 function _n( $one, $many, $n, $d = null ) { return 1 === (int) $n ? $one : $many; }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_html__( $s, $d = null ) { return esc_html( $s ); }
@@ -252,11 +253,22 @@ class WPCPM_Mentors_Sync {
 	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); }
 }
 class WPCPM_Test_Institutions {
-	public static function is_test( $r ) { return false; }
+	public static function is_test( $r ) { return in_array( $r, $GLOBALS['test_schools'] ?? array(), true ); }
+	public static function test_ids() { return $GLOBALS['test_schools'] ?? array(); }
 	public static function label( $n, $f ) { return $f; }
+	public static function labeled( $n ) { return $n . ' (Test)'; }
+}
+/** Students now, as a check sets them: a school's record ID => how many. */
+class WPCPM_Roster_Index {
+	public static $asked = array();
+	public static function current_counts( array $ids ) {
+		self::$asked[] = $ids;
+		return array_intersect_key( ( $GLOBALS['students_now'] ?? array() ) + array_fill_keys( $ids, 0 ), array_flip( $ids ) );
+	}
 }
 /** The areas, as a check sets them: country record ID => the Administrator who holds it. */
 class WPCPM_Institution_Areas {
+	const ANCHOR = 'wpcpm-areas';
 	public static function administrator_for( $country ) { return (int) ( $GLOBALS['areas'][ (string) $country ] ?? 0 ); }
 	public static function has_area( $user_id ) { return in_array( (int) $user_id, array_map( 'intval', $GLOBALS['areas'] ?? array() ), true ); }
 }
@@ -463,7 +475,7 @@ const A6 = 'recEXA00000000016'; // Confirmed, RO, nobody's, no date, an empty ci
 const A7 = 'recEXA00000000017'; // Revisit Later, PL, Ana's, ahead.
 const A8 = 'recEXA00000000018'; // No stage, no country, nobody's, 1 day past.
 const A9 = 'recEXA00000000019'; // "Rejected", a stage the site does not know, Ana's, 2 days past: never due.
-const A10 = 'recEXA00000000020'; // Student, Ana's, 7 days past: never due, no group.
+const A10 = 'recEXA00000000020'; // Student, Ana's, 7 days past: never due, the last group.
 
 $GLOBALS['long_school'] = 'Uniwersytet Przykładowy Imienia Bardzo Długiej Nazwy Testowej W'; // 60 characters... and more.
 
@@ -566,6 +578,8 @@ if ( isset( $argv[1] ) && 'csv-child' === $argv[1] ) {
 		WPCPM_Institution_Groups::forget();
 	}
 	$GLOBALS['uid']      = $spec['uid'] ?? 7;
+	$GLOBALS['students_now'] = $spec['students'] ?? array();
+	$GLOBALS['test_schools'] = $spec['tests'] ?? array();
 	$GLOBALS['on_site']  = $spec['on_site'] ?? true;
 	$_GET                = $spec['get'] ?? array();
 	$_REQUEST            = $spec['request'] ?? array( '_wpnonce' => 'nonce-wpcpm_talks_csv' );
@@ -677,16 +691,16 @@ ck( 'Mine or All is one small control in the head\'s first row: the shown one in
 ck( 'the head\'s one action is Add a lead, secondary, a link to the fold (V6)', array( has( $ana, '<div class="wpcpm-head__actions"><a class="wpcpm-btn wpcpm-btn--secondary" href="#wpcpm-add-lead" data-wpcpm-focus-card>Add a lead</a></div></div></header>' ), substr_count( (string) strstr( $ana, '</header>', true ), '<a class="wpcpm-btn' ) ), array( true, 2 ) );
 ck( 'Follow-ups due: a table, oldest first, the school, the next step and the day', array( due_names( $ana ), has( $ana, '<th scope="col" role="columnheader" class="wpcpm-ui-cell--text">School</th>' ), has( $ana, '<span class="wpcpm-ui-whole">' . WPCPM_Dates::day( day_in( -20 ) ) . '</span>' ) ), array( array( 'Akademia Prowadzona', 'Łódzka Szkoła Przykładowa', 'Wyższa Szkoła Górnołąćka', 'Instytut Bez Etapu' ), true, true ) );
 ck( 'a lead in the table links to its page on this view; a school to its Partnership card', array( has( $ana, 'href="' . $view_url . '&amp;wpcpm_lead=' . $GLOBALS['lead_open'] . '"' ), has( $ana, 'wpcpm_institution_view=' . A1 . '#wpcpm-talks' ) ), array( true, true ) );
-ck( 'by stage, Mine: no "By stage" heading; Lead to Confirmed open, each an h2 with its count in words; No stage; Revisit Later and the unknown stage folded, last; no Student group (V4)', array( groups_of( $ana ), has( $ana, 'By stage' ), has( $ana, '<h2 class="wpcpm-ui-h" id="wpcpm-talks-due-heading">Follow-ups due</h2>' ) ), array( array( 'Lead: 1 school', 'First Contact Made: 1 school', 'Info Sent: 1 school', 'Confirmed: 2 schools', 'No stage: 1 school', 'folded Revisit Later: 1 school', 'folded Rejected: 1 school' ), false, true ) );
+ck( 'by stage, Mine: no "By stage" heading; Lead to Confirmed open, each an h2 with its count in words; No stage; Revisit Later, the unknown stage and Student folded, Student last (V4; 1.123.139)', array( groups_of( $ana ), has( $ana, 'By stage' ), has( $ana, '<h2 class="wpcpm-ui-h" id="wpcpm-talks-due-heading">Follow-ups due</h2>' ) ), array( array( 'Lead: 1 school', 'First Contact Made: 1 school', 'Info Sent: 1 school', 'Confirmed: 2 schools', 'No stage: 1 school', 'folded Revisit Later: 1 school', 'folded Rejected: 1 school', 'folded Student: 1 school' ), false, true ) );
 ck( 'no two headings stand in a row', 1 === preg_match( '#</h[23]>\s*<h[23]#', $ana ), false );
 $piotr = view( 11 );
 ck( 'Piotr (no area) opens on Mine too, his two due said in the head as in the menu (V2)', array( has( $piotr, ' 2 follow-ups are due. The oldest, ' ), has( $piotr, 'Showing your schools' ) ), array( true, true ) );
 $piotr_all = view( 11, array( 'wpcpm_talks_who' => 'all' ) );
-ck( 'All: five due, and every group', array( has( $piotr_all, ' 5 follow-ups are due. The oldest, ' ), has( $piotr_all, '<span class="wpcpm-ui-viewing__label">Showing all schools</span><a class="wpcpm-btn wpcpm-btn--quiet" href="' . $view_url . '&amp;wpcpm_talks_who=mine">Show your schools</a>' ), groups_of( $piotr_all ) ), array( true, true, array( 'Lead: 1 school', 'First Contact Made: 1 school', 'Info Sent: 2 schools', 'Agreement Sent: 1 school', 'Confirmed: 2 schools', 'No stage: 1 school', 'folded Revisit Later: 1 school', 'folded Rejected: 1 school' ) ) );
+ck( 'All: five due, and every group', array( has( $piotr_all, ' 5 follow-ups are due. The oldest, ' ), has( $piotr_all, '<span class="wpcpm-ui-viewing__label">Showing all schools</span><a class="wpcpm-btn wpcpm-btn--quiet" href="' . $view_url . '&amp;wpcpm_talks_who=mine">Show your schools</a>' ), groups_of( $piotr_all ) ), array( true, true, array( 'Lead: 1 school', 'First Contact Made: 1 school', 'Info Sent: 2 schools', 'Agreement Sent: 1 school', 'Confirmed: 2 schools', 'No stage: 1 school', 'folded Revisit Later: 1 school', 'folded Rejected: 1 school', 'folded Student: 1 school' ) ) );
 ck( 'a row: the name (its talks\' page), no red tag, the place, the Administrator, the next step (breakable) and the day whole (V5)', array( has( row_of( $ana, 'Łódzka Szkoła Przykładowa' ), 'wpcpm-status' ), has( plain( row_of( $ana, 'Łódzka Szkoła Przykładowa' ) ), 'Łódź, Polska' ), has( plain( row_of( $ana, 'Łódzka Szkoła Przykładowa' ) ), 'Ana Admin' ), has( row_of( $ana, 'Łódzka Szkoła Przykładowa' ), '<wbr>' ), has( row_of( $ana, 'Łódzka Szkoła Przykładowa' ), '<span class="wpcpm-ui-whole">Follow up on ' . WPCPM_Dates::day( day_in( -10 ) ) . '</span>' ) ), array( false, true, true, true, true ) );
 ck( 'red once: no Past due anywhere in the view', array( has( $ana, 'Past due' ), has( $piotr_all, 'Past due' ), has( $ana, 'wpcpm-status--red' ) ), array( false, false, false ) );
 ck( 'an unassigned school is tagged Not assigned, neutral, and says it once', array( has( row_of( $ana, 'Wyższa Szkoła Górnołąćka' ), '<span class="wpcpm-status">Not assigned</span>' ), substr_count( plain( row_of( $ana, 'Wyższa Szkoła Górnołąćka' ) ), 'Not assigned' ), substr_count( plain( row_of( $ana, 'Instytut Bez Etapu' ) ), 'Not assigned' ) ), array( true, 1, 1 ) );
-ck( 'the closed lead and the Student school are in no group', array( has( $piotr_all, 'Zamknięta Szkoła' ), has( $piotr_all, 'Szkoła Studencka' ) ), array( false, false ) );
+ck( 'the closed lead is in no group; the Student school is in its own, so every school with a record is found by browsing (1.123.139)', array( has( $piotr_all, 'Zamknięta Szkoła' ), has( $piotr_all, 'Szkoła Studencka' ) ), array( false, true ) );
 ck( 'no colored running text, no "Back to Talks", no physical side, no Airtable', array( 1 === preg_match( '#style="color#', $piotr_all ), has( $piotr_all, 'Back to Talks' ), 1 === preg_match( '/(margin|padding)-(left|right)/', $piotr_all ), has( $piotr_all, 'Airtable' ) ), array( false, false, false, false ) );
 $cases['the view, Mine, nobody\'s schools in it'] = $ana;
 $cases['the view, All'] = $piotr_all;
@@ -800,7 +814,7 @@ $options = static function ( $html, $id ) {
 };
 $opens = view( 7 );
 $n_pl  = view( 7, array( 'wpcpm_talks_country' => 'Polska' ) );
-ck( 'the view narrows by wpcpm_talks_country: the head\'s count, the follow-ups due and the lists by stage are of the schools left, and the fields stay in view', array( has( $n_pl, ' 3 follow-ups are due. The oldest, ' ), due_names( $n_pl ), groups_of( $n_pl ), $in_view( $n_pl ) ), array( true, array( 'Akademia Prowadzona', 'Łódzka Szkoła Przykładowa', 'Wyższa Szkoła Górnołąćka' ), array( 'Lead: 1 school', 'First Contact Made: 1 school', 'Info Sent: 1 school', 'folded Revisit Later: 1 school', 'folded Rejected: 1 school' ), true ) );
+ck( 'the view narrows by wpcpm_talks_country: the head\'s count, the follow-ups due and the lists by stage are of the schools left, and the fields stay in view', array( has( $n_pl, ' 3 follow-ups are due. The oldest, ' ), due_names( $n_pl ), groups_of( $n_pl ), $in_view( $n_pl ) ), array( true, array( 'Akademia Prowadzona', 'Łódzka Szkoła Przykładowa', 'Wyższa Szkoła Górnołąćka' ), array( 'Lead: 1 school', 'First Contact Made: 1 school', 'Info Sent: 1 school', 'folded Revisit Later: 1 school', 'folded Rejected: 1 school', 'folded Student: 1 school' ), true ) );
 ck( 'the menu\'s count stays the viewer\'s own, whatever is narrowed', WPCPM_Institution_Talks_View::due_count( 7 ), 4 );
 $n_adm = view( 7, array( 'wpcpm_talks_admin' => '11', 'wpcpm_talks_country' => 'România', 'wpcpm_talks_stage' => 'info-sent' ) );
 ck( 'by wpcpm_talks_admin: the control says whose schools are shown, and its link goes to all schools with the rest of the narrowing', has( $n_adm, '<div class="wpcpm-ui-viewing"><span class="wpcpm-ui-viewing__label">Showing the schools of Piotr Admin</span><a class="wpcpm-btn wpcpm-btn--quiet" href="' . $view_url . '&amp;wpcpm_talks_who=all&amp;wpcpm_talks_country=Rom%C3%A2nia&amp;wpcpm_talks_stage=info-sent">Show all schools</a></div>' ), true );
@@ -812,7 +826,9 @@ ck( 'an account that does not manage the program is not named: "Showing no schoo
 ck( 'Mine and All keep the country and the stage', array( has( view( 7, array( 'wpcpm_talks_stage' => 'info-sent' ) ), 'href="' . $view_url . '&amp;wpcpm_talks_who=all&amp;wpcpm_talks_stage=info-sent">Show all schools</a>' ), has( view( 7, array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_country' => 'Polska' ) ), 'href="' . $view_url . '&amp;wpcpm_talks_who=mine&amp;wpcpm_talks_country=Polska">Show your schools</a>' ) ), array( true, true ) );
 $n_later = view( 7, array( 'wpcpm_talks_stage' => 'revisit-later' ) );
 ck( 'a folded stage asked for is drawn open; as the view opens it is folded', array( groups_of( $n_later ), has( $n_later, 'id="wpcpm-talks-stage-revisit-later"><details class="wpcpm-ui-fold" open>' ), has( $opens, 'id="wpcpm-talks-stage-revisit-later"><details class="wpcpm-ui-fold">' ) ), array( array( 'folded Revisit Later: 1 school' ), true, true ) );
-ck( 'a stage that is none of the field\'s (Student, a word) narrows nothing, the fields in view', array( groups_of( view( 7, array( 'wpcpm_talks_stage' => 'student' ) ) ) === groups_of( $opens ), $in_view( view( 7, array( 'wpcpm_talks_stage' => 'student' ) ) ), groups_of( view( 7, array( 'wpcpm_talks_stage' => 'nowhere' ) ) ) === groups_of( $opens ) ), array( true, true, true ) );
+$n_pupil = view( 7, array( 'wpcpm_talks_stage' => 'student' ) );
+ck( 'Student is a stage like the others: asked for, it is the one group, open, the fields in view', array( groups_of( $n_pupil ), has( $n_pupil, 'id="wpcpm-talks-stage-student"><details class="wpcpm-ui-fold" open>' ), $in_view( $n_pupil ) ), array( array( 'folded Student: 1 school' ), true, true ) );
+ck( 'a stage that is none of the field\'s narrows nothing, the fields in view', array( groups_of( view( 7, array( 'wpcpm_talks_stage' => 'nowhere' ) ) ) === groups_of( $opens ), $in_view( view( 7, array( 'wpcpm_talks_stage' => 'nowhere' ) ) ) ), array( true, true ) );
 $n_none = view( 7, array( 'wpcpm_talks_country' => 'Atlantis' ) );
 ck( 'nothing left: "No school matches.", no table and no group, the head says so of the schools shown, the fields in view and holding what was asked', array( has( $n_none, '<p class="wpcpm-ui-list__empty">No school matches.</p>' ), has( $n_none, 'Follow-ups due' ), groups_of( $n_none ), has( $n_none, ' No follow-up is due for the schools shown.</p>' ), $in_view( $n_none ), has( $n_none, 'Atlantis' ) ), array( true, false, array(), true, true, true ) );
 $n_find = view( 7, array( 'wpcpm_talks_find' => 'szkoła', 'wpcpm_talks_country' => 'Polska' ) );
@@ -823,7 +839,7 @@ ck( 'the fields stand in the one grid the lists share, always in view: the searc
 ck( 'Administrator over your schools: You or nobody is what the list shows with none picked, then You, the others by name and Not assigned; it holds who was asked', array( $options( $opens, 'wpcpm-talks-admin' ), $options( $n_adm, 'wpcpm-talks-admin' )[1], $options( view( 11 ), 'wpcpm-talks-admin' )[0] ), array( array( array( '' => 'You or nobody', 7 => 'You', 12 => 'Mei Admin', 11 => 'Piotr Admin', 'none' => 'Not assigned' ), array( '' ) ), array( '11' ), array( '' => 'You or nobody', 11 => 'You', 7 => 'Ana Admin', 12 => 'Mei Admin', 'none' => 'Not assigned' ) ) );
 ck( 'over all schools it starts with All; an address that names the viewer holds You', array( $options( view( 7, array( 'wpcpm_talks_who' => 'all' ) ), 'wpcpm-talks-admin' ), $options( view( 7, array( 'wpcpm_talks_who' => 'mine', 'wpcpm_talks_admin' => '7' ) ), 'wpcpm-talks-admin' )[1] ), array( array( array( '' => 'All', 7 => 'You', 12 => 'Mei Admin', 11 => 'Piotr Admin', 'none' => 'Not assigned' ), array( '' ) ), array( '7' ) ) );
 ck( 'Country is the one combobox: All, the countries that hold a school in the lists, by name and each once, then Not recorded', array( $options( $n_pl, 'wpcpm-talks-country' ), has( $opens, 'name="wpcpm_talks_country"' ) ), array( array( array( '' => 'All', 'Polska' => 'Polska', 'România' => 'România', '日本' => '日本', 'none' => 'Not recorded' ), array( 'Polska' ) ), true ) );
-ck( 'Stage: All, Lead to Confirmed, No stage, the folded stages, then one the site does not know; never Student', $options( $n_adm, 'wpcpm-talks-stage' ), array( array( '' => 'All', 'lead' => 'Lead', 'first-contact-made' => 'First Contact Made', 'call-scheduled' => 'Call Scheduled', 'info-sent' => 'Info Sent', 'waiting-on-reply' => 'Waiting on Reply', 'under-review' => 'Under Review', 'agreement-sent' => 'Agreement Sent', 'confirmed' => 'Confirmed', 'none' => 'No stage', 'revisit-later' => 'Revisit Later', 'not-moving-forward' => 'Not Moving Forward', 'spam' => 'SPAM', 'rejected' => 'Rejected' ), array( 'info-sent' ) ) );
+ck( 'Stage: All, Lead to Confirmed, No stage, the folded stages, then one the site does not know, then Student', $options( $n_adm, 'wpcpm-talks-stage' ), array( array( '' => 'All', 'lead' => 'Lead', 'first-contact-made' => 'First Contact Made', 'call-scheduled' => 'Call Scheduled', 'info-sent' => 'Info Sent', 'waiting-on-reply' => 'Waiting on Reply', 'under-review' => 'Under Review', 'agreement-sent' => 'Agreement Sent', 'confirmed' => 'Confirmed', 'none' => 'No stage', 'revisit-later' => 'Revisit Later', 'not-moving-forward' => 'Not Moving Forward', 'spam' => 'SPAM', 'rejected' => 'Rejected', 'student' => 'Student' ), array( 'info-sent' ) ) );
 /** What the view says is chosen: the words of each choice => the address without it, then Clear all's. */
 $chosen_of = static function ( $html ) use ( $view_url ) {
 	$out  = array();
@@ -841,7 +857,7 @@ ck( 'what is chosen: nothing as the view opens or on All; then each choice by it
 	'Stage: Lead'                 => '&amp;wpcpm_talks_who=all&amp;wpcpm_talks_find=lodz&amp;wpcpm_talks_admin=11&amp;wpcpm_talks_country=Polska',
 	'Clear all'                   => '&amp;wpcpm_talks_who=all',
 ) ) );
-ck( 'over the lists, how many schools are shown: the viewer\'s, all of them; none, no line and no file', array( 1 === preg_match( '#<p class="wpcpm-ui-list-head__count">(\d+) schools</p>#', $opens, $m ) ? (int) $m[1] : 0, 1 === preg_match( '#<p class="wpcpm-ui-list-head__count">(\d+) schools</p>#', view( 7, array( 'wpcpm_talks_who' => 'all' ) ), $m ) ? (int) $m[1] : 0, has( $n_none, 'wpcpm-ui-list-head' ), has( $n_none, 'Download as CSV' ) ), array( 8, 10, false, false ) );
+ck( 'over the lists, how many schools are shown: the viewer\'s, all of them; none, no line and no file', array( 1 === preg_match( '#<p class="wpcpm-ui-list-head__count">(\d+) schools</p>#', $opens, $m ) ? (int) $m[1] : 0, 1 === preg_match( '#<p class="wpcpm-ui-list-head__count">(\d+) schools</p>#', view( 7, array( 'wpcpm_talks_who' => 'all' ) ), $m ) ? (int) $m[1] : 0, has( $n_none, 'wpcpm-ui-list-head' ), has( $n_none, 'Download as CSV' ) ), array( 9, 11, false, false ) );
 $tally = static function ( array $get ) {
 	$html = view( 7, $get );
 	$in   = array_sum( array_map( static function ( $group ) { return 1 === preg_match( '/: (\d+) schools?$/', $group, $m ) ? (int) $m[1] : 0; }, groups_of( $html ) ) );
@@ -865,7 +881,59 @@ $rows = array( A10 => $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['ro
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'] = $rows;
 WPCPM_Institutions_Index::forget_cached();
 foreach ( WPCPM_Institution_Leads::all() as $key => $one ) { wp_delete_post( (int) substr( $key, 5 ), true ); }
-ck( 'a reader whose only school has students, which no list draws, is told so, not shown an empty page', array( has( view( 7 ), '<p class="wpcpm-ui-list__empty">You have no school in Partnerships yet.</p>' ), groups_of( view( 7 ) ) ), array( true, array() ) );
+ck( 'a reader whose only school has students sees it, in the Student group', array( has( view( 7 ), 'You have no school in Partnerships yet.' ), groups_of( view( 7 ) ) ), array( false, array( 'folded Student: 1 school' ) ) );
+$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'] = array();
+WPCPM_Institutions_Index::forget_cached();
+ck( 'and a reader with no school at all is told so, not shown an empty page', array( has( view( 7 ), '<p class="wpcpm-ui-list__empty">You have no school in Partnerships yet.</p>' ), groups_of( view( 7 ) ) ), array( true, array() ) );
+
+/* ---- students now, and a test school (1.123.139) ------------------------------------- */
+
+echo "\n=== Students now, and a test school ===\n";
+
+world();
+$GLOBALS['students_now'] = array( A5 => 12, A10 => 1, A1 => 0 );
+WPCPM_Roster_Index::$asked = array();
+$now = view( 7 );
+$at  = static function ( $html, $stage ) {
+	foreach ( groups_of( $html ) as $one ) {
+		if ( false !== strpos( $one, $stage . ':' ) ) { return $one; }
+	}
+	return '';
+};
+ck( 'a stage says how many of its schools have students now, and says nothing of it where none has', array( $at( $now, 'Confirmed' ), $at( $now, 'Student' ), $at( $now, 'First Contact Made' ) ), array( 'Confirmed: 2 schools, 1 with students now', 'folded Student: 1 school, 1 with students now', 'First Contact Made: 1 school' ) );
+ck( 'the school\'s own row says how many, in words; a school with none says nothing', array( has( plain( row_of( $now, '架空山学園大学' ) ), '12 students now' ), has( plain( row_of( $now, 'Szkoła Studencka' ) ), '1 student now' ), has( plain( row_of( $now, 'Łódzka Szkoła Przykładowa' ) ), 'now' ) ), array( true, true, false ) );
+ck( 'the rosters are asked once for the whole page, and never for a lead', array( count( WPCPM_Roster_Index::$asked ), array() === preg_grep( '/^lead-/', WPCPM_Roster_Index::$asked[0] ?? array( 'lead-' ) ) ), array( 1, true ) );
+$cases['students now'] = $now;
+$GLOBALS['test_schools'] = array( A5 );
+$tested = view( 7 );
+ck( 'a test school is listed and tagged Test, and no figure holds it: the stage and the line over the lists count it apart', array( has( row_of( $tested, '架空山学園大学' ), '<span class="wpcpm-status">Test</span>' ), $at( $tested, 'Confirmed' ), 1 === preg_match( '#<p class="wpcpm-ui-list-head__count">8 schools and 1 test school</p>#', $tested ) ), array( true, 'Confirmed: 1 school and 1 test school', true ) );
+$now_csv = csv_cells( csv_run( array( 'uid' => 7, 'students' => $GLOBALS['students_now'], 'tests' => $GLOBALS['test_schools'] ) )['body'] );
+$of      = array_column( $now_csv, 7, 0 );
+ck( 'the file has the figure for each school, 0 as well, none for a lead, and says which school is a test', array( $of['架空山学園大学 (Test)'] ?? null, $of['Szkoła Studencka'] ?? null, $of['Łódzka Szkoła Przykładowa'] ?? null, $of['Akademia Prowadzona'] ?? null ), array( '12', '1', '0', '' ) );
+$cases['a test school'] = $tested;
+unset( $GLOBALS['students_now'], $GLOBALS['test_schools'] );
+
+/* ---- countries nobody looks after, and consent (1.123.139) ------------------------------ */
+
+echo "\n=== Countries nobody looks after, and consent ===\n";
+
+world();
+$line = static function ( $html ) { return preg_match( '#<p class="wpcpm-ui-intro[^"]*" id="wpcpm-talks-countries">(.*?)</p>#s', (string) $html, $m ) ? plain( $m[1] ) : ''; };
+$gap  = view( 7 );
+ck( 'the line names each country with no Administrator and its schools, says what follows from it, and links to where it is set', array( $line( $gap ), has( $gap, 'href="https://example.test/wp-admin/admin.php?page=wpcpm-settings&amp;tab=institutions#wpcpm-areas"' ) ), array( '4 schools are in countries that no Administrator looks after: România (2), 日本 (2). A new application from there is assigned to nobody. Choose who looks after them', true ) );
+ck( 'the same line whoever\'s schools are shown, and none on a narrowed list or on what Find found', array( $line( view( 7, array( 'wpcpm_talks_who' => 'all' ) ) ) === $line( $gap ), $line( view( 7, array( 'wpcpm_talks_country' => 'Polska' ) ) ), $line( view( 7, array( 'wpcpm_talks_find' => 'szko' ) ) ) ), array( true, '', '' ) );
+$GLOBALS['test_schools'] = array( A4, A5 );
+WPCPM_Institution_Talks_View::forget();
+ck( 'a test school is no school in it', 0 === strpos( $line( view( 7 ) ), '2 schools are in a country that no Administrator looks after: România (2).' ), true );
+unset( $GLOBALS['test_schools'] );
+$GLOBALS['areas'] = array( PL => 7, JP => 11, RO => 11 );
+WPCPM_Institution_Talks_View::forget();
+ck( 'and there is no line once every country has one', $line( view( 7 ) ), '' );
+$cases['countries nobody looks after'] = $gap;
+$said = static function ( array $facts ) { return WPCPM_Institution_Talks::consent_words( $facts + array( 'lead' => false, 'consent' => false, 'created' => '' ) ); };
+ck( 'consent in words: given; not asked, for a record older than the question; not recorded; nothing for a lead',
+	array( $said( array( 'consent' => true, 'created' => '2026-09-01' ) ), $said( array( 'created' => '2026-07-19' ) ), $said( array( 'created' => '2026-07-20' ) ), $said( array() ), $said( array( 'lead' => true, 'consent' => true ) ) ),
+	array( 'Given', 'Not asked: the question was added on ' . WPCPM_Dates::day( '2026-07-20' ), 'Not recorded', 'Not recorded', '' ) );
 
 /* ---- the file --------------------------------------------------------------------- */
 
@@ -886,7 +954,7 @@ function csv_cells( $body ) {
 	$text = 0 === strpos( $body, "\xEF\xBB\xBF" ) ? substr( $body, 3 ) : $body;
 	return array_map( static function ( $one ) { return str_getcsv( $one, ',', '"', '' ); }, '' === $text ? array() : explode( "\r\n", rtrim( $text, "\r\n" ) ) );
 }
-$csv_heads = array( 'School', 'Part of', 'Stage', 'Country', 'Administrator', 'Follow up on', 'Estimated students' );
+$csv_heads = array( 'School', 'Part of', 'Stage', 'Country', 'Administrator', 'Follow up on', 'Estimated students', 'Students now', 'Privacy consent' );
 
 world();
 $GLOBALS['hooks'] = array();
@@ -914,18 +982,19 @@ foreach ( array(
 ) as $name => $spec ) {
 	$runs[ $name ] = csv_run( $spec );
 }
-ck( 'the file: the headings, then the schools in the view\'s own order, stage by stage, each stage by its follow-up; no Student school, no closed lead; what is not recorded is an empty cell', csv_cells( $runs['all']['body'] ), array(
+ck( 'the file: the headings, then the schools in the view\'s own order, stage by stage, each stage by its follow-up, Student last; no closed lead; what is not recorded is an empty cell', csv_cells( $runs['all']['body'] ), array(
 	$csv_heads,
-	array( 'Akademia Prowadzona', '', 'Lead', 'Polska', 'Ana Admin', day_in( -20 ), '' ),
-	array( 'Łódzka Szkoła Przykładowa', '', 'First Contact Made', 'Polska', 'Ana Admin', day_in( -10 ), '40' ),
-	array( 'Wyższa Szkoła Górnołąćka', '架空山学園大学', 'Info Sent', 'Polska', '', day_in( -3 ), '' ),
-	array( 'Universitatea Câmpiei Rîușițeni', '', 'Info Sent', 'România', 'Piotr Admin', day_in( 12 ), '' ),
-	array( 'جامعة الواحة الخضراء المتخيلة', '', 'Agreement Sent', '日本', 'Piotr Admin', day_in( -5 ), '' ),
-	array( '架空山学園大学', '', 'Confirmed', '日本', 'Ana Admin', day_in( -40 ), '' ),
-	array( $GLOBALS['long_school'], '', 'Confirmed', 'România', '', '', '' ),
-	array( 'Instytut Bez Etapu', '', '', '', '', day_in( -1 ), '' ),
-	array( 'Szkoła Odłożona', '', 'Revisit Later', 'Polska', 'Ana Admin', day_in( 30 ), '' ),
-	array( 'Hochschule Abgelehnt', '', 'Rejected', 'Polska', 'Ana Admin', day_in( -2 ), '' ),
+	array( 'Akademia Prowadzona', '', 'Lead', 'Polska', 'Ana Admin', day_in( -20 ), '', '', '' ),
+	array( 'Łódzka Szkoła Przykładowa', '', 'First Contact Made', 'Polska', 'Ana Admin', day_in( -10 ), '40', '0', 'Not recorded' ),
+	array( 'Wyższa Szkoła Górnołąćka', '架空山学園大学', 'Info Sent', 'Polska', '', day_in( -3 ), '', '0', 'Not recorded' ),
+	array( 'Universitatea Câmpiei Rîușițeni', '', 'Info Sent', 'România', 'Piotr Admin', day_in( 12 ), '', '0', 'Not recorded' ),
+	array( 'جامعة الواحة الخضراء المتخيلة', '', 'Agreement Sent', '日本', 'Piotr Admin', day_in( -5 ), '', '0', 'Not recorded' ),
+	array( '架空山学園大学', '', 'Confirmed', '日本', 'Ana Admin', day_in( -40 ), '', '0', 'Not recorded' ),
+	array( $GLOBALS['long_school'], '', 'Confirmed', 'România', '', '', '', '0', 'Not recorded' ),
+	array( 'Instytut Bez Etapu', '', '', '', '', day_in( -1 ), '', '0', 'Not recorded' ),
+	array( 'Szkoła Odłożona', '', 'Revisit Later', 'Polska', 'Ana Admin', day_in( 30 ), '', '0', 'Not recorded' ),
+	array( 'Hochschule Abgelehnt', '', 'Rejected', 'Polska', 'Ana Admin', day_in( -2 ), '', '0', 'Not recorded' ),
+	array( 'Szkoła Studencka', '', 'Student', 'Polska', 'Ana Admin', day_in( -7 ), '', '0', 'Not recorded' ),
 ) );
 ck( 'it starts with the BOM, is never cached, reads the talks once and writes nothing', array( 0 === strpos( $runs['all']['body'], "\xEF\xBB\xBF" ), $runs['all']['sent'], $runs['all']['died'], $runs['all']['reads'], $runs['all']['writes'] ), array( true, array( 'nocache_headers' ), '', 1, false ) );
 ck( 'no address, no contact, no next step and no key in it', array( has( $runs['all']['body'], '@' ), has( $runs['all']['body'], 'Kontakt' ), has( $runs['all']['body'], 'brochure' ), has( $runs['all']['body'], 'recEXA' ), has( $runs['all']['body'], 'lead-' ) ), array( false, false, false, false, false ) );
@@ -1128,7 +1197,7 @@ ck( 'the Administrator Dashboard\'s sheet gives the Partnerships view\'s message
 	1 === preg_match( '/\.wpcpm-dashboard\.wpcpm-administrator--talks\.wpcpm-ui-on \[data-wpcpm-card-message\]\.is-error \{\s*border-inline-start-color: var\( --wpc-red, #b32d2e \);\s*\}/', $sheet ),
 	1 === preg_match( '/\.wpcpm-dashboard\.wpcpm-administrator--talks\.wpcpm-ui-on \[data-wpcpm-card-message\]\.is-warning \{\s*border-inline-start-color: var\( --wpcpm-f-amber \);\s*\}/', $sheet ),
 ), array( true, true, true, true ) );
-ck( 'I1: a message that is a direct child of the view\'s root carries no bottom margin of its own, so it stands on the view\'s 28px rhythm both ways', 1 === preg_match( '/\.wpcpm-dashboard\.wpcpm-administrator--talks\.wpcpm-ui-on > \[data-wpcpm-card-message\] \{\s*margin-block-end: 0;\s*\}/', $sheet ), true );
+ck( 'I1: a message that is a direct child of a view\'s root carries no margin of its own, so it stands on the view\'s 28px rhythm both ways', 1 === preg_match( '/\.wpcpm-dashboard\.wpcpm-administrator\.wpcpm-ui-on > \[data-wpcpm-card-message\] \{\s*margin: 0;\s*\}/', $sheet ), true );
 
 /* ---- a lead deleted (the owner's wave, X4) ----------------------------------------- */
 
@@ -1184,7 +1253,7 @@ world();
 
 echo "\n=== Layout cases ===\n";
 
-ck( 'twenty-five cases, each on the Partnerships view (round 3, P2: the two pages of a refused note; a department\'s rows; 1.123.133: three of a narrowing)', count( $cases ), 25 );
+ck( 'twenty-eight cases, each on the Partnerships view (round 3, P2: the two pages of a refused note; a department\'s rows; 1.123.133: three of a narrowing)', count( $cases ), 28 );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	foreach ( $cases as $name => $html ) {
 		wpcpm_layout_keep( 'Partnerships view: ' . $name, $html, 'administrator/talks' );

@@ -50,6 +50,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-icons.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-ui.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-request.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-return.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-admin-redirects.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-flash.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-ceiling.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-abilities.php';
@@ -192,6 +193,10 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institu
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talk-notes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-leads.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-accounts-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-agreements-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-reports-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-application-lists.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-work-filter.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-quiet-students.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-weekly.php';

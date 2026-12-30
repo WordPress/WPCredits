@@ -872,7 +872,7 @@ final class WPCPM_Student_Interest_Form {
 		if ( empty( self::countries() ) ) {
 			// The run and its tab by the names they have on the Institutions screen in each state.
 			return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'This form is not shown yet: the countries list is empty, and every interest has to name a country. Run the Institutions check on the Institutions screen\'s Checks and storage tab.', 'wpcredits-program-manager' )
+				? __( 'This form is not shown yet: the countries list is empty, and every interest has to name a country. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard.', 'wpcredits-program-manager' )
 				: __( 'This form is not shown yet: the countries list is empty, and every interest has to name a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.', 'wpcredits-program-manager' );
 		}
 

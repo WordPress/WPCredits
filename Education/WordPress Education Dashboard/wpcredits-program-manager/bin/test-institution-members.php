@@ -420,7 +420,7 @@ ck( 'the body names who, the institution and the reason, and not its Airtable re
 	false === stripos( $mail['body'], 'Airtable' ),
 ), array( true, true, true, true, true ) );
 ck( 'in the words of the notice: who, of which institution, as of when, why, and that no account can act for it', (bool) preg_match( '/^Eve Editor is no longer a member of TEST - Institution 20 as of pl_PL:\d{4}-\d{2}-\d{2}\S* \(left\)\. No account can act for this institution on the site now\./', str_replace( "\r\n", "\n", $mail['body'] ) ), true );
-ck( 'and says what is untouched, without the record', false !== strpos( $mail['body'], "The institution's record, its agreement, its students and its history are untouched. A former member can be re-added in one click from the Institutions screen, or a new account created there." ), true );
+ck( 'and says what is untouched, without the record', false !== strpos( $mail['body'], "The institution's record, its agreement, its students and its history are untouched. A former member can be re-added in one click on the institution's page, or a new account created there." ), true );
 ck( 'and the day the membership ended, written inside the builder, in the language of the Administrator it is for, as the words around it are', (bool) preg_match( '/ pl_PL:\d{4}-\d{2}-\d{2}\b/', $mail['body'] ), true );
 ck( 'nobody is left', WPCPM_Institution_Members::members_of( $A ), array() );
 ck( 'three former members', $ids( WPCPM_Institution_Members::former_members_of( $A ) ), array( 7, 10, 11 ) );

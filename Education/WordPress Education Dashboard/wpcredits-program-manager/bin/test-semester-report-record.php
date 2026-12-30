@@ -1021,6 +1021,12 @@ ck(
 	WPCPM_Semester_Report::consent_candidates( $post ),
 	array( 52 )
 );
+ck( 'what is left: whom the site can ask, and how many wrote something the report may not quote yet, she and one who answered the other question alone', WPCPM_Semester_Report::consent_left( $post ), array( 'ask' => array( 52 ), 'silent' => 2 ) );
+set_f3_answer( $e6, WPCPM_Semester_Report::FIELD_LIST, $list_named );
+ck( 'once she answers the other question alone she is not asked again, and still has not said it may be quoted', WPCPM_Semester_Report::consent_left( $post ), array( 'ask' => array(), 'silent' => 2 ) );
+set_f3_answer( $e6, WPCPM_Semester_Report::FIELD_LIST, '' );
+wipe();
+ck( 'and as she was, she can be asked', WPCPM_Semester_Report::consent_candidates( $post ), array( 52 ) );
 ck( 'candidates: no request, no transient', array( $GLOBALS['requests'], $GLOBALS['transient_log'] ), array( array(), array() ) );
 
 // She is not in the roster any more: a report of a school that has no such student asks nobody.

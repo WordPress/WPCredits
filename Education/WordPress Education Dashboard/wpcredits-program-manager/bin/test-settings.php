@@ -5666,7 +5666,7 @@ ck( 'the texts that ran past 300 characters are one sentence each, the rest in i
         ),
         'Create accounts automatically'      => array(
             array( 'From the Contact Email Airtable holds, and only for a Confirmed institution whose agreement is recorded and that has never had a member.' ),
-            array( 'An address that already belongs to an account is left alone, and the institution is listed with the reason on the No account view of the Institutions screen\'s Accounts tab. With this off, accounts are created only when somebody presses Create account there.' ),
+            array( 'An address that already belongs to an account is left alone, and the institution is listed with the reason under No account, in Accounts. With this off, accounts are created only when somebody presses Create account there.' ),
         ),
     ) );
 
@@ -5749,7 +5749,7 @@ ck( 'The agreement wording says where the Doc is linked from, and neither it nor
         help_of( $states['institutions'], 'The agreement wording' )[0] ?? null,
         stripos( $states['institutions'] . $settings_guide, 'Check against the Doc' ),
     ),
-    array( array( 'The Google Doc the plugin\'s copy of the Collaboration Agreement came from, linked from the Institutions screen\'s Agreement template card; Google addresses only.' ), false ) );
+    array( array( 'The Google Doc the plugin\'s copy of the Collaboration Agreement came from, linked from the template in Agreements; Google addresses only.' ), false ) );
 ck( 'Agreement review says the applications are marked overdue by it too, in its one sentence',
     help_of( $states['institutions'], 'Agreement review' )[0] ?? null,
     array( 'How long a signed agreement or an institution\'s application may wait before the queue marks it overdue, and an agreement before the nightly reminder names it.' ) );

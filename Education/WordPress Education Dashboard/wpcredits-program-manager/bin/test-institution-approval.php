@@ -1777,7 +1777,7 @@ unset( $GLOBALS['extra_settings'] );
 
 ck( 'and names the run to try and its tab in each state\'s words', array( $out->get_error_message(), is_wp_error( $out_site ) ? $out_site->get_error_message() : $out_site ), array(
 	'The country this application named no longer resolves. Run the institutions sync on the Institutions screen\'s Sync and storage tab, then try again.',
-	'The country this application named no longer resolves. Run the Institutions check on the Institutions screen\'s Checks and storage tab, then try again.',
+	'The country this application named no longer resolves. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard, then try again.',
 ) );
 
 foreach ( array( 'approved', 'rejected', 'spam' ) as $state ) {

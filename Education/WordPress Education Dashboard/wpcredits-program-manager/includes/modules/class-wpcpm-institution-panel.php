@@ -863,15 +863,15 @@ class WPCPM_Institution_Panel {
 			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
 				/* translators: 1: institution name, 2: number of people emailed. */
 				? _n(
-					'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
-					'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+					'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s person at the institution. You can revoke it later, in Agreements.',
+					'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s people at the institution. You can revoke it later, in Agreements.',
 					(int) $members,
 					'wpcredits-program-manager'
 				)
 				/* translators: 1: institution name, 2: number of people emailed. */
 				: _n(
-					'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
-					'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+					'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s person at the institution. You can revoke it later, in Agreements.',
+					'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s people at the institution. You can revoke it later, in Agreements.',
 					(int) $members,
 					'wpcredits-program-manager'
 				),
@@ -1186,7 +1186,7 @@ class WPCPM_Institution_Panel {
 
 		self::render_upload_form(
 			$record_id,
-			__( 'For a signed copy that reached the program by email. It lands in the review queue exactly as an institution\'s own upload does, and everybody at the institution is emailed that it arrived.', 'wpcredits-program-manager' ),
+			self::emailed_copy_words(),
 			'button button-primary'
 		);
 	}
@@ -2161,8 +2161,18 @@ class WPCPM_Institution_Panel {
 	}
 
 	/**
+	 * What an Administrator reads over the upload: which copy it is for, and who is told.
+	 *
+	 * @return string
+	 */
+	private static function emailed_copy_words() {
+		return __( 'For a signed copy that reached the program by email. It lands in the review queue exactly as an institution\'s own upload does, and everybody at the institution is emailed that it arrived.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * The upload form on the parts: the kind a choice group, the signer's box its own question, the file box, Upload the
-	 * signed agreement. It posts what today's form posts; a refused box is described by its sentence.
+	 * signed agreement. It posts what today's form posts; a refused box is described by its sentence. An Administrator also
+	 * reads that it is for a copy that came by email (`emailed_copy_words()`).
 	 *
 	 * @param string $record_id Institutions record ID.
 	 * @param string $intro     A sentence above the form, or ''.
@@ -2181,6 +2191,10 @@ class WPCPM_Institution_Panel {
 
 		if ( '' !== trim( (string) $intro ) ) {
 			$out .= WPCPM_UI::intro( (string) $intro );
+		}
+
+		if ( current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			$out .= WPCPM_UI::intro( self::emailed_copy_words() );
 		}
 
 		$out .= self::outcome_mark( 'upload' );

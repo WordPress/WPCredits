@@ -4897,6 +4897,45 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = $token_was ?? '';
 $x2_one    = array( 'lead-41' => array( 'key' => 'lead-41', 'name' => 'Universidad <Example>', 'closed' => '' ) );
 $x2_closed = array( 'lead-42' => array( 'key' => 'lead-42', 'name' => 'Universidad Example Cerrada', 'closed' => '2026-11-01' ) );
 $x2_link   = '<a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=lead-41">Universidad &lt;Example&gt;</a>';
+// The same short, on the shared parts, for the Administrator Dashboard (1.123.139).
+$checks_of = static function ( $id, $joined = '', $twins = array(), $join = '' ) {
+	$post = $GLOBALS['posts'][ $id ];
+	WPCPM_UI::set_live( array( 'administrator' ) );
+	WPCPM_UI::enter( 'administrator' );
+	ob_start();
+	( new WPCPM_Institutions() )->render_application_checks( $post, WPCPM_Institutions::application_state( $post ), array( 'joined' => $joined, 'join' => $join, 'twins' => $twins ) );
+	$html = (string) ob_get_clean();
+	WPCPM_UI::leave();
+	WPCPM_UI::set_live( null );
+	return array( $html, trim( (string) preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( str_replace( '<', ' <', $html ) ), ENT_QUOTES ) ) ) );
+};
+$none_checks = $checks_of( 501 )[1];
+ck( 'before deciding, in site mode: with no school and no lead of that name or address, what approving makes', false !== strpos( $none_checks, 'Already on the site No school or lead has this name or address. Approving makes a new school.' ), true );
+$GLOBALS['lead_matches'] = $x2_one;
+$lead_checks             = $checks_of( 501 )[0];
+ck( 'a lead of that name is named, its name a link to its page, and nothing says that a new school is made', array( false !== strpos( $lead_checks, 'A lead in Partnerships carries this name or this address: ' . $x2_link . '. Make it an institution before you approve' ), false !== strpos( $lead_checks, 'Approving makes a new school' ) ), array( true, false ) );
+$GLOBALS['lead_matches'] = array();
+$two_schools             = array();
+foreach ( array( 'recEXA00000000001' => 'Universidad Example', 'recEXA00000000004' => 'UNIVERSIDAD EXAMPLE ' ) as $two_id => $two_name ) {
+	$two_schools[ $two_id ] = array( 'record_id' => $two_id, 'name' => $two_name, 'stage' => 'Info Sent', 'contact_email' => '' );
+}
+WPCPM_Institutions_Index::write( $two_schools, time() );
+$two_checks = $checks_of( 501 )[0];
+$one_checks = $checks_of( 501, 'recEXA00000000001' )[1];
+ck( 'every school of that name or address is named, a link to its page, with its stage, how it matched and its members; the one the approval joins is left to the words handed over', array(
+	substr_count( $two_checks, '(Info Sent, no members), matched by its name.' ),
+	false !== strpos( $two_checks, 'recEXA00000000001' ) && false !== strpos( $two_checks, '<a href=' ),
+	substr_count( $one_checks, 'matched by its name' ),
+	false !== strpos( $one_checks, 'Approving makes a new school' ),
+), array( 2, true, 1, false ) );
+WPCPM_Institutions_Index::write( array( 'recEXA00000000001' => $two_schools['recEXA00000000001'] ), time() );
+$join_checks = $checks_of( 501, 'recEXA00000000001', array(), '<a href="#x">Universidad Example</a> (Info Sent, no members), matched by its name. Approving joins this applicant to it and makes no new school.' );
+ck( 'the school the approval joins is said first in that row, in the words handed over, once', array(
+	false !== strpos( $join_checks[1], 'Already on the site Universidad Example (Info Sent, no members), matched by its name. Approving joins this applicant to it and makes no new school.' ),
+	substr_count( $join_checks[1], 'matched by its name' ),
+	false !== strpos( $join_checks[0], '<a href="#x">Universidad Example</a>' ),
+), array( true, 1, true ) );
+WPCPM_Institutions_Index::write( array(), time() );
 $GLOBALS['lead_matches'] = $x2_one;
 $GLOBALS['calls']        = array();
 $x2_page                 = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) );
@@ -5409,6 +5448,67 @@ ck( 'a held one says why it is held, in the words of the checks that held it', a
 	false !== strpos( $open_held, 'is shorter than 30 characters.' ),
 	false !== strpos( $open_held, 'Another application already named this institution or this address.' ),
 ), array( true, true, true, true, true, true, true ) );
+
+// The same, short, for the Administrator Dashboard, where the application is decided (1.123.139).
+list( $plain_html, $plain_checks ) = $checks_of( 501 );
+ck( 'before deciding: the address and the checks, one line each; with nothing to report that is said', array(
+	1 === substr_count( $plain_html, '<table' ) && false !== strpos( $plain_html, 'Before you decide' ),
+	1 === preg_match( '/Email address ana@example\.test Confirmed on [A-Z][a-z]+ \d{1,2}, \d{4}\./', $plain_checks ),
+	false !== strpos( $plain_checks, 'Checks Nothing to report.' ),
+), array( true, true, true ) );
+$verified_501 = get_post_meta( 501, WPCPM_Institution_Application::META_VERIFIED, true );
+update_post_meta( 501, WPCPM_Institution_Application::META_VERIFIED, '' );
+$waiting_checks = $checks_of( 501 )[1];
+update_post_meta( 501, WPCPM_Institution_Application::META_VERIFIED, $verified_501 );
+ck( 'an address not confirmed yet says what has to happen before Approve works', false !== strpos( $waiting_checks, 'Email address ana@example.test Not confirmed yet. You can approve once the applicant follows the link in the email we sent.' ), true );
+$state_501 = get_post_meta( 501, WPCPM_Institution_Application::META_STATE, true );
+update_post_meta( 501, WPCPM_Institution_Application::META_VERIFIED, '' );
+$decided_checks = array();
+foreach ( array( WPCPM_Institution_Application::STATE_APPROVED, WPCPM_Institution_Application::STATE_REJECTED, WPCPM_Institution_Application::STATE_SPAM ) as $decided_state ) {
+	update_post_meta( 501, WPCPM_Institution_Application::META_STATE, $decided_state );
+	$decided_checks[] = $checks_of( 501 )[1];
+}
+update_post_meta( 501, WPCPM_Institution_Application::META_STATE, $state_501 );
+update_post_meta( 501, WPCPM_Institution_Application::META_VERIFIED, $verified_501 );
+ck( 'a decided one says the same under On record, and nothing about what to do before Approve', $decided_checks, array_fill( 0, 3, 'On record Email address ana@example.test Not confirmed. Checks Nothing to report.' ) );
+// Two open applications of one school: the older says so too, which the form could not record when it came (1.123.139).
+$twin_posts = array( $GLOBALS['posts'][501], $GLOBALS['posts'][502], $GLOBALS['posts'][503] );
+$email_501  = get_post_meta( 501, WPCPM_Institution_Application::META_EMAIL, true );
+$email_502  = get_post_meta( 502, WPCPM_Institution_Application::META_EMAIL, true );
+$title_503  = $GLOBALS['posts'][503]->post_title;
+$email_503  = get_post_meta( 503, WPCPM_Institution_Application::META_EMAIL, true );
+$alone      = array( 501 => 'Hash A', 502 => 'Hash B', 503 => '' );
+foreach ( $alone as $twin_id => $twin_mail ) { update_post_meta( $twin_id, WPCPM_Institution_Application::META_EMAIL, $twin_mail ); }
+$title_502                            = $GLOBALS['posts'][502]->post_title;
+$GLOBALS['posts'][502]->post_title = 'Another Example College';
+$GLOBALS['posts'][503]->post_title = 'A Third Example College';
+ck( 'applications with nothing in common name no other', WPCPM_Institutions::look_alikes( $twin_posts ), array() );
+$GLOBALS['posts'][503]->post_title = ' ' . strtoupper( $GLOBALS['posts'][501]->post_title );
+update_post_meta( 502, WPCPM_Institution_Application::META_EMAIL, 'Hash A' );
+$alike = WPCPM_Institutions::look_alikes( $twin_posts );
+ck( 'one names every other with its name or its address, each once, and itself never', $alike, array( 501 => array( 502, 503 ), 502 => array( 501 ), 503 => array( 501 ) ) );
+$twin_html = $checks_of( 501, '', $alike[501] )[0];
+$twin_held = $checks_of( 502, '', $alike[502] )[1];
+ck( 'the line names each other one by its reference, a link to it, and says that nothing is merged', array(
+	false !== strpos( $twin_html, 'Other open applications have this name or this address: <a href="https://example.test/administrator-dashboard/?wpcpm_app_id=502#wpcpm-application-502">' ),
+	false !== strpos( $twin_html, '#wpcpm-application-503">' ),
+	false !== strpos( $twin_html, 'Nothing is merged: read them all and decide.' ) && false !== strpos( $twin_held, 'Nothing is merged: read both and decide.' ),
+	false !== strpos( $twin_html, 'Nothing to report.' ),
+), array( true, true, true, false ) );
+ck( 'and it stands in place of the check the form recorded, which names none', array( substr_count( $twin_held, 'Another open application' ), substr_count( $twin_held, 'Another application already named' ) ), array( 1, 0 ) );
+$GLOBALS['posts'][502]->post_title = $title_502;
+$GLOBALS['posts'][503]->post_title = $title_503;
+update_post_meta( 501, WPCPM_Institution_Application::META_EMAIL, $email_501 );
+update_post_meta( 502, WPCPM_Institution_Application::META_EMAIL, $email_502 );
+update_post_meta( 503, WPCPM_Institution_Application::META_EMAIL, $email_503 );
+list( $held_html, $held_checks ) = $checks_of( 502 );
+ck( 'a held one says it waits for a person, that nothing was refused, and each reason in the checks\' own words', array(
+	false !== strpos( $held_checks, 'Checks Held for a person to look at. Nothing was refused.' ),
+	false !== strpos( $held_checks, 'looks able to receive mail' ),
+	false !== strpos( $held_checks, 'is shorter than 30 characters.' ),
+	false !== strpos( $held_checks, 'Another application already named this institution or this address.' ),
+	false !== strpos( $held_html, 'Institutions screen' ),
+), array( true, true, true, true, false ) );
 
 // A held application is written to like any other, so its address line says where the link is.
 ck( 'and its address line says the acknowledgement carried the link, as an unheld one does', array(
@@ -7112,6 +7212,8 @@ $values   = "/(?:=>|:)\s*'([a-z][a-z0-9-]*)'\s*[,;]/";
 $pairs    = "/(?<![a-z_])array\(\s*'([a-z][a-z0-9-]*)'\s*,/";
 $returned = "/(?:return\s+|[?:]\s*)'([a-z][a-z0-9-]*)'\s*[;:]/";
 $decided  = array(
+	// One school's Create account, asked of the module by this press and by the Accounts view's alike (1.123.139).
+	'handle_provision_one: ...self::provision_one($record_id)'          => array( 'accounts', body_of_method( $module_src, 'provision_one' ), "/(?:(?<![a-z_])array\(\s*|[?:]\s*)'([a-z][a-z0-9-]*)'(?=\s*[,:])/" ),
 	'handle_bulk_invite: self::queue_bulk($pending)'                    => array( 'accounts', body_of_method( $trait_src, 'queue_bulk' ), $returned ),
 	'handle_approve: self::approval_outcome($result->get_error_code())' => array( 'queue', body_of_method( $module_src, 'approval_outcome' ), $values ),
 	'handle_list_form: $status'                                         => array( 'accounts', body_of_method( $module_src, 'provision_ticked' ), $pairs ),
@@ -8432,9 +8534,9 @@ ck( 'once the site keeps it each says check: the tab is Checks and storage, the 
 		'finished line' => 'The check has finished. The page will show its report.',
 		'bar'           => 'Check progress',
 		'cancel'        => 'Cancel the check',
-		'started'       => 'Check started. Progress is shown below and updates as it runs.',
-		'running'       => 'A check is already running. Its progress is shown below.',
-		'cancelled'     => 'Check canceled.',
+		'started'       => 'The check has started. It goes on by itself for a few minutes. Reload the page to see how far it is.',
+		'running'       => 'The check is running already. Reload the page to see how far it is.',
+		'cancelled'     => 'The check was stopped.',
 		'finished'      => 'Check finished. Accounts created: 3.',
 		'busy'          => 'Nothing happened. This application was already being approved, from the Institutions check or from somebody else pressing the same button. Give it a minute and look at the row again.',
 	) );

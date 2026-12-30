@@ -72,6 +72,18 @@ class WPCPM_Institution_People {
 	/** The card's anchor, so a removal lands back on the list it changed. */
 	const ANCHOR = 'wpcpm-people';
 
+	/** The fold on the card that holds Add an account, where a refused press comes back to. */
+	const ADD_ID = 'wpcpm-people-add';
+
+	/** Whom the page's address asks Add an account for: `CONTACT`, the one person it can name without an address in it. */
+	const ARG_ADD = 'wpcpm_people_add';
+
+	/** The school's contact, as `ARG_ADD` asks for them. */
+	const CONTACT = 'contact';
+
+	/** The heading over the card's former members. */
+	const FORMER_ID = 'wpcpm-people-former';
+
 	/**
 	 * Hooks.
 	 */
@@ -342,8 +354,8 @@ class WPCPM_Institution_People {
 	 * The card on the parts (design 6.4): the shell's card fold, open, on today's anchor, its head the card's name and how
 	 * many people it names in words; today's intro sentence (the view's lede says what the view holds, this sentence who
 	 * sees the students and who may remove whom, which the lede does not); the people as rows with their facts under the
-	 * name; the invitations, the invite form and the tutor list, each drawn by its own class; for an Administrator the way
-	 * to Manage members as a quiet link; the read line. Every outcome through the shell's message.
+	 * name; the invitations and the invite form; for an Administrator Add an account and the former members; the tutor list;
+	 * the read line. Every outcome through the shell's message.
 	 *
 	 * @param string    $record_id     Airtable institution record ID.
 	 * @param array     $context       The dashboard's context, handed to the tutor list.
@@ -356,7 +368,7 @@ class WPCPM_Institution_People {
 	 * @param string    $contact_name  The contact's name as the program records hold it, or ''.
 	 * @param bool      $contact_shown Whether the contact's own row is drawn.
 	 * @param int       $read          When the pipeline index was read, or 0.
-	 * @param array     $shows         What `shows()` decided: the list, the empty line, the Administrator's link.
+	 * @param array     $shows         What `shows()` decided: the list, the empty line, the Administrator's part.
 	 * @param string    $origin        `RETURN_ADMIN` from the manager screen, '' from the dashboard, for the rows' forms.
 	 */
 	private static function render_parts( $record_id, array $context, array $members, $name, $contact, $viewer, $can_change, $can_manage, $contact_name, $contact_shown, $read, array $shows, $origin ) {
@@ -377,7 +389,13 @@ class WPCPM_Institution_People {
 
 		echo WPCPM_UI::intro( self::intro_sentence( $name, $can_change, $can_manage ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part.
 
-		self::render_message( $record_id );
+		// A refused Add an account is said at its form, which comes back open with what was typed; every other outcome here.
+		$kept = $shows['accounts'] ? self::kept_add( $record_id ) : array();
+		$said = $kept ? self::message_for( $record_id ) : null;
+
+		if ( ! $kept ) {
+			self::render_message( $record_id );
+		}
 
 		if ( $shows['list'] ) {
 			$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
@@ -387,7 +405,7 @@ class WPCPM_Institution_People {
 			}
 
 			if ( $contact_shown ) {
-				$list .= self::contact_row_parts( $record_id, $contact_name, self::contact_email_raw( $record_id ), $can_change || $can_manage );
+				$list .= self::contact_row_parts( $record_id, $contact_name, self::contact_email_raw( $record_id ), $can_change || $can_manage, $shows['accounts'] );
 			}
 
 			echo $list . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row() and the row builders.
@@ -401,17 +419,191 @@ class WPCPM_Institution_People {
 		WPCPM_Institution_Invite::render_pending( $record_id );
 		WPCPM_Institution_Invite::render_form( $record_id );
 
-		WPCPM_Institution_Tutors::render( $record_id, $context );
+		// What only an Administrator can do for the school's accounts, beside the invitation it is the other way of.
+		if ( $shows['accounts'] ) {
+			$fill = $kept ? $kept : self::contact_to_add( $record_id, $members );
 
-		// The way to this school's Manage members, a quiet link in a line of its own as the student card's export link is
-		// (Task 16): its words wrap on a phone, where a button's would not.
-		if ( $shows['link'] ) {
-			echo WPCPM_UI::intro( '', '', '', sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::manager_url( $record_id ) ), esc_html__( 'Add or re-add an account on the Institutions screen', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro(); the address and the words escaped here.
+			echo self::add_form_parts( $record_id, $fill, $said ) . self::former_parts( $record_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in the two builders.
 		}
+
+		WPCPM_Institution_Tutors::render( $record_id, $context );
 
 		self::render_read_line( $read );
 
 		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * What a refused Add an account kept for its form, or nothing when none was refused.
+	 *
+	 * @param string $record_id The institution whose card is drawn.
+	 * @return array{name?: string, email?: string}
+	 */
+	private static function kept_add( $record_id ) {
+		$kept = WPCPM_Flash::kept( self::KEPT_ADD . $record_id );
+
+		if ( array() === $kept['values'] ) {
+			return array();
+		}
+
+		$typed = array();
+
+		foreach ( array( 'name', 'email' ) as $field ) {
+			$typed[ $field ] = isset( $kept['values'][ $field ] ) && is_scalar( $kept['values'][ $field ] ) ? (string) $kept['values'][ $field ] : '';
+		}
+
+		return $typed;
+	}
+	/**
+	 * The school's contact for Add an account, when the page's address asks for them (the Accounts view's link does) and
+	 * no member holds their address. Read from the school's record, so the address of the page holds no person's.
+	 *
+	 * @param string    $record_id The institution.
+	 * @param WP_User[] $members   Who acts for it.
+	 * @return array<string, string> `name` and `email`; nothing when not asked, or when there is nobody to add.
+	 */
+	private static function contact_to_add( $record_id, array $members ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- It opens a form, which changes nothing.
+		$asked = isset( $_GET[ self::ARG_ADD ] ) ? sanitize_key( wp_unslash( $_GET[ self::ARG_ADD ] ) ) : '';
+		$email = self::contact_email_raw( $record_id );
+
+		if ( self::CONTACT !== $asked || '' === $email ) {
+			return array();
+		}
+
+		foreach ( $members as $member ) {
+			if ( self::contact_email( $record_id ) === strtolower( trim( (string) $member->user_email ) ) ) {
+				return array();
+			}
+		}
+
+		return array(
+			'name'  => self::contact_person( $record_id ),
+			'email' => $email,
+		);
+	}
+
+
+	/**
+	 * Add an account on the parts, a fold: who sees it and what the press does, then a name, an address and the button.
+	 * It posts what the Institutions screen's form posts, without the flag that sends the press back there.
+	 *
+	 * @param string     $record_id The institution the account is for.
+	 * @param array      $kept      What the form holds, which also opens it: what a refused press typed (`kept_add()`),
+	 *                              the contact (`contact_to_add()`), or nothing.
+	 * @param array|null $said      `message_for()`: why it was refused, or null.
+	 * @return string Escaped markup.
+	 */
+	private static function add_form_parts( $record_id, array $kept, $said ) {
+		return WPCPM_UI::inner_open(
+			array(
+				'title' => __( 'Add a representative now', 'wpcredits-program-manager' ),
+				'open'  => array() !== $kept,
+				'id'    => self::ADD_ID,
+			)
+		)
+			. '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">'
+			. WPCPM_UI::nonce( self::ACTION_ADD_ACCOUNT . '_' . $record_id )
+			. self::hidden_html(
+				array(
+					'action' => self::ACTION_ADD_ACCOUNT,
+					'record' => (string) $record_id,
+				)
+			)
+			. WPCPM_UI::intro( __( 'Only Administrators see this. The person can act for the institution right away, and a new account gets an email with a link to set a password. An address that already has an account can be added only when that account belongs to a mentor or to a former member of this institution.', 'wpcredits-program-manager' ) )
+			. ( null !== $said ? self::message_html( $said ) : '' )
+			. WPCPM_UI::field(
+				array(
+					'type'  => 'text',
+					'id'    => 'wpcpm-people-name-' . $record_id,
+					'name'  => 'name',
+					'label' => __( 'Name', 'wpcredits-program-manager' ),
+					'value' => $kept['name'] ?? '',
+					'need'  => 'optional',
+				)
+			)
+			. WPCPM_UI::field(
+				array(
+					'type'    => 'email',
+					'id'      => 'wpcpm-people-email-' . $record_id,
+					'name'    => 'email',
+					'label'   => __( 'Email address', 'wpcredits-program-manager' ),
+					'value'   => $kept['email'] ?? '',
+					'need'    => 'required',
+					'problem' => null !== $said && 'bad-email' === $said['status'] ? $said['text'] : '',
+				)
+			)
+			. WPCPM_UI::actions(
+				array(
+					WPCPM_UI::button(
+						array(
+							'label' => __( 'Add account', 'wpcredits-program-manager' ),
+							'side'  => 'front',
+						)
+					),
+				)
+			)
+			. '</form>' . WPCPM_UI::inner_close();
+	}
+
+	/**
+	 * The institution's former members on the parts, each with Re-add: nothing when there is none. One who acts for
+	 * another institution now has a line that says so and no button, since an account acts for one at a time.
+	 *
+	 * @param string $record_id The institution whose card is drawn.
+	 * @return string Escaped markup.
+	 */
+	private static function former_parts( $record_id ) {
+		$former = WPCPM_Institution_Members::former_members_of( $record_id );
+
+		if ( ! $former ) {
+			return '';
+		}
+
+		$out = WPCPM_UI::heading( __( 'Former members', 'wpcredits-program-manager' ), 'h4', self::FORMER_ID ) . WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+
+		foreach ( $former as $member ) {
+			$elsewhere = '' !== WPCPM_Institution_Members::institution_of( $member );
+
+			$out .= WPCPM_UI::row(
+				array(
+					'name'    => self::member_name( $member ),
+					'facts'   => array( (string) $member->user_email ),
+					'note'    => $elsewhere ? __( 'Acts for another institution now, so they cannot be added back here.', 'wpcredits-program-manager' ) : '',
+					'actions' => $elsewhere ? array() : array( self::readd_form_parts( $member, $record_id ) ),
+				)
+			);
+		}
+
+		return $out . WPCPM_UI::list_close();
+	}
+
+	/**
+	 * Re-add on the parts: one press gives a former member their access back, at the level they had.
+	 *
+	 * @param WP_User $member    The former member.
+	 * @param string  $record_id The institution they are put back on.
+	 * @return string Escaped markup.
+	 */
+	private static function readd_form_parts( WP_User $member, $record_id ) {
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">'
+			. WPCPM_UI::nonce( self::ACTION_READD . '_' . (int) $member->ID )
+			. self::hidden_html(
+				array(
+					'action' => self::ACTION_READD,
+					'member' => (string) (int) $member->ID,
+					'record' => (string) $record_id,
+				)
+			)
+			. WPCPM_UI::button(
+				array(
+					'label'   => __( 'Re-add', 'wpcredits-program-manager' ),
+					'kind'    => 'secondary',
+					'context' => self::member_name( $member ),
+					'side'    => 'front',
+				)
+			)
+			. '</form>';
 	}
 
 	/**
@@ -461,25 +653,57 @@ class WPCPM_Institution_People {
 	 * @param string $name      The contact's name as the program records hold it, or ''.
 	 * @param string $email     The contact's address as the program records hold it, or ''.
 	 * @param bool   $full      Whether the reader may change the list or manages the program, for the note.
+	 * @param bool   $adds      Whether the card holds Add an account: a contact with an address and no account here has
+	 *                          the way to it, the form filled in, and the note says only what the records say.
 	 * @return string Escaped markup.
 	 */
-	private static function contact_row_parts( $record_id, $name, $email, $full ) {
+	private static function contact_row_parts( $record_id, $name, $email, $full, $adds ) {
 		$name  = trim( (string) $name );
 		$email = trim( (string) $email );
 		$mark  = self::mark_words( false );
+		$adds  = $adds && '' !== $email && null === self::former_at( $record_id, $email );
+		$way   = $adds ? WPCPM_UI::button(
+			array(
+				'label'   => __( 'Add an account', 'wpcredits-program-manager' ),
+				'kind'    => 'quiet',
+				'href'    => add_query_arg( array( self::ARG_ADD => self::CONTACT ), self::card_url( $record_id ) ) . '#' . self::ADD_ID,
+				'context' => $name,
+				'side'    => 'front',
+			)
+		) : '';
 
 		return WPCPM_UI::row(
 			array(
-				'name'  => '' !== $name ? $name : __( 'Name not recorded', 'wpcredits-program-manager' ),
-				'tag'   => array(
+				'name'    => '' !== $name ? $name : __( 'Name not recorded', 'wpcredits-program-manager' ),
+				'tag'     => array(
 					'words' => $mark['words'],
 					'tone'  => '',
 					'title' => $mark['title'],
 				),
-				'facts' => '' !== $email ? array( $email ) : array(),
-				'note'  => self::contact_note( $record_id, $email, $full ),
+				'facts'   => '' !== $email ? array( $email ) : array(),
+				'note'    => $adds ? __( 'Named in the program records, with no account on this site yet.', 'wpcredits-program-manager' ) : self::contact_note( $record_id, $email, $full ),
+				'actions' => array_filter( array( $way ) ),
 			)
 		);
+	}
+
+	/**
+	 * The account a former member of this school keeps under an address.
+	 *
+	 * @param string $record_id The institution.
+	 * @param string $email     The address as the program records hold it, or ''.
+	 * @return WP_User|null Null when no former member holds it.
+	 */
+	private static function former_at( $record_id, $email ) {
+		$address = strtolower( trim( (string) $email ) );
+
+		foreach ( '' !== $address ? WPCPM_Institution_Members::former_members_of( $record_id ) : array() as $account ) {
+			if ( self::holds_address( array( $account ), $address ) ) {
+				return $account;
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -533,18 +757,19 @@ class WPCPM_Institution_People {
 
 	/**
 	 * What the card draws besides its rows: the list (members, or the contact's own row), the line saying nobody can act
-	 * for the school (whenever no account does, contact row or not), and for an Administrator the way to Manage members.
+	 * for the school (whenever no account does, contact row or not), and for an Administrator Add an account and the former
+	 * members.
 	 *
 	 * @param WP_User[] $members       Every live member.
 	 * @param bool      $contact_shown Whether the contact's own row is drawn.
 	 * @param bool      $can_manage    Whether the reader is an Administrator.
-	 * @return array{list: bool, empty: bool, link: bool}
+	 * @return array{list: bool, empty: bool, accounts: bool}
 	 */
 	private static function shows( array $members, $contact_shown, $can_manage ) {
 		return array(
-			'list'  => $members || $contact_shown,
-			'empty' => empty( $members ),
-			'link'  => (bool) $can_manage,
+			'list'     => $members || $contact_shown,
+			'empty'    => empty( $members ),
+			'accounts' => (bool) $can_manage,
 		);
 	}
 
@@ -674,15 +899,7 @@ class WPCPM_Institution_People {
 	 * @return string Plain words, unescaped.
 	 */
 	private static function contact_note( $record_id, $email, $full ) {
-		$address = strtolower( trim( (string) $email ) );
-		$former  = null;
-
-		foreach ( '' !== $address ? WPCPM_Institution_Members::former_members_of( $record_id ) : array() as $account ) {
-			if ( self::holds_address( array( $account ), $address ) ) {
-				$former = $account;
-				break;
-			}
-		}
+		$former = self::former_at( $record_id, $email );
 
 		if ( null === $former ) {
 			return __( 'Named in the program records, with no account on this site yet. An Administrator can add one so they can see this page.', 'wpcredits-program-manager' );
@@ -1671,17 +1888,15 @@ class WPCPM_Institution_People {
 			return;
 		}
 
-		// The conflict names the account inside its sentence (1.123.58, INS-14): linked to its
-		// profile for an Administrator, its name alone for anybody else.
-		$conflict = 'conflict' === $said['status'];
-
-		// On the shared parts the shell's outcome, its tone the message's own (Stage B, Task 20): the conflict's account as
-		// its name and its address, raw, which the shell escapes and places; every other sentence as text with what it adds.
 		if ( self::parts() ) {
-			echo WPCPM_Dashboard_Card::message( $said['tone'], $conflict ? $said['text'] : $said['text'] . ( '' === $said['detail'] ? '' : ' ' . $said['detail'] ), 'wpcpm-people__message', '', $conflict ? self::account_parts( $said['detail'] ) : array() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
+			echo self::message_html( $said ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
 
 			return;
 		}
+
+		// The conflict names the account inside its sentence (1.123.58, INS-14): linked to its
+		// profile for an Administrator, its name alone for anybody else.
+		$conflict = 'conflict' === $said['status'];
 
 		if ( $conflict ) {
 			printf(
@@ -1699,6 +1914,20 @@ class WPCPM_Institution_People {
 			esc_html( $said['text'] ),
 			'' === $said['detail'] ? '' : ' ' . esc_html( $said['detail'] )
 		);
+	}
+
+	/**
+	 * The card's outcome on the shared parts, the shell's own message in the sentence's tone (Stage B, Task 20): the
+	 * account an address already belongs to as its name and its address, raw, which the shell escapes and places; every
+	 * other sentence as text with what it adds.
+	 *
+	 * @param array $said What `message_for()` answered.
+	 * @return string Escaped markup.
+	 */
+	private static function message_html( array $said ) {
+		$conflict = 'conflict' === $said['status'];
+
+		return WPCPM_Dashboard_Card::message( $said['tone'], $conflict || '' === $said['detail'] ? $said['text'] : $said['text'] . ' ' . $said['detail'], 'wpcpm-people__message', '', $conflict ? self::account_parts( $said['detail'] ) : array() );
 	}
 
 	/**
@@ -1791,7 +2020,7 @@ class WPCPM_Institution_People {
 			)
 		);
 
-		self::finish( $status, $detail, $record );
+		self::finish( $status, $detail, $record, true );
 	}
 
 	/**
@@ -1823,8 +2052,9 @@ class WPCPM_Institution_People {
 	 *                       to say nothing at all.
 	 * @param string $detail What the message adds: an address, a username, an error.
 	 * @param string $record The institution the outcome is about.
+	 * @param bool   $refused Whether it is a refused Add an account, whose form keeps what was typed.
 	 */
-	private static function finish( $status, $detail, $record ) {
+	private static function finish( $status, $detail, $record, $refused = false ) {
 		if ( '' !== (string) $status ) {
 			WPCPM_Flash::set(
 				self::FLASH,
@@ -1839,11 +2069,12 @@ class WPCPM_Institution_People {
 		$where = WPCPM_Request::posted_key( 'wpcpm_from' );
 
 		if ( self::RETURN_ADMIN === $where ) {
-			wp_safe_redirect( self::manager_url( $record ) . '#' . self::ANCHOR );
+			wp_safe_redirect( self::manager_url( $record, self::ANCHOR ) );
 			exit;
 		}
 
-		wp_safe_redirect( self::card_url( $record ) . '#' . self::ANCHOR );
+		// A refused Add an account at its form, which is drawn open there; every other outcome at the card's head.
+		wp_safe_redirect( self::card_url( $record ) . '#' . ( $refused ? self::ADD_ID : self::ANCHOR ) );
 		exit;
 	}
 
@@ -1888,18 +2119,16 @@ class WPCPM_Institution_People {
 	 * constant string would be the longer way round. A value that is no record ID names no
 	 * view, so it answers the Accounts tab itself, whose list a manager goes on from.
 	 *
+	 * Once the Institutions screen has moved, it is this card on the school's own page.
+	 *
 	 * @param string $record_id Airtable institution record ID.
+	 * @param string $anchor    An anchor on the Manage members view; the school's page opens at this card.
 	 * @return string
 	 */
-	public static function manager_url( $record_id ) {
+	public static function manager_url( $record_id, $anchor = '' ) {
 		$record_id = trim( (string) $record_id );
-		$accounts  = 'admin.php?page=wpcpm-institutions&tab=accounts';
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
-			return admin_url( $accounts );
-		}
-
-		return admin_url( $accounts . '&wpcpm_institution=' . rawurlencode( $record_id ) );
+		return WPCPM_Admin_Redirects::institutions( 'accounts', WPCPM_Mentors_Sync::is_record_id( $record_id ) ? array( 'wpcpm_institution' => $record_id ) : array(), '', (string) $anchor );
 	}
 
 	/**

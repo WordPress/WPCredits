@@ -80,14 +80,15 @@ Step by step: [[Review a mentor application]], [[Make the applicant a mentor]], 
 
 ### Institutions
 
-| Tab | Good to know |
+Everything about schools is on the Administrator Dashboard.
+
+| Page | Good to know |
 | --- | --- |
-| **Waiting for review** | Lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14 |
-| **Pipeline** | Schools at **SPAM**, **Not Moving Forward**, **Revisit Later** or no stage are under **Not counted above** |
-| **Accounts** | Creates 25 accounts at a time. Press again for the rest |
+| **Overview** | Each card lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14 |
+| **Accounts** | Creates 25 accounts at a time. Press again for the rest. Creating several at once needs every *Confirmed* school to have its agreement recorded |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
-| **Checks and storage** | **Run probe** checks that nobody can open an agreement file by its address |
+| **Watch** | Under **Scheduled tasks and health**, the **Storage test** checks that nobody can open an agreement file by its address |
 
 **No account** gives one of these reasons:
 
@@ -95,7 +96,7 @@ Step by step: [[Review a mentor application]], [[Make the applicant a mentor]], 
 - It has no contact email.
 - It has no recorded agreement.
 - Its contact email belongs to another account.
-- It has or had an account before. Add a person under **Manage members**.
+- It has or had an account before. Add a person on its page.
 
 Limits for a school:
 
@@ -108,7 +109,7 @@ Limits for a school:
 
 To try something out, use a test school. Its name starts with TEST in capitals, then a space. It is marked **Test**, and only Administrators see it in the registration form. The site sends no reminders to its students and no email to a mentor who gets one of them. Accepting its agreement does not move it to **Confirmed**.
 
-Step by step: [[Give a school its first account]], [[Take an agreement out of force, or put it back]], [[Check that agreement files are safe]].
+Step by step: [[Give a school its first account]], [[Add a person to a school, or bring one back]], [[Take an agreement out of force, or put it back]], [[Check that agreement files are safe]].
 
 ### Sponsors
 

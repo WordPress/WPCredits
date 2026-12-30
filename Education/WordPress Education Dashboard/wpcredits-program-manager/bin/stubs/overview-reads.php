@@ -164,6 +164,8 @@ class WPCPM_Institution_Application {
 	const STATE_INFO     = 'info';
 	const STATE_REJECTED = 'rejected';
 	const STATE_SPAM     = 'spam';
+	const STATE_APPROVED = 'approved';
+	const QUERY_QUEUE    = 'wpcpm_app_id';
 	const POST_TYPE      = 'wpcpm_inst_app';
 
 	/** The rows the dashboard's card draws, which the Overview never does, so none is built. */
@@ -189,6 +191,23 @@ class WPCPM_Institution_Application {
 		return count( self::pending_ids( $limit ) );
 	}
 }
+
+// The applications card's two lists are the real class's, over the IDs above, with what it asks of WordPress.
+if ( ! function_exists( 'absint' ) ) {
+	function absint( $value ) { return abs( (int) $value ); }
+}
+if ( ! function_exists( 'wp_unslash' ) ) {
+	function wp_unslash( $value ) { return $value; }
+}
+if ( ! function_exists( 'get_current_user_id' ) ) {
+	function get_current_user_id() { return 0; }
+}
+if ( ! function_exists( '_prime_post_caches' ) ) {
+	function _prime_post_caches( $ids, $update_term_cache = true, $update_meta_cache = true ) { $GLOBALS['primed'][] = array_values( (array) $ids ); }
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-application-lists.php';
 
 /** Collaboration Agreements: those waiting for review, and none returned or revoked. */
 class WPCPM_Institution_Agreement {
@@ -257,7 +276,7 @@ class WPCPM_Institutions_Index {
 	 * apart, to draw a screen while the site keeps one record and not the other.
 	 */
 	public static function on_site() {
-		return ! empty( isset( $GLOBALS['institutions_on_site'] ) ? $GLOBALS['institutions_on_site'] : $GLOBALS['people_on_site'] );
+		return ! empty( $GLOBALS['institutions_on_site'] ?? $GLOBALS['people_on_site'] ?? false );
 	}
 
 	public static function rows() {

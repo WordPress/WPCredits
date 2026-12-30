@@ -136,6 +136,12 @@ class WPCPM_Institution_Talks {
 	const STAGE_STUDENT   = 'Student';
 
 	/**
+	 * The day the application form began to ask for consent to the Privacy Policy: a record made before it has no answer
+	 * because nobody was asked, which is not the same as an answer that is missing.
+	 */
+	const CONSENT_ASKED_SINCE = '2026-07-20';
+
+	/**
 	 * The stages whose follow-up counts as due, the ONE list (PROVISIONAL, owner question 5): a school with no stage (''),
 	 * a lead, First Contact Made to Agreement Sent, and Revisit Later. `counts_as_due()` reads it; the owner's other
 	 * answer is a change of this list alone.
@@ -371,6 +377,9 @@ class WPCPM_Institution_Talks {
 
 		$facts[ self::RECORD_APPLICATION ] = isset( $answers[ self::RECORD_APPLICATION ] ) && is_array( $answers[ self::RECORD_APPLICATION ] ) ? $answers[ self::RECORD_APPLICATION ] : array();
 
+		$facts['consent'] = ! empty( $row['consent'] );
+		$facts['created'] = isset( $row['created'] ) && is_scalar( $row['created'] ) ? trim( (string) $row['created'] ) : '';
+
 		// The institution the record is part of, only while the stored value makes sense, and the records that are part
 		// of this one (`WPCPM_Institution_Groups::links()`). One level only: a record with departments is part of nothing.
 		$facts['part_of']     = isset( $links['part_of'] ) && is_string( $links['part_of'] ) ? $links['part_of'] : '';
@@ -409,12 +418,38 @@ class WPCPM_Institution_Talks {
 		}
 
 		$facts[ self::RECORD_APPLICATION ] = array();
+		$facts['consent']                  = false;
+		$facts['created']                  = '';
 
 		// A lead has no record, so it is part of nothing and nothing is part of it.
 		$facts['part_of']     = '';
 		$facts['departments'] = array();
 
 		return $facts;
+	}
+
+	/**
+	 * What the record says of consent to the Privacy Policy, in words. Dates compare as text, both `Y-m-d`, so the site's
+	 * timezone moves no record across the day the question was added.
+	 *
+	 * @param array $facts `facts()`.
+	 * @return string '' for a lead, which has no application.
+	 */
+	public static function consent_words( array $facts ) {
+		if ( ! empty( $facts['lead'] ) ) {
+			return '';
+		}
+
+		if ( ! empty( $facts['consent'] ) ) {
+			return __( 'Given', 'wpcredits-program-manager' );
+		}
+
+		$created = isset( $facts['created'] ) ? (string) $facts['created'] : '';
+
+		return '' !== $created && strcmp( $created, self::CONSENT_ASKED_SINCE ) < 0
+			/* translators: %s: a date. */
+			? sprintf( __( 'Not asked: the question was added on %s', 'wpcredits-program-manager' ), WPCPM_Dates::day( self::CONSENT_ASKED_SINCE ) )
+			: __( 'Not recorded', 'wpcredits-program-manager' );
 	}
 
 	/*
@@ -1115,10 +1150,10 @@ class WPCPM_Institution_Talks {
 
 			if ( $revoked > 0 ) {
 				$saved['said'][] = 1 === $revoked
-					? __( 'The account removed when it left does not come back by itself: add it again with Re-add, under Former members on Manage members.', 'wpcredits-program-manager' )
+					? __( 'The account removed when it left does not come back by itself: add it again with Re-add, under Former members on its page.', 'wpcredits-program-manager' )
 					: sprintf(
 						/* translators: %d: how many accounts the move out of the active stages removed. */
-						_n( 'The %d account removed when it left does not come back by itself: add it again with Re-add, under Former members on Manage members.', 'The %d accounts removed when it left do not come back by themselves: add them again with Re-add, under Former members on Manage members.', $revoked, 'wpcredits-program-manager' ),
+						_n( 'The %d account removed when it left does not come back by itself: add it again with Re-add, under Former members on its page.', 'The %d accounts removed when it left do not come back by themselves: add them again with Re-add, under Former members on its page.', $revoked, 'wpcredits-program-manager' ),
 						$revoked
 					);
 			}
@@ -2817,6 +2852,7 @@ class WPCPM_Institution_Talks {
 		if ( ! $lead ) {
 			$rows[] = array( __( 'Contact person', 'wpcredits-program-manager' ), (string) $facts['contact_person'], 'text' );
 			$rows[] = array( __( 'Contact\'s email', 'wpcredits-program-manager' ), (string) $facts['contact_email'], 'token' );
+			$rows[] = array( __( 'Privacy consent', 'wpcredits-program-manager' ), self::consent_words( $facts ), 'text' );
 		}
 
 		if ( '' !== trim( (string) $facts['lead_owner'] ) ) {

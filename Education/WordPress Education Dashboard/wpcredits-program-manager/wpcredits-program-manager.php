@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.138
+ * Version:           1.123.139
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.138' );
+define( 'WPCPM_VERSION', '1.123.139' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -40,6 +40,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-abilities.php';
@@ -179,6 +180,10 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talk-notes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-accounts-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreements-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-reports-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-application-lists.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-work-filter.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
@@ -386,6 +391,10 @@ function wpcpm_bootstrap() {
 	// The Talks view's "Download as CSV" handler, on admin-post; it sends nothing until the site keeps the record of
 	// institutions.
 	WPCPM_Institution_Talks_View::init();
+	// The Agreements view's "Download as CSV" handler, the same way.
+	WPCPM_Institution_Agreements_View::init();
+	WPCPM_Institution_Accounts_View::init();
+	WPCPM_Institution_Reports_View::init();
 	// Its changes to several schools at once: the post type they are kept in, and the daily run that forgets old ones.
 	WPCPM_Institution_Talks_Bulk::init();
 	WPCPM_Institution_Talks_Bulk_View::init();
@@ -455,6 +464,7 @@ function wpcpm_bootstrap() {
 	WPCPM_Modules::boot();
 	WPCPM_Tools::boot();
 	WPCPM_Dashboards::init();
+	WPCPM_Admin_Redirects::boot();
 	new WPCPM_Admin();
 }
 // The MCP fences go on as the plugin loads, not at `plugins_loaded`: this program's live host resolves an

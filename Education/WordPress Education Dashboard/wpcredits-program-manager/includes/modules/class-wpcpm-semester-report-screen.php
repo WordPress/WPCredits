@@ -827,17 +827,19 @@ final class WPCPM_Semester_Report_Screen {
 	 * record: the capability is the gate, and one form per due row is what the Administrator
 	 * Dashboard draws.
 	 *
-	 * @param string $record Institutions record ID.
-	 * @param string $cohort Cohort key.
-	 * @param string $label  The button; "Draft now" when empty.
-	 * @param string $return WPCPM_Return::DASHBOARD when drawn on the Administrator Dashboard,
-	 *                       else ''.
+	 * @param string        $record   Institutions record ID.
+	 * @param string        $cohort   Cohort key.
+	 * @param string        $label    The button; "Draft now" when empty.
+	 * @param string        $return   WPCPM_Return::DASHBOARD when drawn on the Administrator Dashboard,
+	 *                                else ''.
+	 * @param callable|null $way_back Prints the fields a refusal comes back by; null for that page's
+	 *                                Semester reports card.
 	 */
-	public static function render_draft_form( $record, $cohort, $label = '', $return = '' ) {
+	public static function render_draft_form( $record, $cohort, $label = '', $return = '', $way_back = null ) {
 		// The form drawn for the Administrator Dashboard, on the shared parts while that page's switch is on: the
 		// Semester reports card's row action. Every other form, the Institutions screen's among them, is today's.
 		if ( WPCPM_Return::DASHBOARD === (string) $return && class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() ) {
-			self::render_draft_form_parts( (string) $record, (string) $cohort, (string) $label );
+			self::render_draft_form_parts( (string) $record, (string) $cohort, (string) $label, $way_back );
 
 			return;
 		}
@@ -869,11 +871,12 @@ final class WPCPM_Semester_Report_Screen {
 	 * none) and its one button the quiet row action, naming the institution and the semester for a screen reader,
 	 * since every due row's button says the same words.
 	 *
-	 * @param string $record Institutions record ID.
-	 * @param string $cohort Cohort key.
-	 * @param string $label  The button; "Draft now" when empty.
+	 * @param string        $record   Institutions record ID.
+	 * @param string        $cohort   Cohort key.
+	 * @param string        $label    The button; "Draft now" when empty.
+	 * @param callable|null $way_back As render_draft_form()'s.
 	 */
-	private static function render_draft_form_parts( $record, $cohort, $label ) {
+	private static function render_draft_form_parts( $record, $cohort, $label, $way_back ) {
 		$row  = class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::row( $record ) : null;
 		$name = is_array( $row ) && isset( $row['name'] ) && '' !== trim( (string) $row['name'] ) ? trim( (string) $row['name'] ) : $record;
 
@@ -886,7 +889,12 @@ final class WPCPM_Semester_Report_Screen {
 		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_DRAFT ) );
 		printf( '<input type="hidden" name="institution" value="%s" />', esc_attr( $record ) );
 		printf( '<input type="hidden" name="cohort" value="%s" />', esc_attr( $cohort ) );
-		WPCPM_Return::field( WPCPM_Return::DASHBOARD, 'reports' );
+
+		if ( is_callable( $way_back ) ) {
+			call_user_func( $way_back );
+		} else {
+			WPCPM_Return::field( WPCPM_Return::DASHBOARD, 'reports' );
+		}
 
 		$button = WPCPM_UI::button(
 			array(
@@ -903,22 +911,13 @@ final class WPCPM_Semester_Report_Screen {
 	}
 
 	/**
-	 * The Draft now picker: every institution with students on its roster, any semester.
+	 * What may be drafted by hand: every active institution with students on its roster, and the semesters those
+	 * students started in, with the current and the previous one offered whether or not anybody did.
 	 *
-	 * Beside the due list of section 5.1, because a manager sometimes wants a semester
-	 * `due()` would not offer yet (nothing has closed), or one it offered weeks ago that
-	 * nobody pressed. The two selects are independent lists, not a cascade a script keeps in
-	 * step, because **the handler, not this picker, decides whether the pair it is handed can
-	 * actually be drafted** - a report may already exist for it, or the semester may hold none
-	 * of that institution's rows - and a decision drawn twice in two places is a decision that
-	 * can disagree with itself.
-	 *
-	 * The institution is the one field for a long list (`WPCPM_Dashboards::render_combo()`, 1.123.29),
-	 * as on the Pipeline tab: it drops down, takes typing and narrows, and without the script the
-	 * plain select it stands for is what the form sends. Its rules are wp-admin's (admin.css, under
-	 * `.wpcpm-admin-combo`), since the picker is drawn on the Institutions screen alone.
+	 * @return array{institutions: array<string, string>, cohorts: array<string, string>} Record ID => name, a test
+	 *               institution's naming it one, by name; and cohort key => label, newest first.
 	 */
-	public static function render_draft_picker() {
+	public static function draft_choices() {
 		$active  = (array) WPCPM_Settings::get_value( 'institution_active_stages', array() );
 		$options = array();
 		$cohorts = array();
@@ -953,15 +952,6 @@ final class WPCPM_Semester_Report_Screen {
 			}
 		}
 
-		if ( empty( $options ) ) {
-			printf(
-				'<p class="description">%s</p>',
-				esc_html__( 'No institution has students on its roster yet.', 'wpcredits-program-manager' )
-			);
-
-			return;
-		}
-
 		// Offered whether or not either is due today: the current and the previous semester
 		// are the two a partner most often asks about.
 		$cohorts[ WPCPM_Cohort::current() ]                           = true;
@@ -977,6 +967,41 @@ final class WPCPM_Semester_Report_Screen {
 				return WPCPM_Cohort::compare( $b, $a );
 			}
 		);
+
+		return array(
+			'institutions' => $options,
+			'cohorts'      => array_combine( $cohort_keys, array_map( array( 'WPCPM_Cohort', 'label' ), $cohort_keys ) ),
+		);
+	}
+
+	/**
+	 * The Draft now picker: every institution with students on its roster, any semester.
+	 *
+	 * Beside the due list of section 5.1, because a manager sometimes wants a semester
+	 * `due()` would not offer yet (nothing has closed), or one it offered weeks ago that
+	 * nobody pressed. The two selects are independent lists, not a cascade a script keeps in
+	 * step, because **the handler, not this picker, decides whether the pair it is handed can
+	 * actually be drafted** - a report may already exist for it, or the semester may hold none
+	 * of that institution's rows - and a decision drawn twice in two places is a decision that
+	 * can disagree with itself.
+	 *
+	 * The institution is the one field for a long list (`WPCPM_Dashboards::render_combo()`, 1.123.29),
+	 * as on the Pipeline tab: it drops down, takes typing and narrows, and without the script the
+	 * plain select it stands for is what the form sends. Its rules are wp-admin's (admin.css, under
+	 * `.wpcpm-admin-combo`), since the picker is drawn on the Institutions screen alone.
+	 */
+	public static function render_draft_picker() {
+		$choices = self::draft_choices();
+		$options = $choices['institutions'];
+
+		if ( empty( $options ) ) {
+			printf(
+				'<p class="description">%s</p>',
+				esc_html__( 'No institution has students on its roster yet.', 'wpcredits-program-manager' )
+			);
+
+			return;
+		}
 
 		printf(
 			'<form class="wpcpm-report-card__generate wpcpm-admin-picker" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
@@ -1008,8 +1033,8 @@ final class WPCPM_Semester_Report_Screen {
 		printf( '<label for="wpcpm-draft-cohort">%s</label> ', esc_html__( 'Semester', 'wpcredits-program-manager' ) );
 		echo '<select id="wpcpm-draft-cohort" name="cohort">';
 
-		foreach ( $cohort_keys as $key ) {
-			printf( '<option value="%1$s">%2$s</option>', esc_attr( $key ), esc_html( WPCPM_Cohort::label( $key ) ) );
+		foreach ( $choices['cohorts'] as $key => $words ) {
+			printf( '<option value="%1$s">%2$s</option>', esc_attr( $key ), esc_html( $words ) );
 		}
 
 		echo '</select></div>';
@@ -1037,6 +1062,10 @@ final class WPCPM_Semester_Report_Screen {
 		$may_edit = self::may_edit( $record ) && WPCPM_Semester_Report::STATE_APPROVED !== $state;
 
 		self::render_header( $post, $state, $snapshot );
+
+		if ( $may_edit ) {
+			self::render_answers( $post, $record );
+		}
 
 		// **The stash is printed before the form, and its values go into the boxes.** A
 		// refused save is the one moment somebody has words on this page that the site does
@@ -1463,7 +1492,99 @@ final class WPCPM_Semester_Report_Screen {
 	}
 
 	/**
-	 * The buttons beside the form: print, re-read consent, and reopen an approved report.
+	 * Before a draft's boxes, since 1.123.139: the students are asked, and their answers read, before anybody writes round
+	 * the quotes or approves, so the two buttons stand first and not under Approve.
+	 *
+	 * @param WP_Post $post   The report.
+	 * @param string  $record Institutions record ID.
+	 */
+	private static function render_answers( WP_Post $post, $record ) {
+		$left  = WPCPM_Semester_Report::consent_left( $post );
+		$words = self::asking_words();
+
+		// With nobody left to ask the check is still due: approving prints what the draft holds, and an answer given since
+		// it was made comes in with the check alone.
+		if ( is_array( $left ) && empty( $left['ask'] ) ) {
+			$words .= ' ' . __( 'Do that before you approve the report.', 'wpcredits-program-manager' );
+		} else {
+			$words .= ' ' . __( 'Do both before you approve the report.', 'wpcredits-program-manager' );
+		}
+
+		echo WPCPM_UI::heading( __( 'The students\' answers', 'wpcredits-program-manager' ), 'h3' ) . self::waiting_line( $left ) . WPCPM_UI::actions( self::answer_buttons( $post, $record ) ) . WPCPM_UI::intro( $words, 'muted', '', '', self::HINT ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+	}
+
+	/**
+	 * How many students still have to answer, and how many of them were asked lately. Nothing when their answers cannot be
+	 * read: the picker of quotes says so.
+	 *
+	 * @param array|WP_Error $left `WPCPM_Semester_Report::consent_left()`.
+	 * @return string Escaped markup.
+	 */
+	private static function waiting_line( $left ) {
+		if ( is_wp_error( $left ) ) {
+			return '';
+		}
+
+		$waiting = count( $left['ask'] );
+		$partly  = $left['silent'] - $waiting;
+
+		if ( $waiting < 1 ) {
+			$words = __( 'There is nobody to ask: every student who wrote feedback has answered.', 'wpcredits-program-manager' );
+		} else {
+			$asked = count( array_filter( $left['ask'], array( __CLASS__, 'asked_recently' ) ) );
+			/* translators: %s: a number of students. */
+			$words = sprintf( _n( '%s student who wrote feedback has not answered yet.', '%s students who wrote feedback have not answered yet.', $waiting, 'wpcredits-program-manager' ), number_format_i18n( $waiting ) );
+
+			if ( $asked > 0 ) {
+				/* translators: %s: a number of students, of those who have not answered. */
+				$words .= ' ' . sprintf( _n( '%s was asked in the last thirty days.', '%s were asked in the last thirty days.', $asked, 'wpcredits-program-manager' ), number_format_i18n( $asked ) );
+			} else {
+				$words .= ' ' . __( 'Nobody was asked in the last thirty days.', 'wpcredits-program-manager' );
+			}
+		}
+
+		if ( $partly > 0 ) {
+			/* translators: %s: a number of students. */
+			$words .= ' ' . sprintf( _n( '%s student answered without saying whether the report may quote them, so what they wrote is left out.', '%s students answered without saying whether the report may quote them, so what they wrote is left out.', $partly, 'wpcredits-program-manager' ), number_format_i18n( $partly ) );
+		}
+
+		return WPCPM_UI::intro( $words, '', '', '', self::HINT );
+	}
+
+	/**
+	 * What Ask the students does, and what to press once they have answered.
+	 *
+	 * @return string
+	 */
+	private static function asking_words() {
+		return __( 'Ask the students sends one email to each student who wrote feedback and has not said whether the report may use it. Nobody is asked twice in thirty days. Once they have answered, check the students\' answers again to bring the new ones in.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Ask the students, for an Administrator, and Check the students' answers again: each a form of its own.
+	 *
+	 * It was kept off this page while a school edited its own report: the school is the party that benefits from a yes
+	 * and must not be the party that asks for it. Only an Administrator opens this editor now, and `handle_ask()` asks for
+	 * the capability whatever is drawn.
+	 *
+	 * @param WP_Post $post   The report.
+	 * @param string  $record Institutions record ID.
+	 * @return string[] Escaped markup.
+	 */
+	private static function answer_buttons( WP_Post $post, $record ) {
+		$row = array();
+
+		if ( current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			$row[] = self::button_form_parts( self::ACTION_ASK, $post->ID, __( 'Sending', 'wpcredits-program-manager' ), __( 'Ask the students', 'wpcredits-program-manager' ), $record );
+		}
+
+		$row[] = self::button_form_parts( self::ACTION_REFRESH_CONSENT, $post->ID, __( 'Checking with the program records', 'wpcredits-program-manager' ), __( 'Check the students\' answers again', 'wpcredits-program-manager' ), $record );
+
+		return $row;
+	}
+
+	/**
+	 * The buttons under the form: print, and on an approved report the students' answers and reopening it.
 	 *
 	 * On the parts (design 6.3): one row of Print this report and Check the students' answers again (secondary), today's
 	 * sentence about asking, then, on an approved report, the Decide row with Reopen for editing (secondary), acting at
@@ -1478,18 +1599,7 @@ final class WPCPM_Semester_Report_Screen {
 		$may_edit = self::may_edit( $record );
 		$print    = __( 'Print this report', 'wpcredits-program-manager' );
 
-		// **Allowed on an approved report, deliberately.** A student who withdraws their
-		// consent has to be able to reach a document that has already been approved, or
-		// approval would be a way of freezing an answer somebody has since changed.
-		$refresh = array( self::ACTION_REFRESH_CONSENT, __( 'Checking with the program records', 'wpcredits-program-manager' ), __( 'Check the students\' answers again', 'wpcredits-program-manager' ) );
-		$decide  = self::decision_for( $state );
-
-		// **No ask control here, by decision.** The document says how many students have not
-		// answered and why; the send itself is an Administrator's, because the institution is
-		// the party that benefits from a yes and must not be the party that asks for it. The
-		// sentence is drawn rather than the button so that a school reading a short list knows
-		// the count is answerable and who to ask, instead of reading it as a dead end.
-		$asking = __( 'Students who have not answered yet can be sent a request to answer. An Administrator sends it, and nobody is asked twice in thirty days; once they have answered, check the students\' answers again to bring the new ones in.', 'wpcredits-program-manager' );
+		$decide   = self::decision_for( $state );
 
 		$row = array(
 			WPCPM_UI::button(
@@ -1502,21 +1612,18 @@ final class WPCPM_Semester_Report_Screen {
 			),
 		);
 
-		if ( ! $may_edit ) {
+		// A draft's Approve is the editor's own button (`render_form()`, Scan release 2) and the students' answers stand
+		// before its boxes (`render_answers()`): only an approved report has more than Print here.
+		if ( ! $may_edit || WPCPM_Semester_Report::STATE_APPROVED !== $state ) {
 			echo WPCPM_UI::actions( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 			return;
 		}
 
-		$row[] = self::button_form_parts( $refresh[0], $post->ID, $refresh[1], $refresh[2], $record );
-
-		// A draft's Approve is the editor's own button (`render_form()`, Scan release 2), so its Decide row would hold
-		// nothing more: only an approved report's Reopen is drawn here.
-		if ( WPCPM_Semester_Report::STATE_APPROVED !== $state ) {
-			echo WPCPM_UI::actions( $row ) . WPCPM_UI::intro( $asking, 'muted', '', '', self::HINT ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-
-			return;
-		}
+		// **Allowed on an approved report, deliberately.** A student who withdraws their
+		// consent has to be able to reach a document that has already been approved, or
+		// approval would be a way of freezing an answer somebody has since changed.
+		$row = array_merge( $row, self::answer_buttons( $post, $record ) );
 
 		$post_id = (int) $post->ID;
 		$hidden  = self::hidden_fields( $decide[0] . '_' . $post_id, self::report_fields( $decide[0], $post_id ), true );
@@ -1545,7 +1652,7 @@ final class WPCPM_Semester_Report_Screen {
 			)
 		);
 
-		echo WPCPM_UI::actions( $row ) . WPCPM_UI::intro( $asking, 'muted', '', '', self::HINT ) . $decision; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in hidden_fields().
+		echo WPCPM_UI::actions( $row ) . WPCPM_UI::intro( self::asking_words(), 'muted', '', '', self::HINT ) . $decision; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in hidden_fields().
 	}
 
 	/**
@@ -1562,7 +1669,7 @@ final class WPCPM_Semester_Report_Screen {
 
 	/**
 	 * Approve's question, for the browser and the server's page alike (Scan release 2, INS-16): the institution, the
-	 * semester and how many of its accounts are emailed.
+	 * semester, how many of its accounts are emailed, and how many students' words are left out.
 	 *
 	 * @param WP_Post $post   The report.
 	 * @param string  $record Its institution.
@@ -1579,6 +1686,10 @@ final class WPCPM_Semester_Report_Screen {
 
 		$name     = self::institution_name( $record );
 		$semester = WPCPM_Cohort::label( self::cohort_of( $post ) );
+		$consent  = WPCPM_Semester_Report::consent_left( $post );
+		$waiting  = is_wp_error( $consent ) ? 0 : $consent['silent'];
+		/* translators: %s: a number of students. */
+		$left = $waiting > 0 ? ' ' . sprintf( _n( '%s student has not said whether the report may quote them: what they wrote is left out.', '%s students have not said whether the report may quote them: what they wrote is left out.', $waiting, 'wpcredits-program-manager' ), number_format_i18n( $waiting ) ) : '';
 
 		if ( $accounts < 1 ) {
 			return sprintf(
@@ -1586,7 +1697,7 @@ final class WPCPM_Semester_Report_Screen {
 				__( 'Approve the report for %1$s, %2$s? The institution can then read and download it. It has no account to email, so send the PDF by hand.', 'wpcredits-program-manager' ),
 				$name,
 				$semester
-			);
+			) . $left;
 		}
 
 		return sprintf(
@@ -1595,7 +1706,7 @@ final class WPCPM_Semester_Report_Screen {
 			$name,
 			$semester,
 			number_format_i18n( $accounts )
-		);
+		) . $left;
 	}
 
 	/**
@@ -2660,9 +2771,10 @@ final class WPCPM_Semester_Report_Screen {
 			self::bounce( 'bad-cohort', array(), '', $institution );
 		}
 
-		// The existing report opens: the redirect names the cohort, and the message says why.
+		// The existing report opens, wherever the press was made: the redirect names the cohort, and the message says
+		// why, "It is open below", which is true on the report's own page alone.
 		if ( WPCPM_Semester_Report::find( $institution, $cohort ) instanceof WP_Post ) {
-			self::bounce( 'draft-exists', array(), $cohort, $institution );
+			self::leave( 'draft-exists', array(), $cohort, $institution );
 		}
 
 		// A semester with none of this institution's rows in it is not a report waiting to be

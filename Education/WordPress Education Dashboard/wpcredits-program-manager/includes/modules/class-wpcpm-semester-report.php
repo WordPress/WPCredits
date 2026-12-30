@@ -1041,6 +1041,17 @@ final class WPCPM_Semester_Report {
 	}
 
 	/**
+	 * Every report, whatever its state, with the state and the last edit beside what the two lists above give: what the
+	 * Administrator Dashboard's Semester reports view lists. A report whose state was never written is here too, as the
+	 * draft `state()` reads it as.
+	 *
+	 * @return array[] Oldest generated first.
+	 */
+	public static function all_rows() {
+		return self::rows_in_state( '', 0 );
+	}
+
+	/**
 	 * Every report this institution has, keyed by cohort, newest cohort first.
 	 *
 	 * The roster is one sync away from forgetting a cohort: a re-dated or removed row takes
@@ -1102,28 +1113,30 @@ final class WPCPM_Semester_Report {
 	}
 
 	/**
-	 * Plain rows for one state. No prose, no snapshot: the readers of this list draw a table.
+	 * Plain rows for one state, or for every one. No prose, no snapshot: the readers of this list draw a table.
 	 *
-	 * @param string $state          STATE_DRAFT or STATE_APPROVED.
+	 * @param string $state          STATE_DRAFT or STATE_APPROVED, or '' for every report.
 	 * @param int    $approved_after Keep only reports approved at or after this; 0 keeps all.
 	 * @return array[]
 	 */
 	private static function rows_in_state( $state, $approved_after ) {
-		$posts = get_posts(
-			array(
-				'post_type'      => self::POST_TYPE,
-				'post_status'    => 'private',
-				'posts_per_page' => -1,
-				'meta_query'     => array(
-					array(
-						'key'   => self::META_STATE,
-						'value' => (string) $state,
-					),
-				),
-			)
+		$query = array(
+			'post_type'      => self::POST_TYPE,
+			'post_status'    => 'private',
+			'posts_per_page' => -1,
 		);
 
-		$rows = array();
+		if ( '' !== (string) $state ) {
+			$query['meta_query'] = array(
+				array(
+					'key'   => self::META_STATE,
+					'value' => (string) $state,
+				),
+			);
+		}
+
+		$posts = get_posts( $query );
+		$rows  = array();
 
 		foreach ( $posts as $post ) {
 			if ( ! $post instanceof WP_Post ) {
@@ -1142,6 +1155,8 @@ final class WPCPM_Semester_Report {
 				'post_id'     => (int) $post->ID,
 				'institution' => self::institution_of( $post ),
 				'cohort'      => self::cohort_of( $post ),
+				'state'       => self::state( $post ),
+				'edited'      => (int) get_post_modified_time( 'U', true, $post ),
 				'generated'   => $generated,
 				'origin'      => self::origin_of( $post ),
 				'in_progress' => self::in_progress_of( $post ),
@@ -2817,6 +2832,25 @@ final class WPCPM_Semester_Report {
 	 * @return int[]|WP_Error User IDs.
 	 */
 	public static function consent_candidates( WP_Post $post ) {
+		$left = self::consent_left( $post );
+
+		return is_wp_error( $left ) ? $left : $left['ask'];
+	}
+
+	/**
+	 * What is left of the students' permission: whom the site can ask (`consent_candidates()`), and how many wrote
+	 * something and have not said whether the report may quote it. The second is the larger where a student answered the
+	 * other question alone: nobody writes to them again, and their words stay out.
+	 *
+	 * @param WP_Post $post The report.
+	 * @return array{ask: int[], silent: int}|WP_Error
+	 */
+	public static function consent_left( WP_Post $post ) {
+		$left = array(
+			'ask'    => array(),
+			'silent' => 0,
+		);
+
 		$institution = self::institution_of( $post );
 		$cohort      = self::cohort_of( $post );
 
@@ -2828,7 +2862,7 @@ final class WPCPM_Semester_Report {
 		$accounts = self::cohort_accounts( $rows, $cohort );
 
 		if ( empty( $accounts ) ) {
-			return array();
+			return $left;
 		}
 
 		$feedback = self::read_feedback( $institution, array_keys( $accounts ) );
@@ -2836,8 +2870,6 @@ final class WPCPM_Semester_Report {
 		if ( is_wp_error( $feedback ) ) {
 			return $feedback;
 		}
-
-		$ids = array();
 
 		foreach ( self::group_by_email( $feedback ) as $email_key => $candidates ) {
 			if ( ! isset( $accounts[ $email_key ] ) ) {
@@ -2854,14 +2886,18 @@ final class WPCPM_Semester_Report {
 				continue;
 			}
 
-			if ( '' !== trim( (string) $row['list'] ) || '' !== trim( (string) $row['permission'] ) ) {
+			if ( '' !== trim( (string) $row['permission'] ) ) {
 				continue;
 			}
 
-			$ids[] = (int) $accounts[ $email_key ];
+			++$left['silent'];
+
+			if ( '' === trim( (string) $row['list'] ) ) {
+				$left['ask'][] = (int) $accounts[ $email_key ];
+			}
 		}
 
-		return $ids;
+		return $left;
 	}
 
 	/**

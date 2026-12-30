@@ -2385,7 +2385,31 @@ $GLOBALS['manage'] = true;
 $manager_screen    = screen_html( $A, $COHORT );
 $GLOBALS['manage'] = $prev_manage;
 
-ck( 'and is told an Administrator can send it', has( $manager_screen, 'An Administrator sends it' ), true );
+// Since 1.123.139 the button is on the editor too: the count of who has not answered is there, and the editor is an
+// Administrator's alone. It is the manager screen's own form, on the parts.
+$ask_here = form_for( $manager_screen, WPCPM_Semester_Report_Screen::ACTION_ASK );
+ck( 'an Administrator reading the report can ask from it, first, then check the answers, both before the boxes and Approve', array( has( $ask_here, 'Ask the students' ), has( $ask_here, 'name="report" value="' . $post_id . '"' ), strpos( $manager_screen, '>Ask the students<' ) < strpos( $manager_screen, '>Check the students' ), strpos( $manager_screen, '>Check the students' ) < strpos( $manager_screen, 'name="wpcpm_approve_nonce"' ) ), array( true, true, true, true ) );
+ck( 'and is told what a press sends, to whom and how often', has( html_entity_decode( $manager_screen, ENT_QUOTES ), 'Ask the students sends one email to each student who wrote feedback and has not said whether the report may use it. Nobody is asked twice in thirty days. Once they have answered, check the students\' answers again to bring the new ones in. Do both before you approve the report.' ), true );
+
+// Who still has to answer stands over the two buttons, and in the question before Approve: a report read again days
+// after the asking says by itself whether there is anything to wait for (UI review of 30 December).
+$ask_meta = get_user_meta( 14, WPCPM_Semester_Report_Screen::META_ASKED, true );
+$ask_see  = static function () use ( $A, $COHORT ) {
+	$prev              = $GLOBALS['manage'];
+	$GLOBALS['manage'] = true;
+	$html              = screen_html( $A, $COHORT );
+	$GLOBALS['manage'] = $prev;
+	preg_match( '#The students&\#039; answers</h3><p class="[^"]*">([^<]*)</p><div class="wpcpm-ui-actions">#', $html, $line );
+	preg_match( '#data-wpcpm-confirm="(Approve the report for [^"]*)"#', $html, $asks );
+	return array( html_entity_decode( $line[1] ?? '', ENT_QUOTES ), html_entity_decode( $asks[1] ?? '', ENT_QUOTES ) );
+};
+delete_user_meta( 14, WPCPM_Semester_Report_Screen::META_ASKED );
+$ask_now = $ask_see();
+ck( 'the report says how many still have to answer, and that nobody was asked lately', $ask_now[0], '1 student who wrote feedback has not answered yet. Nobody was asked in the last thirty days.' );
+ck( 'and the question before Approve says what happens to their words', has( $ask_now[1], ' 1 student has not said whether the report may quote them: what they wrote is left out.' ), true );
+update_user_meta( 14, WPCPM_Semester_Report_Screen::META_ASKED, time() );
+ck( 'once they were asked, it says so', $ask_see()[0], '1 student who wrote feedback has not answered yet. 1 was asked in the last thirty days.' );
+if ( '' === $ask_meta ) { delete_user_meta( 14, WPCPM_Semester_Report_Screen::META_ASKED ); } else { update_user_meta( 14, WPCPM_Semester_Report_Screen::META_ASKED, $ask_meta ); }
 
 // The form as the manager screen draws it, scraped rather than named, so this suite still does
 // not know what the handler's inputs are called.
@@ -3069,11 +3093,16 @@ ck( 'and it is logged to the account that pressed', array( WPCPM_Semester_Report
 ck( 'nobody is mailed for a press', $GLOBALS['mail'], array() );
 ck( 'a second press finds the report', flash_status_after( WPCPM_Semester_Report_Screen::ACTION_DRAFT, array( 'institution' => $B, 'cohort' => '2026-H1' ) ), 'draft-exists' );
 
-// The same draft-exists refusal, posted with the dashboard's return fields: a refusal comes
-// back to the Administrator Dashboard, at the anchor render_draft_form() prints (final review,
-// Important 2), never to the wp-admin default.
+// A refusal posted with the dashboard's return fields comes back to the Administrator Dashboard, at the anchor
+// render_draft_form() prints (final review, Important 2), never to the wp-admin default. A semester that has a report
+// already is none: its words are "It is open below", so the report opens, wherever the press was made (1.123.139).
 $GLOBALS['flash'] = array();
 $_POST = array( 'institution' => $B, 'cohort' => '2026-H1', 'wpcpm_return' => WPCPM_Return::DASHBOARD, 'wpcpm_return_to' => 'reports' );
+$_GET  = array();
+run_handler( WPCPM_Semester_Report_Screen::ACTION_DRAFT );
+ck( 'a Draft now on the dashboard for a semester that has a report opens that report, as its words say', array( has( $GLOBALS['redirect'], 'institution-dashboard' ), has( $GLOBALS['redirect'], 'wpcpm_report=2026-H1' ), has( $GLOBALS['redirect'], WPCPM_Institution_Roster::ARG_VIEW . '=' . $B ), said_last() ), array( true, true, true, 'draft-exists' ) );
+$GLOBALS['flash'] = array();
+$_POST = array( 'institution' => $B, 'cohort' => 'none', 'wpcpm_return' => WPCPM_Return::DASHBOARD, 'wpcpm_return_to' => 'reports' );
 $_GET  = array();
 run_handler( WPCPM_Semester_Report_Screen::ACTION_DRAFT );
 ck( 'a refused Draft now with the dashboard field returns to the Administrator Dashboard', has( $GLOBALS['redirect'], 'https://example.test/administrator-dashboard/' ) && has( $GLOBALS['redirect'], 'wpcpm-reports' ), true );
@@ -4308,14 +4337,33 @@ function t18_mask( $html ) {
  * A drawing put back as Task 18 drew it (Scan release 2, INS-03): a draft's Approve was a Decide row of its own after the
  * asking sentence, and is now a button of the editor's form with the approve nonce beside it. Each of the three is undone
  * here, the Decide row drawn by the very call render_actions() made at 982486be, so the old branch's pins still hold
- * every other byte of the card; the move itself is pinned in the section "Scan release 2" below. A drawing with no
- * editor is returned as it is.
+ * every other byte of the card; the move itself is pinned in the section "Scan release 2" below. Since 1.123.139 a
+ * report has Ask the students beside the check of the answers, and the sentence under the two says what it sends: both are
+ * undone first, on a draft and on an approved report. On a draft the two and their sentence stand before the boxes, under
+ * a heading of their own, and go back beside Print this report here. A drawing with none of these is returned as it is.
  *
  * @param string $html A drawing.
  * @return string
  */
 function t18_as_task_18( $html ) {
-	$html = (string) $html;
+	$html = (string) preg_replace( '#<form method="post" action="[^"]*" data-wpcpm-once data-wpcpm-busy="Sending">(?:(?!</form>).)*>Ask the students</button></form>#s', '', (string) $html );
+	if ( preg_match( '#<h3 class="wpcpm-ui-h">The students&\#039; answers</h3>(?:<p [^>]*>[^<]*</p>)?<div class="wpcpm-ui-actions">(.*?)</div>(<p [^>]*>)(Ask the students sends .*? bring the new ones in\.)(?: Do (?:both|that) before you approve the report\.)?</p>#s', $html, $asked ) ) {
+		$html = str_replace( $asked[0], '', $html );
+		$html = (string) preg_replace_callback(
+			'#(<div class="wpcpm-ui-actions"><a class="wpcpm-btn wpcpm-btn--secondary" href="[^"]*">Print this report</a>)</div>#',
+			static function ( $row ) use ( $asked ) {
+				return $row[1] . $asked[1] . '</div>' . $asked[2] . $asked[3] . '</p>';
+			},
+			$html,
+			1
+		);
+	}
+
+	$html = str_replace(
+		'Ask the students sends one email to each student who wrote feedback and has not said whether the report may use it. Nobody is asked twice in thirty days. Once they have answered, check the students&#039; answers again to bring the new ones in.',
+		'Students who have not answered yet can be sent a request to answer. An Administrator sends it, and nobody is asked twice in thirty days; once they have answered, check the students&#039; answers again to bring the new ones in.',
+		$html
+	);
 
 	if ( ! preg_match( '#<input type="hidden" name="wpcpm_approve_nonce" value="[^"]*" />#', $html, $nonce ) ) {
 		return $html;
@@ -4604,8 +4652,8 @@ foreach ( array_merge( t18_forms( $t18_new['Administrator, a draft in the editor
 }
 ksort( $t18_actions );
 // Draft now (wpcpm_report_draft) is the Administrator Dashboard's and the tab's, asserted above and in its own section;
-// the ask form is the tab's alone. The six the view draws are here.
-ck( 'Task 18: the checks cover the six forms the view draws: generate, save, refresh consent, approve, reopen, restore', array_keys( $t18_actions ), array( 'wpcpm_report_approve', 'wpcpm_report_generate', 'wpcpm_report_refresh_consent', 'wpcpm_report_reopen', 'wpcpm_report_restore', 'wpcpm_semester_report_save' ) );
+// the ask form is on a report since 1.123.139. The seven the view draws are here.
+ck( 'Task 18: the checks cover the seven forms the view draws: generate, save, refresh consent, ask, approve, reopen, restore', array_keys( $t18_actions ), array( 'wpcpm_report_approve', 'wpcpm_report_ask', 'wpcpm_report_generate', 'wpcpm_report_refresh_consent', 'wpcpm_report_reopen', 'wpcpm_report_restore', 'wpcpm_semester_report_save' ) );
 ck( 'Task 18: no form asks a question today, and none does on the parts: Approve and Reopen act at once; since Scan release 2 Approve asks, on its button (INS-16)', array( array_values( array_unique( array_merge( array_column( t18_forms( t18_as_task_18( $t18_new['Administrator, a draft in the editor, every fold']['html'] ) ), 'data-wpcpm-confirm' ), array_merge( ...array_column( t18_forms( $t18_new['Administrator, an approved report']['html'] ), 'asks' ) ) ) ) ), count( array_merge( ...array_column( t18_forms( $t18_new['Administrator, a draft in the editor, every fold']['html'] ), 'asks' ) ) ) ), array( array( null ), 1 ) );
 $t18_ed_new = $t18_new['Administrator, a draft in the editor, every fold']['html'];
 ck(
@@ -4802,9 +4850,9 @@ ck(
 	array( true, true, true, true, true, 1 )
 );
 ck(
-	'Task 18: then one row of Print this report and Check the students\' answers again (secondary), then the Decide row: Approve this report (primary), at once; since Scan release 2 a draft has no Decide row, its Approve being the editor\'s',
+	'Task 18: the students\' answers first, before the boxes (since 1.123.139): Ask the students, then Check the students\' answers again; under the form Print this report alone, then the Decide row: Approve this report (primary), at once; since Scan release 2 a draft has no Decide row, its Approve being the editor\'s',
 	array(
-		1 === preg_match( '~<div class="wpcpm-ui-actions"><a class="wpcpm-btn wpcpm-btn--secondary" href="[^"]*">Print this report</a><form [^>]*>.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Check the students&#039; answers again</button></form></div>~s', $t18_ed_new ),
+		1 === preg_match( '~<h3 class="wpcpm-ui-h">The students&#039; answers</h3><p class="wpcpm-ui-intro wpcpm-report-hint">[^<]*</p><div class="wpcpm-ui-actions"><form [^>]*data-wpcpm-busy="Sending">.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Ask the students</button></form><form [^>]*>.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Check the students&#039; answers again</button></form></div><p [^>]*>.*?</p><form [^>]*data-wpcpm-busy="Saving">.*?</form><div class="wpcpm-ui-actions"><a class="wpcpm-btn wpcpm-btn--secondary" href="[^"]*">Print this report</a></div>~s', $t18_ed_new ),
 		1 === preg_match( '#<div class="wpcpm-ui-decide" id="wpcpm-decide-report-\d+"><h3 class="wpcpm-ui-h">Decide</h3><div class="wpcpm-ui-actions"><form [^>]*>.*?<button type="submit" class="wpcpm-btn">Approve this report</button></form></div></div>#s', t18_as_task_18( $t18_ed_new ) ) && ! has( $t18_ed_new, 'wpcpm-ui-decide' ),
 		1 === preg_match( '#<h3 class="wpcpm-ui-h">Decide</h3><div class="wpcpm-ui-actions"><form [^>]*>.*?<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Reopen for editing</button></form></div></div>#s', $t18_ap ),
 		has( $t18_ap, 'Approve this report' ),
@@ -4940,7 +4988,7 @@ ck( 'Task 18: hostile words, approved by a hostile name, the Administrator\'s ed
 ck( 'Task 18: hostile words, approved by a hostile name, the school reading it: the same', t18_escaping( $t18_hr_new, $t18_v_reading ), $t18_want( $t18_v_reading ) );
 ck( 'Task 18: hostile words, the parts post what the old branch posted and offer what it offered (pinned at 982486be), a draft and an approved report, for an Administrator and for the school', array(
 	'a draft, the Administrator'      => array( md5( serialize( t18_forms( t18_mask( t18_as_task_18( $t18_h_new ) ) ) ) ), md5( serialize( t18_offers( t18_mask( t18_as_task_18( $t18_h_new ) ) ) ) ) ),
-	'approved, the Administrator'     => array( md5( serialize( t18_forms( t18_mask( $t18_ha_new ) ) ) ), md5( serialize( t18_offers( t18_mask( $t18_ha_new ) ) ) ) ),
+	'approved, the Administrator'     => array( md5( serialize( t18_forms( t18_mask( t18_as_task_18( $t18_ha_new ) ) ) ) ), md5( serialize( t18_offers( t18_mask( t18_as_task_18( $t18_ha_new ) ) ) ) ) ),
 	'approved, the school reading it' => array( md5( serialize( t18_forms( t18_mask( $t18_hr_new ) ) ) ), md5( serialize( t18_offers( t18_mask( $t18_hr_new ) ) ) ) ),
 ), $t18_hostile_pins );
 
@@ -4982,7 +5030,7 @@ ck(
 	'Task 18: the hint lines carry the print sheet\'s class, the lines today\'s print keeps do not',
 	array(
 		has( $t18_new['Administrator, a refused save kept']['html'], '<p class="wpcpm-ui-intro wpcpm-report-hint">The words below are the ones you last sent' ),
-		has( $t18_ed_new, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-report-hint">Students who have not answered yet' ),
+		has( $t18_ed_new, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-report-hint">Ask the students sends one email' ),
 		has( $t18_new['Administrator, a semester with no report asked for']['html'], '<p class="wpcpm-ui-intro">A semester report is a snapshot of one term' ),
 		has( $t18_new['Administrator, a semester with no report asked for']['html'], '<p class="wpcpm-ui-intro">There is no report for January to June 2023 yet.</p>' ),
 		has( $t18_ap_html, '<p class="wpcpm-ui-intro">This report is approved and the institution can read it. Reopen it to change anything.</p>' ),
@@ -5235,6 +5283,7 @@ $s2_editor   = screen_html( $E, $COHORT );
 $s2_form     = form_for( $s2_editor, WPCPM_Semester_Report_Screen::ACTION_SAVE );
 $s2_question = 'Approve the report for ' . $s2_name . ', ' . $s2_semester . '? The institution can then read and download it, and 2 of its accounts are emailed.';
 
+ck( 'with nobody left to ask, that is said, and only the check is asked for: an answer given since the draft was made comes in with it', array( has( html_entity_decode( $s2_editor, ENT_QUOTES ), 'There is nobody to ask: every student who wrote feedback has answered.' ), has( $s2_editor, 'Do both before you approve the report.' ), has( html_entity_decode( $s2_editor, ENT_QUOTES ), 'Do that before you approve the report.' ) ), array( true, false, true ) );
 ck( 'Approve is a button of the editor\'s own form, posting the approve action, with its question', array(
 	has( $s2_form, '<textarea' ),
 	has( $s2_form, '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary" name="action" value="' . WPCPM_Semester_Report_Screen::ACTION_APPROVE . '" data-wpcpm-confirm="' . esc_attr( $s2_question ) . '">Approve this report</button>' ),

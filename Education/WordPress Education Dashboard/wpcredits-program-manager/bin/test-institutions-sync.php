@@ -1143,7 +1143,7 @@ ck( 'A17 and A18: in site mode the three refusals name the site\'s institutions 
 	array(
 		'That institution is not among the site\'s institutions.',
 		'It has no contact email, and WordPress cannot create an account without an address. Add one in Your institution\'s details, on its Institution Dashboard.',
-		'The contact email already belongs to an account on this site, which is a conflict and not a match. Under Manage members that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on its Institution Dashboard, or the account\'s address first.',
+		'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school\'s page, that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on the same page, or the account\'s address first.',
 	),
 	array(
 		'The pipeline index does not hold that institution. Run the institutions sync, then try again.',

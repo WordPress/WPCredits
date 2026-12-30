@@ -183,6 +183,8 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 		add_action( 'admin_post_' . self::ACTION_CANCEL, array( $this, 'handle_cancel' ) );
 		add_action( 'admin_post_' . self::ACTION_DELETE, array( $this, 'handle_delete' ) );
 		add_action( 'wp_ajax_' . self::ACTION_TICK, array( $this, 'handle_tick' ) );
+		// A page the menu does not hold: since WordPress 7.2 on a hook of its own, before it as access denied.
+		add_action( 'wp_admin_page_not_found', array( $this, 'handle_denied_page' ) );
 		add_action( 'admin_page_access_denied', array( $this, 'handle_denied_page' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 	}

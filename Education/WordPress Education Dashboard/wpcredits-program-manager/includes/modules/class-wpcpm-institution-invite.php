@@ -2473,7 +2473,7 @@ class WPCPM_Institution_Invite {
 		$anchor = '#' . WPCPM_Institution_People::ANCHOR;
 
 		if ( WPCPM_Institution_People::RETURN_ADMIN === WPCPM_Request::posted_key( 'wpcpm_from' ) ) {
-			wp_safe_redirect( WPCPM_Institution_People::manager_url( $record ) . $anchor );
+			wp_safe_redirect( WPCPM_Institution_People::manager_url( $record, WPCPM_Institution_People::ANCHOR ) );
 			exit;
 		}
 

@@ -61,6 +61,10 @@ class WPCPM_Admin {
 		);
 
 		foreach ( WPCPM_Modules::all() as $module ) {
+			if ( ! $module->in_menu() ) {
+				continue;
+			}
+
 			add_submenu_page(
 				self::MENU_SLUG,
 				$module->label(),

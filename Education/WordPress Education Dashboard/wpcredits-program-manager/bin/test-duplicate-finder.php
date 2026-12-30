@@ -919,6 +919,8 @@ $GLOBALS['hooks']   = array();
 $finder->boot();
 $on_denied = isset( $GLOBALS['hooks']['admin_page_access_denied'] ) ? $GLOBALS['hooks']['admin_page_access_denied'] : array();
 ck( 'boot listens on admin_page_access_denied, with the setting on', array( $finder->listed(), $on_denied ), array( false, array( array( $finder, 'handle_denied_page' ) ) ) );
+// WordPress 7.2 says a page its menu does not hold does not exist, on a hook of its own, and never reaches the older one.
+ck( 'and on WordPress 7.2\'s hook for a page that does not exist', $GLOBALS['hooks']['wp_admin_page_not_found'] ?? array(), array( array( $finder, 'handle_denied_page' ) ) );
 
 $GLOBALS['on_site'] = false;
 $GLOBALS['hooks']   = array();

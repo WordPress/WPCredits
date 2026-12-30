@@ -49,6 +49,7 @@ class WP_Post {
 	public $post_author;
 	public $post_content  = '';
 	public $post_title    = '';
+	public $post_modified_gmt = '';
 	public $post_date_gmt = '';
 	public $post_date     = '';
 	public $post_name     = '';
@@ -59,6 +60,7 @@ class WP_User {
 	public $display_name;
 	public $user_email;
 	public $user_login;
+	public $roles = array();
 	public function __construct( $id = 0, $name = '', $email = '' ) {
 		$this->ID           = (int) $id;
 		$this->display_name = $name;
@@ -81,7 +83,8 @@ function esc_textarea( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES )
 function selected( $a, $b = true, $echo = true ) { $out = (string) $a === (string) $b ? ' selected="selected"' : ''; if ( $echo ) { echo $out; } return $out; }
 function wp_kses( $s, $allowed ) { return (string) $s; }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
-function sanitize_text_field( $s ) { return trim( preg_replace( '/[\r\n\t ]+/', ' ', strip_tags( (string) $s ) ) ); }
+// As core's, percent-encoded characters taken out too.
+function sanitize_text_field( $s ) { return trim( preg_replace( array( '/%[a-f0-9]{2}/i', '/[\r\n\t ]+/' ), array( '', ' ' ), strip_tags( (string) $s ) ) ); }
 function sanitize_textarea_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function sanitize_html_class( $c, $f = '' ) { $c = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $c ); return '' === $c ? (string) $f : $c; }
 function wp_check_invalid_utf8( $s ) { return mb_check_encoding( (string) $s, 'UTF-8' ) ? (string) $s : ''; }
@@ -93,6 +96,7 @@ function date_i18n( $f, $t = null ) { return gmdate( $f, null === $t ? time() : 
 function current_time( $type, $gmt = false ) { return gmdate( 'Y-m-d H:i:s' ); }
 function get_date_from_gmt( $date, $format = 'Y-m-d H:i:s' ) { return $date; }
 function get_post_time( $format, $gmt, $post, $translate = false ) { return 1763546400 + (int) $post->ID; }
+function get_post_modified_time( $format, $gmt, $post, $translate = false ) { return strtotime( (string) ( $post->post_modified_gmt ?? '' ) . ' UTC' ); }
 function update_meta_cache( $type, $ids ) {}
 // Each hook's callbacks, noted (the outside review, O10: `wp_untrash_post()` below runs `untrashed_post`'s).
 function add_action( $hook, $cb = null, $p = 10, $n = 1 ) { $GLOBALS['actions'][ $hook ][] = $cb; }
@@ -108,6 +112,7 @@ function add_option( $k, $v = '', $dep = '', $a = null ) { if ( array_key_exists
 function delete_option( $k ) { $had = array_key_exists( $k, $GLOBALS['opts'] ); unset( $GLOBALS['opts'][ $k ] ); return $had; }
 function wp_cache_delete( $k, $g = '' ) { $GLOBALS['cache_dropped'][] = array( $k, $g ); if ( 'post_meta' === $g ) { unset( $GLOBALS['mcache'][ (int) $k ] ); } if ( 'posts' === $g ) { unset( $GLOBALS['pcache'][ (int) $k ] ); } return true; }
 function wp_cache_get( $k, $g = '' ) { return false; }
+function wp_prime_option_caches( $names ) { $GLOBALS['primed'][] = $names; }
 function wp_cache_set( $k, $v, $g = '' ) { return true; }
 function wp_next_scheduled( $hook, $args = array() ) { return false; }
 function wp_schedule_single_event( $ts, $hook, $args = array() ) { return true; }
@@ -160,6 +165,7 @@ function get_post_meta( $id, $key = '', $single = false ) {
 // One that must see a write before it lands, or cut the request there, is `on_meta`.
 function update_post_meta( $id, $key, $value ) { if ( isset( $GLOBALS['on_meta'] ) ) { ( $GLOBALS['on_meta'] )( (int) $id, $key, $value ); } if ( ( $GLOBALS['meta_fails'] ?? '' ) === $key ) { return false; } $GLOBALS['pmeta'][ (int) $id ][ $key ] = stripslashes_deep( $value ); if ( isset( $GLOBALS['mcache'][ (int) $id ] ) ) { $GLOBALS['mcache'][ (int) $id ][ $key ] = stripslashes_deep( $value ); } return true; }
 function wp_sprintf_l( $pattern, $args ) { $args = array_values( (array) $args ); if ( count( $args ) < 2 ) { return implode( '', $args ); } $last = array_pop( $args ); return implode( ', ', $args ) . ( count( $args ) > 1 ? ', and ' : ' and ' ) . $last; }
+function add_post_meta( $id, $key, $value, $unique = false ) { $GLOBALS['pmeta'][ (int) $id ][ $key ][] = stripslashes_deep( $value ); return true; }
 function delete_post_meta( $id, $key ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $key ], $GLOBALS['mcache'][ (int) $id ][ $key ] ); return true; }
 // `wp_untrash_post()` as core runs it since 5.6 (the outside review, O10): the status the filter answers (the leads'
 // `untrash_status()`) from the one kept, else a draft; the kept status removed; then the `untrashed_post` callbacks.
@@ -228,6 +234,7 @@ function check_admin_referer( $action = -1, $name = '_wpnonce' ) {
 }
 function wp_create_nonce( $a = -1 ) { return 'nonce-' . $a; }
 function wp_referer_field( $display = true ) { $f = '<input type="hidden" name="_wp_http_referer" value="/institution-dashboard/">'; if ( $display ) { echo $f; } return $f; }
+function wp_get_referer() { return false; }
 function is_admin() { return false; }
 function wp_script_is( $h, $l = 'enqueued' ) { return false; }
 function wp_style_is( $h, $l = 'enqueued' ) { return true; }
@@ -276,10 +283,20 @@ class WPCPM_Mentors_Sync {
 	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); }
 }
 class WPCPM_Test_Institutions {
-	public static function is_test( $r ) { return false; }
+	const MARK_DASHBOARD = 'wpcpm-badge wpcpm-badge--test';
+	// None, but for a check that names some in `$GLOBALS['tests']`: a record ID => its name.
+	public static function is_test( $r ) { return in_array( (string) $r, $GLOBALS['tests'] ?? array(), true ) || isset( $GLOBALS['tests'][ (string) $r ] ); }
+	public static function test_ids() { return array_keys( $GLOBALS['tests'] ?? array() ); }
 	public static function label( $n, $f ) { return $f; }
+	public static function labeled( $n ) { return $n . ' (Test)'; }
+	public static function mark( $r, $classes = '' ) { return self::is_test( $r ) ? ' <span class="' . $classes . '">Test</span>' : ''; }
+}
+class WPCPM_Roster_Index {
+	public static function current_counts( array $ids ) { return array_fill_keys( $ids, 0 ); }
+	public static function rows( $id ) { return $GLOBALS['roster'][ (string) $id ] ?? array(); }
 }
 class WPCPM_Institution_Areas {
+	const ANCHOR = 'wpcpm-areas';
 	public static function administrator_for( $country ) { return 0; }
 }
 class WPCPM_Settings {
@@ -322,6 +339,20 @@ class WPCPM_Mail {
 		$GLOBALS['mails'][] = array( (int) $user_id, $id, $build() );
 		return true;
 	}
+	// The invitations, as far as the Accounts view asks of them (1.123.139): the stamps, the hold, the outcomes and the run.
+	const STAMPS         = array( 'wpcpm_institution' => 'wpcpm_inst_invited', 'wpcpm_mentor' => 'wpcpm_mentor_invited' );
+	const ACTION_STOP    = 'wpcpm_stop_invites';
+	const ACTION_DISMISS = 'wpcpm_dismiss_invite_run';
+	const FLASH_FIELD    = 'wpcpm_flash';
+	public static function is_held( $user_id ) { return in_array( (int) $user_id, $GLOBALS['invite_held'] ?? array(), true ); }
+	public static function invite_outcome( $result ) { return is_wp_error( $result ) ? $result->get_error_code() : 'invited'; }
+	public static function invited_sentence( $name = '' ) { return 'Invitation email sent to ' . $name . '.'; }
+	public static function invite_failed_message() { return 'The invitation could not be sent.'; }
+	public static function invite_notices() { return array( 'invited' => array( 'success', self::invited_sentence() ), 'invite-too-soon' => array( 'warning', 'Nothing was sent: this person was sent an invitation a moment ago.' ), 'invite-mail-refused' => array( 'error', 'The mail host refused it.' ) ); }
+	public static function run() { return $GLOBALS['invite_run'] ?? array(); }
+	public static function queue() { return $GLOBALS['invite_queue'] ?? array(); }
+	public static function send_invite_now( $user ) { $GLOBALS['sent'][] = (int) $user->ID; return $GLOBALS['send_answer'] ?? true; }
+	public static function invite_progress() { return ( $GLOBALS['invite_progress'] ?? array() ) + array( 'running' => false, 'sent' => 0, 'total' => 0, 'waiting' => 0, 'count' => '', 'detail' => '' ); }
 }
 class WPCPM_Mail_Templates {
 	public static function mail( $id, array $args ) { return $args; }
@@ -335,9 +366,13 @@ class WPCPM_Settings_Choices {
 /** The members of each school (`$GLOBALS['members']`, user ID => record ID), and every detach. */
 class WPCPM_Institution_Members {
 	const LEVEL_TUTOR = 'tutor';
+	const META_RECORD_ID     = 'wpcpm_institution_record_id';
+	const META_RECORD_ID_WAS = 'wpcpm_institution_record_id_was';
+	const META_ACTIVE        = 'wpcpm_institution_active';
+	const META_MEMBERSHIP    = 'wpcpm_institution_membership';
 	public static function memberships_of( $user = null ) { $id = is_object( $user ) ? (int) $user->ID : (int) $user; return isset( $GLOBALS['members'][ $id ] ) ? array( $GLOBALS['members'][ $id ] ) : array(); }
 	public static function institution_of( $user = null ) { $m = self::memberships_of( $user ); return $m ? $m[0] : ''; }
-	public static function level_of( $user = null ) { return 'representative'; }
+	public static function level_of( $user = null ) { return $GLOBALS['levels'][ is_object( $user ) ? (int) $user->ID : (int) $user ] ?? 'representative'; }
 	public static function members_of( $record ) { $out = array(); foreach ( $GLOBALS['members'] as $id => $r ) { if ( $r === $record ) { $out[] = new WP_User( $id ); } } return $out; }
 	const REASON_REVOKED = 'revoked';
 	// As the real detach, the history row that keeps why the membership ended (T4 reads it).
@@ -347,11 +382,16 @@ class WPCPM_Institution_Members {
 require_once __DIR__ . '/institution-card-url.php';
 class WPCPM_Institutions_Dashboard {
 	public static $page = 'https://example.test/institution-dashboard/';
+	public static function page_url() { return self::$page; }
 	public static function card_url( string $card, string $record = '', string $item = '', array $args = array() ): string { return wpcpm_test_institution_card_url( self::$page, $card, $record, $item, $args ); }
 }
 class WPCPM_Administrators_Dashboard {
-	const VIEW_ARG = 'wpcpm_view';
+	const VIEW_ARG        = 'wpcpm_view';
+	const ARG_INSTITUTION = 'wpcpm_institution';
 	public static function view_url( $view = 'overview' ) { return 'https://example.test/administrator-dashboard/?wpcpm_view=' . $view; }
+	public static function is_view( $view ) { return in_array( $view, $GLOBALS['views'] ?? array(), true ); }
+	public static function show_arg( $view ) { return array( 'institution-reports' => 'wpcpm_reports_show', 'institution-accounts' => 'wpcpm_accounts_show' )[ $view ] ?? ''; }
+	public static function card_url( $card, $item = '' ) { return 'https://example.test/administrator-dashboard/#' . ( '' !== $item ? $item : 'wpcpm-' . $card ); }
 	public static function page_url() { return 'https://example.test/administrator-dashboard/'; }
 }
 class WPCPM_Institution_Request {
@@ -452,6 +492,7 @@ function fresh() {
 	$GLOBALS['manage']       = array( 7, 11, 12 );
 	$GLOBALS['members']      = array( 40 => S, 41 => S );
 	$GLOBALS['uid']          = 7;
+	$GLOBALS['tests']        = array();
 	$_POST                   = array();
 	WPCPM_Settings::$values  = array(
 		'institution_active_stages' => array( 'First Contact Made', 'Info Sent', 'Waiting on Reply', 'Under Review', 'Call Scheduled', 'Agreement Sent', 'Confirmed', 'Student' ),

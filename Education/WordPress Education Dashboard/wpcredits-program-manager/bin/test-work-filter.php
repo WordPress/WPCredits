@@ -43,6 +43,9 @@ class WP_Post {
 }
 function get_post( $id ) { return new WP_Post( (int) $id ); }
 function update_meta_cache( $type, $ids ) { return array(); }
+function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+function get_current_user_id() { return 0; }
+function absint( $v ) { return abs( (int) $v ); }
 function get_post_meta( $id, $key, $single = false ) {
 	$of = array( 1 => array( 7, 'PL', 'Poland' ), 2 => array( 11, 'PL', 'Poland' ), 3 => array( 0, 'PL', 'Poland' ), 4 => array( 11, 'IT', 'Italy' ), 5 => array( 7, 'IT', 'Italy' ), 6 => array( 0, 'TR', 'Turkey' ) );
 	// A document's and a request's school: the odd ones are School Two's.
@@ -66,6 +69,8 @@ final class WPCPM_Institution_Application {
 	const META_COUNTRY_NAME = '_n';
 	const STATE_REJECTED    = 'rejected';
 	const STATE_SPAM        = 'spam';
+	const STATE_APPROVED    = 'approved';
+	const QUERY_QUEUE       = 'wpcpm_app_id';
 	public static function application_ids( $states ) { ++$GLOBALS['app_reads']; return in_array( 'new', $states, true ) ? array( 1, 2, 3, 5, 6 ) : array( 4 ); }
 }
 final class WPCPM_Institution_Agreement {
@@ -115,6 +120,9 @@ function ck( $label, $actual, $expected ) {
 	}
 }
 
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-request.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-list-state.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-application-lists.php';
 require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-institution-talks-view.php';
 $file = dirname( __DIR__ ) . '/includes/modules/class-wpcpm-work-filter.php';
 if ( is_file( $file ) ) {

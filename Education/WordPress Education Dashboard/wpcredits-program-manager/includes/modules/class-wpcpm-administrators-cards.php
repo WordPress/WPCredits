@@ -32,9 +32,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * A list stops at self::LIMIT rows. Under four of them a line says how many more there are, from a
  * count read apart from the rows, and links nowhere (`render_more_line()`). On the Institution
- * applications card: under the open applications, how many more wait, and under the fold of
- * rejected and spam applications, which wait for no decision, how many more are kept, each from its
- * own total. On the Sponsor applications, Sponsor posts to review, Sponsor offers to review and
+ * applications card: under the open applications, how many more wait; the decided ones, which wait
+ * for nothing, are all in its fold, a page at a time (`WPCPM_Application_Lists`). On the Sponsor applications, Sponsor posts to review, Sponsor offers to review and
  * Sponsor Collaboration Agreements cards, under the list of what waits: how many more wait, from the
  * four sponsor queues' counts, each read as the Sponsors screen counts it (`sponsor_totals()`), the
  * applications in full, the posts, the offers and the agreements up to that screen's ceiling, past
@@ -197,16 +196,6 @@ final class WPCPM_Administrators_Cards {
 		// phrase means: one helper answers it for the whole page.
 		$from = self::semester_start()['from'];
 
-		// Two questions, asked apart: the rows to draw, bounded at self::LIMIT, and the totals,
-		// which are IDs. Asking for the rows to count them loaded every rejected application of
-		// the year and every spam row of the month as a WP_Post - priming the meta cache with
-		// each applicant's whole submitted form - to throw all but fifty away (deep check
-		// FADMN-2). The sponsor half of this method has asked for its rows bounded since S5.
-		$open_states   = WPCPM_Institutions::open_states();
-		$closed_states = array( WPCPM_Institution_Application::STATE_REJECTED, WPCPM_Institution_Application::STATE_SPAM );
-		$open          = WPCPM_Institution_Application::applications( $open_states, self::LIMIT );
-		$closed        = WPCPM_Institution_Application::applications( $closed_states, self::LIMIT );
-
 		// The three sponsor queues: the rows each card draws, the oldest self::LIMIT, read as they
 		// always were, and how many wait in each, read apart from them (`sponsor_totals()`).
 		$sponsor_posts        = class_exists( 'WPCPM_Sponsor_Posts' ) ? WPCPM_Sponsor_Posts::pending_all( self::LIMIT ) : array();
@@ -215,17 +204,10 @@ final class WPCPM_Administrators_Cards {
 		$sponsor_applications = class_exists( 'WPCPM_Sponsor_Application' ) ? WPCPM_Sponsor_Application::queue_facts( self::LIMIT ) : array();
 
 		$collected = array(
-			// Only self::LIMIT of each list is drawn: the wp-admin queue caps its own list at
-			// WPCPM_Institutions::QUEUE_MAX, which is the same number, and a page reading the
-			// same rows must never draw a "complete" list the queue would call partial. The
-			// totals beside them say how many there are, so the card can say how many more each
-			// list holds.
-			'applications'         => array(
-				'open'         => $open,
-				'open_total'   => count( WPCPM_Test_Institutions::real_application_ids( WPCPM_Institution_Application::application_ids( $open_states ) ) ),
-				'closed'       => $closed,
-				'closed_total' => count( WPCPM_Test_Institutions::real_application_ids( WPCPM_Institution_Application::application_ids( $closed_states ) ) ),
-			),
+			// Only what the card draws is read as posts, the totals as IDs: asking for the rows to count them loaded
+			// every decided application with the applicant's whole form, to throw all but fifty away (deep check
+			// FADMN-2). The sponsor half of this method has asked for its rows bounded since S5.
+			'applications'         => WPCPM_Application_Lists::read(),
 			'agreements'           => array(
 				'awaiting' => $awaiting,
 				'returned' => self::agreement_rows( WPCPM_Institution_Agreement::in_state( WPCPM_Institution_Agreement::STATE_RETURNED, self::LIMIT ) ),
@@ -2880,8 +2862,10 @@ final class WPCPM_Administrators_Cards {
 				'progress' => WPCPM_Institutions_Sync::progress(),
 				'last'     => (int) WPCPM_Institutions_Sync::last_read(),
 				'next'     => (int) wp_next_scheduled( WPCPM_Institutions_Sync::CRON_DAILY ),
-				// The Institutions screen's Sync and storage tab, as the Students screen's above.
-				'screen'   => admin_url( 'admin.php?page=wpcpm-institutions&tab=sync' ),
+				// The Institutions screen's Sync and storage tab, as the Students screen's above, until the site keeps the
+				// institutions' record: this card's row then runs the check itself (`run_form()`), and the Overview's leads here.
+				'screen'   => WPCPM_Institutions_Index::on_site() ? WPCPM_Administrators_Dashboard::card_url( 'health' ) : WPCPM_Admin_Redirects::institutions( 'sync' ),
+				'runs'     => WPCPM_Institutions_Index::on_site(),
 			),
 		);
 
@@ -2913,6 +2897,9 @@ final class WPCPM_Administrators_Cards {
 			'probe'     => array(
 				'verdict' => is_array( $probe ) ? WPCPM_Private_Files::verdict( $probe ) : 'unknown',
 				'time'    => is_array( $probe ) && isset( $probe['time'] ) ? (int) $probe['time'] : 0,
+				'error'   => is_array( $probe ) && isset( $probe['error'] ) ? (string) $probe['error'] : '',
+				// Run from this card, in a row of its own, as the check is.
+				'runs'    => WPCPM_Institutions_Index::on_site(),
 			),
 			'mail'      => array(
 				// Whether the log's table is there: with none, "nothing sent" would be a guess.
@@ -2934,16 +2921,17 @@ final class WPCPM_Administrators_Cards {
 	 */
 
 	/**
-	 * Institution applications: the open ones with the six decisions, the closed ones folded, and
-	 * last the way to the Institutions screen's queue tab, which lists the same open applications.
+	 * Institution applications: the open ones with their decisions, then the decided ones, approved, rejected and spam,
+	 * folded, a page at a time, the last received first, and last the way to the Institutions screen's queue tab.
 	 *
-	 * @param array $data `open`, `open_total`, `closed`, `closed_total`.
+	 * @param array $data `WPCPM_Application_Lists::read()`.
 	 */
 	public static function render_applications( array $data ) {
 		$open         = isset( $data['open'] ) ? (array) $data['open'] : array();
 		$open_total   = isset( $data['open_total'] ) ? (int) $data['open_total'] : WPCPM_Test_Institutions::count_real_rows( $open, 'post_title' );
 		$closed       = isset( $data['closed'] ) ? (array) $data['closed'] : array();
 		$closed_total = isset( $data['closed_total'] ) ? (int) $data['closed_total'] : WPCPM_Test_Institutions::count_real_rows( $closed, 'post_title' );
+		$closed_open  = ! empty( $data['closed_open'] );
 		$module       = class_exists( 'WPCPM_Modules' ) ? WPCPM_Modules::get( 'institutions' ) : null;
 		$screen       = self::institutions_screen( 'queue', __( 'Institution applications', 'wpcredits-program-manager' ) );
 
@@ -2955,7 +2943,7 @@ final class WPCPM_Administrators_Cards {
 					'title'  => __( 'Institution applications', 'wpcredits-program-manager' ),
 					'help'   => WPCPM_Guide_Jobs::link( 'institution-application', __( 'Institution applications', 'wpcredits-program-manager' ) ),
 					'count'  => $open_total,
-					'open'   => $open_total > 0,
+					'open'   => $open_total > 0 || $closed_open,
 					'state'  => self::waiting( $open_total ),
 					'action' => $screen,
 				)
@@ -2964,16 +2952,27 @@ final class WPCPM_Administrators_Cards {
 
 		if ( empty( $open ) ) {
 			self::empty_line( __( 'No application is waiting.', 'wpcredits-program-manager' ) );
+		} elseif ( $closed_total > 0 ) {
+			// The decided ones stand under every waiting one, so somebody who came for one of them is told where they are.
+			$way = sprintf(
+				/* translators: %s: a number of applications. */
+				_n( 'See the %s decided application', 'See the %s decided applications', $closed_total, 'wpcredits-program-manager' ),
+				number_format_i18n( $closed_total )
+			);
+
+			echo WPCPM_UI::intro( '', 'muted', '', '<a href="#' . esc_attr( WPCPM_Application_Lists::ANCHOR ) . '">' . esc_html( $way ) . '</a>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 		}
+
+		$alike = WPCPM_Institutions::look_alikes( $open );
 
 		foreach ( $open as $post ) {
 			if ( $post instanceof WP_Post ) {
-				self::render_application( $post, $module );
+				self::render_application( $post, $module, $alike[ (int) $post->ID ] ?? array() );
 			}
 		}
 
 		// The line saying how many more are waiting counts the open list, so it sits right under it,
-		// before the rejected and spam ones, where it reads as that list's. It links nowhere: the
+		// before the decided ones, where it reads as that list's. It links nowhere: the
 		// card's way to the queue tab is its last line, below.
 		// Both sides real: the total leaves a test institution's applications out, so the rows drawn
 		// do too, and a listed test application is no row of the count.
@@ -2984,14 +2983,21 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		if ( ! empty( $closed ) ) {
-			$closed_real = WPCPM_Test_Institutions::count_real_rows( $closed, 'post_title' );
-			$summary     = sprintf(
+			$summary = sprintf(
 				/* translators: %s: a number of applications. */
-				_n( '%s rejected or spam application', '%s rejected or spam applications', $closed_real, 'wpcredits-program-manager' ),
-				number_format_i18n( $closed_real )
+				_n( '%s decided application', '%s decided applications', $closed_total, 'wpcredits-program-manager' ),
+				number_format_i18n( $closed_total )
 			);
-			// The inner fold, the summary its title, closed (Task 17b fix round).
-			echo WPCPM_UI::inner_open( array( 'title' => $summary ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
+
+			$fold = WPCPM_UI::inner_open(
+				array(
+					'title' => $summary,
+					'id'    => WPCPM_Application_Lists::ANCHOR,
+					'open'  => $closed_open,
+				)
+			);
+
+			echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
 
 			foreach ( $closed as $post ) {
 				if ( $post instanceof WP_Post ) {
@@ -2999,10 +3005,9 @@ final class WPCPM_Administrators_Cards {
 				}
 			}
 
-			if ( $closed_total > $closed_real ) {
-				self::render_more_line( $closed_total - $closed_real, true );
-			}
+			$narrowed = class_exists( 'WPCPM_Work_Filter' ) && WPCPM_Work_Filter::shown() ? WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked() ) : array();
 
+			echo WPCPM_Application_Lists::paging( $data, $narrowed ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::paging().
 			echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 		}
 
@@ -3012,29 +3017,19 @@ final class WPCPM_Administrators_Cards {
 
 	/**
 	 * The line under a list this page cut at self::LIMIT, so the page never claims to be showing
-	 * more than it draws; it links nowhere. Under the open list: "N more are waiting; they are
-	 * listed here as these are decided", since the Institutions screen's queue lists the same window
-	 * of the oldest, so the rest reach a list as the ones above them are decided. Under the closed
-	 * fold, whose rejected and spam applications are decided already and which the screen does not
-	 * list: "N more are kept; they are listed here as these are deleted or put back in the queue".
-	 * The sponsor cards print the open list's line under theirs: the applications card as it stands,
-	 * the posts and agreements cards through `render_sponsor_more_line()`.
+	 * more than it draws; it links nowhere: "N more are waiting; they are listed here as these are
+	 * decided". The sponsor cards print it too: the applications card as it stands, the posts and
+	 * agreements cards through `render_sponsor_more_line()`.
 	 *
 	 * @param int    $n      How many were left off the list, which chooses the singular or the plural.
 	 *                       With `$shown`, the number those words stand for: past a count's ceiling,
 	 *                       the least that is known, which the words print with a plus sign.
-	 * @param bool   $closed True for the closed fold (rejected and spam applications).
 	 * @param string $shown  The words for `$n` when they are not the number as it stands: past a
 	 *                       count's ceiling, the least it vouches for with a plus sign.
 	 */
-	private static function render_more_line( $n, $closed = false, $shown = '' ) {
-		if ( $closed ) {
-			/* translators: %s: a number of applications. */
-			$line = _n( '%s more is kept; it is listed here as these are deleted or put back in the queue.', '%s more are kept; they are listed here as these are deleted or put back in the queue.', $n, 'wpcredits-program-manager' );
-		} else {
-			/* translators: %s: a number of applications, sponsor posts or sponsor agreements, or past the count's ceiling the least of them with a plus sign, such as 150+. */
-			$line = _n( '%s more is waiting; it is listed here as these are decided.', '%s more are waiting; they are listed here as these are decided.', $n, 'wpcredits-program-manager' );
-		}
+	private static function render_more_line( $n, $shown = '' ) {
+		/* translators: %s: a number of applications, sponsor posts or sponsor agreements, or past the count's ceiling the least of them with a plus sign, such as 150+. */
+		$line = _n( '%s more is waiting; it is listed here as these are decided.', '%s more are waiting; they are listed here as these are decided.', $n, 'wpcredits-program-manager' );
 
 		$words = sprintf( $line, '' !== (string) $shown ? (string) $shown : number_format_i18n( $n ) );
 
@@ -3060,32 +3055,34 @@ final class WPCPM_Administrators_Cards {
 			return;
 		}
 
-		self::render_more_line( WPCPM_Sponsors::queue_number( $total, $drawn ), false, WPCPM_Sponsors::queue_count( $total, $drawn ) );
+		self::render_more_line( WPCPM_Sponsors::queue_number( $total, $drawn ), WPCPM_Sponsors::queue_count( $total, $drawn ) );
 	}
 
 	/**
 	 * One application, on the shared parts (`render_application_parts()`): its title, linking to it in
 	 * the Institutions screen's queue as a sponsor application's links to its own, its facts with the
-	 * state in the Institutions screen's words, a note when the anti-spam checks held it, its answers
-	 * behind a fold, and the module's decisions.
+	 * state in the Institutions screen's words, what the site noticed about it, its answers behind a
+	 * fold, and the module's decisions.
 	 *
 	 * @param WP_Post     $post   The application.
 	 * @param object|null $module The Institutions module, which owns the answers and the forms.
+	 * @param int[]       $twins  The other open applications like it.
 	 */
-	private static function render_application( WP_Post $post, $module ) {
+	private static function render_application( WP_Post $post, $module, array $twins = array() ) {
 		$state   = WPCPM_Institutions::application_state( $post );
 		$country = (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_COUNTRY, true );
 		$name    = trim( (string) $post->post_title );
 		$at      = (int) get_post_time( 'U', true, $post );
 		$manager = WPCPM_Institution_Assignment::application_label( (int) $post->ID );
 
-		self::render_application_parts( $post, $module, $state, $country, $name, $at, $manager );
+		self::render_application_parts( $post, $module, $state, $country, $name, $at, $manager, $twins );
 	}
 
 	/**
 	 * One application on the shared parts (design 2.10, 2.3, 4.1): the item header (the name linked to the queue, the test mark, the reference, the state as a
-	 * neutral tag, then the country, the Administrator and the received date as facts), the held note as
-	 * today, "Read the application" as an inner fold, and the module's one Decide area.
+	 * neutral tag, then the country, the Administrator and the received date as facts), an approved
+	 * one's school, what is read before deciding (`WPCPM_Institutions::render_application_checks()`), "Read the
+	 * application" as an inner fold, and the module's one Decide area.
 	 *
 	 * The item keeps its article and its anchor, which a mail, the queue and a decision's way back link to.
 	 * The Decide area follows the fold straight inside it, with no wrapper of its own: the card's body gives
@@ -3098,8 +3095,9 @@ final class WPCPM_Administrators_Cards {
 	 * @param string      $name    Its name as filed.
 	 * @param int         $at      When it was received.
 	 * @param string      $manager The Administrator it is assigned to, or ''.
+	 * @param int[]       $twins   The other open applications like it.
 	 */
-	private static function render_application_parts( WP_Post $post, $module, $state, $country, $name, $at, $manager ) {
+	private static function render_application_parts( WP_Post $post, $module, $state, $country, $name, $at, $manager, array $twins ) {
 		$facts = array( WPCPM_Institutions::country_name( $country, (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_COUNTRY_NAME, true ) ) );
 
 		if ( '' !== $manager ) {
@@ -3126,8 +3124,20 @@ final class WPCPM_Administrators_Cards {
 		echo WPCPM_UI::item_open( 'wpcpm-application', 'wpcpm-application-' . (int) $post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
 		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); mark() escapes its classes, title and word.
 
-		if ( WPCPM_Institution_Application::STATE_HELD === $state ) {
-			echo WPCPM_UI::note( __( 'Held by the anti-spam checks. Open it on the Institutions screen to read which.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::note().
+		$join = self::join_of( $post, $state );
+
+		echo self::school_line( $post, $state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in school_line().
+
+		if ( is_object( $module ) && method_exists( $module, 'render_application_checks' ) ) {
+			$module->render_application_checks(
+				$post,
+				$state,
+				array(
+					'joined' => null !== $join ? (string) $join['record'] : '',
+					'join'   => null !== $join ? self::join_line( $join ) : '',
+					'twins'  => $twins,
+				)
+			);
 		}
 
 		echo WPCPM_UI::inner_open( array( 'title' => __( 'Read the application', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
@@ -3138,8 +3148,6 @@ final class WPCPM_Administrators_Cards {
 
 		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 
-		echo self::join_line( $post, $state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in join_line().
-
 		if ( is_object( $module ) && method_exists( $module, 'render_application_actions' ) ) {
 			$module->render_application_actions( $post, $state, WPCPM_Return::DASHBOARD );
 		}
@@ -3148,29 +3156,58 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The line above an open application's Decide area when it matches a school the site already has, with the
-	 * setting on alone (the index is on the site; off, the card makes no read of the base and draws no line).
+	 * The school an approval of an open application would join, by the approval's own verdict, asked once for the item.
+	 *
+	 * @param WP_Post $post  The application.
+	 * @param string  $state Its state.
+	 * @return array|null `WPCPM_Institution_Approval::join_preview()`'s answer; null for a decided one, with no match and
+	 *                    while the site does not keep the record of institutions.
+	 */
+	private static function join_of( WP_Post $post, $state ) {
+		if ( ! WPCPM_Institutions_Index::on_site() || ! in_array( (string) $state, WPCPM_Institutions::open_states(), true ) ) {
+			return null;
+		}
+
+		$join = WPCPM_Institution_Approval::join_preview( (int) $post->ID );
+
+		return is_array( $join ) ? $join : null;
+	}
+
+	/**
+	 * Under an approved application's name, the school it belongs to, a link to its page.
+	 *
+	 * @param WP_Post $post  The application.
+	 * @param string  $state Its state.
+	 * @return string Escaped markup; '' for one not approved and for a school the site's list no longer holds.
+	 */
+	private static function school_line( WP_Post $post, $state ) {
+		$record = WPCPM_Institution_Application::STATE_APPROVED === (string) $state ? trim( (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_RECORD, true ) ) : '';
+		$row    = '' !== $record ? WPCPM_Institutions_Index::row( $record ) : null;
+
+		if ( ! is_array( $row ) ) {
+			return '';
+		}
+
+		$name = trim( (string) ( $row['name'] ?? '' ) );
+		$link = sprintf( '<a href="%1$s">%2$s</a>', esc_url( WPCPM_Institution_People::manager_url( $record ) ), esc_html( '' !== $name ? $name : $record ) );
+
+		/* translators: %s: the school's name, linked. */
+		return WPCPM_UI::intro( '', '', '', sprintf( esc_html__( 'Its school on the site: %s.', 'wpcredits-program-manager' ), $link ) );
+	}
+
+	/**
+	 * What is said, before the answers, of the school an open application matches, with the setting on alone (the index
+	 * is on the site; off, the card makes no read of the base and says nothing).
 	 *
 	 * The school is the one the press would adopt, and what the press would do with it is its own verdict
 	 * (`WPCPM_Institution_Approval::join_preview()`), so the line and the press never disagree: the school's name
 	 * linked to its page on the Institutions screen, its stage in that screen's words, its members and how it matched,
 	 * then that approving joins it, or why an approval cannot, in place of the Approve the Decide area leaves out.
 	 *
-	 * @param WP_Post $post  The application.
-	 * @param string  $state Its state.
-	 * @return string Escaped markup, '' for no line.
+	 * @param array $join `join_of()`'s answer.
+	 * @return string Escaped markup.
 	 */
-	private static function join_line( WP_Post $post, $state ) {
-		if ( ! WPCPM_Institutions_Index::on_site() || ! in_array( (string) $state, WPCPM_Institutions::open_states(), true ) ) {
-			return '';
-		}
-
-		$join = WPCPM_Institution_Approval::join_preview( (int) $post->ID );
-
-		if ( ! is_array( $join ) ) {
-			return '';
-		}
-
+	private static function join_line( array $join ) {
 		$record = (string) $join['record'];
 		$link   = sprintf(
 			'<a href="%1$s">%2$s</a>',
@@ -3178,23 +3215,8 @@ final class WPCPM_Administrators_Cards {
 			esc_html( '' !== (string) $join['name'] ? (string) $join['name'] : $record )
 		);
 
-		$stage   = esc_html( WPCPM_Institutions::stage_label( (string) $join['stage'] ) );
-		$members = esc_html( WPCPM_Institutions::member_words( (int) $join['members'] ) );
-
 		// A school an earlier press adopted that neither key matches any more is named with no "matched by".
-		if ( '' === (string) $join['by'] ) {
-			/* translators: 1: the school's name, linked, 2: its stage, 3: how many members it has, such as "no members". */
-			$line = sprintf( esc_html__( 'The site already has this school: %1$s (%2$s, %3$s).', 'wpcredits-program-manager' ), $link, $stage, $members );
-		} else {
-			$line = sprintf(
-				/* translators: 1: the school's name, linked, 2: its stage, 3: how many members it has, such as "no members", 4: how it matched, such as "its name". */
-				esc_html__( 'The site already has this school: %1$s (%2$s, %3$s), matched by %4$s.', 'wpcredits-program-manager' ),
-				$link,
-				$stage,
-				$members,
-				esc_html( WPCPM_Institutions::match_words( (string) $join['by'] ) )
-			);
-		}
+		$line = WPCPM_Institutions::school_facts( $link, (string) $join['stage'], (int) $join['members'], (string) $join['by'] );
 
 		if ( '' === (string) $join['refusal'] ) {
 			$then = __( 'Approving joins this applicant to it and makes no new school.', 'wpcredits-program-manager' );
@@ -3203,10 +3225,12 @@ final class WPCPM_Administrators_Cards {
 			// to press. The advice to ask or reject is for after the undoing, when those presses go through.
 			$then = '';
 		} else {
+			// The Decide row below has no Approve: said first, before the school and the reason.
+			$line = '<strong>' . esc_html__( 'You cannot approve this application.', 'wpcredits-program-manager' ) . '</strong> ' . $line;
 			$then = (string) $join['reason'];
 		}
 
-		return WPCPM_UI::intro( '', '', '', '' === $then ? $line : $line . ' ' . esc_html( $then ) );
+		return '' === $then ? $line : $line . ' ' . esc_html( $then );
 	}
 
 	/**
@@ -3221,7 +3245,7 @@ final class WPCPM_Administrators_Cards {
 		$awaiting = isset( $data['awaiting'] ) ? (array) $data['awaiting'] : array();
 		$returned = isset( $data['returned'] ) ? (array) $data['returned'] : array();
 		$revoked  = isset( $data['revoked'] ) ? (array) $data['revoked'] : array();
-		$screen   = self::institutions_screen( 'queue', __( 'Collaboration Agreements', 'wpcredits-program-manager' ) );
+		$screen   = self::institutions_screen( 'queue', __( 'Collaboration Agreements', 'wpcredits-program-manager' ), 'agreements' );
 
 		// A test institution's agreement is listed below and left out of the count.
 		$count = WPCPM_Test_Institutions::count_real_rows( $awaiting, 'record' );
@@ -3345,7 +3369,7 @@ final class WPCPM_Administrators_Cards {
 					'facts'   => array( self::when_whole( (int) $row['at'] ) ),
 					// The Administrator's note on a line of its own, its line breaks kept.
 					'note'    => (string) $row['note'],
-					'more'    => '' !== $block['reason'] ? WPCPM_UI::note( self::reinstate_blocked_line( $block ) ) : '',
+					'more'    => '' !== $block['reason'] ? WPCPM_UI::note( WPCPM_Institution_Agreement::reinstate_blocked_line( $block ) ) : '',
 					'actions' => $reinstate && '' === $block['reason'] ? array( self::reinstate_form( (int) $row['id'] ) ) : array(),
 				)
 			);
@@ -3355,29 +3379,6 @@ final class WPCPM_Administrators_Cards {
 
 		echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
-	}
-
-	/**
-	 * The line a revoked row carries in place of Reinstate (1.123.102): for a school not in the site's list, that it is not;
-	 * for one outside the active stages, its stage and where the stage is moved, Airtable or, once the site keeps the
-	 * record, the school's Partnership card.
-	 *
-	 * @param array $block `WPCPM_Institution_Agreement::reinstate_block()`'s answer.
-	 * @return string Plain text.
-	 */
-	private static function reinstate_blocked_line( array $block ) {
-		if ( 'unlisted' === $block['reason'] ) {
-			return __( 'Not in the site\'s list of institutions any more, so its agreement cannot be reinstated.', 'wpcredits-program-manager' );
-		}
-
-		return sprintf(
-			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				/* translators: %s: the institution's stage. */
-				? __( 'At the stage "%s". Reinstate after it moves to an active stage on its Partnership card.', 'wpcredits-program-manager' )
-				/* translators: %s: the institution's Current Stage in Airtable. */
-				: __( 'At the stage "%s". Reinstate after it moves to an active stage in Airtable.', 'wpcredits-program-manager' ),
-			(string) $block['stage']
-		);
 	}
 
 	/**
@@ -3428,7 +3429,7 @@ final class WPCPM_Administrators_Cards {
 		$queue    = isset( $data['queue'] ) ? (array) $data['queue'] : array();
 		$due      = isset( $data['due'] ) ? (array) $data['due'] : array();
 		$approved = isset( $data['approved'] ) ? (array) $data['approved'] : array();
-		$screen   = self::institutions_screen( 'reports', __( 'Semester reports', 'wpcredits-program-manager' ) );
+		$screen   = self::institutions_screen( 'reports', __( 'Semester reports', 'wpcredits-program-manager' ), 'reports' );
 
 		// Each table's box is named by the card's heading and the subheading above the table.
 		$review_title = 'wpcpm-reports-review-title';
@@ -5213,7 +5214,7 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * Syncs and health: read-only, every row linking out to the screen that owns it. The badge and
+	 * Syncs and health: every row links out to the screen that owns it, or runs it here once no screen does. The badge and
 	 * the row count the syncs that need a look (`syncs_row()`), as the strip's syncs tile does; the
 	 * accounts locked today, which the strip's Locked accounts tile counts and leads here, are
 	 * listed in the body. No row action: each sync's own row links to its screen, and no one
@@ -5238,6 +5239,7 @@ final class WPCPM_Administrators_Cards {
 					'count' => $row['count'],
 					'open'  => false,
 					'state' => $row['state'],
+					'tag'   => $row['tag'],
 				)
 			)
 		);
@@ -5274,7 +5276,10 @@ final class WPCPM_Administrators_Cards {
 	 * (today's markup marks no state either; the error is in its own column, the card's phrase counts the rest); a run
 	 * never made or none booked keeps today's words, muted as empty values; Open is the quiet row action to the sync's
 	 * screen, naming its sync for a screen reader as the row prints it, nothing where it has none. With no
-	 * sync at all no table is drawn, where today drew one with no row. Nothing on the card is a form.
+	 * sync at all no table is drawn, where today drew one with no row.
+	 *
+	 * Once the site keeps the institutions' record the row of their check runs it, and stops it while it goes, and the
+	 * storage test has the last row, with what it found and its own Run now (`run_form()`, 1.123.139).
 	 *
 	 * @param array[]   $syncs  `health()`'s `syncs`.
 	 * @param WP_User[] $locked Accounts the roster's refusal ceiling locked today.
@@ -5297,6 +5302,9 @@ final class WPCPM_Administrators_Cards {
 		$error  = $column( 'error', __( 'Last error', 'wpcredits-program-manager' ), 'token' );
 		$action = $column( 'action', '', 'action' );
 		$out    = '';
+		$never  = /* translators: A table cell on its own, not a word inside a sentence. */ __( 'Never', 'wpcredits-program-manager' );
+		$unset  = /* translators: A table cell on its own, not words inside a sentence. */ __( 'Not scheduled', 'wpcredits-program-manager' );
+		$probe  = isset( $health['probe'] ) ? (array) $health['probe'] : array();
 
 		if ( ! empty( $syncs ) ) {
 			// By the rules about 814px as a table (two dates with their times at about 214px each, a token at least 164px,
@@ -5320,29 +5328,45 @@ final class WPCPM_Administrators_Cards {
 					$words = __( 'Idle', 'wpcredits-program-manager' );
 				}
 				$screen = isset( $row['screen'] ) ? (string) $row['screen'] : '';
+				$way    = '' === $screen ? '' : WPCPM_UI::button(
+					array(
+						'label'   => __( 'Open', 'wpcredits-program-manager' ),
+						'kind'    => 'quiet',
+						'href'    => $screen,
+						// Three rows say "Open": each names its sync, as its header prints it.
+						'context' => (string) $row['label'],
+						// Drawn on the Administrator Dashboard alone, which is never wp-admin.
+						'side'    => 'front',
+					)
+				);
+
+				if ( ! empty( $row['runs'] ) ) {
+					$way = empty( $progress['running'] )
+						? self::run_form( WPCPM_Institutions::ACTION_SYNC, __( 'Run now', 'wpcredits-program-manager' ), __( 'Starting', 'wpcredits-program-manager' ), (string) $row['label'] )
+						: self::run_form( WPCPM_Institutions::ACTION_CANCEL, __( 'Stop', 'wpcredits-program-manager' ), __( 'Stopping', 'wpcredits-program-manager' ), (string) $row['label'] );
+				}
 
 				$out .= WPCPM_UI::row_open()
 					. WPCPM_UI::cell( $sync, esc_html( $row['label'] ) )
 					. WPCPM_UI::cell( $state, esc_html( $words ) )
 					// A run never made, or none booked, keeps today's words, muted as an empty value (design 2.7).
-					. WPCPM_UI::cell( $last, esc_html( empty( $row['last'] ) ? /* translators: A table cell on its own, not a word inside a sentence. */ __( 'Never', 'wpcredits-program-manager' ) : self::when_whole( (int) $row['last'] ) ), empty( $row['last'] ) ? 'empty' : '' )
-					. WPCPM_UI::cell( $next, esc_html( empty( $row['next'] ) ? /* translators: A table cell on its own, not words inside a sentence. */ __( 'Not scheduled', 'wpcredits-program-manager' ) : self::when_whole( (int) $row['next'] ) ), empty( $row['next'] ) ? 'empty' : '' )
+					. WPCPM_UI::cell( $last, esc_html( empty( $row['last'] ) ? $never : self::when_whole( (int) $row['last'] ) ), empty( $row['last'] ) ? 'empty' : '' )
+					. WPCPM_UI::cell( $next, esc_html( empty( $row['next'] ) ? $unset : self::when_whole( (int) $row['next'] ) ), empty( $row['next'] ) ? 'empty' : '' )
 					. WPCPM_UI::cell( $error, esc_html( isset( $progress['error'] ) && empty( $row['retired'] ) ? (string) $progress['error'] : '' ) )
-					// No screen, no link: a row action with no address prints nothing.
-					. WPCPM_UI::cell(
-						$action,
-						'' === $screen ? '' : WPCPM_UI::button(
-							array(
-								'label'   => __( 'Open', 'wpcredits-program-manager' ),
-								'kind'    => 'quiet',
-								'href'    => $screen,
-								// Three rows say "Open": each names its sync, as its header prints it.
-								'context' => (string) $row['label'],
-								// Drawn on the Administrator Dashboard alone, which is never wp-admin.
-								'side'    => 'front',
-							)
-						)
-					)
+					// No screen and nothing to run: the cell prints nothing.
+					. WPCPM_UI::cell( $action, $way )
+					. WPCPM_UI::row_close();
+			}
+
+			if ( ! empty( $probe['runs'] ) ) {
+				$name = __( 'Storage test', 'wpcredits-program-manager' );
+				$out .= WPCPM_UI::row_open()
+					. WPCPM_UI::cell( $sync, esc_html( $name ) )
+					. WPCPM_UI::cell( $state, self::storage_state( $probe ) )
+					. WPCPM_UI::cell( $last, esc_html( empty( $probe['time'] ) ? $never : self::when_whole( (int) $probe['time'] ) ), empty( $probe['time'] ) ? 'empty' : '' )
+					. WPCPM_UI::cell( $next, esc_html( $unset ), 'empty' )
+					. WPCPM_UI::cell( $error, esc_html( (string) ( $probe['error'] ?? '' ) ) )
+					. WPCPM_UI::cell( $action, self::run_form( WPCPM_Institutions::ACTION_PROBE, __( 'Run now', 'wpcredits-program-manager' ), __( 'Testing', 'wpcredits-program-manager' ), $name ) )
 					. WPCPM_UI::row_close();
 			}
 
@@ -5372,6 +5396,81 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		echo WPCPM_UI::intro( __( 'Each was refused more claims than the daily ceiling allows; the lock lifts by itself tomorrow.', 'wpcredits-program-manager' ), 'muted' ) . $list . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro() and WPCPM_UI::row().
+	}
+
+	/**
+	 * A row's own press on the Syncs and health card, which comes back to the card: the check's Run now or Stop, and the
+	 * storage test's Run now.
+	 *
+	 * @param string $press The `admin_post_` action, which its nonce is keyed to.
+	 * @param string $label The button's words.
+	 * @param string $busy  Its words while the press is on its way.
+	 * @param string $name  The row's name, for a screen reader.
+	 * @return string Escaped markup.
+	 */
+	private static function run_form( string $press, string $label, string $busy, string $name ): string {
+		ob_start();
+		WPCPM_Return::field( WPCPM_Return::DASHBOARD, 'health' );
+		$back = (string) ob_get_clean();
+
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-wpcpm-once data-wpcpm-busy="' . esc_attr( $busy ) . '">' . WPCPM_UI::nonce( $press )
+			. '<input type="hidden" name="action" value="' . esc_attr( $press ) . '" />' . $back
+			. WPCPM_UI::button(
+				array(
+					'label'   => $label,
+					'kind'    => 'quiet',
+					'context' => $name,
+					'side'    => 'front',
+				)
+			)
+			. '</form>';
+	}
+
+	/**
+	 * If the last storage test passed: whether the web host refuses a stored agreement to anyone who has its address.
+	 * What it found, in a sentence, is a line under the table (`storage_line()`).
+	 *
+	 * @param array $probe `health()`'s `probe`.
+	 * @return string Escaped markup.
+	 */
+	private static function storage_state( array $probe ): string {
+		if ( empty( $probe['time'] ) ) {
+			return esc_html__( 'Not tested yet', 'wpcredits-program-manager' );
+		}
+
+		switch ( (string) ( $probe['verdict'] ?? '' ) ) {
+			case 'blocked':
+				return WPCPM_UI::tag( __( 'Passed', 'wpcredits-program-manager' ), 'green' );
+			case 'served':
+				return WPCPM_UI::tag( __( 'Failed', 'wpcredits-program-manager' ), 'red' );
+			default:
+				return WPCPM_UI::tag( __( 'Not clear', 'wpcredits-program-manager' ), 'amber' );
+		}
+	}
+
+	/**
+	 * What the last storage test found and what to do about it, in a sentence or two; '' before the first one.
+	 *
+	 * @param array $probe `health()`'s `probe`.
+	 * @return string Plain words, not escaped.
+	 */
+	private static function storage_line( array $probe ): string {
+		if ( empty( $probe['time'] ) ) {
+			return '';
+		}
+
+		switch ( (string) ( $probe['verdict'] ?? '' ) ) {
+			case 'blocked':
+				return __( 'The storage test passed: no stored agreement opens from outside the site.', 'wpcredits-program-manager' );
+			case 'served':
+				return sprintf(
+					/* translators: %s: a folder on the web server, such as /wp-content/uploads/wpcpm-private/. */
+					__( 'The storage test failed: anyone who has the address of a stored agreement can download it. The file is encrypted, so they cannot read it. Ask the web host to block the folder %s, then run the test again.', 'wpcredits-program-manager' ),
+					WPCPM_Private_Files::url_path()
+				);
+			default:
+				return __( 'The storage test got no clear answer from the web host. Run it again later.', 'wpcredits-program-manager' );
+		}
 	}
 
 	/**
@@ -5408,11 +5507,24 @@ final class WPCPM_Administrators_Cards {
 			'queued' => 0,
 		);
 
-		$lines   = array();
-		$lines[] = sprintf(
-			'%s',
-			esc_html( sprintf( /* translators: 1: the verdict, 2: a date. */ __( 'Private storage: %1$s (probed %2$s).', 'wpcredits-program-manager' ), $probe['verdict'], empty( $probe['time'] ) ? __( 'never', 'wpcredits-program-manager' ) : self::when( (int) $probe['time'] ) ) )
-		);
+		$lines = array();
+
+		if ( ! WPCPM_Private_Files::can_encrypt() ) {
+			$lines[] = esc_html__( 'This site cannot encrypt files, so it refuses every upload of an agreement. Ask the web host to turn on OpenSSL with AES-256-GCM.', 'wpcredits-program-manager' );
+		}
+
+		if ( ! empty( $probe['runs'] ) && '' !== self::storage_line( $probe ) ) {
+			$lines[] = esc_html( self::storage_line( $probe ) );
+		}
+
+		// Where the storage test has a row of its own, the row says it.
+		if ( empty( $probe['runs'] ) ) {
+			$lines[] = sprintf(
+				'%s',
+				esc_html( sprintf( /* translators: 1: the verdict, 2: a date. */ __( 'Private storage: %1$s (probed %2$s).', 'wpcredits-program-manager' ), $probe['verdict'], empty( $probe['time'] ) ? __( 'never', 'wpcredits-program-manager' ) : self::when( (int) $probe['time'] ) ) )
+			);
+		}
+
 		// The latest email by name, and the last day's failures, each linked to the Emails tool's Log.
 		// The address is masked: this is a page of the site, and the full one is the Log's, in wp-admin.
 		// The sentence says "sent to" because some names hold a "to" of their own ("..., to Administrators"),
@@ -5676,19 +5788,36 @@ final class WPCPM_Administrators_Cards {
 	 * review and their requests, the Semester reports tab for their reports. The card's row
 	 * action, and the line its body ends with (`render_screen_line()`).
 	 *
-	 * Every institution card's link reads "Open on the Institutions screen", whichever tab it opens,
+	 * Once that screen has moved (`WPCPM_Admin_Redirects::institutions_moved()`), the agreements and the reports have a
+	 * view each, which the link opens by its name; the applications and the requests are listed by their cards alone, so
+	 * those have no link.
+	 *
+	 * Until then every institution card's link reads "Open on the Institutions screen", whichever tab it opens,
 	 * so each carries its card's title after those words, as "for the Institution applications
 	 * card", for a screen reader alone (`context`), and a link read out of its row still says which
 	 * card it comes from.
 	 *
 	 * @param string $tab   The Institutions screen's tab that holds the card's items.
 	 * @param string $title The card's title, as its heading prints it.
-	 * @return array The row action, in the shape the shell takes a card's action in.
+	 * @param string $view  The view's tab that lists them once the screen has moved: `agreements`, `reports` or ''.
+	 * @return array The row action, in the shape the shell takes a card's action in; empty for a card with no link.
 	 */
-	private static function institutions_screen( $tab, $title ) {
+	private static function institutions_screen( $tab, $title, $view = '' ) {
+		if ( WPCPM_Admin_Redirects::institutions_moved() ) {
+			$words = array(
+				'agreements' => __( 'Open Agreements', 'wpcredits-program-manager' ),
+				'reports'    => __( 'Open Semester reports', 'wpcredits-program-manager' ),
+			);
+
+			return isset( $words[ $view ] ) ? array(
+				'label' => $words[ $view ],
+				'href'  => WPCPM_Admin_Redirects::institutions( $view ),
+			) : array();
+		}
+
 		return array(
 			'label'   => __( 'Open on the Institutions screen', 'wpcredits-program-manager' ),
-			'href'    => admin_url( 'admin.php?page=wpcpm-institutions&tab=' . $tab ),
+			'href'    => WPCPM_Admin_Redirects::institutions( (string) $tab ),
 			'context' => sprintf(
 				/* translators: %s: the card's title. */
 				__( 'for the %s card', 'wpcredits-program-manager' ),
@@ -5740,9 +5869,13 @@ final class WPCPM_Administrators_Cards {
 	 * the hidden span; Mentor engagement's link names its tab and carries none.
 	 *
 	 * @param array $action The card's row action: `label`, `href` and, optionally, `context`, the
-	 *                      words that name the card by its title.
+	 *                      words that name the card by its title. Empty for a card with no other home.
 	 */
 	private static function render_screen_line( array $action ) {
+		if ( array() === $action ) {
+			return;
+		}
+
 		$context = isset( $action['context'] ) ? trim( (string) $action['context'] ) : '';
 
 		// The line is the card fold's foot, after a hairline (parts.css), drawn by the fold part, as the cohort timeline's
@@ -5753,16 +5886,27 @@ final class WPCPM_Administrators_Cards {
 	/**
 	 * The Syncs and health card's row, as `health()` read the syncs and the setting: the badge's
 	 * number and the phrase, which the strip's syncs tile counts too. Automatic sync is on when
-	 * `health()` did not say, as the setting is by default.
+	 * `health()` did not say, as the setting is by default. A failed storage test is one more to look at, and a red tag
+	 * says it on the closed row: stored agreements can be downloaded until the web host blocks the folder.
 	 *
 	 * @param array $health What `health()` returned.
-	 * @return array{count: int, state: string} As `syncs_row()` answers.
+	 * @return array{count: int, state: string, tag: array|null} As `syncs_row()` answers, with the row's tag.
 	 */
 	private static function health_row( array $health ) {
-		return self::syncs_row(
+		$row = self::syncs_row(
 			isset( $health['syncs'] ) ? (array) $health['syncs'] : array(),
 			! isset( $health['auto_sync'] ) || ! empty( $health['auto_sync'] )
 		);
+
+		if ( ! empty( $health['probe']['runs'] ) && ! empty( $health['probe']['time'] ) && 'served' === ( $health['probe']['verdict'] ?? '' ) ) {
+			++$row['count'];
+			$row['tag'] = array(
+				'words' => __( 'Storage test failed', 'wpcredits-program-manager' ),
+				'tone'  => 'red',
+			);
+		}
+
+		return $row + array( 'tag' => null );
 	}
 
 	/**

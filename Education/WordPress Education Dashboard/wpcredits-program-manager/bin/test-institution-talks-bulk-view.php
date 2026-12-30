@@ -88,9 +88,9 @@ echo "=== The boxes and the bar ===\n";
 $lead = here();
 $html = page();
 $bar  = bar_of( $html );
-ck( 'each school of the list has a box, none ticked, that belongs to the bar\'s form', array( count( boxes( $html ) ), ticked( $html ), substr_count( $html, 'form="wpcpm-talks-bulk"' ), isset( boxes( $html )[ $lead ], boxes( $html )[ S ] ) ), array( 4, array(), 4, true ) );
+ck( 'each school of the list has a box, none ticked, that belongs to the bar\'s form', array( count( boxes( $html ) ), ticked( $html ), substr_count( $html, 'form="wpcpm-talks-bulk"' ), isset( boxes( $html )[ $lead ], boxes( $html )[ S ] ) ), array( 5, array(), 5, true ) );
 ck( 'a box says whose it is', has( $html, 'Select Example &amp; Sons College' ), true );
-ck( 'the bar: how many are selected, all of them at a press, the two fields and the review', array( has( plain( $bar ), 'Change several schools at once' ) && has( plain( $bar ), 'Select them in the list below.' ), has( plain( $bar ), 'Select all 4 found' ), 1 === preg_match( '#<label[^>]*>New Administrator</label><select[^>]*name="assigned"[^>]*><option value="" selected>Keep as it is</option><option value="7">You</option>.*<option value="0">Nobody</option></select>#s', $bar ), 1 === preg_match( '#<label[^>]*>New follow-up date</label><input type="date"[^>]*name="follow_up"#', $bar ), has( $bar, '>Change selected schools</button>' ) ), array( true, true, true, true, true ) );
+ck( 'the bar: how many are selected, all of them at a press, the two fields and the review', array( has( plain( $bar ), 'Change several schools at once' ) && has( plain( $bar ), 'Select them in the list below.' ), has( plain( $bar ), 'Select all 5 found' ), 1 === preg_match( '#<label[^>]*>New Administrator</label><select[^>]*name="assigned"[^>]*><option value="" selected>Keep as it is</option><option value="7">You</option>.*<option value="0">Nobody</option></select>#s', $bar ), 1 === preg_match( '#<label[^>]*>New follow-up date</label><input type="date"[^>]*name="follow_up"#', $bar ), has( $bar, '>Change selected schools</button>' ) ), array( true, true, true, true, true ) );
 ck( 'and it carries the list\'s own choices', has( bar_of( page( array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_admin' => '11', 'wpcpm_talks_find' => 'szko' ) ) ), 'name="wpcpm_talks_admin" value="11"' ), true );
 WPCPM_Institution_Leads::close( $lead, 7 );
 ck( 'a closed lead that Find finds has a box that cannot be ticked', boxes( page( array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_find' => 'sons' ) ) ), array( $lead => null ) );
@@ -99,7 +99,7 @@ ck( 'with nothing but that, and on an empty list, there is no bar', array( bar_o
 echo "\n=== A share handed over is whole: the schools at Student too ===\n";
 
 here();
-ck( 'the whole list leaves them out, as before', isset( boxes( page() )[ PUPIL ] ), false );
+ck( 'the whole list holds them too, as every list does (1.123.139)', isset( boxes( page( array( 'wpcpm_talks_who' => 'all' ) ) )[ PUPIL ] ), true );
 $html = page( array( 'wpcpm_talks_admin' => '11' ) );
 ck( 'one Administrator\'s list ends with them, folded', array( isset( boxes( $html )[ PUPIL ] ), 1 === preg_match( '#<section class="wpcpm-ui-fold-card" id="wpcpm-talks-stage-student"><details class="wpcpm-ui-fold">#', $html ) ), array( true, true ) );
 ck( 'and they count in Select all', has( plain( bar_of( $html ) ), 'Select all ' . count( boxes( $html ) ) . ' found' ), true );

@@ -267,7 +267,7 @@ class WPCPM_Institution_Approval {
 				new WP_Error(
 					'wpcpm_app_country',
 					WPCPM_Institutions_Index::on_site()
-						? __( 'The country this application named no longer resolves. Run the Institutions check on the Institutions screen\'s Checks and storage tab, then try again.', 'wpcredits-program-manager' )
+						? __( 'The country this application named no longer resolves. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard, then try again.', 'wpcredits-program-manager' )
 						: __( 'The country this application named no longer resolves. Run the institutions sync on the Institutions screen\'s Sync and storage tab, then try again.', 'wpcredits-program-manager' )
 				)
 			);

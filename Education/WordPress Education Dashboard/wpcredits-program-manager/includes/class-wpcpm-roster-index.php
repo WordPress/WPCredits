@@ -315,6 +315,28 @@ class WPCPM_Roster_Index {
 	}
 
 	/**
+	 * `current_count()` for a list of institutions, their rosters read from the database in one go: a page that lists
+	 * every school asks this once, not one query for each.
+	 *
+	 * @param string[] $record_ids Institutions record IDs.
+	 * @return array<string, int> Record ID => the students enrolled there now.
+	 */
+	public static function current_counts( array $record_ids ): array {
+		$out = array();
+		$ids = array_values( array_filter( array_map( 'strval', $record_ids ), array( 'WPCPM_Mentors_Sync', 'is_record_id' ) ) );
+
+		if ( array() !== $ids ) {
+			wp_prime_option_caches( array_map( array( __CLASS__, 'option_name' ), $ids ) );
+		}
+
+		foreach ( $ids as $id ) {
+			$out[ $id ] = self::current_count( $id );
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Whether a row is of an enrolled student who has no status to show (`clean()`, `enrolled`): current, and no
 	 * registration waiting for a decision.
 	 *

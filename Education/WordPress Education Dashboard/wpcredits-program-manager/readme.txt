@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.138
+Stable tag: 1.123.139
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,20 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.139 =
+
+Everything about schools is on the Administrator Dashboard, and the **Institutions** screen leaves wp-admin.
+
+* The menu has a group named **Institutions**: **Partnerships**, **Accounts**, **Semester reports** and **Agreements**. Old links and bookmarks to the wp-admin screen open the matching page.
+* **Accounts** lists the Confirmed schools with no account, the people who never got an invitation, the contacts with no account, and every account. Each row says what is missing and has the next step beside it.
+* **Agreements** lists the Confirmed schools with none in force, the agreements in force and the revoked ones. **Record the agreement**, **Revoke** and **Record or reinstate** are beside each school.
+* **Semester reports** lists the drafts to review, the semesters due for drafting and the approved reports. **Ask the students** is at the top of the report itself.
+* **Institution applications** on **Overview** says before the decision if the email address is confirmed, if anything looks wrong and if the school is already on the site. Every decided application is listed under the open ones.
+* A school's own page has **Add a representative now** and the **Former members** with **Re-add**, for Administrators only.
+* **Partnerships** says how many students each school has now, names the countries no Administrator looks after, marks a test school, and lists the schools at **Student**.
+* **Scheduled tasks and health** on **Watch** starts the Institutions check and the storage test.
+* **Students** can show the students of no school.
 
 = 1.123.138 =
 

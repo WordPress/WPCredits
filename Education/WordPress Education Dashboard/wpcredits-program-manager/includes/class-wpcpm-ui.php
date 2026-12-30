@@ -1563,7 +1563,7 @@ final class WPCPM_UI {
 	 * field of the list's form, so a search keeps the sort. `WPCPM_List_State::read()` reads its value.
 	 *
 	 * @param array $args id, name (the list's sort argument), options (a sort's key to its column's name and what it
-	 *                    holds: 'text', 'date' or 'number'), value (the sort the list has), dir ('asc' or 'desc'), wide
+	 *                    holds: 'text', 'date', 'number' or 'ready'), value (the sort the list has), dir ('asc' or 'desc'), wide
 	 *                    (what the list's table is given in `table_open()`: a wide table stacks sooner).
 	 * @return string Escaped markup; '' with no options.
 	 */
@@ -1593,6 +1593,8 @@ final class WPCPM_UI {
 			'date'   => array( __( '%s, oldest first', 'wpcredits-program-manager' ), __( '%s, newest first', 'wpcredits-program-manager' ) ),
 			/* translators: %s: the name of a column of numbers. */
 			'number' => array( __( '%s, fewest first', 'wpcredits-program-manager' ), __( '%s, most first', 'wpcredits-program-manager' ) ),
+			/* translators: %s: the name of a column that says whether a row is ready, or what it still lacks. */
+			'ready'  => array( __( '%s, can be created first', 'wpcredits-program-manager' ), __( '%s, can be created last', 'wpcredits-program-manager' ) ),
 		);
 
 		$choices = array();
@@ -2018,6 +2020,18 @@ final class WPCPM_UI {
 	}
 
 	/**
+	 * The cell that names a table's row, with the box that selects the row at its start. The box stands on the name's
+	 * first line, so what the cell holds under the name stays under the name.
+	 *
+	 * @param string $box  Escaped markup: `pick()`.
+	 * @param string $html Escaped markup: the cell without the box.
+	 * @return string Escaped markup.
+	 */
+	public static function pick_cell( string $box, string $html ): string {
+		return '<div class="wpcpm-ui-pick-cell">' . $box . '<div class="wpcpm-ui-pick-cell__name">' . $html . '</div></div>';
+	}
+
+	/**
 	 * What a press did, and the button that takes it back, 12px under it.
 	 *
 	 * @param string $message Escaped markup: the message.
@@ -2069,8 +2083,9 @@ final class WPCPM_UI {
 		$words  = __( '%s selected', 'wpcredits-program-manager' );
 		$button = self::button(
 			array(
-				'label' => (string) ( $args['button'] ?? '' ),
-				'type'  => 'submit',
+				'label'   => (string) ( $args['button'] ?? '' ),
+				'type'    => 'submit',
+				'confirm' => (string) ( $args['confirm'] ?? '' ),
 			)
 		);
 		$fields = '';

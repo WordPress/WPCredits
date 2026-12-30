@@ -1209,10 +1209,10 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 $GLOBALS['settings']['institutions_on_site'] = true;
 $closed_site                                 = WPCPM_Student_Interest_Form::render();
 $GLOBALS['settings']['institutions_on_site'] = false;
-ck( 'and once the site keeps the institutions\' record that second sentence names the Institutions check and its tab, Checks and storage; until then it is as it was',
+ck( 'and once the site keeps the institutions\' record that second sentence names the Institutions check and the card that runs it; until then it is as it was',
 	array( $closed_site, WPCPM_Student_Interest_Form::render() ),
 	array(
-		'<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">This form is not shown yet: the countries list is empty, and every interest has to name a country. Run the Institutions check on the Institutions screen&#039;s Checks and storage tab.</p></div>',
+		'<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">This form is not shown yet: the countries list is empty, and every interest has to name a country. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard.</p></div>',
 		$closed['no country to offer, to an Administrator'],
 	) );
 

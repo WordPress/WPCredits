@@ -176,7 +176,7 @@ class WPCPM_Mail_Log_Table extends WP_List_Table {
 		$screens = array(
 			WPCPM_Mail_Catalog::TYPE_STUDENT     => 'wpcpm-students',
 			WPCPM_Mail_Catalog::TYPE_MENTOR      => 'wpcpm-mentors',
-			WPCPM_Mail_Catalog::TYPE_INSTITUTION => 'wpcpm-institutions',
+			WPCPM_Mail_Catalog::TYPE_INSTITUTION => WPCPM_Admin_Redirects::PAGE_INSTITUTIONS,
 			WPCPM_Mail_Catalog::TYPE_SPONSOR     => 'wpcpm-sponsors',
 			WPCPM_Mail_Catalog::TYPE_ADMIN       => 'wpcpm-administrators',
 		);
@@ -185,6 +185,10 @@ class WPCPM_Mail_Log_Table extends WP_List_Table {
 
 		if ( ! isset( $screens[ $type ] ) || ( WPCPM_Mail_Catalog::TYPE_ADMIN === $type && ! in_array( WPCPM_Roles::ROLE_ADMIN, (array) $user->roles, true ) ) ) {
 			return (string) get_edit_user_link( (int) $user->ID );
+		}
+
+		if ( WPCPM_Mail_Catalog::TYPE_INSTITUTION === $type ) {
+			return WPCPM_Admin_Redirects::institutions( 'accounts', array( 's' => (string) $user->user_email ), '', 'wpcpm-accounts-list' );
 		}
 
 		$args = array(

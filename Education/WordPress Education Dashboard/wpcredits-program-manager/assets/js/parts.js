@@ -543,6 +543,13 @@
 			}
 		} );
 
+		// With no row selected the server says to select one first, so the press has no question to ask before it.
+		if ( bar.wpcpmPartsAsk && on ) {
+			bar.wpcpmPartsAsk[ 0 ].setAttribute( 'data-wpcpm-confirm', bar.wpcpmPartsAsk[ 1 ] );
+		} else if ( bar.wpcpmPartsAsk ) {
+			bar.wpcpmPartsAsk[ 0 ].removeAttribute( 'data-wpcpm-confirm' );
+		}
+
 		bar.classList.toggle( 'wpcpm-ui-pick-bar--on', on > 0 );
 		bar.querySelector( '[data-wpcpm-pick-none]' ).hidden = ! on;
 
@@ -559,6 +566,9 @@
 	function pickBar( bar ) {
 		var all = bar.querySelector( '[data-wpcpm-pick-all]' );
 		var none = bar.querySelector( '[data-wpcpm-pick-none]' );
+		var send = bar.querySelector( '[data-wpcpm-confirm]' );
+
+		bar.wpcpmPartsAsk = send ? [ send, send.getAttribute( 'data-wpcpm-confirm' ) ] : null;
 
 		document.addEventListener( 'change', function ( event ) {
 			if ( event.target.form === bar && 'checkbox' === event.target.type ) {
@@ -566,11 +576,11 @@
 			}
 		} );
 
-		// The way back on a phone puts the keyboard's focus in the bar too, on its first field: after the browser has
-		// followed the link, which takes the focus away.
+		// The way back on a phone puts the keyboard's focus in the bar too, on its first field, or on the press of a bar
+		// with none: after the browser has followed the link, which takes the focus away.
 		each( document.querySelectorAll( '[data-wpcpm-pick-jump="' + bar.id + '"] a' ), function ( link ) {
 			link.addEventListener( 'click', function () {
-				var field = bar.querySelector( '.wpcpm-ui-field__control' );
+				var field = bar.querySelector( '.wpcpm-ui-field__control' ) || bar.querySelector( 'button' );
 
 				window.setTimeout( function () {
 					if ( field ) {

@@ -75,10 +75,29 @@ final class WPCPM_Administrators_Dashboard {
 	 * keeps the record, since its figures are counted from it (`mentor_impact_shown()`).
 	 */
 	const VIEW_MENTOR_IMPACT = 'mentor-impact';
+	/**
+	 * The Agreements view, at `?wpcpm_view=institution-agreements`, drawn by `WPCPM_Institution_Agreements_View`: every
+	 * school's Collaboration Agreement, only while the site keeps the record of institutions.
+	 */
+	const VIEW_AGREEMENTS = 'institution-agreements';
+	/**
+	 * The Semester reports view, at `?wpcpm_view=institution-reports`, drawn by `WPCPM_Institution_Reports_View`: the
+	 * drafts to review, the semesters due and the approved reports, only while the site keeps the record of institutions.
+	 */
+	const VIEW_REPORTS = 'institution-reports';
+	/**
+	 * The Accounts view, at `?wpcpm_view=institution-accounts`, drawn by `WPCPM_Institution_Accounts_View`: the schools
+	 * with no account and the people to invite, only while the site keeps the record of institutions.
+	 */
+	const VIEW_ACCOUNTS = 'institution-accounts';
 	/** The argument that opens an enrollment's card inside the Students view. */
 	const ARG_ENROLLMENT = 'wpcpm_enrollment';
+	/** A queue's card asked for by its key, so it is drawn while nothing waits in it (`asked_queue()`). */
+	const ARG_CARD = 'wpcpm_card';
 	/** The argument that opens a mentor's card inside the Mentors view. */
 	const ARG_MENTOR = 'wpcpm_mentor';
+	/** The argument that opens one school's page inside a view of the Institutions group, by its record. */
+	const ARG_INSTITUTION = 'wpcpm_institution';
 	/**
 	 * The cards each view but the Overview holds, by their anchor's key: a link to a card goes to the view
 	 * that draws it (`card_url()`), and every other card is the Overview's.
@@ -400,6 +419,12 @@ final class WPCPM_Administrators_Dashboard {
 				call_user_func( array( 'WPCPM_Mentors_View', 'render' ), self::people_frame() );
 			} elseif ( self::VIEW_MENTOR_IMPACT === $view && self::mentor_impact_shown() ) {
 				WPCPM_Mentor_Impact_View::render( self::people_frame() );
+			} elseif ( self::VIEW_AGREEMENTS === $view ) {
+				WPCPM_Institution_Agreements_View::render( self::people_frame() );
+			} elseif ( self::VIEW_ACCOUNTS === $view ) {
+				WPCPM_Institution_Accounts_View::render( self::people_frame() );
+			} elseif ( self::VIEW_REPORTS === $view ) {
+				WPCPM_Institution_Reports_View::render( self::people_frame() );
 			} else {
 				self::render_overview( $data, $wait );
 			}
@@ -444,19 +469,55 @@ final class WPCPM_Administrators_Dashboard {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view to read, which changes nothing.
 		$asked = isset( $_GET[ self::VIEW_ARG ] ) ? sanitize_key( wp_unslash( $_GET[ self::VIEW_ARG ] ) ) : '';
 
-		if ( self::VIEW_TALKS === $asked && self::talks_shown() ) {
-			return $asked;
+		return self::is_view( $asked ) ? $asked : 'overview';
+	}
+
+	/**
+	 * The argument that names which of a view's lists is shown, for a press that comes back to the list it was made on.
+	 *
+	 * @param string $view One of the dashboard's views.
+	 * @return string '' for a view with one list alone.
+	 */
+	public static function show_arg( $view ): string {
+		$args = array(
+			self::VIEW_AGREEMENTS => WPCPM_Institution_Agreements_View::ARG_SHOW,
+			self::VIEW_REPORTS    => WPCPM_Institution_Reports_View::ARG_SHOW,
+			self::VIEW_ACCOUNTS   => WPCPM_Institution_Accounts_View::ARG_SHOW,
+		);
+
+		return $args[ (string) $view ] ?? '';
+	}
+
+	/**
+	 * Whether the page draws a view now, asked for by its name in `?wpcpm_view=`: what `view()` answers with, what a
+	 * press may go back to (`WPCPM_Return`) and what an old address may lead to (`WPCPM_Admin_Redirects`). The two
+	 * views that read their own request, the cohort timeline and the AI Mentor transcripts, are not asked here.
+	 *
+	 * @param string $view The view's name.
+	 * @return bool
+	 */
+	public static function is_view( $view ) {
+		switch ( (string) $view ) {
+			case self::VIEW_REFERENCE:
+			case self::VIEW_WATCH:
+			case self::VIEW_STUDENTS:
+				return true;
+			case self::VIEW_TALKS:
+				return self::talks_shown();
+			case self::VIEW_MENTORS:
+				return class_exists( 'WPCPM_Mentors_View' );
+			case self::VIEW_MENTOR_IMPACT:
+				return self::mentor_impact_shown();
+			case self::VIEW_AGREEMENTS:
+				return class_exists( 'WPCPM_Institution_Agreements_View' ) && WPCPM_Institution_Agreements_View::shown();
+			case self::VIEW_ACCOUNTS:
+				return class_exists( 'WPCPM_Institution_Accounts_View' ) && WPCPM_Institution_Accounts_View::shown();
+
+			case self::VIEW_REPORTS:
+				return class_exists( 'WPCPM_Institution_Reports_View' ) && WPCPM_Institution_Reports_View::shown();
 		}
 
-		if ( self::VIEW_STUDENTS === $asked || ( self::VIEW_MENTORS === $asked && class_exists( 'WPCPM_Mentors_View' ) ) ) {
-			return $asked;
-		}
-
-		if ( self::VIEW_MENTOR_IMPACT === $asked && self::mentor_impact_shown() ) {
-			return $asked;
-		}
-
-		return in_array( $asked, array( self::VIEW_REFERENCE, self::VIEW_WATCH ), true ) ? $asked : 'overview';
+		return false;
 	}
 
 	/**
@@ -528,6 +589,65 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
+	 * One institution's application at its own place in its card, whatever its state: the address names it, so the
+	 * card draws it even past the ones it lists, and a decided one with its page and in a list drawn open
+	 * (`WPCPM_Application_Lists`). The returned address is not escaped.
+	 *
+	 * @param int $application_id The application's post ID.
+	 * @return string '' while the page has no address.
+	 */
+	public static function application_url( $application_id ) {
+		$page = self::page_url();
+
+		if ( '' === $page ) {
+			return '';
+		}
+
+		return (string) add_query_arg( WPCPM_Institution_Application::QUERY_QUEUE, (int) $application_id, $page ) . '#wpcpm-application-' . (int) $application_id;
+	}
+
+	/**
+	 * Where an institutions queue is listed: the Institutions screen's queue tab until that screen has moved. Then the
+	 * agreements have a view of their own, and the applications and the requests are listed by their cards on this page
+	 * alone, which the address asks for so the card is drawn while nothing waits in it.
+	 *
+	 * @param string $card `applications`, `agreements` or `requests`.
+	 * @return string Not escaped.
+	 */
+	private static function institution_queue( string $card ): string {
+		if ( ! WPCPM_Admin_Redirects::institutions_moved() ) {
+			return WPCPM_Admin_Redirects::institutions( 'queue' );
+		}
+
+		return 'agreements' === $card
+			? WPCPM_Admin_Redirects::institutions( 'agreements' )
+			: (string) add_query_arg( array( self::ARG_CARD => $card ), self::page_url() ) . '#wpcpm-' . $card;
+	}
+
+	/**
+	 * Whether the address asks for a queue's card, which is then drawn even while nothing waits in it: by the card's
+	 * key (`institution_queue()`), or, for the applications, by one application or a page of the decided ones.
+	 *
+	 * @param string $key  The queue's key.
+	 * @param array  $data What `WPCPM_Administrators_Cards::collect()` returned.
+	 * @return bool
+	 */
+	private static function asked_queue( string $key, array $data ): bool {
+		if ( WPCPM_Request::key( self::ARG_CARD ) === $key ) {
+			return true;
+		}
+
+		if ( 'applications' !== $key ) {
+			return false;
+		}
+
+		$asked = WPCPM_Request::id( WPCPM_Institution_Application::QUERY_QUEUE );
+		$open  = array_map( 'intval', array_column( (array) ( $data['applications']['open'] ?? array() ), 'ID' ) );
+
+		return ! empty( $data['applications']['closed_open'] ) || ( $asked > 0 && in_array( $asked, $open, true ) );
+	}
+
+	/**
 	 * The queues that wait for an Administrator's decision, in the order the page reads them: each with its
 	 * card's title, the screen it is decided on in wp-admin, the strip's tile key and what draws its card.
 	 * The mentor applications are decided on the Mentors screen and have no card here (design of 16 October
@@ -537,15 +657,14 @@ final class WPCPM_Administrators_Dashboard {
 	 * @return array<string, array> Keyed by the strip's tile key.
 	 */
 	private static function queues( array $data ) {
-		$institutions = admin_url( 'admin.php?page=wpcpm-institutions' );
-		$sponsors     = admin_url( 'admin.php?page=wpcpm-sponsors' );
-		$site         = WPCPM_Administrators_Cards::site_keeps_record();
+		$sponsors = admin_url( 'admin.php?page=wpcpm-sponsors' );
+		$site     = WPCPM_Administrators_Cards::site_keeps_record();
 
 		$queues = array(
 			'applications'         => array(
 				'card'   => 'applications',
 				'title'  => __( 'Institution applications', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'queue', $institutions ),
+				'screen' => self::institution_queue( 'applications' ),
 				'rows'   => isset( $data['applications']['open'] ) ? (array) $data['applications']['open'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_applications( $data['applications'] );
@@ -554,7 +673,7 @@ final class WPCPM_Administrators_Dashboard {
 			'agreements'           => array(
 				'card'   => 'agreements',
 				'title'  => __( 'Collaboration Agreements', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'queue', $institutions ),
+				'screen' => self::institution_queue( 'agreements' ),
 				'rows'   => isset( $data['agreements']['awaiting'] ) ? (array) $data['agreements']['awaiting'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_agreements( $data['agreements'] );
@@ -563,7 +682,7 @@ final class WPCPM_Administrators_Dashboard {
 			'reports'              => array(
 				'card'   => 'reports',
 				'title'  => __( 'Semester reports', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'reports', $institutions ),
+				'screen' => WPCPM_Admin_Redirects::institutions( 'reports' ),
 				'rows'   => isset( $data['reports']['queue'] ) ? (array) $data['reports']['queue'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_reports( $data['reports'] );
@@ -572,7 +691,7 @@ final class WPCPM_Administrators_Dashboard {
 			'requests'             => array(
 				'card'   => 'requests',
 				'title'  => __( 'Requests from institutions', 'wpcredits-program-manager' ),
-				'screen' => add_query_arg( 'tab', 'queue', $institutions ),
+				'screen' => self::institution_queue( 'requests' ),
 				'rows'   => isset( $data['requests']['open'] ) ? (array) $data['requests']['open'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_requests( $data['requests'] );
@@ -712,6 +831,7 @@ final class WPCPM_Administrators_Dashboard {
 			$n    = isset( $tile['n'] ) ? max( 0, (int) $tile['n'] ) : 0;
 
 			$queues[ $key ]['n']      = $n;
+			$queues[ $key ]['asked']  = self::asked_queue( (string) $key, $data );
 			$queues[ $key ]['anchor'] = 'wpcpm-' . sanitize_key( isset( $tile['card'] ) && '' !== (string) $tile['card'] ? (string) $tile['card'] : (string) $queue['card'] );
 			$queues[ $key ]['since']  = $n > 0 ? self::since( $queues[ $key ]['rows'], $tests ) : 0;
 
@@ -845,22 +965,7 @@ final class WPCPM_Administrators_Dashboard {
 			),
 		);
 
-		// Partnerships (the talks with schools, Task 16), after Watch: the viewer's own follow-ups due beside it, in amber, and nothing when none is.
-		if ( self::talks_shown() ) {
-			$due     = WPCPM_Institution_Talks_View::due_count( get_current_user_id() );
-			$items[] = WPCPM_Dashboard_Frame::item(
-				__( 'Partnerships', 'wpcredits-program-manager' ),
-				self::view_url( self::VIEW_TALKS ),
-				'chat',
-				array(
-					'current' => self::VIEW_TALKS === $view,
-					'badge'   => $due > 0 ? number_format_i18n( $due ) : '',
-					'tone'    => 'amber',
-				)
-			);
-		}
-
-		// Students and Mentors (People release 2), after Talks: no badge. Mentors only while its view is loaded.
+		// Students and Mentors (People release 2), after Watch: no badge. Mentors only while its view is loaded.
 		$items[] = WPCPM_Dashboard_Frame::item( __( 'Students', 'wpcredits-program-manager' ), self::view_url( self::VIEW_STUDENTS ), 'people', array( 'current' => self::VIEW_STUDENTS === $view ) );
 
 		if ( class_exists( 'WPCPM_Mentors_View' ) ) {
@@ -893,6 +998,7 @@ final class WPCPM_Administrators_Dashboard {
 		}
 
 		$mentors = isset( $counts['mentor_applications']['n'] ) ? (int) $counts['mentor_applications']['n'] : 0;
+		$schools = self::institution_items( (string) $view );
 		$admin   = array(
 			WPCPM_Dashboard_Frame::item( __( 'Students', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-students' ), 'users', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item(
@@ -904,12 +1010,17 @@ final class WPCPM_Administrators_Dashboard {
 					'badge'    => $mentors > 0 ? number_format_i18n( $mentors ) : '',
 				)
 			),
-			WPCPM_Dashboard_Frame::item( __( 'Institutions', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-institutions' ), 'building', array( 'external' => true ) ),
+			WPCPM_Dashboard_Frame::item( __( 'Institutions', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::institutions(), 'building', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Sponsors and offers', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-sponsors' ), 'tag', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Tracks', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-tool-track-builder' ), 'route', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Tools', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-tools' ), 'file', array( 'external' => true ) ),
 			WPCPM_Dashboard_Frame::item( __( 'Settings', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-settings' ), 'sliders', array( 'external' => true ) ),
 		);
+
+		// The Institutions screen leaves the list once it has moved to the group above it (1.123.139).
+		if ( WPCPM_Admin_Redirects::institutions_moved() ) {
+			array_splice( $admin, 2, 1 );
+		}
 
 		// What the page is for, at length, is in the Administrator guide, which bin/build-docs.php builds from
 		// docs/sections/ and which is published as the site's own /administrator-guide/ page: the menu's help
@@ -934,20 +1045,68 @@ final class WPCPM_Administrators_Dashboard {
 		return array(
 			'page'     => isset( $pages[ $view ] ) ? $pages[ $view ] : 'administrator',
 			'label'    => self::title(),
-			'groups'   => array(
-				array(
-					'heading' => '',
-					'items'   => $items,
-				),
-				array(
-					'heading' => __( 'In wp-admin', 'wpcredits-program-manager' ),
-					'items'   => $admin,
-				),
+			'groups'   => array_values(
+				array_filter(
+					array(
+						array(
+							'heading' => '',
+							'items'   => $items,
+						),
+						array(
+							'heading' => __( 'Institutions', 'wpcredits-program-manager' ),
+							'items'   => $schools,
+						),
+						array(
+							'heading' => __( 'In wp-admin', 'wpcredits-program-manager' ),
+							'items'   => $admin,
+						),
+					),
+					static function ( array $group ): bool {
+						return array() !== $group['items'];
+					}
+				)
 			),
 			'help'     => $help,
 			// Whose guide the frame's Ask box has a question answered from first.
 			'audience' => 'administrator',
 		);
+	}
+
+	/**
+	 * The menu's Institutions group (1.123.139): Partnerships, with the viewer's own follow-ups due beside it in amber
+	 * and nothing when none is, then Accounts, Semester reports and Agreements. Each only while its view is drawn.
+	 *
+	 * @param string $view The view drawn.
+	 * @return array[] Menu items; none while the site does not keep the institutions' record.
+	 */
+	private static function institution_items( string $view ): array {
+		$items = array();
+
+		if ( self::talks_shown() ) {
+			$due     = WPCPM_Institution_Talks_View::due_count( get_current_user_id() );
+			$items[] = WPCPM_Dashboard_Frame::item(
+				__( 'Partnerships', 'wpcredits-program-manager' ),
+				self::view_url( self::VIEW_TALKS ),
+				'chat',
+				array(
+					'current' => self::VIEW_TALKS === $view,
+					'badge'   => $due > 0 ? number_format_i18n( $due ) : '',
+					'tone'    => 'amber',
+				)
+			);
+		}
+
+		foreach ( array(
+			self::VIEW_ACCOUNTS   => array( __( 'Accounts', 'wpcredits-program-manager' ), 'users' ),
+			self::VIEW_REPORTS    => array( __( 'Semester reports', 'wpcredits-program-manager' ), 'calendar' ),
+			self::VIEW_AGREEMENTS => array( __( 'Agreements', 'wpcredits-program-manager' ), 'file' ),
+		) as $key => $shown ) {
+			if ( self::is_view( $key ) ) {
+				$items[] = WPCPM_Dashboard_Frame::item( $shown[0], self::view_url( $key ), $shown[1], array( 'current' => $key === $view ) );
+			}
+		}
+
+		return $items;
 	}
 
 	/**
@@ -1335,6 +1494,10 @@ final class WPCPM_Administrators_Dashboard {
 			// event waits, at its place, with the cue Open: nothing on it waits for a decision (the owner, 15 November
 			// 2026). It counts nothing more: `waiting()` counted only what waits.
 			$stays = 'sponsor_events' === $key && $queue['n'] <= 0;
+
+			// So does a card the address asks for: an email's link to a decided application, a page of the decided ones,
+			// and the name of an empty queue whose card is the one place that lists it (1.123.139).
+			$stays = $stays || ( ! empty( $queue['asked'] ) && $queue['n'] <= 0 );
 
 			if ( $queue['n'] <= 0 && ! $held && ! $stays ) {
 				$empty[] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( (string) $queue['screen'] ), esc_html( (string) $queue['title'] ) );

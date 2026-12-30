@@ -117,6 +117,7 @@ ck( 'a school at a stage its agreement does not lead to keeps it offered, first'
 ck( 'the assigned Administrator and the country are each the one combobox, the stored values chosen', array( has( $page, 'name="wpcpm_talks_assigned"' ), as_drawn( $page )['wpcpm_talks_assigned'] ?? null, as_drawn( $page )['country'] ?? null ), array( true, '11', PL ) );
 ck( 'labels over the boxes, and one Save, a primary', array( substr_count( $page, '>Save</button>' ), substr_count( $page, 'class="wpcpm-btn"' ) ), array( 1, 2 ) );
 ck( 'the contact person and their email shown, with the sentence that names the details card and links to it; last contact and help desk are boxes of the form now (round 2), not rows of On record', array( has( $text, 'Contact person Kontakt Jeden' ), has( $text, "Contact's email kontakt@example.test" ), has( $page, '#wpcpm-details">Your institution&#039;s details</a>' ), has( html_entity_decode( strip_tags( $page ), ENT_QUOTES ), 'Change the contact person and their email in Your institution\'s details, on the Your institution view.' ), has( $page, 'name="contact_person"' ), has( $page, 'name="last_contact"' ), has( $page, 'name="help_desk"' ), 1 === preg_match( '#<th[^>]*>Last contact</th>#', $page ) ), array( true, true, true, true, false, true, true, false ) );
+ck( 'On record says what is known of the consent to the Privacy Policy (1.123.139)', has( $text, 'Privacy consent Not recorded' ), true );
 ck( 'a note\'s row: its author the name, its moment the fact, its words after in the note\'s weight, newest first (U7)', array( 1 === preg_match( '#<span class="wpcpm-ui-list__name">Ana Admin</span><span class="wpcpm-ui-list__facts">.*?5 October 2026 09:00.*?<div class="wpcpm-ui-list__more"><p class="wpcpm-ui-note">Sent the brochure\.</p>#s', $page ), strpos( $text, 'Sent the brochure.' ) < strpos( $text, 'Spoke with the dean.' ) ), array( true, true ) );
 ck( 'and Add a note, a form of its own, with its own primary; novalidate on both', array( substr_count( $page, '<form ' ), substr_count( $page, ' novalidate ' ), has( $page, '>Add the note</button>' ) ), array( 2, 2, true ) );
 // Restored in fix round 2 (R7): the two checks the first round dropped.
@@ -190,8 +191,8 @@ ck( 'and back to Info Sent with no question, its gate rebuilt, still not settled
 
 // T4 (the trial's round, after the review): back in the active stages, the card speaks only of the accounts the leaving
 // removed (reason revoked) that are a member of no school now, with their count.
-$t4_one  = 'The account removed when it left does not come back by itself: add it again with Re-add, under Former members on Manage members.';
-$t4_many = 'The 2 accounts removed when it left do not come back by themselves: add them again with Re-add, under Former members on Manage members.';
+$t4_one  = 'The account removed when it left does not come back by itself: add it again with Re-add, under Former members on its page.';
+$t4_many = 'The 2 accounts removed when it left do not come back by themselves: add them again with Re-add, under Former members on its page.';
 $t4_old  = 'Its former members do not come back by themselves';
 $t4_any  = 'removed when it left';
 fresh();

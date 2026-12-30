@@ -42,6 +42,7 @@ class WP_Role {
 	public function remove_cap( $cap ) { unset( $this->capabilities[ $cap ] ); }
 }
 
+require_once __DIR__ . '/../includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/../includes/class-wpcpm-roles.php';
 
 /**

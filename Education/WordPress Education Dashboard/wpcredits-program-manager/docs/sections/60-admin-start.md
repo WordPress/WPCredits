@@ -8,14 +8,17 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 | --- | --- |
 | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
 | **Watch** | Look at what may need care. Nothing here waits for a decision. |
-| **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
 | **Students** | Find a student, enroll, change, graduate. |
 | **Mentors** | Find a mentor and see how many students each one has. |
 | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
 | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
 | **The program** | See sponsors, tracks and mentor engagement. |
+| **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
+| **Accounts** | Give a school its first account, and send an invitation again. |
+| **Semester reports** | Review the schools' reports, and draft one early. |
+| **Agreements** | Record an agreement, take one out of force or put it back. |
 
-The links under **In wp-admin** open the screens for accounts, applications, tracks, tools and settings.
+The last four are under **Institutions** in the menu. The links under **In wp-admin** open the screens for students, mentors, sponsors, tracks, tools and settings.
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
@@ -29,12 +32,12 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 ### Find, sort and download a long list
 
-**Students**, **Partnerships**, **Mentors** and **Mentor impact** work the same way.
+**Students**, **Mentors**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports** and **Agreements** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
-4. To sort **Students**, **Mentors** or **Mentor impact**, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**.
+4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and has no headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
 6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is.
 
@@ -44,6 +47,11 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **Partnerships** | Administrator, country, stage |
 | **Mentors** | Country, language, with or without current students |
 | **Mentor impact** | Name |
+| **Accounts** | Administrator, country, and the state of the account |
+| **Semester reports** | Administrator, country, semester |
+| **Agreements** | Administrator, country |
+
+To find students of no school, open **Students** and choose **No institution** under **Institution**.
 
 **Administrator** shows the schools a person looks after: the ones assigned to them, and the unassigned ones in their countries. In **Partnerships**, **Not assigned** shows the schools nobody has taken. Your own list also holds the unassigned schools of countries that nobody looks after.
 

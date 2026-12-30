@@ -705,6 +705,8 @@ ck(
 		'lead_owner'          => 'An Earlier Owner',
 		'program_details'     => '',
 		'application_answers' => array(),
+		'consent'             => false,
+		'created'             => '',
 		'part_of'             => '',
 		'departments'         => array(),
 	)
