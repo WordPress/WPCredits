@@ -7591,7 +7591,7 @@ msgid "Open your Student Report Card"
 msgstr ""
 
 #. translators: A link's name for screen readers. Start it with the words the link shows ("Open").
-#: blocks/sign-in/render.php:142 inc/login.php:120 patterns/cta.php:43
+#: blocks/sign-in/render.php:142 inc/login.php:121 patterns/cta.php:43
 msgid "Open your Mentor Report Card"
 msgstr ""
 
@@ -7670,21 +7670,21 @@ msgctxt "a card's link to the way into the program it names"
 msgid "Apply"
 msgstr ""
 
-#: inc/login.php:118
+#: inc/login.php:119
 msgid "You are already logged in."
 msgstr ""
 
 #. translators: %s: the "Lost your password?" link text, wrapped for emphasis.
-#: inc/login.php:142
+#: inc/login.php:145
 #, php-format
 msgid "Your account was created by the program. If you have never set a password, use %s with the email address the program has for you."
 msgstr ""
 
-#: inc/login.php:143
+#: inc/login.php:146
 msgid "Lost your password?"
 msgstr ""
 
-#: inc/login.php:150
+#: inc/login.php:153
 msgid "Code is poetry."
 msgstr ""
 
