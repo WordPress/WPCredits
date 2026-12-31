@@ -253,6 +253,21 @@ ck( 'everyone active, as the list of mentors counts them: with the Administrator
 	array( 'active' => 0, 'seen_30' => 0 ),
 ) );
 
+echo "\n=== A period (1.123.164) ===\n";
+
+// The six days before the last three: from 9 days ago up to 3 days ago.
+$within = static function ( int $time ) use ( $NOW, $DAY ): bool { return $time >= $NOW - 9 * $DAY && $time < $NOW - 3 * $DAY; };
+$period = WPCPM_Mentor_Engagement::compute( $accounts, $notes, $calls, $NOW, $within );
+ck( 'a period adds to each row what it held: the calls, those with a note, the group sessions and the notes; a canceled call, one to come and one with no start are none', array( row_of( $period, 1 )['in'], row_of( $period, 2 )['in'], row_of( $period, 3 )['in'] ), array(
+	array( 'calls' => 2, 'noted' => 1, 'sessions' => 0, 'notes' => 1 ),
+	array( 'calls' => 0, 'noted' => 0, 'sessions' => 1, 'notes' => 0 ),
+	array( 'calls' => 0, 'noted' => 0, 'sessions' => 0, 'notes' => 0 ),
+) );
+$to_come = WPCPM_Mentor_Engagement::compute( $accounts, $notes, $calls, $NOW, static function ( int $time ) use ( $NOW ): bool { return $time > $NOW; } );
+ck( 'a period to come holds no call and no session', array( row_of( $to_come, 1 )['in'], row_of( $to_come, 2 )['in'] ), array_fill( 0, 2, array( 'calls' => 0, 'noted' => 0, 'sessions' => 0, 'notes' => 0 ) ) );
+foreach ( $period['rows'] as $i => $row ) { unset( $period['rows'][ $i ]['in'] ); }
+ck( 'it changes nothing else, and with no period a row is as it was', array( $period === $out, array_key_exists( 'in', $r1 ) ), array( true, false ) );
+
 echo "\n=== Malformed input (Review Focus 2 and 3) ===\n";
 
 $odd = WPCPM_Mentor_Engagement::compute(

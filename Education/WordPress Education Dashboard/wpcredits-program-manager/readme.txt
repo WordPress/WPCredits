@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.163
+Stable tag: 1.123.164
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.164 =
+
+Administrators see what mentors do on one page, and mentors can say how many hours they gave.
+
+* **Mentor activity** on the Administrator Dashboard has a row for each mentor: their students, last visit, calls, group sessions, notes and hours, for the month, quarter or semester you choose. The list can be sorted, narrowed and saved as a file.
+* Once a month the Mentor Report Card can ask a mentor how many hours they gave, and for which contribution areas. It starts from the calls and sessions on record. A mentor sees their own hours and nobody else's.
+* The question is off until an Administrator ticks **Ask mentors how many hours they gave** in the settings.
+* **Hours by area** adds the hours up, and marks an area where fewer than five mentors gave hours as too small to publish.
+* Claude can answer how many hours mentors gave, by area and without names. It leaves out an area where fewer than five mentors gave hours.
 
 = 1.123.163 =
 

@@ -151,7 +151,7 @@ echo "\n=== The institution writer is unchanged ===\n";
 $inst = WPCPM_Institution_Audit::record( array_merge( $base, array( 'kind' => 'member_added', 'institution' => $I, 'message' => 'x' ) ) );
 ck( 'an institution row carries the institution key', get_post_meta( $inst, WPCPM_Institution_Audit::META_INSTITUTION, true ), $I );
 ck( 'and no sponsor key', isset( $GLOBALS['pmeta'][ $inst ][ WPCPM_Institution_Audit::META_SPONSOR ] ), false );
-ck( 'the grounds a row may carry, a tutor\'s among them since Institutions release 1, and a student\'s appended since People release 1', WPCPM_Institution_Audit::grounds(), array( 'manager', 'member', 'tutor', 'system', 'student' ) );
+ck( 'the grounds a row may carry, a tutor\'s among them since Institutions release 1, a student\'s since People release 1 and a mentor\'s since 1.123.164', WPCPM_Institution_Audit::grounds(), array( 'manager', 'member', 'tutor', 'system', 'mentor', 'student' ) );
 $tutor_row = WPCPM_Institution_Audit::record( array_merge( $base, array( 'kind' => 'member_added', 'institution' => $I, 'message' => 'x', 'ground' => 'tutor' ) ) );
 ck( 'a row on the tutor ground is written, and keeps it', is_int( $tutor_row ) ? get_post_meta( $tutor_row, WPCPM_Institution_Audit::META_GROUND, true ) : 'no row', 'tutor' );
 $inst_bad = WPCPM_Institution_Audit::record( array_merge( $base, array( 'kind' => 'x', 'institution' => '' ) ) );
@@ -583,6 +583,7 @@ foreach ( glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' )
 }
 ck( 'no file includes/modules/class-wpcpm-institution-*.php holds GROUND_STUDENT or a \'ground\' => \'student\' pair, but the audit\'s definition and its grounds()', $named, array() );
 ck( 'the source check reads files: the institution files are there, the audit among them', count( glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ) ) > 20 && in_array( 'class-wpcpm-institution-audit.php', array_map( 'basename', glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ) ), true ), true );
+ck( 'a mentor acting on their own record has a ground of their own, and no institution policy gives it (1.123.164)', array( $constant( 'GROUND_MENTOR' ), in_array( 'mentor', WPCPM_Institution_Audit::grounds(), true ), false === strpos( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-policy.php' ), "GROUND_MENTOR" ) ), array( 'mentor', true, true ) );
 ck( 'and the check would see the pair: it matches a planted line', 1 === preg_match( "/'ground'\s*=>\s*'student'/", "array( 'ground'  =>  'student' )" ), true );
 
 echo "\n=== A save of the AI Mentor's persona ===\n";

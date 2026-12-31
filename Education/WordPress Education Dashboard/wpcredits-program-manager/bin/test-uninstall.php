@@ -699,6 +699,7 @@ $named_options = array(
 	'wpcpm_student_flags_list_lock',       // WPCPM_Student_Flags::LIST_LOCK: a request that died changing the stored list.
 	'wpcpm_report_pictures_unnamed',       // WPCPM_Report_Pictures::OPT_UNNAMED: the screenshot files no record names.
 	'wpcpm_student_checklist_on_since',    // WPCPM_Student_Checklist::OPT_ON_SINCE.
+	'wpcpm_mentor_hours_asked',            // WPCPM_Mentor_Hours::OPT_ASKED: the months mentors were asked for their hours.
 	'wpcpm_start_here_page_id',            // WPCPM_Start_Pages::OPT_START.
 	'wpcpm_team_matcher_page_id',          // WPCPM_Start_Pages::OPT_MATCHER.
 	'wpcpm_airtable_backoff',              // WPCPM_Airtable::BACKOFF_OPTION.
@@ -927,7 +928,7 @@ $trashed_bulk = a_post( 'wpcpm_bulk_change', 'trash' );
 // A mentor record and a person note (People release 1), each with the meta it holds, and one of each an
 // Administrator removed (the status wpcpm_removed, which nothing in this file registers): each class's
 // delete_all() names both statuses, so the clean-up must take the removed one with it.
-$mentor_rec         = a_post( 'wpcpm_mentor_rec', 'private', array( '_wpcpm_mrec_key' => 'mntSEED0000000001', '_wpcpm_mrec_name' => 'Mentor A', '_wpcpm_mrec_email' => 'mentor-a@example.test', '_wpcpm_mrec_before' => array( 'author' => 0, 'meta' => array() ) ) );
+$mentor_rec         = a_post( 'wpcpm_mentor_rec', 'private', array( '_wpcpm_mrec_key' => 'mntSEED0000000001', '_wpcpm_mrec_name' => 'Mentor A', '_wpcpm_mrec_email' => 'mentor-a@example.test', '_wpcpm_mrec_given' => array( '2026-11' => array( 'hours' => 3.5, 'areas' => array(), 'at' => 1 ) ), '_wpcpm_mrec_before' => array( 'author' => 0, 'meta' => array() ) ) );
 $removed_mentor_rec = a_post( 'wpcpm_mentor_rec', 'wpcpm_removed', array( '_wpcpm_mrec_key' => 'mntSEED0000000002', '_wpcpm_mrec_name' => 'Mentor B' ) );
 $person_note        = a_post( 'wpcpm_person_note', 'private', array( '_wpcpm_pnote_for' => 'enrSEED0000000001', '_wpcpm_pnote_author' => 1, '_wpcpm_pnote_text' => 'Asked about the next session.' ) );
 $removed_note       = a_post( 'wpcpm_person_note', 'wpcpm_removed', array( '_wpcpm_pnote_for' => 'mntSEED0000000002', '_wpcpm_pnote_author_name' => 'An imported name', '_wpcpm_pnote_text' => 'Moved to another track.' ) );
@@ -1624,6 +1625,7 @@ $names = array(
 	'WPCPM_Student_Flags::LIST_LOCK'                => 'wpcpm_student_flags_list_lock',
 	'WPCPM_Report_Pictures::OPT_UNNAMED'            => 'wpcpm_report_pictures_unnamed',
 	'WPCPM_Student_Checklist::OPT_ON_SINCE'         => 'wpcpm_student_checklist_on_since',
+	'WPCPM_Mentor_Hours::OPT_ASKED'                 => 'wpcpm_mentor_hours_asked',
 	'WPCPM_Start_Pages::OPT_START'                  => 'wpcpm_start_here_page_id',
 	'WPCPM_Start_Pages::OPT_MATCHER'                => 'wpcpm_team_matcher_page_id',
 	'WPCPM_Student_Flags::META_REMINDED'            => 'wpcpm_student_reminded',

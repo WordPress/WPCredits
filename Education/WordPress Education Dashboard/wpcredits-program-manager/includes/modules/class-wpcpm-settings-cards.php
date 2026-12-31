@@ -191,7 +191,7 @@ final class WPCPM_Settings_Cards {
 			'student-report-card'   => __( 'What a student sees first after logging in.', 'wpcredits-program-manager' ),
 			'quiet-students'        => __( 'Whether the site looks every day for students nobody has heard from, and after how many days a student counts as quiet.', 'wpcredits-program-manager' ),
 			'mentor-applications'   => __( 'What happens after an application to mentor is selected.', 'wpcredits-program-manager' ),
-			'mentors-on-program'    => __( 'Where a mentor lands after logging in, how many students one mentor takes, and what happens to the account of a mentor who stops.', 'wpcredits-program-manager' ),
+			'mentors-on-program'    => __( 'Where a mentor lands after logging in, whether mentors are asked for their hours, how many students one mentor takes, and what happens when a mentor stops.', 'wpcredits-program-manager' ),
 			'areas'                 => __( 'Which Administrator a new institution goes to: its country\'s first, then its region\'s.', 'wpcredits-program-manager' ),
 			'school-accounts'       => __( 'What an institution\'s people can do here, and what happens when it leaves.', 'wpcredits-program-manager' ),
 			'agreements-reports'    => __( 'When an agreement is overdue, and when semester reports are drafted.', 'wpcredits-program-manager' ),
@@ -1009,7 +1009,8 @@ final class WPCPM_Settings_Cards {
 	}
 
 	/**
-	 * Mentors on the program: where a mentor lands, the students each one takes, and the rule for one who stops.
+	 * Mentors on the program: where a mentor lands, whether they are asked for their hours, the students each one takes,
+	 * and the rule for one who stops.
 	 *
 	 * @param array $settings Current settings.
 	 */
@@ -1021,6 +1022,12 @@ final class WPCPM_Settings_Cards {
 			__( 'A mentor who followed a link to another page still gets that page. Administrators are not affected.', 'wpcredits-program-manager' ),
 			class_exists( 'WPCPM_Mentors_Dashboard' ) ? (string) WPCPM_Mentors_Dashboard::page_url() : '',
 			__( 'Mentor Report Card', 'wpcredits-program-manager' ),
+			$settings
+		);
+		self::box(
+			'mentor_hours_ask',
+			__( 'Ask mentors how many hours they gave', 'wpcredits-program-manager' ),
+			__( 'Once a month, on their Mentor Report Card. Nobody is emailed. Turn it on only when the Privacy Notice says so. When it is off, the hours already given stay.', 'wpcredits-program-manager' ),
 			$settings
 		);
 		self::number(

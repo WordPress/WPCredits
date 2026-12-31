@@ -63,7 +63,7 @@ class WPCPM_Abilities {
 	 * The abilities, named by the plugin's prefix as its REST namespace `wpcpm/v1` is. The adapter turns
 	 * `wpcpm/program-counts` into the tool name `wpcpm-program-counts`.
 	 *
-	 * All thirteen read, and only an Administrator may call them. The two writes a signed-in student made for
+	 * All fourteen read, and only an Administrator may call them. The two writes a signed-in student made for
 	 * themselves (1.123.103) are not registered: they needed a student, and the MCP address lets in only
 	 * Administrators, so nobody could call them (OWASP review of 27 November 2026, finding 5). Their
 	 * builders stay in `WPCPM_Ability_Answers` for a server a student can reach.
@@ -74,6 +74,7 @@ class WPCPM_Abilities {
 		'wpcpm/mentor-engagement-summary',
 		'wpcpm/institution-summary',
 		'wpcpm/assigned-institutions',
+		'wpcpm/mentor-hours',
 		'wpcpm/waiting-students',
 		'wpcpm/quiet-students',
 		'wpcpm/institution-students',
@@ -85,8 +86,8 @@ class WPCPM_Abilities {
 	);
 
 	/**
-	 * The abilities that look people up: seven of the thirteen in `NAMES`, after Phase A's four and
-	 * `wpcpm/assigned-institutions`, before `wpcpm/search-guides`. Four of them are lists, 25 people a page (owner,
+	 * The abilities that look people up: seven of the fourteen in `NAMES`, after Phase A's four,
+	 * `wpcpm/assigned-institutions` and `wpcpm/mentor-hours`, before `wpcpm/search-guides`. Four of them are lists, 25 people a page (owner,
 	 * 31 December 2026): the students who wait for a decision, those gone quiet, those of one institution and the active
 	 * mentors. They answer by record id and never by
 	 * name, and they share a third ceiling, `mcp_people_per_hour`, claimed in `answer()` after the answers'
@@ -143,6 +144,7 @@ class WPCPM_Abilities {
 		'wpcpm/waiting-for-decision'  => array( 'tiles[].label', 'syncs[].label' ),
 		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.administrator', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer', 'matches[].contact.name', 'matches[].contact.email' ),
 		'wpcpm/assigned-institutions' => array( 'institutions[].name', 'institutions[].stage', 'institutions[].country', 'institutions[].city', 'institutions[].next_step', 'administrator', 'administrators[].name' ),
+		'wpcpm/mentor-hours'          => array( 'areas[].name' ),
 		'wpcpm/waiting-students'      => array( 'students[].institution.name', 'students[].track', 'students[].preferred_language', 'students[].course_asked', 'students[].school_courses[]', 'students[].languages[]' ),
 		'wpcpm/quiet-students'        => array( 'institution.name', 'schools[].name', 'students[].institution.name' ),
 		'wpcpm/institution-students'  => array( 'institution.name', 'schools[].name', 'students[].status', 'students[].team' ),
@@ -265,7 +267,7 @@ class WPCPM_Abilities {
 	 * pages accept whole strings and floats, with follow-up and name ties ordered by record ID.
 	 * The abilities come in the order of `NAMES`. A name that has no words here, or whose builder
 	 * `WPCPM_Ability_Answers` does not have, is left out, so that an ability is registered only once all of
-	 * it exists; all thirteen have both, and the suite checks that `definitions()` holds every name of `NAMES`
+	 * it exists; all fourteen have both, and the suite checks that `definitions()` holds every name of `NAMES`
 	 * in its order, so a name can never be left out unseen.
 	 *
 	 * @return array[] Name => the arguments.
@@ -309,6 +311,11 @@ class WPCPM_Abilities {
 				__( 'Schools assigned to an Administrator', 'wpcredits-program-manager' ),
 				__( 'Every institution whose Partnership card is assigned to you or, when you give a name, to that Administrator, 25 a page, the soonest follow-up first and those with none last: each one\'s record id, name, stage, country, city, next step, follow-up, last contact and first students dates, estimated students, how many partnership notes it has and the day of the newest, with the address of its page on the site. Open leads are counted, not listed. It also names every Administrator with a school or an open lead, with how many. Ask One institution by record id for its notes and sign-up answers. A record marked Spam is never listed.', 'wpcredits-program-manager' ),
 				'assigned',
+			),
+			'wpcpm/mentor-hours'              => array(
+				__( 'Mentor hours', 'wpcredits-program-manager' ),
+				__( 'How many hours the mentors say they gave in a month, a quarter or a semester, by contribution area, as the Hours by area card adds them up, with how many mentors answered and how many were asked. An area with fewer than five mentors, in the period or in one of its months, is named without its hours, and the answer gives no total, which would give them away. No mentor is named.', 'wpcredits-program-manager' ),
+				'mentor_hours',
 			),
 			'wpcpm/waiting-students'          => array(
 				__( 'Students waiting for a decision', 'wpcredits-program-manager' ),

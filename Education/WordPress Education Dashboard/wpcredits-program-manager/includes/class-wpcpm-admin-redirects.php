@@ -112,15 +112,16 @@ final class WPCPM_Admin_Redirects {
 	);
 	/** The Accounts tab's one view of its own: the mentors with no current student. */
 	const MENTORS_FREE = 'no-students';
-	/** The argument that narrowed the Engagement tab, and its views, each with the choices of the Mentors view it became. */
+	/** The argument that narrowed the Engagement tab, and its views, each with the choices of Mentor activity it became. */
 	const ARG_ENGAGEMENT   = 'engagement_view';
 	const ENGAGEMENT_LISTS = array(
-		'all'      => array( 'wpcpm_mentors_show' => 'all' ),
-		'students' => array( 'wpcpm_mentors_students' => 'with' ),
-		'never'    => array( 'wpcpm_mentors_follow' => 'never' ),
-		'quiet'    => array( 'wpcpm_mentors_follow' => 'quiet' ),
-		'idle'     => array( 'wpcpm_mentors_follow' => 'idle' ),
-		'no-hours' => array( 'wpcpm_mentors_follow' => 'no-hours' ),
+		'all'      => array( 'wpcpm_activity_show' => 'all' ),
+		'staff'    => array( 'wpcpm_activity_show' => 'administrators' ),
+		'students' => array( 'wpcpm_activity_students' => 'with' ),
+		'never'    => array( 'wpcpm_activity_follow' => 'never' ),
+		'quiet'    => array( 'wpcpm_activity_follow' => 'quiet' ),
+		'idle'     => array( 'wpcpm_activity_follow' => 'idle' ),
+		'no-hours' => array( 'wpcpm_activity_follow' => 'no-hours' ),
 	);
 	/** The arguments of the Sponsors screen: the company in its form, an application, and a report. */
 	const ARG_EDIT          = 'edit';
@@ -640,26 +641,28 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
-	 * The new address of the Mentors screen and of its two lists of people, the accounts and the engagement: the Mentors
-	 * view, which is both. The Sync tab ran nothing any more, so it is the mentors too.
+	 * The new address of the Mentors screen and of its two lists of people: the accounts are the Mentors view, the
+	 * engagement is Mentor activity. The Sync tab ran nothing any more, so it is the mentors too.
 	 *
 	 * @param array $query The old address's arguments, unslashed.
 	 * @return string '' for a view the site does not draw.
 	 */
 	private static function mentors_target( array $query ): string {
-		if ( ! WPCPM_Administrators_Dashboard::is_view( 'mentors' ) ) {
+		$engaged = 'engagement' === self::word( $query, 'tab' );
+		$view    = $engaged ? 'mentor-activity' : 'mentors';
+
+		if ( ! WPCPM_Administrators_Dashboard::is_view( $view ) ) {
 			return '';
 		}
 
-		$url  = (string) WPCPM_Administrators_Dashboard::view_url( 'mentors' );
-		$tab  = self::word( $query, 'tab' );
-		$find = array_diff( array( 'wpcpm_mentors_find' => rawurlencode( self::text( $query, self::ARG_SEARCH ) ) ), array( '' ) );
+		$url  = (string) WPCPM_Administrators_Dashboard::view_url( $view );
+		$find = array_diff( array( ( $engaged ? 'wpcpm_activity_find' : 'wpcpm_mentors_find' ) => rawurlencode( self::text( $query, self::ARG_SEARCH ) ) ), array( '' ) );
 
-		if ( 'engagement' === $tab ) {
+		if ( $engaged ) {
 			$choice = self::ENGAGEMENT_LISTS[ self::word( $query, self::ARG_ENGAGEMENT ) ] ?? array();
 
 			// That tab's views held the active mentors, and its search looked in all of them.
-			return (string) add_query_arg( $choice + ( array() !== $find && array() === $choice ? array( 'wpcpm_mentors_show' => 'all' ) : array() ) + $find, $url );
+			return (string) add_query_arg( $choice + ( array() !== $find && array() === $choice ? array( 'wpcpm_activity_show' => 'all' ) : array() ) + $find, $url );
 		}
 
 		$list   = self::word( $query, self::ARG_LIST );

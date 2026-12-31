@@ -692,6 +692,7 @@ ck(
 		'application' => '_wpcpm_mrec_application',
 		'help_desk'   => '_wpcpm_mrec_help_desk',
 		'since'       => '_wpcpm_mrec_since',
+		'given'       => '_wpcpm_mrec_given',
 		'airtable'    => '_wpcpm_mrec_airtable',
 		'source'      => '_wpcpm_mrec_source',
 	)
@@ -716,7 +717,8 @@ ck( 'a private post of the type, the account its author, the key alone its title
 
 $expected_meta = array();
 foreach ( WPCPM_Mentor_Records::FIELDS as $field => $meta_key ) {
-	if ( 'source' === $field ) {
+	// The hours given are the mentor's own answers (1.123.164): no fill gives them.
+	if ( 'source' === $field || 'given' === $field ) {
 		continue;
 	}
 	$expected_meta[ $meta_key ] = 'email' === $field ? 'mentor.a@example.org' : wpcpm_test_as_meta( $given[ $field ] );
@@ -734,7 +736,7 @@ ck( 'no user_id meta: the account is the post\'s author', isset( $GLOBALS['pmeta
 $got = WPCPM_Mentor_Records::get( $a_id );
 $expected_get = array();
 foreach ( array_keys( WPCPM_Mentor_Records::FIELDS ) as $field ) {
-	$expected_get[ $field ] = 'source' === $field ? $source : $expected_meta[ WPCPM_Mentor_Records::FIELDS[ $field ] ];
+	$expected_get[ $field ] = 'source' === $field ? $source : ( $expected_meta[ WPCPM_Mentor_Records::FIELDS[ $field ] ] ?? '' );
 }
 $expected_get['application'] = 0;
 $expected_get['post_id']     = $a_id;
@@ -1366,6 +1368,20 @@ foreach ( array( 'key' => 'mntSITE00000000Z9', 'state' => 'inactive', 'airtable'
 $removed_id = WPCPM_Mentor_Records::find_by_key( $removed_key, true );
 ck( 'an unknown post and a removed record: wpcpm_mrec_unknown', array( said( WPCPM_Mentor_Records::patch( 99999, array( 'hours' => 1 ), 7, 'manager' ) ), said( WPCPM_Mentor_Records::patch( $removed_id, array( 'hours' => 1 ), 7, 'manager' ) )[0] ?? null ), array( array( 'wpcpm_mrec_unknown', 'The mentor record was not found.' ), 'wpcpm_mrec_unknown' ) );
 
+echo "\n=== The hours a mentor gave (1.123.164) ===\n";
+
+$gv_key   = 'mntGIVEN000000001';
+$gv_id    = WPCPM_Mentor_Records::insert( array( 'key' => $gv_key, 'state' => 'active', 'name' => 'Example Giver', 'email' => 'giver@example.org' ), 0, 'system' );
+$gv_first = array( '2026-11' => array( 'hours' => 3.5, 'areas' => array( 'Polyglots' ), 'at' => 1796083200 ) );
+wpcpm_test_fresh();
+$gv_done = WPCPM_Mentor_Records::patch( $gv_id, array( 'given' => $gv_first ), 7, 'mentor', array( 'given' => '' ) );
+$gv_row  = wpcpm_test_last( wpcpm_test_mrec_rows( $gv_key ) );
+ck( 'a month is kept with the record, on the mentor\'s own ground', array( is_array( $gv_done ) ? array_keys( $gv_done ) : said( $gv_done ), get_post_meta( $gv_id, '_wpcpm_mrec_given', true )['2026-11']['areas'] ?? null, $gv_row['ground'], $gv_row['actor'] ), array( array( 'given' ), array( 'Polyglots' ), 'mentor', 7 ) );
+ck( 'its history row says that the hours given changed, and never how many', array( $gv_row['message'], $gv_row['data'] ), array( 'Hours given changed.', array( 'given' => array( 'changed' => true ) ) ) );
+wpcpm_test_fresh();
+$gv_late = WPCPM_Mentor_Records::patch( $gv_id, array( 'given' => array() ), 7, 'mentor', array( 'given' => '' ) );
+ck( 'a save made on what the record no longer holds writes nothing', array( said( $gv_late )[0] ?? null, wpcpm_test_mrec_writes(), get_post_meta( $gv_id, '_wpcpm_mrec_given', true )['2026-11']['areas'] ?? null ), array( 'wpcpm_mrec_changed', 0, array( 'Polyglots' ) ) );
+
 echo "\n=== set_state() ===\n";
 
 wpcpm_test_fresh();
@@ -1541,6 +1557,9 @@ ck( 'the key, the state, the country, since, the languages, the expertise, the h
 $e_row = wpcpm_test_last( wpcpm_test_mrec_rows( $e_key ) );
 ck( 'one row, "Erased.", data erased true, actor 7 on the manager ground', array( count( wpcpm_test_mrec_rows( $e_key ) ), $e_row['message'], $e_row['data'], $e_row['actor'], $e_row['ground'] ), array( 2, 'Erased.', array( 'erased' => true ), 7, 'manager' ) );
 ck( 'one action carrying each field blanked', array( count( $GLOBALS['actions'] ), array_keys( $GLOBALS['actions'][0]['args'][1] ?? array() ), $GLOBALS['actions'][0]['args'][1]['name'] ?? null ), array( 1, $erased, array( 'from' => 'Erasable Mentor', 'to' => 'Erased' ) ) );
+wpcpm_test_fresh();
+$gv_erased = wpcpm_test_mrec_erase( $gv_id, 7 );
+ck( 'erase() takes the hours given with the name and the address', array( is_array( $gv_erased ) ? $gv_erased : said( $gv_erased ), WPCPM_Mentor_Records::get( $gv_id )['given'] ?? null ), array( array( 'name', 'email', 'sponsorship', 'answers', 'given' ), '' ) );
 $e2_id = WPCPM_Mentor_Records::insert( array( 'key' => 'mntERASE000000002', 'state' => 'active', 'name' => 'Second Erasable' ), 0, 'system' );
 wpcpm_test_mrec_erase( $e2_id, 0 );
 ck( 'erase() by the system writes its row on the system ground', wpcpm_test_last( wpcpm_test_mrec_rows( 'mntERASE000000002' ) )['ground'], 'system' );
@@ -1844,7 +1863,8 @@ foreach ( $it as $file ) {
 sort( $callers );
 // Widened by each task that calls a writer, naming itself. The accounts' class writes the address alone, when its
 // person changes it on their account: it asks the setting and the freeze first (bin/test-people-accounts.php).
-ck( 'no file under includes/ but this class, the activation, the mentor card, the accounts\' class and the eraser of WordPress\'s privacy tools call insert(), patch(), set_state(), blank_address() or erase()', $callers, array( 'includes/modules/class-wpcpm-mentor-activation.php', 'includes/modules/class-wpcpm-mentor-card.php', 'includes/modules/class-wpcpm-people-accounts.php', 'includes/modules/class-wpcpm-people-privacy.php' ) );
+// The hours' class writes the hours a mentor gave alone, as the mentor saves them (bin/test-mentor-hours.php).
+ck( 'no file under includes/ but this class, the activation, the mentor card, the mentor\'s hours, the accounts\' class and the eraser of WordPress\'s privacy tools call insert(), patch(), set_state(), blank_address() or erase()', $callers, array( 'includes/modules/class-wpcpm-mentor-activation.php', 'includes/modules/class-wpcpm-mentor-card.php', 'includes/modules/class-wpcpm-mentor-hours.php', 'includes/modules/class-wpcpm-people-accounts.php', 'includes/modules/class-wpcpm-people-privacy.php' ) );
 
 $blankers = array();
 $it       = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) );

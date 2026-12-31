@@ -3976,6 +3976,51 @@ $impact_member = WPCPM_Administrators_Dashboard::render( array() );
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
 ck( 'Mentor impact: an account that is no Administrator gets nothing of the view, and the view is not asked', array( has( $impact_member, 'data-mentor-impact-view' ), has( $impact_member, 'wpcpm-frame' ), WPCPM_Mentor_Impact_View::$calls ), array( false, false, array() ) );
 unset( $GLOBALS['impact_shown'] );
+// Mentor activity (1.123.164; its own suite: bin/test-mentor-activity-view.php); here the page's part, as Mentor impact's above. The
+// card Mentor engagement was on The program until then, and still is while the view is not drawn.
+if ( ! class_exists( 'WPCPM_Mentor_Activity_View' ) ) {
+	class WPCPM_Mentor_Activity_View {
+		public static $calls = array();
+		public static function shown(): bool {
+			return ! empty( $GLOBALS['activity_shown'] );
+		}
+		public static function render( array $frame = array() ): void {
+			self::$calls[] = array( array_keys( $frame ), $frame['page_name'] ?? null, is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-mentor-activity-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+	}
+}
+$activity_at = static function ( $view ) {
+	$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = $view;
+	$html = WPCPM_Administrators_Dashboard::render( array() );
+	unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+	return $html;
+};
+$activity_uid   = $GLOBALS['uid'];
+$GLOBALS['uid'] = 3;
+$activity_off  = $activity_at( 'mentor-activity' );
+$activity_card = WPCPM_Administrators_Dashboard::card_url( 'mentor-engagement' );
+$activity_ref  = $activity_at( 'reference' );
+ck( 'Mentor activity: while the record is not in charge the Overview is drawn, the menu has no row, and the card Mentor engagement is on The program', array( has( $activity_off, 'wpcpm-administrator--overview' ), has( $activity_off, 'wpcpm_view=mentor-activity"' ), WPCPM_Mentor_Activity_View::$calls, $activity_card, has( $activity_ref, 'id="wpcpm-mentor-engagement"><details' ), has( $activity_ref, 'programs running and how the mentors use the site, then' ) ), array( true, false, array(), $admin_page_url . '?wpcpm_view=reference#wpcpm-mentor-engagement', true, true ) );
+$GLOBALS['activity_shown'] = $GLOBALS['impact_shown'] = true;
+$activity_page = $activity_at( 'mentor-activity' );
+$activity_nav  = menu_items( $activity_page );
+ck( 'Mentor activity: the view is drawn with the frame the Mentors view gets, its row before Mentor impact, current, with no badge', array( has( $activity_page, 'wpcpm-administrator--mentor-activity' ), WPCPM_Mentor_Activity_View::$calls, array_slice( array_keys( $activity_nav ), (int) array_search( 'Mentor activity', array_keys( $activity_nav ), true ), 2 ), $activity_nav['Mentor activity']['url'] ?? null, $activity_nav['Mentor activity']['current'] ?? null, $activity_nav['Mentor activity']['badge'] ?? null ), array( true, array( array( array( 'page_name', 'messages' ), '', true ) ), array( 'Mentor activity', 'Mentor impact' ), $admin_page_url . '?wpcpm_view=mentor-activity', true, '' ) );
+$activity_ref = $activity_at( 'reference' );
+ck( 'the figures moved with it: a link to the card Mentor engagement opens it there, and The program holds none of them, but at the anchor a line that leads to them', array(
+	WPCPM_Administrators_Dashboard::card_url( 'mentor-engagement' ),
+	substr_count( $activity_ref, 'wpcpm-mentor-engagement' ),
+	has( $activity_ref, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted" id="wpcpm-mentor-engagement">How the mentors use the site is on <a href="' . $admin_page_url . '?wpcpm_view=mentor-activity">Mentor activity</a>.</p>' ),
+	has( $activity_ref, 'seen in the last 30 days' ),
+	has( $activity_ref, 'The sponsors, the programs running and what the mentoring adds up to, then the tools from our sponsors.' ),
+), array( $admin_page_url . '?wpcpm_view=mentor-activity#wpcpm-mentor-engagement', 1, true, false, true ) );
+$GLOBALS['uid']                    = 21;
+WPCPM_Mentor_Activity_View::$calls = array();
+$activity_member                   = $activity_at( 'mentor-activity' );
+$GLOBALS['uid']                    = $activity_uid;
+ck( 'Mentor activity: an account that is no Administrator gets nothing of the view, and the view is not asked', array( has( $activity_member, 'data-mentor-activity-view' ), WPCPM_Mentor_Activity_View::$calls ), array( false, array() ) );
+unset( $GLOBALS['impact_shown'], $GLOBALS['activity_shown'] );
 // The Mentor Status Checker (its own suite: bin/test-mentor-checker-view.php); here the page's part. It is a view
 // whoever keeps the record, so its row is in every menu from here on.
 $GLOBALS['uid'] = 3;
@@ -10792,8 +10837,11 @@ list( $mv_last, $mv_done )  = $mv_wp_admin( array(), true );
 $mv_row                     = menu_items( $mv_done )['Security, mail, advanced'] ?? array();
 ck( 'once every screen has moved the menu has no section In wp-admin: the security, mail and advanced settings are a row under Settings, marked as leaving the dashboard', array( $mv_last, $mv_row['external'] ?? null, $mv_row['url'] ?? null, has( $mv_done, 'In wp-admin' ) ), array( array( 'Settings', 'Security, mail, advanced' ), true, 'https://example.test/wp-admin/admin.php?page=wpcpm-settings', false ) );
 ck( 'a tool still listed there brings the section back, with Tools before that row, and so does a screen that has not moved', array( $mv_wp_admin( array( 'example-tool' => true ), true )[0], $mv_wp_admin( array(), false )[0] ), array( array( 'Settings', array( 'In wp-admin', array( 'Tools', 'Security, mail, advanced' ) ) ), array( 'Settings', array( 'In wp-admin', array( 'Sponsors and offers', 'Security, mail, advanced' ) ) ) ) );
-$mv_engaged = capture( static function () use ( $me_summary ) { WPCPM_Administrators_Cards::render_mentor_engagement( $me_summary ); } );
-ck( 'the Mentor engagement card leads to the Mentors view, and names no screen of wp-admin', array( ends_with( $mv_engaged, card_foot( $admin_page_url . '?wpcpm_view=mentors', 'Open the Mentors view' ) ), has( $mv_engaged, 'wp-admin' ), has( $mv_engaged, 'Engagement tab' ) ), array( true, false, false ) );
+// 1.123.164: the card Mentor engagement led to the Mentors view here until its figures moved to Mentor activity.
+$GLOBALS['activity_shown'] = true;
+$mv_engaged                = $activity_at( 'reference' );
+unset( $GLOBALS['activity_shown'] );
+ck( 'the way to how the mentors use the site leads to Mentor activity, and names no screen of wp-admin', array( has( $mv_engaged, 'id="wpcpm-mentor-engagement">How the mentors use the site is on <a href="' . $admin_page_url . '?wpcpm_view=mentor-activity">' ), has( $mv_engaged, 'page=wpcpm-mentors' ), has( $mv_engaged, 'Engagement tab' ) ), array( true, false, false ) );
 $mv_cards = array(
 	capture( static function () { WPCPM_Administrators_Cards::render_applications( array() ); } ),
 	capture( static function () { WPCPM_Administrators_Cards::render_agreements( array() ); } ),

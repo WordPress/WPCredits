@@ -169,6 +169,9 @@ class WPCPM_Institution_Audit {
 	 */
 	const GROUND_STUDENT = 'student';
 
+	/** A mentor acting on their own mentor record (1.123.164): the hours they gave. No institution policy gives it. */
+	const GROUND_MENTOR = 'mentor';
+
 	const EVIDENCE_INDEX = 'index';
 	const EVIDENCE_CACHE = 'cache';
 	const EVIDENCE_LIVE  = 'live';
@@ -232,7 +235,7 @@ class WPCPM_Institution_Audit {
 	 * @return string[]
 	 */
 	public static function grounds() {
-		return array( self::GROUND_MANAGER, self::GROUND_MEMBER, self::GROUND_TUTOR, self::GROUND_SYSTEM, self::GROUND_STUDENT );
+		return array( self::GROUND_MANAGER, self::GROUND_MEMBER, self::GROUND_TUTOR, self::GROUND_SYSTEM, self::GROUND_MENTOR, self::GROUND_STUDENT );
 	}
 
 	/**

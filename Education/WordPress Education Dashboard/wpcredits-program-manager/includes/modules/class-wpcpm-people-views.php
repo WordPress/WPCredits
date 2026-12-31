@@ -1298,7 +1298,8 @@ final class WPCPM_People_Views {
 
 	/**
 	 * `wpcpm_mentor_rec_changed`: a mentor record's change reaches the mentor's list and keys, the directory and the
-	 * sponsorship index. A removed record is read as removed: its row leaves the list view and its list is deleted.
+	 * sponsorship index. A removed record is read as removed: its row leaves the list view and its list is deleted. The
+	 * hours a mentor gave are on none of them, so a save of those alone rebuilds nothing.
 	 *
 	 * @param mixed $key     The mentor key.
 	 * @param mixed $changes Field => `array( 'from' => ..., 'to' => ... )`.
@@ -1307,6 +1308,10 @@ final class WPCPM_People_Views {
 	 */
 	public static function on_mentor_rec_changed( $key, $changes, $actor ): void {
 		if ( ! WPCPM_People::on_site() ) {
+			return;
+		}
+
+		if ( is_array( $changes ) && array( 'given' ) === array_keys( $changes ) ) {
 			return;
 		}
 

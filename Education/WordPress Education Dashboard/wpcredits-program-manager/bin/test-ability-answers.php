@@ -4915,5 +4915,97 @@ $allowed = array_filter( WPCPM_Ability_Answers::output_schema( 'quiet_students' 
 ck( 'every kind of activity the site tells apart is one the answer can give, and no other', array( array_values( array_diff( $kinds[1], $allowed ) ), array_values( array_diff( $allowed, $kinds[1] ) ) ), array( array(), array() ) );
 readers_reset();
 
+echo "\n=== The hours the mentors gave (wpcpm/mentor-hours) ===\n";
+if ( ! function_exists( 'wp_date' ) ) {
+	/** Core's own, on a site one hour ahead of UTC in winter, for the formats the class asks for. */
+	function wp_date( $format, $time = null, $zone = null ) { return ( new DateTime( '@' . (int) $time ) )->setTimezone( $zone ? $zone : new DateTimeZone( 'Europe/Warsaw' ) )->format( $format ); }
+}
+if ( ! class_exists( 'WPCPM_Settings', false ) ) {
+	class WPCPM_Settings {
+		public static function get_value( $key, $fallback = null ) { return $GLOBALS['asked_monthly'] ?? $fallback; }
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-hours.php';
+$hours_now = strtotime( '2027-01-04 10:00:00 UTC' );
+WPCPM_Mentor_Hours::$clock = static function () use ( &$hours_now ) { return $hours_now; };
+$GLOBALS['asked_monthly']  = 1;
+$GLOBALS['site_on']        = true;
+$hours_option              = static function ( ...$on ) { $GLOBALS['reader_options'] = $on ? array( WPCPM_Mentor_Hours::OPT_ASKED => array( 'on' => $on ) ) : array(); };
+$hours_option( array( '2026-07', '' ) );
+readers_hours_fixture( array(
+	array( '2026-12' => array( 2, array( 'Core', 'Photos' ) ), '2026-11' => array( 40, array( 'Core' ) ) ),
+	array( '2026-12' => array( 2, array( 'Core' ) ) ),
+	array( '2026-12' => array( 2, array( 'Core' ) ) ),
+	array( '2026-12' => array( 2.5, array( 'Core' ) ) ),
+	array( '2026-12' => array( 2, array( 'Core' ) ) ),
+	array( '2026-12' => array( 90, array( 'Training' ) ) ),
+	array( '2026-12' => array( 7, array() ) ),
+	array( '2026-12' => array( 0, array( 'Polyglots' ) ) ),
+	array(),
+) );
+$GLOBALS['reader_calls'] = array();
+$built = build( 'mentor_hours' );
+$a     = plain( $built['answer'] );
+ck( 'a build is the answer and no records: it points at nobody', array( array_keys( $built ), $built['records'] ), array( array( 'answer', 'records' ), array() ) );
+ck( 'with no period it is the month just ended, with when it was counted, the months in it and whether mentors are asked now', array_slice( $a, 0, 5 ), array( 'as_of' => '2027-01-04T10:00:00+00:00', 'period' => '2026-12', 'months' => array( '2026-12' ), 'months_asked' => array( '2026-12' ), 'asking' => true ) );
+ck( 'how many answered, an answer of no hours among them, and how many were asked', array( $a['answered'], $a['asked'] ), array( 8, 9 ) );
+ck( 'an area with five mentors gives its hours, shared as the card shares them; one with fewer gives its name and "fewer than five", and comes after, by name and not by its hours', $a['areas'], array(
+	array( 'name' => 'Core', 'hours' => 9.5, 'mentors' => 5, 'fewer_than_five' => false ),
+	array( 'name' => 'Photos', 'hours' => null, 'mentors' => null, 'fewer_than_five' => true ),
+	array( 'name' => 'Training', 'hours' => null, 'mentors' => null, 'fewer_than_five' => true ),
+) );
+ck( 'the hours with no area by the same rule', $a['no_area'], array( 'hours' => null, 'mentors' => null, 'fewer_than_five' => true ) );
+ck( 'no total, by which a small area\'s hours could be worked out, and none of those hours', array( array_keys( $a ), 1 === preg_match( '/\b(90|106\.5|7)\b/', json_of( $built ) ) ), array( array( 'as_of', 'period', 'months', 'months_asked', 'asking', 'answered', 'asked', 'areas', 'no_area' ), false ) );
+ck( 'nothing of a mentor: no name, no address, no key', array( stripos( json_of( $built ), 'Hours Example' ), strpos( json_of( $built ), '@' ), strpos( json_of( $built ), 'recHOURS' ) ), array( false, false, false ) );
+ck( 'the mentors are read once', count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'mentor_rows' === $call[0]; } ) ), 1 );
+ck( 'a quarter and a semester hold back the area that one mentor alone gave hours to in one of their months: less the other months it would say what they gave', array_map( static function ( $period ) { $a = plain( build( 'mentor_hours', array( 'period' => $period ) )['answer'] ); return array( $a['period'], count( $a['months'] ), array_column( $a['areas'], 'hours', 'name' ) ); }, array( '2026-Q4', '2026-H2' ) ), array( array( '2026-Q4', 3, array( 'Core' => null, 'Photos' => null, 'Training' => null ) ), array( '2026-H2', 6, array( 'Core' => null, 'Photos' => null, 'Training' => null ) ) ) );
+$empty = plain( build( 'mentor_hours', array( 'period' => '2026-08' ) )['answer'] );
+ck( 'a period nobody answered: no area, nothing with no area, and nobody answered of those asked', array( $empty['period'], $empty['answered'], $empty['asked'], $empty['areas'], $empty['no_area'] ), array( '2026-08', 0, 9, array(), null ) );
+$hours_option( array( '2026-08', '2026-08' ), array( '2026-11', '' ) );
+ck( 'the months nobody was asked about are left out of months_asked, and nobody counts as asked about them', array_map( static function ( $period ) { $a = plain( build( 'mentor_hours', array( 'period' => $period ) )['answer'] ); return array( $a['months_asked'], $a['answered'], $a['asked'] ); }, array( '2026-Q4', '2026-H2', '2026-10', '2026-Q2' ) ), array( array( array( '2026-11', '2026-12' ), 8, 9 ), array( array( '2026-08', '2026-11', '2026-12' ), 8, 9 ), array( array(), 0, 0 ), array( array(), 0, 0 ) ) );
+$GLOBALS['reader_options'][ WPCPM_Mentor_Hours::OPT_ASKED ] = array( 'on' => array( array( '2026-08', '' ) ), 'who' => array( '2026-08' => array( 7001, 7002, 7003, 7004, 7005, 7006, 7007, 7998, 7999 ) ) );
+$hours_asked = static function () { return array_map( static function ( $period ) { return plain( build( 'mentor_hours', array( 'period' => $period ) )['answer'] )['asked']; }, array( '2026-08', '2026-09', '2026-Q3' ) ); };
+ck( 'a month whose question is over says how many were asked then, without the two whose record is gone', $hours_asked(), array( 7, 9, 9 ) );
+$hours_first                          = $GLOBALS['readers']['mentor_rows'][0];
+$GLOBALS['readers']['mentor_rows'][0] = array( 'name' => 'Erased', 'email' => '' ) + $hours_first;
+ck( 'nor one whose record is erased', $hours_asked(), array( 6, 8, 8 ) );
+$GLOBALS['readers']['mentor_rows'][0] = $hours_first;
+$hours_option( array( '2026-07', '' ) );
+ck( 'a period with no month over yet, or no period, is the month just ended, and the answer says so', array_map( static function ( $input ) { return plain( build( 'mentor_hours', $input )['answer'] )['period']; }, array( array( 'period' => '2027-01' ), array( 'period' => '2027-Q1' ), array( 'period' => '2999-H1' ), array( 'period' => '2026-13' ), array( 'period' => '' ), array( 'period' => array( '2026-11' ) ), array( 'period' => 202611 ), 'text', 12, null ) ), array_fill( 0, 10, '2026-12' ) );
+// Core: five in October, six in December. Photos: one in November, five others in December. No area: one in July, five in December.
+readers_hours_fixture( array_merge(
+	array_fill( 0, 5, array( '2026-10' => array( 1, array( 'Core' ) ), '2026-12' => array( 2, array( 'Core', 'Photos' ) ) ) ),
+	array( array( '2026-11' => array( 17.5, array( 'Photos' ) ), '2026-12' => array( 3, array( 'Core' ) ) ) ),
+	array_fill( 0, 5, array( '2026-12' => array( 1, array() ) ) ),
+	array( array( '2026-07' => array( 41, array() ) ) )
+) );
+$held = array();
+foreach ( array( '2026-07', '2026-11', '2026-12', '2026-Q3', '2026-Q4', '2026-H2' ) as $period ) {
+	$one             = plain( build( 'mentor_hours', array( 'period' => $period ) )['answer'] );
+	$held[ $period ] = array( array_column( $one['areas'], 'hours', 'name' ), $one['no_area']['hours'] ?? ( null === $one['no_area'] ? 'none' : null ) );
+}
+ck( 'over several months an area, or the hours with no area, is given when each month has five mentors there or none, and held back else', $held, array(
+	'2026-07' => array( array(), null ),
+	'2026-11' => array( array( 'Photos' => null ), 'none' ),
+	'2026-12' => array( array( 'Core' => 8, 'Photos' => 5 ), 5 ),
+	'2026-Q3' => array( array(), null ),
+	'2026-Q4' => array( array( 'Core' => 13, 'Photos' => null ), 5 ),
+	'2026-H2' => array( array( 'Core' => 13, 'Photos' => null ), null ),
+) );
+ck( 'what is held back gives no count of mentors either, and says so in the same words', plain( build( 'mentor_hours', array( 'period' => '2026-Q4' ) )['answer'] )['areas'][1], array( 'name' => 'Photos', 'hours' => null, 'mentors' => null, 'fewer_than_five' => true ) );
+$hours_now = strtotime( '2026-12-31 22:30:00 UTC' );
+ck( 'at 23:30 on the last day of the year by the site\'s clock, December is not over', plain( build( 'mentor_hours' )['answer'] )['period'], '2026-11' );
+$hours_now = strtotime( '2026-12-31 23:30:00 UTC' );
+ck( 'half an hour after midnight by the site\'s clock it is, though not by UTC', plain( build( 'mentor_hours' )['answer'] )['period'], '2026-12' );
+$GLOBALS['asked_monthly'] = 0;
+ck( 'while mentors are not asked the answer says so, and what they gave stays', array( plain( build( 'mentor_hours' )['answer'] )['asking'], plain( build( 'mentor_hours' )['answer'] )['answered'] ), array( false, 11 ) );
+$hours_out = WPCPM_Ability_Answers::output_schema( 'mentor_hours' );
+ck( 'the output schema: a closed object of the nine keys, an area of four, the hours and the count a number or null', array( array_keys( $hours_out['properties'] ), $hours_out['required'], $hours_out['additionalProperties'], array_keys( $hours_out['properties']['areas']['items']['properties'] ), $hours_out['properties']['areas']['items']['properties']['hours']['type'], $hours_out['properties']['areas']['items']['properties']['mentors']['type'], $hours_out['properties']['no_area']['type'] ), array( array_keys( $a ), array_keys( $a ), false, array( 'name', 'hours', 'mentors', 'fewer_than_five' ), array( 'number', 'null' ), array( 'integer', 'null' ), array( 'object', 'null' ) ) );
+ck( 'every key says what it is', array_values( array_filter( array_merge( $hours_out['properties'], $hours_out['properties']['areas']['items']['properties'] ), static function ( $schema ) { return '' === (string) ( $schema['description'] ?? '' ); } ) ), array() );
+ck( 'the real classes hold what the stand-ins do: all(), is_erased(), the answers\' key and the five', array( 2 === preg_match_all( '/^\tpublic static function (?:all|is_erased)\(/m', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php' ) ), 1 === preg_match( "/const META_GIVEN\s*= '" . WPCPM_Mentor_Records::META_GIVEN . "';/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php' ) ), 1 === preg_match( '/const SMALL_AREA = ' . WPCPM_Mentor_Impact::SMALL_AREA . ';/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-impact.php' ) ) ), array( true, true, true ) );
+WPCPM_Mentor_Hours::$clock = null;
+$hours_option();
+readers_reset();
+
 printf( "\n%s\n", $fail ? "$fail FAILED" : 'ALL PASS' );
 exit( $fail ? 1 : 0 );

@@ -89,6 +89,7 @@ Step by step: [[Switch quiet-student reminders on or off]], [[Follow up students
 | --- | --- |
 | **Open the Mentor Report Card when a mentor logs in** | Ticked |
 | **Students per mentor** | 3 |
+| **Ask mentors how many hours they gave** | Not ticked |
 | **When a mentor is no longer active** | Remove the role |
 
 **Mentor Status Checker**
@@ -231,6 +232,7 @@ Claude can answer questions about:
 - the students who wait for a decision, one by one
 - the students gone quiet
 - mentor engagement and mentor applications
+- the hours mentors gave, by contribution area
 - which mentors speak a language, know an area or live in a country
 - one institution, with the Administrator it is assigned to
 - one institution's students, group by group

@@ -140,6 +140,7 @@ final class WPCPM_People_Privacy {
 		'sponsorship' => array(),
 		'answers'     => array(),
 		'help_desk'   => '',
+		'given'       => '',
 	);
 
 	/** The option that holds when these tools first ran, which the switch's guard reads. */
@@ -6040,6 +6041,18 @@ final class WPCPM_People_Privacy {
 		$rows = array_merge( $rows, self::columns( __( 'Sponsorship: %s', 'wpcredits-program-manager' ), $record['sponsorship'] ) );
 
 		$rows[] = array( __( 'Help desk link', 'wpcredits-program-manager' ), $record['help_desk'] );
+
+		foreach ( is_array( $record['given'] ) ? $record['given'] : array() as $month => $answer ) {
+			$answer = is_array( $answer ) ? $answer : array();
+			$at     = is_numeric( $answer['at'] ?? null ) ? (int) $answer['at'] : 0;
+
+			/* translators: %s: a month, as "2026-12". */
+			$rows[] = array( sprintf( __( 'Hours given in %s', 'wpcredits-program-manager' ), $month ), $answer['hours'] ?? '' );
+			/* translators: %s: a month, as "2026-12". */
+			$rows[] = array( sprintf( __( 'Areas of the hours given in %s', 'wpcredits-program-manager' ), $month ), $answer['areas'] ?? '' );
+			/* translators: %s: a month, as "2026-12". */
+			$rows[] = array( sprintf( __( 'Hours given in %s, saved on', 'wpcredits-program-manager' ), $month ), self::utc( $at > 0 ? gmdate( 'Y-m-d H:i', $at ) : '' ) );
+		}
 
 		return self::item( 'mentor', $record['key'], $rows );
 	}

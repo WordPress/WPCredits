@@ -183,6 +183,8 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-impact-
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-graduates.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program-stats.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-impact.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-hours.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-hours-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-partner-places-feed.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
@@ -252,6 +254,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentors
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentors-bulk-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentors-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-impact-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-activity-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-applications-bulk.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-applications-bulk-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-applications-view.php';
@@ -469,6 +472,8 @@ delete_metadata( 'user', 0, WPCPM_Student_Checklist::META_TICKS, '', true );
 // That a graduate agreed to be shown on the Student Impact page, when and under which username, and the username of a yes that ended.
 delete_metadata( 'user', 0, WPCPM_Impact_Consent::META, '', true );
 delete_metadata( 'user', 0, WPCPM_Impact_Consent::META_BEFORE, '', true );
+// The months mentors were asked for their hours. The hours are with the mentors' records.
+delete_option( WPCPM_Mentor_Hours::OPT_ASKED );
 // A change to several schools an Administrator was about to make.
 delete_metadata( 'user', 0, WPCPM_Institution_Talks_Bulk::META_DRAFT, '', true );
 // The Start here and Team Matcher pages' IDs. The pages stay: they are content an Administrator may have edited.

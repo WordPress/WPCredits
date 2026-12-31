@@ -71,6 +71,12 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	const VIEW_MENTOR_IMPACT = 'mentor-impact';
 	/**
+	 * The Mentor activity view, at `?wpcpm_view=mentor-activity`, drawn by `WPCPM_Mentor_Activity_View`: how the mentors use
+	 * the site and the hours they gave, only while the site keeps the record. Until then the card Mentor engagement on The
+	 * program says the first.
+	 */
+	const VIEW_MENTOR_ACTIVITY = 'mentor-activity';
+	/**
 	 * The Agreements view, at `?wpcpm_view=institution-agreements`, drawn by `WPCPM_Institution_Agreements_View`: every
 	 * school's Collaboration Agreement, only while the site keeps the record of institutions.
 	 */
@@ -141,9 +147,11 @@ final class WPCPM_Administrators_Dashboard {
 	/**
 	 * What each view but the Overview holds, by its anchor's key: a link to a card goes to the view that draws it
 	 * (`card_url()`), and every other card is the Overview's. The students gone quiet, the cohort timeline and the offers
-	 * are a page each, with the anchor on its head; the cards of Settings are on its page Site checks.
+	 * are a page each, with the anchor on its head; the cards of Settings are on its page Site checks. A card that two
+	 * views name is the first one's that is drawn now: Mentor engagement moved from The program to Mentor activity.
 	 */
 	const VIEW_CARDS = array(
+		'mentor-activity' => array( 'mentor-engagement' ),
 		'reference'       => array( 'sponsors', 'programs', 'mentor-engagement', 'mentor-impact' ),
 		'talks'           => array( 'add-lead' ),
 		'students-quiet'  => array( 'quiet-students' ),
@@ -463,6 +471,8 @@ final class WPCPM_Administrators_Dashboard {
 				call_user_func( array( 'WPCPM_Mentors_View', 'render' ), self::people_frame() );
 			} elseif ( self::VIEW_MENTOR_IMPACT === $view && self::mentor_impact_shown() ) {
 				WPCPM_Mentor_Impact_View::render( self::people_frame() );
+			} elseif ( self::VIEW_MENTOR_ACTIVITY === $view && self::is_view( $view ) ) {
+				WPCPM_Mentor_Activity_View::render( self::people_frame() );
 			} elseif ( self::VIEW_AGREEMENTS === $view ) {
 				WPCPM_Institution_Agreements_View::render( self::people_frame() );
 			} elseif ( self::VIEW_ACCOUNTS === $view ) {
@@ -601,6 +611,8 @@ final class WPCPM_Administrators_Dashboard {
 				return class_exists( 'WPCPM_Mentors_View' );
 			case self::VIEW_MENTOR_IMPACT:
 				return self::mentor_impact_shown();
+			case self::VIEW_MENTOR_ACTIVITY:
+				return class_exists( 'WPCPM_Mentor_Activity_View' ) && WPCPM_Mentor_Activity_View::shown();
 			case self::VIEW_AGREEMENTS:
 				return class_exists( 'WPCPM_Institution_Agreements_View' ) && WPCPM_Institution_Agreements_View::shown();
 			case self::VIEW_ACCOUNTS:
@@ -669,8 +681,8 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	public static function view_of( $card ) {
 		foreach ( self::VIEW_CARDS as $view => $cards ) {
-			if ( in_array( (string) $card, $cards, true ) ) {
-				return self::is_view( $view ) ? $view : 'overview';
+			if ( in_array( (string) $card, $cards, true ) && self::is_view( $view ) ) {
+				return $view;
 			}
 		}
 
@@ -1306,8 +1318,8 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The menu's Mentors section (1.123.141): the list, Mentor applications, the Mentor Status Checker, Mentor impact and
-	 * Cohort timeline, each only while its view is drawn. The applications to decide are counted in red, as they were beside the wp-admin screen.
+	 * The menu's Mentors section (1.123.141): the list, Mentor applications, the Mentor Status Checker, Mentor activity,
+	 * Mentor impact and Cohort timeline, each only while its view is drawn. The applications to decide are counted in red, as they were beside the wp-admin screen.
 	 *
 	 * @param string $view    The view drawn.
 	 * @param int    $waiting How many applications wait for a decision.
@@ -1335,6 +1347,10 @@ final class WPCPM_Administrators_Dashboard {
 
 		if ( self::is_view( self::VIEW_CHECKER ) ) {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentor Status Checker', 'wpcredits-program-manager' ), self::view_url( self::VIEW_CHECKER ), 'search', array( 'current' => self::VIEW_CHECKER === $view ) );
+		}
+
+		if ( self::is_view( self::VIEW_MENTOR_ACTIVITY ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentor activity', 'wpcredits-program-manager' ), self::view_url( self::VIEW_MENTOR_ACTIVITY ), 'timeline', array( 'current' => self::VIEW_MENTOR_ACTIVITY === $view ) );
 		}
 
 		if ( self::mentor_impact_shown() ) {
@@ -1930,7 +1946,8 @@ final class WPCPM_Administrators_Dashboard {
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
 		echo self::page_name(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
 		printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'The program', 'wpcredits-program-manager' ) );
-		printf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'The sponsors, the programs running and how the mentors use the site, then the tools from our sponsors.', 'wpcredits-program-manager' ) );
+		$moved = self::is_view( self::VIEW_MENTOR_ACTIVITY );
+		printf( '<p class="wpcpm-head__lede">%s</p>', $moved ? esc_html__( 'The sponsors, the programs running and what the mentoring adds up to, then the tools from our sponsors.', 'wpcredits-program-manager' ) : esc_html__( 'The sponsors, the programs running and how the mentors use the site, then the tools from our sponsors.', 'wpcredits-program-manager' ) );
 		echo '</div></header>';
 
 		self::render_messages();
@@ -1945,15 +1962,22 @@ final class WPCPM_Administrators_Dashboard {
 					'id'    => 'reference',
 					'title' => __( 'The program\'s numbers', 'wpcredits-program-manager' ),
 					'lead'  => class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? __( 'Read from the site\'s records.', 'wpcredits-program-manager' ) : __( 'Read from the site and Airtable.', 'wpcredits-program-manager' ),
-					'cards' => static function () use ( $data ) {
+					'cards' => static function () use ( $data, $moved ) {
 						WPCPM_Administrators_Cards::render_sponsors_strip( isset( $data['sponsors'] ) ? (array) $data['sponsors'] : array() );
 						WPCPM_Administrators_Cards::render_programs( $data['programs'] );
-						WPCPM_Administrators_Cards::render_mentor_engagement( isset( $data['mentor_engagement'] ) ? (array) $data['mentor_engagement'] : array() );
+						WPCPM_Administrators_Cards::render_mentor_engagement( ! $moved && isset( $data['mentor_engagement'] ) ? (array) $data['mentor_engagement'] : array() );
 						WPCPM_Administrators_Cards::render_mentor_impact( isset( $data['mentor_impact'] ) ? (array) $data['mentor_impact'] : array() );
 					},
 				)
 			)
 		);
+
+		if ( $moved ) {
+			/* translators: %s: a link, "Mentor activity". */
+			$line = sprintf( esc_html__( 'How the mentors use the site is on %s.', 'wpcredits-program-manager' ), '<a href="' . esc_url( self::view_url( self::VIEW_MENTOR_ACTIVITY ) ) . '">' . esc_html__( 'Mentor activity', 'wpcredits-program-manager' ) . '</a>' );
+			// At the anchor the card Mentor engagement had here: an address with a fragment cannot be sent on by the server.
+			echo WPCPM_UI::intro( '', 'muted', 'wpcpm-mentor-engagement', $line ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and in WPCPM_UI::intro().
+		}
 
 		echo '</div>';
 

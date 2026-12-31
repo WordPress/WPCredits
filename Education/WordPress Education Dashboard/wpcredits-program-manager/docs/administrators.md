@@ -21,6 +21,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
 | **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
 | **Mentors** | **Mentor Status Checker** | See who completed the mentors' course, and make them mentors. |
+| **Mentors** | **Mentor activity** | See each mentor's students, last visit, calls, notes and hours, and the hours by contribution area. |
 | **Mentors** | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
 | **Mentors** | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
 | **Institutions** | **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
@@ -29,7 +30,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | **Institutions** | **Agreements** | Record an agreement, take one out of force or put it back. |
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
-| None | **The program** | See sponsors, tracks and mentor engagement. |
+| None | **The program** | See sponsors and tracks. |
 | None | **Track Builder** | Build a track, change its questions, and put it on the live site. |
 | None | **Program updates** | Read the program's news, and write a notice for one group. |
 | None | **Tools and resources** | Find the program's links, and choose who gets which. |
@@ -600,6 +601,16 @@ For several mentors, select them in the list and press **Make inactive**. The ne
 3. Write to those mentors. The site does not remind them.
 
 If a mentor does not answer, give their students another mentor.
+
+### See what mentors do, and the hours they gave
+
+1. On the Administrator Dashboard, choose **Mentor activity**.
+2. Choose a **Period** and press **Show**. Each row says how many students, calls, group sessions and notes the mentor has, and when they last visited.
+3. Read **Hours by area** for the hours mentors gave in each contribution area. Do not publish an area marked "too small to publish".
+
+Under **Hours given**, **Not answered** means that the mentor was asked and gave no answer. **Not asked** means that nobody asked them: the question was off, they have no account, they were not active, they started later, or their record is erased.
+
+Mentors are asked once a month, while **Ask mentors how many hours they gave** is ticked. It is under **Settings**, **Mentors**, **Mentors on the program**.
 
 ### Read Mentor impact: what the mentoring adds up to
 
@@ -1297,6 +1308,7 @@ Step by step: [Switch quiet-student reminders on or off](#switch-quiet-student-r
 | --- | --- |
 | **Open the Mentor Report Card when a mentor logs in** | Ticked |
 | **Students per mentor** | 3 |
+| **Ask mentors how many hours they gave** | Not ticked |
 | **When a mentor is no longer active** | Remove the role |
 
 **Mentor Status Checker**
@@ -1439,6 +1451,7 @@ Claude can answer questions about:
 - the students who wait for a decision, one by one
 - the students gone quiet
 - mentor engagement and mentor applications
+- the hours mentors gave, by contribution area
 - which mentors speak a language, know an area or live in a country
 - one institution, with the Administrator it is assigned to
 - one institution's students, group by group

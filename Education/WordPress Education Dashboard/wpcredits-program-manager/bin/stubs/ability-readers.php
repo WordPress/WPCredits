@@ -1087,7 +1087,13 @@ if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
 /** A mentor's record by its post, every field on it, as the real class gives it. */
 if ( ! class_exists( 'WPCPM_Mentor_Records', false ) ) {
 	class WPCPM_Mentor_Records {
-		const ACTIVE = 'active';
+		const ACTIVE     = 'active';
+		const META_GIVEN = '_wpcpm_mrec_given';
+		public static function all(): array {
+			readers_note( 'mentor_rows' );
+			return $GLOBALS['readers']['mentor_rows'] ?? array();
+		}
+		public static function is_erased( array $row ): bool { return 'Erased' === ( $row['name'] ?? '' ) && '' === ( $row['email'] ?? '' ); }
 		public static function get( $post_id ): ?array {
 			readers_note( 'mentor_record', array( (int) $post_id ) );
 			return $GLOBALS['readers']['mentor_records'][ (int) $post_id ] ?? null;
@@ -1119,6 +1125,7 @@ if ( ! class_exists( 'WPCPM_Mentors_View', false ) ) {
 /** Two spellings of one language, as Mentor impact counts them. */
 if ( ! class_exists( 'WPCPM_Mentor_Impact', false ) ) {
 	class WPCPM_Mentor_Impact {
+		const SMALL_AREA = 5;
 		public static function language_aliases(): array { return array( 'bangla' => 'bengali' ); }
 	}
 }
@@ -1586,7 +1593,7 @@ class WPCPM_Sponsors_Index {
 // the index's rows and the sponsors' rule, and a remembered list from the options, which a suite with none
 // answers empty.
 if ( ! function_exists( 'get_option' ) ) {
-	function get_option( $key, $fallback = false ) { return $fallback; }
+	function get_option( $key, $fallback = false ) { return $GLOBALS['reader_options'][ $key ] ?? $fallback; }
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-test-institutions.php';
 
@@ -2048,6 +2055,20 @@ if ( ! function_exists( 'get_post_meta' ) ) {
 	function get_post_meta( $id, $key, $single = false ) {
 		if ( isset( $GLOBALS['institution_apps'][ $id ] ) && WPCPM_Institution_Application::META_RECORD === $key ) { return $GLOBALS['institution_apps'][ $id ]['record']; }
 		return isset( $GLOBALS['pmeta'][ $id ][ $key ] ) ? $GLOBALS['pmeta'][ $id ][ $key ] : '';
+	}
+}
+
+/**
+ * The hours of some mentors, for `WPCPM_Mentor_Hours::mentors()`: every row with what holds a person on it.
+ *
+ * @param array[] $answers A mentor each: month => array( hours, areas ).
+ */
+function readers_hours_fixture( array $answers ) {
+	$GLOBALS['readers']['mentor_rows'] = array();
+	foreach ( array_values( $answers ) as $n => $given ) {
+		$id = 7001 + $n;
+		$GLOBALS['readers']['mentor_rows'][]        = array( 'post_id' => $id, 'key' => 'recHOURS' . ( 100000000 + $n ), 'user_id' => $id, 'name' => 'Hours Example ' . $n, 'email' => 'hours' . $n . '@example.org', 'state' => 'active', 'since' => 0 );
+		$GLOBALS['pmeta'][ $id ]['_wpcpm_mrec_given'] = array_map( static function ( $one ) { return array( 'hours' => $one[0], 'areas' => $one[1], 'at' => 1 ); }, $given );
 	}
 }
 

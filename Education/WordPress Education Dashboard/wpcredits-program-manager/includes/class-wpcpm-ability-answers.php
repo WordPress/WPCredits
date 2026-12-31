@@ -46,6 +46,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * and signals are loaded whole, as their accessors give them, and the builder takes five answers and one
  * signal from them by key.
  *
+ * The mentors' hours (`mentor_hours()`) come as sums by contribution area and never of one mentor: an area with
+ * fewer than five of them, in the period or in one of its months, gives its name alone, and the answer holds no total
+ * to work the rest out by.
+ *
  * Three rules hold for every field, and the tests pin each:
  *
  * - **No person, but in written text and an institution's contact.** The person who accepted an
@@ -556,6 +560,71 @@ class WPCPM_Ability_Answers {
 			'answer'  => array(
 				'as_of'   => WPCPM_Abilities::time( $used ),
 				'summary' => $summary,
+			),
+			'records' => array(),
+		);
+	}
+
+	/**
+	 * `wpcpm/mentor-hours`: the hours the mentors say they gave in a period by contribution area, as the card Hours by
+	 * area on Mentor activity adds them up, and how many answered of how many were asked.
+	 *
+	 * An area with fewer than `WPCPM_Mentor_Impact::SMALL_AREA` mentors gives its name alone: its hours come close to
+	 * saying what one person gave. So does one with as few in any month of a quarter or a semester, since the period less
+	 * its other months would give that month away. Those areas come last and by name, as their place in the order would say
+	 * something of their hours too, and there is no total, by which they could be worked out. The hours with no area keep
+	 * the same rule.
+	 *
+	 * A period counts its months that are over. One with none over yet, and input that is no period, are answered as the
+	 * month just ended, and the answer says the period it used. Mentors were asked about its `months_asked` alone.
+	 *
+	 * @param mixed $input `period`, a month ("2026-12"), a quarter ("2026-Q4") or a semester ("2026-H2"), or nothing.
+	 * @return array `answer` and `records` (empty: it points at nobody).
+	 */
+	public static function mentor_hours( $input = null ) {
+		$now    = WPCPM_Mentor_Hours::now();
+		$period = is_array( $input ) && isset( $input['period'] ) && is_string( $input['period'] ) ? $input['period'] : '';
+		$months = WPCPM_Mentor_Hours::months_in( $period, $now );
+
+		if ( array() === $months ) {
+			$months = WPCPM_Mentor_Hours::ended( $now, 1 );
+			$period = $months[0];
+		}
+
+		$sums  = WPCPM_Mentor_Hours::sums( WPCPM_Mentor_Hours::mentors(), $months );
+		$given = static function ( array $of ) {
+			return array(
+				'hours'           => $of['held'] ? null : $of['hours'],
+				'mentors'         => $of['held'] ? null : $of['mentors'],
+				'fewer_than_five' => $of['held'],
+			);
+		};
+		$large = array();
+		$small = array();
+
+		foreach ( $sums['areas'] as $area ) {
+			$row = array( 'name' => WPCPM_Abilities::text( $area['name'] ) ) + $given( $area );
+
+			if ( $area['held'] ) {
+				$small[ strtolower( $row['name'] ) ] = $row;
+			} else {
+				$large[] = $row;
+			}
+		}
+
+		ksort( $small, SORT_STRING );
+
+		return array(
+			'answer'  => array(
+				'as_of'        => WPCPM_Abilities::time( $now ),
+				'period'       => $period,
+				'months'       => $months,
+				'months_asked' => $sums['months'],
+				'asking'       => WPCPM_Mentor_Hours::asks(),
+				'answered'     => $sums['answered'],
+				'asked'        => $sums['asked'],
+				'areas'        => array_merge( $large, array_values( $small ) ),
+				'no_area'      => $sums['none']['mentors'] > 0 ? $given( $sums['none'] ) : null,
 			),
 			'records' => array(),
 		);
@@ -3294,9 +3363,9 @@ class WPCPM_Ability_Answers {
 	 * A lookup of a student requires `who`, and a lookup of a mentor `mentor`, each of three characters or
 	 * more, so core refuses a shorter one before the build, and takes it up to `WHO_MAX`, the length of a
 	 * profile address. The mentor applications take a state and a limit, both optional, and their default is
-	 * an empty list, as the engagement summary's is.
+	 * an empty list, as the engagement summary's is, and so is the default of the mentors' hours, which take a period.
 	 *
-	 * @param string $method The builder's name: `program_counts`, `waiting`, `engagement`, `institutions`,
+	 * @param string $method The builder's name: `program_counts`, `waiting`, `engagement`, `mentor_hours`, `institutions`,
 	 *                       `students`, `mentor`, `applications`, `guides`, `student_message` or `mentor_note`.
 	 * @return array|null The schema, or null for an ability that takes no input.
 	 */
@@ -3332,6 +3401,21 @@ class WPCPM_Ability_Answers {
 						'format'      => 'date',
 						'pattern'     => '^\d{4}-\d{2}-\d{2}$',
 						'description' => __( 'The day to count as of, as Y-m-d. A past day counts as of the end of that day in UTC; today and any day to come count as of now. Leave it out to count as of now.', 'wpcredits-program-manager' ),
+					),
+				),
+				'additionalProperties' => false,
+				'default'              => array(),
+			);
+		}
+
+		if ( 'mentor_hours' === $method ) {
+			return array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'period' => array(
+						'type'        => 'string',
+						'pattern'     => '^\d{4}-(0[1-9]|1[0-2]|Q[1-4]|H[12])$',
+						'description' => __( 'A month as 2026-12, a quarter as 2026-Q4 or a semester as 2026-H2. Only its months that are over count. Leave it out for the month just ended, which is also the answer for a period with no month over yet.', 'wpcredits-program-manager' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -3565,6 +3649,9 @@ class WPCPM_Ability_Answers {
 			case 'engagement':
 				return self::engagement_schema();
 
+			case 'mentor_hours':
+				return self::mentor_hours_schema();
+
 			case 'assigned':
 				return self::assigned_schema();
 
@@ -3749,6 +3836,60 @@ class WPCPM_Ability_Answers {
 					'description' => __( 'The time the figures were counted as of, ISO 8601 in UTC.', 'wpcredits-program-manager' ),
 				),
 				'summary' => self::object( $summary, null, __( 'The figures of the Mentor engagement card: active mentors, how many signed in, were seen in 30 and in 7 days, have no sign-in on record, acted or stayed idle, those with students and what they set up, the calls and group sessions held, upcoming and noted, and the staff.', 'wpcredits-program-manager' ) ),
+			)
+		);
+	}
+
+	/**
+	 * The schema of `mentor_hours()`.
+	 *
+	 * @return array
+	 */
+	private static function mentor_hours_schema() {
+		$given = array(
+			'hours'           => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours given, to a tenth; null when they are held back. Hours that name two or three areas are shared equally between them.', 'wpcredits-program-manager' ) ),
+			'mentors'         => self::described( array( 'type' => array( 'integer', 'null' ) ), __( 'How many mentors gave them; null when the hours are held back.', 'wpcredits-program-manager' ) ),
+			'fewer_than_five' => self::described( array( 'type' => 'boolean' ), __( 'Whether fewer than five mentors gave hours here, in the period or in one of its months, so that the hours are held back. Say so, and do not estimate them.', 'wpcredits-program-manager' ) ),
+		);
+		$none  = self::object( $given, null, __( 'The hours whose mentors named no area, by the same rule; null when there are none.', 'wpcredits-program-manager' ) );
+
+		$none['type'] = array( 'object', 'null' );
+
+		return self::object(
+			array(
+				'as_of'        => self::described(
+					array(
+						'type'   => 'string',
+						'format' => 'date-time',
+					),
+					__( 'The time the hours were added up, ISO 8601 in UTC.', 'wpcredits-program-manager' )
+				),
+				'period'       => self::described( array( 'type' => 'string' ), __( 'The period the answer is for: a month, a quarter (Q1 to Q4) or a semester (H1 or H2).', 'wpcredits-program-manager' ) ),
+				'months'       => self::described(
+					array(
+						'type'  => 'array',
+						'items' => array( 'type' => 'string' ),
+					),
+					__( 'The months of it that are over and counted.', 'wpcredits-program-manager' )
+				),
+				'months_asked' => self::described(
+					array(
+						'type'  => 'array',
+						'items' => array( 'type' => 'string' ),
+					),
+					__( 'Those of them that mentors were asked about. Nobody was asked about the others, so no answer for them says nothing about the mentors. Say so when any is missing.', 'wpcredits-program-manager' )
+				),
+				'asking'       => self::described( array( 'type' => 'boolean' ), __( 'Whether mentors are asked for their hours now.', 'wpcredits-program-manager' ) ),
+				'answered'     => self::integer( __( 'How many mentors answered for the period. An answer of no hours is an answer.', 'wpcredits-program-manager' ) ),
+				'asked'        => self::integer( __( 'Out of how many: the mentors who were asked about any of its months, and whoever answered. 0 when nobody was asked. Mentors who leave after a month\'s question is over stay counted; one whose record is removed or erased does not.', 'wpcredits-program-manager' ) ),
+				'areas'        => self::described(
+					array(
+						'type'  => 'array',
+						'items' => self::object( array( 'name' => self::described( array( 'type' => 'string' ), __( 'The contribution area.', 'wpcredits-program-manager' ) ) ) + $given ),
+					),
+					__( 'The areas, the most hours first, then by name those whose hours are held back. Empty when nobody gave hours to one.', 'wpcredits-program-manager' )
+				),
+				'no_area'      => $none,
 			)
 		);
 	}

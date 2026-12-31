@@ -107,6 +107,16 @@ For several mentors, select them in the list and press **Make inactive**. The ne
 
 If a mentor does not answer, give their students another mentor.
 
+### See what mentors do, and the hours they gave
+
+1. On the Administrator Dashboard, choose **Mentor activity**.
+2. Choose a **Period** and press **Show**. Each row says how many students, calls, group sessions and notes the mentor has, and when they last visited.
+3. Read **Hours by area** for the hours mentors gave in each contribution area. Do not publish an area marked "too small to publish".
+
+Under **Hours given**, **Not answered** means that the mentor was asked and gave no answer. **Not asked** means that nobody asked them: the question was off, they have no account, they were not active, they started later, or their record is erased.
+
+Mentors are asked once a month, while **Ask mentors how many hours they gave** is ticked. It is under **Settings**, **Mentors**, **Mentors on the program**.
+
 ### Read Mentor impact: what the mentoring adds up to
 
 1. On the Administrator Dashboard, choose **Mentor impact**. It opens on **Mentors**, the list.

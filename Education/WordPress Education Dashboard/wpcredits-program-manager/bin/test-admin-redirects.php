@@ -260,11 +260,12 @@ ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-students', array( 'p
 $GLOBALS['manages'] = true;
 ck( 'the page WordPress named is the one answered, whatever the address says', $open( 'wpcpm-students', array( 'page' => 'wpcpm-institutions', 'tab' => 'reports' ) ), 'left to WordPress' );
 
-// The Mentors screen: its accounts and its engagement are the Mentors view, its applications a view of their own.
+// The Mentors screen: its accounts are the Mentors view, its engagement Mentor activity (1.123.164), its applications a view of their own.
 $to_m    = static function ( array $query ) { return WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-mentors' ) + $query ); };
 $mentors = $page . '?wpcpm_view=mentors';
 $applied = $page . '?wpcpm_view=mentor-applications';
-ck( 'the bare Mentors screen, its accounts, its engagement, its sync and a tab nobody knows are the Mentors view', array_map( $to_m, array( array(), array( 'tab' => 'accounts' ), array( 'tab' => 'engagement' ), array( 'tab' => 'sync' ), array( 'tab' => 'nope' ) ) ), array_fill( 0, 5, $mentors ) );
+$active  = $page . '?wpcpm_view=mentor-activity';
+ck( 'the bare Mentors screen, its accounts, its sync and a tab nobody knows are the Mentors view, and its engagement is Mentor activity', array_map( $to_m, array( array(), array( 'tab' => 'accounts' ), array( 'tab' => 'engagement' ), array( 'tab' => 'sync' ), array( 'tab' => 'nope' ) ) ), array( $mentors, $mentors, $active, $mentors, $mentors ) );
 ck( 'a search was over every account, so it opens the list of every mentor, its plus kept', $to_m( array( 'tab' => 'accounts', 's' => ' mentor+one@example.org ' ) ), $mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_find=mentor%2Bone%40example.org' );
 ck( 'the never invited, the invited and those with no student are choices in the list, with the search', array_map( $to_m, array( array( 'wpcpm_view' => 'never-invited' ), array( 'tab' => 'accounts', 'wpcpm_view' => 'invited' ), array( 'wpcpm_view' => 'no-students' ), array( 'wpcpm_view' => 'no-students', 's' => 'ada' ), array( 'wpcpm_view' => 'other' ) ) ), array(
 	$mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_invite=never',
@@ -275,23 +276,23 @@ ck( 'the never invited, the invited and those with no student are choices in the
 ) );
 $engaged = static function ( $view, $s = '' ) use ( $to_m ) { return $to_m( array( 'tab' => 'engagement', 'engagement_view' => $view ) + ( '' !== $s ? array( 's' => $s ) : array() ) ); };
 ck( 'each view of the engagement opens as itself, over the active mentors as it was', array_map( $engaged, array( 'all', 'active', 'students', 'never', 'quiet', 'idle', 'no-hours', 'staff' ) ), array(
-	$mentors . '&wpcpm_mentors_show=all',
-	$mentors,
-	$mentors . '&wpcpm_mentors_students=with',
-	$mentors . '&wpcpm_mentors_follow=never',
-	$mentors . '&wpcpm_mentors_follow=quiet',
-	$mentors . '&wpcpm_mentors_follow=idle',
-	$mentors . '&wpcpm_mentors_follow=no-hours',
-	$mentors,
+	$active . '&wpcpm_activity_show=all',
+	$active,
+	$active . '&wpcpm_activity_students=with',
+	$active . '&wpcpm_activity_follow=never',
+	$active . '&wpcpm_activity_follow=quiet',
+	$active . '&wpcpm_activity_follow=idle',
+	$active . '&wpcpm_activity_follow=no-hours',
+	$active . '&wpcpm_activity_show=administrators',
 ) );
-ck( 'its search looked in every mentor, and in a view in that view', array( $engaged( '', 'ada' ), $engaged( 'idle', 'ada' ) ), array( $mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_find=ada', $mentors . '&wpcpm_mentors_follow=idle&wpcpm_mentors_find=ada' ) );
+ck( 'its search looked in every mentor, and in a view in that view', array( $engaged( '', 'ada' ), $engaged( 'idle', 'ada' ) ), array( $active . '&wpcpm_activity_show=all&wpcpm_activity_find=ada', $active . '&wpcpm_activity_follow=idle&wpcpm_activity_find=ada' ) );
 $form = static function ( array $more ) use ( $to_m ) { return $to_m( array( 'tab' => 'queue' ) + $more ); };
 ck( 'the applications, which the email of a new one names, are their own view, and each of their lists its set there', array_map( $form, array( array(), array( 'mapp_view' => 'waiting' ), array( 'mapp_view' => 'info' ), array( 'mapp_view' => 'second' ), array( 'mapp_view' => 'selected' ), array( 'mapp_view' => 'active' ), array( 'mapp_view' => 'lapsed' ) ) ), array( $applied, $applied, $applied . '&wpcpm_mentor_applications_show=info', $applied . '&wpcpm_mentor_applications_show=second', $applied . '&wpcpm_mentor_applications_show=course', $applied . '&wpcpm_mentor_applications_show=made', $applied . '&wpcpm_mentor_applications_show=lapsed' ) );
 ck( 'one looked up by its reference opens on its own page', $form( array( 'mapp_ref' => ' MAPP-2026-0007 ', 'mapp_view' => 'lapsed' ) ), $applied . '&wpcpm_mentor_applications_one=907' );
 ck( 'one taken for spam gets the answer a reference nobody has gets: a search', array( $form( array( 'mapp_ref' => 'MAPP-2026-0008' ) ), $form( array( 'mapp_ref' => 'MAPP-2026-0009' ) ) ), array( $applied . '&wpcpm_mentor_applications_show=all&wpcpm_mentor_applications_find=MAPP-2026-0008', $applied . '&wpcpm_mentor_applications_show=all&wpcpm_mentor_applications_find=MAPP-2026-0009' ) );
 ck( 'a list in place of a word is read as nothing', array( $form( array( 'mapp_ref' => array( 'x' ), 'mapp_view' => array( 'lapsed' ) ) ), $to_m( array( 'tab' => array( 'queue' ), 's' => array( 'x' ), 'wpcpm_view' => array( 'invited' ) ) ) ), array( $applied, $mentors ) );
-$GLOBALS['views_off'] = array( 'mentors', 'mentor-applications' );
-ck( 'a view the site does not draw is no new place', array( $to_m( array() ), $form( array() ) ), array( '', '' ) );
+$GLOBALS['views_off'] = array( 'mentors', 'mentor-applications', 'mentor-activity' );
+ck( 'a view the site does not draw is no new place', array( $to_m( array() ), $form( array() ), $engaged( 'idle' ) ), array( '', '', '' ) );
 $GLOBALS['views_off'] = array();
 
 $is   = 'https://example.test/wp-admin/admin.php?page=wpcpm-mentors';
@@ -309,7 +310,7 @@ $were = array( $is, $is . '&tab=sync', $is . '&tab=engagement&engagement_view=id
 $GLOBALS['people'] = false;
 ck( 'while the site does not keep the record the Mentors screen has not moved, and the plugin\'s links lead to it', array( WPCPM_Admin_Redirects::mentors_moved(), $asks(), $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors' ) ) ), array( false, $were, 'left to WordPress' ) );
 $GLOBALS['people'] = true;
-ck( 'once it has moved, every link leads to the new place', array( WPCPM_Admin_Redirects::mentors_moved(), $asks() ), array( true, array( $mentors, $mentors, $mentors . '&wpcpm_mentors_follow=idle', $applied, $applied . '&wpcpm_mentor_applications_one=907', $mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_find=mentor%2Bone%40example.org' ) ) );
+ck( 'once it has moved, every link leads to the new place', array( WPCPM_Admin_Redirects::mentors_moved(), $asks() ), array( true, array( $mentors, $mentors, $active . '&wpcpm_activity_follow=idle', $applied, $applied . '&wpcpm_mentor_applications_one=907', $mentors . '&wpcpm_mentors_show=all&wpcpm_mentors_find=mentor%2Bone%40example.org' ) ) );
 ck( 'and an old address opened leads to the new place, for an Administrator', $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors', 'tab' => 'queue', 'mapp_ref' => 'MAPP-2026-0007' ) ), '302 ' . $applied . '&wpcpm_mentor_applications_one=907' );
 $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-mentors', array( 'page' => 'wpcpm-mentors' ) ), 'left to WordPress' );

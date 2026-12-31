@@ -752,6 +752,19 @@ keep( 'Mentor Report Card Overview: long fixture', $long_out );
 $long_admin = page( 60, array( 'wpcpm_mentor' => '100' ) );
 keep( 'Mentor Report Card Overview: long fixture, an Administrator viewing', $long_admin );
 
+echo "\n=== The hours the mentor gave ===\n";
+world( array( mentee( 1 ) ) );
+ck( 'without the class of the hours the page is drawn as before', has( page( 100 ), 'data-hours' ), false );
+if ( ! class_exists( 'WPCPM_Mentor_Hours_Card' ) ) {
+	/** The card, its suite bin/test-mentor-hours.php: here where the page draws it, and for whom. */
+	class WPCPM_Mentor_Hours_Card {
+		public static function render( WP_User $mentor, WP_User $viewer ): string { return '<section data-hours="' . $mentor->ID . ' read by ' . $viewer->ID . '"></section>'; }
+	}
+}
+$own = page( 100 );
+ck( 'the card is drawn once, after what waits, for the mentor who reads it', array( substr_count( $own, 'data-hours="100 read by 100"' ), strrpos( $own, 'wpcpm-ui-list' ) < strpos( $own, 'data-hours' ) ), array( 1, true ) );
+ck( 'and for an Administrator who reads the mentor\'s card', has( page( 60, array( 'wpcpm_mentor' => '100' ) ), 'data-hours="100 read by 60"' ) );
+
 echo "\n=== The page's source ===\n";
 $src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-dashboard.php' );
 $css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/dashboard-frame.css' );

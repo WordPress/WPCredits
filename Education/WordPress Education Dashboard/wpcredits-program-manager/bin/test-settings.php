@@ -1547,6 +1547,8 @@ store_settings( $defaults );
 // Quiet students: the switch is off and the quiet is two weeks until a person says otherwise, both live
 // on the Quiet students card, and the save holds the mode to its three words and the days to 7..60.
 ck( 'the first-week checklist is off until a person turns it on, and its box is on the Student Report Card card alone', array( $defaults['student_checklist_enabled'], sets_with( 'student_checklist_enabled' ) ), array( false, array( 'student-report-card' ) ) );
+ck( 'mentors are not asked for their hours until a person turns it on, and its box is on the Mentors on the program card alone', array( $defaults['mentor_hours_ask'], sets_with( 'mentor_hours_ask' ) ), array( false, array( 'mentors-on-program' ) ) );
+ck( 'a save of that card turns it on, one with the box unticked turns it off, and a save of another card leaves it', array_map( static function ( $save ) { WPCPM_Settings::save( $save[0], $save[1] ); return WPCPM_Settings::get()['mentor_hours_ask']; }, array( array( array( 'mentor_hours_ask' => '1' ), 'mentors-on-program' ), array( array( 'student_home' => '1' ), 'student-report-card' ), array( array( 'students_per_mentor' => '3' ), 'mentors-on-program' ) ) ), array( true, true, false ) );
 ck( 'quiet students are off, at 14 days, until a person says otherwise', array( $defaults['student_flags_mode'], $defaults['student_quiet_days'] ), array( 'off', 14 ) );
 
 $flag_scopes = array();
@@ -2265,9 +2267,9 @@ $with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) 
 ck( 'the scopes are Connection, the twenty-three cards of the Settings page in their order, Security, Advanced and the switch of the students\' and mentors\' record, then the one tool that keeps settings; Mail saves nothing of its own',
     array_keys( $scopes ),
     array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-tab', 'people-record', 'tool:duplicate-finder' ) ) );
-ck( 'the twenty-three cards hold the 72 settings that moved, and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
+ck( 'the twenty-three cards hold the 73 settings, the 72 that moved and Ask mentors how many hours they gave (1.123.164), and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
     array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced', 'tool:handbook', 'tool:emails' ), array_keys( $scopes ) ) ) ),
-    array( 72, array() ) );
+    array( 73, array() ) );
 
 $tool_scopes = array();
 
@@ -2291,7 +2293,7 @@ $by_design = array(
 	'student-report-card'        => array( 'student_home', 'student_checklist_enabled' ),
 	'quiet-students'             => array( 'student_flags_mode', 'student_quiet_days' ),
 	'mentor-applications'        => array( 'mentor_activation_enabled', 'mentor_course_link', 'mentor_lapse_days' ),
-	'mentors-on-program'         => array( 'on_inactive', 'mentor_home', 'students_per_mentor' ),
+	'mentors-on-program'         => array( 'on_inactive', 'mentor_home', 'students_per_mentor', 'mentor_hours_ask' ),
 	'mentor-check'               => array( 'checker_cron_enabled', 'checker_cron_promotes' ),
 	'mentor-check-slack'         => array( 'checker_slack_webhook', 'checker_slack_channel' ),
 	'mentor-check-profiles'      => array( 'checker_course_title', 'checker_course_slug', 'checker_completion_phrase', 'checker_timeline_filter', 'checker_max_pages', 'checker_batch_size', 'checker_request_delay', 'checker_cache_ttl' ),

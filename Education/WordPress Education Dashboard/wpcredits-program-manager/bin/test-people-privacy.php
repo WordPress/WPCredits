@@ -3825,6 +3825,31 @@ $erased_two = count( array_filter( get_posts( array( 'post_type' => 'wpcpm_enrol
 ck( 'fifty-five enrollments: the first call erases fifty and is not done', array( $page_one, $erased_one ), array( array( 'items_removed' => true, 'items_retained' => false, 'messages' => array(), 'done' => false ), 50 ) );
 ck( 'the second erases the other five and is done', array( $page_two, $erased_two ), array( array( 'items_removed' => true, 'items_retained' => false, 'messages' => array(), 'done' => true ), 55 ) );
 
+echo "\n=== The hours a mentor gave (1.123.164) ===\n";
+
+$given_months = array(
+	'2026-12' => array( 'hours' => 0.0, 'areas' => array(), 'at' => 1798801200 ),
+	'2026-11' => array( 'hours' => 12.5, 'areas' => array( 'Polyglots', 'Training' ), 'at' => 1796126400 ),
+);
+$given_id     = mentor( 'mntSITE00000GIVEN', 0, 'giver@example.org', 'Example Giver', array( 'given' => $given_months ) );
+$given_lines  = lines( item_of( export_all( 'giver@example.org' )['items'], 'wpcpm-people-mentor-mntSITE00000GIVEN' ) );
+ck(
+	'the export says each month a mentor answered: the hours, a 0 among them, the areas and when it was saved',
+	array_values( array_filter( $given_lines, static function ( $line ) { return false !== strpos( $line, '2026-1' ); } ) ),
+	array(
+		'Hours given in 2026-12: 0',
+		'Hours given in 2026-12, saved on: 2027-01-01 11:00 UTC',
+		'Hours given in 2026-11: 12.5',
+		'Areas of the hours given in 2026-11: Polyglots, Training',
+		'Hours given in 2026-11, saved on: 2026-12-01 12:00 UTC',
+	)
+);
+WPCPM_People_Privacy::erase( 'giver@example.org', 1 );
+ck( 'the eraser takes them, and nothing of them is left on the post', array( WPCPM_Mentor_Records::get( $given_id )['given'], false === strpos( serialize( $GLOBALS['pmeta'][ $given_id ] ), 'Polyglots' ) ), array( '', true ) );
+// A record erased by a version that kept no hours has no row of them: it stays erased.
+unset( $GLOBALS['pmeta'][ $given_id ]['_wpcpm_mrec_given'] );
+ck( 'a record erased before the hours were kept still reads as erased', WPCPM_People_Privacy::is_erased( WPCPM_Mentor_Records::get( $given_id ), true ), true );
+
 echo "\n=== The eraser: what \"erased\" means ===\n";
 
 ck( 'is_erased() takes a record and whether it is a mentor record, an enrollment when not given', array_map( static function ( $p ) { return $p->getName() . ( $p->isDefaultValueAvailable() ? '=' . var_export( $p->getDefaultValue(), true ) : '' ); }, ( new ReflectionMethod( 'WPCPM_People_Privacy', 'is_erased' ) )->getParameters() ), array( 'record', 'mentor=false' ) );

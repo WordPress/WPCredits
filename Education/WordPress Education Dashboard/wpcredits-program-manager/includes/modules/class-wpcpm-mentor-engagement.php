@@ -1,7 +1,8 @@
 <?php
 /**
- * Mentor engagement: how each mentor uses the site, read for the Engagement tab, the
- * Administrator Dashboard's card and `wp wpcredits mentor_engagement` (1.122.26).
+ * Mentor engagement: how each mentor uses the site, read for the Administrator Dashboard's Mentor
+ * activity view, for the Engagement tab and the card that stand until the site keeps the record,
+ * and for `wp wpcredits mentor_engagement` (1.122.26).
  *
  * @package WPCreditsProgramManager
  */
@@ -11,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * One reader and one set of rules, so the tab, the card and the command cannot disagree.
+ * One reader and one set of rules, so the view, the tab, the card and the command cannot disagree.
  *
  * The rules are the ones `analyze.py` used for the owner's question of 15 October 2026 (spec, section
  * 2): an active mentor is one Airtable holds as Active who is not an Administrator; a held call is
@@ -50,13 +51,14 @@ final class WPCPM_Mentor_Engagement {
 	/**
 	 * Every row and figure, from the site's facts.
 	 *
-	 * @param array[] $accounts The mentor accounts (see the class's suite for the shape).
-	 * @param array[] $notes    The notes.
-	 * @param array[] $calls    The calls and group sessions.
-	 * @param int     $now      Unix time the figures are as of.
+	 * @param array[]       $accounts The mentor accounts (see the class's suite for the shape).
+	 * @param array[]       $notes    The notes.
+	 * @param array[]       $calls    The calls and group sessions.
+	 * @param int           $now      Unix time the figures are as of.
+	 * @param callable|null $within   Whether a Unix time is in the period asked about; each row then holds `in` as well.
 	 * @return array{rows: array[], summary: array<string, int>}
 	 */
-	public static function compute( array $accounts, array $notes, array $calls, $now ) {
+	public static function compute( array $accounts, array $notes, array $calls, $now, ?callable $within = null ) {
 		$now            = (int) $now;
 		$notes_by       = array();
 		$noted_sessions = array();
@@ -83,7 +85,8 @@ final class WPCPM_Mentor_Engagement {
 				isset( $notes_by[ $id ] ) ? $notes_by[ $id ] : array(),
 				isset( $calls_by[ $id ] ) ? $calls_by[ $id ] : array(),
 				$noted_sessions,
-				$now
+				$now,
+				$within
 			);
 		}
 
@@ -103,13 +106,14 @@ final class WPCPM_Mentor_Engagement {
 	/**
 	 * Every row and figure as of now (or `$now`), read from the site once.
 	 *
-	 * @param int $now Unix time, or 0 for now.
+	 * @param int           $now    Unix time, or 0 for now.
+	 * @param callable|null $within As `compute()` takes it.
 	 * @return array{rows: array[], summary: array<string, int>}
 	 */
-	public static function report( $now = 0 ) {
+	public static function report( $now = 0, ?callable $within = null ) {
 		$input = self::read();
 
-		$report = self::compute( $input['accounts'], $input['notes'], $input['calls'], (int) $now > 0 ? (int) $now : time() );
+		$report = self::compute( $input['accounts'], $input['notes'], $input['calls'], (int) $now > 0 ? (int) $now : time(), $within );
 
 		$report['summary']['no_account'] = (int) ( $input['no_account'] ?? 0 );
 
@@ -638,14 +642,15 @@ final class WPCPM_Mentor_Engagement {
 	/**
 	 * One mentor's row.
 	 *
-	 * @param array   $account        The account's facts.
-	 * @param array[] $notes          The notes the mentor wrote.
-	 * @param array[] $calls          The calls on the mentor's calendar.
-	 * @param array   $noted_sessions Session IDs a note names.
-	 * @param int     $now            Unix time.
-	 * @return array
+	 * @param array         $account        The account's facts.
+	 * @param array[]       $notes          The notes the mentor wrote.
+	 * @param array[]       $calls          The calls on the mentor's calendar.
+	 * @param array         $noted_sessions Session IDs a note names.
+	 * @param int           $now            Unix time.
+	 * @param callable|null $within         As `compute()` takes it.
+	 * @return array With `$within`, `in` too: the period's `calls` held, those `noted`, its `sessions` held and its `notes`.
 	 */
-	private static function row( array $account, array $notes, array $calls, array $noted_sessions, $now ) {
+	private static function row( array $account, array $notes, array $calls, array $noted_sessions, $now, ?callable $within = null ) {
 		$id        = (int) $account['id'];
 		$sign_in   = self::int( $account['last_sign_in'] );
 		$visit     = self::int( $account['last_visit'] );
@@ -682,6 +687,8 @@ final class WPCPM_Mentor_Engagement {
 			'sessions_noted'      => 0,
 		);
 
+		$in = array_fill_keys( array( 'calls', 'noted', 'sessions', 'notes' ), 0 );
+
 		foreach ( $notes as $note ) {
 			$created = self::int( $note['created'] );
 
@@ -689,12 +696,15 @@ final class WPCPM_Mentor_Engagement {
 				++$row['notes_30'];
 			}
 
+			$in['notes'] += null !== $within && $within( $created ) ? 1 : 0;
+
 			$row['last_note'] = max( $row['last_note'], $created );
 		}
 
 		foreach ( $calls as $call ) {
 			$trashed = 'trash' === (string) $call['status'];
 			$when    = self::when( $call, $now );
+			$counts  = null !== $within && $within( self::int( $call['start'] ) ) ? 1 : 0;
 
 			if ( $trashed && $id === (int) $call['cancelled_by'] ) {
 				++$row['cancelled_by_mentor'];
@@ -707,6 +717,7 @@ final class WPCPM_Mentor_Engagement {
 
 				if ( ! $trashed && 'held' === $when ) {
 					++$row['sessions_held'];
+					$in['sessions'] += $counts;
 
 					if ( isset( $noted_sessions[ (int) $call['id'] ] ) ) {
 						++$row['sessions_noted'];
@@ -726,9 +737,11 @@ final class WPCPM_Mentor_Engagement {
 
 			if ( 'held' === $when ) {
 				++$row['calls_held'];
+				$in['calls'] += $counts;
 
 				if ( self::noted( $call, $notes ) ) {
 					++$row['calls_noted'];
+					$in['noted'] += $counts;
 				}
 			} elseif ( 'upcoming' === $when ) {
 				++$row['calls_upcoming'];
@@ -737,7 +750,7 @@ final class WPCPM_Mentor_Engagement {
 
 		$row['acted'] = $row['notes'] > 0 || $row['schedule_saved'] || $row['sessions_created'] > 0 || $row['cancelled_by_mentor'] > 0;
 
-		return $row;
+		return null === $within ? $row : $row + array( 'in' => $in );
 	}
 
 	/**

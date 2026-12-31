@@ -4874,11 +4874,10 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * How the mentors use the site: six tiles in the Programs running card's markup, so the two look
-	 * alike with no rule of their own, the Administrators who mentor counted apart, and the way to
-	 * the Mentors view, where every mentor is listed and the field Follow up picks those a figure
-	 * counts (the Mentors screen's Engagement tab until that screen has moved). Read-only; nothing when
-	 * the summary is empty.
+	 * How the mentors use the site: six tiles, the Administrators who mentor counted apart, and the way to the
+	 * Mentors screen's Engagement tab, which lists every mentor. Read-only; nothing when the summary is empty.
+	 * Drawn only while the site does not keep the record: then all of it is on Mentor activity
+	 * (`WPCPM_Mentor_Activity_View`).
 	 *
 	 * It sits in the Reference group right after Programs running and is drawn folded, as that card
 	 * is: the count beside its title is the active mentors, and the phrase after it says how many of
@@ -4897,7 +4896,7 @@ final class WPCPM_Administrators_Cards {
 		// The row counts every active mentor, as Overview and the list do; the tiles leave the Administrators out and say so.
 		$everyone = WPCPM_Mentor_Engagement::everyone( $summary );
 		$tab      = array(
-			'label' => WPCPM_Admin_Redirects::mentors_moved() ? __( 'Open the Mentors view', 'wpcredits-program-manager' ) : __( 'Open the Mentors screen\'s Engagement tab', 'wpcredits-program-manager' ),
+			'label' => __( 'Open the Mentors screen\'s Engagement tab', 'wpcredits-program-manager' ),
 			'href'  => WPCPM_Admin_Redirects::mentors( 'engagement' ),
 		);
 
@@ -4915,10 +4914,24 @@ final class WPCPM_Administrators_Cards {
 			)
 		);
 
-		echo '<ul class="wpcpm-programs__tiles">';
+		echo self::mentor_engagement_tiles( $summary ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in mentor_engagement_tiles().
+		self::render_screen_line( $tab );
+		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * How the mentors use the site in six tiles, in the Programs running card's markup, so the two look alike with no rule
+	 * of their own, and the line that counts the Administrators who mentor apart: what the card above holds, and the last
+	 * card of Mentor activity.
+	 *
+	 * @param array $summary What `WPCPM_Mentor_Engagement::report()` returned as `summary`.
+	 * @return string Escaped markup.
+	 */
+	public static function mentor_engagement_tiles( array $summary ): string {
+		$tiles = '';
 
 		foreach ( WPCPM_Mentor_Engagement::tiles( $summary ) as $tile ) {
-			printf(
+			$tiles .= sprintf(
 				'<li class="wpcpm-programs__tile"><span class="wpcpm-programs__name">%1$s</span><span class="wpcpm-programs__n">%2$s</span>%3$s</li>',
 				esc_html( $tile['name'] ),
 				esc_html( number_format_i18n( (int) $tile['n'] ) ),
@@ -4926,12 +4939,8 @@ final class WPCPM_Administrators_Cards {
 			);
 		}
 
-		echo '</ul>';
-
 		// The quiet line is the parts' muted line; the tiles stay the card's own, which no part draws.
-		echo WPCPM_UI::intro( WPCPM_Mentor_Engagement::apart( $summary ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
-		self::render_screen_line( $tab );
-		WPCPM_Dashboard_Card::close();
+		return '<ul class="wpcpm-programs__tiles">' . $tiles . '</ul>' . WPCPM_UI::intro( WPCPM_Mentor_Engagement::apart( $summary ), 'muted' );
 	}
 
 	/**
@@ -5668,14 +5677,14 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The phrase on Mentor engagement's row: how many mentors are active, the count beside its title,
-	 * and how many of them were seen on the site in the last 30 days, the card's second tile.
+	 * The phrase on Mentor engagement's row, and the line under Mentor activity's title: how many mentors are
+	 * active, and how many of them were seen on the site in the last 30 days.
 	 *
 	 * @param int $active Every active mentor, Administrators who also mentor among them.
 	 * @param int $seen   Of those, the mentors seen in the last 30 days.
 	 * @return string
 	 */
-	private static function mentor_engagement_phrase( $active, $seen ) {
+	public static function mentor_engagement_phrase( $active, $seen ) {
 		return sprintf(
 			/* translators: 1: how many mentors are active, 2: how many of them were seen on the site in the last 30 days. */
 			_n( '%1$s active mentor, %2$s seen in the last 30 days', '%1$s active mentors, %2$s seen in the last 30 days', (int) $active, 'wpcredits-program-manager' ),

@@ -1500,6 +1500,10 @@ class WPCPM_Mentors_Dashboard {
 
 		echo $groups; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the frame, which escapes what it interpolates.
 
+		if ( class_exists( 'WPCPM_Mentor_Hours_Card' ) ) {
+			echo WPCPM_Mentor_Hours_Card::render( $mentor, $viewer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Mentor_Hours_Card::render().
+		}
+
 		// An old link names only an anchor on the bare page, which is now this view: the map sends it on.
 		$views = self::views_for( $mentor, $viewer, $can_manage );
 

@@ -15,6 +15,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
 | **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
 | **Mentors** | **Mentor Status Checker** | See who completed the mentors' course, and make them mentors. |
+| **Mentors** | **Mentor activity** | See each mentor's students, last visit, calls, notes and hours, and the hours by contribution area. |
 | **Mentors** | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
 | **Mentors** | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
 | **Institutions** | **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
@@ -23,7 +24,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | **Institutions** | **Agreements** | Record an agreement, take one out of force or put it back. |
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
-| None | **The program** | See sponsors, tracks and mentor engagement. |
+| None | **The program** | See sponsors and tracks. |
 | None | **Track Builder** | Build a track, change its questions, and put it on the live site. |
 | None | **Program updates** | Read the program's news, and write a notice for one group. |
 | None | **Tools and resources** | Find the program's links, and choose who gets which. |

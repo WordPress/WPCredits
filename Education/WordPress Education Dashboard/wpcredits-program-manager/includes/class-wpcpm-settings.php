@@ -214,6 +214,10 @@ class WPCPM_Settings {
 			// (1.123.68). Three by default.
 			'students_per_mentor'           => 3,
 
+			// The hours mentors gave: whether the Mentor Report Card asks for them once a month. Off until a person
+			// turns it on: nobody is asked before the Privacy Notice says so.
+			'mentor_hours_ask'              => false,
+
 			// New students: the first-week checklist card on the Student Report Card. Off until a person
 			// turns it on; the time it first goes on decides who counts as new.
 			'student_checklist_enabled'     => false,
@@ -468,6 +472,7 @@ class WPCPM_Settings {
 				'on_inactive',
 				'mentor_home',
 				'students_per_mentor',
+				'mentor_hours_ask',
 			),
 			// The Mentor Status Checker's four cards (WPCPM_Mentor_Checker_Cards).
 			'mentor-check'               => array(
@@ -1217,7 +1222,7 @@ class WPCPM_Settings {
 		// not, so unticking one still switches it off through this same guarded read. Absent
 		// means "leave alone" for a patch and for a save that names no scope: a save given a
 		// scope has already read each of the scope's absent switches as off.
-		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
+		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
 			if ( array_key_exists( $flag, $input ) ) {
 				$clean[ $flag ] = ! empty( $input[ $flag ] );
 			}

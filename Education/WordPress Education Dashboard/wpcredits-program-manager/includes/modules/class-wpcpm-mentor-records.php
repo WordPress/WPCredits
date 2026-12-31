@@ -145,6 +145,13 @@ final class WPCPM_Mentor_Records {
 	/** Post meta: since when the person mentors. */
 	const META_SINCE = '_wpcpm_mrec_since';
 
+	/**
+	 * Post meta: the hours the mentor said they gave, one entry a month (1.123.164): `'2026-12' => array( 'hours' =>
+	 * float, 'areas' => the contribution areas by name, 'at' => when it was saved )`. Only the mentor's own save writes
+	 * it (`WPCPM_Mentor_Hours`); never the hours available per week, which are `META_HOURS`.
+	 */
+	const META_GIVEN = '_wpcpm_mrec_given';
+
 	/** Post meta: the Mentors record ID it came from, read-only. */
 	const META_AIRTABLE = '_wpcpm_mrec_airtable';
 
@@ -174,6 +181,7 @@ final class WPCPM_Mentor_Records {
 		'application' => self::META_APPLICATION,
 		'help_desk'   => self::META_HELP_DESK,
 		'since'       => self::META_SINCE,
+		'given'       => self::META_GIVEN,
 		'airtable'    => self::META_AIRTABLE,
 		'source'      => self::META_SOURCE,
 	);
@@ -198,6 +206,8 @@ final class WPCPM_Mentor_Records {
 		'sponsorship' => array(),
 		'answers'     => array(),
 		'help_desk'   => '',
+		// '', as a record with no answers reads: one erased before the hours were kept has no row of them, and is erased.
+		'given'       => '',
 	);
 
 	/** The statuses a record is read in. */
@@ -1733,6 +1743,7 @@ final class WPCPM_Mentor_Records {
 			'application' => __( 'Application', 'wpcredits-program-manager' ),
 			'help_desk'   => __( 'Help desk link', 'wpcredits-program-manager' ),
 			'since'       => __( 'Since', 'wpcredits-program-manager' ),
+			'given'       => __( 'Hours given', 'wpcredits-program-manager' ),
 		);
 		$sentences = array();
 

@@ -2762,7 +2762,7 @@ unset( $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash'] );
 ck( 'the real audit trail offers what the stand-in stands in for the site\'s record: the grounds in their order, the two kinds and record_enrollment()',
 	array(
 		(bool) preg_match( '/public static function record_enrollment\(/', $audit_text ),
-		false !== strpos( $audit_text, 'return array( self::GROUND_MANAGER, self::GROUND_MEMBER, self::GROUND_TUTOR, self::GROUND_SYSTEM, self::GROUND_STUDENT );' ),
+		false !== strpos( $audit_text, 'return array( self::GROUND_MANAGER, self::GROUND_MEMBER, self::GROUND_TUTOR, self::GROUND_SYSTEM, self::GROUND_MENTOR, self::GROUND_STUDENT );' ),
 		false !== strpos( $audit_text, "const KIND_ENROLLMENT_MOVED = 'enrollment_moved';" ),
 		false !== strpos( $audit_text, "const KIND_ENROLLMENT_CHANGED = 'enrollment_changed';" ),
 		false !== strpos( $audit_text, "const GROUND_MANAGER = 'manager';" ),
