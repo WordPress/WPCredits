@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-31T22:43:37+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.164\n"
+"POT-Creation-Date: 2026-12-31T23:10:07+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.165\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -47,12 +47,12 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:1508
 #: includes/modules/class-wpcpm-impact-consent.php:355
 #: includes/modules/class-wpcpm-institution-assignment.php:508
-#: includes/modules/class-wpcpm-institution-details-card.php:328
+#: includes/modules/class-wpcpm-institution-details-card.php:351
 #: includes/modules/class-wpcpm-institution-request.php:2727
 #: includes/modules/class-wpcpm-institution-request.php:2866
 #: includes/modules/class-wpcpm-institution-request.php:2958
 #: includes/modules/class-wpcpm-institution-talks.php:2731
-#: includes/modules/class-wpcpm-institution-tracks.php:425
+#: includes/modules/class-wpcpm-institution-tracks.php:912
 #: includes/modules/class-wpcpm-mentor-card.php:1506
 #: includes/modules/class-wpcpm-notices-view.php:258
 #: includes/modules/class-wpcpm-resources-view.php:510
@@ -128,7 +128,7 @@ msgstr ""
 
 #: includes/class-wpcpm-content-access.php:701
 #: includes/modules/class-wpcpm-administrators-dashboard.php:421
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1589
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1627
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1215
 #: includes/modules/class-wpcpm-students-dashboard.php:994
 msgid "Log in"
@@ -218,7 +218,7 @@ msgstr ""
 #: includes/mail/class-wpcpm-mail-templates.php:1428
 #: includes/modules/class-wpcpm-institutions-dashboard.php:240
 #: includes/modules/class-wpcpm-institutions-dashboard.php:427
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3373
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3411
 #: includes/modules/class-wpcpm-settings-cards.php:1084
 #: blocks/institution-dashboard/editor.js:48
 msgid "Institution Dashboard"
@@ -498,7 +498,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-accounts-view.php:1422
 #: includes/modules/class-wpcpm-institution-agreements-view.php:780
 #: includes/modules/class-wpcpm-institution-reports-view.php:792
-#: includes/modules/class-wpcpm-institution-talks-view.php:1033
+#: includes/modules/class-wpcpm-institution-talks-view.php:1079
 #: includes/modules/class-wpcpm-mentor-activity-view.php:634
 #: includes/modules/class-wpcpm-mentor-activity-view.php:674
 #: includes/modules/class-wpcpm-mentor-applications-view.php:791
@@ -527,8 +527,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1217
 #: includes/modules/class-wpcpm-enrollment-card.php:444
 #: includes/modules/class-wpcpm-institution-roster-view.php:190
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1900
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2521
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1938
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2559
 #: includes/modules/class-wpcpm-mentor-activity-view.php:708
 #: includes/modules/class-wpcpm-mentor-card.php:1094
 #: includes/modules/class-wpcpm-mentor-engagement-table.php:94
@@ -682,7 +682,7 @@ msgstr ""
 #. translators: %s: how many things the reader has to act on, 1 or more. The same words stand for every number.
 #: includes/class-wpcpm-report-card-frame.php:47
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1211
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1896
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1934
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:711
 #, php-format
 msgid "%s pending"
@@ -705,19 +705,19 @@ msgstr ""
 
 #: includes/class-wpcpm-report-card-frame.php:533
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1505
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2325
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2363
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:1459
 msgid "Waiting for you"
 msgstr ""
 
 #: includes/class-wpcpm-report-card-frame.php:536
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2325
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2363
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:1454
 msgid "Nothing waits for you."
 msgstr ""
 
 #: includes/class-wpcpm-report-card-frame.php:540
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2331
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2369
 #: includes/modules/class-wpcpm-people-move-card.php:303
 #: includes/modules/class-wpcpm-people-move-card.php:304
 msgid "Good to know"
@@ -739,7 +739,7 @@ msgid "Tools from our sponsors"
 msgstr ""
 
 #: includes/class-wpcpm-resources.php:104
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2548
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2586
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1981
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:952
 msgid "Nothing to show here yet."
@@ -807,7 +807,7 @@ msgstr ""
 #: includes/class-wpcpm-resources.php:433
 #: includes/modules/class-wpcpm-administrator-updates-view.php:329
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1235
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1936
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1974
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1378
 #: includes/modules/class-wpcpm-notices-view.php:112
 #: includes/modules/class-wpcpm-notices-view.php:135
@@ -1151,8 +1151,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:923
 #: includes/modules/class-wpcpm-institution-request.php:1809
 #: includes/modules/class-wpcpm-institution-roster-view.php:2245
-#: includes/modules/class-wpcpm-institution-talks-view.php:1060
-#: includes/modules/class-wpcpm-institution-talks-view.php:1333
+#: includes/modules/class-wpcpm-institution-talks-view.php:1106
+#: includes/modules/class-wpcpm-institution-talks-view.php:1389
 #: includes/modules/class-wpcpm-institution-talks.php:455
 #: includes/modules/class-wpcpm-mentor-applications-bulk-view.php:162
 #: includes/modules/class-wpcpm-mentor-card.php:1395
@@ -1185,7 +1185,7 @@ msgid "All updates"
 msgstr ""
 
 #: includes/help-center/class-wpcpm-help-center-content.php:216
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3110
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3148
 #: includes/modules/class-wpcpm-student-flags.php:1470
 #: includes/modules/class-wpcpm-students-dashboard.php:492
 #: includes/modules/class-wpcpm-students-dashboard.php:2939
@@ -2651,8 +2651,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:1059
 #: includes/modules/class-wpcpm-administrators-cards.php:1060
 #: includes/modules/class-wpcpm-administrators-dashboard.php:930
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1905
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2526
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1943
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2564
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1350
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1923
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:593
@@ -2763,7 +2763,7 @@ msgid "None"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1205
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1899
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1937
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1346
 #: includes/modules/class-wpcpm-sponsor-record-view.php:196
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:715
@@ -3105,7 +3105,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:1183
 #: includes/modules/class-wpcpm-group-sessions.php:2428
 #: includes/modules/class-wpcpm-group-sessions.php:3132
-#: includes/modules/class-wpcpm-institution-talks-view.php:1270
+#: includes/modules/class-wpcpm-institution-talks-view.php:1326
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1378
 #: includes/modules/class-wpcpm-mentor-applications-bulk-view.php:122
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1387
@@ -3160,7 +3160,7 @@ msgstr ""
 #. translators: 1: how many companies, as "10 companies", 2: how many test companies, as "1 test company".
 #: includes/modules/class-wpcpm-enrollment-card.php:2971
 #: includes/modules/class-wpcpm-institution-seed.php:880
-#: includes/modules/class-wpcpm-institution-talks-view.php:189
+#: includes/modules/class-wpcpm-institution-talks-view.php:220
 #: includes/modules/class-wpcpm-institutions-move.php:2291
 #: includes/modules/class-wpcpm-mentor-availability.php:1061
 #: includes/modules/class-wpcpm-mentor-availability.php:1077
@@ -3443,7 +3443,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-group-sessions.php:2094
 #: includes/modules/class-wpcpm-group-sessions.php:2292
 #: includes/modules/class-wpcpm-group-sessions.php:2855
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2241
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2279
 #: includes/modules/class-wpcpm-mentor-calls.php:2707
 #, php-format
 msgid "in %s"
@@ -3824,9 +3824,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-leads.php:1871
 #: includes/modules/class-wpcpm-institution-reports-view.php:568
 #: includes/modules/class-wpcpm-institution-reports-view.php:840
-#: includes/modules/class-wpcpm-institution-talks-view.php:504
-#: includes/modules/class-wpcpm-institution-talks-view.php:1058
-#: includes/modules/class-wpcpm-institution-talks-view.php:1234
+#: includes/modules/class-wpcpm-institution-talks-view.php:542
+#: includes/modules/class-wpcpm-institution-talks-view.php:1104
+#: includes/modules/class-wpcpm-institution-talks-view.php:1290
 #: includes/modules/class-wpcpm-institution-talks.php:637
 #: includes/modules/class-wpcpm-institutions.php:5563
 #: includes/modules/class-wpcpm-mentor-application-form.php:450
@@ -3857,7 +3857,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-application.php:774
 #: includes/modules/class-wpcpm-institution-details.php:133
 #: includes/modules/class-wpcpm-institution-leads.php:1869
-#: includes/modules/class-wpcpm-institution-talks-view.php:1231
+#: includes/modules/class-wpcpm-institution-talks-view.php:1287
 #: includes/modules/class-wpcpm-institution-talks.php:633
 #: includes/modules/class-wpcpm-institutions.php:5564
 #: includes/modules/class-wpcpm-student-interest-form.php:433
@@ -3954,8 +3954,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1772
 #: includes/modules/class-wpcpm-institution-areas.php:564
-#: includes/modules/class-wpcpm-institution-details-card.php:483
-#: includes/modules/class-wpcpm-institution-talks-view.php:1237
+#: includes/modules/class-wpcpm-institution-details-card.php:506
+#: includes/modules/class-wpcpm-institution-talks-view.php:1293
 #: includes/modules/class-wpcpm-institution-talks.php:2620
 #: includes/modules/class-wpcpm-mentor-application-form.php:1396
 #: includes/modules/class-wpcpm-student-interest-form.php:1234
@@ -3964,15 +3964,15 @@ msgstr ""
 
 #. translators: Shown in the empty country field, which takes typing.
 #: includes/modules/class-wpcpm-institution-application.php:1780
-#: includes/modules/class-wpcpm-institution-details-card.php:485
+#: includes/modules/class-wpcpm-institution-details-card.php:508
 #: includes/modules/class-wpcpm-mentor-application-form.php:1407
 #: includes/modules/class-wpcpm-student-interest-form.php:1241
 msgid "Type to find your country"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1781
-#: includes/modules/class-wpcpm-institution-details-card.php:486
-#: includes/modules/class-wpcpm-institution-talks-view.php:1239
+#: includes/modules/class-wpcpm-institution-details-card.php:509
+#: includes/modules/class-wpcpm-institution-talks-view.php:1295
 #: includes/modules/class-wpcpm-institution-talks.php:2633
 #: includes/modules/class-wpcpm-mentor-application-form.php:1410
 #: includes/modules/class-wpcpm-mentor-card.php:1608
@@ -3982,8 +3982,8 @@ msgstr ""
 
 #. translators: %s: how many countries the list shows, as a number.
 #: includes/modules/class-wpcpm-institution-application.php:1783
-#: includes/modules/class-wpcpm-institution-details-card.php:488
-#: includes/modules/class-wpcpm-institution-talks-view.php:1241
+#: includes/modules/class-wpcpm-institution-details-card.php:511
+#: includes/modules/class-wpcpm-institution-talks-view.php:1297
 #: includes/modules/class-wpcpm-institution-talks.php:2635
 #: includes/modules/class-wpcpm-mentor-application-form.php:1415
 #: includes/modules/class-wpcpm-student-interest-form.php:1244
@@ -4049,7 +4049,7 @@ msgstr ""
 msgid "That answer could not be read. Write it again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-details-card.php:328
+#: includes/modules/class-wpcpm-institution-details-card.php:351
 #: includes/modules/class-wpcpm-semester-report-screen.php:1817
 #: includes/modules/class-wpcpm-semester-report-screen.php:2081
 #: includes/modules/class-wpcpm-sponsor-event-planner.php:596
@@ -4227,7 +4227,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:172
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:452
-#: includes/modules/class-wpcpm-institution-talks-view.php:1086
+#: includes/modules/class-wpcpm-institution-talks-view.php:1141
 #: includes/modules/class-wpcpm-sponsors-view.php:852
 #: includes/modules/class-wpcpm-students-view.php:1404
 #: includes/modules/class-wpcpm-tutor-card.php:529
@@ -4242,14 +4242,14 @@ msgstr ""
 msgid "No institution has that name."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:998
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1001
 #: includes/modules/class-wpcpm-mentors-dashboard.php:870
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:1464
 #: includes/modules/class-wpcpm-students-dashboard.php:464
 msgid "Pending"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1113
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1134
 #: includes/modules/class-wpcpm-mentor-applications-view.php:623
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1088
 #: includes/modules/class-wpcpm-student-interests-tab.php:74
@@ -4257,8 +4257,8 @@ msgstr ""
 msgid "New"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:1903
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2524
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1941
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2562
 #: includes/modules/class-wpcpm-student-interest-form.php:373
 #: includes/modules/class-wpcpm-student-registration-form.php:652
 msgid "Your institution"
