@@ -135,7 +135,7 @@ class WPCPM_Handbook_Assistant {
 		wp_enqueue_script(
 			self::SCRIPT,
 			WPCPM_PLUGIN_URL . 'assets/js/handbook.js',
-			array(),
+			WPCPM_Waiting::register(),
 			WPCPM_VERSION,
 			true
 		);
@@ -164,6 +164,7 @@ class WPCPM_Handbook_Assistant {
 					'sending'      => __( 'Sending', 'wpcredits-program-manager' ),
 					'refused'      => self::send_sentence( 'refused' ),
 					'thinking'     => __( 'Searching the guides…', 'wpcredits-program-manager' ),
+					'waiting'      => WPCPM_Waiting::strings(),
 					'slow'         => __( 'That took too long and was given up on. Trying again, or asking something narrower, usually works.', 'wpcredits-program-manager' ),
 					'failed'       => __( 'That did not work. Try again in a moment.', 'wpcredits-program-manager' ),
 					'sources'      => __( 'Sources', 'wpcredits-program-manager' ),
@@ -650,7 +651,7 @@ class WPCPM_Handbook_Assistant {
 		wp_register_style(
 			self::STYLE,
 			WPCPM_PLUGIN_URL . 'assets/css/handbook.css',
-			array(),
+			WPCPM_Waiting::register(),
 			WPCPM_VERSION
 		);
 

@@ -476,6 +476,7 @@ require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php' ) ) {
 	require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php';
 }
+require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-waiting.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-card.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php';
 

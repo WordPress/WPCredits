@@ -285,6 +285,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-search.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-sources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-waiting.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-assistant.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
@@ -3010,9 +3011,9 @@ $answer_src = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-
 
 // A wait that long needs something moving on screen, not a line of text.
 $panel_js = file_get_contents( WPCPM_PLUGIN_DIR . 'assets/js/handbook.js' );
-ck( 'the panel shows a progress bar while it waits, and no running count: the web search\'s half minute went with it',
+ck( 'the panel shows the shared owl and changing words while it waits, and no running count: the web search\'s half minute went with it',
     array(
-        false !== strpos( $panel_js, 'wpcpm-hb-panel__bar' ),
+        false !== strpos( $panel_js, 'window.wpcpmWaiting.start( body, strings.waiting )' ),
         false !== strpos( $panel_js, 'setInterval' ),
         false !== strpos( $panel_js, 'strings.patience' ),
         false !== strpos( $panel_js, 'strings.elapsed' ),
@@ -3189,8 +3190,8 @@ WPCPM_Handbook_Assistant::enqueue();
 $given = $GLOBALS['localized']['wpcpmHandbook']['strings'] ?? array();
 
 ck( 'the panel is handed its working line, its Sources heading and its unsourced warning, in the new words',
-    array( $given['thinking'] ?? null, $given['sources'] ?? null, $given['unsourced'] ?? null ),
-    array( 'Searching the guides…', 'Sources', 'This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed.' ) );
+    array( $given['waiting'] ?? null, $given['thinking'] ?? null, $given['sources'] ?? null, $given['unsourced'] ?? null ),
+    array( WPCPM_Waiting::strings(), 'Searching the guides…', 'Sources', 'This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed.' ) );
 ck( 'and no longer the web search\'s timing strings',
     array( array_key_exists( 'patience', $given ), array_key_exists( 'elapsed', $given ), isset( $given['slow'], $given['failed'], $given['empty'] ) ), array( false, false, true ) );
 
@@ -3232,6 +3233,28 @@ WPCPM_Handbook_Assistant::render_panel();
 $panel_none = (string) ob_get_clean();
 ck( 'and with no provider set up it says an outside AI service',
     array( false !== strpos( $panel_none, 'are sent to an outside AI service to write the answer. Do not type anything confidential.' ) ), array( true ) );
+
+// The panel's script, run on that markup: what it shows while an answer is on its way.
+WPCPM_Handbook_Assistant::enqueue();
+$panel_data = $GLOBALS['localized']['wpcpmHandbook'] ?? array();
+$node       = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
+
+if ( '' === $node ) {
+	echo "skip the panel's script was not run: node is not on the path\n";
+} else {
+	$process = proc_open(
+		implode( ' ', array_map( 'escapeshellarg', array( $node, WPCPM_PLUGIN_DIR . 'bin/js/handbook-panel.js', WPCPM_PLUGIN_DIR . 'assets/js/handbook.js', WPCPM_PLUGIN_DIR . 'assets/js/waiting.js' ) ) ) . ' 2>&1',
+		array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ) ),
+		$pipes
+	);
+	fwrite( $pipes[0], (string) json_encode( array( 'page' => $panel, 'config' => $panel_data ) ) );
+	fclose( $pipes[0] );
+	$said = (string) stream_get_contents( $pipes[1] );
+	fclose( $pipes[1] );
+	$ended = proc_close( $process );
+	echo $said;
+	ck( 'the panel\'s script passes every scenario', array( $ended, 1 === preg_match( '/^10 scenarios, all pass$/m', $said ) ), array( 0, true ) );
+}
 
 // The page: the question's audience travels through the form's hidden field to the engine.
 $_GET = array();

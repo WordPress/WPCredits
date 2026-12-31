@@ -27,6 +27,10 @@
 	var strings = config.strings || {};
 	var opener = null;
 	var pending = null;
+	// The question an answer is on its way to, counted from one, and 0 when none is: whatever comes back for an earlier
+	// one, or after the panel gave up, changes nothing.
+	var questions = 0;
+	var current = 0;
 	// Whose dashboard the button that opened the panel is on, sent with each question so it is answered first
 	// from that dashboard's guide. Empty from a launcher that names none, such as the theme's header.
 	var audience = '';
@@ -51,7 +55,8 @@
 		panel.hidden = false;
 		document.documentElement.classList.add( 'wpcpm-hb-open' );
 
-		if ( ! answered ) {
+		// Opened again while an answer is on its way, it goes on showing that.
+		if ( ! answered && ! current ) {
 			drawEmpty();
 		}
 
@@ -170,34 +175,23 @@
 	}
 
 	/**
-	 * Show that something is happening, for as long as it takes.
-	 *
-	 * A line and a bar that visibly moves: an answer is a lookup in the guides and a model's reply, a few
-	 * seconds, so no count of them is kept. Indeterminate on purpose: nothing reports how far through it
-	 * is, and a bar that pretended to know would be a lie that stalls at 90%.
+	 * Show that something is happening, for as long as it takes: a line for screen readers, said once, and for the
+	 * eye the owl and the changing word the AI Mentor draws too (waiting.js), which goes with whatever is drawn
+	 * in the panel next. No count of the seconds, and no bar that pretends to know how far along it is.
 	 */
 	function working() {
 		body.innerHTML = '';
-
-		var wrap = document.createElement( 'div' );
-
-		wrap.className = 'wpcpm-hb-panel__working';
 
 		var label = document.createElement( 'p' );
 
 		label.className = 'wpcpm-hb-panel__hint';
 		label.textContent = strings.thinking || 'Looking…';
+		body.appendChild( label );
 
-		var bar = document.createElement( 'div' );
-
-		bar.className = 'wpcpm-hb-panel__bar';
-		bar.setAttribute( 'role', 'progressbar' );
-		bar.setAttribute( 'aria-label', strings.thinking || 'Looking…' );
-		bar.appendChild( document.createElement( 'span' ) );
-
-		wrap.appendChild( label );
-		wrap.appendChild( bar );
-		body.appendChild( wrap );
+		// With nothing drawn for the eye, the line stays there for everybody.
+		if ( window.wpcpmWaiting && window.wpcpmWaiting.start( body, strings.waiting ) ) {
+			label.className = 'screen-reader-text';
+		}
 	}
 
 	/**
@@ -507,7 +501,11 @@
 	 * @param {string} question What to ask.
 	 */
 	function ask( question ) {
+		var mine = ++questions;
+		var controller = typeof AbortController === 'function' ? new AbortController() : null;
+
 		asked = question;
+		current = mine;
 
 		// One question at a time. Without this, a second press while the first is in flight
 		// races it, and whichever answer arrives last wins regardless of which was asked
@@ -516,26 +514,32 @@
 			pending.abort();
 		}
 
-		pending = typeof AbortController === 'function' ? new AbortController() : null;
+		pending = controller;
 
 		working();
 
 		// A ceiling of our own, above the server's. Without it a request the server never
 		// answers leaves the bar moving for ever, which is the one thing worse than an error.
 		var giveUp = window.setTimeout( function () {
-			if ( pending ) {
-				pending.abort();
+			if ( mine !== current ) {
+				return;
+			}
+
+			current = 0;
+			pending = null;
+
+			if ( controller ) {
+				controller.abort();
 			}
 
 			message( strings.slow || strings.failed || '', 'degraded' );
-			pending = null;
 		}, 75000 );
 
 		window
 			.fetch( config.endpoint, {
 				method: 'POST',
 				credentials: 'same-origin',
-				signal: pending ? pending.signal : undefined,
+				signal: controller ? controller.signal : undefined,
 				headers: {
 					'Content-Type': 'application/json',
 					'X-WP-Nonce': config.nonce
@@ -550,19 +554,27 @@
 				return response.json();
 			} )
 			.then( function ( data ) {
-				pending = null;
-				window.clearTimeout( giveUp );
-				render( data );
-			} )
-			.catch( function ( error ) {
 				window.clearTimeout( giveUp );
 
-				// Aborted either by a newer question or by the ceiling above, both of which
-				// have already put something on screen.
-				if ( error && 'AbortError' === error.name ) {
+				if ( mine !== current ) {
 					return;
 				}
 
+				pending = null;
+				// Drawn first: an answer that cannot be read is said to have failed, below.
+				render( data );
+				current = 0;
+			} )
+			.catch( function () {
+				window.clearTimeout( giveUp );
+
+				// Ended by a newer question or by the ceiling above, both of which have already put
+				// something on screen.
+				if ( mine !== current ) {
+					return;
+				}
+
+				current = 0;
 				pending = null;
 				message( strings.failed || 'That did not work.', 'degraded' );
 			} );
@@ -574,6 +586,13 @@
 		var question = input.value.trim();
 
 		if ( ! question ) {
+			// Nothing to ask, and nothing on screen to lose while an answer is on its way.
+			if ( current ) {
+				input.focus();
+
+				return;
+			}
+
 			message( strings.empty || 'Type a question first.', 'hint' );
 			input.focus();
 

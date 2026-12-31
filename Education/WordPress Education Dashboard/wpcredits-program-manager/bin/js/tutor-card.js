@@ -9,9 +9,9 @@
  * message of the day left; `last`, the same panel with one message left; `config`, what wp_localize_script()
  * hands the page):
  *
- *   node bin/js/tutor-card.js <path to tutor.js>
+ *   node bin/js/tutor-card.js <path to tutor.js> <path to waiting.js>
  *
- * The markup is parsed into a stand-in for the page: elements that keep attributes, children, text and
+ * The markup is parsed into a stand-in for the page (dom.js): elements that keep attributes, children, text and
  * listeners, `hidden` and `disabled` read from their attributes, and an innerHTML that takes only '' (any
  * markup thrown, so a script that wrote some would fail here). fetch and the timers are the harness's,
  * answered by hand, and AbortController is node's own.
@@ -24,6 +24,7 @@ const fs = require( 'fs' );
 const vm = require( 'vm' );
 
 const SCRIPT = process.argv[ 2 ];
+const WAITING = process.argv[ 3 ];
 const input = JSON.parse( fs.readFileSync( 0, 'utf8' ) );
 
 let ran = 0;
@@ -49,294 +50,7 @@ function scenario( name, want, build ) {
 
 /* ---- The page ---- */
 
-class Text {
-	constructor( data ) {
-		this.nodeType = 3;
-		this.data = String( data );
-		this.parentNode = null;
-	}
-
-	get textContent() {
-		return this.data;
-	}
-}
-
-const BOOLEAN = [ 'hidden', 'disabled' ];
-const REFLECT = { id: 'id', className: 'class', type: 'type', href: 'href', target: 'target', rel: 'rel', rows: 'rows', maxLength: 'maxlength', tabIndex: 'tabindex', htmlFor: 'for' };
-
-class Element {
-	constructor( doc, tag ) {
-		this.nodeType = 1;
-		this.ownerDocument = doc;
-		this.tagName = String( tag ).toUpperCase();
-		this.attributes = {};
-		this.childNodes = [];
-		this.parentNode = null;
-		this.listeners = {};
-		this.value = '';
-		this.scrollTop = 0;
-		this.scrollHeight = 1000;
-
-		BOOLEAN.forEach( ( name ) => {
-			Object.defineProperty( this, name, {
-				get: () => this.hasAttribute( name ),
-				set: ( on ) => ( on ? this.setAttribute( name, '' ) : this.removeAttribute( name ) ),
-			} );
-		} );
-
-		Object.keys( REFLECT ).forEach( ( prop ) => {
-			Object.defineProperty( this, prop, {
-				get: () => {
-					const value = this.getAttribute( REFLECT[ prop ] );
-
-					return 'maxLength' === prop || 'rows' === prop || 'tabIndex' === prop ? ( null === value ? -1 : Number( value ) ) : ( null === value ? '' : value );
-				},
-				set: ( value ) => this.setAttribute( REFLECT[ prop ], String( value ) ),
-			} );
-		} );
-	}
-
-	get children() {
-		return this.childNodes.filter( ( node ) => 1 === node.nodeType );
-	}
-
-	get firstChild() {
-		return this.childNodes[ 0 ] || null;
-	}
-
-	get textContent() {
-		return this.childNodes.map( ( node ) => node.textContent ).join( '' );
-	}
-
-	set textContent( value ) {
-		this.childNodes.forEach( ( node ) => {
-			node.parentNode = null;
-		} );
-		this.childNodes = [];
-
-		if ( '' !== String( value ) ) {
-			this.appendChild( new Text( value ) );
-		}
-	}
-
-	set innerHTML( value ) {
-		if ( '' !== value ) {
-			throw new Error( 'innerHTML was given markup: ' + value );
-		}
-
-		this.textContent = '';
-	}
-
-	get innerHTML() {
-		throw new Error( 'innerHTML was read' );
-	}
-
-	getAttribute( name ) {
-		return Object.prototype.hasOwnProperty.call( this.attributes, name ) ? this.attributes[ name ] : null;
-	}
-
-	setAttribute( name, value ) {
-		this.attributes[ name ] = String( value );
-	}
-
-	hasAttribute( name ) {
-		return Object.prototype.hasOwnProperty.call( this.attributes, name );
-	}
-
-	removeAttribute( name ) {
-		delete this.attributes[ name ];
-	}
-
-	appendChild( node ) {
-		return this.insertBefore( node, null );
-	}
-
-	insertBefore( node, reference ) {
-		if ( node.parentNode ) {
-			node.parentNode.removeChild( node );
-		}
-
-		const at = reference ? this.childNodes.indexOf( reference ) : -1;
-
-		this.childNodes.splice( at < 0 ? this.childNodes.length : at, 0, node );
-		node.parentNode = this;
-
-		return node;
-	}
-
-	removeChild( node ) {
-		this.childNodes.splice( this.childNodes.indexOf( node ), 1 );
-		node.parentNode = null;
-
-		return node;
-	}
-
-	remove() {
-		if ( this.parentNode ) {
-			this.parentNode.removeChild( this );
-		}
-	}
-
-	all() {
-		const out = [];
-		const walk = ( node ) => {
-			node.children.forEach( ( child ) => {
-				out.push( child );
-				walk( child );
-			} );
-		};
-
-		walk( this );
-
-		return out;
-	}
-
-	// One compound selector: a tag, `.class` and `[attribute]`, together.
-	is( compound ) {
-		const bits = compound.match( /[a-z0-9]+|\.[a-z0-9_-]+|\[[a-z0-9_-]+\]/gi ) || [];
-
-		return bits.join( '' ) === compound && bits.every( ( bit ) => {
-			if ( '.' === bit[ 0 ] ) {
-				return this.className.split( /\s+/ ).indexOf( bit.slice( 1 ) ) !== -1;
-			}
-
-			if ( '[' === bit[ 0 ] ) {
-				return this.hasAttribute( bit.slice( 1, -1 ) );
-			}
-
-			return this.tagName === bit.toUpperCase();
-		} );
-	}
-
-	// The selectors the script and the scenarios use: compounds, a descendant of another, in a list.
-	matches( selector ) {
-		return selector.split( ',' ).some( ( part ) => {
-			const compounds = part.trim().split( /\s+/ );
-
-			if ( ! this.is( compounds.pop() ) ) {
-				return false;
-			}
-
-			let node = this.parentNode;
-
-			while ( compounds.length && node && 1 === node.nodeType ) {
-				if ( node.is( compounds[ compounds.length - 1 ] ) ) {
-					compounds.pop();
-				}
-
-				node = node.parentNode;
-			}
-
-			return ! compounds.length;
-		} );
-	}
-
-	querySelectorAll( selector ) {
-		return this.all().filter( ( node ) => node.matches( selector ) );
-	}
-
-	querySelector( selector ) {
-		return this.querySelectorAll( selector )[ 0 ] || null;
-	}
-
-	closest( selector ) {
-		let node = this;
-
-		while ( node && 1 === node.nodeType ) {
-			if ( node.matches( selector ) ) {
-				return node;
-			}
-
-			node = node.parentNode;
-		}
-
-		return null;
-	}
-
-	contains( node ) {
-		return node === this || this.all().indexOf( node ) !== -1;
-	}
-
-	addEventListener( type, listener ) {
-		( this.listeners[ type ] = this.listeners[ type ] || [] ).push( listener );
-	}
-
-	// An event at this element, then up through its ancestors, as a click and a submit bubble.
-	dispatch( type, props ) {
-		const event = Object.assign( {
-			type,
-			target: this,
-			defaultPrevented: false,
-			preventDefault() {
-				this.defaultPrevented = true;
-			},
-		}, props || {} );
-		let node = this;
-
-		while ( node && 1 === node.nodeType ) {
-			( node.listeners[ type ] || [] ).forEach( ( listener ) => listener.call( node, event ) );
-			node = node.parentNode;
-		}
-
-		return event;
-	}
-
-	focus() {
-		if ( ! this.disabled ) {
-			this.ownerDocument.activeElement = this;
-		}
-	}
-}
-
-function decode( text ) {
-	return text.replace( /&(#0*39|#0*38|#\d+|amp|lt|gt|quot);/g, ( all, name ) => {
-		const named = { amp: '&', lt: '<', gt: '>', quot: '"' };
-
-		if ( named[ name ] ) {
-			return named[ name ];
-		}
-
-		return String.fromCharCode( Number( name.replace( /^#0*/, '' ) ) );
-	} );
-}
-
-// The server's own markup, which is well formed: tags, quoted attributes, bare attributes, self-closing tags, text.
-function parse( html, doc, parent ) {
-	const voids = [ 'br', 'input', 'img', 'hr' ];
-	const stack = [ parent ];
-	const tokens = /<!--[\s\S]*?-->|<\/([a-z0-9]+)\s*>|<([a-z0-9]+)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/gi;
-	let match;
-
-	while ( ( match = tokens.exec( html ) ) ) {
-		if ( match[ 1 ] ) {
-			const open = stack.pop();
-
-			if ( ! open || open.tagName !== match[ 1 ].toUpperCase() ) {
-				throw new Error( 'the markup closes </' + match[ 1 ] + '> where ' + ( open ? open.tagName : 'nothing' ) + ' is open' );
-			}
-		} else if ( match[ 2 ] ) {
-			const element = doc.createElement( match[ 2 ] );
-			const pairs = /([^\s=>/]+)(?:="([^"]*)")?/g;
-			let pair;
-
-			while ( ( pair = pairs.exec( match[ 3 ] || '' ) ) ) {
-				element.attributes[ pair[ 1 ] ] = undefined === pair[ 2 ] ? '' : decode( pair[ 2 ] );
-			}
-
-			stack[ stack.length - 1 ].appendChild( element );
-
-			if ( ! match[ 4 ] && voids.indexOf( match[ 2 ].toLowerCase() ) === -1 ) {
-				stack.push( element );
-			}
-		} else if ( match[ 5 ] ) {
-			stack[ stack.length - 1 ].appendChild( new Text( decode( match[ 5 ] ) ) );
-		}
-	}
-
-	if ( 1 !== stack.length ) {
-		throw new Error( 'the markup leaves ' + stack[ stack.length - 1 ].tagName + ' open' );
-	}
-}
+const { Text, Element, parse } = require( './dom.js' );
 
 /**
  * The card on a page, the script run on it, and the means to type, press and answer.
@@ -345,7 +59,7 @@ function parse( html, doc, parent ) {
  * @param {string} source The script.
  * @return {object}
  */
-function build( html, source ) {
+function build( html, source, mode ) {
 	const doc = {
 		activeElement: null,
 		createElement: ( tag ) => new Element( doc, tag ),
@@ -390,6 +104,11 @@ function build( html, source ) {
 			}
 		} ),
 	};
+
+	// The waiting line's script first, as the page loads it: the card's script depends on it.
+	if ( waiting && 'bare' !== mode ) {
+		vm.runInNewContext( waiting, { window, document: doc, Math: { random: () => 0, floor: Math.floor } } );
+	}
 
 	vm.runInNewContext( source, { window, document: doc, AbortController, console } );
 
@@ -458,6 +177,7 @@ function reply( text, extra ) {
 }
 
 const source = fs.existsSync( SCRIPT ) ? fs.readFileSync( SCRIPT, 'utf8' ) : '';
+const waiting = WAITING && fs.existsSync( WAITING ) ? fs.readFileSync( WAITING, 'utf8' ) : '';
 const config = input.config;
 const LEFT = ( left ) => config.strings.left.replace( '%1$d', left ).replace( '%2$d', config.turns );
 const LIMIT = "You have used today's 30 messages. The AI Mentor is back tomorrow. For anything urgent, ask your mentor or the WordPress Credits Slack channel.";
@@ -924,6 +644,117 @@ async function handedOff() {
 			return { linked, unlinked: links( page.last().querySelector( '.wpcpm-tutor__reply' ) ) };
 		}
 	);
+
+	const wait = ( page ) => page.qa( '.wpcpm-waiting' ).map( ( line ) => line.textContent );
+
+	await scenario(
+		'while an answer is on its way, an owl and a changing word stand where it will appear, for the eye alone',
+		{ first: [ 'Thinking...' ], last: true, hidden: 'true', owl: 1, second: [ 'Looking in the guides...' ], third: [ 'Tinkering...' ], after: [], live: 0 },
+		async () => {
+			const page = build( input.page, source );
+
+			page.press( 'Anything?' );
+
+			const line = page.q( '.wpcpm-waiting' );
+			const first = wait( page );
+			const last = null !== page.last().querySelector( '.wpcpm-waiting' );
+			const got = { first, last, hidden: line ? line.getAttribute( 'aria-hidden' ) : null, owl: page.qa( '.wpcpm-waiting__owl' ).length };
+
+			page.fire( 2000 );
+			got.second = wait( page );
+			page.fire( 2000 );
+			got.third = wait( page );
+			page.answer( page.requests[ 0 ], 200, reply( 'Here it is.' ) );
+			await settle();
+			got.after = wait( page );
+			got.live = page.live();
+
+			return got;
+		}
+	);
+
+	await scenario(
+		'after twelve seconds it says that this one takes longer, and stays with that',
+		{ ten: 'Connecting the dots...', twelve: 'This one takes a little longer...', later: 'This one takes a little longer...', words: 1 },
+		async () => {
+			const page = build( input.page, source );
+			const got = {};
+
+			page.press( 'Anything?' );
+
+			for ( let tick = 1; tick <= 5; tick++ ) {
+				page.fire( 2000 );
+			}
+
+			got.ten = wait( page )[ 0 ];
+			page.fire( 2000 );
+			got.twelve = wait( page )[ 0 ];
+			page.fire( 2000 );
+			got.later = wait( page )[ 0 ];
+			got.words = page.qa( '.wpcpm-waiting__word' ).length;
+
+			return got;
+		}
+	);
+
+	await scenario(
+		'an answer that fails takes the line away with the turn, and the next message starts its own',
+		{ failed: [], next: [ 'Thinking...' ] },
+		async () => {
+			const page = build( input.page, source );
+
+			page.press( 'Anything?' );
+			page.requests[ 0 ].reject( new Error( 'offline' ) );
+			await settle();
+
+			const gone = wait( page );
+
+			page.press( 'And now?' );
+
+			return { failed: gone, next: wait( page ) };
+		}
+	);
+
+	await scenario(
+		'without the waiting script the card still sends and answers',
+		{ line: [], working: true, turns: 33 },
+		async () => {
+			const page = build( input.page, source, 'bare' );
+
+			page.press( 'Anything?' );
+
+			const working = page.shown( '[data-wpcpm-tutor-working]' );
+
+			page.answer( page.requests[ 0 ], 200, reply( 'Here it is.' ) );
+			await settle();
+
+			return { line: wait( page ), working, turns: page.turns().length };
+		}
+	);
+
+	for ( const mode of [ 'bare', undefined ] ) {
+		await scenario(
+			'bare' === mode ? 'and its sentence is then there for everybody, not for screen readers alone' : 'with the owl on show the sentence is for screen readers, said again for each question',
+			{ first: [ config.strings.working, 'bare' === mode ], between: '', second: [ config.strings.working, 'bare' === mode ] },
+			async () => {
+				const page = build( input.page, source, mode );
+				const line = page.q( '[data-wpcpm-tutor-working]' );
+				const now = () => [ line.textContent, ! line.classList.contains( 'screen-reader-text' ) ];
+
+				page.press( 'One?' );
+
+				const got = { first: now() };
+
+				page.answer( page.requests[ 0 ], 200, reply( 'Yes.' ) );
+				await settle();
+				got.between = line.textContent;
+				page.press( 'Two?' );
+				got.second = now();
+
+				return got;
+			}
+		);
+	}
 
 	await scenario(
 		'the working line shows its words, which the server leaves for the script (core would texturize "..." in them)',

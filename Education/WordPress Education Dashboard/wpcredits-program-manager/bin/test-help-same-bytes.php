@@ -103,7 +103,7 @@ class WPCPM_Admin { const MENU_SLUG = 'wpcpm', PAGE_TOOLS = 'wpcpm-tools', TOOLS
 foreach ( array(
 	'class-wpcpm-roles', 'class-wpcpm-settings', 'class-wpcpm-resources', 'class-wpcpm-notices', 'class-wpcpm-request', 'class-wpcpm-flash', 'class-wpcpm-lock', 'class-wpcpm-icons', 'class-wpcpm-ui', 'class-wpcpm-ceiling',
 	'tools/class-wpcpm-guide-text', 'tools/class-wpcpm-guide-index', 'tools/class-wpcpm-guide-search', 'tools/class-wpcpm-guide-sources', 'tools/class-wpcpm-ai-call',
-	'tools/class-wpcpm-handbook-answer', 'tools/class-wpcpm-handbook-assistant', 'modules/class-wpcpm-tutor-store', 'modules/class-wpcpm-tutor', 'modules/class-wpcpm-tutor-memory',
+	'tools/class-wpcpm-handbook-answer', 'tools/class-wpcpm-waiting', 'tools/class-wpcpm-handbook-assistant', 'modules/class-wpcpm-tutor-store', 'modules/class-wpcpm-tutor', 'modules/class-wpcpm-tutor-memory',
 	'modules/class-wpcpm-tutor-card', 'tools/class-wpcpm-tool', 'tools/class-wpcpm-handbook', 'modules/class-wpcpm-help-settings', 'help-center/class-wpcpm-help-center-content', 'help-center/class-wpcpm-help-center-routes',
 	'help-center/class-wpcpm-help-center',
 ) as $file ) {
@@ -136,7 +136,7 @@ foreach ( array( 'student' => 801, 'mentor' => 802, 'administrator' => 805 ) as 
 	);
 }
 
-$GLOBALS['ai_providers'] = array( 'google' => array( 'models' => array( 'gemini-flash-latest', 'gemini-pro-latest' ) ) );
+$GLOBALS['ai_providers'] = array( 'google' => array( 'models' => array( 'gemini-helium', 'gemini-pro-latest' ) ) );
 $GLOBALS['connectors']   = array( 'google' => array( 'name' => 'Google', 'type' => 'ai_provider', 'authentication' => array( 'method' => 'api_key', 'setting_name' => 'connectors_ai_google_api_key' ) ) );
 $GLOBALS['opts']['connectors_ai_google_api_key'] = 'example-key-never-drawn';
 

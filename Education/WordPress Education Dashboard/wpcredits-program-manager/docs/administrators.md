@@ -1370,7 +1370,7 @@ If something is wrong, the top of the page says what it is and where to put it r
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
-| **Model** | `gemini-flash-latest` | Leave it as it is. It cannot be empty. If the AI provider does not offer the model, students lose the AI Mentor |
+| **Model** | `gemini-helium` | Leave it as it is. It cannot be empty. If the AI provider does not offer the model, students lose the AI Mentor |
 | **Backup model** | `gemini-flash-lite-latest` | Used when the model is busy or slow. It must be a model of the same AI provider. Empty turns it off |
 
 - The AI provider's key is in WordPress, under `Settings > Connectors`.

@@ -48,6 +48,8 @@
 		var pending = 0;
 		var asked = 0;
 		var notes = 0;
+		// Takes away the line that shows an answer is on its way, where it will appear (waiting.js).
+		var stopWaiting = function () {};
 
 		if ( ! form || ! input || ! send || ! log || ! turns ) {
 			return false;
@@ -364,9 +366,12 @@
 		 */
 		function done() {
 			pending = 0;
+			stopWaiting();
+			stopWaiting = function () {};
 
 			if ( working ) {
 				working.hidden = true;
+				working.textContent = '';
 			}
 
 			send.disabled = input.disabled;
@@ -390,18 +395,23 @@
 				failed.hidden = true;
 			}
 
-			if ( working ) {
-				// The server leaves the words to the script: drawn by it, "..." stays as typed.
-				if ( ! working.textContent && strings.working ) {
-					working.textContent = strings.working;
-				}
-
-				working.hidden = false;
-			}
-
 			turn.appendChild( said( 'wpcpm-tutor__message', strings.you || '', message ) );
 			turns.appendChild( turn );
 			log.hidden = false;
+
+			var drawn = window.wpcpmWaiting ? window.wpcpmWaiting.start( turn, strings.waiting ) : null;
+
+			stopWaiting = drawn || function () {};
+
+			if ( working ) {
+				// With the owl on show, the sentence is for screen readers alone; without it, for everybody. The server
+				// leaves the words to the script: drawn by it, "..." stays as typed. They go in once the line is there,
+				// for each question anew, so that a screen reader has a change to say.
+				working.classList.toggle( 'screen-reader-text', null !== drawn );
+				working.hidden = false;
+				working.textContent = strings.working || '';
+			}
+
 			scrollDown();
 
 			// A ceiling of the card's own, above the server's turn, which stops calling the model after 55 seconds:

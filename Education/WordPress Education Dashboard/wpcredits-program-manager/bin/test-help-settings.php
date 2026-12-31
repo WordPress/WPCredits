@@ -128,7 +128,7 @@ function site( array $settings = array(), array $more = array() ) {
 	$GLOBALS['admin_side']    = false;
 	$GLOBALS['dashboard']     = 'https://example.test/administrator-dashboard/';
 	$GLOBALS['persona_saves'] = array();
-	$GLOBALS['ai_providers']  = array( 'google' => ( $more['provider'] ?? array() ) + array( 'models' => array( 'gemini-flash-latest', 'gemini-flash-lite-latest' ) ) );
+	$GLOBALS['ai_providers']  = array( 'google' => ( $more['provider'] ?? array() ) + array( 'models' => array( 'gemini-helium', 'gemini-flash-lite-latest' ) ) );
 	$GLOBALS['connectors']    = array( 'google' => array( 'name' => 'Google', 'type' => 'ai_provider', 'authentication' => array( 'method' => 'api_key', 'setting_name' => 'connectors_ai_google_api_key' ) ) );
 	$GLOBALS['ai_lookups']    = array();
 	$GLOBALS['ai_prompts']    = array();

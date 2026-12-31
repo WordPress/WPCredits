@@ -76,6 +76,23 @@ namespace WordPress\AiClient\Providers\Http\DTO {
 	}
 }
 
+namespace WordPress\AiClient\Providers\Models\DTO {
+
+	/** A model's own configuration, as far as the lookup sets it: the options a provider reads beside the common ones. */
+	class ModelConfig {
+
+		private $options = array();
+
+		public function setCustomOption( $key, $value ) {
+			$this->options[ $key ] = $value;
+		}
+
+		public function getCustomOptions() {
+			return $this->options;
+		}
+	}
+}
+
 namespace WordPress\AiClient\Messages\DTO {
 
 	use WordPress\AiClient\Tools\DTO\FunctionCall;
@@ -300,9 +317,24 @@ namespace WordPress\AiClient {
 		public $provider = '';
 		public $id       = '';
 
-		public function __construct( $provider, $id ) {
+		/** @var array The custom options its configuration was handed. */
+		public $options = array();
+
+		public function __construct( $provider, $id, $config = null ) {
 			$this->provider = $provider;
 			$this->id       = $id;
+			$this->options  = null === $config ? array() : $config->getCustomOptions();
+		}
+
+		/** As the SDK's models: a configuration always, an empty one when none was handed over. */
+		public function getConfig() {
+			$config = new \WordPress\AiClient\Providers\Models\DTO\ModelConfig();
+
+			foreach ( $this->options as $key => $value ) {
+				$config->setCustomOption( $key, $value );
+			}
+
+			return $config;
 		}
 	}
 
@@ -341,7 +373,7 @@ namespace WordPress\AiClient {
 				throw new InvalidArgumentException( sprintf( 'No model with ID %s was found in the provider', $model_id ) );
 			}
 
-			return new Test_Model( $id, $model_id );
+			return new Test_Model( $id, $model_id, $config );
 		}
 	}
 

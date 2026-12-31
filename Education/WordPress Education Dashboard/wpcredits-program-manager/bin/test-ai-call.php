@@ -105,17 +105,17 @@ $ask  = new UserMessage( array( new MessagePart( 'Hello' ) ) );
 echo "\n=== The lookup, moved ===\n";
 
 ck( 'the model is the default until the setting names one',
-    WPCPM_AI_Call::model(), 'gemini-flash-latest' );
+    WPCPM_AI_Call::model(), 'gemini-helium' );
 $GLOBALS['opts']['settings']['handbook_model'] = ' gemini-pro ';
 ck( 'the setting names it, trimmed', WPCPM_AI_Call::model(), 'gemini-pro' );
 $GLOBALS['opts']['settings']['handbook_model'] = '';
-ck( 'an empty setting is the default', WPCPM_AI_Call::model(), 'gemini-flash-latest' );
+ck( 'an empty setting is the default', WPCPM_AI_Call::model(), 'gemini-helium' );
 
-set_providers( array( 'google' => array( 'models' => array( 'gemini-flash-latest' ) ) ) );
+set_providers( array( 'google' => array( 'models' => array( 'gemini-helium' ) ) ) );
 $first  = WPCPM_AI_Call::model_object();
 $second = WPCPM_AI_Call::model_object();
 ck( 'a model object comes from the provider that offers the model',
-    array( $first->provider, $first->id ), array( 'google', 'gemini-flash-latest' ) );
+    array( $first->provider, $first->id ), array( 'google', 'gemini-helium' ) );
 ck( 'and each call gets a fresh one, never the last call\'s', $first !== $second, true );
 ck( 'the lookup is kept for twelve hours',
     array( $GLOBALS['ttl'][ WPCPM_AI_Call::MODEL_CHECK ] ?? null, get_transient( WPCPM_AI_Call::MODEL_CHECK )['provider'] ),
@@ -143,7 +143,7 @@ function kept_check( $provider, $state, $status = 0 ) {
 	$GLOBALS['opts'][ 'T_' . WPCPM_AI_Call::MODEL_CHECK ] = array( 'model' => WPCPM_AI_Call::model(), 'provider' => $provider, 'state' => $state, 'status' => $status );
 }
 
-set_providers( array( 'google' => array( 'models' => array( 'gemini-flash-latest' ) ) ) );
+set_providers( array( 'google' => array( 'models' => array( 'gemini-helium' ) ) ) );
 ck( 'F1: with the model check lapsed, known_state() says it does not know, and asks the provider nothing',
     array( known(), $GLOBALS['ai_lookups'] ), array( '', array() ) );
 WPCPM_AI_Call::provider();
@@ -160,7 +160,7 @@ ck( 'it reads each kept outcome as provider_state() says it, and a ready check n
     array( array( 'not_offered' => 'not_offered', 'refused' => 'refused', 'unreachable' => 'unreachable', 'a provider no longer set up' => '' ), array() ) );
 set_providers( array() );
 $none = known();
-set_providers( array( 'google' => array( 'models' => array( 'gemini-flash-latest' ) ) ) );
+set_providers( array( 'google' => array( 'models' => array( 'gemini-helium' ) ) ) );
 $GLOBALS['ai_supported'] = false;
 ck( 'no provider set up, or AI support off: not set up, with no request', array( $none, known(), $GLOBALS['ai_lookups'] ), array( 'not_set_up', 'not_set_up', array() ) );
 unset( $GLOBALS['ai_supported'] );
@@ -168,7 +168,7 @@ set_providers( array() );
 
 echo "\n=== One turn of a conversation ===\n";
 
-set_providers( array( 'google' => array( 'models' => array( 'gemini-flash-latest' ) ) ) );
+set_providers( array( 'google' => array( 'models' => array( 'gemini-helium' ) ) ) );
 $history = array( $ask );
 $GLOBALS['ai_script'] = array( model_reply( array( new MessagePart( 'Hi there. ' ) ) ) );
 $turn = WPCPM_AI_Call::converse( 'Be a tutor.', $history, array( $decl ), 20 );
@@ -554,6 +554,106 @@ $GLOBALS['ai_providers']['google']['models'] = array( 'gemini-flash-lite-latest'
 $GLOBALS['ai_script'] = array( model_reply( array( new MessagePart( 'Should not be asked' ) ) ) );
 $bad = WPCPM_AI_Call::converse( 'S', array( $ask ), array() );
 ck( 'main not offered never switches', array( method_exists( 'WPCPM_AI_Call', 'backup_model' ), is_wp_error( $bad ) ? $bad->get_error_code() : null, $GLOBALS['ai_prompts'] ), array( true, 'wpcpm_handbook_model', array() ) );
+backup_setup();
+
+echo "\n=== How long the model thinks before it answers ===\n";
+
+$minimal = array( 'generationConfig.thinkingConfig' => array( 'thinkingLevel' => 'minimal' ) );
+
+/** Helium as the model, with the light one as its backup, both Google's; nothing remembered. */
+function helium_setup( $provider = 'google' ) {
+	backup_setup();
+	$GLOBALS['opts']['settings']['handbook_model'] = 'gemini-helium';
+	set_providers( array( $provider => array( 'models' => array( 'gemini-helium', 'gemini-flash-lite-latest', 'gemini-flash-latest' ) ) ) );
+	delete_transient( 'wpcpm_ai_level_refused' );
+	delete_transient( WPCPM_AI_Call::MAIN_BUSY );
+}
+
+/** What each model asked was handed, over the calls of `with_backup()`, each answered by the script in turn. */
+function asked_with( array $script, &$reply = null ) {
+	$seen  = array();
+	$reply = WPCPM_AI_Call::with_backup( static function ( $model ) use ( &$seen, &$script ) {
+		$seen[] = array( $model->id, $model->options );
+		return array_shift( $script );
+	}, 30 );
+	return $seen;
+}
+
+helium_setup();
+ck( 'Helium is asked to think as little as it can: it answers in a third of the time, and as well',
+	array( asked_with( array( 'Answer' ), $reply ), $reply['result'] ), array( array( array( 'gemini-helium', $minimal ) ), 'Answer' ) );
+
+helium_setup( 'openai' );
+ck( 'a model of that name at another provider is handed nothing: the option is Google\'s', asked_with( array( 'Answer' ) ), array( array( 'gemini-helium', array() ) ) );
+
+foreach ( array( 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-heliumx' ) as $other ) {
+	helium_setup();
+	$GLOBALS['ai_providers']['google']['models'][]          = $other;
+	$GLOBALS['opts']['settings']['handbook_model']        = $other;
+	$GLOBALS['opts']['settings']['handbook_backup_model'] = '';
+	ck( "$other thinks as Google sets it", asked_with( array( 'Answer' ) ), array( array( $other, array() ) ) );
+}
+
+helium_setup();
+$busy = new WP_Error( 'prompt_upstream_server_error', 'Busy', array( 'status' => 503, 'exception_class' => 'ServerException' ) );
+ck( 'a busy Helium still gives way to the backup, which is handed no option',
+	array( asked_with( array( $busy, 'From the backup' ), $reply ), $reply['model'] ),
+	array( array( array( 'gemini-helium', $minimal ), array( 'gemini-flash-lite-latest', array() ) ), 'gemini-flash-lite-latest' ) );
+
+helium_setup();
+$refused = new WP_Error( 'prompt_client_error', 'Thinking level is not supported for this model.', array( 'status' => 400, 'exception_class' => 'ClientException' ) );
+$first   = asked_with( array( $refused, 'Answer' ), $reply );
+ck( 'a request Google refuses goes out once more without the option, so a level it withdraws takes no answer away',
+	array( $first, is_array( $reply ) ? array( $reply['result'], $reply['model'] ) : null ),
+	array( array( array( 'gemini-helium', $minimal ), array( 'gemini-helium', array() ) ), array( 'Answer', 'gemini-helium' ) ) );
+ck( 'and the next questions leave it out at once, for twelve hours',
+	array( asked_with( array( 'Answer' ) ), $GLOBALS['ttl']['wpcpm_ai_level_refused'] ?? null ), array( array( array( 'gemini-helium', array() ) ), 12 * HOUR_IN_SECONDS ) );
+
+ck( 'and a request that carried no option is not asked again, whatever the refusal says', array( asked_with( array( $refused, 'Unexpected' ), $reply ), $reply === $refused ), array( array( array( 'gemini-helium', array() ) ), true ) );
+
+helium_setup( 'openai' );
+$GLOBALS['ai_providers']['google'] = array( 'models' => array( 'gemini-helium' ) );
+$GLOBALS['ai_lookups']             = array();
+$asked                             = asked_with( array( $refused, 'Unexpected' ), $reply );
+ck( 'nor is one another provider refused: a person\'s words go to the provider the notices name, and to no other',
+	array( $asked, $reply === $refused, in_array( array( 'getProviderModel', 'google', 'gemini-helium' ), $GLOBALS['ai_lookups'], true ) ),
+	array( array( array( 'gemini-helium', array() ) ), true, false ) );
+
+helium_setup();
+asked_with( array( $refused, 'Answer' ) );
+ck( 'a save of the settings forgets it, as it forgets the lookup',
+	array( set_transient( 'wpcpm_ai_level_refused', true, 60 ), WPCPM_AI_Call::forget_check(), get_transient( 'wpcpm_ai_level_refused' ) ), array( true, null, false ) );
+
+helium_setup();
+$fault = new WP_Error( 'prompt_client_error', 'Contents are not valid', array( 'status' => 400, 'exception_class' => 'ClientException' ) );
+$both  = asked_with( array( $refused, $fault ), $reply );
+ck( 'a request refused without it too is the request\'s own fault: that failure is returned, and the option is kept',
+	array( count( $both ), $reply === $fault, get_transient( 'wpcpm_ai_level_refused' ) ), array( 2, true, false ) );
+
+helium_setup();
+$key = new WP_Error( 'prompt_client_error', 'API key not valid', array( 'status' => 403, 'exception_class' => 'ClientException' ) );
+ck( 'any other refusal is not asked again', array( asked_with( array( $key, 'Unexpected' ), $reply ), $reply === $key ), array( array( array( 'gemini-helium', $minimal ) ), true ) );
+
+helium_setup();
+ck( 'nor is a 400 that says nothing of thinking, such as a key Google does not know: once, and the option is kept',
+	array( asked_with( array( $fault, 'Unexpected' ), $reply ), $reply === $fault, get_transient( 'wpcpm_ai_level_refused' ) ), array( array( array( 'gemini-helium', $minimal ) ), true, false ) );
+
+helium_setup();
+$GLOBALS['opts']['settings']['handbook_model']        = 'gemini-flash-latest';
+$GLOBALS['opts']['settings']['handbook_backup_model'] = 'gemini-helium';
+ck( 'Helium as the backup is asked the same way, and once more when its level is refused',
+	array( asked_with( array( $busy, $refused, 'Answer' ), $reply ), is_array( $reply ) ? $reply['model'] : null ),
+	array( array( array( 'gemini-flash-latest', array() ), array( 'gemini-helium', $minimal ), array( 'gemini-helium', array() ) ), 'gemini-helium' ) );
+
+helium_setup();
+$seen  = array();
+$reply = WPCPM_AI_Call::with_backup( static function ( $model ) use ( &$seen, $refused ) {
+	$seen[] = $model->options;
+	// Another question finds the level refused while this one is on its way.
+	set_transient( 'wpcpm_ai_level_refused', true, 60 );
+	return 1 === count( $seen ) ? $refused : 'Answer';
+}, 30 );
+ck( 'two questions refused at the same moment are both asked again', array( count( $seen ), is_array( $reply ) ? $reply['result'] : null ), array( 2, 'Answer' ) );
 backup_setup();
 
 echo "\n=== The filter ===\n";

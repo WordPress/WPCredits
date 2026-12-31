@@ -7803,8 +7803,8 @@ $choice_source = str_replace( 'WPCPM_Settings_Choices::models()', '$GLOBALS[\'ba
 eval( '?>' . $choice_source );
 store_settings( $defaults );
 foreach ( array(
-	array( 'gemini-flash-latest' => 'Main', 'gemini-flash-lite-latest' => 'Lite', 'other' => 'Other' ),
-	array( 'gemini-flash-lite-latest' => 'Lite', 'gemini-flash-latest' => 'Main' ),
+	array( 'gemini-helium' => 'Main', 'gemini-flash-lite-latest' => 'Lite', 'other' => 'Other' ),
+	array( 'gemini-flash-lite-latest' => 'Lite', 'gemini-helium' => 'Main' ),
 ) as $fixture_index => $listed ) {
 	$GLOBALS['backup_list_fixture'] = $listed;
 	ob_start();
@@ -7819,9 +7819,9 @@ foreach ( array(
 		}
 	}
 	ck( "N1 Backup model list marks only Lite as default (fixture $fixture_index)",
-		array( $lists['handbook_backup_model']['gemini-flash-latest'] ?? null, $lists['handbook_backup_model']['gemini-flash-lite-latest'] ?? null, $lists['handbook_backup_model'][''] ?? null ), array( 'Main', 'Lite (default)', 'None' ) );
+		array( $lists['handbook_backup_model']['gemini-helium'] ?? null, $lists['handbook_backup_model']['gemini-flash-lite-latest'] ?? null, $lists['handbook_backup_model'][''] ?? null ), array( 'Main', 'Lite (default)', 'None' ) );
 	ck( "N1 Model list retains its main default (fixture $fixture_index)",
-		array( $lists['handbook_model']['gemini-flash-latest'] ?? null, $lists['handbook_model']['gemini-flash-lite-latest'] ?? null ), array( 'Main (default)', 'Lite' ) );
+		array( $lists['handbook_model']['gemini-helium'] ?? null, $lists['handbook_model']['gemini-flash-lite-latest'] ?? null ), array( 'Main (default)', 'Lite' ) );
 }
 unset( $GLOBALS['backup_list_fixture'] );
 store_settings( $backup_before );

@@ -1,0 +1,36 @@
+/* The line that shows the site is at work on an answer: an owl reading a book and a word that changes (waiting.js). */
+.wpcpm-waiting {
+	align-items: center;
+	color: var( --wpc-ink-60, var( --wpcpm-ink-muted, #50575e ) );
+	display: flex;
+	font-size: 14px;
+	gap: 10px;
+	line-height: 1.5;
+	margin: 0;
+	/* The owl's height: a word that comes or goes moves nothing under it, unless a long one takes a second line. */
+	min-height: 44px;
+}
+
+/* The owl blinks, turns a page and now and then its head, all inside the drawing, which sits still for a reader who
+   asked for less movement. */
+.wpcpm-waiting__owl {
+	background: url( "../images/waiting-owl.svg" ) center / contain no-repeat;
+	flex: 0 0 auto;
+	height: 44px;
+	width: 44px;
+}
+
+@media ( prefers-reduced-motion: no-preference ) {
+
+	.wpcpm-waiting__word {
+		animation: wpcpm-waiting-word 0.25s ease-out;
+	}
+}
+
+@keyframes wpcpm-waiting-word {
+
+	from {
+		opacity: 0;
+		transform: translateY( 3px );
+	}
+}

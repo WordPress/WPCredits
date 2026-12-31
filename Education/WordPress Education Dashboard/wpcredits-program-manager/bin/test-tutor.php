@@ -330,6 +330,7 @@ require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
 require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
+require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-waiting.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php';
@@ -550,7 +551,7 @@ $GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'STUDENT-A' );
 echo "\n=== What a page may offer, without asking the provider (F1) ===\n";
 
 // The real model lookup, through the AI Client's stand-in, which records every request it is asked to make.
-$GLOBALS['ai_providers'] = array( 'google' => array( 'models' => array( 'gemini-flash-latest' ) ) );
+$GLOBALS['ai_providers'] = array( 'google' => array( 'models' => array( 'gemini-helium' ) ) );
 $GLOBALS['connectors']   = array( 'google' => array( 'name' => 'google', 'type' => 'ai_provider', 'authentication' => array( 'method' => 'api_key', 'setting_name' => 'connectors_ai_google_api_key' ) ) );
 $GLOBALS['opts']['connectors_ai_google_api_key'] = 'test-key-value';
 $GLOBALS['managers']     = array( 40 );
@@ -1644,7 +1645,7 @@ echo "\n=== Through the AI Client ===\n";
 // The filter set aside: each call goes through `converse()` to the AI Client's stand-in.
 $tap = $GLOBALS['tapped']['wpcpm_ai_converse_reply'];
 $GLOBALS['tapped']['wpcpm_ai_converse_reply'] = array();
-$GLOBALS['ai_providers'] = array( 'google' => array( 'models' => array( 'gemini-flash-latest' ) ) );
+$GLOBALS['ai_providers'] = array( 'google' => array( 'models' => array( 'gemini-helium' ) ) );
 $GLOBALS['connectors']   = array( 'google' => array( 'name' => 'google', 'type' => 'ai_provider', 'authentication' => array( 'method' => 'api_key', 'setting_name' => 'connectors_ai_google_api_key' ) ) );
 $GLOBALS['opts']['connectors_ai_google_api_key'] = 'test-key-value';
 $GLOBALS['ai_prompts'] = array();
@@ -1946,7 +1947,7 @@ ck( 'and while Connectors names no provider, an outside AI service, as Need help
 $GLOBALS['provider_label'] = 'Google';
 ck( 'the working line, hidden until a message is on its way, and the failure line, hidden until one fails',
     array(
-        false !== strpos( $panel, '<p class="wpcpm-student__note wpcpm-tutor__working" data-wpcpm-tutor-working role="status" hidden></p>' ),
+        false !== strpos( $panel, '<p class="wpcpm-student__note wpcpm-tutor__working screen-reader-text" data-wpcpm-tutor-working role="status" hidden></p>' ),
         false !== strpos( $panel, '<p class="wpcpm-tutor__failed" data-wpcpm-tutor-failed role="alert" hidden>That did not work. Try again in a moment.</p>' ),
     ),
     array( true, true ) );
@@ -1991,8 +1992,8 @@ ck( 'the panel loads its own script and style, and nothing else',
     array( $GLOBALS['assets']['enqueued'], $GLOBALS['assets']['scripts']['wpcpm-tutor'] ?? null, $GLOBALS['assets']['styles']['wpcpm-tutor'] ?? null ),
     array(
         array( 'style:wpcpm-tutor', 'script:wpcpm-tutor' ),
-        array( 'src' => 'https://example.test/wp-content/plugins/wpcredits-program-manager/assets/js/tutor.js', 'deps' => array(), 'ver' => 'test', 'footer' => true ),
-        array( 'src' => 'https://example.test/wp-content/plugins/wpcredits-program-manager/assets/css/tutor.css', 'deps' => array(), 'ver' => 'test' ),
+        array( 'src' => 'https://example.test/wp-content/plugins/wpcredits-program-manager/assets/js/tutor.js', 'deps' => array( 'wpcpm-waiting' ), 'ver' => 'test', 'footer' => true ),
+        array( 'src' => 'https://example.test/wp-content/plugins/wpcredits-program-manager/assets/css/tutor.css', 'deps' => array( 'wpcpm-waiting' ), 'ver' => 'test' ),
     ) );
 $tutor_data = array(
 	'endpoint'     => 'https://example.test/wp-json/wpcpm/v1/tutor/turn',
@@ -2007,6 +2008,10 @@ $tutor_data = array(
 		'mentor'       => 'AI Mentor',
 		'sources'      => 'Sources',
 		'working'      => 'The AI Mentor is thinking...',
+		'waiting'      => array(
+			'words'  => array( 'Thinking', 'Looking in the guides', 'Tinkering', 'Sharpening the pencil', 'Working on it', 'Connecting the dots', 'Turning it upside down', 'Writing' ),
+			'longer' => 'This one takes a little longer',
+		),
 		'unsourced'    => 'Not from the program\'s guides',
 		'failed'       => 'That did not work. Try again in a moment.',
 		'previewTitle' => 'Send this to your mentor',
@@ -2272,7 +2277,7 @@ if ( '' === $node ) {
 	echo "skip the script was not run: node is not on the path\n";
 } else {
 	$process = proc_open(
-		escapeshellarg( $node ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'bin/js/tutor-card.js' ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'assets/js/tutor.js' ) . ' 2>&1',
+		escapeshellarg( $node ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'bin/js/tutor-card.js' ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'assets/js/tutor.js' ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'assets/js/waiting.js' ) . ' 2>&1',
 		array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ) ),
 		$pipes
 	);
@@ -2764,6 +2769,18 @@ $seed_memory = static function () use ( $parts_src1 ) {
 	);
 };
 
+/**
+ * A drawing's fingerprint, the working line's class read as it was recorded: the line is for screen readers alone
+ * now, since the owl and the changing words stand in the conversation (waiting.js).
+ */
+function as_recorded( $html ) {
+	if ( substr_count( $html, 'wpcpm-tutor__working' ) !== substr_count( $html, 'wpcpm-tutor__working screen-reader-text' ) ) {
+		return 'the working line has lost its class';
+	}
+
+	return md5( str_replace( 'wpcpm-tutor__working screen-reader-text', 'wpcpm-tutor__working', $html ) );
+}
+
 $tutor_pins = array(
 	'panel_empty'   => '6342c53914190b4b7880169637bc6734',
 	'panel_student' => 'd1c60799aaabbd225cc116a15efffbc2',
@@ -2782,26 +2799,26 @@ try {
 	fresh();
 	$GLOBALS['opts']['date_format'] = 'j F Y';
 	$GLOBALS['opts']['settings']    = array( 'tutor_accounts' => "Example-student-a\nExample-student-c", 'tutor_turns' => 30, 'tutor_memory' => false );
-	ck( 'report-cards off: empty student panel prints byte for byte as on the base', md5( card( 1, 1, false ) ), $tutor_pins['panel_empty'] );
+	ck( 'report-cards off: empty student panel prints byte for byte as on the base', as_recorded( card( 1, 1, false ) ), $tutor_pins['panel_empty'] );
 
 	$seed_turns();
-	ck( 'report-cards off: 32-turn student panel prints byte for byte as on the base', md5( card( 1, 1, false ) ), $tutor_pins['panel_student'] );
-	ck( 'report-cards off: manager count line with transcript link prints byte for byte as on the base', md5( card( 1, 4, true ) ), $tutor_pins['count_link'] );
-	ck( 'report-cards off: manager count line with zero messages prints byte for byte as on the base', md5( card( 5, 4, true ) ), $tutor_pins['count_zero'] );
+	ck( 'report-cards off: 32-turn student panel prints byte for byte as on the base', as_recorded( card( 1, 1, false ) ), $tutor_pins['panel_student'] );
+	ck( 'report-cards off: manager count line with transcript link prints byte for byte as on the base', as_recorded( card( 1, 4, true ) ), $tutor_pins['count_link'] );
+	ck( 'report-cards off: manager count line with zero messages prints byte for byte as on the base', as_recorded( card( 5, 4, true ) ), $tutor_pins['count_zero'] );
 	$GLOBALS['no_dashboard'] = true;
-	ck( 'report-cards off: manager count line without dashboard page prints byte for byte as on the base', md5( card( 1, 4, true ) ), $tutor_pins['count_no_dash'] );
+	ck( 'report-cards off: manager count line without dashboard page prints byte for byte as on the base', as_recorded( card( 1, 4, true ) ), $tutor_pins['count_no_dash'] );
 	$GLOBALS['no_dashboard'] = false;
 
 	WPCPM_Tutor_Store::add( 40, '', WPCPM_Tutor_Store::ROLE_STUDENT, 'Administrator question' );
 	WPCPM_Tutor_Store::add( 40, '', WPCPM_Tutor_Store::ROLE_MENTOR, 'Administrator answer' );
-	ck( 'report-cards off: administrator panel and count line print byte for byte as on the base', md5( card( 1, 40, true ) ), $tutor_pins['panel_admin'] );
+	ck( 'report-cards off: administrator panel and count line print byte for byte as on the base', as_recorded( card( 1, 40, true ) ), $tutor_pins['panel_admin'] );
 
 	WPCPM_Ceiling::claim( day_key_a(), 30, DAY_IN_SECONDS, 30 );
-	ck( 'report-cards off: at-limit panel prints byte for byte as on the base', md5( card( 1, 1, false ) ), $tutor_pins['panel_limit'] );
+	ck( 'report-cards off: at-limit panel prints byte for byte as on the base', as_recorded( card( 1, 1, false ) ), $tutor_pins['panel_limit'] );
 
 	$seed_memory();
 	$off_memory = card( 1, 1, false );
-	ck( 'report-cards off: student panel with memory fold prints byte for byte as on the base', array( md5( $off_memory ), false !== strpos( $off_memory, 'What the AI Mentor remembers about you' ) ), array( $tutor_pins['panel_memory'], true ) );
+	ck( 'report-cards off: student panel with memory fold prints byte for byte as on the base', array( as_recorded( $off_memory ), false !== strpos( $off_memory, 'What the AI Mentor remembers about you' ) ), array( $tutor_pins['panel_memory'], true ) );
 } finally {
 	WPCPM_UI::leave();
 }
@@ -2810,11 +2827,11 @@ try {
 WPCPM_UI::set_live( array( 'institution', 'administrator', 'report-cards' ) );
 try {
 	$seed_turns();
-	ck( 'no surface named: tutor card prints old branch byte for byte', array( md5( card( 1, 1, false ) ), md5( card( 1, 4, true ) ) ), array( $tutor_pins['panel_student'], $tutor_pins['count_link'] ) );
+	ck( 'no surface named: tutor card prints old branch byte for byte', array( as_recorded( card( 1, 1, false ) ), as_recorded( card( 1, 4, true ) ) ), array( $tutor_pins['panel_student'], $tutor_pins['count_link'] ) );
 	foreach ( array( 'institution', 'administrator' ) as $other_surface ) {
 		WPCPM_UI::enter( $other_surface );
 		try {
-			ck( $other_surface . ' surface: tutor card prints old branch byte for byte', array( md5( card( 1, 1, false ) ), md5( card( 1, 4, true ) ) ), array( $tutor_pins['panel_student'], $tutor_pins['count_link'] ) );
+			ck( $other_surface . ' surface: tutor card prints old branch byte for byte', array( as_recorded( card( 1, 1, false ) ), as_recorded( card( 1, 4, true ) ) ), array( $tutor_pins['panel_student'], $tutor_pins['count_link'] ) );
 		} finally {
 			WPCPM_UI::leave();
 		}
@@ -2849,7 +2866,7 @@ try {
 			array(
 				false !== strpos( $p_student, '<p class="wpcpm-tutor__more"><button type="button" class="wpcpm-btn wpcpm-btn--quiet" data-wpcpm-tutor-earlier>Show earlier</button></p>' ),
 				substr_count( $p_student, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__unsourced">Not from the program&#039;s guides</p>' ),
-				false !== strpos( $p_student, '<p data-wpcpm-tutor-working role="status" hidden class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__working"></p>' ),
+				false !== strpos( $p_student, '<p data-wpcpm-tutor-working role="status" hidden class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__working screen-reader-text"></p>' ),
 				false !== strpos( $p_student, '<pre class="wpcpm-tutor__text">Question 03</pre>' ),
 				false !== strpos( $p_student, '<pre class="wpcpm-tutor__extract">Send one report each month.</pre>' ),
 			),
@@ -3039,7 +3056,7 @@ try {
 			$parts_harness_last = card( 1, 1, false );
 
 			$process = proc_open(
-				escapeshellarg( $node ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'bin/js/tutor-card.js' ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'assets/js/tutor.js' ) . ' 2>&1',
+				escapeshellarg( $node ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'bin/js/tutor-card.js' ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'assets/js/tutor.js' ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'assets/js/waiting.js' ) . ' 2>&1',
 				array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ) ),
 				$pipes
 			);

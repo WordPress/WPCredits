@@ -139,11 +139,10 @@ class WPCPM_Settings {
 			// daily fetch of somebody else's site, and no question box - the stored copy is
 			// kept, so switching it back on does not mean waiting for a sync.
 			'handbook_enabled'              => true,
-			// An alias, deliberately. Google retired `gemini-2.0-flash` and then
-			// `gemini-2.5-flash` while this was being written, and each time the symptom was
-			// a refused request and no answer. `gemini-flash-latest` cannot be retired out
-			// from under a site.
-			'handbook_model'                => 'gemini-flash-latest',
+			// A family's name with no number in it: a numbered model (`gemini-2.5-flash`) can be
+			// retired from under a site, and the symptom is a refused request and no answer. Asked to
+			// think as little as it can (`WPCPM_AI_Call::THINKING`), it answers in seconds.
+			'handbook_model'                => 'gemini-helium',
 			'handbook_backup_model'         => 'gemini-flash-lite-latest',
 			// Who may ask. `mentor` - mentors and program managers - is the default: the
 			// handbook is written for the people running the program, and most of it describes

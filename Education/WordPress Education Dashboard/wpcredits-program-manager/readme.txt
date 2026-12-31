@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.158
+Stable tag: 1.123.159
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.159 =
+
+The AI Mentor and **Need help?** answer faster, usually in two to three seconds, and the page shows that an answer is on its way.
+
+* A small owl reads and a line of words changes where the answer will appear. For a visitor who asked for less movement, the owl sits still.
+* When an answer takes longer than 12 seconds, the page says so.
+* The **Need help?** panel never shows an earlier question's answer under a newer question. Closed and opened again, it still shows that an answer is on its way.
+* New sites start with the model `gemini-helium`, which is asked to think as briefly as it can. A site that has already chosen a model keeps it.
 
 = 1.123.158 =
 

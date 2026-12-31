@@ -86,6 +86,7 @@ function wpcpm_translators_files() {
 		'includes/class-wpcpm-cohort.php',
 		'includes/class-wpcpm-learn.php',
 		'includes/tools/class-wpcpm-handbook-assistant.php',
+		'includes/tools/class-wpcpm-waiting.php',
 
 		// The emails the site sends students and mentors.
 		'includes/mail/templates/students.php',

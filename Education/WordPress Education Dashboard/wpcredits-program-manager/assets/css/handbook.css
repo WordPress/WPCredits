@@ -450,55 +450,6 @@
 	padding-inline-start: 0.8em;
 }
 
-/* --------------------------------------------------------------------------
-   Waiting
-
-   A grounded answer takes ten to twenty-five seconds. A line of text for that long
-   reads as a page that has stopped, so there is a bar that moves and a count of
-   seconds that proves it. Indeterminate on purpose: nothing reports how far through a
-   search is, and a bar that pretended to know would stall at 90%.
-   -------------------------------------------------------------------------- */
-
-.wpcpm-hb-panel__bar {
-	background: rgba( 0, 0, 0, 0.08 );
-	border-radius: 999px;
-	height: 6px;
-	margin: 0.6em 0 0.4em;
-	overflow: hidden;
-}
-
-.wpcpm-hb-panel__bar span {
-	background: currentColor;
-	border-radius: 999px;
-	display: block;
-	height: 100%;
-	opacity: 0.55;
-	/* A third of the track, travelling across it. */
-	width: 34%;
-	animation: wpcpm-hb-slide 1.4s ease-in-out infinite;
-}
-
-@keyframes wpcpm-hb-slide {
-
-	from {
-		transform: translateX( -110% );
-	}
-
-	to {
-		transform: translateX( 320% );
-	}
-}
-
-/* A moving bar is the point, so with motion reduced the working line carries the
-   message instead and the bar simply fills. */
-@media ( prefers-reduced-motion: reduce ) {
-
-	.wpcpm-hb-panel__bar span {
-		animation: none;
-		width: 100%;
-	}
-}
-
 /* The excerpt under each source when the answer is the passages themselves: quieter than
    the link above it, and able to break anywhere, since a passage can hold a long address. */
 .wpcpm-handbook__source-url,

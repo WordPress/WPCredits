@@ -107,7 +107,7 @@ final class WPCPM_Tutor_Card {
 		}
 
 		$out .= '</ol></div>';
-		$out .= '<p class="wpcpm-student__note wpcpm-tutor__working" data-wpcpm-tutor-working role="status" hidden></p>';
+		$out .= '<p class="wpcpm-student__note wpcpm-tutor__working screen-reader-text" data-wpcpm-tutor-working role="status" hidden></p>';
 		$out .= '<p class="wpcpm-tutor__failed" data-wpcpm-tutor-failed role="alert" hidden>' . esc_html__( 'That did not work. Try again in a moment.', 'wpcredits-program-manager' ) . '</p>';
 		$out .= '<p class="wpcpm-tutor__limit" data-wpcpm-tutor-limit role="status"' . ( '' === $closed ? ' hidden' : '' ) . '>' . esc_html( WPCPM_Tutor::limit_sentence( $turns ) ) . '</p>';
 
@@ -170,7 +170,7 @@ final class WPCPM_Tutor_Card {
 		}
 
 		$out .= '</ol></div>';
-		$out .= str_replace( '<p ', '<p data-wpcpm-tutor-working role="status" hidden ', WPCPM_UI::intro( '', 'muted', '', '', 'wpcpm-tutor__working' ) );
+		$out .= str_replace( '<p ', '<p data-wpcpm-tutor-working role="status" hidden ', WPCPM_UI::intro( '', 'muted', '', '', 'wpcpm-tutor__working screen-reader-text' ) );
 		$out .= '<p class="wpcpm-tutor__failed" data-wpcpm-tutor-failed role="alert" hidden>' . esc_html__( 'That did not work. Try again in a moment.', 'wpcredits-program-manager' ) . '</p>';
 		$out .= '<p class="wpcpm-tutor__limit" data-wpcpm-tutor-limit role="status"' . ( '' === $closed ? ' hidden' : '' ) . '>' . esc_html( WPCPM_Tutor::limit_sentence( $turns ) ) . '</p>';
 
@@ -621,11 +621,11 @@ final class WPCPM_Tutor_Card {
 	 */
 	private static function enqueue( int $turns ): void {
 		if ( ! wp_style_is( self::HANDLE, 'registered' ) ) {
-			wp_register_style( self::HANDLE, WPCPM_PLUGIN_URL . 'assets/css/tutor.css', array(), WPCPM_VERSION );
+			wp_register_style( self::HANDLE, WPCPM_PLUGIN_URL . 'assets/css/tutor.css', WPCPM_Waiting::register(), WPCPM_VERSION );
 		}
 
 		if ( ! wp_script_is( self::HANDLE, 'registered' ) ) {
-			wp_register_script( self::HANDLE, WPCPM_PLUGIN_URL . 'assets/js/tutor.js', array(), WPCPM_VERSION, true );
+			wp_register_script( self::HANDLE, WPCPM_PLUGIN_URL . 'assets/js/tutor.js', WPCPM_Waiting::register(), WPCPM_VERSION, true );
 		}
 
 		wp_enqueue_style( self::HANDLE );
@@ -650,8 +650,10 @@ final class WPCPM_Tutor_Card {
 					'you'          => __( 'You', 'wpcredits-program-manager' ),
 					'mentor'       => __( 'AI Mentor', 'wpcredits-program-manager' ),
 					'sources'      => __( 'Sources', 'wpcredits-program-manager' ),
-					// Drawn by the script, since the server's own copy of "..." would be texturized to an ellipsis.
+					// For screen readers, said once; the eye gets the changing words. Drawn by the script, since the
+					// server's own copy of "..." would be texturized to an ellipsis.
 					'working'      => __( 'The AI Mentor is thinking...', 'wpcredits-program-manager' ),
+					'waiting'      => WPCPM_Waiting::strings(),
 					'unsourced'    => __( 'Not from the program\'s guides', 'wpcredits-program-manager' ),
 					'failed'       => __( 'That did not work. Try again in a moment.', 'wpcredits-program-manager' ),
 					'previewTitle' => __( 'Send this to your mentor', 'wpcredits-program-manager' ),

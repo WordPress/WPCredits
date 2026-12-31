@@ -35,7 +35,21 @@ class WPCPM_AI_Call {
 	const MODEL_RETRY = 900;
 
 	/** The model when the setting names none. */
-	const DEFAULT_MODEL = 'gemini-flash-latest';
+	const DEFAULT_MODEL = 'gemini-helium';
+
+	/**
+	 * How long a model is asked to think before it answers, by its name at Google. Left to itself, Gemini Helium
+	 * thinks at a high level first, and the reader waits for that. Asked for the lowest, it took two to three seconds
+	 * on 31 December 2026, over eighteen questions, and its answers were as good. A model with no row here thinks as
+	 * its provider sets it.
+	 */
+	const THINKING = array( 'gemini-helium' => 'minimal' );
+
+	/** Where Google's provider reads it: its request's own path, as a custom option of the model. */
+	const THINKING_OPTION = 'generationConfig.thinkingConfig';
+
+	/** Transient remembering, for twelve hours, that Google refused a request because of THINKING. */
+	const LEVEL_REFUSED = 'wpcpm_ai_level_refused';
 
 	/** What a lookup of the model found, as the model check keeps it and `provider_state()` says it. */
 	const STATES = array( 'ready', 'not_offered', 'refused', 'unreachable' );
@@ -347,7 +361,7 @@ class WPCPM_AI_Call {
 			}
 
 			try {
-				return \WordPress\AiClient\AiClient::defaultRegistry()->getProviderModel( $named, $name );
+				return \WordPress\AiClient\AiClient::defaultRegistry()->getProviderModel( $named, $name, self::configuration( $named, $name ) );
 			} catch ( \Throwable $e ) {
 				return self::not_offered( $name );
 			}
@@ -363,7 +377,7 @@ class WPCPM_AI_Call {
 		$registry = \WordPress\AiClient\AiClient::defaultRegistry();
 
 		try {
-			return $registry->getProviderModel( $provider, $model );
+			return $registry->getProviderModel( $provider, $model, self::configuration( $provider, $model ) );
 		} catch ( \Throwable $e ) {
 			self::forget_check();
 		}
@@ -375,10 +389,78 @@ class WPCPM_AI_Call {
 		}
 
 		try {
-			return $registry->getProviderModel( $provider, $model );
+			return $registry->getProviderModel( $provider, $model, self::configuration( $provider, $model ) );
 		} catch ( \Throwable $e ) {
 			return self::lookup_error( $e, $model );
 		}
+	}
+
+	/**
+	 * What a model is handed beside the prompt, or null for nothing: how long to think (THINKING), which only
+	 * Google's provider reads, unless Google refused it in the last twelve hours or the AI client cannot carry it.
+	 *
+	 * @param string $provider The provider's ID.
+	 * @param string $name     The model's name.
+	 * @return \WordPress\AiClient\Providers\Models\DTO\ModelConfig|null
+	 */
+	private static function configuration( string $provider, string $name ) {
+		if ( 'google' !== $provider || ! isset( self::THINKING[ $name ] ) || get_transient( self::LEVEL_REFUSED ) ) {
+			return null;
+		}
+
+		try {
+			$configuration = new \WordPress\AiClient\Providers\Models\DTO\ModelConfig();
+			$configuration->setCustomOption( self::THINKING_OPTION, array( 'thinkingLevel' => self::THINKING[ $name ] ) );
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+
+		return $configuration;
+	}
+
+	/**
+	 * Ask a model, and once more without THINKING when Google refuses the level it was asked for. A model's levels
+	 * are Google's to change, and one taken away must cost the reader a moment, never the answer. When the second
+	 * request is answered, the option is left out for twelve hours; when it fails too, that failure is the one
+	 * returned. Only a request that carried the option is asked again, and that is one to Google: a person's words
+	 * never go to a second provider this way.
+	 *
+	 * @param callable $call    Takes a model object and a timeout in seconds, returning a result or WP_Error.
+	 * @param mixed    $model   The model object.
+	 * @param string   $name    Its name.
+	 * @param float    $seconds How long the call may wait.
+	 * @return mixed What the call returned.
+	 */
+	private static function ask_model( callable $call, $model, string $name, $seconds ) {
+		$started = microtime( true );
+		$carried = isset( self::THINKING[ $name ] ) && isset( $model->getConfig()->getCustomOptions()[ self::THINKING_OPTION ] );
+		$result  = $call( $model, $seconds );
+
+		// Google names what it refuses: "Thinking level MINIMAL is not supported for this model", or the field. Any
+		// other refusal, a key it does not know among them, would be the same the second time.
+		if ( ! $carried || ! is_wp_error( $result ) || 'prompt_client_error' !== $result->get_error_code() || 400 !== self::status_of( $result ) || false === stripos( $result->get_error_message(), 'thinking' ) ) {
+			return $result;
+		}
+
+		try {
+			$plain = \WordPress\AiClient\AiClient::defaultRegistry()->getProviderModel( 'google', $name );
+		} catch ( \Throwable $e ) {
+			return $result;
+		}
+
+		$left = $seconds - ( microtime( true ) - $started );
+
+		if ( $left < 1 ) {
+			return $result;
+		}
+
+		$again = $call( $plain, $left );
+
+		if ( ! is_wp_error( $again ) ) {
+			set_transient( self::LEVEL_REFUSED, true, 12 * HOUR_IN_SECONDS );
+		}
+
+		return $again;
 	}
 
 	/**
@@ -524,6 +606,7 @@ class WPCPM_AI_Call {
 	 */
 	public static function forget_check() {
 		delete_transient( self::MODEL_CHECK );
+		delete_transient( self::LEVEL_REFUSED );
 	}
 
 	/**
@@ -565,7 +648,7 @@ class WPCPM_AI_Call {
 		$name    = $busy ? $backup : $name;
 
 		try {
-			$result = $call( $model, $seconds );
+			$result = self::ask_model( $call, $model, $name, $seconds );
 		} catch ( \Throwable $e ) {
 			$result = $e;
 		}
@@ -578,7 +661,7 @@ class WPCPM_AI_Call {
 			// eight seconds: the time that is left decides, not the size of the budget.
 			if ( $remaining >= 8 ) {
 				$name   = $backup;
-				$result = $call( $spare, $remaining );
+				$result = self::ask_model( $call, $spare, $backup, $remaining );
 			}
 		}
 
