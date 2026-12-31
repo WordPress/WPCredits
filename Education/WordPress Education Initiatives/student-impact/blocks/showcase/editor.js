@@ -40,7 +40,7 @@
 						},
 					} ),
 					el( RangeControl, {
-						label: __( 'How many to show (0 = all synced)', 'student-impact' ),
+						label: __( 'Show at most (0 = as many as the settings allow)', 'student-impact' ),
 						value: attributes.count,
 						min: 0,
 						max: 50,
@@ -62,6 +62,13 @@
 						checked: !! attributes.showFilters,
 						onChange: function ( v ) {
 							setAttributes( { showFilters: v } );
+						},
+					} ),
+					el( ToggleControl, {
+						label: __( 'Show the legend', 'student-impact' ),
+						checked: !! attributes.showLegend,
+						onChange: function ( v ) {
+							setAttributes( { showLegend: v } );
 						},
 					} )
 				)

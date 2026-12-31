@@ -60,9 +60,10 @@ class SI_Block {
 			array(
 				'count'       => 0,
 				'columns'     => 3,
-				'title'       => __( 'Student Stories', 'student-impact' ),
-				'subtitle'    => __( 'Our top graduating contributors, ranked by real WordPress.org impact.', 'student-impact' ),
+				'title'       => __( 'Student impact', 'student-impact' ),
+				'subtitle'    => __( 'Graduates of the program, ranked by their recent impact and contributions on WordPress.org.', 'student-impact' ),
 				'showFilters' => true,
+				'showLegend'  => true,
 			)
 		);
 
@@ -73,11 +74,15 @@ class SI_Block {
 				'title'    => (string) $attributes['title'],
 				'subtitle' => (string) $attributes['subtitle'],
 				'filters'  => ! empty( $attributes['showFilters'] ),
+				'legend'   => ! empty( $attributes['showLegend'] ),
 			)
 		);
+		if ( '' === $inner ) {
+			return ''; // Nobody to show: not even an empty box.
+		}
 
 		$wrapper = function_exists( 'get_block_wrapper_attributes' ) ? get_block_wrapper_attributes() : '';
-		return '<div ' . $wrapper . '>' . $inner . '</div>';
+		return self::plain( '<div ' . $wrapper . '>' . $inner . '</div>' );
 	}
 
 	/**
@@ -90,8 +95,8 @@ class SI_Block {
 		$attributes = wp_parse_args(
 			is_array( $attributes ) ? $attributes : array(),
 			array(
-				'title'    => __( 'Class Impact', 'student-impact' ),
-				'subtitle' => __( 'What our graduates have contributed to WordPress.', 'student-impact' ),
+				'title'    => __( 'Graduate impact', 'student-impact' ),
+				'subtitle' => __( 'What graduates of the program have contributed to WordPress.', 'student-impact' ),
 				'showNote' => true,
 				'layout'   => 'grid',
 			)
@@ -107,6 +112,34 @@ class SI_Block {
 		);
 
 		$wrapper = function_exists( 'get_block_wrapper_attributes' ) ? get_block_wrapper_attributes() : '';
-		return '<div ' . $wrapper . '>' . $inner . '</div>';
+		return self::plain( '<div ' . $wrapper . '>' . $inner . '</div>' );
+	}
+
+	/**
+	 * What a block drew, with no bracket a shortcode can begin with. WordPress looks for shortcodes in a page
+	 * after its blocks have drawn, so one written in a graduate's name would run. A browser shows the bracket.
+	 * Written with the zero: `&#91;` is WordPress's own mark, which it turns back into a bracket.
+	 *
+	 * @param string $html The output of a block. The plugin prints no script in it.
+	 * @return string
+	 */
+	private static function plain( $html ) {
+		return str_replace( '[', '&#091;', $html );
+	}
+
+	/**
+	 * `do_shortcode_tag`: the same for the plugin's own shortcodes, under each of their names. In a synced pattern
+	 * they run while the page's blocks are drawn, and WordPress reads the page after that.
+	 *
+	 * @param mixed  $html What the shortcode drew.
+	 * @param string $tag  Its name.
+	 * @return mixed The output; another shortcode's as it came.
+	 */
+	public static function in_shortcode( $html, $tag ) {
+		global $shortcode_tags;
+
+		$draws = isset( $shortcode_tags[ $tag ] ) ? $shortcode_tags[ $tag ] : null;
+
+		return is_string( $html ) && is_array( $draws ) && 'SI_Render' === $draws[0] ? self::plain( $html ) : $html;
 	}
 }
