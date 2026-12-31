@@ -71,7 +71,7 @@ export function gapIsOff(g) {
 }
 
 /**
- * The GAP and EDGE faults of one case's census on its surface (`administrator/watch` is the administrator's):
+ * The GAP and EDGE faults of one case's census on its surface (`administrator/settings` is the administrator's):
  *   `GAP <upper kind> to <lower kind> <px>: "<upper words>" over "<lower words>"`
  *   `EDGE legend <px>: "<legend words>"`
  */

@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Where the Administrators follow every school's talks once the site keeps the record of institutions: a view of the
- * Administrator Dashboard's frame, at `?wpcpm_view=talks`, in the menu after Watch while `shown()`.
+ * Administrator Dashboard's frame, at `?wpcpm_view=talks`, in the menu while `shown()`.
  *
  * **The view:** its head says how many follow-ups are due, once, in words, for the schools shown (Mine, the default for
  * every viewer, or All: one subtle control at the head's top right), and the oldest, with one action, Add a lead; then

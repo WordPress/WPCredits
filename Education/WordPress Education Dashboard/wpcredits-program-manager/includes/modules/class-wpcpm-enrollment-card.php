@@ -2880,7 +2880,7 @@ final class WPCPM_Enrollment_Card {
 
 	/**
 	 * The sentence of a move that was made, read after the work from the record read again: what was sent, and where an
-	 * email has not gone, that the Watch card lists it.
+	 * email has not gone, that Emails and codes to check lists it.
 	 *
 	 * @param string $decision The decision.
 	 * @param array  $record   The enrollment as it was.
@@ -2951,7 +2951,7 @@ final class WPCPM_Enrollment_Card {
 			return array( 'success', $head . ' ' . self::nobody_words() );
 		}
 
-		return array( 'warning', $head . ' ' . __( 'The email has not gone yet; if it does not go, the Watch card lists it.', 'wpcredits-program-manager' ) );
+		return array( 'warning', $head . ' ' . __( 'The email has not gone yet. If it does not go, it is listed in Settings, on Site checks.', 'wpcredits-program-manager' ) );
 	}
 
 	/**

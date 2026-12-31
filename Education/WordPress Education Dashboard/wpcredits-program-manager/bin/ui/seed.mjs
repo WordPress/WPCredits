@@ -1210,7 +1210,7 @@ export function states() {
   // The events go in a process of their own: the sponsors' index keeps the rows it read in memory for the rest
   // of a request, so an event approved in the process that gave its sponsor a tier would read no tier.
   const made = [];
-  for (const only of [['applications', 'agreements', 'requests', 'reports', 'sponsors', 'sponsor-apps', 'watch', 'icons'], ['events']]) {
+  for (const only of [['applications', 'agreements', 'requests', 'reports', 'sponsors', 'sponsor-apps', 'look', 'icons'], ['events']]) {
     const out = wp(['eval-file', join(stage, 'seed-states.php'), JSON.stringify({ ...input, only })], { all: true }).trim().split('\n');
     for (const line of out.slice(0, -1)) console.log('  seed: ' + line);
     if (out[out.length - 1].startsWith('[')) made.push(...JSON.parse(out[out.length - 1]));

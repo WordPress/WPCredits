@@ -303,7 +303,7 @@ final class WPCPM_People_Guard {
 			return true;
 		}
 
-		return self::refuse( 'changed', __( 'The students\' and mentors\' record was not moved: a row changed in Airtable after the last fill. Find it on the Watch card, then run wp wpcredits people_fill twice and this command again.', 'wpcredits-program-manager' ), $half ? array( 'compared' => false ) : null );
+		return self::refuse( 'changed', __( 'The students\' and mentors\' record was not moved: a row changed in Airtable after the last fill. Find it in Settings, on Site checks, then run wp wpcredits people_fill twice and this command again.', 'wpcredits-program-manager' ), $half ? array( 'compared' => false ) : null );
 	}
 
 	/**
@@ -331,7 +331,7 @@ final class WPCPM_People_Guard {
 				'blocking',
 				sprintf(
 					/* translators: %d: how many rows of the report of differences block the move. */
-					_n( 'The students\' and mentors\' record was not moved: the report of differences has %d row that blocks the move. Read them on the Administrator Dashboard, under Watch, then run the command again.', 'The students\' and mentors\' record was not moved: the report of differences has %d rows that block the move. Read them on the Administrator Dashboard, under Watch, then run the command again.', $blocking, 'wpcredits-program-manager' ),
+					_n( 'The students\' and mentors\' record was not moved: the report of differences has %d row that blocks the move. Read them on the Administrator Dashboard, in Settings, on Site checks, then run the command again.', 'The students\' and mentors\' record was not moved: the report of differences has %d rows that block the move. Read them on the Administrator Dashboard, in Settings, on Site checks, then run the command again.', $blocking, 'wpcredits-program-manager' ),
 					$blocking
 				)
 			);
@@ -344,7 +344,7 @@ final class WPCPM_People_Guard {
 				'blocking',
 				sprintf(
 					/* translators: %d: how many students current on the site are gone from Airtable. */
-					_n( 'The students\' and mentors\' record was not moved: %d student who is current on the site is gone from Airtable. Find them on the Watch card under Good to know, put the row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.', 'The students\' and mentors\' record was not moved: %d students who are current on the site are gone from Airtable. Find them on the Watch card under Good to know, put each row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.', $gone, 'wpcredits-program-manager' ),
+					_n( 'The students\' and mentors\' record was not moved: %d student who is current on the site is gone from Airtable. Find them in Settings, on Site checks, under Good to know, put the row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.', 'The students\' and mentors\' record was not moved: %d students who are current on the site are gone from Airtable. Find them in Settings, on Site checks, under Good to know, put each row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.', $gone, 'wpcredits-program-manager' ),
 					$gone
 				)
 			);
@@ -357,7 +357,7 @@ final class WPCPM_People_Guard {
 				'blocking',
 				sprintf(
 					/* translators: %d: how many students would lose their Student Report Card. */
-					_n( 'The students\' and mentors\' record was not moved: %d student has a Student Report Card today and no enrollment on the site, so they would lose it. Find them on the Watch card, then run wp wpcredits people_fill and this command again.', 'The students\' and mentors\' record was not moved: %d students have a Student Report Card today and no enrollment on the site, so they would lose it. Find them on the Watch card, then run wp wpcredits people_fill and this command again.', $lose, 'wpcredits-program-manager' ),
+					_n( 'The students\' and mentors\' record was not moved: %d student has a Student Report Card today and no enrollment on the site, so they would lose it. Find them in Settings, on Site checks, then run wp wpcredits people_fill and this command again.', 'The students\' and mentors\' record was not moved: %d students have a Student Report Card today and no enrollment on the site, so they would lose it. Find them in Settings, on Site checks, then run wp wpcredits people_fill and this command again.', $lose, 'wpcredits-program-manager' ),
 					$lose
 				)
 			);

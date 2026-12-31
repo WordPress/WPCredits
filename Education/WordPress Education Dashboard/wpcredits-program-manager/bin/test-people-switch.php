@@ -1133,7 +1133,7 @@ ck( 'the guards of step 3 and step 8 on a sender not callable hold in a run of t
 echo "\n=== run(): a dry run ===\n";
 
 ready();
-$changed_line              = 'The students\' and mentors\' record was not moved: a row changed in Airtable after the last fill. Find it on the Watch card, then run wp wpcredits people_fill twice and this command again.';
+$changed_line              = 'The students\' and mentors\' record was not moved: a row changed in Airtable after the last fill. Find it in Settings, on Site checks, then run wp wpcredits people_fill twice and this command again.';
 $blocking_line             = 'The students\' and mentors\' record was not moved: the report of differences was not built by the last fill. Run wp wpcredits people_fill twice and this command again.';
 $GLOBALS['guard_all']      = array_merge( array_fill_keys( WPCPM_People_Guard::CONDITIONS, true ), array( 'changed' => new WP_Error( 'wpcpm_guard_changed', $changed_line ), 'blocking' => new WP_Error( 'wpcpm_guard_blocking', $blocking_line ), 'compared' => false ) );
 $dry                       = switch_run( array( 'dry' => true, 'yes' => true, 'actor' => 3, 'client' => $client ) );
@@ -4820,7 +4820,7 @@ sw_test( 'marking keeps exact counts and the new registration untold', static fu
 	$counts['enrollment-welcome'] = 3;
 	foreach ( array( 'enrollment-not-moving-forward', 'enrollment-dropped-out', 'enrollment-withdrawn', 'enrollment-certificate' ) as $key ) { $counts[ $key ] = 1; }
 	sw_eq( sw_facts( 3 ), array( 'stamped' => $counts, 'owed' => 1 ) );
-	sw_eq( end( $answer['lines'] ), '1 student enrolled with no mentor may be owed a welcome; the Watch card lists each once the site keeps the record.' );
+	sw_eq( end( $answer['lines'] ), '1 student enrolled with no mentor may be owed a welcome; Site checks, in Settings, lists each once the site keeps the record.' );
 	sw_eq( array( WPCPM_Enrollments::get( $d )['mailed'], $GLOBALS['mails'] ), array( array(), array() ) );
 } );
 sw_test( 'held person refuses marking and resumes with only the newly stamped count', static function () {

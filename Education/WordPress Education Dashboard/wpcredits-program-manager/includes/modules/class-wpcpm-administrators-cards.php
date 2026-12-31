@@ -41,12 +41,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * what waits is also the number beside its card's title and on its tile. The other lists this page
  * reads at self::LIMIT are windows by design and stop there without a word, and so does every
  * count read from them: the Collaboration Agreements card's returned and revoked lists, the Sponsor
- * Collaboration Agreements card's agreements out of force, the offers running low and the new
- * interests.
+ * Collaboration Agreements card's agreements out of force and the new interests.
  *
  * The page draws the cards in three groups (`WPCPM_Administrators_Dashboard::groups()`, the design
  * the owner approved on 28 September 2026): a card waiting for a decision is drawn open while it
- * holds something, and a card to watch or a card of the program's numbers is drawn folded whatever
+ * holds something, and a card to look at or a card of the program's numbers is drawn folded whatever
  * it holds, since those hold what a manager looks at rather than acts on, until a tile, a link or a
  * press on its title opens it.
  *
@@ -260,7 +259,7 @@ final class WPCPM_Administrators_Cards {
 			'interests'            => self::interests(),
 			'sponsors'             => self::sponsors(),
 			// Approved sponsors whose term ends within the next sixty days (Sponsors module,
-			// S8): the facts, never the rows. A card to watch: a term about to end is a sponsor to
+			// S8): the facts, never the rows. Something to keep an eye on: a term about to end is a sponsor to
 			// talk to before it does, and nothing on the card waits for a press.
 			'tiers_ending'         => self::tiers_ending(),
 			// The sponsors' annual reports (1.115.0): the drafts to finish, the terms that ended
@@ -320,8 +319,8 @@ final class WPCPM_Administrators_Cards {
 	 * the order of the cards they link to, so a list of them reads the page from the top. The
 	 * Administrator Dashboard draws no strip of them since Task 18b: wp-admin's Overview lists them
 	 * (`WPCPM_Overview::render_waiting()`) and the abilities answer with them. What follows still
-	 * calls them the strip's tiles, the order and the words they keep. Every card waiting for a decision has a tile, and three of the cards to
-	 * watch: Offers running low, Duplicated students and Syncs and health, which has two, the syncs
+	 * calls them the strip's tiles, the order and the words they keep. Every card waiting for a decision has a tile, and so have
+	 * the offers running low, Duplicated students and Syncs and health, which has two, the syncs
 	 * that need a look, counted as its row counts them, and the locked accounts it lists. New
 	 * interests, Sponsor terms ending and the program's numbers have none. A count at zero draws no
 	 * tile, so the strip says nothing is waiting only on a day the Syncs and health card says no
@@ -487,7 +486,7 @@ final class WPCPM_Administrators_Cards {
 				'n'     => self::sponsor_reports_open( isset( $data['sponsor_reports'] ) ? (array) $data['sponsor_reports'] : array() ),
 				'card'  => 'sponsor-reports',
 			),
-			// Then the cards to watch that have a tile, in their order.
+			// Then what to keep an eye on, where it has a tile.
 			'offers_low'         => array(
 				'label' => __( 'Offers running low', 'wpcredits-program-manager' ),
 				'n'     => isset( $data['offers_low'] ) ? count( (array) $data['offers_low'] ) : 0,
@@ -1277,90 +1276,6 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * Offers running low: every live pool under its sponsor's own threshold, emptiest first, then
-	 * the way to the Sponsors screen's Offers and codes tab.
-	 *
-	 * @param array $rows offers_low()'s rows.
-	 */
-	public static function render_offers_low( array $rows ) {
-		$count  = count( $rows );
-		$screen = self::sponsors_screen( 'offers', '', __( 'Offers running low', 'wpcredits-program-manager' ) );
-		WPCPM_Dashboard_Card::open(
-			array_merge(
-				self::SHELL,
-				array(
-					'key'    => 'offers-low',
-					'title'  => __( 'Offers running low', 'wpcredits-program-manager' ),
-					'count'  => $count,
-					'open'   => false,
-					'state'  => self::offers_low_phrase( $count ),
-					'action' => $screen,
-				)
-			)
-		);
-
-		if ( empty( $rows ) ) {
-			self::empty_line( __( 'No offer is running low.', 'wpcredits-program-manager' ) );
-			self::render_screen_line( $screen );
-			WPCPM_Dashboard_Card::close();
-			return;
-		}
-
-		self::render_offers_low_parts( $rows );
-		self::render_screen_line( $screen );
-		WPCPM_Dashboard_Card::close();
-	}
-
-	/**
-	 * Offers running low's table on the shared parts (design 2.7, 4.1): the table part, named by the card's title as today's scroll box was (the table part replaces the box). The
-	 * offer is each row's header, linked to its sponsor's Offers and codes card as today, or its title alone where
-	 * there is no Sponsor Dashboard page; the codes left and the number it warns at are numbers. The link is the
-	 * row's name, as today, so the row has no action column. Nothing on the row is a state in colour today, so it
-	 * prints no tag.
-	 *
-	 * @param array[] $rows offers_low()'s rows, at least one.
-	 */
-	private static function render_offers_low_parts( array $rows ) {
-		$offer   = array(
-			'key'    => 'offer',
-			'label'  => __( 'Offer', 'wpcredits-program-manager' ),
-			'kind'   => 'text',
-			'header' => 'row',
-		);
-		$sponsor = array(
-			'key'   => 'sponsor',
-			'label' => __( 'Sponsor', 'wpcredits-program-manager' ),
-			'kind'  => 'text',
-		);
-		$left    = array(
-			'key'   => 'left',
-			'label' => __( 'Codes left', 'wpcredits-program-manager' ),
-			'kind'  => 'num',
-		);
-		$warns   = array(
-			'key'   => 'warns',
-			'label' => __( 'Warns at', 'wpcredits-program-manager' ),
-			'kind'  => 'num',
-		);
-
-		$table = WPCPM_UI::table_open( array( $offer, $sponsor, $left, $warns ), array( 'labelledby' => self::title_id( 'offers-low' ) ) );
-
-		foreach ( $rows as $row ) {
-			$url = (string) $row['url'];
-
-			$table .= WPCPM_UI::row_open()
-				// No Sponsor Dashboard page, no link: the title alone, not an anchor to nowhere.
-				. WPCPM_UI::cell( $offer, '' !== $url ? sprintf( '<a href="%1$s">%2$s</a>', esc_url( $url ), esc_html( (string) $row['title'] ) ) : esc_html( (string) $row['title'] ) )
-				. WPCPM_UI::cell( $sponsor, esc_html( (string) $row['sponsor_name'] ) )
-				. WPCPM_UI::cell( $left, esc_html( number_format_i18n( (int) $row['available'] ) ) )
-				. WPCPM_UI::cell( $warns, esc_html( number_format_i18n( (int) $row['low'] ) ) )
-				. WPCPM_UI::row_close();
-		}
-
-		echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; each value through esc_html() or esc_url() above.
-	}
-
-	/**
 	 * Duplicated students: how many the Student Duplicate Finder lists, how many of them are
 	 * Ready, as of when, and the way to the finder, where the names are (1.102.0). Nothing once the site keeps the
 	 * students' record, when the finder is retired.
@@ -1416,8 +1331,8 @@ final class WPCPM_Administrators_Cards {
 
 	/**
 	 * Duplicated students' body on the shared parts (design 2.5, 2.3, 4.1): before the first scan and after a clean one, today's sentence as the parts' muted line; otherwise today's
-	 * sentence as the parts' intro line. The way to the finder ends the body as every Watch card's way to its home
-	 * does, the fold's foot (`render_screen_line()`), in today's words and to today's address, in place of today's
+	 * sentence as the parts' intro line. The way to the finder ends the body as a card's way to its home does,
+	 * the fold's foot (`render_screen_line()`), in today's words and to today's address, in place of today's
 	 * bordered button; nothing is printed after the fold (task V1, ruling 2). With no address for the finder there is
 	 * no foot.
 	 *
@@ -1448,69 +1363,97 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * New interests: what sponsors said on their dashboards in the last thirty days, then the way to
-	 * the Sponsors screen's Interests tab.
+	 * New interests: what sponsors said on their dashboards in the last thirty days, under the companies of All sponsors.
+	 * Nothing while no sponsor said anything.
 	 *
 	 * @param array $rows interests()'s rows.
 	 */
 	public static function render_interests( array $rows ) {
-		$count  = count( $rows );
-		$screen = self::sponsors_screen( 'interests', '', __( 'New interests', 'wpcredits-program-manager' ) );
+		$count = count( $rows );
+
+		if ( 0 === $count ) {
+			return;
+		}
+
 		WPCPM_Dashboard_Card::open(
 			array_merge(
 				self::SHELL,
 				array(
-					'key'    => 'interests',
-					'title'  => __( 'New interests', 'wpcredits-program-manager' ),
-					'count'  => $count,
-					'open'   => false,
-					'state'  => self::interests_phrase( $count ),
-					'action' => $screen,
+					'key'   => 'interests',
+					'title' => __( 'New interests', 'wpcredits-program-manager' ),
+					'count' => $count,
+					'open'  => false,
+					'state' => self::interests_phrase( $count ),
 				)
 			)
 		);
-
-		if ( empty( $rows ) ) {
-			self::empty_line( __( 'No sponsor said anything new in the last thirty days.', 'wpcredits-program-manager' ) );
-		}
-
 		self::render_interests_parts( $rows );
-		self::render_screen_line( $screen );
 		WPCPM_Dashboard_Card::close();
 	}
 
 	/**
 	 * New interests on the shared parts (design 2.8, 4.1): one list
 	 * row per line a sponsor wrote, the sponsor's name linked to its Sponsorship card as today (its name alone where
-	 * there is no Sponsor Dashboard page), how long ago as the row's fact, and the sponsor's own words as the row's
-	 * note, escaped, never linked, never trimmed. The card lists and links, and decides nothing, so a row has no
-	 * action. The empty sentence before it and the way to the Sponsors screen after it are the caller's, as today.
+	 * there is no Sponsor Dashboard page), the day and who wrote it as the row's fact (`interest_said()`), and the
+	 * sponsor's own words as the row's note, escaped, never linked, never trimmed. The card lists and links, and decides
+	 * nothing, so a row has no action.
 	 *
-	 * @param array[] $rows interests()'s rows.
+	 * @param array[] $rows interests()'s rows, at least one.
 	 */
 	private static function render_interests_parts( array $rows ) {
-		if ( empty( $rows ) ) {
-			return;
-		}
-
 		// No row carries a tag, so each row's facts sit under its name (Task 18c).
 		$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
 
 		foreach ( $rows as $row ) {
+			$said  = self::interest_said( (string) $row['message'], (int) $row['time'] );
 			$list .= WPCPM_UI::row(
 				array(
 					'name'  => (string) $row['sponsor_name'],
 					// No Sponsor Dashboard page, no link: the sponsor's name alone, not an anchor to nowhere.
 					'href'  => (string) $row['url'],
-					/* translators: %s: how long ago. */
-					'facts' => array( sprintf( __( '%s ago', 'wpcredits-program-manager' ), human_time_diff( (int) $row['time'], time() ) ) ),
+					'facts' => array( $said['when'] ),
 					// A sponsor's own words, on an Administrator's page: escaped by the row, its line breaks kept.
-					'note'  => (string) $row['message'],
+					'note'  => $said['words'],
 				)
 			);
 		}
 
 		echo $list . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row().
+	}
+
+	/**
+	 * A line a sponsor wrote, as its one date and its words. The line begins with its day and who wrote it
+	 * (`WPCPM_Sponsor_Interests::line()`): those are the date, in the site's form, and the words are what follows. The
+	 * name is a person's own, may hold a colon and may be empty, so it ends where the words begin that the plugin writes
+	 * after it: one of the choices, `events:` or `note:`. A line that does not begin so is its own words, and its date is
+	 * how long ago it was kept.
+	 *
+	 * @param string $message The line, as the log holds it.
+	 * @param int    $time    When it was kept, Unix time.
+	 * @return array{when: string, words: string} Neither escaped.
+	 */
+	private static function interest_said( string $message, int $time ): array {
+		$first = array( 'events: ', 'note: ' );
+
+		foreach ( WPCPM_Sponsor_Interests::CHOICES as $choice ) {
+			$first[] = preg_quote( $choice, '/' );
+		}
+
+		if ( 1 === preg_match( '/\A(\d{4}-\d{2}-\d{2}) by ([^\r\n]*?): ((?:' . implode( '|', $first ) . ').*)\z/su', $message, $said ) && WPCPM_Sponsor_Tiers::is_date( $said[1] ) ) {
+			$day = self::whole_text( WPCPM_Sponsor_Tiers::format_day( $said[1] ) );
+
+			return array(
+				/* translators: 1: a date, 2: the name of the person who wrote the line under it. */
+				'when'  => '' === trim( $said[2] ) ? $day : sprintf( __( '%1$s, by %2$s', 'wpcredits-program-manager' ), $day, $said[2] ),
+				'words' => $said[3],
+			);
+		}
+
+		return array(
+			/* translators: %s: how long ago. */
+			'when'  => sprintf( __( '%s ago', 'wpcredits-program-manager' ), human_time_diff( $time, time() ) ),
+			'words' => $message,
+		);
 	}
 
 	/**
@@ -1604,38 +1547,32 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * Sponsor terms ending: Approved sponsors whose term ends within the next sixty days, soonest
-	 * first, each linked to its Edit form on the Sponsors screen's Sponsors tab with its manager to
-	 * tell (S8), then the way to that tab, where every sponsor's term is set.
+	 * Sponsor terms ending: Approved sponsors whose term ends within the next sixty days, soonest first, each linked to
+	 * where its term is set, with its Administrator to tell (S8), under the companies of All sponsors. Nothing while none
+	 * ends that soon.
 	 *
 	 * @param array $rows tiers_ending()'s rows.
 	 */
 	public static function render_tiers_ending( array $rows ) {
-		$count  = count( $rows );
-		$screen = self::sponsors_screen( 'sponsors', '', __( 'Sponsor terms ending', 'wpcredits-program-manager' ) );
+		$count = count( $rows );
+
+		if ( 0 === $count ) {
+			return;
+		}
+
 		WPCPM_Dashboard_Card::open(
 			array_merge(
 				self::SHELL,
 				array(
-					'key'    => 'tiers-ending',
-					'title'  => __( 'Sponsor terms ending', 'wpcredits-program-manager' ),
-					'count'  => $count,
-					'open'   => false,
-					'state'  => self::tiers_ending_phrase( $count ),
-					'action' => $screen,
+					'key'   => 'tiers-ending',
+					'title' => __( 'Sponsor terms ending', 'wpcredits-program-manager' ),
+					'count' => $count,
+					'open'  => false,
+					'state' => self::tiers_ending_phrase( $count ),
 				)
 			)
 		);
-
-		if ( empty( $rows ) ) {
-			self::empty_line( __( 'No sponsor\'s term ends in the next sixty days.', 'wpcredits-program-manager' ) );
-			self::render_screen_line( $screen );
-			WPCPM_Dashboard_Card::close();
-			return;
-		}
-
 		self::render_tiers_ending_parts( $rows );
-		self::render_screen_line( $screen );
 		WPCPM_Dashboard_Card::close();
 	}
 
@@ -1676,13 +1613,14 @@ final class WPCPM_Administrators_Cards {
 
 		foreach ( $rows as $row ) {
 			$named = '' !== (string) $row['manager'];
+			// The days left after the day, in the cell's own ink: every row has them, so they are no state to tag.
+			/* translators: 1: the day a sponsor's term ends, 2: how far away it is, as "in 24 days" or "tomorrow". */
+			$until = sprintf( __( '%1$s, %2$s', 'wpcredits-program-manager' ), self::whole_text( WPCPM_Sponsor_Tiers::format_day( (string) $row['until'] ) ), self::term_ends_in( (int) $row['days'] ) );
 
 			$table .= WPCPM_UI::row_open()
 				. WPCPM_UI::cell( $sponsor, sprintf( '<a href="%1$s">%2$s</a>', esc_url( (string) $row['url'] ), esc_html( (string) $row['name'] ) ) )
 				. WPCPM_UI::cell( $tier, esc_html( (string) $row['tier'] ) )
-				// The days left after the day, a space between them as today, in the cell's own ink: every row has them,
-				// so they are no state to tag.
-				. WPCPM_UI::cell( $ends, esc_html( self::whole_text( WPCPM_Sponsor_Tiers::format_day( (string) $row['until'] ) ) ) . ' ' . esc_html( self::term_ends_in( (int) $row['days'] ) ) )
+				. WPCPM_UI::cell( $ends, esc_html( $until ) )
 				// An empty value keeps its words, muted (design 2.7).
 				. WPCPM_UI::cell( $manager, esc_html( $named ? (string) $row['manager'] : __( 'Nobody yet', 'wpcredits-program-manager' ) ), $named ? '' : 'empty' )
 				. WPCPM_UI::row_close();
@@ -1933,8 +1871,8 @@ final class WPCPM_Administrators_Cards {
 	 * index, and the link lands on its Offers and codes card through the switcher, because
 	 * that is where a manager acts on it.
 	 *
-	 * Capped at LIMIT, and the tile counts the capped list: below fifty pools the two are the
-	 * same number, and a strip of fifty low pools is not a number anybody acts on.
+	 * All of them, past LIMIT too: Overview's line and the tile say how many there are, and no page
+	 * lists these rows. Offers and codes, where the line leads, has the list.
 	 *
 	 * @return array[] `id`, `title`, `sponsor`, `sponsor_name`, `available`, `low`, `url`.
 	 */
@@ -1974,7 +1912,7 @@ final class WPCPM_Administrators_Cards {
 			}
 		);
 
-		return array_slice( $rows, 0, self::LIMIT );
+		return $rows;
 	}
 
 	/**
@@ -4882,289 +4820,12 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The students who have gone quiet, from the daily snapshot: the viewer's own students first, then
-	 * each other program manager's by name, then the students with no program manager. Each row says
-	 * how long, what was last seen and when, the mentor, whether a reminder went (or would go, in
-	 * Preview) or why none will (a test institution, or in On a stretch already past the threshold
-	 * when the switch went On), and the button "We've already talked", which takes the row off at once.
-	 *
-	 * Nothing is drawn while the switch is off. A test institution's student is listed with the test
-	 * mark and left out of the card's number and the tile's.
-	 *
-	 * The card is one form, posting every press back to this card, and each row one button naming its
-	 * student, that student's own nonce in the address the button posts to (Release B, the trial's F5):
-	 * a form a row, each with its nonce field, its referer and its way back, made a card of 490 rows
-	 * weigh nearly half a megabyte and repeated core's `id="_wpnonce"` on every row. After a press the
-	 * card is drawn open, its body starting with the line that says it was noted.
-	 *
-	 * @param array $snapshot What `WPCPM_Student_Flags::snapshot()` returned: `at`, `rows`.
-	 */
-	public static function render_quiet_students( array $snapshot ) {
-		if ( ! class_exists( 'WPCPM_Student_Flags' ) || WPCPM_Student_Flags::MODE_OFF === WPCPM_Student_Flags::mode() ) {
-			return;
-		}
-
-		$rows   = isset( $snapshot['rows'] ) ? (array) $snapshot['rows'] : array();
-		$at     = isset( $snapshot['at'] ) ? (int) $snapshot['at'] : 0;
-		$real   = self::quiet_real( $snapshot );
-		$days   = WPCPM_Student_Flags::threshold();
-		$viewer = (int) get_current_user_id();
-		$on     = WPCPM_Student_Flags::MODE_ON === WPCPM_Student_Flags::mode();
-		$said   = WPCPM_Student_Flags::said();
-		$work   = class_exists( 'WPCPM_Work_Filter' ) && class_exists( 'WPCPM_Quiet_Students' ) && WPCPM_Work_Filter::shown();
-		$asked  = $work ? WPCPM_Work_Filter::asked() : array();
-		$chosen = $work && WPCPM_Work_Filter::chosen( $asked );
-		$whole  = $work ? WPCPM_Quiet_Students::whole() : null;
-
-		// The press this person just made here: the card opens, its body starting with the line.
-		if ( null !== $said ) {
-			WPCPM_Dashboard_Card::hold( 'wpcpm-quiet-students', 'success', WPCPM_Student_Flags::said_sentence( $said['name'], false ) );
-		}
-
-		WPCPM_Dashboard_Card::open(
-			array_merge(
-				self::SHELL,
-				array(
-					'key'    => 'quiet-students',
-					'title'  => __( 'Students gone quiet', 'wpcredits-program-manager' ),
-					'help'   => WPCPM_Guide_Jobs::link( 'quiet-students', __( 'Students gone quiet', 'wpcredits-program-manager' ) ),
-					'count'  => $real,
-					'open'   => $chosen || null !== $whole,
-					'state'  => self::quiet_phrase( $real, $days, $at ),
-					'action' => null,
-				)
-			)
-		);
-
-		if ( empty( $rows ) ) {
-			self::empty_line( __( 'No student has been quiet that long.', 'wpcredits-program-manager' ) );
-			WPCPM_Dashboard_Card::close();
-			return;
-		}
-
-		if ( ! $work ) {
-			self::render_quiet_students_parts( self::quiet_groups( $rows, $viewer ), $on );
-			WPCPM_Dashboard_Card::close();
-			return;
-		}
-
-		$watch = WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_WATCH );
-		$bar   = WPCPM_Work_Filter::fields( $asked, $watch, array( WPCPM_Administrators_Dashboard::VIEW_ARG => WPCPM_Administrators_Dashboard::VIEW_WATCH ), '#wpcpm-quiet-students' );
-		$shown = WPCPM_Work_Filter::narrow( array( 'quiet_students' => $snapshot ), $asked )['quiet_students'];
-		$rows  = (array) $shown['rows'];
-
-		if ( empty( $rows ) ) {
-			echo $bar; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in fields().
-			self::empty_line( __( 'No student in what you chose has been quiet that long.', 'wpcredits-program-manager' ) );
-			WPCPM_Dashboard_Card::close();
-			return;
-		}
-
-		$n     = self::quiet_real( $shown );
-		$count = $chosen
-			/* translators: 1: how many of the quiet students are shown, 2: how many there are. */
-			? sprintf( _n( '%1$s of %2$s student', '%1$s of %2$s students', $real, 'wpcredits-program-manager' ), number_format_i18n( $n ), number_format_i18n( $real ) )
-			/* translators: %s: how many students. */
-			: sprintf( _n( '%s student', '%s students', $n, 'wpcredits-program-manager' ), number_format_i18n( $n ) );
-
-		$groups = self::quiet_groups( $rows, $viewer );
-		// Whether a group is drawn only in part: the file holds everyone, and its button then says so.
-		$cut = array() !== array_filter( $groups, static fn( array $group ): bool => count( $group['rows'] ) > self::SHOWN && (int) $group['manager'] !== $whole );
-
-		self::render_quiet_students_parts(
-			$groups,
-			$on,
-			$bar . WPCPM_UI::list_head( $count, WPCPM_Quiet_Students::file_form( WPCPM_Work_Filter::args( $asked ), $n, $cut ) ),
-			$whole,
-			(string) add_query_arg( array_map( 'rawurlencode', WPCPM_Work_Filter::args( $asked ) ), $watch )
-		);
-		WPCPM_Dashboard_Card::close();
-	}
-
-	/**
-	 * Students gone quiet on the shared parts (design 2.7, 2.11, 2.1, 4.1): today's sentence as the parts' muted line, then today's one form around every press (its action and its
-	 * way back to this card, `talked_card_form()`), and in it each group, in today's order, as a heading through the
-	 * heading part with an id of its own (today's group row in the table) over its table through the table part,
-	 * named by the card's title and that heading (the table part replaces today's scroll box). The student is each
-	 * row's header, linked to the Student Report Card as today and a test one marked as today; the days quiet are a
-	 * number; a student with no mentor keeps today's words, "No mentor", muted as an empty value. "We've already
-	 * talked" is the quiet row action: a press of the one form posting the student as its value to the address that
-	 * carries that student's nonce, as today (`WPCPM_Student_Flags::talked_url()`), naming the student for a screen
-	 * reader as today. It records that somebody has been in touch and ends nothing, so it is not red.
-	 *
-	 * With a head given, a group draws its first `SHOWN` rows, the longest quiet, and a link to the whole of it.
-	 *
-	 * @param array[]  $groups What `quiet_groups()` returned: `title`, `manager` and `rows`, in their order.
-	 * @param bool     $on     Whether the reminders' switch is On.
-	 * @param string   $head   What stands over the groups: the fields, the count and the file; escaped markup.
-	 * @param int|null $whole  The Administrator whose group is drawn whole, 0 for nobody's; null for none.
-	 * @param string   $url    The address "Show all" adds a group to; not escaped. '' draws every row.
-	 */
-	private static function render_quiet_students_parts( array $groups, $on, $head = '', $whole = null, $url = '' ) {
-		$column  = static function ( $key, $label, $kind, $header = false ) {
-			return array(
-				'key'    => $key,
-				'label'  => $label,
-				'kind'   => $kind,
-				'header' => $header,
-			);
-		};
-		$student = $column( 'student', __( 'Student', 'wpcredits-program-manager' ), 'text', 'row' );
-		$days    = $column( 'days', __( 'Days quiet', 'wpcredits-program-manager' ), 'num' );
-		$seen    = $column( 'seen', __( 'Last seen', 'wpcredits-program-manager' ), 'text' );
-		$mentor  = $column( 'mentor', __( 'Mentor', 'wpcredits-program-manager' ), 'text' );
-		$remind  = $column( 'reminder', __( 'Reminder', 'wpcredits-program-manager' ), 'text' );
-		$action  = $column( 'action', '', 'action' );
-		$card    = self::title_id( 'quiet-students' );
-		$page    = (string) WPCPM_Students_Dashboard::page_url();
-		$out     = WPCPM_UI::intro( __( 'Students on a track who have not signed in, visited, had a call or group session, or saved or edited their report. Pressing We\'ve already talked records that somebody has been in touch.', 'wpcredits-program-manager' ), 'muted' ) . $head;
-		$n       = 0;
-
-		// One form around every group, as today, so every press posts the card's action and its way back.
-		$out .= WPCPM_Student_Flags::talked_card_form( 'quiet-students' );
-
-		foreach ( $groups as $group ) {
-			// Today's group row had no id; the heading takes the card's anchor, `-group-` and its place.
-			$heading = self::SHELL['prefix'] . 'quiet-students-group-' . ( ++$n );
-			$total   = count( $group['rows'] );
-			$cut     = '' !== $url && $total > self::SHOWN && (int) $group['manager'] !== $whole;
-			$out    .= WPCPM_UI::heading( (string) $group['title'], 'h4', $heading )
-				. WPCPM_UI::table_open(
-					array( $student, $days, $seen, $mentor, $remind, $action ),
-					array(
-						'labelledby' => $card . ' ' . $heading,
-						// The last group's table ends the card from inside the form, so it says so for the sheet.
-						'end'        => count( $groups ) === $n,
-						// About 755px as a table by the rules, more with a long name: it stacks under 880px (Task 18f,
-						// fix round 3).
-						'wide'       => true,
-					)
-				);
-
-			foreach ( $cut ? array_slice( $group['rows'], 0, self::SHOWN ) : $group['rows'] as $row ) {
-				$id    = (int) $row['user_id'];
-				$name  = (string) $row['name'];
-				$link  = '' === $page ? esc_html( $name ) : sprintf( '<a href="%1$s">%2$s</a>', esc_url( add_query_arg( 'wpcpm_student_view', $id, $page ) ), esc_html( $name ) );
-				$user  = ! empty( $row['mentor_id'] ) ? get_userdata( (int) $row['mentor_id'] ) : false;
-				$press = WPCPM_UI::button(
-					array(
-						'label'      => __( 'We\'ve already talked', 'wpcredits-program-manager' ),
-						'kind'       => 'quiet',
-						'name'       => 'student',
-						'value'      => (string) $id,
-						'formaction' => WPCPM_Student_Flags::talked_url( $id ),
-						/* translators: %s: a student's name. */
-						'context'    => '' !== trim( $name ) ? sprintf( __( 'for %s', 'wpcredits-program-manager' ), trim( $name ) ) : '',
-						// Drawn on the Administrator Dashboard alone, which is never wp-admin.
-						'side'       => 'front',
-					)
-				);
-
-				$out .= WPCPM_UI::row_open()
-					. WPCPM_UI::cell( $student, $link . ( ! empty( $row['test'] ) ? WPCPM_Test_Institutions::badge( WPCPM_Test_Institutions::MARK_DASHBOARD ) : '' ) )
-					. WPCPM_UI::cell( $days, esc_html( (string) (int) $row['days'] ) )
-					. WPCPM_UI::cell( $seen, esc_html( self::quiet_last( $row ) ) )
-					// An empty value keeps its words, muted (design 2.7).
-					. WPCPM_UI::cell( $mentor, esc_html( $user ? (string) $user->display_name : __( 'No mentor', 'wpcredits-program-manager' ) ), $user ? '' : 'empty' )
-					. WPCPM_UI::cell( $remind, esc_html( self::quiet_reminder( $row, $on ) ) )
-					. WPCPM_UI::cell( $action, $press )
-					. WPCPM_UI::row_close();
-			}
-
-			$out .= WPCPM_UI::table_close();
-
-			if ( $cut ) {
-				$out .= WPCPM_UI::fold_foot(
-					add_query_arg( WPCPM_Quiet_Students::ARG_WHOLE, (int) $group['manager'], $url ) . '#' . $heading,
-					/* translators: %s: how many rows a list has. */
-					sprintf( _n( 'Show all %s', 'Show all %s', $total, 'wpcredits-program-manager' ), number_format_i18n( $total ) ),
-					(string) $group['title']
-				);
-			}
-		}
-
-		echo $out . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in talked_card_form(); each value through esc_html() or esc_url() above, the mark in badge().
-	}
-
-	/**
-	 * The Students gone quiet card's groups: the viewer's own students, then each other Administrator's by name, then
-	 * nobody's, each in the snapshot's order.
-	 *
-	 * @param array[] $rows   The snapshot's rows.
-	 * @param int     $viewer The viewer's account.
-	 * @return array[] Each `title`, `manager` (an account, 0 for nobody) and `rows`, in their order.
-	 */
-	private static function quiet_groups( array $rows, $viewer ) {
-		// Own students, then the other program managers by name, then nobody's.
-		$groups = array();
-
-		foreach ( $rows as $row ) {
-			$manager = isset( $row['manager_id'] ) ? (int) $row['manager_id'] : 0;
-
-			if ( $manager > 0 && $manager === (int) $viewer ) {
-				$key   = '0';
-				$title = __( 'Your students', 'wpcredits-program-manager' );
-			} elseif ( $manager > 0 ) {
-				$user  = get_userdata( $manager );
-				$title = $user ? (string) $user->display_name : '#' . $manager;
-				$key   = '1' . strtolower( $title ) . '|' . $manager;
-			} else {
-				$key   = '2';
-				$title = __( 'No Administrator assigned', 'wpcredits-program-manager' );
-			}
-
-			if ( ! isset( $groups[ $key ] ) ) {
-				$groups[ $key ] = array(
-					'title'   => $title,
-					'manager' => $manager,
-					'rows'    => array(),
-				);
-			}
-
-			$groups[ $key ]['rows'][] = $row;
-		}
-
-		ksort( $groups, SORT_STRING );
-
-		return $groups;
-	}
-
-	/**
-	 * A Students gone quiet row's Reminder cell. A row that will never be mailed says why, rather than leaving the
-	 * cell blank. Preview does not read the switch's time, so only On says "quiet before the switch went On".
-	 *
-	 * @param array $row A snapshot row.
-	 * @param bool  $on  Whether the reminders' switch is On.
-	 * @return string
-	 */
-	private static function quiet_reminder( array $row, $on ) {
-		if ( ! empty( $row['reminded_at'] ) ) {
-			return sprintf( /* translators: %s: a date. */ __( 'Reminded %s, no reply', 'wpcredits-program-manager' ), self::whole_text( wp_date( get_option( 'date_format' ), (int) $row['reminded_at'] ) ) );
-		}
-
-		if ( ! empty( $row['test'] ) ) {
-			return __( 'Not mailed: test institution', 'wpcredits-program-manager' );
-		}
-
-		if ( ! $on && ! empty( $row['would_remind'] ) ) {
-			// A state on one line, as Programs running's (Task 18f, fix round 2).
-			return self::whole_text( __( 'Would remind', 'wpcredits-program-manager' ) );
-		}
-
-		if ( $on && ! WPCPM_Student_Flags::reached_since_on( (int) $row['last_at'] ) ) {
-			return __( 'Not mailed: quiet before the switch went On', 'wpcredits-program-manager' );
-		}
-
-		return '';
-	}
-
-	/**
 	 * The quiet students that count: real ones, a test institution's left out.
 	 *
 	 * @param array $snapshot The snapshot: `rows`.
 	 * @return int
 	 */
-	private static function quiet_real( array $snapshot ) {
+	public static function quiet_real( array $snapshot ) {
 		$n = 0;
 
 		foreach ( isset( $snapshot['rows'] ) ? (array) $snapshot['rows'] : array() as $row ) {
@@ -5174,89 +4835,6 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		return $n;
-	}
-
-	/**
-	 * The phrase on the Students gone quiet card's row: how many, since how long, and when the list
-	 * was made. Its first number is the badge's.
-	 *
-	 * @param int $n    Real quiet students.
-	 * @param int $days The threshold.
-	 * @param int $at   Unix time of the snapshot; 0 when none has been made.
-	 * @return string
-	 */
-	private static function quiet_phrase( $n, $days, $at ) {
-		if ( $at <= 0 ) {
-			return __( 'Not checked yet, the first check runs overnight', 'wpcredits-program-manager' );
-		}
-
-		return sprintf(
-			/* translators: 1: a number of students, 2: the days, 3: a date. */
-			_n( '%1$s student quiet for %2$s days or more, as of %3$s', '%1$s students quiet for %2$s days or more, as of %3$s', $n, 'wpcredits-program-manager' ),
-			number_format_i18n( $n ),
-			number_format_i18n( $days ),
-			// The card head's phrase: its date whole (Task 18f, fix round 2).
-			self::whole_text( wp_date( get_option( 'date_format' ), $at ) )
-		);
-	}
-
-	/**
-	 * A row's Last seen cell: what was last seen and when. A student never seen counts from the track's
-	 * start or from the account's, and the cell says which, "Track started" or "Account made" (Release
-	 * B, the trial's F6: "Joined the program" named the account's date for a student whose track began
-	 * before it). A row stored before the list said which reads "Counting from" the date.
-	 *
-	 * @param array $row A snapshot row: `last_kind`, `last_at`, and `start_from` for kind `start`.
-	 * @return string
-	 */
-	private static function quiet_last( array $row ) {
-		$kind = isset( $row['last_kind'] ) ? (string) $row['last_kind'] : '';
-		// A table cell's date, kept whole (Task 18f).
-		$date = self::whole_text( wp_date( get_option( 'date_format' ), isset( $row['last_at'] ) ? (int) $row['last_at'] : 0 ) );
-		$from = isset( $row['start_from'] ) ? (string) $row['start_from'] : '';
-
-		if ( 'start' === $kind && 'track' !== $from && 'account' !== $from ) {
-			/* translators: %s: a date. */
-			return sprintf( __( 'Counting from %s', 'wpcredits-program-manager' ), $date );
-		}
-
-		/* translators: 1: what was last seen, such as "Signed in", 2: the date. */
-		return sprintf( __( '%1$s, %2$s', 'wpcredits-program-manager' ), self::quiet_kind( 'start' === $kind ? $from : $kind ), $date );
-	}
-
-	/**
-	 * What was last seen of a quiet student, in words with no date, as the list's file says it.
-	 *
-	 * @param array $row A snapshot row: `last_kind`, and `start_from` for kind `start`.
-	 * @return string '' for a start the row does not explain.
-	 */
-	public static function quiet_seen( array $row ) {
-		$kind = (string) ( $row['last_kind'] ?? '' );
-		$kind = 'start' === $kind ? (string) ( $row['start_from'] ?? '' ) : $kind;
-
-		return '' === $kind ? '' : self::quiet_kind( $kind );
-	}
-
-	/**
-	 * What a last-activity kind of `WPCPM_Student_Activity::last()` reads as, a kind `start` by where
-	 * its clock started (`WPCPM_Student_Activity::clock_start_from()`).
-	 *
-	 * @param string $kind sign_in, visit, call, report, edited or talked; track or account for a start.
-	 * @return string
-	 */
-	private static function quiet_kind( $kind ) {
-		$words = array(
-			'sign_in' => __( 'Signed in', 'wpcredits-program-manager' ),
-			'visit'   => __( 'Visited the site', 'wpcredits-program-manager' ),
-			'call'    => __( 'Mentor call', 'wpcredits-program-manager' ),
-			'report'  => __( 'Saved the report', 'wpcredits-program-manager' ),
-			'edited'  => __( 'Edited the report', 'wpcredits-program-manager' ),
-			'talked'  => __( 'Talked with the program', 'wpcredits-program-manager' ),
-			'track'   => __( 'Track started', 'wpcredits-program-manager' ),
-			'account' => __( 'Account made', 'wpcredits-program-manager' ),
-		);
-
-		return isset( $words[ $kind ] ) ? $words[ $kind ] : __( 'Unknown', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -5483,20 +5061,21 @@ final class WPCPM_Administrators_Cards {
 	public static function render_health( array $health, array $locked ) {
 		$syncs = self::syncs_in_sight( isset( $health['syncs'] ) ? (array) $health['syncs'] : array() );
 		$row   = self::health_row( $health );
-		// Once the site keeps both records the runs listed here sync with nothing (`site_keeps_all()`).
 		$tasks = self::site_keeps_all();
 
 		WPCPM_Dashboard_Card::open(
 			array_merge(
 				self::SHELL,
 				array(
-					'key'   => 'health',
-					'title' => $tasks ? __( 'Scheduled tasks and health', 'wpcredits-program-manager' ) : __( 'Syncs and health', 'wpcredits-program-manager' ),
-					'help'  => WPCPM_Guide_Jobs::link( 'syncs', $tasks ? __( 'Scheduled tasks and health', 'wpcredits-program-manager' ) : __( 'Syncs and health', 'wpcredits-program-manager' ) ),
-					'count' => $row['count'],
-					'open'  => false,
-					'state' => $row['state'],
-					'tag'   => $row['tag'],
+					'key'         => 'health',
+					'title'       => $tasks ? __( 'Scheduled tasks and health', 'wpcredits-program-manager' ) : __( 'Syncs and health', 'wpcredits-program-manager' ),
+					'help'        => WPCPM_Guide_Jobs::link( 'syncs', self::health_title() ),
+					'count'       => $row['count'],
+					'open'        => false,
+					'state'       => $row['state'],
+					// Said nowhere in the card's body: that nothing runs by itself, or how many tasks need a look.
+					'state_stays' => true,
+					'tag'         => $row['tag'],
 				)
 			)
 		);
@@ -5777,7 +5356,8 @@ final class WPCPM_Administrators_Cards {
 			$lines[] = esc_html( $presence );
 		}
 
-		if ( ! empty( $probe['runs'] ) && '' !== self::storage_line( $probe ) ) {
+		// What the last test found is said under its row; where it has none, only that it failed, and what to do about it.
+		if ( ( ! empty( $probe['runs'] ) || 'served' === $probe['verdict'] ) && '' !== self::storage_line( $probe ) ) {
 			$lines[] = esc_html( self::storage_line( $probe ) );
 		}
 
@@ -5796,8 +5376,7 @@ final class WPCPM_Administrators_Cards {
 		$latest = isset( $mail['latest'] ) ? (array) $mail['latest'] : array();
 		$failed = isset( $mail['failed'] ) ? (int) $mail['failed'] : 0;
 		$ready  = ! isset( $mail['ready'] ) || $mail['ready'];
-		$tool   = WPCPM_Tools::get( 'emails' );
-		$log    = add_query_arg( 'tab', 'log', $tool ? $tool->admin_url() : admin_url( 'admin.php?page=wpcpm-tool-emails' ) );
+		$log    = self::email_log_url();
 
 		$lines[] = sprintf(
 			'%1$s <a href="%2$s">%3$s</a>',
@@ -5916,21 +5495,6 @@ final class WPCPM_Administrators_Cards {
 			/* translators: %s: how many approved events are still to take place. */
 			_n( 'Nothing waiting, %s coming up', 'Nothing waiting, %s coming up', $upcoming, 'wpcredits-program-manager' ),
 			number_format_i18n( $upcoming )
-		);
-	}
-
-	/**
-	 * The phrase on Offers running low's row: how many live offers hold fewer codes than their
-	 * sponsor asked to be warned at, the count beside its title.
-	 *
-	 * @param int $n The card's count.
-	 * @return string
-	 */
-	private static function offers_low_phrase( $n ) {
-		return sprintf(
-			/* translators: %s: how many live offers hold fewer codes than their sponsor asked to be warned at. */
-			_n( '%s offer under its threshold', '%s offers under their threshold', (int) $n, 'wpcredits-program-manager' ),
-			number_format_i18n( (int) $n )
 		);
 	}
 
@@ -6164,39 +5728,77 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The Syncs and health card's row, as `health()` read the syncs and the setting: the badge's
-	 * number and the phrase, which the strip's syncs tile counts too. Automatic sync is on when
-	 * `health()` did not say, as the setting is by default. A failed storage test is one more to look at, and a red tag
-	 * says it on the closed row: stored agreements can be downloaded until the web host blocks the folder. A missing
-	 * check on who is online is one more too, in an amber tag, since what it switches off is not open to anybody. A row
-	 * holds one tag, and the storage test's comes first.
+	 * What of the site's own work needs a look, as `health()` read it: the scheduled tasks, whether the check on who is
+	 * online is missing, and whether the storage test failed. The card's row counts it (`health_row()`), and Overview's
+	 * line says it (`WPCPM_Overview_Lines`), so the two cannot disagree. Automatic sync is on when `health()` did not say,
+	 * as the setting is by default.
+	 *
+	 * @param array $health What `health()` returned.
+	 * @return array{tasks: int, state: string, failed: bool, online: bool, storage: bool} How many tasks, the phrase that
+	 *               says so, whether the last run of one of them failed, whether the online list is off, and whether
+	 *               stored agreements can be downloaded.
+	 */
+	public static function health_look( array $health ): array {
+		$syncs  = isset( $health['syncs'] ) ? (array) $health['syncs'] : array();
+		$row    = self::syncs_row( $syncs, ! isset( $health['auto_sync'] ) || ! empty( $health['auto_sync'] ) );
+		$failed = isset( $syncs['outcome_figures'] ) && 'failed' === self::figures_look();
+
+		foreach ( self::syncs_in_sight( $syncs ) as $key => $sync ) {
+			$failed = $failed || ( 'outcome_figures' !== $key && is_array( $sync ) && '' !== trim( (string) ( $sync['progress']['error'] ?? '' ) ) );
+		}
+
+		return array(
+			'tasks'   => $row['count'],
+			'state'   => $row['state'],
+			'failed'  => $failed,
+			'online'  => '' !== WPCPM_Presence::health_line(),
+			// Whether the test can be run on this card (`runs`) is no part of it: a failure holds wherever it is run.
+			'storage' => ! empty( $health['probe']['time'] ) && 'served' === ( $health['probe']['verdict'] ?? '' ),
+		);
+	}
+
+	/**
+	 * The name of the health card, as its row prints it: of scheduled tasks once the site keeps both records, for the runs
+	 * left sync with nothing.
+	 *
+	 * @return string
+	 */
+	public static function health_title(): string {
+		return self::site_keeps_all() ? __( 'Scheduled tasks and health', 'wpcredits-program-manager' ) : __( 'Syncs and health', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * The Syncs and health card's row, from `health_look()`: the badge's number and the phrase, which the syncs tile counts
+	 * too. A failed storage test is one more to look at, and a red tag says it on the row: stored agreements can be
+	 * downloaded until the web host blocks the folder. A missing check on who is online is one more too, in an amber tag,
+	 * since what it switches off is not open to anybody. A row holds one tag, and the storage test's comes first.
 	 *
 	 * @param array $health What `health()` returned.
 	 * @return array{count: int, state: string, tag: array|null} As `syncs_row()` answers, with the row's tag.
 	 */
 	private static function health_row( array $health ) {
-		$row = self::syncs_row(
-			isset( $health['syncs'] ) ? (array) $health['syncs'] : array(),
-			! isset( $health['auto_sync'] ) || ! empty( $health['auto_sync'] )
-		);
+		$look = self::health_look( $health );
+		$tag  = null;
 
-		if ( '' !== WPCPM_Presence::health_line() ) {
-			++$row['count'];
-			$row['tag'] = array(
+		if ( $look['online'] ) {
+			$tag = array(
 				'words' => __( 'Online list is off', 'wpcredits-program-manager' ),
 				'tone'  => 'amber',
 			);
 		}
 
-		if ( ! empty( $health['probe']['runs'] ) && ! empty( $health['probe']['time'] ) && 'served' === ( $health['probe']['verdict'] ?? '' ) ) {
-			++$row['count'];
-			$row['tag'] = array(
+		if ( $look['storage'] ) {
+			$tag = array(
 				'words' => __( 'Storage test failed', 'wpcredits-program-manager' ),
 				'tone'  => 'red',
 			);
 		}
 
-		return $row + array( 'tag' => null );
+		return array(
+			'count' => $look['tasks'] + (int) $look['online'] + (int) $look['storage'],
+			'state' => $look['state'],
+			'tag'   => $tag,
+		);
 	}
 
 	/**
@@ -6457,6 +6059,18 @@ final class WPCPM_Administrators_Cards {
 		$at  = 1 === preg_match( '/^\d{4}-\d{2}-\d{2}\z/', $day ) ? date_create_immutable( $day . ' 12:00:00', wp_timezone() ) : false;
 
 		return false === $at ? $day : self::site_day( $at->getTimestamp() );
+	}
+
+	/**
+	 * The address of the Emails tool's Log, for the cards that send an Administrator there: the tool's own, or, with the
+	 * tool filtered out of the registry, the one it would have.
+	 *
+	 * @return string Not escaped.
+	 */
+	public static function email_log_url(): string {
+		$tool = WPCPM_Tools::get( 'emails' );
+
+		return (string) add_query_arg( 'tab', 'log', $tool ? $tool->admin_url() : admin_url( 'admin.php?page=wpcpm-tool-emails' ) );
 	}
 
 	/**

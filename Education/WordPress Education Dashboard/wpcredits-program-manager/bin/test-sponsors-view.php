@@ -9,7 +9,8 @@
  * - **A company without an account says why**, by the rule the press asks (`WPCPM_Sponsors_Bulk::barred()`).
  * - **An address of the old screen** (`WPCPM_Admin_Redirects::SPONSOR_LISTS`) opens the list it means.
  * - **What is under the list is there only while there is one**: accounts that act for no company, accounts locked today,
- *   and, while Sponsor tiers is on, the listing for the handbook.
+ *   the cards New interests and Sponsor terms ending (1.123.148), and, while Sponsor tiers is on, the listing for the
+ *   handbook.
  * - **No email address is printed.**
  *
  * Several companies at once are held by bin/test-sponsors-bulk.php.
@@ -176,6 +177,18 @@ ck( 'accounts locked today, and when that ends', has( plain( page() ), '2 accoun
 $GLOBALS['tiers'] = true;
 $list             = page();
 ck( 'while Sponsor tiers is on: the listing for the handbook in a fold, as HTML to copy', array( 1 === preg_match( '#<(section|details)[^>]*id="wpcpm-sponsors-listing"#', $list ), has( $list, esc_textarea( WPCPM_Sponsors_Listing::plain() ) ), has( $list, 'data-wpcpm-copy="#wpcpm-sponsors-listing-html"' ), 1 === preg_match( '#<textarea(?=[^>]* id="wpcpm-sponsors-listing-html")[^>]* readonly="readonly"#', $list ), has( $list, 'class="wpcpm-copy__status" role="status"' ), isset( $GLOBALS['scripts']['enqueued']['wpcpm-copy'] ) ), array( true, true, true, true, true, true ) );
+ck( 'the box shows the markup as it is copied: a bracket a sponsor typed is a character reference there too', array( has( $list, 'Sons &amp;#091;audio]&lt;/li&gt;' ), has( $list, 'Sons [audio]' ), has( $list, 'Sons &#091;audio]' ) ), array( true, false, false ) );
+ck( 'no new interest and no term that ends soon: neither card is there', array( has( $list, 'id="wpcpm-interests"' ), has( $list, 'id="wpcpm-tiers-ending"' ) ), array( false, false ) );
+$GLOBALS['card_interests']    = array( array(), array() );
+$GLOBALS['card_tiers_ending'] = array( array() );
+$cards                        = page();
+preg_match_all( '#locked for the rest|id="wpcpm-interests">2<|id="wpcpm-tiers-ending">1<|id="wpcpm-sponsors-listing"#', $cards, $found );
+ck( 'with something in them, both stand under the list and what is wrong with accounts, over the listing, each on the anchor its line on Overview opens', $found[0], array( 'locked for the rest', 'id="wpcpm-interests">2<', 'id="wpcpm-tiers-ending">1<', 'id="wpcpm-sponsors-listing"' ) );
+$GLOBALS['card_reads'] = array();
+$GLOBALS['frame_rows'] = array( 'interests' => array( array(), array(), array() ), 'tiers_ending' => array() );
+preg_match_all( '#id="wpcpm-(?:interests|tiers-ending)">\\d<#', page(), $found );
+ck( 'the rows the dashboard has collected are the rows drawn, and neither is read a second time', array( $found[0], $GLOBALS['card_reads'] ), array( array( 'id="wpcpm-interests">3<' ), array() ) );
+unset( $GLOBALS['card_interests'], $GLOBALS['card_tiers_ending'], $GLOBALS['frame_rows'] );
 ck( 'closed, and at the end', array( has( $list, '<details open' ), strpos( $list, 'wpcpm-sponsors-listing' ) > strpos( $list, 'locked for the rest' ) ), array( false, true ) );
 
 echo "\n=== No company at all ===\n";

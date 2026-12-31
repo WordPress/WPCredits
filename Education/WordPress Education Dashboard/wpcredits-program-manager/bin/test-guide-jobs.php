@@ -64,7 +64,8 @@ foreach ( $m as $h ) {
 }
 
 // 1.123.104 adds the Partnership card and a lead's page (G5).
-ck( 'the list holds the twenty-one jobs and the seven pages of Settings', count( WPCPM_Guide_Jobs::JOBS ), 28 );
+// 1.123.148 adds the card Emails and codes to check.
+ck( 'the list holds the twenty-two jobs and the seven pages of Settings', count( WPCPM_Guide_Jobs::JOBS ), 29 );
 ck( 'the two of 1.123.104 are the Partnership card\'s and a lead\'s', array( WPCPM_Guide_Jobs::JOBS['talks-change']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['lead-close']['anchor'] ?? null ), array( 'change-where-a-school-s-partnership-stands', 'close-reopen-or-delete-a-lead' ) );
 foreach ( WPCPM_Guide_Jobs::JOBS as $key => $job ) {
 	ck( "$key: the anchor is an h3 of the guide", isset( $headings[ $job['anchor'] ] ), true );

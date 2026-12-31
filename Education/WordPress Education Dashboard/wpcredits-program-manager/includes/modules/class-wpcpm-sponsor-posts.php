@@ -2453,6 +2453,7 @@ class WPCPM_Sponsor_Posts {
 		);
 		$html .= '</aside>';
 
-		return $html . $content;
+		// WordPress looks for short codes after this, and a sponsor types the name.
+		return WPCPM_Plain_Text::text( $html ) . $content;
 	}
 }

@@ -167,19 +167,30 @@ A student who meets the rule sees the code on their Student Report Card.
 
 ### Read Scheduled tasks and health
 
-1. On the Administrator Dashboard, choose **Watch** and open **Scheduled tasks and health**.
-2. Read **State** and **Last error**.
+When something here needs a look, a line under **Keep an eye on** on **Overview** says so.
+
+1. On the Administrator Dashboard, choose **Settings**, then **Site checks**.
+2. Under **Scheduled tasks and health**, read **State** and **Last error**.
 3. If **Institutions check** shows an error, press **Run now** beside it.
 4. If emails failed, press **Show the failed emails** and read the reason.
 
 An account under **Locked accounts** opens again by itself the next day.
 
+### Check emails and certificate codes
+
+**Emails and codes to check** is there only while it lists somebody. **Overview** then says how many under **Keep an eye on**.
+
+1. On the Administrator Dashboard, choose **Settings**, then **Site checks**, and find **Emails and codes to check**.
+2. **Welcome emails that may still be owed**: the email goes out by itself when the student gets a mentor. To send it now, press the student's name, then **Send the welcome email**.
+3. **Emails not recorded as sent**: press the link to the log, above the list, and look for the email. If it is not there, write to the student yourself. The site does not send it again.
+4. **Certificate codes that differ**: the student's own code is not the one kept for their track. The Student Report Card keeps showing the student's own code.
+
 ### Check that agreement files are safe
 
 Do this after the site moves to a new host.
 
-1. On the Administrator Dashboard, choose **Watch** and open **Scheduled tasks and health**.
-2. Beside **Storage test**, press **Run now**.
+1. On the Administrator Dashboard, choose **Settings**, then **Site checks**.
+2. Under **Scheduled tasks and health**, beside **Storage test**, press **Run now**.
 
 **Passed** is the answer you want. If you read **Failed**, ask the host to block the folder named there, then run the test again.
 

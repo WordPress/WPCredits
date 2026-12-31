@@ -476,7 +476,8 @@ ck( 'the Student Report Card shows an Administrator the account wpcpm_student_vi
 	array(
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), "\$requested = \$can_manage ? self::requested_student() : 0;" ) && false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), "const STUDENT_ARG    = 'wpcpm_student_view';" ) && false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), '$requested = WPCPM_Request::id( self::STUDENT_ARG );' ),
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), '$student instanceof WP_User && self::card_gate( \'S4\', $student )' ),
-		substr_count( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), "add_query_arg( 'wpcpm_student_view', \$id, \$page )" ) >= 2,
+		// Students gone quiet is a page of its own, in a class of its own (1.123.148).
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), "add_query_arg( 'wpcpm_student_view', \$id, \$page )" ) && false !== strpos( $source_of( 'includes/modules/class-wpcpm-quiet-students-view.php' ), "add_query_arg( 'wpcpm_student_view', \$id, \$cards )" ),
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), '$page    = (string) WPCPM_Students_Dashboard::page_url();' ),
 	),
 	array( true, true, true, true ) );

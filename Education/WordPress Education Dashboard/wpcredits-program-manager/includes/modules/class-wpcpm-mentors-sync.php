@@ -949,7 +949,7 @@ class WPCPM_Mentors_Sync {
 	 * Nothing when the fill is not loaded. The students' staging is the students sync's, and is never touched here.
 	 *
 	 * Such a fill gets no run row: being canceled, started over or switched off is not an outcome of the fill, and the
-	 * Watch card reads the fill's own ends only.
+	 * move card reads the fill's own ends only.
 	 *
 	 * @param array $state The run's state.
 	 */

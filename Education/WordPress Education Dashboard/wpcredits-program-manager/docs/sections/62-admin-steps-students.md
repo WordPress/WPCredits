@@ -144,13 +144,12 @@ The site cannot join two records.
 
 ### Follow up students who have gone quiet
 
-**Students gone quiet** on **Watch** lists them. When **Daily list** in Settings is **On**, you also get an email on Mondays.
+1. On the Administrator Dashboard, choose **Students**, then **Students gone quiet**. The longest quiet are first.
+2. To see one person's students, or one country's, choose an **Administrator** or a **Country** and press **Show**. **You** is your own schools.
+3. Write to the student or ask the mentor.
+4. Then press **We've already talked** in the student's row. The student leaves the list until they go quiet again.
 
-1. Start with **Your students**, who are at institutions assigned to you. To see somebody else's, choose an **Administrator** or a **Country** and press **Show**.
-2. Write to the student or ask the mentor.
-3. Then press **We've already talked**.
-
-Each group shows its first 20 students. **Show all** opens the rest, and **Download as CSV** saves everyone as a spreadsheet file.
+**Download as CSV** saves everyone in what you chose as a spreadsheet file. When **Daily list** in Settings is **On**, you also get an email on Mondays.
 
 ### Answer a student whose institution is not in the program
 

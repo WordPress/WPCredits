@@ -2174,7 +2174,7 @@ blockquote.wpcpm-ui-note {
 	white-space: normal;
 }
 
-/* A command inside a sentence (WPCPM_UI::with_commands(), the Watch card's What to do): in <code>, so WordPress's
+/* A command inside a sentence (WPCPM_UI::with_commands(), the move card's What to do): in <code>, so WordPress's
    wptexturize leaves its double hyphen alone, and wrapping at its spaces, so it never widens its cell. It outweighs the
    table's own rule that keeps a code on one line. */
 .wpcpm-ui-table code.wpcpm-ui-command {

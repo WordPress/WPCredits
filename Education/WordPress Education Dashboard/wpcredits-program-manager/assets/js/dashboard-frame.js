@@ -103,7 +103,7 @@
 			} );
 		}
 
-		// A link pressed in the open drawer closes it, so a jump within the page, Watch's, shows where it lands.
+		// A link pressed in the open drawer closes it, so a jump within the page shows where it lands.
 		if ( menu ) {
 			menu.addEventListener( 'click', function ( event ) {
 				var link = event.target.closest( 'a[href]' );

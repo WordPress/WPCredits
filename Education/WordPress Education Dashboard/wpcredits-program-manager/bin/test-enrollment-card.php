@@ -2948,9 +2948,9 @@ $GLOBALS['refuse_mail'] = true;
 $nx                     = press_move( $nx_key, 'not_continuing' );
 $GLOBALS['refuse_mail'] = false;
 ck(
-	'Not continuing with the mail refused: the move stands, nothing is marked as sent, and the sentence says the email has not gone yet and the Watch card lists it',
+	'Not continuing with the mail refused: the move stands, nothing is marked as sent, and the sentence says the email has not gone yet and where it is listed if it does not go',
 	array( state_of_card( $nx_id ), isset( stored_of( $nx_id )['mailed']['enrollment-not-moving-forward'] ), $nx['text'] ),
-	array( WPCPM_Enrollment_States::NOT_MOVING_FORWARD, false, 'The student is recorded as not continuing. The email has not gone yet; if it does not go, the Watch card lists it.' )
+	array( WPCPM_Enrollment_States::NOT_MOVING_FORWARD, false, 'The student is recorded as not continuing. The email has not gone yet. If it does not go, it is listed in Settings, on Site checks.' )
 );
 
 list( $do_key, $do_id ) = handler_case( 134 );
@@ -2991,7 +2991,7 @@ list( $gx_key, $gx_id ) = handler_case( 136, array( 'mentor' => $m1 ) );
 $GLOBALS['refuse_mail'] = true;
 $gx                     = press_move( $gx_key, 'graduate', array( 'graduates_on' => $today ) );
 $GLOBALS['refuse_mail'] = false;
-ck( 'Graduate today with the mail refused: graduated all the same, and the sentence says the email has not gone yet', array( state_of_card( $gx_id ), $gx['text'] ), array( WPCPM_Enrollment_States::GRADUATED, 'The student is graduated. The email has not gone yet; if it does not go, the Watch card lists it.' ) );
+ck( 'Graduate today with the mail refused: graduated all the same, and the sentence says the email has not gone yet', array( state_of_card( $gx_id ), $gx['text'] ), array( WPCPM_Enrollment_States::GRADUATED, 'The student is graduated. The email has not gone yet. If it does not go, it is listed in Settings, on Site checks.' ) );
 list( $gl_key, $gl_id ) = handler_case( 137, array( 'mentor' => $m1 ) );
 $GLOBALS['mails']       = array();
 $gl                     = press_move( $gl_key, 'graduate', array( 'graduates_on' => $day_ahead, 'note' => 'After the exam' ) );

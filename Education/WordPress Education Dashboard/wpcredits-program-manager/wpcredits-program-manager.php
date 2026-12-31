@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.147
+ * Version:           1.123.148
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.147' );
+define( 'WPCPM_VERSION', '1.123.148' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -75,6 +75,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-two-factor.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-language.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-sign-ins.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-presence.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-plain-text.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
@@ -191,6 +192,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-report
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-application-lists.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-work-filter.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-overview-lines.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-bulk.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-bulk-view.php';
@@ -205,6 +208,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-emails-codes-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-invites.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-bulk.php';
@@ -382,6 +386,8 @@ function wpcpm_bootstrap() {
 	// Who else has a record open, for Administrators. Booted here rather than by a module: it also switches Presence
 	// API's recording off while the must-use file that limits it to Administrators is missing.
 	WPCPM_Presence::init();
+	// What people typed stays text on every page the plugin draws: no short code in it runs.
+	WPCPM_Plain_Text::init();
 	WPCPM_Content_Access::init();
 	WPCPM_Privacy_Guard::init();
 	WPCPM_Notices::init();
@@ -461,6 +467,9 @@ function wpcpm_bootstrap() {
 	// record is; it hooks one action, the listener that records the day an enrollment meets its track's certificate
 	// rule, which returns at once while the site does not keep the record.
 	WPCPM_Certificate_Codes::init();
+	// How many emails and codes wait to be checked, as Overview says it: it hooks what makes that number old, and reads
+	// and writes nothing while no number is kept.
+	WPCPM_Emails_Codes_Card::init();
 	// The program's figures for the public site, by one public route, kept a day (outcome figures, release 2).
 	WPCPM_Program_Figures_Feed::init();
 	// The confirmed partner schools and where they are, by one public route, for the Education Programs Map plugin

@@ -8,16 +8,16 @@ Find your task in the list or with the search box, and follow the steps. The ref
 
 Sign in with your own account and open the Administrator Dashboard at /administrator-dashboard/. Only Administrators can open it.
 
-A red number in the side menu counts decisions that wait for you. An amber number counts things to look at.
+A red number in the side menu counts decisions that wait for you. The amber number beside **Partnerships** counts your own follow-ups that are due.
 
 The side menu has sections. Press **Students**, **Mentors**, **Institutions**, **Sponsors** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
 
 | Section | Page | What you do there |
 | --- | --- | --- |
-| None | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
-| None | **Watch** | Look at what may need care. Nothing here waits for a decision. |
+| None | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. Under it, **Keep an eye on** says what else needs a look, each line with a link that opens it. A line with a red mark is first. |
 | **Students** | **All students** | Find a student, enroll, change, graduate, invite. |
 | **Students** | **Registrations** | Look up who registered through the form, and what happened to each registration. |
+| **Students** | **Students gone quiet** | Follow up students nobody has heard from. |
 | **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
 | **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
 | **Mentors** | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
@@ -29,7 +29,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
-| None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. |
+| None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
 
 The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
 
@@ -43,16 +43,16 @@ When another Administrator has the same student, mentor or school open, a line a
 2. Press **Show**. The title says how many of all decisions you see.
 3. To see everything again, press **Clear all**.
 
-Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. **Students gone quiet** on **Watch** has the same two fields.
+Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. Under **Keep an eye on**, only the line about quiet students follows your choice. The page **Students gone quiet** has the same two fields.
 
 ### Find, sort and download a long list
 
-**All students**, **Registrations**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors** and **Offers and codes** work the same way.
+**All students**, **Registrations**, **Students gone quiet**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors** and **Offers and codes** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
-4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and has no column headings to press.
+4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and **Students gone quiet** by days of quiet, so they have no column headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
 6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors** and **Offers and codes** have no file.
 
@@ -60,6 +60,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | --- | --- |
 | **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
 | **Registrations** | Name or email address |
+| **Students gone quiet** | Administrator, country |
 | **Partnerships** | Administrator, country, stage |
 | **All mentors** | Country, language, with or without current students, invitation, follow up |
 | **Mentor applications** | Name, email address or reference |
@@ -429,13 +430,12 @@ The site cannot join two records.
 
 ### Follow up students who have gone quiet
 
-**Students gone quiet** on **Watch** lists them. When **Daily list** in Settings is **On**, you also get an email on Mondays.
+1. On the Administrator Dashboard, choose **Students**, then **Students gone quiet**. The longest quiet are first.
+2. To see one person's students, or one country's, choose an **Administrator** or a **Country** and press **Show**. **You** is your own schools.
+3. Write to the student or ask the mentor.
+4. Then press **We've already talked** in the student's row. The student leaves the list until they go quiet again.
 
-1. Start with **Your students**, who are at institutions assigned to you. To see somebody else's, choose an **Administrator** or a **Country** and press **Show**.
-2. Write to the student or ask the mentor.
-3. Then press **We've already talked**.
-
-Each group shows its first 20 students. **Show all** opens the rest, and **Download as CSV** saves everyone as a spreadsheet file.
+**Download as CSV** saves everyone in what you chose as a spreadsheet file. When **Daily list** in Settings is **On**, you also get an email on Mondays.
 
 ### Answer a student whose institution is not in the program
 
@@ -657,7 +657,7 @@ The company is emailed. When you cancel an approved event, everyone who joined i
 
 ### Add an event of the program's own
 
-1. On **Overview**, open **Events**, then **Plan an event of the program's**.
+1. On **Overview**, open **Events**, then **Plan an event of the program's**. When no event waits or is coming up, **Events** is a link in the line that starts with "Nothing waits in".
 2. Fill in the form and press **Plan the event**. People can join at once.
 3. To change it later, press its name, then **Change the event** or **Cancel the event**. Everyone who joined is emailed when you cancel, or change the time, length, title or link. You cannot undo a cancellation.
 
@@ -875,19 +875,30 @@ A student who meets the rule sees the code on their Student Report Card.
 
 ### Read Scheduled tasks and health
 
-1. On the Administrator Dashboard, choose **Watch** and open **Scheduled tasks and health**.
-2. Read **State** and **Last error**.
+When something here needs a look, a line under **Keep an eye on** on **Overview** says so.
+
+1. On the Administrator Dashboard, choose **Settings**, then **Site checks**.
+2. Under **Scheduled tasks and health**, read **State** and **Last error**.
 3. If **Institutions check** shows an error, press **Run now** beside it.
 4. If emails failed, press **Show the failed emails** and read the reason.
 
 An account under **Locked accounts** opens again by itself the next day.
 
+### Check emails and certificate codes
+
+**Emails and codes to check** is there only while it lists somebody. **Overview** then says how many under **Keep an eye on**.
+
+1. On the Administrator Dashboard, choose **Settings**, then **Site checks**, and find **Emails and codes to check**.
+2. **Welcome emails that may still be owed**: the email goes out by itself when the student gets a mentor. To send it now, press the student's name, then **Send the welcome email**.
+3. **Emails not recorded as sent**: press the link to the log, above the list, and look for the email. If it is not there, write to the student yourself. The site does not send it again.
+4. **Certificate codes that differ**: the student's own code is not the one kept for their track. The Student Report Card keeps showing the student's own code.
+
 ### Check that agreement files are safe
 
 Do this after the site moves to a new host.
 
-1. On the Administrator Dashboard, choose **Watch** and open **Scheduled tasks and health**.
-2. Beside **Storage test**, press **Run now**.
+1. On the Administrator Dashboard, choose **Settings**, then **Site checks**.
+2. Under **Scheduled tasks and health**, beside **Storage test**, press **Run now**.
 
 **Passed** is the answer you want. If you read **Failed**, ask the host to block the folder named there, then run the test again.
 
@@ -999,7 +1010,7 @@ Everything about schools is on the Administrator Dashboard.
 | **Accounts** | One press creates accounts for about 20 seconds. Press again for the rest. A school with no agreement recorded gets no account, and the message names it |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
-| **Watch** | Under **Scheduled tasks and health**, the **Storage test** checks that nobody can open an agreement file by its address |
+| **Settings**, page **Site checks** | Under **Scheduled tasks and health**, the **Storage test** checks that nobody can open an agreement file by its address |
 
 **No account** gives one of these reasons:
 
@@ -1028,10 +1039,9 @@ Everything about sponsors is on the Administrator Dashboard.
 
 | Page | Good to know |
 | --- | --- |
-| **All sponsors** | An account acts for one company only. A test company is in the list, but in no count |
+| **All sponsors** | An account acts for one company only. A test company is in the list, but in no count. Under the list, **New interests** holds what sponsors wrote to the program. A sponsor can send 5 a day |
 | A company's page | If someone else saved the record first, your save is refused and your text stays. **Turn posting on** lets the company's accounts write posts. It works only for an **Approved** sponsor |
 | **Offers and codes** | An offer's page shows who claimed a code, and the last four characters of the code |
-| **Watch** | **New interests** lists what sponsors wrote to the program. A sponsor can send 5 a day |
 
 To try something out, tick **Test sponsor: not listed publicly** on the sponsor.
 
@@ -1039,7 +1049,7 @@ Step by step: [Give a sponsor an account](#give-a-sponsor-an-account), [Review a
 
 ## Settings
 
-On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its seven pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**.
+On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its seven pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**. The last link, **Site checks**, has nothing to set: it shows how the site's own tasks went. See [Read Scheduled tasks and health](#read-scheduled-tasks-and-health).
 
 - **Save** saves the card it is on and nothing else. If you change two cards, save each one.
 - If you leave a page with a change you did not save, your browser asks first.
@@ -1675,9 +1685,11 @@ See [Make a semester report](#make-a-semester-report).
 | Applications, sponsor agreements, posts and offers | Lists the 50 oldest |
 | **Requests from institutions** | *Overdue* means older than 14 days |
 | **Students waiting to graduate** | *Before* and a date means the site does not know the exact day |
-| **New interests** | What sponsors wrote in the last 30 days |
-| **Sponsor terms ending** | The next 60 days |
-| **Scheduled tasks and health** | [Read Scheduled tasks and health](#read-scheduled-tasks-and-health) |
+| **New interests**, in **All sponsors** | What sponsors wrote in the last 30 days, with the day and who wrote it |
+| **Sponsor terms ending**, in **All sponsors** | The next 60 days |
+| **Scheduled tasks and health**, in **Settings** | [Read Scheduled tasks and health](#read-scheduled-tasks-and-health) |
+| **Emails and codes to check**, in **Settings** | [Check emails and certificate codes](#check-emails-and-certificate-codes) |
+| **Students and mentors move**, in **Settings** | There while the record of students and mentors is frozen: since when, until when, and the steps done |
 
 A school whose name starts with TEST has the mark **Test** and is not counted. A test sponsor is counted.
 

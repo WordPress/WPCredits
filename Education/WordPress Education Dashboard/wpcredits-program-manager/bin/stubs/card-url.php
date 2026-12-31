@@ -1,9 +1,8 @@
 <?php
 /**
- * A card's address, as WPCPM_Administrators_Dashboard::card_url() makes it (1.123.71), for the suites that
- * stand in their own dashboard class: Watch's cards at `?wpcpm_view=watch`, The program's at
- * `?wpcpm_view=reference`, every other on the Overview. bin/test-administrators-dashboard.php checks the
- * real one against the same addresses.
+ * A card's address, as WPCPM_Administrators_Dashboard::card_url() makes it, for the suites that stand in their own
+ * dashboard class: a card on a page of its own at that page (1.123.148), every other on the Overview.
+ * bin/test-administrators-dashboard.php checks the real one against the same addresses.
  *
  * @package WPCreditsProgramManager
  */
@@ -23,8 +22,12 @@ if ( ! function_exists( 'wpcpm_test_card_url' ) ) {
 		}
 
 		$views = array(
-			'watch'     => array( 'cohort-timeline', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students' ),
-			'reference' => array( 'sponsors', 'programs', 'mentor-engagement' ),
+			'reference'                      => array( 'sponsors', 'programs', 'mentor-engagement' ),
+			'students-quiet'                 => array( 'quiet-students' ),
+			'cohort-timeline'                => array( 'cohort-timeline' ),
+			'sponsor-offers'                 => array( 'offers-low' ),
+			'sponsors'                       => array( 'interests', 'tiers-ending' ),
+			'settings&wpcpm_settings=checks' => array( 'health', 'emails-codes', 'people-move', 'duplicates' ),
 		);
 		$query = '';
 

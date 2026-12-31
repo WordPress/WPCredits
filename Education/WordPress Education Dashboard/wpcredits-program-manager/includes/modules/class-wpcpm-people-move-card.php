@@ -1,7 +1,8 @@
 <?php
 /**
- * The Watch view's card "Students and mentors move": the report of differences, read by Administrators before the
- * site keeps the record of students and mentors (design of 20 November 2026, sections 6.2, 6.3 and 9.4).
+ * The card "Students and mentors move" on the page Site checks of Settings: the report of differences, read by
+ * Administrators while the site does not keep the record of students and mentors (design of 20 November 2026, sections
+ * 6.2, 6.3 and 9.4), and, for as long as the record is frozen, on the site or off it, the freeze.
  *
  * @package WPCreditsProgramManager
  */
@@ -13,7 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws the report `WPCPM_People_Parity` keeps, and nothing it does not hold.
  *
- * **The card** is folded like the other Watch cards, on the shared parts only: its phrase counts the rows that block
+ * **The card** is drawn while the site does not keep the record: once it does, no fill is compared and nothing is left to
+ * move. A freeze that still holds then is the one thing left, and the card says it and no more. It is on the shared parts
+ * only: its phrase counts the rows that block
  * the move and the rows that are good to know; its body holds the blocking rows as a table (Case, Who, Airtable rows,
  * What to do), or the sentence that nothing blocks; the rows that do not block in the same table inside a closed inner
  * fold "Good to know"; the counts as a key and value table; and the last fill's facts, so a fill that failed inside a
@@ -27,8 +30,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **Nothing links.** The view is the Administrators' alone, so an address is printed, escaped, never as a link; a
  * record ID is plain text, and an entry that names an Airtable address is left out, so the card never prints one.
- *
- * It adds nothing to the Watch menu's badge in release 1.
  */
 final class WPCPM_People_Move_Card {
 
@@ -65,23 +66,24 @@ final class WPCPM_People_Move_Card {
 
 	/**
 	 * The card, from the report (`WPCPM_People_Parity::read()`); an empty report, before any fill, draws the card with
-	 * the sentence that says how a fill runs. Once the report was deleted 30 days after the switch
-	 * (`WPCPM_People_Parity_Retention`), the site's own lists are still drawn and counted (the welcomes that may be
-	 * owed, the emails not recorded as sent and the certificate codes that differ): with none waiting the head says the
-	 * report was deleted and the body holds the sitting's lines alone; with some, the head counts them as before and
-	 * the body says first that the report was deleted.
+	 * the sentence that says how a fill runs. Once the site keeps the record, the freeze alone while it holds, else
+	 * nothing: what is left to check by hand then is on a card of its own (`WPCPM_Emails_Codes_Card`).
 	 *
 	 * @param array $report The report of differences, or array().
 	 */
 	public static function render( array $report ): void {
-		$report   = self::with_codes( $report );
+		$frozen = '' !== self::frozen_line();
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			if ( $frozen ) {
+				self::render_frozen();
+			}
+
+			return;
+		}
+
 		$filled   = self::filled( $report );
-		$deleted  = ! $filled && self::comparison_deleted();
-		$problems = $filled || $deleted ? self::problems( $report ) : array( array(), array() );
-		$site     = ( $filled || $deleted ) && class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Enrollment_Emails' );
-		$doubtful = $site ? WPCPM_Enrollment_Emails::doubtful() : array();
-		$unsent   = $site ? WPCPM_Enrollment_Emails::unsent() : array();
-		$frozen   = class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+		$problems = $filled ? self::problems( $report ) : array( array(), array() );
 
 		WPCPM_Dashboard_Card::open(
 			array_merge(
@@ -93,13 +95,10 @@ final class WPCPM_People_Move_Card {
 					// zero beside a phrase that says none, as on every card of the page.
 					'count' => count( $problems[0] ),
 					'open'  => false,
-					'state' => self::phrase_for( $filled, count( $problems[0] ), count( $problems[1] ) + count( $doubtful ) + count( $unsent ) ),
+					'state' => self::phrase_for( $filled, count( $problems[0] ), count( $problems[1] ) ),
 					// Folded, the row still says the record is frozen: amber, a state that waits and is no fault, as the
-					// Watch menu's count and the state Waiting for a decision are.
-					'tag'   => $frozen ? array(
-						'words' => __( 'Frozen', 'wpcredits-program-manager' ),
-						'tone'  => 'amber',
-					) : null,
+					// state Waiting for a decision is.
+					'tag'   => $frozen ? self::frozen_tag() : null,
 				)
 			)
 		);
@@ -110,19 +109,8 @@ final class WPCPM_People_Move_Card {
 		}
 
 		if ( ! $filled ) {
-			// The head already says no fill has run: the body says how one runs. Once the report was deleted after the
-			// switch no fill is owed: with nothing waiting the head says it was deleted; with rows of the site's own
-			// lists waiting, the head counts them, so the body says it first, before them.
-			if ( ! $deleted ) {
-				echo WPCPM_UI::intro( self::on_site() ? __( 'No report of the move is kept, so there is nothing to show here.', 'wpcredits-program-manager' ) : __( 'Tick Fill the site\'s record from Airtable at each sync on Settings > Advanced and the site fills its record at each sync. To run a fill now, use wp wpcredits people_fill.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
-			} else {
-				$waiting = self::good_part( $problems[1], $doubtful, $unsent );
-
-				if ( '' !== $waiting ) {
-					echo WPCPM_UI::intro( self::deleted_words() ) . $waiting; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro() and in the parts.
-				}
-			}
-
+			// The head already says no fill has run: the body says how one runs.
+			echo WPCPM_UI::intro( __( 'Tick Fill the site\'s record from Airtable at each sync on Settings > Advanced and the site fills its record at each sync. To run a fill now, use wp wpcredits people_fill.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 			WPCPM_Dashboard_Card::close();
 
 			return;
@@ -140,7 +128,7 @@ final class WPCPM_People_Move_Card {
 			$out .= self::table( $problems[0], array( 'labelledby' => $title ) );
 		}
 
-		$out .= self::good_part( $problems[1], $doubtful, $unsent );
+		$out .= self::good_part( $problems[1] );
 		$out .= self::counts( $report, $title );
 
 		foreach ( self::fill_lines( $fill, $when, ! empty( $problems[0] ) ) as $line ) {
@@ -152,113 +140,81 @@ final class WPCPM_People_Move_Card {
 	}
 
 	/**
-	 * The report with one more row for each imported certificate code that differs from its track's typed code, once the
-	 * site keeps the record: a row that does not block, whose note says the enrollment's own code stays the one shown on
-	 * the Student Report Card. It only reads, so nothing is written while the Watch view is drawn; no code, and nothing
-	 * made of one, is in a row. With the setting off, with no way to ask, or before a fill has finished (unless the
-	 * report was deleted after the switch), the report is given back as it came and nothing is read.
-	 *
-	 * @param array $report The report of differences, or array().
-	 * @return array The report, with the rows added to its `problems`.
+	 * The card once the site keeps the record and the freeze still holds: the switch turned the setting on and stopped
+	 * before it lifted the freeze, or a way back froze the record again. The freeze and the steps done, for whoever has
+	 * to finish it; the report is of a move that is over.
 	 */
-	private static function with_codes( array $report ): array {
-		if ( ( ! self::filled( $report ) && ! self::comparison_deleted() ) || ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() || ! is_callable( array( 'WPCPM_Certificate_Codes', 'compare_imported' ) ) ) {
-			return $report;
+	private static function render_frozen(): void {
+		WPCPM_Dashboard_Card::open(
+			array_merge(
+				WPCPM_Administrators_Cards::SHELL,
+				array(
+					'key'   => self::CARD,
+					'title' => __( 'Students and mentors move', 'wpcredits-program-manager' ),
+					'open'  => false,
+					'tag'   => self::frozen_tag(),
+				)
+			)
+		);
+
+		foreach ( self::sitting_lines() as $line ) {
+			echo WPCPM_UI::intro( $line ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
 
-		$rows = WPCPM_Certificate_Codes::compare_imported();
-
-		if ( empty( $rows ) ) {
-			return $report;
-		}
-
-		$list     = class_exists( 'WPCPM_People_Views' ) ? (array) WPCPM_People_Views::list_view() : array();
-		$people   = isset( $list['enrollments'] ) && is_array( $list['enrollments'] ) ? $list['enrollments'] : array();
-		$problems = isset( $report['problems'] ) && is_array( $report['problems'] ) ? $report['problems'] : array();
-		$names    = array();
-
-		foreach ( $rows as $row ) {
-			if ( ! is_array( $row ) || ! isset( $row['key'], $row['track'] ) || ! is_scalar( $row['key'] ) || ! is_scalar( $row['track'] ) ) {
-				continue;
-			}
-
-			$key   = (string) $row['key'];
-			$track = (string) $row['track'];
-
-			if ( ! isset( $names[ $track ] ) ) {
-				$names[ $track ] = self::track_name( $track );
-			}
-
-			$problems[] = array(
-				'case'    => 'code_differs',
-				'blocks'  => false,
-				'who'     => isset( $people[ $key ]['email'] ) && is_scalar( $people[ $key ]['email'] ) ? (string) $people[ $key ]['email'] : '',
-				'records' => array( $key ),
-				/* translators: %s: the name of the track whose certificate code is kept. */
-				'note'    => sprintf( __( 'Its own code differs from the one kept for %s, and stays the one shown on the Student Report Card.', 'wpcredits-program-manager' ), $names[ $track ] ),
-			);
-		}
-
-		$report['problems'] = $problems;
-
-		return $report;
+		WPCPM_Dashboard_Card::close();
 	}
 
 	/**
-	 * A track's name for a note: the program's name for the live row whose key it is, else that row's label, else the
-	 * key itself.
+	 * The tag of a record that is frozen, on this card's row and on Overview's line: amber, a state that waits and is no
+	 * fault.
 	 *
-	 * @param string $track The track's key.
-	 * @return string
+	 * @return array{words: string, tone: string}
 	 */
-	private static function track_name( string $track ): string {
-		$labels = class_exists( 'WPCPM_Program' ) ? (array) WPCPM_Program::labels() : array();
-		$live   = class_exists( 'WPCPM_Tracks' ) ? (array) WPCPM_Tracks::live() : array();
+	public static function frozen_tag(): array {
+		return array(
+			'words' => __( 'Frozen', 'wpcredits-program-manager' ),
+			'tone'  => 'amber',
+		);
+	}
 
-		foreach ( $live as $status => $row ) {
-			if ( ! is_array( $row ) || ! isset( $row['key'] ) || (string) $row['key'] !== $track ) {
-				continue;
-			}
+	/**
+	 * That the record is frozen for the move, since when and until when, and whether the time was moved: on this card and
+	 * on Overview. Every time is in UTC.
+	 *
+	 * @return string A plain sentence or two; '' while no freeze holds.
+	 */
+	public static function frozen_line(): string {
+		$freeze = class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::state() : array();
 
-			if ( isset( $labels[ $status ] ) && is_scalar( $labels[ $status ] ) && '' !== trim( (string) $labels[ $status ] ) ) {
-				return trim( (string) $labels[ $status ] );
-			}
-
-			if ( isset( $row['label'] ) && is_scalar( $row['label'] ) && '' !== trim( (string) $row['label'] ) ) {
-				return trim( (string) $row['label'] );
-			}
+		if ( array() === $freeze ) {
+			return '';
 		}
 
-		return $track;
+		return sprintf(
+			/* translators: 1: when the freeze began, 2: when it is planned to end, each as "Monday 28 December, 02:00 UTC". */
+			__( 'The record is frozen for the move since %1$s, until %2$s.', 'wpcredits-program-manager' ),
+			self::utc( $freeze['since'] ),
+			self::utc( $freeze['until'] )
+		) . ( empty( $freeze['moved'] ) ? '' : __( ' The time was moved once.', 'wpcredits-program-manager' ) );
 	}
 
 	/**
 	 * The phrase on the card's row: the rows that block the move, then the rows that are good to know, each counted with
 	 * its singular and plural, joined by a comma and a space; with none blocking, that nothing blocks, and whether one
 	 * row or some are good to know, with no number (two plain strings, not a plural form: a language whose first plural
-	 * form also covers 21 would read "one row" for 21 rows); before any fill, that none has run; once the report was
-	 * deleted after the switch, the site's own lists counted as before, and with none of them waiting that the report
-	 * was deleted, with no number, as the badge beside it is 0.
+	 * form also covers 21 would read "one row" for 21 rows); before any fill, that none has run.
 	 *
 	 * @param array $report The report of differences, or array().
 	 * @return string
 	 */
 	public static function phrase( array $report ): string {
-		$filled = self::filled( $report );
-
-		if ( ! $filled && ! self::comparison_deleted() ) {
+		if ( ! self::filled( $report ) ) {
 			return self::phrase_for( false, 0, 0 );
 		}
 
 		$problems = self::problems( $report );
-		$blocks   = count( $problems[0] );
-		$good     = count( $problems[1] );
 
-		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Enrollment_Emails' ) ) {
-			$good += count( WPCPM_Enrollment_Emails::doubtful() ) + count( WPCPM_Enrollment_Emails::unsent() );
-		}
-
-		return self::phrase_for( $filled, $blocks, $good );
+		return self::phrase_for( true, count( $problems[0] ), count( $problems[1] ) );
 	}
 
 	/**
@@ -271,14 +227,7 @@ final class WPCPM_People_Move_Card {
 	 */
 	private static function phrase_for( bool $filled, int $blocks, int $good ): string {
 		if ( ! $filled ) {
-			if ( ! self::comparison_deleted() ) {
-				return __( 'No fill has run yet.', 'wpcredits-program-manager' );
-			}
-
-			// Deleted after the switch: the site's own lists still count, and the sentence stands alone with none waiting.
-			if ( 0 === $blocks + $good ) {
-				return self::deleted_words();
-			}
+			return __( 'No fill has run yet.', 'wpcredits-program-manager' );
 		}
 
 		// With nothing blocking the phrase says no number: the 0 beside the title is the first and only one, as the page's
@@ -305,141 +254,24 @@ final class WPCPM_People_Move_Card {
 	}
 
 	/**
-	 * The first owed welcomes, with no links.
-	 *
-	 * @param array $entries Each enrollment key with its `name`, as the list hands them back.
-	 * @return string Escaped markup.
-	 */
-	private static function doubtful_part( array $entries ): string {
-		if ( empty( $entries ) ) {
-			return '';
-		}
-
-		$columns = array(
-			array(
-				'key'    => 'student',
-				'label'  => __( 'Student', 'wpcredits-program-manager' ),
-				'kind'   => 'text',
-				'header' => 'row',
-			),
-			array(
-				'key'   => 'reference',
-				'label' => __( 'Reference', 'wpcredits-program-manager' ),
-				'kind'  => 'token',
-			),
-		);
-		$out     = WPCPM_UI::intro( __( 'Enrolled before the move with no mentor: no welcome was sent. Send it from the card if it is still owed.', 'wpcredits-program-manager' ) )
-			. WPCPM_UI::table_open( $columns, array( 'caption' => __( 'Welcomes that may be owed', 'wpcredits-program-manager' ) ) );
-
-		foreach ( array_slice( $entries, 0, self::ROWS, true ) as $raw_key => $row ) {
-			$out .= WPCPM_UI::row_open()
-				. WPCPM_UI::cell( $columns[0], esc_html( is_array( $row ) && isset( $row['name'] ) ? (string) $row['name'] : '' ) )
-				. WPCPM_UI::cell( $columns[1], esc_html( trim( (string) $raw_key ) ) )
-				. WPCPM_UI::row_close();
-		}
-
-		$out .= WPCPM_UI::table_close();
-		$left = count( $entries ) - self::ROWS;
-
-		if ( $left > 0 ) {
-			$out .= WPCPM_UI::intro(
-				sprintf(
-					/* translators: %d: how many enrollments are not drawn in this table. */
-					_n( '%d more enrollment is on this list.', '%d more enrollments are on this list.', $left, 'wpcredits-program-manager' ),
-					$left
-				)
-			);
-		}
-
-		return $out;
-	}
-
-	/**
-	 * The first unsent move notices, named by the mail catalog.
-	 *
-	 * @param array $entries Each enrollment key with its `name` and its `email` (the notice's ID), as the list hands them back.
-	 * @return string Escaped markup.
-	 */
-	private static function unsent_part( array $entries ): string {
-		if ( empty( $entries ) ) {
-			return '';
-		}
-
-		$columns = array(
-			array(
-				'key'    => 'student',
-				'label'  => __( 'Student', 'wpcredits-program-manager' ),
-				'kind'   => 'text',
-				'header' => 'row',
-			),
-			array(
-				'key'   => 'reference',
-				'label' => __( 'Reference', 'wpcredits-program-manager' ),
-				'kind'  => 'token',
-			),
-			array(
-				'key'   => 'email',
-				'label' => __( 'Email', 'wpcredits-program-manager' ),
-				'kind'  => 'text',
-			),
-		);
-		$out     = WPCPM_UI::intro( __( 'Left or graduated on the site, and the email that says so is not recorded as sent. Check the Log in Tools > Emails first. If it is not there, nothing on the site sends it again: write to the student yourself, with the words in Tools > Emails, and copy the people the email copies.', 'wpcredits-program-manager' ) )
-			. WPCPM_UI::table_open( $columns, array( 'caption' => __( 'Emails not recorded as sent', 'wpcredits-program-manager' ) ) );
-
-		foreach ( array_slice( $entries, 0, self::ROWS, true ) as $raw_key => $row ) {
-			$email = is_array( $row ) && isset( $row['email'] ) && class_exists( 'WPCPM_Mail_Catalog' ) ? WPCPM_Mail_Catalog::get( (string) $row['email'] ) : null;
-			$label = is_array( $email ) && isset( $email['label'] ) ? (string) $email['label'] : '';
-			$out  .= WPCPM_UI::row_open()
-				. WPCPM_UI::cell( $columns[0], esc_html( is_array( $row ) && isset( $row['name'] ) ? (string) $row['name'] : '' ) )
-				. WPCPM_UI::cell( $columns[1], esc_html( trim( (string) $raw_key ) ) )
-				. WPCPM_UI::cell( $columns[2], esc_html( $label ) )
-				. WPCPM_UI::row_close();
-		}
-
-		$out .= WPCPM_UI::table_close();
-		$left = count( $entries ) - self::ROWS;
-
-		if ( $left > 0 ) {
-			$out .= WPCPM_UI::intro(
-				sprintf(
-					/* translators: %d: how many enrollments are not drawn in this table. */
-					_n( '%d more enrollment is on this list.', '%d more enrollments are on this list.', $left, 'wpcredits-program-manager' ),
-					$left
-				)
-			);
-		}
-
-		return $out;
-	}
-
-	/**
-	 * The lines of the sitting, read from the freeze's option and the switch's steps' option themselves: while the
-	 * record is frozen, since when and until when, and whether the time was moved; then one line for each step the
-	 * switch stamped, in the steps' order, with the time it was done. Every time is in UTC. With neither option, none.
+	 * The lines of the sitting, read from the freeze's option and the switch's steps' option themselves: the freeze while
+	 * it holds (`frozen_line()`); then one line for each step the switch stamped, in the steps' order, with the time it
+	 * was done, in UTC. With neither option, none.
 	 *
 	 * @return string[] Plain sentences.
 	 */
 	private static function sitting_lines() {
-		$lines  = array();
-		$freeze = class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::state() : array();
-
-		if ( array() !== $freeze ) {
-			$lines[] = sprintf(
-				/* translators: 1: when the freeze began, 2: when it is planned to end, each as "Monday 28 December, 02:00 UTC". */
-				__( 'The record is frozen for the move since %1$s, until %2$s.', 'wpcredits-program-manager' ),
-				self::utc( $freeze['since'] ),
-				self::utc( $freeze['until'] )
-			) . ( empty( $freeze['moved'] ) ? '' : __( ' The time was moved once.', 'wpcredits-program-manager' ) );
-		}
+		$frozen = self::frozen_line();
+		$lines  = '' === $frozen ? array() : array( $frozen );
 
 		$steps = class_exists( 'WPCPM_People_Switch' ) ? get_option( WPCPM_People_Switch::OPT_STEPS, array() ) : array();
 		$words = array(
-			1 => self::on_site() ? __( 'comparing with the old records', 'wpcredits-program-manager' ) : __( 'comparing with Airtable', 'wpcredits-program-manager' ),
+			1 => __( 'comparing with Airtable', 'wpcredits-program-manager' ),
 			2 => __( 'the registrations of the freeze', 'wpcredits-program-manager' ),
 			3 => __( 'the emails marked as sent', 'wpcredits-program-manager' ),
 			4 => __( 'the views rebuilt', 'wpcredits-program-manager' ),
 			5 => __( 'the accounts\' keys', 'wpcredits-program-manager' ),
-			6 => self::on_site() ? __( 'the old tools retired', 'wpcredits-program-manager' ) : __( 'the Airtable tools retired', 'wpcredits-program-manager' ),
+			6 => __( 'the Airtable tools retired', 'wpcredits-program-manager' ),
 			7 => __( 'the setting turned on', 'wpcredits-program-manager' ),
 			8 => __( 'the freeze lifted', 'wpcredits-program-manager' ),
 		);
@@ -457,47 +289,20 @@ final class WPCPM_People_Move_Card {
 	}
 
 	/**
-	 * The words that say the report was deleted after the switch, with no number: the head's phrase when nothing else
-	 * waits, else the body's first sentence.
+	 * The closed inner fold "Good to know": the rows that do not block; nothing with none.
 	 *
-	 * @return string
-	 */
-	private static function deleted_words(): string {
-		return __( 'The report of the move was deleted, as planned. There is nothing to do.', 'wpcredits-program-manager' );
-	}
-
-	/**
-	 * The closed inner fold "Good to know": the rows that do not block, then the welcomes that may be owed and the
-	 * emails not recorded as sent; nothing when all three are empty.
-	 *
-	 * @param array[] $rows     The rows that do not block.
-	 * @param array   $doubtful The welcomes that may be owed.
-	 * @param array   $unsent   The emails not recorded as sent.
+	 * @param array[] $rows The rows that do not block.
 	 * @return string Escaped markup.
 	 */
-	private static function good_part( array $rows, array $doubtful, array $unsent ): string {
-		if ( empty( $rows ) && empty( $doubtful ) && empty( $unsent ) ) {
+	private static function good_part( array $rows ): string {
+		if ( empty( $rows ) ) {
 			return '';
 		}
 
-		$out = WPCPM_UI::inner_open( array( 'title' => __( 'Good to know', 'wpcredits-program-manager' ) ) );
-
-		if ( ! empty( $rows ) ) {
-			// Its own name, the fold's title as the caption, hidden: the inner fold's title carries no id to be named by.
-			$out .= self::table( $rows, array( 'caption' => __( 'Good to know', 'wpcredits-program-manager' ) ) );
-		}
-
-		return $out . self::doubtful_part( $doubtful ) . self::unsent_part( $unsent ) . WPCPM_UI::inner_close();
-	}
-
-	/**
-	 * Whether the report was deleted 30 days after the switch, in the sitting the switch's record holds now, while the
-	 * site keeps the record: with the setting off the card reads as for a site on Airtable.
-	 *
-	 * @return bool
-	 */
-	private static function comparison_deleted(): bool {
-		return is_callable( array( 'WPCPM_People_Parity_Retention', 'deleted' ) ) && WPCPM_People_Parity_Retention::deleted() > 0;
+		// The table's own name, the fold's title as the caption, hidden: the inner fold's title carries no id to be named by.
+		return WPCPM_UI::inner_open( array( 'title' => __( 'Good to know', 'wpcredits-program-manager' ) ) )
+			. self::table( $rows, array( 'caption' => __( 'Good to know', 'wpcredits-program-manager' ) ) )
+			. WPCPM_UI::inner_close();
 	}
 
 	/**
@@ -557,7 +362,7 @@ final class WPCPM_People_Move_Card {
 		);
 		$records = array(
 			'key'   => 'records',
-			'label' => self::on_site() ? __( 'Records', 'wpcredits-program-manager' ) : __( 'Airtable rows', 'wpcredits-program-manager' ),
+			'label' => __( 'Airtable rows', 'wpcredits-program-manager' ),
 			'kind'  => 'token',
 			'width' => self::WIDTHS['records'],
 		);
@@ -576,15 +381,7 @@ final class WPCPM_People_Move_Card {
 			$words = self::case_words( $code );
 			$note  = self::clean( isset( $row['note'] ) && is_scalar( $row['note'] ) ? (string) $row['note'] : '' );
 
-			// Once the site keeps the record a stored note still asks for a change in a row of the old base: the card's own
-			// words then, which say what to check on the site.
-			if ( self::on_site() ) {
-				$after = self::site_words( $code );
-				$words = array() === $after ? $words : $after;
-				$note  = array() === $after && false === stripos( $note, 'Airtable' ) ? $note : '';
-			}
-
-			$said  = '' !== $note && 0 !== strcasecmp( self::bare( $note ), self::bare( $words[0] ) ) ? $note : $words[1];
+			$said = '' !== $note && 0 !== strcasecmp( self::bare( $note ), self::bare( $words[0] ) ) ? $note : $words[1];
 
 			$out .= WPCPM_UI::row_open()
 				. WPCPM_UI::cell( $case, esc_html( $words[0] ) )
@@ -602,69 +399,6 @@ final class WPCPM_People_Move_Card {
 		}
 
 		return $out;
-	}
-
-	/**
-	 * Whether the site keeps the record of students and mentors (`WPCPM_People::on_site()`).
-	 *
-	 * @return bool
-	 */
-	private static function on_site(): bool {
-		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
-	}
-
-	/**
-	 * A case in words and what to do about it once the site keeps the record, for each case whose words before then ask
-	 * for a change in the old base or for a fill: what the record holds, or where to check it on the site.
-	 *
-	 * @param string $code The case's code.
-	 * @return string[] The case's words, and what to do; none for a case whose words hold as they are.
-	 */
-	private static function site_words( $code ): array {
-		$words  = self::case_words( $code );
-		$helper = __( 'Tell the person who maintains the site.', 'wpcredits-program-manager' );
-
-		switch ( $code ) {
-			case 'cannot_pair':
-			case 'unknown_status':
-			case 'link_other_address':
-				return array( $words[0], __( 'Check on the Students view that the student has the right enrollment.', 'wpcredits-program-manager' ) );
-			case 'two_current':
-				return array( $words[0], __( 'Open the student on the Students view and check which enrollment is the right one.', 'wpcredits-program-manager' ) );
-			case 'status_disagree':
-				return array( $words[0], __( 'Check the student\'s status on their card.', 'wpcredits-program-manager' ) );
-			case 'link_disagrees':
-				return array( $words[0], __( 'Check the status and the start date on the student\'s card.', 'wpcredits-program-manager' ) );
-			case 'answers_differ':
-			case 'not_compared':
-				return array( $words[0], __( 'The site shows what its own record holds. Check the details on the person\'s card.', 'wpcredits-program-manager' ) );
-			case 'gone':
-				return array( __( 'Not in the old records', 'wpcredits-program-manager' ), $words[1] );
-			case 'adoption_blocked':
-			case 'no_address':
-				return array( $words[0], __( 'The record is kept with no account.', 'wpcredits-program-manager' ) . ' ' . $helper );
-			case 'two_codes':
-				return array( $words[0], __( 'The record keeps one of them. Check it on the Student Report Card.', 'wpcredits-program-manager' ) );
-			case 'several_mentors':
-				return array( $words[0], __( 'The record keeps the first. Check the mentor on the student\'s card.', 'wpcredits-program-manager' ) );
-			case 'mentor_link_disagrees':
-				return array( $words[0], __( 'Check the mentor on the student\'s card.', 'wpcredits-program-manager' ) );
-			case 'institution_disagree':
-				return array( $words[0], __( 'Check the institution on the student\'s card.', 'wpcredits-program-manager' ) );
-			case 'no_enrollment':
-				return array( $words[0], __( 'Check on the Students view whether the student has an enrollment under another address.', 'wpcredits-program-manager' ) );
-			case 'several_feedback':
-				return array( $words[0], __( 'The record keeps one of them.', 'wpcredits-program-manager' ) );
-			case 'pending_not_shown':
-				return array( __( 'Waiting for graduation in the old records only', 'wpcredits-program-manager' ), __( 'Check the student\'s status on their card.', 'wpcredits-program-manager' ) );
-			case 'fill_incomplete':
-			case 'not_written':
-			case 'two_posts':
-			case 'duplicated_recorded':
-				return array( $words[0], $helper );
-		}
-
-		return array();
 	}
 
 	/**
@@ -897,9 +631,7 @@ final class WPCPM_People_Move_Card {
 
 		$error = self::clean( isset( $fill['error'] ) && is_scalar( $fill['error'] ) ? (string) $fill['error'] : '' );
 
-		if ( '' !== $error && self::on_site() && false !== stripos( $error, 'Airtable' ) ) {
-			$lines[] = __( 'The last fill ended with an error.', 'wpcredits-program-manager' );
-		} elseif ( '' !== $error ) {
+		if ( '' !== $error ) {
 			/* translators: %s: the error the fill ended with. */
 			$lines[] = sprintf( __( 'The last fill ended with an error: %s', 'wpcredits-program-manager' ), $error );
 		}

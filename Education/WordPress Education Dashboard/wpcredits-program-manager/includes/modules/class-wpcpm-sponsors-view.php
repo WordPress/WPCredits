@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * accounts or why it has none, its agreement, its Administrator, and what its record misses.
  *
  * **Under the list, only while there is one:** the accounts that act for no company, the accounts locked for the rest of the
- * day, and, while Sponsor tiers is on, the listing for the handbook.
+ * day, what sponsors said lately, the terms about to end, and, while Sponsor tiers is on, the listing for the handbook.
  *
  * A test company is in the list, marked, and in no count. No email address is printed: the search finds a company by one.
  */
@@ -97,7 +97,9 @@ final class WPCPM_Sponsors_View {
 	 * Draw the view: one company's page when the address names one, the form that adds one when it asks for it, else the
 	 * list.
 	 *
-	 * @param array $frame `page_name` and `messages`, as `WPCPM_Administrators_Dashboard::people_frame()` gives them.
+	 * @param array $frame `page_name` and `messages`, as `WPCPM_Administrators_Dashboard::people_frame()` gives them, and
+	 *                     the rows of the two cards under the list, `interests` and `tiers_ending`, which the dashboard
+	 *                     has read for its counts; read here when they are not given.
 	 */
 	public static function render( array $frame = array() ): void {
 		if ( ! self::shown() || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
@@ -158,6 +160,9 @@ final class WPCPM_Sponsors_View {
 		self::render_list( $page, $state, $link, $picked, $chosen );
 		self::render_loose_accounts();
 		self::render_locked();
+		// The dashboard has read both for its counts, and hands them on.
+		WPCPM_Administrators_Cards::render_interests( $frame['interests'] ?? WPCPM_Administrators_Cards::interests() );
+		WPCPM_Administrators_Cards::render_tiers_ending( $frame['tiers_ending'] ?? WPCPM_Administrators_Cards::tiers_ending() );
 		self::render_listing();
 	}
 

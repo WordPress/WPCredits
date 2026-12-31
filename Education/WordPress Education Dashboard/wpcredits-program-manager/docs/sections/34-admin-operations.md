@@ -89,9 +89,11 @@ See [[Make a semester report]].
 | Applications, sponsor agreements, posts and offers | Lists the 50 oldest |
 | **Requests from institutions** | *Overdue* means older than 14 days |
 | **Students waiting to graduate** | *Before* and a date means the site does not know the exact day |
-| **New interests** | What sponsors wrote in the last 30 days |
-| **Sponsor terms ending** | The next 60 days |
-| **Scheduled tasks and health** | [[Read Scheduled tasks and health]] |
+| **New interests**, in **All sponsors** | What sponsors wrote in the last 30 days, with the day and who wrote it |
+| **Sponsor terms ending**, in **All sponsors** | The next 60 days |
+| **Scheduled tasks and health**, in **Settings** | [[Read Scheduled tasks and health]] |
+| **Emails and codes to check**, in **Settings** | [[Check emails and certificate codes]] |
+| **Students and mentors move**, in **Settings** | There while the record of students and mentors is frozen: since when, until when, and the steps done |
 
 A school whose name starts with TEST has the mark **Test** and is not counted. A test sponsor is counted.
 

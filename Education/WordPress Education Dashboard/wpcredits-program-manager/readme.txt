@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.147
+Stable tag: 1.123.148
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,19 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.148 =
+
+**Overview** and **Watch** are one page of the Administrator Dashboard.
+
+* **Overview** shows the queues that hold something. Under them, **Keep an eye on** has one line for each thing that needs a look, with its number and a link to the page where the list is. **Watch** is no longer in the menu. Old links to it, and links in emails already sent, open **Overview**, on the line they were about. A storage test that failed is the first line.
+* **Students gone quiet** is a page under **Students**, with 20 students at a time.
+* **New interests** and **Sponsor terms ending** stand under the list in **All sponsors** while there is something in them. A new interest has one date: the day it was written, with who wrote it. Offers running low are marked in **Offers and codes**, as before.
+* **Settings** has a page **Site checks**. It holds **Scheduled tasks and health** and, while somebody is on its lists, **Emails and codes to check**: welcome emails that may still be owed, emails not recorded as sent, and certificate codes that differ.
+* **Students and mentors move** and **Duplicated students** are on **Site checks** only while the site does not keep the record itself. While the record is frozen for the move, **Overview** has a line for it, and **Site checks** says since when, until when and which steps are done.
+* **Overview** shows **Events** when an event waits or is coming up. On other days, press **Events** in the line that says nothing waits.
+* A short code (a word in square brackets) that somebody typed in a form no longer runs on the pages of the program: a reader sees it as it was typed. A text box no longer comes back with other quote marks, dashes or dots than were saved.
+* Administrator guide: the pages above, and a new task, **Check emails and certificate codes**.
 
 = 1.123.147 =
 

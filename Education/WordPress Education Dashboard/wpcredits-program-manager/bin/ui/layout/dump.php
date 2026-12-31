@@ -11,7 +11,7 @@
  *   if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'Students: groups, long', $html ); }
  *
  * Every case is kept with the surface it is drawn on (bin/ui/layout/page.mjs, SURFACES): the third argument names
- * it (`'administrator'`, `'administrator/watch'`, `'sponsor'`); without one, the suite's file names it, from the
+ * it (`'administrator'`, `'administrator/settings'`, `'sponsor'`); without one, the suite's file names it, from the
  * list below of the suites whose every drawing is one dashboard's; a case from any other suite keeps no surface, and
  * run.mjs refuses it until one is named.
  *

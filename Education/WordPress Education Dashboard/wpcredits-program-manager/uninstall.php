@@ -45,6 +45,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-content-access.
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-privacy-guard.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-sign-ins.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-presence.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-plain-text.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-list-state.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-slack.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-wporg-profile.php';
@@ -206,6 +207,8 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institu
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-application-lists.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-work-filter.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-quiet-students.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-quiet-students-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-overview-lines.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-bulk.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-bulk-view.php';
@@ -220,6 +223,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-parity.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-parity-retention.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-emails-codes-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-enrollment-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-student-invites.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-students-bulk.php';
@@ -371,6 +375,8 @@ WPCPM_Person_Notes::delete_all();
 WPCPM_Grad_Snapshots::delete_all();
 // The tracks' certificate codes, sealed (People release 2): one option, which no prefix below sweeps.
 WPCPM_Certificate_Codes::delete_all();
+// How many emails and codes wait to be checked: after the enrollments and the codes, whose going makes the number old.
+delete_option( WPCPM_Emails_Codes_Card::OPT_COUNT );
 delete_metadata( 'user', 0, WPCPM_Students_Sync::META_INSTITUTION, '', true );
 // The way back's stamp on every account changed on the site after the move (People release 2).
 delete_metadata( 'user', 0, WPCPM_People_Switch::META_KEPT, '', true );

@@ -208,9 +208,9 @@ ck( 'a Confirmed school whose accepted agreement the site\'s list never took is 
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ HALF ]['agreement']['status'] = 'Accepted';
 WPCPM_Institutions_Index::forget_cached();
 $lost = page( array( 'wpcpm_agreements_show' => 'differ' ) );
-ck( 'when the list has the agreement and only the school\'s access is missing, both sides say Accepted, and what opens it is named', rows_in( $lost ), array( array( 'Example Half College', 'România', 'Accepted', 'Accepted The school\'s access is missing. Run the Institutions check on Watch.' ) ) );
+ck( 'when the list has the agreement and only the school\'s access is missing, both sides say Accepted, and what opens it is named', rows_in( $lost ), array( array( 'Example Half College', 'România', 'Accepted', 'Accepted The school\'s access is missing. Run the Institutions check in Settings, on Site checks.' ) ) );
 $lost = plain( page( array( 'wpcpm_institution' => HALF ) ) );
-ck( 'and on the school\'s page', array( has( $lost, 'Accepted The school\'s access is missing. Run the Institutions check on Watch.' ), has( $lost, 'something else' ) ), array( true, false ) );
+ck( 'and on the school\'s page', array( has( $lost, 'Accepted The school\'s access is missing. Run the Institutions check in Settings, on Site checks.' ), has( $lost, 'something else' ) ), array( true, false ) );
 $stages = WPCPM_Settings::$values['institution_active_stages'];
 WPCPM_Settings::$values['institution_active_stages'] = array_values( array_diff( $stages, array( 'Confirmed' ) ) );
 ck( 'while Confirmed is no active stage the site closes every school at it on purpose, so none is listed', has( plain( page( array( 'wpcpm_agreements_show' => 'differ' ) ) ), 'No agreement is in this list.' ), true );

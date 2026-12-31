@@ -1206,7 +1206,7 @@ echo "\n=== The page, the menu, the sheet ===\n";
 
 $dashboard = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-dashboard.php' );
 $sheet     = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/administrator.css' );
-ck( 'the view is the page\'s VIEW_TALKS, routed by card_url() for Add a lead, and handle_add() is hooked', array( has( $dashboard, "const VIEW_TALKS = 'talks';" ), has( $dashboard, "'talks'     => array( 'add-lead' )," ), has( $leads_src, "add_action( 'admin_post_' . self::ACTION_ADD, array( __CLASS__, 'handle_add' ) );" ), WPCPM_Institution_Leads::ACTION_ADD ), array( true, true, true, 'wpcpm_talks_add_lead' ) );
+ck( 'the view is the page\'s VIEW_TALKS, routed by card_url() for Add a lead, and handle_add() is hooked', array( has( $dashboard, "const VIEW_TALKS = 'talks';" ), 1 === preg_match( "/'talks'\s+=> array\( 'add-lead' \),/", $dashboard ), has( $leads_src, "add_action( 'admin_post_' . self::ACTION_ADD, array( __CLASS__, 'handle_add' ) );" ), WPCPM_Institution_Leads::ACTION_ADD ), array( true, true, true, 'wpcpm_talks_add_lead' ) );
 ck( 'the icon chat is the brief\'s path', has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php' ), "'chat'         => '<path d=\"M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z\"/>'," ), true );
 ck( 'the Administrator Dashboard\'s sheet gives the Partnerships view\'s messages their success, error and warning tones, on the logical start', array(
 	1 === preg_match( '/\.wpcpm-dashboard\.wpcpm-administrator--talks\.wpcpm-ui-on \[data-wpcpm-card-message\] \{[^}]*border-inline-start: 4px solid currentColor;/', $sheet ),

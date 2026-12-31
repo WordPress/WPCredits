@@ -379,9 +379,9 @@ out(admin.includes('class="wp-block-group wpc-main wpc-main--app wpc-main--admin
 out(!/institution/.test(admin.slice(admin.indexOf('<body'))), 'and not one of the Institution Dashboard\'s classes', (admin.slice(admin.indexOf('<body')).match(/[a-z-]*institution[a-z-]*/g) || []));
 const aOrder = ['/administrator.css"', '/cohort-timeline.css"', '/dashboard-frame.css"', '/global-styles.css"', t + '/style.css"', '/institution.css"', t + '/assets/css/dashboard.css"'].map(f => admin.indexOf(f));
 out(aOrder.every((v, i) => v > 0 && (i === 0 || v > aOrder[i - 1])) && !admin.includes('/report-print.css"'), 'and that page\'s sheets in its order: administrator.css and cohort-timeline.css before the frame\'s, institution.css among the theme\'s, no report-print.css', aOrder);
-let watch = '';
-try { watch = mod.page([{ name: 'w', html: '<p>x</p>', surface: 'administrator/watch' }], [800], fresh); } catch (e) { watch = String(e.message || e); }
-out(watch.includes('<div class="wpcpm-dashboard wpcpm-administrator wpcpm-administrator--watch wpcpm-ui-on">'), 'a surface can name the view its root names: administrator/watch', watch.slice(0, 200));
+let settings = '';
+try { settings = mod.page([{ name: 'w', html: '<p>x</p>', surface: 'administrator/settings' }], [800], fresh); } catch (e) { settings = String(e.message || e); }
+out(settings.includes('<div class="wpcpm-dashboard wpcpm-administrator wpcpm-administrator--settings wpcpm-ui-on">'), 'a surface can name the view its root names: administrator/settings', settings.slice(0, 200));
 let sponsor = '';
 try { sponsor = mod.page([{ name: 's', html: '<p>x</p>', surface: 'sponsor' }], [800], fresh); } catch (e) { sponsor = String(e.message || e); }
 out(nest(sponsor, 'wpcpm-frame--sponsor', 'wpcpm-dashboard wpcpm-sponsor wpcpm-sponsor--overview') && sponsor.includes('wpc-sponsor-page'), 'a Sponsor Dashboard case is drawn without the switch\'s class, which is off there (WPCPM_UI::LIVE)', sponsor.slice(sponsor.indexOf('<div class="h-case"'), sponsor.indexOf('<div class="h-case"') + 300));
@@ -942,7 +942,7 @@ foreach ( glob( $root . '/bin/test-*.php' ) as $suite_file ) {
 		$suites[] = $suite_file;
 	}
 }
-ck( 'fifty-three suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, the Watch view\'s Students and mentors move, the shared filter and its bar, the enrollment card, the Students view, the Mentors view, the mentor card, the Report Cards\' shared frame drawing, the Mentor Report Card\'s calendar pieces, the Student Report Card\'s waiting rows, the Mentor Report Card in the frame, the Mentor Report Card\'s Overview, the Student Report Card in the frame, the Student Report Card\'s Overview, the Student Report Card\'s feedback forms, the Student Report Card\'s My mentor card, the Student Report Card\'s report form with My program and the report form as a proof list, the Report Card frame pages, the Mentor Report Card news rows, the mentor session forms, the Report Cards tools, the Student Report Card\'s AI Mentor card and first-week checklist and the Mentor Report Card roster and the student quiet notice, the Mentor impact view, and the pages and the facts of one record', count( $suites ), 53 );
+ck( 'fifty-four suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, Site checks\' Students and mentors move, the shared filter and its bar, the enrollment card, the Students view, the Mentors view, the mentor card, the Report Cards\' shared frame drawing, the Mentor Report Card\'s calendar pieces, the Student Report Card\'s waiting rows, the Mentor Report Card in the frame, the Mentor Report Card\'s Overview, the Student Report Card in the frame, the Student Report Card\'s Overview, the Student Report Card\'s feedback forms, the Student Report Card\'s My mentor card, the Student Report Card\'s report form with My program and the report form as a proof list, the Report Card frame pages, the Mentor Report Card news rows, the mentor session forms, the Report Cards tools, the Student Report Card\'s AI Mentor card and first-week checklist and the Mentor Report Card roster and the student quiet notice, the Mentor impact view, the pages and the facts of one record, and Site checks\' Emails and codes to check', count( $suites ), 54 );
 $node_run = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
 if ( '' === $node_run ) {
 	echo "skip the suites were not drawn: node is not on the path\n";
@@ -1070,6 +1070,72 @@ JS;
 	file_put_contents( $census_dir . 'desk.mjs', $desk_js );
 	$desk_out = json_decode( trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'desk.mjs' ) . ' ' . escapeshellarg( $root ) . ' ' . escapeshellarg( rtrim( $census_dir, '/' ) ) . ' 2>&1' ) ), true );
 	ck( 'Open the help desk link starts on its box\'s edge and stands a hint\'s distance under it, a school\'s and a lead\'s, at 960 and 358 (' . count( $desk_cases ) . ' cases)', array( count( $desk_cases ) >= 2, is_array( $desk_out ) ? $desk_out['kinds'] : $desk_out ), array( true, array( 'edge 0 gap 0' ) ) );
+	// 1.123.148: the distances of the one-page Overview and of the pages its lines open, on the Administrator Dashboard
+	// suite's own drawings, at main 960, 700 and 358.
+	$room_cases = array();
+	foreach ( $all_cases as $case_name => $case ) {
+		if ( 1 === preg_match( '/^administrators-dashboard \| Administrator Dashboard(, the fixture: Overview|: (Students gone quiet|the folds under All sponsors))$/', $case_name ) ) {
+			$room_cases[ $case_name ] = $case;
+		}
+	}
+	file_put_contents( $census_dir . 'room.json', json_encode( (object) $room_cases ) );
+	$room_js = <<<'JS'
+import { pathToFileURL } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+const [plugin, dir] = process.argv.slice(2);
+const mod = await import(pathToFileURL(join(plugin, 'bin/ui/layout/page.mjs')).href);
+const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
+const all = Object.entries(JSON.parse(readFileSync(join(dir, 'room.json'), 'utf8'))).map(([name, c]) => ({ name, html: c.html, surface: c.surface }));
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
+const got = {};
+const add = (key, value) => { (got[key] = got[key] || new Set()).add(value); };
+for (const c of all) {
+	for (const [w, win] of [[960, 1280], [700, 900], [358, 390]]) {
+		const f = join(dir, 'room.html');
+		writeFileSync(f, mod.page([c], [w], { pluginDir: plugin, surface: c.surface }));
+		const r = await browser.newPage({ viewport: { width: win, height: 1000 } });
+		await r.goto(pathToFileURL(f).href, { waitUntil: 'load' });
+		await r.evaluate(() => document.fonts.ready);
+		for (const [key, value] of await r.evaluate(() => {
+			const R = e => e.getBoundingClientRect(), n = v => Math.round(v), out = [];
+			for (const row of document.querySelectorAll('.wpcpm-administrator__group--eye .wpcpm-ui-list__row')) {
+				const name = R(row.querySelector('.wpcpm-ui-list__name')), tag = row.querySelector('.wpcpm-status'), link = R(row.querySelector('a'));
+				const over = Math.max(name.bottom, tag ? R(tag).bottom : 0);
+				out.push(['link', link.top < name.bottom ? `on the line, ${n(link.height)} high` : `${n(link.top - over)} under, ${n(link.height)} high`]);
+			}
+			for (const card of document.querySelectorAll('.wpcpm-dashboard.wpcpm-administrator > .wpcpm-administrator__card + .wpcpm-administrator__card')) {
+				out.push(['folds', `${n(R(card).top - R(card.previousElementSibling).bottom)} apart`]);
+			}
+			const first = document.querySelector('.wpcpm-administrator--sponsors > .wpcpm-administrator__card');
+			if (first) { out.push(['first fold', R(first).top - R(first.previousElementSibling).bottom >= 28 ? 'the view\'s own distance' : 'close']); }
+			const head = document.querySelector('.wpcpm-ui-list-head');
+			if (head) { out.push(['list', `${n(R(head.nextElementSibling).top - R(head).bottom)} under its sentence`]); }
+			return out;
+		})) { add(`${key} at ${w}`, value); }
+		await r.close();
+	}
+}
+await browser.close();
+console.log(JSON.stringify(Object.fromEntries(Object.entries(got).map(([k, v]) => [k, [...v].join('; ')]))));
+JS;
+	file_put_contents( $census_dir . 'room.mjs', $room_js );
+	$room_out = trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'room.mjs' ) . ' ' . escapeshellarg( $root ) . ' ' . escapeshellarg( rtrim( $census_dir, '/' ) ) . ' 2>&1' ) );
+	$room_got = json_decode( $room_out, true );
+	$room_want = array();
+	foreach ( array( 960, 700, 358 ) as $room_w ) {
+		$room_want[ 'first fold at ' . $room_w ] = 'the view\'s own distance';
+		$room_want[ 'folds at ' . $room_w ]      = '10 apart';
+		$room_want[ 'link at ' . $room_w ]       = 960 === $room_w ? 'on the line, 40 high' : '0 under, 40 high';
+		$room_want[ 'list at ' . $room_w ]       = '12 under its sentence';
+	}
+	if ( is_array( $room_got ) ) {
+		ksort( $room_got );
+	}
+	ksort( $room_want );
+	ck( 'as measured at main 960, 700 and 358 (' . count( $room_cases ) . ' cases): a link under Keep an eye on is 40px high, on its sentence\'s line, and where the row is stacked right under its sentence or its tag; the folds under All sponsors\' list stand 10px apart, with the view\'s own distance over the first; and the rows of Students gone quiet begin 12px under the sentence over them, as in every other list', is_array( $room_got ) ? $room_got : $room_out, $room_want );
 	// The search field of the bar (WPCPM_UI::search(), parts design 2.9), on the filter suite's kept bars, measured where it
 	// sits rather than read from the sheet: at main 960 and 800 (windows 1280 and 928, the menu folded), 358 (window 390)
 	// and 288 (a window of 320). Beside its box, the button's bottom is the box's bottom and its left 12px after the box's
@@ -1349,7 +1415,7 @@ JS;
 	$net_launch = explode( 'chromium.' . 'launch(', (string) file_get_contents( __FILE__ ) );
 	array_shift( $net_launch );
 	$net_refuse = '.refuse' . 'Network(browser)';
-	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (six scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 6, 0 ) );
+	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (seven scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 7, 0 ) );
 	$run_lines  = array();
 	$run_status = 0;
 	exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $layout . '/run.mjs' ) . ' --in ' . escapeshellarg( $census_dir . 'all.json' ) . ' --out ' . escapeshellarg( $census_dir . 'result.json' ) . ' --census ' . escapeshellarg( $census_dir . 'census.json' ) . ' 2>&1', $run_lines, $run_status );

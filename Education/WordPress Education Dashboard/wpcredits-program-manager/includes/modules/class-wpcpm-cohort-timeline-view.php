@@ -1,7 +1,6 @@
 <?php
 /**
- * The cohort timeline, drawn: the Administrator Dashboard's Upcoming cohorts card and the
- * full-width timeline view it opens (design of 10 November 2026).
+ * The cohort timeline, drawn: a page of the Administrator Dashboard (design of 10 November 2026).
  *
  * @package WPCreditsProgramManager
  */
@@ -39,7 +38,7 @@ final class WPCPM_Cohort_Timeline_View {
 	const ARG_PAGE      = 'wpcpm_page';
 	private const PAGES = array( 'chart', 'months', 'intakes' );
 
-	/** The card's key: its anchor is `wpcpm-cohort-timeline`. */
+	/** The key a link to the timeline is made with: the view's anchor is `wpcpm-cohort-timeline`. */
 	const CARD = 'cohort-timeline';
 
 	/** The stylesheet handle. */
@@ -82,91 +81,6 @@ final class WPCPM_Cohort_Timeline_View {
 
 	/*
 	 * --------------------------------------------------------------------
-	 * The card
-	 * --------------------------------------------------------------------
-	 */
-
-	/**
-	 * The Upcoming cohorts card: the next six months in four figures and a small chart, and the way
-	 * to the whole timeline.
-	 *
-	 * @param array $report What `WPCPM_Cohort_Timeline::report()` returned; empty draws nothing.
-	 */
-	public static function render_card( array $report ) {
-		// Before the students sync has read any roster the twelve months are empty, which would read as
-		// covered: no card until there is something to count (from the release's review, 1.123.69).
-		if ( empty( $report['months'] ) || empty( $report['read'] ) ) {
-			return;
-		}
-
-		$summary = $report['summary'];
-		$starts  = (int) $summary['starting_confirmed'] + (int) $summary['starting_review'];
-		$url     = self::url();
-		$action  = '' === $url ? null : array(
-			'label'   => __( 'Open the cohort timeline', 'wpcredits-program-manager' ),
-			'href'    => $url,
-			'context' => __( 'Upcoming cohorts', 'wpcredits-program-manager' ),
-		);
-
-		WPCPM_Dashboard_Card::open(
-			array_merge(
-				WPCPM_Administrators_Cards::SHELL,
-				array(
-					'key'    => self::CARD,
-					'title'  => __( 'Upcoming cohorts', 'wpcredits-program-manager' ),
-					'help'   => WPCPM_Guide_Jobs::link( 'cohorts', __( 'Upcoming cohorts', 'wpcredits-program-manager' ) ),
-					'count'  => $starts,
-					'open'   => WPCPM_Cohort_Timeline::STATE_SHORT === $summary['state'],
-					'state'  => self::phrase( $summary ),
-					'action' => $action,
-				)
-			)
-		);
-
-		self::render_stats( $summary, true );
-		self::render_chart( $report, WPCPM_Cohort_Timeline::HORIZON, true );
-
-		// The way to the view ends the body as every Watch card's way to its home does, the fold's foot, drawn by the fold
-		// part, in today's words, to today's address and, as today, with no hidden words; the four figures and the small
-		// chart above it are today's, since no part draws a tile or a chart.
-		if ( null !== $action ) {
-			echo WPCPM_UI::fold_foot( $action['href'], $action['label'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::fold_foot().
-		}
-
-		WPCPM_Dashboard_Card::close();
-	}
-
-	/**
-	 * The phrase on the card's row: the first shortage, else the first tight month, else that the
-	 * mentors cover the next six months.
-	 *
-	 * @param array $summary The report's summary.
-	 * @return string
-	 */
-	public static function phrase( array $summary ) {
-		if ( '' !== $summary['first_short'] ) {
-			return sprintf(
-				/* translators: 1: how many more mentors, 2: a month and year, as "March 2027". */
-				_n( '%1$s more mentor needed by %2$s', '%1$s more mentors needed by %2$s', max( 1, (int) $summary['recruit_confirmed'] ), 'wpcredits-program-manager' ),
-				number_format_i18n( max( 1, (int) $summary['recruit_confirmed'] ) ),
-				// The card head's phrase: its month and year whole (Task 18f, fix round 2).
-				str_replace( ' ', "\u{00A0}", self::month_long( $summary['first_short'] ) )
-			);
-		}
-
-		if ( '' !== $summary['first_tight'] ) {
-			return sprintf(
-				/* translators: %s: a month and year, as "March 2027". */
-				__( 'Tight from %s if the registrations in review are placed', 'wpcredits-program-manager' ),
-				str_replace( ' ', "\u{00A0}", self::month_long( $summary['first_tight'] ) )
-			);
-		}
-
-		return __( 'The mentors cover the next six months', 'wpcredits-program-manager' );
-	}
-
-	/*
-	 * --------------------------------------------------------------------
 	 * The view
 	 * --------------------------------------------------------------------
 	 */
@@ -191,12 +105,12 @@ final class WPCPM_Cohort_Timeline_View {
 	public static function render_view( array $report, $eyebrow = '' ) {
 		echo '<div class="wpcpm-timeline-view">';
 
-		echo '<header class="wpcpm-head wpcpm-timeline-view__header"><div class="wpcpm-head__copy">';
+		printf( '<header class="wpcpm-head wpcpm-timeline-view__header" id="wpcpm-%s"><div class="wpcpm-head__copy">', esc_attr( self::CARD ) );
 		echo $eyebrow; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built, WPCPM_Administrators_Dashboard::page_name().
 		printf( '<h2 class="wpcpm-head__title">%s</h2>', esc_html__( 'Cohort timeline', 'wpcredits-program-manager' ) );
 		printf(
 			'<p class="wpcpm-head__lede">%s</p>',
-			esc_html__( 'Who is on the program each month for the next twelve, who is new, and whether the active mentors have the places for them.', 'wpcredits-program-manager' )
+			trim( esc_html__( 'Who is on the program each month for the next twelve, who is new, and whether the active mentors have the places for them.', 'wpcredits-program-manager' ) . ' ' . WPCPM_Guide_Jobs::link( 'cohorts', __( 'Cohort timeline', 'wpcredits-program-manager' ) ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Guide_Jobs::link().
 		);
 
 		if ( ! empty( $report['read'] ) ) {
@@ -234,7 +148,7 @@ final class WPCPM_Cohort_Timeline_View {
 		$page   = self::page();
 
 		self::render_pages( $page, count( $starts ) );
-		self::render_stats( $report['summary'], false );
+		self::render_stats( $report['summary'] );
 		self::render_view_parts( $report, $page, array() !== $starts );
 	}
 
@@ -335,7 +249,7 @@ final class WPCPM_Cohort_Timeline_View {
 		);
 
 		echo '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-chart-title">' . WPCPM_UI::heading( __( 'Students on the program each month', 'wpcredits-program-manager' ), 'h3', 'wpcpm-timeline-chart-title' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
-		self::render_chart( $report, count( $report['months'] ), false );
+		self::render_chart( $report );
 		echo '</section>';
 	}
 
@@ -429,9 +343,8 @@ final class WPCPM_Cohort_Timeline_View {
 	 * recruit for the peak.
 	 *
 	 * @param array $summary The report's summary.
-	 * @param bool  $compact Whether this is the card's row.
 	 */
-	private static function render_stats( array $summary, $compact ) {
+	private static function render_stats( array $summary ) {
 		$starts  = (int) $summary['starting_confirmed'] + (int) $summary['starting_review'];
 		$recruit = (int) $summary['recruit'];
 		$stats   = array(
@@ -487,7 +400,7 @@ final class WPCPM_Cohort_Timeline_View {
 			'short' => __( 'Short', 'wpcredits-program-manager' ),
 		);
 
-		printf( '<ul class="wpcpm-timeline-stats%s">', $compact ? ' wpcpm-timeline-stats--compact' : '' );
+		echo '<ul class="wpcpm-timeline-stats">';
 
 		foreach ( $stats as $stat ) {
 			printf(
@@ -537,12 +450,10 @@ final class WPCPM_Cohort_Timeline_View {
 	/**
 	 * The chart: one stacked column per month against the places line, the half-year bands above.
 	 *
-	 * @param array $report  The report.
-	 * @param int   $count   How many months to draw, from the first.
-	 * @param bool  $compact The card's small chart: no axis, no bands, no starts and finishes.
+	 * @param array $report The report.
 	 */
-	private static function render_chart( array $report, $count, $compact ) {
-		$months = array_slice( $report['months'], 0, max( 1, (int) $count ) );
+	private static function render_chart( array $report ) {
+		$months = $report['months'];
 		$places = (int) $report['places'];
 		$peak   = $places;
 
@@ -557,7 +468,7 @@ final class WPCPM_Cohort_Timeline_View {
 
 		$scale = self::scale( $peak );
 		$top   = $scale['top'];
-		$id    = $compact ? 'wpcpm-timeline-mini' : 'wpcpm-timeline-chart';
+		$id    = 'wpcpm-timeline-chart';
 
 		$places_label = sprintf(
 			/* translators: %s: the mentor places. */
@@ -568,8 +479,7 @@ final class WPCPM_Cohort_Timeline_View {
 		// The longest flag's characters and the places label's: the columns are never narrower than the flag
 		// over them, and the room past the last month holds the label (cohort-timeline.css).
 		printf(
-			'<figure class="wpcpm-timeline%1$s" style="--wpcpm-timeline-months: %2$d; --wpcpm-timeline-flag: %4$d; --wpcpm-timeline-places: %5$d;" aria-labelledby="%3$s-caption">',
-			$compact ? ' wpcpm-timeline--compact' : '',
+			'<figure class="wpcpm-timeline" style="--wpcpm-timeline-months: %1$d; --wpcpm-timeline-flag: %3$d; --wpcpm-timeline-places: %4$d;" aria-labelledby="%2$s-caption">',
 			count( $months ),
 			esc_attr( $id ),
 			(int) $flag,
@@ -596,61 +506,57 @@ final class WPCPM_Cohort_Timeline_View {
 		// tells the layout harness (bin/ui/layout/measure.js) that it scrolls on purpose (20 Nov 2026).
 		printf( '<div class="wpcpm-timeline__scroll" tabindex="0" role="region" aria-labelledby="%s-caption" data-wpcpm-scrolls><div class="wpcpm-timeline__plot">', esc_attr( $id ) );
 
-		if ( ! $compact ) {
-			echo '<div class="wpcpm-timeline__bands" aria-hidden="true">';
+		echo '<div class="wpcpm-timeline__bands" aria-hidden="true">';
 
-			$bands = array();
-			$taken = 0;
+		$bands = array();
+		$taken = 0;
 
-			foreach ( $report['bands'] as $band ) {
-				if ( $taken >= count( $months ) ) {
-					break;
-				}
-
-				$span    = min( (int) $band['span'], count( $months ) - $taken );
-				$taken  += $span;
-				$bands[] = array(
-					'label' => WPCPM_Cohort::label( $band['key'] ),
-					'year'  => WPCPM_Cohort::year( $band['key'] ),
-					'span'  => $span,
-				);
+		foreach ( $report['bands'] as $band ) {
+			if ( $taken >= count( $months ) ) {
+				break;
 			}
 
-			// A band of one or two months is too narrow for "July to December 2026" at any width, and cut it
-			// read "July to ...": it shows its year, the half-year's name on hover. From three months the
-			// name fits, the columns being at least 60px wide (cohort-timeline.css).
-			foreach ( $bands as $i => $band ) {
-				$short = $band['span'] < 3 && '' !== $band['year'];
-
-				printf(
-					'<span class="wpcpm-timeline__band wpcpm-timeline__band--%1$s" style="grid-column: span %2$d;"%4$s>%3$s</span>',
-					0 === $i % 2 ? 'odd' : 'even',
-					(int) $band['span'],
-					esc_html( $short ? $band['year'] : $band['label'] ),
-					$short ? ' title="' . esc_attr( $band['label'] ) . '"' : ''
-				);
-			}
-
-			echo '</div>';
+			$span    = min( (int) $band['span'], count( $months ) - $taken );
+			$taken  += $span;
+			$bands[] = array(
+				'label' => WPCPM_Cohort::label( $band['key'] ),
+				'year'  => WPCPM_Cohort::year( $band['key'] ),
+				'span'  => $span,
+			);
 		}
+
+		// A band of one or two months is too narrow for "July to December 2026" at any width, and cut it
+		// read "July to ...": it shows its year, the half-year's name on hover. From three months the
+		// name fits, the columns being at least 60px wide (cohort-timeline.css).
+		foreach ( $bands as $i => $band ) {
+			$short = $band['span'] < 3 && '' !== $band['year'];
+
+			printf(
+				'<span class="wpcpm-timeline__band wpcpm-timeline__band--%1$s" style="grid-column: span %2$d;"%4$s>%3$s</span>',
+				0 === $i % 2 ? 'odd' : 'even',
+				(int) $band['span'],
+				esc_html( $short ? $band['year'] : $band['label'] ),
+				$short ? ' title="' . esc_attr( $band['label'] ) . '"' : ''
+			);
+		}
+
+		echo '</div>';
 
 		// The overlay is the bars' height exactly, so the gridlines and the places line sit on the
 		// same scale as the segments, whatever the labels under the columns take.
 		echo '<div class="wpcpm-timeline__area"><div class="wpcpm-timeline__overlay wpcpm-timeline__overlay--grid">';
 
-		if ( ! $compact ) {
-			echo '<div class="wpcpm-timeline__axis" aria-hidden="true">';
+		echo '<div class="wpcpm-timeline__axis" aria-hidden="true">';
 
-			foreach ( $scale['ticks'] as $tick ) {
-				printf(
-					'<span class="wpcpm-timeline__tick" style="bottom: %1$s%%;"><span>%2$s</span></span>',
-					esc_attr( self::pct( $tick, $top ) ),
-					esc_html( number_format_i18n( $tick ) )
-				);
-			}
-
-			echo '</div>';
+		foreach ( $scale['ticks'] as $tick ) {
+			printf(
+				'<span class="wpcpm-timeline__tick" style="bottom: %1$s%%;"><span>%2$s</span></span>',
+				esc_attr( self::pct( $tick, $top ) ),
+				esc_html( number_format_i18n( $tick ) )
+			);
 		}
+
+		echo '</div>';
 
 		echo '</div><div class="wpcpm-timeline__overlay wpcpm-timeline__overlay--places">';
 
@@ -663,7 +569,7 @@ final class WPCPM_Cohort_Timeline_View {
 		echo '</div><ol class="wpcpm-timeline__months">';
 
 		foreach ( $months as $i => $month ) {
-			self::render_column( $month, $top, $compact, $i, count( $months ) );
+			self::render_column( $month, $top, $i, count( $months ) );
 		}
 
 		echo '</ol></div></div></div></figure>';
@@ -693,13 +599,12 @@ final class WPCPM_Cohort_Timeline_View {
 	 * One month's column: the stack, the flag over a month that is short or tight, the month's
 	 * name under it, and the tooltip.
 	 *
-	 * @param array $month   One month of the report.
-	 * @param int   $top     The scale's top.
-	 * @param bool  $compact The card's small chart.
-	 * @param int   $index   The column's place, from 0.
-	 * @param int   $count   How many columns.
+	 * @param array $month One month of the report.
+	 * @param int   $top   The scale's top.
+	 * @param int   $index The column's place, from 0.
+	 * @param int   $count How many columns.
 	 */
-	private static function render_column( array $month, $top, $compact, $index, $count ) {
+	private static function render_column( array $month, $top, $index, $count ) {
 		$state  = (string) $month['state'];
 		$starts = (int) $month['starts']['confirmed'] + (int) $month['starts']['review'];
 		$side   = $index >= $count - 3 ? ' wpcpm-timeline__month--end' : ( $index < 2 ? ' wpcpm-timeline__month--start' : '' );
@@ -745,18 +650,16 @@ final class WPCPM_Cohort_Timeline_View {
 		printf(
 			'<span class="wpcpm-timeline__label" aria-hidden="true"><span class="wpcpm-timeline__mon">%1$s</span>%2$s</span>',
 			esc_html( self::month_short( $month['key'] ) ),
-			( ! $compact && ( 0 === $index || '01' === substr( $month['key'], 5, 2 ) ) ) ? '<span class="wpcpm-timeline__year">' . esc_html( substr( $month['key'], 0, 4 ) ) . '</span>' : ''
+			( 0 === $index || '01' === substr( $month['key'], 5, 2 ) ) ? '<span class="wpcpm-timeline__year">' . esc_html( substr( $month['key'], 0, 4 ) ) . '</span>' : ''
 		);
 
-		if ( ! $compact ) {
-			printf(
-				'<span class="wpcpm-timeline__flow" aria-hidden="true"><span class="wpcpm-timeline__in%1$s">%2$s</span><span class="wpcpm-timeline__out%3$s">%4$s</span></span>',
-				$starts > 0 ? '' : ' is-zero',
-				esc_html( $starts > 0 ? '+' . number_format_i18n( $starts ) : "\xC2\xA0" ),
-				(int) $month['ending'] > 0 ? '' : ' is-zero',
-				esc_html( (int) $month['ending'] > 0 ? "\xE2\x88\x92" . number_format_i18n( (int) $month['ending'] ) : "\xC2\xA0" )
-			);
-		}
+		printf(
+			'<span class="wpcpm-timeline__flow" aria-hidden="true"><span class="wpcpm-timeline__in%1$s">%2$s</span><span class="wpcpm-timeline__out%3$s">%4$s</span></span>',
+			$starts > 0 ? '' : ' is-zero',
+			esc_html( $starts > 0 ? '+' . number_format_i18n( $starts ) : "\xC2\xA0" ),
+			(int) $month['ending'] > 0 ? '' : ' is-zero',
+			esc_html( (int) $month['ending'] > 0 ? "\xE2\x88\x92" . number_format_i18n( (int) $month['ending'] ) : "\xC2\xA0" )
+		);
 
 		echo '<span class="wpcpm-timeline__tip" aria-hidden="true">';
 		printf( '<strong>%s</strong>', esc_html( $name ) );

@@ -1,6 +1,6 @@
 ## Settings
 
-On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its seven pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**.
+On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its seven pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**. The last link, **Site checks**, has nothing to set: it shows how the site's own tasks went. See [[Read Scheduled tasks and health]].
 
 - **Save** saves the card it is on and nothing else. If you change two cards, save each one.
 - If you leave a page with a change you did not save, your browser asks first.

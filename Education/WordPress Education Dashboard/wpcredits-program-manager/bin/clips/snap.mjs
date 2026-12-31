@@ -142,8 +142,9 @@ const add = (area, screen, state, path, how = {}) => scenes.push({ area, screen,
 // A. Administrator Dashboard: each view with every card open; then each card on its own, open.
 add('admin-dashboard', 'overview', 'closed', DASH, { note: 'as it loads' });
 add('admin-dashboard', 'overview', 'all-open', DASH, { act: p => openAll(p, 'main') });
-add('admin-dashboard', 'watch', 'closed', DASH + '?wpcpm_view=watch');
-add('admin-dashboard', 'watch', 'all-open', DASH + '?wpcpm_view=watch', { act: p => openAll(p, 'main') });
+add('admin-dashboard', 'students-quiet', 'closed', DASH + '?wpcpm_view=students-quiet');
+add('admin-dashboard', 'site-checks', 'closed', DASH + '?wpcpm_view=settings&wpcpm_settings=checks');
+add('admin-dashboard', 'site-checks', 'all-open', DASH + '?wpcpm_view=settings&wpcpm_settings=checks', { act: p => openAll(p, 'main') });
 add('admin-dashboard', 'cohort-timeline', 'all-open', DASH + '?wpcpm_view=cohort-timeline', { act: p => openAll(p, 'main') });
 for (const page of ['months', 'intakes']) add('admin-dashboard', `cohort-timeline-${page}`, 'all-open', DASH + `?wpcpm_view=cohort-timeline&wpcpm_page=${page}`, { act: p => openAll(p, 'main') }); // The view's other pages (1.123.145).
 add('admin-dashboard', 'the-program', 'all-open', DASH + '?wpcpm_view=reference', { act: p => openAll(p, 'main') });
@@ -274,7 +275,7 @@ async function cardScenes() {
   const context = await newContext();
   const page = await context.newPage();
   const found = [];
-  for (const [view, path] of [['overview', DASH], ['watch', DASH + '?wpcpm_view=watch']]) {
+  for (const [view, path] of [['overview', DASH], ['site-checks', DASH + '?wpcpm_view=settings&wpcpm_settings=checks']]) {
     await page.goto(BASE + path, { waitUntil: 'networkidle' });
     const cards = await page.evaluate(() => [...document.querySelectorAll('main section[id]')].filter(s => s.querySelector(':scope > details > summary, :scope details > summary')).map(s => ({ id: s.id, title: (s.querySelector('summary h3, summary .wpcpm-group__title, summary') || s).innerText.split('\n')[0].trim() })));
     for (const c of cards) found.push({ view, path, ...c });

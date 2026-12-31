@@ -520,6 +520,7 @@ $GLOBALS['pages'] = array(
 
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-event-list.php';
 
+require_once __DIR__ . '/../includes/class-wpcpm-plain-text.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-listing.php';
 
 // The store's clock is the suite's: the events below are to come, running or over against it.
@@ -1514,6 +1515,17 @@ ck( 'a test sponsor is in no listing: not in sponsors(), the full list, the stri
 	false !== strpos( $t_full, 'Real Supporter Co' ) && false !== strpos( $t_full, 'Real Friend' ),
 ), array( array( 'Real Friend', 'Real Supporter Co' ), false, false, true ) );
 ck( 'and the strip counts the companies sponsoring mentors without it', array( false !== strpos( $t_strip, 'and 1 company sponsoring mentors' ), strpos( $t_strip, '2 companies' ) ), array( true, false ) );
+$GLOBALS['posts'] = array();
+WPCPM_Sponsors_Index::forget();
+
+echo "\n=== The copied HTML runs no short code (1.123.148) ===\n";
+
+// A sponsor types its name and its description, and the page the HTML is pasted into runs the short codes it finds.
+add_sponsor( 'spoSHORTCODE00001', 'Example [audio] Hosting', 'Approved', array( 'tier' => 'supporter', 'website' => 'https://hosting.example/', 'description' => 'Hosting [gallery ids="1"] for schools.' ) );
+add_sponsor( 'spoSHORTCODE00002', 'Example [audio] Friend', 'Approved' );
+$typed_plain = $L::plain( '2026-10-06' );
+ck( 'the handbook HTML writes a bracket somebody typed as a character reference, in a name and in a description, and leaves none a short code can begin with', array( substr_count( $typed_plain, '&#091;audio]' ), substr_count( $typed_plain, '&#091;gallery ids=' ), strpos( $typed_plain, '[' ) ), array( 2, 1, false ) );
+ck( 'and the page it is pasted into shows the bracket', array( false !== strpos( html_entity_decode( $typed_plain, ENT_QUOTES ), '<li><strong>Example [audio] Friend</strong></li>' ), false !== strpos( html_entity_decode( $typed_plain, ENT_QUOTES ), 'Hosting [gallery ids="1"] for schools.' ) ), array( true, true ) );
 $GLOBALS['posts'] = $saved_posts;
 WPCPM_Sponsors_Index::forget();
 

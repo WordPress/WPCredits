@@ -70,7 +70,7 @@ function scenario( name, want, got ) {
 	const admin = all.filter( s => s.area === 'admin-dashboard' );
 	const has = ( screen, state ) => admin.some( s => s.screen === screen && s.state === state );
 	scenario( 'the Administrator Dashboard: each view closed and all open, the cohort timeline view included', [], [
-		[ 'overview', 'closed' ], [ 'overview', 'all-open' ], [ 'watch', 'closed' ], [ 'watch', 'all-open' ],
+		[ 'overview', 'closed' ], [ 'overview', 'all-open' ], [ 'students-quiet', 'closed' ], [ 'students-quiet', 'all-open' ],
 		[ 'the-program', 'closed' ], [ 'the-program', 'all-open' ], [ 'cohort-timeline', 'closed' ], [ 'cohort-timeline', 'all-open' ],
 	].filter( ( [ a, b ] ) => ! has( a, b ) ).map( p => p.join( ' ' ) ) );
 	scenario( 'the cohort timeline view is reached at ?wpcpm_view=cohort-timeline', true, admin.some( s => s.screen === 'cohort-timeline' && s.path.includes( 'wpcpm_view=cohort-timeline' ) ) );
@@ -78,7 +78,6 @@ function scenario( name, want, got ) {
 	// Every card of Tasks 9 to 17, by the anchor key it has on the page (`wpcpm-<key>`), with the view it is on.
 	const cards = {
 		overview: [ 'mentor-applications', 'applications', 'agreements', 'requests', 'reports', 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-events', 'sponsor-agreements', 'sponsor-reports' ],
-		watch: [ 'cohort-timeline', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students' ],
 		'the-program': [ 'sponsors', 'programs', 'mentor-engagement', 'tools' ],
 	};
 	for ( const [ view, keys ] of Object.entries( cards ) ) {
@@ -935,7 +934,7 @@ function scenario( name, want, got ) {
 		return [ q.get( 'page' ) || '', q.get( 'tab' ) || '' ];
 	} );
 	scenario( 'every wp-admin tab of every plugin screen is photographed', [], tabs.filter( ( [ p, t ] ) => ! wpadmin.some( ( [ a, b ] ) => a === p && b === t ) ).map( p => p.join( ' ' ) ) );
-	const groups = [ '', 'emails', 'students', 'mentors', 'institutions', 'areas', 'sponsors' ];
+	const groups = [ '', 'emails', 'students', 'mentors', 'institutions', 'areas', 'sponsors', 'checks' ];
 	const paged = all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=settings' ) ).map( s => ( new URLSearchParams( s.path.split( '?' )[ 1 ] ).get( 'wpcpm_settings' ) || '' ) + ' ' + s.state );
 	scenario( 'every page of Settings is photographed as it opens and with everything open', groups.flatMap( g => [ g + ' closed', g + ' all-open' ] ), paged );
 	const release2 = [ 'wpcpm-sponsors queue', 'wpcpm-sponsors agreements', 'wpcpm-mentors queue', 'wpcpm-students interests', 'wpcpm-institutions queue', 'wpcpm-institutions pipeline', 'wpcpm-institutions accounts', 'wpcpm-institutions agreements', 'wpcpm-tool-emails log' ];
@@ -946,8 +945,8 @@ function scenario( name, want, got ) {
 	// ------------------------------------------------------------ widths, the folded menu, the new panels and pages
 	const ws = sc.widthsOf( all, '' );
 	scenario( 'without --sizes a run takes 1280 and 390, the in-between widths, the wide tables\' and the sponsor agreements card\'s', [ [ 1280, 390 ], [ 1280, 390, 601, 700, 768, 782, 783, 900, 927, 928, 1000, 1024, 716, 880, 1015, 1110, 1200 ] ], [ ws.base, ws.all ] );
-	const midScenes = [ 'overview closed', 'overview all-open', 'overview-applications card-open', 'watch closed', 'watch all-open', 'the-program closed', 'the-program all-open' ];
-	scenario( 'the Overview as it loads, all open and with Institution applications open, Watch and The program as they load and all open, are taken at every in-between width', midScenes.map( () => true ), midScenes.map( k => { const s = all.find( x => x.area === 'admin-dashboard' && x.screen + ' ' + x.state === k ); return !! s && sc.MID_WIDTHS.every( w => sc.takenAt( s, sc.sizeOf( w ), ws.base ) ); } ) );
+	const midScenes = [ 'overview closed', 'overview all-open', 'overview-applications card-open', 'students-quiet closed', 'students-quiet all-open', 'the-program closed', 'the-program all-open' ];
+	scenario( 'the Overview as it loads, all open and with Institution applications open, Students gone quiet and The program as they load and all open, are taken at every in-between width', midScenes.map( () => true ), midScenes.map( k => { const s = all.find( x => x.area === 'admin-dashboard' && x.screen + ' ' + x.state === k ); return !! s && sc.MID_WIDTHS.every( w => sc.takenAt( s, sc.sizeOf( w ), ws.base ) ); } ) );
 	scenario( 'the in-between widths are those gate 4 names', [ 601, 700, 768, 782, 783, 900, 927, 928, 1000, 1024 ], sc.MID_WIDTHS );
 	scenario( 'the guide\'s and Program updates\' open scenes press On this page where it is shown', [ true, true ], [ 'contents-open', 'fold-open' ].map( st => { const s = all.find( x => x.area === 'admin-pages' && x.state === st ); return !! s && !! s.press && s.press.scope === '.wpcpm-guide__contents' && s.press.ifShown === true && ! s.act; } ) );
 	scenario( 'the Events card is taken at 1015 as well', true, all.some( s => s.screen === 'overview-sponsor-events' && s.state === 'card-open' && sc.takenAt( s, sc.sizeOf( 1015 ), ws.base ) ) );
@@ -957,7 +956,7 @@ function scenario( name, want, got ) {
 	// Gate 6: a stacked table's cell (gate 5's Last run, 36px past its track at 682px of main area).
 	scenario( 'the overflow check writes a CELL line for a stacked cell wider than its box or running into the next pair', [ 'CELL x-716: content wider than its box: td.wpcpm-ui-cell--date "Last run" is 186px, its box 150px (row tr "Students")', 'CELL x-716: text into the next pair: td "Last run" ends at 420px, the next pair begins at 400px (row tr "Students")' ], sc.overflowLines( 'x-716', { scrollWidth: 716, width: 716, lines: [ { kind: 'CELL', what: 'content wider than its box', el: 'td.wpcpm-ui-cell--date "Last run"', right: 186, limit: 150, card: 'tr "Students"' }, { kind: 'CELL', what: 'text into the next pair', el: 'td "Last run"', right: 420, limit: 400, card: 'tr "Students"' } ] } ) );
 	scenario( 'and the check reads every stacked row of a data table, its cells by scrollWidth against clientWidth', true, /table\.wpcpm-ui-table tr/.test( require( 'fs' ).readFileSync( path.join( ROOT, 'bin/ui/scenes.mjs' ), 'utf8' ) ) && /c\.scrollWidth > c\.clientWidth \+ 1/.test( require( 'fs' ).readFileSync( path.join( ROOT, 'bin/ui/scenes.mjs' ), 'utf8' ) ) );
-	scenario( 'Watch with every card open is taken at 716 and 880 too', true, ( () => { const w = sc.scenes().find( s => s.screen === 'watch' && s.state === 'all-open' ); return w.widths.includes( 716 ) && w.widths.includes( 880 ); } )() );
+	scenario( 'Students gone quiet and Site checks with every part open are taken at 716 and 880 too', [ true, true ], [ 'students-quiet', 'settings-checks' ].map( k => { const w = sc.scenes().find( s => s.screen === k && s.state === 'all-open' ); return w.widths.includes( 716 ) && w.widths.includes( 880 ); } ) );
 	scenario( 'snap.mjs runs the check against the emulated width, never innerWidth', true, /page\.evaluate\(overflowFacts, size\.width\)/.test( require( 'fs' ).readFileSync( path.join( ROOT, 'bin/ui/snap.mjs' ), 'utf8' ) ) && /const W = Number\(width\) \|\| innerWidth;/.test( require( 'fs' ).readFileSync( path.join( ROOT, 'bin/ui/scenes.mjs' ), 'utf8' ) ) );
 	scenario( 'the sponsor agreements card alone is taken at 601, 782 and 1015 as well', [ 'admin-dashboard-overview-sponsor-agreements-card-open-1015', 'admin-dashboard-overview-sponsor-agreements-card-open-601', 'admin-dashboard-overview-sponsor-agreements-card-open-782' ], [ 601, 782, 1015 ].flatMap( w => all.filter( s => sc.takenAt( s, sc.sizeOf( w ), ws.base ) && /sponsor-agreements/.test( s.screen ) ).map( s => sc.fileName( s, sc.sizeOf( w ) ) ) ).sort() );
 	scenario( '--sizes takes any list of widths', [ 1000, 1440 ], sc.widthsOf( all, '1000,1440' ).base );
@@ -1126,7 +1125,7 @@ function scenario( name, want, got ) {
 	scenario( 'layout gapIsOff(): within 0.5px of the rhythm is on it (13.6 and 14.5), 14.6 is off', [ false, false, true ], [ 13.6, 14.5, 14.6 ].map( g => run.gapIsOff( gapOf( 'field', 'field', g ) ) ) );
 	const seededCensus = { gaps: [ gapOf( 'action row', 'paragraph', 0 ) ], edges: [ { c: 'field set', k: 'legend', at: 2, words: 'Level', of: 'first option' }, { c: 'form', k: 'paragraph', at: 2, words: 'x', of: 'content edge' } ] };
 	scenario( 'layout spacingFaults(): on the Institution Dashboard a GAP and an EDGE fault, named with their words; a block\'s own edge is no EDGE fault', [ 'GAP action row to paragraph 0: "Upper" over "Lower"', 'EDGE legend 2: "Level"' ], run.spacingFaults( seededCensus, 'institution' ) );
-	scenario( 'layout spacingFaults(): on the Administrator Dashboard (any view) and the Sponsor Dashboard the same census fails on the legend only: its gaps are listed, not failed', [ [ 'EDGE legend 2: "Level"' ], [ 'EDGE legend 2: "Level"' ], [ 'EDGE legend 2: "Level"' ] ], [ 'administrator', 'administrator/watch', 'sponsor' ].map( s => run.spacingFaults( seededCensus, s ) ) );
+	scenario( 'layout spacingFaults(): on the Administrator Dashboard (any view) and the Sponsor Dashboard the same census fails on the legend only: its gaps are listed, not failed', [ [ 'EDGE legend 2: "Level"' ], [ 'EDGE legend 2: "Level"' ], [ 'EDGE legend 2: "Level"' ] ], [ 'administrator', 'administrator/settings', 'sponsor' ].map( s => run.spacingFaults( seededCensus, s ) ) );
 	if ( chrome ) {
 		// Seeded cases on the parts' own sheets (no theme): margins set on the blocks, so each gap is the one written.
 		const m0 = 'margin:0';

@@ -1,9 +1,9 @@
 <?php
 /**
- * The Students gone quiet card's list as a file, and which of its groups is asked for whole.
+ * The list of students gone quiet as a file.
  *
- * The card (`WPCPM_Administrators_Cards::render_quiet_students()`) draws the first rows of each Administrator's group;
- * the file holds every row the card's Administrator and country leave.
+ * The page (`WPCPM_Quiet_Students_View`) draws the list a page at a time; the file holds every row the Administrator and
+ * the country chosen there leave.
  *
  * @package WPCreditsProgramManager
  */
@@ -17,9 +17,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class WPCPM_Quiet_Students {
 
-	/** The address argument that asks for one group whole: its Administrator's account, 0 for the group of nobody. */
-	const ARG_WHOLE = 'wpcpm_quiet_whole';
-
 	/** The file's action on admin-post.php, and the key its nonce is made with. */
 	const ACTION_CSV = 'wpcpm_quiet_csv';
 
@@ -31,33 +28,21 @@ final class WPCPM_Quiet_Students {
 	}
 
 	/**
-	 * The group asked for whole.
-	 *
-	 * @return int|null Its Administrator's account, 0 for the group of nobody; null for none asked.
-	 */
-	public static function whole(): ?int {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- How much to draw, a whole number or nothing; it changes nothing.
-		$asked = isset( $_GET[ self::ARG_WHOLE ] ) && is_string( $_GET[ self::ARG_WHOLE ] ) ? $_GET[ self::ARG_WHOLE ] : '';
-
-		return ctype_digit( $asked ) ? (int) $asked : null;
-	}
-
-	/**
-	 * The form that asks for the list as a CSV file, with whose students the card shows.
+	 * The form that asks for the list as a CSV file, with whose students the page shows.
 	 *
 	 * @param array<string, string> $work  `WPCPM_Work_Filter::args()`.
-	 * @param int                   $total How many students the file holds, the test schools' left out, as the card says it.
-	 * @param bool                  $cut   Whether the card draws only a part of them, which the button then says.
+	 * @param int                   $total How many students the file holds, the test schools' among them.
+	 * @param int                   $pages How many pages the list is on: with more than one the button says that the file holds them all.
 	 * @return string Escaped markup.
 	 */
-	public static function file_form( array $work, int $total = 0, bool $cut = false ): string {
+	public static function file_form( array $work, int $total = 0, int $pages = 1 ): string {
 		$out = '<form method="get" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 
 		foreach ( array( 'action' => self::ACTION_CSV ) + $work as $name => $value ) {
 			$out .= sprintf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
 		}
 
-		return $out . WPCPM_UI::nonce( self::ACTION_CSV, '_wpnonce', false ) . WPCPM_UI::file_button( $total, $cut ? 2 : 1 ) . '</form>';
+		return $out . WPCPM_UI::nonce( self::ACTION_CSV, '_wpnonce', false ) . WPCPM_UI::file_button( $total, $pages ) . '</form>';
 	}
 
 	/**
@@ -126,7 +111,7 @@ final class WPCPM_Quiet_Students {
 				$name( $row['mentor_id'] ?? 0 ),
 				(string) (int) $row['days'],
 				$day( $row['last_at'] ?? 0 ),
-				WPCPM_Administrators_Cards::quiet_seen( $row ),
+				WPCPM_Quiet_Students_View::seen( $row ),
 				$day( $row['reminded_at'] ?? 0 ),
 			);
 		}

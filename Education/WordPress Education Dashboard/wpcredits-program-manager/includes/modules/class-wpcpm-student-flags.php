@@ -1392,20 +1392,19 @@ final class WPCPM_Student_Flags {
 	}
 
 	/**
-	 * The opening of the one form a dashboard card draws for all its "We've already talked" buttons
-	 * (Release B, the trial's F5): the action and the way back to the card, once. The card closes it
-	 * with `</form>` after its tables, and each row's press posts to the student's own `talked_url()`.
+	 * The opening of the one form the list of quiet students draws for all its "We've already talked" buttons (Release B,
+	 * the trial's F5): the action and the way back to the list as it stands, once. The list closes it with `</form>` after
+	 * its table, and each row's press posts to the student's own `talked_url()`.
 	 *
-	 * @param string $card A card key of `WPCPM_Return::ANCHORS`, the card the press lands back on.
+	 * @param string $view   The Administrator Dashboard's view that draws the list, which the press comes back to.
+	 * @param array  $chosen Which page of the list is drawn, as its address holds it.
 	 * @return string Escaped markup.
 	 */
-	public static function talked_card_form( $card ) {
+	public static function talked_list_form( string $view, array $chosen = array() ): string {
 		ob_start();
-		WPCPM_Return::field( WPCPM_Return::DASHBOARD, (string) $card );
+		WPCPM_Return::view_field( $view, '', '', $chosen );
 		$fields = (string) ob_get_clean();
 
-		// On the Administrator Dashboard's parts the form carries no class: its one rule only set a form's own margin,
-		// and no script reads it (Task 17b, ruling 5).
 		return sprintf(
 			'<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s"><input type="hidden" name="action" value="%3$s" />%4$s',
 			esc_url( admin_url( 'admin-post.php' ) ),
@@ -1416,9 +1415,8 @@ final class WPCPM_Student_Flags {
 	}
 
 	/**
-	 * The address one row's "We've already talked" press posts the card's one form to: admin-post.php with that
-	 * student's own nonce, so the press is checked against that student. The Students gone quiet card's row action on the
-	 * shared parts prints it.
+	 * The address one row's "We've already talked" press posts the list's one form to: admin-post.php with that
+	 * student's own nonce, so the press is checked against that student.
 	 *
 	 * @param int $student_id The student's account.
 	 * @return string The address, not yet escaped.

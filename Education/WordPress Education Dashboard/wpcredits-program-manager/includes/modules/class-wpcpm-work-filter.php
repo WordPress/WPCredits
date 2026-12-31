@@ -1,7 +1,7 @@
 <?php
 /**
- * Whose work the Administrator Dashboard's Overview and Watch show: one Administrator and one country, chosen once for
- * every card about schools and students.
+ * Whose work the Administrator Dashboard's Overview shows, and the page Students gone quiet: one Administrator and one
+ * country, chosen once for every card about schools and students.
  *
  * Whose a school is, is Partnerships' own rule (`WPCPM_Institution_Talks_View::looked_after_by()`): assigned to the
  * person, or assigned to nobody in a country they look after. So a person chosen here holds the schools that
@@ -228,8 +228,8 @@ final class WPCPM_Work_Filter {
 	}
 
 	/**
-	 * What the Overview and Watch draw, with only the rows the choice holds: the queues about schools and students, their
-	 * totals and how many are late. What is about sponsors, mentors and the site itself stays as it was.
+	 * What the Overview and Students gone quiet draw, with only the rows the choice holds: the queues about schools and
+	 * students, their totals and how many are late. What is about sponsors, mentors and the site itself stays as it was.
 	 *
 	 * @param array $data  What `WPCPM_Administrators_Cards::collect()` returned.
 	 * @param array $asked `asked()`.

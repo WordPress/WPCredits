@@ -80,9 +80,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * listener: where the graduation's `from` or `to` holds one, the action holds the word `sealed` (`announced()`).
  * `insert()` writes one row when it makes an enrollment and fires `wpcpm_enrollment_made` once the lock is let go.
  * The state moves only through `WPCPM_Enrollment_States::move()`, which fires `wpcpm_enrollment_moved`.
- * The emails' stamps (`stamp_mailed()`, `unstamp_mailed()`) are the sender's bookkeeping:
- * no row, no action. A change the history cannot hold did not happen (design 3.7): every writer puts back what it
- * wrote when the log refuses the row, and announces nothing.
+ * The emails' stamps (`stamp_mailed()`, `unstamp_mailed()`) are the sender's bookkeeping: no row, and an action of
+ * their own, `wpcpm_enrollment_mailed`, for what counts the emails. `remove()` writes its row and fires
+ * `wpcpm_enrollment_removed`. A change the history cannot hold did not happen (design 3.7): every writer puts back
+ * what it wrote when the log refuses the row, and announces nothing.
  *
  * **For readers.** Whether an enrollment is current is read from its state (`WPCPM_Enrollment_States::is_current()`),
  * never from the `current` flag alone: between two of a move's writes the flag can lag the state for a moment.
@@ -1614,9 +1615,10 @@ final class WPCPM_Enrollments {
 	 * lock was taken is refused (`wpcpm_person_locked`). One `enrollment_changed` history row is written, its data
 	 * `array( 'removed' => true )`, on the `system` ground for actor 0 (the command's) and the `manager` ground for an
 	 * Administrator; when the log refuses it, the status is put back and the answer is `wpcpm_enr_write`, its data
-	 * `array( 'removed' => true )` when even the put-back was refused and the enrollment stayed removed. No action of
-	 * this plugin is fired. An enrollment already removed answers true and writes nothing. The caller passes the
-	 * operator's account ID and has checked the operator's capability: nothing here asks who is signed in.
+	 * `array( 'removed' => true )` when even the put-back was refused and the enrollment stayed removed. Once the lock
+	 * is let go, `wpcpm_enrollment_removed` is fired with the enrollment's key. An enrollment already removed answers
+	 * true, writes nothing and fires nothing. The caller passes the operator's account ID and has checked the
+	 * operator's capability: nothing here asks who is signed in.
 	 *
 	 * @param mixed $key   An enrollment key or an old Airtable ID it came from, as `find_by_key()` takes it.
 	 * @param mixed $actor The operator's account ID, 0 for the system; a whole number of zero or more.
@@ -1648,11 +1650,12 @@ final class WPCPM_Enrollments {
 
 		$email = is_string( $record['email'] ) ? $record['email'] : '';
 		$lock  = self::lock_name( $record['user_id'], $email );
+		$gone  = false;
 
-		return self::with_lock(
+		$answer = self::with_lock(
 			$record['user_id'],
 			$email,
-			static function () use ( $record, $lock, $actor ) {
+			static function () use ( $record, $lock, $actor, &$gone ) {
 				$post_id = $record['post_id'];
 
 				// The enrollment as the database holds it now: another request may have removed it since the first
@@ -1698,9 +1701,17 @@ final class WPCPM_Enrollments {
 					return self::set_status( $post_id, 'private' ) ? self::write_refused() : self::write_refused( array( 'removed' => true ) );
 				}
 
+				$gone = true;
+
 				return true;
 			}
 		);
+
+		if ( $gone ) {
+			do_action( 'wpcpm_enrollment_removed', $record['key'] );
+		}
+
+		return $answer;
 	}
 
 	/**
@@ -2172,7 +2183,12 @@ final class WPCPM_Enrollments {
 	 * Stamp an email as sent to an enrollment's student (design 10.2): one key of `_wpcpm_enr_mailed`, written under the
 	 * person's lock only when the key is absent, or when the stamp held is one made before the move (`before`) that
 	 * still owes the email (`owed` true) and the new one is the site's. The sender's bookkeeping, as the fill's stamp
-	 * is the fill's: no history row and no action; the mail log is its record.
+	 * is the fill's: no history row; the mail log is its record.
+	 *
+	 * Once written, `wpcpm_enrollment_mailed` is fired with the enrollment's key and the email keys stamped, here the
+	 * one. It is for what counts the emails, and is not `wpcpm_enrollment_changed`, whose listeners rebuild the views
+	 * and give accounts. A sender that named its locks still holds them while it fires: a listener takes no person's
+	 * lock and writes nothing of the record.
 	 *
 	 * A sender that reads, sends and stamps under the person's lock already holds it, and the lock is not re-entrant:
 	 * it names the locks it holds (`$locks`), and the method takes none, but checks that the person of the enrollment,
@@ -2197,12 +2213,14 @@ final class WPCPM_Enrollments {
 			'id'   => $stamp['id'],
 			'owed' => $stamp['owed'],
 		);
+		$whose = '';
 
-		return self::under_person(
+		$written = self::under_person(
 			$post_id,
 			false,
-			static function ( array $record ) use ( $key, $stamp ) {
+			static function ( array $record ) use ( $key, $stamp, &$whose ) {
 				$mailed = is_array( $record['mailed'] ) ? $record['mailed'] : array();
+				$whose  = $record['key'];
 
 				if ( isset( $mailed[ $key ] ) ) {
 					$held = $mailed[ $key ];
@@ -2219,11 +2237,18 @@ final class WPCPM_Enrollments {
 			},
 			$locks
 		);
+
+		if ( true === $written ) {
+			do_action( 'wpcpm_enrollment_mailed', $whose, array( $key ) );
+		}
+
+		return $written;
 	}
 
 	/**
 	 * Take stamps off an enrollment, at a Reopen: each key given that `_wpcpm_enr_mailed` holds, under the person's
-	 * lock, or under the locks a caller names, as `stamp_mailed()`. No history row and no action.
+	 * lock, or under the locks a caller names, as `stamp_mailed()`. No history row; `wpcpm_enrollment_mailed` is fired
+	 * as there, once, with the keys taken off, when there was one.
 	 *
 	 * @param mixed $post_id An enrollment's post ID.
 	 * @param array $keys    The emails' keys.
@@ -2232,28 +2257,37 @@ final class WPCPM_Enrollments {
 	 *                      `wpcpm_enr_write`.
 	 */
 	public static function unstamp_mailed( $post_id, array $keys, array $locks = array() ) {
-		return self::under_person(
+		$whose = '';
+		$off   = array();
+
+		$removed = self::under_person(
 			$post_id,
 			false,
-			static function ( array $record ) use ( $keys ) {
-				$mailed  = is_array( $record['mailed'] ) ? $record['mailed'] : array();
-				$removed = 0;
+			static function ( array $record ) use ( $keys, &$whose, &$off ) {
+				$mailed = is_array( $record['mailed'] ) ? $record['mailed'] : array();
+				$whose  = $record['key'];
 
 				foreach ( $keys as $key ) {
 					if ( is_string( $key ) && array_key_exists( $key, $mailed ) ) {
 						unset( $mailed[ $key ] );
-						++$removed;
+						$off[] = $key;
 					}
 				}
 
-				if ( 0 === $removed ) {
+				if ( array() === $off ) {
 					return 0;
 				}
 
-				return self::write_meta( $record['post_id'], self::META_MAILED, $mailed ) ? $removed : self::write_refused();
+				return self::write_meta( $record['post_id'], self::META_MAILED, $mailed ) ? count( $off ) : self::write_refused();
 			},
 			$locks
 		);
+
+		if ( is_int( $removed ) && $removed > 0 ) {
+			do_action( 'wpcpm_enrollment_mailed', $whose, $off );
+		}
+
+		return $removed;
 	}
 
 	/**

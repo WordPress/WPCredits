@@ -484,6 +484,11 @@ function wp_delete_post( $id, $force = false ) {
 	return true;
 }
 
+// The options' own cache: every option is read from the table here.
+function wp_cache_get( $key, $group = '', $force = false ) {
+	return false;
+}
+
 function wp_trash_post( $id ) {
 	wpcpm_test_call( 'wp_trash_post', array( $id ) );
 	return false;
@@ -842,6 +847,9 @@ if ( file_exists( $class_file ) ) {
 	require_once $class_file;
 	WPCPM_Enrollment_Emails::init();
 }
+// The number of these emails Overview says is kept, and hears of each stamp from the store.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-emails-codes-card.php';
+WPCPM_Emails_Codes_Card::init();
 WPCPM_Enrollments::register_post_status();
 
 function em_test( $name, callable $check ) {
@@ -1543,6 +1551,61 @@ em_test( 'doubtful returns only before owed welcomes the card can send, those of
 		'enrSITE0000000002' => array( 'name' => 'الواحة الخضراء' ),
 	);
 	return is_array( $stamped ) && $expected === $got && 1 === count( $GLOBALS['queries'] ) && WPCPM_Enrollments::POST_TYPE === $GLOBALS['queries'][0]['post_type'] && 'IN' === ( $GLOBALS['queries'][0]['meta_query'][0]['compare'] ?? '' ) && false === ( $GLOBALS['queries'][0]['update_post_meta_cache'] ?? null ) && array() === wpcpm_test_primed() && array() === $GLOBALS['reads'] && 0 === array_sum( wpcpm_test_writes() ) && 2 === count( $selects ) && array( WPCPM_Enrollments::META_NAME, WPCPM_Enrollments::META_EMAIL, WPCPM_Enrollments::META_USERNAME ) === $selects[1]['keys'] && 2 === count( $selects[1]['ids'] );
+} );
+/** What Overview's line says of the emails now, and what the kept count cost since the last ask: its writes, the lists read. */
+function em_overview() {
+	$wrote  = count( array_filter( $GLOBALS['calls'], static function ( $call ) { return 'update_option' === $call[0] && WPCPM_Emails_Codes_Card::OPT_COUNT === $call[1][0]; } ) );
+	$before = count( $GLOBALS['wpdb']->meta_selects );
+	$words  = WPCPM_Emails_Codes_Card::words( WPCPM_Emails_Codes_Card::counts() );
+	$read   = count( $GLOBALS['wpdb']->meta_selects ) - $before;
+	$GLOBALS['calls'] = array();
+	return array( $words, $wrote, $read > 0 );
+}
+function em_owed( $number ) { return em_seed( array( 'key' => 'enrSITE000000000' . $number, 'name' => 'Example ' . $number, 'user_id' => 0, 'email' => 'example' . $number . '@example.org', 'mailed' => array( 'enrollment-welcome' => em_stamp( 'before', true ) ) ) ); }
+em_test( 'one owed welcome sent: Overview says one less at once, and the count is written once for it', static function () {
+	em_owed( 1 ); em_owed( 2 );
+	$said = array( em_overview(), em_overview() );
+	$sent = WPCPM_Enrollment_Emails::welcome( 'enrSITE0000000001', true );
+	$said[] = em_overview(); $said[] = em_overview();
+	return true === $sent && array( array( '2 welcome emails may still be owed.', 0, true ), array( '2 welcome emails may still be owed.', 0, false ), array( '1 welcome email may still be owed.', 1, true ), array( '1 welcome email may still be owed.', 0, false ) ) === $said ? true : $said;
+} );
+em_test( 'many owed welcomes sent one after another write the count once, not once a student', static function () {
+	foreach ( range( 1, 6 ) as $number ) { em_owed( $number ); }
+	em_overview(); em_overview();
+	foreach ( range( 1, 5 ) as $number ) { WPCPM_Enrollment_Emails::welcome( 'enrSITE000000000' . $number, true ); }
+	$said = em_overview();
+	return 5 === count( $GLOBALS['mails'] ) && array( '1 welcome email may still be owed.', 1, true ) === $said ? true : $said;
+} );
+em_test( 'an email of leaving and a certificate email that go out later leave the number at once', static function () {
+	$GLOBALS['accept_mail'] = false;
+	em_close( 'dropped_out', 'Withdrew', array( 'key' => 'enrSITE0000000001', 'user_id' => 0, 'email' => 'example1@example.org' ) );
+	em_close( 'graduated', '', array( 'key' => 'enrSITE0000000002', 'user_id' => 0, 'email' => 'example2@example.org' ) );
+	do_action( 'shutdown' );
+	$GLOBALS['accept_mail'] = true;
+	$said = array( em_overview()[0] );
+	WPCPM_Enrollment_Emails::leaving( 'enrSITE0000000001' );
+	$said[] = em_overview()[0];
+	WPCPM_Enrollment_Emails::certificate( 'enrSITE0000000002' );
+	$said[] = em_overview()[0];
+	return array( '2 emails are not recorded as sent.', '1 email is not recorded as sent.', '' ) === $said ? true : $said;
+} );
+em_test( 'a stamp taken off by hand is in the number at once; a stamp refused or kept moves nothing', static function () {
+	$id = em_seed( array( 'state' => 'graduated', 'mailed' => array( 'enrollment-certificate' => em_stamp( 'site' ) ) ) );
+	$said = array( em_overview()[0] );
+	em_overview();
+	WPCPM_Enrollments::stamp_mailed( $id, 'enrollment-certificate', em_stamp( 'site' ) );
+	WPCPM_Enrollments::unstamp_mailed( $id, array( 'enrollment-withdrawn' ) );
+	$said[] = em_overview();
+	WPCPM_Enrollments::unstamp_mailed( $id, array( 'enrollment-certificate' ) );
+	$said[] = em_overview()[0];
+	return array( '', array( '', 0, false ), '1 email is not recorded as sent.' ) === $said ? true : $said;
+} );
+em_test( 'an enrollment removed is out of the number at once', static function () {
+	em_owed( 1 ); em_owed( 2 );
+	$said = array( em_overview()[0] );
+	WPCPM_Enrollments::remove( 'enrSITE0000000002', 0 );
+	$said[] = em_overview()[0];
+	return array( '2 welcome emails may still be owed.', '1 welcome email may still be owed.' ) === $said ? true : $said;
 } );
 em_test( 'freeze refuses both notices before mode and enrollment reads', static function () {
 	em_seed(); em_frozen(); WPCPM_Settings::$on = false; em_reads_clear();

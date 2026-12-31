@@ -264,6 +264,8 @@ function wp_cache_delete( $key, $group = '' ) {
 	}
 	return true;
 }
+/** Core's list of the options known not to be there: `ocopies` holds that for each option itself, so the list is empty. */
+function wp_cache_get( $key, $group = '', $force = false ) { return false; }
 /** A post's row, every read kept: from the table, or from the request's own copy of it while it keeps copies. */
 function get_post( $id ) {
 	if ( is_object( $id ) ) {
@@ -2175,7 +2177,7 @@ echo "=== Off ===\n";
 // move's guard, which asks missing() and unruled() alone, behind class_exists(), and the command line, whose
 // certificate_code wrapper calls command() alone, the Student Report Card, which calls for_enrollment() alone, in
 // site mode, and the daily run of the enrollments, which calls settle_imported() alone, behind is_callable(), in site
-// mode only, and the Watch card, which calls compare_imported() alone, behind is_callable(), in site mode once the
+// mode only, and the card Emails and codes to check, which calls compare_imported() alone, behind is_callable(), in site mode once the
 // record is filled. The listener that writes the code's day is the class's own, hooked by its init(), and returns at
 // once with the setting off. The enrollment card adds itself here, by name, with what it calls, when it comes.
 $named = array();
@@ -2190,7 +2192,7 @@ foreach ( $it as $file ) {
 	}
 }
 sort( $named );
-ck( 'no file under includes/ names WPCPM_Certificate_Codes but the class, the guard, the command line, the daily run, the Watch card, the Student Report Card and the certificate email that names the card only when it shows a code', $named, array( 'includes/class-wpcpm-cli.php', 'includes/modules/class-wpcpm-certificate-codes.php', 'includes/modules/class-wpcpm-enrollment-emails.php', 'includes/modules/class-wpcpm-people-guard.php', 'includes/modules/class-wpcpm-people-move-card.php', 'includes/modules/class-wpcpm-student-graduation.php', 'includes/modules/class-wpcpm-student-report-form.php' ) );
+ck( 'no file under includes/ names WPCPM_Certificate_Codes but the class, the guard, the command line, the daily run, the card Emails and codes to check, the Student Report Card and the certificate email that names the card only when it shows a code', $named, array( 'includes/class-wpcpm-cli.php', 'includes/modules/class-wpcpm-certificate-codes.php', 'includes/modules/class-wpcpm-emails-codes-card.php', 'includes/modules/class-wpcpm-enrollment-emails.php', 'includes/modules/class-wpcpm-people-guard.php', 'includes/modules/class-wpcpm-student-graduation.php', 'includes/modules/class-wpcpm-student-report-form.php' ) );
 $card_file = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php' );
 preg_match_all( "/WPCPM_Certificate_Codes(?:::(\\w+)|')/", $card_file, $card_calls );
 ck( 'the Student Report Card asks whether the class is loaded, then for_enrollment() for the account drawing it, and nothing else',
@@ -2208,11 +2210,46 @@ preg_match_all( "/'WPCPM_Certificate_Codes'(?:\s*,\s*'(\w+)')?/", $daily, $daily
 ck( 'the daily run names it only to ask whether settle_imported() is callable, then to call it', $daily_calls[1], array( 'settle_imported', 'settle_imported' ) );
 ck( 'through is_callable() and call_user_func(), and never by a WPCPM_Certificate_Codes:: call of its own', array( substr_count( $daily, "is_callable( array( 'WPCPM_Certificate_Codes', 'settle_imported' ) )" ), substr_count( $daily, "call_user_func( array( 'WPCPM_Certificate_Codes', 'settle_imported' ) )" ), preg_match( '/WPCPM_Certificate_Codes::/', $daily ) ), array( 1, 1, 0 ) );
 
-$watch = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php' );
-preg_match_all( "/WPCPM_Certificate_Codes(?:::(\\w+)|'\\s*,\\s*'(\\w+)')/", $watch, $watch_calls );
-ck( 'the Watch card names it only to ask whether compare_imported() is callable, then to call it once',
-	array( array_values( array_filter( array_merge( $watch_calls[1], $watch_calls[2] ) ) ), substr_count( $watch, "is_callable( array( 'WPCPM_Certificate_Codes', 'compare_imported' ) )" ), substr_count( $watch, 'WPCPM_Certificate_Codes::compare_imported()' ) ),
-	array( array( 'compare_imported', 'compare_imported' ), 1, 1 ) );
+$checked = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-emails-codes-card.php' );
+preg_match_all( "/WPCPM_Certificate_Codes(?:::(\\w+)|'\\s*,\\s*'(\\w+)')/", $checked, $checked_calls );
+ck( 'the card Emails and codes to check names it only to ask whether compare_imported() is callable, to call it once, and to hear that the kept codes changed',
+	array( array_values( array_filter( array_merge( $checked_calls[1], $checked_calls[2] ) ) ), substr_count( $checked, "is_callable( array( 'WPCPM_Certificate_Codes', 'compare_imported' ) )" ), substr_count( $checked, 'WPCPM_Certificate_Codes::compare_imported()' ) ),
+	array( array( 'OPT', 'compare_imported', 'compare_imported' ), 1, 1 ) );
+ck( 'and the change is heard without the codes: the listener is handed nothing', substr_count( $checked, "add_action( \$hook . WPCPM_Certificate_Codes::OPT, array( __CLASS__, 'on_codes' ), 10, 0 );" ), 1 );
+
+echo "=== The number Overview keeps of the codes that differ ===\n";
+
+// An erasure takes the sealed code with the rest, and the store's action never names a code: the count hears the name, and
+// the address and the username for an enrollment whose name reads "Erased" already.
+if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
+	class WPCPM_People_Privacy {
+		public static function carries( $post_id, $mark ) { return 'mark' === $mark; }
+		public static function erasing( $post_id ) { return ''; }
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-emails-codes-card.php';
+WPCPM_Emails_Codes_Card::init();
+set_on_site( true );
+set_frozen( false );
+put_imported( true );
+update_option( WPCPM_People_Views::OPT_LIST, array( 'enrollments' => array(), 'mentors' => array() ), false ); // The names, of which this check needs none.
+new_request();
+$kept_codes            = array( WPCPM_Emails_Codes_Card::counts()['codes'] );
+$GLOBALS['opt_writes'] = array();
+$erased                = WPCPM_Enrollments::erase( 5008, 7, 'mark' );
+$told                  = count( array_keys( $GLOBALS['opt_writes'], WPCPM_Emails_Codes_Card::OPT_COUNT, true ) );
+new_request();
+$kept_codes[] = WPCPM_Emails_Codes_Card::counts()['codes'];
+ck( 'a student whose code differs is erased: the code goes, the count is told once, and Overview says one less at once', array( is_array( $erased ) && in_array( 'graduation', $erased, true ), $told, $kept_codes ), array( true, 1, array( 2, 1 ) ) );
+
+$GLOBALS['pmeta'][5002][ WPCPM_Enrollments::META_NAME ]  = array( 'Erased' );
+$GLOBALS['pmeta'][5002][ WPCPM_Enrollments::META_EMAIL ] = array( 'codes@example.org' );
+new_request();
+$kept_codes = array( WPCPM_Emails_Codes_Card::counts()['codes'] );
+$erased     = WPCPM_Enrollments::erase( 5002, 7, 'mark' );
+new_request();
+$kept_codes[] = WPCPM_Emails_Codes_Card::counts()['codes'];
+ck( 'the same when the name was erased before and an address came back: the address alone is told, and Overview says one less at once', array( $erased, $kept_codes ), array( array( 'email', 'graduation' ), array( 1, 0 ) ) );
 
 ob_end_flush();
 echo "\n$total checks, " . ( $total - $fails ) . " passed, $fails failed.\n";

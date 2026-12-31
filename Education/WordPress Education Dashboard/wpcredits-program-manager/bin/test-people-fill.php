@@ -1135,7 +1135,7 @@ ck( 'a shared stamp and a split pair on one unit: two same_person lines, the sha
 	array( $context['notes']['same_person_shared'] ?? 'missing', $context['notes']['same_person_split'] ?? 'missing' ),
 	46,
 ) );
-ck( 'and the look-alike note is a sentence that says what to do (the Watch card shows it under "What to do")', $context['notes']['same_person'] ?? null, 'Two accounts look like one person: the same WordPress.org username, or the same name at one school. Each stays held by its own address; check whether they are one student.' );
+ck( 'and the look-alike note is a sentence that says what to do (the move card shows it under "What to do")', $context['notes']['same_person'] ?? null, 'Two accounts look like one person: the same WordPress.org username, or the same name at one school. Each stays held by its own address; check whether they are one student.' );
 
 $GLOBALS['users'] = array();
 $GLOBALS['umeta'] = array();
@@ -4733,7 +4733,7 @@ $a16_answers = a16_drive(
 $a16_run = WPCPM_People_Fill::runs()[0] ?? array();
 ck( 'held by another fill at the plan step: the fill waits once for it, then, held again, the tick answers false and the fill is over', array( $GLOBALS['a16_waited'], end( $a16_answers ), a16_over( $a16_state ) ), array( 1, false, true ) );
 ck( 'a skipped run row; nothing written; the staging cleared; the other fill\'s lock kept', array( $a16_run['skipped'] ?? null, $a16_run['complete'] ?? null, a16_keys(), stage_names(), WPCPM_Lock::$held ), array( true, false, array(), array(), array( 'wpcpm_people_fill' => $a16_other ) ) );
-ck( 'a skipped run row carries no error: the Watch card has its own sentence for a skipped fill', $a16_run['error'] ?? null, '' );
+ck( 'a skipped run row carries no error: the move card has its own sentence for a skipped fill', $a16_run['error'] ?? null, '' );
 
 echo "\n=== A16b: tick(), the lock across apply slices ===\n";
 

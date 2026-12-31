@@ -742,7 +742,7 @@ class WPCPM_Students_Sync {
 	 * Nothing when the fill is not loaded.
 	 *
 	 * Such a fill gets no run row: being canceled, started over or switched off is not an outcome of the fill, and the
-	 * Watch card reads the fill's own ends only.
+	 * move card reads the fill's own ends only.
 	 *
 	 * @param array $state The run's state.
 	 */

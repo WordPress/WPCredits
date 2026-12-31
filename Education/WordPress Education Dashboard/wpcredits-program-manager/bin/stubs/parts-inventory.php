@@ -108,6 +108,8 @@ function parts_inventory_found() {
 function parts_inventory_pinned( $suite ) {
 	$pinned = array(
 		'administrators-dashboard' => array(
+			// The menu's group that holds the view open (the shell): dashboard-frame.css `.wpcpm-frame__section.has-current`.
+			'has-current',
 			// The frame's menu item for the view open (`wpcpm-frame__item is-current`): dashboard-frame.css `.wpcpm-frame__item.is-current`.
 			'is-current',
 			// The held message's tone beside `wpcpm-dashboard__message--success` (ruling 6); no rule of its own reaches it here.
@@ -117,15 +119,16 @@ function parts_inventory_pinned( $suite ) {
 			// The root's view name (the shell); no rule.
 			'wpcpm-administrator--overview',
 			'wpcpm-administrator--reference',
-			'wpcpm-administrator--watch',
+			'wpcpm-administrator--settings',
+			'wpcpm-administrator--students-quiet',
 			// A group of cards (the shell): theme `.wpc-administrator-page .wpc-main--app .wpcpm-administrator__group`.
 			'wpcpm-administrator__group',
-			// The group's name (the shell); no rule.
+			// The group's name (the shell); no rule. Keep an eye on is the Overview's second (1.123.148).
+			'wpcpm-administrator__group--eye',
 			'wpcpm-administrator__group--reference',
 			// The Tools from our sponsors group (task V1, ruling 5); no rule.
 			'wpcpm-administrator__group--tools',
 			'wpcpm-administrator__group--waiting',
-			'wpcpm-administrator__group--watch',
 			// The test mark beside a test institution's name, on every card (`WPCPM_Test_Institutions::MARK_DASHBOARD`, ruling 3): dashboard.css `.wpcpm-badge`; theme `.wpcpm-badge`.
 			'wpcpm-badge',
 			// The test mark, as above: dashboard.css `.wpcpm-badge--test`.
@@ -134,6 +137,11 @@ function parts_inventory_pinned( $suite ) {
 			'wpcpm-dashboard__message',
 			// The held message's tone (ruling 6): theme `.wpc-administrator-page .wpcpm-dashboard__message--success` (dashboard.css:1898); `--error` beside it (:1902).
 			'wpcpm-dashboard__message--success',
+			// The country field of `WPCPM_Work_Filter`, one box to type and pick in: dashboard.css `.wpcpm-dashboard__switcher-*`.
+			'wpcpm-dashboard__switcher-combo',
+			'wpcpm-dashboard__switcher-input',
+			'wpcpm-dashboard__switcher-list',
+			'wpcpm-dashboard__switcher-status',
 			// The Overview's figures (the shell's view head): dashboard-frame.css `.wpcpm-figure`.
 			'wpcpm-figure',
 			// The figures, as above: dashboard-frame.css.
@@ -159,7 +167,6 @@ function parts_inventory_pinned( $suite ) {
 			'wpcpm-overview',
 			// The wrapper's name (the shell); no rule.
 			'wpcpm-overview--wait',
-			'wpcpm-overview--watch',
 			// The tiles (ruling 6): administrator.css `.wpcpm-programs__name, .wpcpm-programs__l`.
 			'wpcpm-programs__l',
 			// The tiles (ruling 6): administrator.css `.wpcpm-programs__n`.
@@ -175,6 +182,8 @@ function parts_inventory_pinned( $suite ) {
 			// Stand-in of the Tools section's anchor; the real section is bin/test-sponsor-tools.php's (ruling 6; on the parts
 			// it has no frame of its own since task V1, ruling 5).
 			'wpcpm-tools',
+			// The form of the two fields Administrator and Country (`WPCPM_Work_Filter::fields()`); no rule.
+			'wpcpm-work',
 		),
 		'institution-panel' => array(
 			// A field's refusal, printed by `WPCPM_Form_Errors::problem()` through `WPCPM_UI::field()`: dashboard.css `.wpcpm-field__problem`, parts.css `.wpcpm-ui-field .wpcpm-field__problem`. Kept by the controller's ruling (Task 17b fix round).
@@ -293,7 +302,6 @@ function parts_inventory_pinned( $suite ) {
 			'wpcpm-head__title',
 			// The cohort chart: cohort-timeline.css (ruling 6).
 			'wpcpm-timeline',
-			'wpcpm-timeline--compact',
 			'wpcpm-timeline-icon',
 			// The intakes: cohort-timeline.css (ruling 6).
 			'wpcpm-timeline-intakes',
@@ -311,7 +319,6 @@ function parts_inventory_pinned( $suite ) {
 			'wpcpm-timeline-notes',
 			// The four figures: cohort-timeline.css (ruling 6).
 			'wpcpm-timeline-stats',
-			'wpcpm-timeline-stats--compact',
 			'wpcpm-timeline-stats__item',
 			'wpcpm-timeline-stats__item--ok',
 			'wpcpm-timeline-stats__item--short',

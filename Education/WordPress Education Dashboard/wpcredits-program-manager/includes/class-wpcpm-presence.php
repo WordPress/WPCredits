@@ -462,7 +462,8 @@ final class WPCPM_Presence {
 	}
 
 	/**
-	 * What **Watch** says while Presence API is active and the check is not in place.
+	 * What Scheduled tasks and health says, and its line on Overview, while Presence API is active and the check is not in
+	 * place.
 	 *
 	 * @return string Plain text; '' when Presence API is off, and when all is well.
 	 */

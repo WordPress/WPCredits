@@ -47,11 +47,6 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	const VIEW_REFERENCE = 'reference';
 	/**
-	 * The Watch view (1.123.71): the cards to keep an eye on, at `?wpcpm_view=watch`, apart from the Overview's
-	 * decisions (the owner, 11 November 2026: "Shouldn't be they separate sections with different URLs?").
-	 */
-	const VIEW_WATCH = 'watch';
-	/**
 	 * The Partnerships view (Institutions off Airtable, release 2, Task 16): every school's talks, at `?wpcpm_view=talks`, only
 	 * while the site keeps the record of institutions (`WPCPM_Institution_Talks_View::shown()`).
 	 */
@@ -117,6 +112,11 @@ final class WPCPM_Administrators_Dashboard {
 	 * claimed a code (1.123.143).
 	 */
 	const VIEW_SPONSOR_OFFERS = 'sponsor-offers';
+	/**
+	 * The Students gone quiet view, at `?wpcpm_view=students-quiet`, drawn by `WPCPM_Quiet_Students_View`: the students
+	 * nobody has heard from, only while the site looks for them (1.123.148).
+	 */
+	const VIEW_STUDENTS_QUIET = 'students-quiet';
 	/** The argument that opens an enrollment's card inside the Students view. */
 	const ARG_ENROLLMENT = 'wpcpm_enrollment';
 	/** A queue's card asked for by its key, so it is drawn while nothing waits in it (`asked_queue()`). */
@@ -128,13 +128,18 @@ final class WPCPM_Administrators_Dashboard {
 	/** The argument that opens one company's page inside the Sponsors view, by its key; the old screen's name for it. */
 	const ARG_SPONSOR = 'wpcpm_sponsor';
 	/**
-	 * The cards each view but the Overview holds, by their anchor's key: a link to a card goes to the view
-	 * that draws it (`card_url()`), and every other card is the Overview's.
+	 * What each view but the Overview holds, by its anchor's key: a link to a card goes to the view that draws it
+	 * (`card_url()`), and every other card is the Overview's. The students gone quiet, the cohort timeline and the offers
+	 * are a page each, with the anchor on its head; the cards of Settings are on its page Site checks.
 	 */
 	const VIEW_CARDS = array(
-		'watch'     => array( 'people-move', 'cohort-timeline', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students' ),
-		'reference' => array( 'sponsors', 'programs', 'mentor-engagement', 'mentor-impact' ),
-		'talks'     => array( 'add-lead' ),
+		'reference'       => array( 'sponsors', 'programs', 'mentor-engagement', 'mentor-impact' ),
+		'talks'           => array( 'add-lead' ),
+		'students-quiet'  => array( 'quiet-students' ),
+		'cohort-timeline' => array( 'cohort-timeline' ),
+		'sponsor-offers'  => array( 'offers-low' ),
+		'sponsors'        => array( 'interests', 'tiers-ending' ),
+		'settings'        => array( 'health', 'emails-codes', 'people-move', 'duplicates' ),
 	);
 	/** What the menu marks as current on the Administrator guide (1.123.70), which is a page of its own, not a view. */
 	const VIEW_GUIDE = 'guide';
@@ -438,8 +443,6 @@ final class WPCPM_Administrators_Dashboard {
 				WPCPM_Tutor_Transcripts_View::render_view( self::page_name() );
 			} elseif ( self::VIEW_REFERENCE === $view ) {
 				self::render_reference( $data, $viewer );
-			} elseif ( self::VIEW_WATCH === $view ) {
-				self::render_watch( $data );
 			} elseif ( self::VIEW_TALKS === $view ) {
 				self::render_talks( $viewer );
 			} elseif ( self::VIEW_STUDENTS === $view ) {
@@ -456,12 +459,25 @@ final class WPCPM_Administrators_Dashboard {
 				WPCPM_Institution_Reports_View::render( self::people_frame() );
 			} elseif ( self::VIEW_REGISTRATIONS === $view ) {
 				WPCPM_Student_Registrations_View::render( self::people_frame() );
+			} elseif ( self::VIEW_STUDENTS_QUIET === $view ) {
+				WPCPM_Quiet_Students_View::render( self::people_frame() + array( 'quiet_students' => $data['quiet_students'] ) );
 			} elseif ( self::VIEW_SETTINGS === $view ) {
-				WPCPM_Settings_View::render( self::people_frame() );
+				WPCPM_Settings_View::render(
+					self::people_frame() + array(
+						'checks' => static function () use ( $data ) {
+							self::render_checks( $data );
+						},
+					)
+				);
 			} elseif ( self::VIEW_MENTOR_APPLICATIONS === $view ) {
 				WPCPM_Mentor_Applications_View::render( self::people_frame() );
 			} elseif ( self::VIEW_SPONSORS === $view ) {
-				WPCPM_Sponsors_View::render( self::people_frame() );
+				WPCPM_Sponsors_View::render(
+					self::people_frame() + array(
+						'interests'    => $data['interests'],
+						'tiers_ending' => $data['tiers_ending'],
+					)
+				);
 			} elseif ( self::VIEW_SPONSOR_OFFERS === $view ) {
 				WPCPM_Sponsor_Offers_View::render( self::people_frame() );
 			} else {
@@ -515,26 +531,29 @@ final class WPCPM_Administrators_Dashboard {
 	 * The argument that names which of a view's lists is shown, for a press that comes back to the list it was made on.
 	 *
 	 * @param string $view One of the dashboard's views.
-	 * @return string '' for a view with one list alone.
+	 * @return string '' for a view whose list has nothing to come back to.
 	 */
 	public static function show_arg( $view ): string {
-		$args = array(
-			self::VIEW_AGREEMENTS          => WPCPM_Institution_Agreements_View::ARG_SHOW,
-			self::VIEW_REPORTS             => WPCPM_Institution_Reports_View::ARG_SHOW,
-			self::VIEW_ACCOUNTS            => WPCPM_Institution_Accounts_View::ARG_SHOW,
-			self::VIEW_REGISTRATIONS       => WPCPM_Student_Registrations_View::ARG_SHOW,
-			self::VIEW_MENTOR_APPLICATIONS => WPCPM_Mentor_Applications_View::ARG_SHOW,
-			self::VIEW_SPONSORS            => WPCPM_Sponsors_View::ARG_SHOW,
-			self::VIEW_SPONSOR_OFFERS      => WPCPM_Sponsor_Offers_View::ARG_SHOW,
+		$views = array(
+			self::VIEW_AGREEMENTS          => 'WPCPM_Institution_Agreements_View',
+			self::VIEW_REPORTS             => 'WPCPM_Institution_Reports_View',
+			self::VIEW_ACCOUNTS            => 'WPCPM_Institution_Accounts_View',
+			self::VIEW_REGISTRATIONS       => 'WPCPM_Student_Registrations_View',
+			self::VIEW_STUDENTS_QUIET      => 'WPCPM_Quiet_Students_View',
+			self::VIEW_MENTOR_APPLICATIONS => 'WPCPM_Mentor_Applications_View',
+			self::VIEW_SPONSORS            => 'WPCPM_Sponsors_View',
+			self::VIEW_SPONSOR_OFFERS      => 'WPCPM_Sponsor_Offers_View',
 		);
+		$class = $views[ (string) $view ] ?? '';
 
-		return $args[ (string) $view ] ?? '';
+		return '' !== $class && class_exists( $class ) ? (string) constant( $class . '::ARG_SHOW' ) : '';
 	}
 
 	/**
 	 * Whether the page draws a view now, asked for by its name in `?wpcpm_view=`: what `view()` answers with, what a
-	 * press may go back to (`WPCPM_Return`) and what an old address may lead to (`WPCPM_Admin_Redirects`). The two
-	 * views that read their own request, the cohort timeline and the AI Mentor transcripts, are not asked here.
+	 * press may go back to (`WPCPM_Return`) and what an old address may lead to (`WPCPM_Admin_Redirects`). The AI Mentor
+	 * transcripts, which read their own request, are not asked here. A name that is no view, as `watch` is since 1.123.148,
+	 * draws the Overview.
 	 *
 	 * @param string $view The view's name.
 	 * @return bool
@@ -542,9 +561,10 @@ final class WPCPM_Administrators_Dashboard {
 	public static function is_view( $view ) {
 		switch ( (string) $view ) {
 			case self::VIEW_REFERENCE:
-			case self::VIEW_WATCH:
 			case self::VIEW_STUDENTS:
 				return true;
+			case 'cohort-timeline':
+				return class_exists( 'WPCPM_Cohort_Timeline_View' );
 			case self::VIEW_SETTINGS:
 				return class_exists( 'WPCPM_Settings_View' );
 			case self::VIEW_TALKS:
@@ -561,6 +581,8 @@ final class WPCPM_Administrators_Dashboard {
 				return class_exists( 'WPCPM_Institution_Reports_View' ) && WPCPM_Institution_Reports_View::shown();
 			case self::VIEW_REGISTRATIONS:
 				return class_exists( 'WPCPM_Student_Registrations_View' ) && WPCPM_Student_Registrations_View::shown();
+			case self::VIEW_STUDENTS_QUIET:
+				return class_exists( 'WPCPM_Quiet_Students_View' ) && WPCPM_Quiet_Students_View::shown();
 			case self::VIEW_MENTOR_APPLICATIONS:
 				return class_exists( 'WPCPM_Mentor_Applications_View' ) && WPCPM_Mentor_Applications_View::shown();
 			case self::VIEW_SPONSORS:
@@ -587,7 +609,7 @@ final class WPCPM_Administrators_Dashboard {
 	 * and value is encoded here, because `add_query_arg()` puts new ones in as given. The returned address is
 	 * not escaped: a caller uses `esc_url()` in markup and `wp_safe_redirect()` for a redirect.
 	 *
-	 * @param string $view `overview`, `watch`, `cohort-timeline`, `ai-mentor`, `reference`, `students` or `mentors`.
+	 * @param string $view `overview`, `cohort-timeline`, `ai-mentor`, `reference`, `students` or `mentors`.
 	 * @return string '' while the page has no address.
 	 */
 	public static function view_url( $view = 'overview' ) {
@@ -605,19 +627,33 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The view that draws a card: Watch's cards on Watch, The program's on it, every other on the Overview.
+	 * The view that draws a card (`VIEW_CARDS`): every other card is the Overview's, and so is one whose view is not
+	 * drawn now.
 	 *
 	 * @param string $card The card's anchor key, as in `wpcpm-<key>`.
-	 * @return string `overview`, `watch` or `reference`.
+	 * @return string A view's name.
 	 */
 	public static function view_of( $card ) {
 		foreach ( self::VIEW_CARDS as $view => $cards ) {
 			if ( in_array( (string) $card, $cards, true ) ) {
-				return $view;
+				return self::is_view( $view ) ? $view : 'overview';
 			}
 		}
 
 		return 'overview';
+	}
+
+	/**
+	 * The address of the page a card is on: its view's, and for a card of Settings its page Site checks. While that view is
+	 * not there the address draws the Overview, whose line says what the card would.
+	 *
+	 * @param string $card The card's anchor key.
+	 * @return string Not escaped.
+	 */
+	private static function card_page( string $card ): string {
+		$view = self::view_of( $card );
+
+		return self::VIEW_SETTINGS === $view && self::is_view( $view ) ? WPCPM_Settings_View::checks_url() : (string) self::view_url( $view );
 	}
 
 	/**
@@ -637,7 +673,7 @@ final class WPCPM_Administrators_Dashboard {
 
 		$item = is_scalar( $item ) ? (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $item ) : '';
 
-		return self::view_url( self::view_of( $card ) ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . sanitize_key( (string) $card ) );
+		return self::card_page( (string) $card ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . sanitize_key( (string) $card ) );
 	}
 
 	/**
@@ -703,7 +739,7 @@ final class WPCPM_Administrators_Dashboard {
 	 * @return string '' while the page has no address.
 	 */
 	public static function asked_card_url( string $card, array $args = array(), string $item = '' ): string {
-		$page = '' === (string) self::page_url() ? '' : (string) self::view_url( self::view_of( $card ) );
+		$page = '' === (string) self::page_url() ? '' : self::card_page( $card );
 
 		return '' === $page ? '' : (string) add_query_arg( array( self::ARG_CARD => $card ) + $args, $page ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card );
 	}
@@ -752,7 +788,12 @@ final class WPCPM_Administrators_Dashboard {
 	 * @return array<string, array> Keyed by the strip's tile key.
 	 */
 	private static function queues( array $data ) {
-		$site = WPCPM_Administrators_Cards::site_keeps_record();
+		$site     = WPCPM_Administrators_Cards::site_keeps_record();
+		$students = $site ? (string) self::view_url( self::VIEW_STUDENTS ) : '';
+		// The Students view at one of its filters; '' where the dashboard has no page of its own.
+		$show = static function ( $filter ) use ( $students ) {
+			return '' === $students ? '' : add_query_arg( 'wpcpm_students_show', $filter, $students );
+		};
 
 		$queues = array(
 			'applications'         => array(
@@ -797,7 +838,7 @@ final class WPCPM_Administrators_Dashboard {
 			'graduation'           => array(
 				'card'   => 'graduation',
 				'title'  => __( 'Students waiting to graduate', 'wpcredits-program-manager' ),
-				'screen' => $site ? add_query_arg( 'wpcpm_students_show', 'pending', self::view_url( self::VIEW_STUDENTS ) ) : WPCPM_Admin_Redirects::students( '', array( 'wpcpm_student_status' => WPCPM_Program::STATUS_PENDING ) ),
+				'screen' => $site ? $show( 'pending' ) : WPCPM_Admin_Redirects::students( '', array( 'wpcpm_student_status' => WPCPM_Program::STATUS_PENDING ) ),
 				'rows'   => isset( $data['graduation'] ) ? (array) $data['graduation'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_graduation( isset( $data['graduation'] ) ? (array) $data['graduation'] : array() );
@@ -841,8 +882,10 @@ final class WPCPM_Administrators_Dashboard {
 			'sponsor_events'       => array(
 				'card'   => 'sponsor-events',
 				'title'  => __( 'Events', 'wpcredits-program-manager' ),
-				'screen' => WPCPM_Admin_Redirects::sponsors( 'queue', array(), 'sponsor-events', 'wpcpm-sponsor-events' ),
+				// The card is the one place that holds the plan of the program's own events, so its name opens it here.
+				'screen' => self::asked_card_url( 'sponsor-events' ),
 				'rows'   => isset( $data['sponsor_events']['waiting'] ) ? (array) $data['sponsor_events']['waiting'] : array(),
+				'coming' => ! empty( $data['sponsor_events']['upcoming'] ),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_sponsor_events( isset( $data['sponsor_events'] ) ? (array) $data['sponsor_events'] : array() );
 				},
@@ -891,7 +934,7 @@ final class WPCPM_Administrators_Dashboard {
 				'enrollments' => array(
 					'card'   => 'enrollments',
 					'title'  => __( 'Students waiting for a decision', 'wpcredits-program-manager' ),
-					'screen' => add_query_arg( 'wpcpm_students_show', 'registered', self::view_url( self::VIEW_STUDENTS ) ),
+					'screen' => $show( 'registered' ),
 					'rows'   => isset( $data['enrollment_queue'] ) ? (array) $data['enrollment_queue'] : array(),
 					'draw'   => static function () use ( $data ) {
 						WPCPM_Administrators_Cards::render_enrollment_queue( isset( $data['enrollment_queue'] ) ? (array) $data['enrollment_queue'] : array() );
@@ -946,9 +989,8 @@ final class WPCPM_Administrators_Dashboard {
 	 * @param array      $data   What `WPCPM_Administrators_Cards::collect()` returned.
 	 * @param array      $counts What `WPCPM_Administrators_Cards::counts()` returned.
 	 * @param array|null $only   The queues to read, by their keys; null for every one.
-	 * @return array `total`, `queues` (every queue, each with `n`, `anchor` and `since`, 0 for unknown),
-	 *               `watch` (how many of the cards to watch have something to look at) and `oldest`, the
-	 *               queue key whose item has waited longest, or ''.
+	 * @return array `total`, `queues` (every queue, each with `n`, `anchor` and `since`, 0 for unknown) and `oldest`,
+	 *               the queue key whose item has waited longest, or ''.
 	 */
 	private static function waiting( array $data, array $counts, $only = null ) {
 		$queues = self::queues( $data );
@@ -979,22 +1021,9 @@ final class WPCPM_Administrators_Dashboard {
 			}
 		}
 
-		// Watch counts the cards that have something to look at: the syncs that need a look and the locked
-		// accounts are both Syncs and health's, so they count once.
-		$watching = array();
-
-		foreach ( array( 'offers_low', 'duplicates', 'syncs', 'locked', 'quiet_students' ) as $key ) {
-			if ( ! empty( $counts[ $key ]['n'] ) ) {
-				$watching[ isset( $counts[ $key ]['card'] ) ? (string) $counts[ $key ]['card'] : $key ] = true;
-			}
-		}
-
-		$watch = count( $watching );
-
 		return array(
 			'total'  => $total,
 			'queues' => $queues,
-			'watch'  => $watch,
 			'oldest' => $oldest,
 		);
 	}
@@ -1067,8 +1096,8 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The menu: the Overview with the decisions that wait and Watch; a section each for the pages about students,
-	 * mentors and institutions (1.123.141), and about sponsors (1.123.143); The program and Program updates; a section for the screens in wp-admin; and
+	 * The menu: the Overview with the decisions that wait; a section each for the pages about students, mentors and
+	 * institutions (1.123.141), and about sponsors (1.123.143); The program and Program updates; a section for the screens in wp-admin; and
 	 * the help for Administrators.
 	 *
 	 * @param string $view   The view drawn, or `VIEW_GUIDE` on the Administrator guide.
@@ -1088,16 +1117,6 @@ final class WPCPM_Administrators_Dashboard {
 					/* translators: %s: how many things the reader has to act on, 1 or more. The same words stand for every number. */
 					'badge'   => $wait['total'] > 0 ? sprintf( __( '%s pending', 'wpcredits-program-manager' ), number_format_i18n( $wait['total'] ) ) : '',
 					'tone'    => 'red',
-				)
-			),
-			WPCPM_Dashboard_Frame::item(
-				__( 'Watch', 'wpcredits-program-manager' ),
-				self::view_url( self::VIEW_WATCH ),
-				'eye',
-				array(
-					'current' => self::VIEW_WATCH === $view,
-					'badge'   => $wait['watch'] > 0 ? number_format_i18n( $wait['watch'] ) : '',
-					'tone'    => 'amber',
 				)
 			),
 		);
@@ -1203,9 +1222,9 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The menu's Students section (1.123.141): the list, Registrations while its view is drawn, and the AI Mentor's
-	 * transcripts while the setting lists a login or a conversation is kept. No counts: what needs somebody is a card on
-	 * Overview.
+	 * The menu's Students section (1.123.141): the list, Registrations and Students gone quiet while their views are drawn,
+	 * and the AI Mentor's transcripts while the setting lists a login or a conversation is kept. No counts: what needs
+	 * somebody is a card on Overview, and what to keep an eye on is a line there.
 	 *
 	 * @param string $view The view drawn.
 	 * @return array[] Menu items.
@@ -1215,6 +1234,10 @@ final class WPCPM_Administrators_Dashboard {
 
 		if ( self::is_view( self::VIEW_REGISTRATIONS ) ) {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Registrations', 'wpcredits-program-manager' ), self::view_url( self::VIEW_REGISTRATIONS ), 'inbox', array( 'current' => self::VIEW_REGISTRATIONS === $view ) );
+		}
+
+		if ( self::is_view( self::VIEW_STUDENTS_QUIET ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Students gone quiet', 'wpcredits-program-manager' ), self::view_url( self::VIEW_STUDENTS_QUIET ), 'eye', array( 'current' => self::VIEW_STUDENTS_QUIET === $view ) );
 		}
 
 		if ( class_exists( 'WPCPM_Tutor_Transcripts_View' ) && WPCPM_Tutor_Transcripts_View::shown() ) {
@@ -1353,8 +1376,9 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The Overview: the head, the program's figures, then what waits. What to watch is its own view since
-	 * 1.123.71, `render_watch()`.
+	 * The Overview: the head, the program's figures, what waits for a decision, then what to keep an eye on: a line for
+	 * each thing that needs a look, with a link to the page that holds the list (`WPCPM_Overview_Lines`). The lists
+	 * themselves are on no part of this page, so it stays short enough to read each morning.
 	 *
 	 * @param array $data What `WPCPM_Administrators_Cards::collect()` returned.
 	 * @param array $wait What `waiting()` returned.
@@ -1364,11 +1388,17 @@ final class WPCPM_Administrators_Dashboard {
 		$asked   = $narrows ? WPCPM_Work_Filter::asked() : array();
 		$all     = (int) $wait['total'];
 		$chosen  = $narrows && WPCPM_Work_Filter::chosen( $asked );
+		// The kept count of the emails and codes, with a choice made too: the sentence about the lines it hides counts them.
+		$data['emails_codes'] = WPCPM_Emails_Codes_Card::counts();
+		$data['frozen']       = class_exists( 'WPCPM_People_Move_Card' ) ? WPCPM_People_Move_Card::frozen_line() : '';
+		$lines                = WPCPM_Overview_Lines::lines( $data );
 
 		if ( $chosen ) {
 			$other = $all - self::total_of( $wait, WPCPM_Work_Filter::QUEUES );
 			$shown = WPCPM_Work_Filter::narrow( $data, $asked );
 			$wait  = self::waiting( $shown, WPCPM_Administrators_Cards::counts( $shown ), WPCPM_Work_Filter::QUEUES );
+			$apart = WPCPM_Overview_Lines::elsewhere( $lines );
+			$lines = WPCPM_Overview_Lines::lines( $shown, $asked );
 		}
 
 		self::render_head( $wait, $chosen ? $all : null );
@@ -1378,17 +1408,8 @@ final class WPCPM_Administrators_Dashboard {
 			echo WPCPM_Work_Filter::fields( $asked, self::view_url( 'overview' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in fields().
 		}
 
-		if ( $chosen && $other > 0 ) {
-			$elsewhere = WPCPM_UI::intro(
-				sprintf(
-					/* translators: %s: how many decisions wait on the cards that are not shown. */
-					_n( 'Mentor applications and sponsors have no Administrator or country, so they are not shown here: %s more waits there.', 'Mentor applications and sponsors have no Administrator or country, so they are not shown here: %s more wait there.', $other, 'wpcredits-program-manager' ),
-					number_format_i18n( $other )
-				),
-				'muted'
-			);
-
-			echo $elsewhere; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		if ( $chosen ) {
+			self::render_elsewhere( $other, $apart );
 		}
 
 		// The outcome of a decision is held for the card it came from, which prints it at the top of its
@@ -1412,63 +1433,72 @@ final class WPCPM_Administrators_Dashboard {
 			)
 		);
 
-		echo '</div>';
-	}
-
-	/**
-	 * The Watch view (1.123.71): its head, then the cards to keep an eye on, each one row, folded, so the view
-	 * reads as a list (the concepts).
-	 *
-	 * @param array $data What `WPCPM_Administrators_Cards::collect()` returned.
-	 */
-	private static function render_watch( array $data ) {
-		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo self::page_name(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
-		printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'Watch', 'wpcredits-program-manager' ) );
-		printf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'What to keep an eye on this week: nothing here waits for a decision.', 'wpcredits-program-manager' ) );
-		echo '</div></header>';
-
-		// A decision on a card here, a sync run or a scan, comes back to this view (`card_url()`).
-		self::render_messages();
-		echo WPCPM_Dashboard_Card::SLOT; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed comment.
-
-		echo '<div class="wpcpm-overview wpcpm-overview--watch" id="wpcpm-watch">';
-
 		WPCPM_Dashboard_Card::group(
 			array_merge(
 				self::GROUP,
 				array(
-					'id'    => 'watch',
-					'title' => __( 'This week', 'wpcredits-program-manager' ),
-					'lead'  => __( 'Each card is one row, folded until you open it.', 'wpcredits-program-manager' ),
-					'cards' => static function () use ( $data ) {
-						WPCPM_Dashboard_Card::fold( true );
-
-						// Students and mentors move (People R1), first: the report of differences before the site keeps the
-						// record of students and mentors. It adds nothing to the Watch menu's badge.
-						if ( class_exists( 'WPCPM_People_Move_Card' ) ) {
-							// The report of differences (plan task A19), as the last fill left it; drawn as before any fill while its class is not loaded.
-							WPCPM_People_Move_Card::render( class_exists( 'WPCPM_People_Parity' ) ? WPCPM_People_Parity::read() : array() );
-						}
-
-						if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) ) {
-							WPCPM_Cohort_Timeline_View::render_card( isset( $data['cohort_timeline'] ) ? (array) $data['cohort_timeline'] : array() );
-						}
-
-						WPCPM_Administrators_Cards::render_offers_low( isset( $data['offers_low'] ) ? (array) $data['offers_low'] : array() );
-						WPCPM_Administrators_Cards::render_duplicates( isset( $data['duplicates'] ) ? (array) $data['duplicates'] : array() );
-						WPCPM_Administrators_Cards::render_interests( isset( $data['interests'] ) ? (array) $data['interests'] : array() );
-						WPCPM_Administrators_Cards::render_tiers_ending( isset( $data['tiers_ending'] ) ? (array) $data['tiers_ending'] : array() );
-						WPCPM_Administrators_Cards::render_health( $data['health'], $data['locked'] );
-						WPCPM_Administrators_Cards::render_quiet_students( isset( $data['quiet_students'] ) ? (array) $data['quiet_students'] : array() );
-
-						WPCPM_Dashboard_Card::fold( false );
+					'id'    => 'eye',
+					'title' => __( 'Keep an eye on', 'wpcredits-program-manager' ),
+					'lead'  => __( 'Nothing here waits for a decision.', 'wpcredits-program-manager' ),
+					'cards' => static function () use ( $lines ) {
+						echo WPCPM_Overview_Lines::render( $lines ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 					},
 				)
 			)
 		);
 
 		echo '</div>';
+	}
+
+	/**
+	 * What an Administrator or a country chosen leaves out, since it has neither: how many decisions, and how many of the
+	 * lines to keep an eye on. Nothing while it leaves out nothing.
+	 *
+	 * @param int $decisions How many decisions wait on the cards that are not shown.
+	 * @param int $lines     How many lines are not shown.
+	 */
+	private static function render_elsewhere( int $decisions, int $lines ) {
+		$words = array();
+
+		if ( $decisions > 0 ) {
+			$words[] = sprintf(
+				/* translators: %s: how many decisions wait on the cards that are not shown. */
+				_n( 'Mentor applications and sponsors have no Administrator or country, so %s more decision is not shown here.', 'Mentor applications and sponsors have no Administrator or country, so %s more decisions are not shown here.', $decisions, 'wpcredits-program-manager' ),
+				number_format_i18n( $decisions )
+			);
+		}
+
+		if ( $lines > 0 && array() === $words ) {
+			/* translators: %s: how many lines of the group Keep an eye on are not shown. */
+			$words[] = sprintf( _n( '%s line under Keep an eye on is about the whole program, so it is not shown here.', '%s lines under Keep an eye on are about the whole program, so they are not shown here.', $lines, 'wpcredits-program-manager' ), number_format_i18n( $lines ) );
+		} elseif ( $lines > 0 ) {
+			/* translators: %s: how many lines of the group Keep an eye on are not shown. The sentence before it says how many decisions are not shown. */
+			$words[] = sprintf( _n( '%s line under Keep an eye on is about the whole program, so it is not shown either.', '%s lines under Keep an eye on are about the whole program, so they are not shown either.', $lines, 'wpcredits-program-manager' ), number_format_i18n( $lines ) );
+		}
+
+		if ( array() !== $words ) {
+			echo WPCPM_UI::intro( implode( ' ', $words ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+	}
+
+	/**
+	 * The cards of the page Site checks of Settings: the scheduled tasks with what else the site checks about itself, then
+	 * the emails and the codes to go through by hand, while there are any. Until the site keeps the record of students and
+	 * mentors, the move to it and the duplicated students stand after them.
+	 *
+	 * @param array $data What `WPCPM_Administrators_Cards::collect()` returned.
+	 */
+	private static function render_checks( array $data ) {
+		WPCPM_Administrators_Cards::render_health( $data['health'], $data['locked'] );
+
+		WPCPM_Emails_Codes_Card::render( WPCPM_Emails_Codes_Card::read(), WPCPM_Settings_View::checks_url() );
+
+		if ( class_exists( 'WPCPM_People_Move_Card' ) ) {
+			// The report of differences (plan task A19), as the last fill left it; drawn as before any fill while its class is not loaded.
+			WPCPM_People_Move_Card::render( class_exists( 'WPCPM_People_Parity' ) ? WPCPM_People_Parity::read() : array() );
+		}
+
+		WPCPM_Administrators_Cards::render_duplicates( isset( $data['duplicates'] ) ? (array) $data['duplicates'] : array() );
 	}
 
 	/**
@@ -1540,7 +1570,7 @@ final class WPCPM_Administrators_Dashboard {
 
 		if ( 0 === $total ) {
 			printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'Nothing waits for you today', 'wpcredits-program-manager' ) );
-			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'No queue needs a decision. What to keep an eye on this week is under Watch.', 'wpcredits-program-manager' ) );
+			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'No queue needs a decision.', 'wpcredits-program-manager' ) );
 			echo '</div></header>';
 
 			return;
@@ -1688,8 +1718,8 @@ final class WPCPM_Administrators_Dashboard {
 	 * The Waiting group's body: a card for each queue with something in it, its row saying how long the
 	 * oldest has waited; the mentor applications as a row that opens their screen; and one sentence that
 	 * names every empty queue, each name a link to its screen, so nothing seems to have gone. A card whose
-	 * queue is empty is drawn after all while it holds the outcome of the decision just taken. The Events card
-	 * is drawn whether or not an event waits, and is never named among the empty queues (1.123.93).
+	 * queue is empty is drawn after all while it holds the outcome of the decision just taken, and the Events
+	 * card also while an event is coming up.
 	 *
 	 * @param array $wait What `waiting()` returned.
 	 */
@@ -1705,17 +1735,18 @@ final class WPCPM_Administrators_Dashboard {
 		foreach ( $wait['queues'] as $key => $queue ) {
 			$held = '' !== $target && $target === $queue['anchor'];
 
-			// The Events card holds the events coming up and the plan of the program's own too, so it stays when no
-			// event waits, at its place, with the cue Open: nothing on it waits for a decision (the owner, 15 November
-			// 2026). It counts nothing more: `waiting()` counted only what waits.
-			$stays = 'sponsor_events' === $key && $queue['n'] <= 0;
+			// The Events card stays while an event is coming up, at its place, with the cue Open: nothing on it waits for a
+			// decision, and it counts nothing more, since `waiting()` counted only what waits. With none coming up it is
+			// named with the empty queues, and its name opens it, for the plan of the program's own events.
+			$stays = ! empty( $queue['coming'] ) && $queue['n'] <= 0;
 
 			// So does a card the address asks for: an email's link to a decided application, a page of the decided ones,
 			// and the name of an empty queue whose card is the one place that lists it (1.123.139).
 			$stays = $stays || ( ! empty( $queue['asked'] ) && $queue['n'] <= 0 );
 
 			if ( $queue['n'] <= 0 && ! $held && ! $stays ) {
-				$empty[] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( (string) $queue['screen'] ), esc_html( (string) $queue['title'] ) );
+				// The name alone where there is no address: the Events card is on this page, which may have none of its own.
+				$empty[ $key ] = '' === (string) $queue['screen'] ? esc_html( (string) $queue['title'] ) : sprintf( '<a href="%1$s">%2$s</a>', esc_url( (string) $queue['screen'] ), esc_html( (string) $queue['title'] ) );
 				continue;
 			}
 
@@ -1752,8 +1783,9 @@ final class WPCPM_Administrators_Dashboard {
 		$count = count( $empty );
 
 		// The sentence is the group's note, 22px under the last row (parts.css); its words and links are today's. Once the
-		// site keeps the record two of the screens are views of this page, so the sentence does not say wp-admin.
-		$site = WPCPM_Administrators_Cards::site_keeps_record();
+		// site keeps the record two of the screens are views of this page, and the Events card is on it before that, so the
+		// sentence does not say wp-admin.
+		$site = WPCPM_Administrators_Cards::site_keeps_record() || isset( $empty['sponsor_events'] );
 
 		printf(
 			'<p class="wpcpm-ui-group__note">%s</p>',
@@ -1771,7 +1803,7 @@ final class WPCPM_Administrators_Dashboard {
 							/* translators: 1: a number of queues, 2: their names, each a link, as a list. */
 							: _n( 'Nothing waits in the %1$s other queue: %2$s. Its name opens its screen in wp-admin.', 'Nothing waits in the %1$s other queues: %2$s. Each name opens its screen in wp-admin.', $count, 'wpcredits-program-manager' ) ),
 					number_format_i18n( $count ),
-					wp_sprintf( '%l', $empty )
+					wp_sprintf( '%l', array_values( $empty ) )
 				),
 				array( 'a' => array( 'href' => array() ) )
 			)

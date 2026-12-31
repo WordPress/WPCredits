@@ -28,28 +28,63 @@ final class WPCPM_Settings_View {
 	const ARG_PAGE = 'wpcpm_settings';
 
 	/**
+	 * The page that holds no setting: what the site found out about itself, as whether its scheduled tasks run. It is on
+	 * the dashboard alone, whose cards it draws.
+	 */
+	const PAGE_CHECKS = 'checks';
+
+	/**
 	 * Draw the view.
 	 *
 	 * @param array $frame What the dashboard gives the view: `page_name` (the page's H1, escaped markup, or '') and
-	 *                     `messages` (a callable that prints the page's outcomes, after the head).
+	 *                     `messages` (a callable that prints the page's outcomes, after the head), and `checks` (a
+	 *                     callable that prints the cards of Site checks).
 	 */
 	public static function render( array $frame = array() ) {
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
 		}
 
+		$checks = self::is_checks() && isset( $frame['checks'] ) && is_callable( $frame['checks'] );
+
 		printf(
 			'<header class="wpcpm-head"><div class="wpcpm-head__copy">%1$s<p class="wpcpm-head__title">%2$s</p><p class="wpcpm-head__lede">%3$s</p></div></header>',
 			isset( $frame['page_name'] ) ? $frame['page_name'] : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
 			esc_html__( 'Settings', 'wpcredits-program-manager' ),
-			esc_html__( 'Each card has its own Save, which changes what is on that card and nothing else.', 'wpcredits-program-manager' )
+			$checks
+				? esc_html__( 'What the site checks about itself. Overview says when something here needs a look.', 'wpcredits-program-manager' )
+				: esc_html__( 'Each card has its own Save, which changes what is on that card and nothing else.', 'wpcredits-program-manager' )
 		);
 
 		if ( isset( $frame['messages'] ) && is_callable( $frame['messages'] ) ) {
 			call_user_func( $frame['messages'] );
 		}
 
+		if ( $checks ) {
+			WPCPM_Settings_Cards::render_checks( $frame['checks'] );
+
+			return;
+		}
+
 		WPCPM_Settings_Cards::render_page( self::shown() );
+	}
+
+	/**
+	 * Whether the address asks for the page Site checks, and the dashboard is there to draw it.
+	 *
+	 * @return bool
+	 */
+	public static function is_checks(): bool {
+		return self::PAGE_CHECKS === WPCPM_Request::key( self::ARG_PAGE ) && self::on_dashboard();
+	}
+
+	/**
+	 * The address of the page Site checks.
+	 *
+	 * @return string Not escaped; '' while the dashboard has no page.
+	 */
+	public static function checks_url(): string {
+		return self::on_dashboard() ? (string) add_query_arg( array( self::ARG_PAGE => self::PAGE_CHECKS ), self::url() ) : '';
 	}
 
 	/**

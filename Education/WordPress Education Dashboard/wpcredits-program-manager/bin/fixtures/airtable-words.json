@@ -454,9 +454,9 @@
 			"The names of the linked rows could not be read from Airtable, so nothing was written."
 		],
 		"includes/modules/class-wpcpm-people-guard.php": [
-			"The students' and mentors' record was not moved: %d student who is current on the site is gone from Airtable. Find them on the Watch card under Good to know, put the row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.",
-			"The students' and mentors' record was not moved: %d students who are current on the site are gone from Airtable. Find them on the Watch card under Good to know, put each row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.",
-			"The students' and mentors' record was not moved: a row changed in Airtable after the last fill. Find it on the Watch card, then run wp wpcredits people_fill twice and this command again.",
+			"The students' and mentors' record was not moved: %d student who is current on the site is gone from Airtable. Find them in Settings, on Site checks, under Good to know, put the row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.",
+			"The students' and mentors' record was not moved: %d students who are current on the site are gone from Airtable. Find them in Settings, on Site checks, under Good to know, put each row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.",
+			"The students' and mentors' record was not moved: a row changed in Airtable after the last fill. Find it in Settings, on Site checks, then run wp wpcredits people_fill twice and this command again.",
 			"The students' and mentors' record was not moved: the Airtable steps of the day are not confirmed. Read the list above, and run the command again with --yes once each is done.",
 			"The students' and mentors' record was not moved: the institutions' record is still Airtable's. Move it first, then run the command again.",
 			"The students' and mentors' record was not moved: the site owed Airtable %s when the freeze began. Run wp wpcredits people_freeze off, settle them as wp wpcredits people_owed says, and start the sitting again.",

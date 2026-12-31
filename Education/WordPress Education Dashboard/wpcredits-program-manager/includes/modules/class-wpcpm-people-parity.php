@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * After each fill, the fill's problems and every difference between what the site shows today (the copies the two
- * syncs write) and what the site's record would show, kept in one private option for the Watch card and for
+ * syncs write) and what the site's record would show, kept in one private option for the move card and for
  * `wp wpcredits people_parity`.
  *
  * **A fill compares its own groups** (the controller's rulings of A19's first fix round, which win over item 113 and

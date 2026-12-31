@@ -2348,7 +2348,7 @@ class WPCPM_Settings_Screen {
 	 * drawn there says only why it did nothing, so the line follows it). While the record is off,
 	 * else, that the setting was turned off outside the switch and how to finish the way back it is owed; else, after a
 	 * completed one, when the record went back to Airtable and how many accounts it kept, read from the newest sitting
-	 * it set aside, in the Watch card's UTC form. '' when there is nothing to say, or where the switch or that card is
+	 * it set aside, in the move card's UTC form. '' when there is nothing to say, or where the switch or that card is
 	 * not loaded.
 	 *
 	 * @param bool $on      Whether the record is on.
@@ -2455,7 +2455,7 @@ class WPCPM_Settings_Screen {
 			WPCPM_Settings_Rows::close_row(
 				$filling,
 				array(
-					__( 'No page reads that record until the move; the Watch view\'s card Students and mentors move shows what each fill found.', 'wpcredits-program-manager' ),
+					__( 'No page reads that record until the move; Students and mentors move, in Settings on Site checks, shows what each fill found.', 'wpcredits-program-manager' ),
 					__( 'Off, the syncs read Airtable as they do now and fill nothing.', 'wpcredits-program-manager' ),
 				)
 			);
@@ -2466,7 +2466,7 @@ class WPCPM_Settings_Screen {
 		// Save that ticks it is refused with the command's sentence; unticked, it is the way back. A sentence the last
 		// Save kept for it (that refusal, or that it was left on) is drawn at the box, which then carries the id the
 		// summary leads to; with none, the row is as it always was. While the site keeps the record, the time the switch
-		// turned it on, once the switch has stamped it, in the Watch card's UTC form, or "the switch" where that card is
+		// turned it on, once the switch has stamped it, in the move card's UTC form, or "the switch" where that card is
 		// not loaded. Then what a way back did or is owed (`way_back_line()`), when there is anything to say, and what
 		// the last Save's way back said after its counts, as a short list.
 		$people = __( 'Students\' and mentors\' record', 'wpcredits-program-manager' );

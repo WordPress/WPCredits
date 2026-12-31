@@ -1,6 +1,6 @@
 <?php
 /**
- * Whose work the Overview and Watch show (1.123.137): one choice of an Administrator and a country for every card.
+ * Whose work the Overview and Students gone quiet show (1.123.137): one choice of an Administrator and a country for every card.
  *
  * - The rule of whose a school is, is Partnerships' own (`WPCPM_Institution_Talks_View::looked_after_by()`), so a person
  *   chosen here holds the schools Partnerships and the Students list hold for them. That class is the real one here; the
@@ -180,7 +180,7 @@ ck( 'an application is held by its own Administrator and country', array(
 ck( 'the address keeps the choices made, and only those', array( WPCPM_Work_Filter::args( $none ), WPCPM_Work_Filter::args( asked( '7', 'Poland' ) ) ), array( array(), array( WPCPM_Work_Filter::ARG_ADMIN => '7', WPCPM_Work_Filter::ARG_COUNTRY => 'Poland' ) ) );
 ck( 'and says whether anything is chosen', array( WPCPM_Work_Filter::chosen( $none ), WPCPM_Work_Filter::chosen( asked( null, 'none' ) ) ), array( false, true ) );
 
-/* What the Overview and Watch draw, narrowed. */
+/* What the Overview and Students gone quiet draw, narrowed. */
 
 $row  = static function ( $school, $more = array() ) { return array( 'institution' => $school ) + $more; };
 $data = array(

@@ -999,8 +999,9 @@ ck( 'and the syncs open the Syncs card on this page: the Overview\'s own address
 // Duplicated students card from what its reader gives a site with no scan yet, which carries the
 // finder's address, and the Events card while Sponsor tiers is on, which it waits for; its id and its
 // row action are read out of it. The strip's tile has to open that card, so a tile pointed at another
-// card fails here too. Thirteen cards carry a row action (the students waiting to graduate since 1.123.93); the syncs and the locked accounts are left
-// out, since their card, Syncs and health, has none.
+// card fails here too. Twelve cards carry a row action (the students waiting to graduate since 1.123.93); the syncs and the locked accounts are left
+// out, since their card, Syncs and health, has none. The offers running low have no card since 1.123.148: Offers and codes
+// marks each one, and their address is held above and, with the screen moved, below.
 $GLOBALS['overview_reads'] = array( 'events_shown' => true );
 $cards_drawn               = array(
 	'applications'         => card_drawn( static function () { WPCPM_Administrators_Cards::render_applications( array() ); } ),
@@ -1014,7 +1015,6 @@ $cards_drawn               = array(
 	'sponsor_events'       => card_drawn( static function () { WPCPM_Administrators_Cards::render_sponsor_events( array() ); } ),
 	'sponsor_agreements'   => card_drawn( static function () { WPCPM_Administrators_Cards::render_sponsor_agreements( array() ); } ),
 	'sponsor_reports'      => card_drawn( static function () { WPCPM_Administrators_Cards::render_sponsor_reports( array() ); } ),
-	'offers_low'           => card_drawn( static function () { WPCPM_Administrators_Cards::render_offers_low( array() ); } ),
 	'duplicates'           => card_drawn( static function () { WPCPM_Administrators_Cards::render_duplicates( WPCPM_Administrators_Cards::duplicates() ); } ),
 );
 $GLOBALS['overview_reads'] = array();
@@ -1027,7 +1027,7 @@ foreach ( $cards_drawn as $key => $drawn_card ) {
 	$cards_open[ $key ] = array( '#' . $drawn_card[0], $drawn_card[1] );
 }
 
-ck( 'each tile opens the place its card on the Administrator Dashboard opens: the tile names the card, and the chip here to the address the card\'s row action carries, for the twelve cards that carry one, the four institution cards, the Students waiting to graduate card, the six sponsor cards and the Duplicated students card; the syncs and the locked accounts are left out, since their card, Syncs and health, has no row action',
+ck( 'each tile opens the place its card on the Administrator Dashboard opens: the tile names the card, and the chip here to the address the card\'s row action carries, for the twelve cards that carry one, the four institution cards, the Students waiting to graduate card, the sponsor cards and the Duplicated students card; the syncs and the locked accounts are left out, since their card, Syncs and health, has no row action',
 	$tiles_open,
 	$cards_open );
 
@@ -1427,11 +1427,12 @@ ck( 'site mode: each institutions count opens its own card on the Administrator 
 	'agreements'   => 'https://site.example/administrator-dashboard/#wpcpm-agreements',
 	'reports'      => 'https://site.example/administrator-dashboard/#wpcpm-reports',
 	'requests'     => 'https://site.example/administrator-dashboard/#wpcpm-requests',
-	'locked'       => 'https://site.example/administrator-dashboard/?wpcpm_view=watch#wpcpm-health',
+	'locked'       => 'https://site.example/administrator-dashboard/?wpcpm_view=settings&wpcpm_settings=checks#wpcpm-health',
 ) );
 
 // The sponsors' screen moves by itself, whoever keeps the students' record: once it has, each of its counts opens its
-// card on the Administrator Dashboard, drawn even when nothing waits in it by then; the offers running low are on Watch.
+// card on the Administrator Dashboard, drawn even when nothing waits in it by then; the offers running low their page,
+// Offers and codes, where that is loaded, and here, where it is not, their line on the Overview.
 if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
 	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
 }
@@ -1447,7 +1448,7 @@ ck( 'with the sponsors\' screen moved each of its counts opens its own card, and
 		'sponsor_events'       => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-events#wpcpm-sponsor-events',
 		'sponsor_agreements'   => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-agreements#wpcpm-sponsor-agreements',
 		'sponsor_reports'      => 'https://site.example/administrator-dashboard/?wpcpm_card=sponsor-reports#wpcpm-sponsor-reports',
-		'offers_low'           => 'https://site.example/administrator-dashboard/?wpcpm_view=watch&wpcpm_card=offers-low#wpcpm-offers-low',
+		'offers_low'           => 'https://site.example/administrator-dashboard/?wpcpm_card=offers-low#wpcpm-offers-low',
 	),
 	array(),
 ) );

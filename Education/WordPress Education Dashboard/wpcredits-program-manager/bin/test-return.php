@@ -181,7 +181,7 @@ ck( 'and with the list it was made on, that list; a view with one list alone, an
 	) );
 ck( 'and what that list was narrowed to, sorted by and its page: the list\'s own arguments alone, one value each',
 	array(
-		$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_show' => 'locked', 'wpcpm_return_list' => array( 'wpcpm_accounts_country' => 'Côte & co', 'wpcpm_accounts_page' => '2', 'wpcpm_accounts_show' => 'x', 'wpcpm_accounts_find' => array( 'a' ), 'wpcpm_view' => 'watch', 'wpcpm_accounts_x"y' => '1', 'wpcpm_accounts_admin' => '' ) ) ),
+		$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_show' => 'locked', 'wpcpm_return_list' => array( 'wpcpm_accounts_country' => 'Côte & co', 'wpcpm_accounts_page' => '2', 'wpcpm_accounts_show' => 'x', 'wpcpm_accounts_find' => array( 'a' ), 'wpcpm_view' => 'sponsors', 'wpcpm_accounts_x"y' => '1', 'wpcpm_accounts_admin' => '' ) ) ),
 		$to( array( 'wpcpm_return_view' => 'talks', 'wpcpm_return_list' => array( 'wpcpm_accounts_country' => 'Polska' ) ) ),
 		$to( array( 'wpcpm_return_view' => 'institution-accounts', 'wpcpm_return_list' => 'wpcpm_accounts_page' ) ),
 	),

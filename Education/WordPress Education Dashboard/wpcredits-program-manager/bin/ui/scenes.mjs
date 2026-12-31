@@ -113,7 +113,7 @@ export const FOLDED_WIDTHS = [1110, 1200];
 export const SPONSOR_AGREEMENT_WIDTHS = [601, 782, 1015];
 // Gate 4: the widths between the phone and the desktop, where the card heads change their form by the main
 // area's width (a container query at 800px, parts.css): the Overview as it loads, all open and with Institution
-// applications open, Watch and The program as they load and all open, the menu as the frame draws it there.
+// applications open, Students gone quiet and The program as they load and all open, the menu as the frame draws it there.
 export const MID_WIDTHS = [601, 700, 768, 782, 783, 900, 927, 928, 1000, 1024];
 // The Events card at 1015 too: an item header whose call link is too long for one line; gate 7: at 601, 768, 928
 // and 1024 as well, where its head takes its two forms with no event waiting.
@@ -125,9 +125,9 @@ export const GRADUATION_WIDTHS = [601, 700, 716, 768, 782, 783, 880, 900, 927, 9
 // the Requests card (its Recently closed list in the narrow form) at the widths of the narrow form.
 export const REPORTS_WIDTHS = [601, 768, 1015];
 export const REQUESTS_WIDTHS = [601, 768];
-// Gate 6: Watch with every card open also at 716 (682px of main area, where Syncs and health and Students gone
-// quiet take four pairs a line) and 880 (their last stacked width).
-export const WATCH_WIDTHS = [716, 880];
+// Gate 6: Students gone quiet, and Settings' Site checks with its Scheduled tasks and health, also at 716 (682px of
+// main area, where their tables take four pairs a line) and 880 (their last stacked width).
+export const LIST_WIDTHS = [716, 880];
 // The Institution Dashboard in the dashboards' frame (the frame's design, sections 3 and 7): every view of every kind of
 // reader at the seventeen widths where its menu, its head and its tables change form (the in-between widths and the
 // stacking widths, with the phone and the desktop).
@@ -747,7 +747,6 @@ const ADMIN = (page, tab = '') => '/wp-admin/admin.php?page=' + page + (tab ? '&
 // (the plan's Tasks 9 to 17).
 export const CARDS = {
   overview: { path: DASH, keys: ['mentor-applications', 'applications', 'agreements', 'requests', 'reports', 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-events', 'sponsor-agreements', 'sponsor-reports'] },
-  watch: { path: DASH + '?wpcpm_view=watch', keys: ['cohort-timeline', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students'] },
   'the-program': { path: DASH + '?wpcpm_view=reference', keys: ['sponsors', 'programs', 'mentor-engagement', 'tools'] },
 };
 
@@ -788,8 +787,8 @@ export function scenes({ graduation = false } = {}) {
   // Decide panel pressed open.
   add('admin-dashboard', 'overview', 'closed', DASH, { note: 'as it loads', ...mid() });
   add('admin-dashboard', 'overview', 'all-open', DASH, { act: { open: 'main' }, ...mid() });
-  add('admin-dashboard', 'watch', 'closed', CARDS.watch.path, mid());
-  add('admin-dashboard', 'watch', 'all-open', CARDS.watch.path, { act: { open: 'main' }, ...mid(WATCH_WIDTHS) });
+  add('admin-dashboard', 'students-quiet', 'closed', DASH + '?wpcpm_view=students-quiet', mid());
+  add('admin-dashboard', 'students-quiet', 'all-open', DASH + '?wpcpm_view=students-quiet', { act: { open: 'main' }, ...mid(LIST_WIDTHS) });
   add('admin-dashboard', 'the-program', 'closed', CARDS['the-program'].path, mid());
   add('admin-dashboard', 'the-program', 'all-open', CARDS['the-program'].path, { act: { open: 'main' }, ...mid(STACK_WIDTHS) });
   add('admin-dashboard', 'the-program', 'all-open-menu-folded', CARDS['the-program'].path, { act: { open: 'main' }, onlyWidths: FOLDED_WIDTHS, folded: true, note: 'the side menu folded (Collapse menu)' });
@@ -801,9 +800,9 @@ export function scenes({ graduation = false } = {}) {
     add('admin-dashboard', `cohort-timeline-${page}`, 'closed', DASH + `?wpcpm_view=cohort-timeline&wpcpm_page=${page}`);
   }
   // Settings: a page for each group of cards, as it opens and with every list and card open.
-  for (const [name, at] of [['forms', ''], ['emails', '&wpcpm_settings=emails'], ['students', '&wpcpm_settings=students'], ['mentors', '&wpcpm_settings=mentors'], ['institutions', '&wpcpm_settings=institutions'], ['areas', '&wpcpm_settings=areas'], ['sponsors', '&wpcpm_settings=sponsors']]) {
+  for (const [name, at] of [['forms', ''], ['emails', '&wpcpm_settings=emails'], ['students', '&wpcpm_settings=students'], ['mentors', '&wpcpm_settings=mentors'], ['institutions', '&wpcpm_settings=institutions'], ['areas', '&wpcpm_settings=areas'], ['sponsors', '&wpcpm_settings=sponsors'], ['checks', '&wpcpm_settings=checks']]) {
     add('admin-dashboard', `settings-${name}`, 'closed', DASH + '?wpcpm_view=settings' + at);
-    add('admin-dashboard', `settings-${name}`, 'all-open', DASH + '?wpcpm_view=settings' + at, { act: { open: 'main' } });
+    add('admin-dashboard', `settings-${name}`, 'all-open', DASH + '?wpcpm_view=settings' + at, { act: { open: 'main' }, ...(name === 'checks' ? { widths: LIST_WIDTHS } : {}) });
   }
   for (const [view, { path, keys }] of Object.entries(CARDS)) {
     for (const key of keys) {

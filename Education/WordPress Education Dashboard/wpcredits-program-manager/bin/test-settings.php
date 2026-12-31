@@ -4451,7 +4451,7 @@ ck( 'the Advanced tab draws one people_shadow row, its label, its box unticked, 
     array(
         substr_count( $shadow_html, 'name="people_shadow"' ),
         false !== $shadow_at,
-        1 === preg_match( '#name="people_shadow" value="1"> Fill the site\'s record from Airtable at each sync</label><p class="description">[^<]*</p><details[^>]*>.*?<p>No page reads that record until the move; the Watch view\'s card Students and mentors move shows what each fill found\.</p><p>Off, the syncs read Airtable as they do now and fill nothing\.</p></details>\s*</td></tr>#s', $shadow_html ),
+        1 === preg_match( '#name="people_shadow" value="1"> Fill the site\'s record from Airtable at each sync</label><p class="description">[^<]*</p><details[^>]*>.*?<p>No page reads that record until the move; Students and mentors move, in Settings on Site checks, shows what each fill found\.</p><p>Off, the syncs read Airtable as they do now and fill nothing\.</p></details>\s*</td></tr>#s', $shadow_html ),
         false !== strpos( $shadow_html, 'about ' . $shadow_label ),
     ),
     array( 1, true, true, true ) );
@@ -4602,11 +4602,11 @@ store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) );
 $on_since_no_card = array( class_exists( 'WPCPM_People_Move_Card' ), 1 === preg_match( '#<p class="description">On since the switch\.</p><details#', draw_settings( 'advanced' ) ) );
 
-ck( 'on, with step 7 stamped, where the Watch card that writes a time in UTC is not loaded: On since says the switch, and no time',
+ck( 'on, with step 7 stamped, where the move card that writes a time in UTC is not loaded: On since says the switch, and no time',
     $on_since_no_card,
     array( false, true ) );
 
-// The Watch card's form of a time has one home: its own class, loaded from here on.
+// The move card's form of a time has one home: its own class, loaded from here on.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
 
 $screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php' );
@@ -4621,7 +4621,7 @@ $on_since_html = draw_settings( 'advanced' );
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $on_no_stamp_html = draw_settings( 'advanced' );
 
-ck( 'on, with step 7 stamped, the box is ticked and On since says the time in the Watch card\'s UTC form, right after the description; on with no stamp, no On since',
+ck( 'on, with step 7 stamped, the box is ticked and On since says the time in the move card\'s UTC form, right after the description; on with no stamp, no On since',
     array(
         1 === preg_match( '#name="people_on_site" value="1" checked#', $on_since_html ),
         1 === preg_match( '#name="people_on_site"[^>]*>[^<]*</label><p class="description">[^<]*</p><p class="description">On since Monday 28 December, 02:05' . "\u{00A0}" . 'UTC\.</p><details#', $on_since_html ),
@@ -4823,7 +4823,7 @@ $kept_line = '<p class="description">Keep this ticked: unticked and saved, the s
 ck( 'off with a way back cut short: the row says so and how to finish it, on a line of its own right after the description',
 	record_row_lines( $cut_html ),
 	$cut_line );
-ck( 'off after a completed way back: when the record went back to Airtable, in the Watch card\'s UTC form, and how many accounts were kept, read from the sitting set aside',
+ck( 'off after a completed way back: when the record went back to Airtable, in the move card\'s UTC form, and how many accounts were kept, read from the sitting set aside',
 	record_row_lines( $went_html ),
 	$went_line( 'Monday 28 December, 02:30', 2 ) );
 ck( 'two sittings set aside: the newest is said, one account in the singular',
@@ -5439,15 +5439,17 @@ ck( 'off: a Save with the box as drawn asks nothing and writes no row, and saves
 
 store_settings( $defaults );
 
+// Both digests were taken again in 1.123.148, when the sentence that names the card Students and mentors move said where
+// it stands now, on Site checks: with the old sentence put back, the drawings gave the digests they had.
 ck( 'off: the Advanced tab with every setting as it ships is the drawing before the row was added, but for the row and its fingerprint',
     md5( tab_without_record_row( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ),
-    '2bfe12e7326f9a80d8056dbcc51aeefc' );
+    'b9841366aafee6ae22827c3ca8ebbaec' );
 
 // And with the row left in: the whole tab, the record's row and its fingerprint included, is byte for byte the drawing
 // taken before the row could carry a sentence kept for it.
 ck( 'off: the whole Advanced tab with every setting as it ships, the record\'s row included, is byte for byte the drawing taken before the row drew a kept sentence',
     md5( tab_without_sync_row( draw_settings( 'advanced' ) ) ),
-    'e3bf8e9ad0d29bd4a46416af7a6a45a8' );
+    'f3ad348a5a2e4c96f274336b56730662' );
 
 unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );

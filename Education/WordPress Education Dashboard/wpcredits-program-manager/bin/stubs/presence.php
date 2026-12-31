@@ -14,7 +14,7 @@ final class WPCPM_Presence {
 	/** @var string What each of them draws. */
 	public static $box = '';
 
-	/** @var string What Watch says about the check on who is online. */
+	/** @var string What Scheduled tasks and health says about the check on who is online. */
 	public static $health = '';
 
 	public static function health_line(): string {

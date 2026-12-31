@@ -692,6 +692,7 @@ $named_options = array(
 	'wpcpm_sign_ins_version',              // WPCPM_Sign_Ins::OPT_VERSION.
 	'wpcpm_sign_ins_since',                // WPCPM_Sign_Ins::OPT_SINCE.
 	'wpcpm_student_flags',                 // WPCPM_Student_Flags::OPT_SNAPSHOT.
+	'wpcpm_emails_codes_count',            // WPCPM_Emails_Codes_Card::OPT_COUNT, how many emails and codes Overview says (1.123.148).
 	'wpcpm_student_flags_on_since',        // WPCPM_Student_Flags::OPT_ON_SINCE.
 	'wpcpm_student_flags_weekly',          // WPCPM_Student_Flags::OPT_WEEKLY.
 	'wpcpm_student_flags_lock',            // WPCPM_Student_Flags::LOCK: a run that died holding it.

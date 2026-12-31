@@ -359,6 +359,7 @@ require_once __DIR__ . '/stubs/cleaners.php';
 require_once __DIR__ . '/stubs/specialchars.php';
 require_once __DIR__ . '/../includes/class-wpcpm-admin-redirects.php';
 require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
+require_once __DIR__ . '/../includes/class-wpcpm-plain-text.php';
 // The shared parts and the refusal markup their fields print (Task 13a): the decision is drawn on them behind the switch.
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
 define( 'WPCPM_VERSION', '0.0.0-test' );
@@ -1140,6 +1141,13 @@ $GLOBALS['post']     = get_post( $pid );
 $GLOBALS['singular'] = true;
 $banner = WPCPM_Sponsor_Posts::filter_content( '<p>Body</p>' );
 ck( 'the banner opens the content with the company and its site', array( 0 === strpos( $banner, '<aside class="wpcpm-sponsor-byline">' ), false !== strpos( $banner, 'href="https://sponsor.example"' ), false !== strpos( $banner, 'A guide from <a' ), false !== strpos( $banner, 'a sponsor of the WordPress Credits program' ), substr( $banner, -11 ) ), array( true, true, true, true, '<p>Body</p>' ) );
+// The banner joins the post at 6 and is no block, and WordPress looks for short codes at 11: one in the name a sponsor
+// typed would run for every reader of the post (1.123.148).
+$typed_name = $GLOBALS['index'][ $S ]['name'];
+$GLOBALS['index'][ $S ]['name'] = 'Example [audio] Company';
+$bracketed = WPCPM_Sponsor_Posts::filter_content( '<p>Body [gallery]</p>' );
+ck( 'a short code in the name a sponsor typed does not run: the banner has no opening bracket, a reader sees the name as typed, and the post keeps its own short codes', array( strpos( (string) strstr( $bracketed, '</aside>', true ), '[' ), false !== strpos( html_entity_decode( $bracketed, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), '>Example [audio] Company</a>' ), substr( $bracketed, -21 ) ), array( false, true, '<p>Body [gallery]</p>' ) );
+$GLOBALS['index'][ $S ]['name'] = $typed_name;
 $GLOBALS['logo'] = array( 'url' => 'https://example.test/logo.png' );
 $GLOBALS['post'] = get_post( $pid );
 $GLOBALS['singular'] = true;

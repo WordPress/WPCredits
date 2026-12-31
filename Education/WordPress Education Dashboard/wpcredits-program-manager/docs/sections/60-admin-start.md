@@ -2,16 +2,16 @@
 
 Sign in with your own account and open the Administrator Dashboard at /administrator-dashboard/. Only Administrators can open it.
 
-A red number in the side menu counts decisions that wait for you. An amber number counts things to look at.
+A red number in the side menu counts decisions that wait for you. The amber number beside **Partnerships** counts your own follow-ups that are due.
 
 The side menu has sections. Press **Students**, **Mentors**, **Institutions**, **Sponsors** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
 
 | Section | Page | What you do there |
 | --- | --- | --- |
-| None | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. |
-| None | **Watch** | Look at what may need care. Nothing here waits for a decision. |
+| None | **Overview** | Decide what waits. **Review the oldest** opens the one that has waited longest. Under it, **Keep an eye on** says what else needs a look, each line with a link that opens it. A line with a red mark is first. |
 | **Students** | **All students** | Find a student, enroll, change, graduate, invite. |
 | **Students** | **Registrations** | Look up who registered through the form, and what happened to each registration. |
+| **Students** | **Students gone quiet** | Follow up students nobody has heard from. |
 | **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
 | **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
 | **Mentors** | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
@@ -23,7 +23,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
-| None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. |
+| None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
 
 The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
 
@@ -37,16 +37,16 @@ When another Administrator has the same student, mentor or school open, a line a
 2. Press **Show**. The title says how many of all decisions you see.
 3. To see everything again, press **Clear all**.
 
-Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. **Students gone quiet** on **Watch** has the same two fields.
+Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. Under **Keep an eye on**, only the line about quiet students follows your choice. The page **Students gone quiet** has the same two fields.
 
 ### Find, sort and download a long list
 
-**All students**, **Registrations**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors** and **Offers and codes** work the same way.
+**All students**, **Registrations**, **Students gone quiet**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors** and **Offers and codes** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
-4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and has no column headings to press.
+4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and **Students gone quiet** by days of quiet, so they have no column headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
 6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors** and **Offers and codes** have no file.
 
@@ -54,6 +54,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | --- | --- |
 | **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
 | **Registrations** | Name or email address |
+| **Students gone quiet** | Administrator, country |
 | **Partnerships** | Administrator, country, stage |
 | **All mentors** | Country, language, with or without current students, invitation, follow up |
 | **Mentor applications** | Name, email address or reference |

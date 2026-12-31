@@ -1097,6 +1097,7 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-report-screen.p
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-definition.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-store.php';
 // The listing (1.113.0), for the handbook box, which draws the same HTML the public page does.
+require_once __DIR__ . '/../includes/class-wpcpm-plain-text.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-listing.php';
 // The Partners page (1.113.0), for activate(), which makes it and puts it where the switch says.
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-page.php';

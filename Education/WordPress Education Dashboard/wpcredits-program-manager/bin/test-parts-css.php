@@ -931,7 +931,7 @@ ck( 'design 2.11: a heading that opens a card\'s body takes no room above it, as
 	false !== $first_at && $first_at > $at['.wpcpm-ui-h'],
 	$has( '.wpcpm-ui-h:first-child', 'margin-top: 0' ),
 ), array( true, true, true ) );
-// The group of cards (the Overview's Waiting for you, Watch's This week, The program's numbers): its heading in the
+// The group of cards (the Overview's Waiting for you and Keep an eye on, The program's numbers): its heading in the
 // card title's size, weight, caps and tracking (design 2.3) in the second ink, as the approved "WAITING FOR YOU" is;
 // its lead muted 4px under it (a modifier the group printer adds when a lead follows, no `:has()`), 12px from the
 // lead (or from the heading with none) to the first row, and the sentence under the rows a muted line of the parts,

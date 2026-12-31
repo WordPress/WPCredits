@@ -590,8 +590,8 @@ if ( $run( 'events' ) && class_exists( 'WPCPM_Sponsor_Event' ) ) {
 	}
 }
 
-// ------------------------------------------------------------------ Watch: students gone quiet, a locked account
-if ( $run( 'watch' ) ) :
+// ------------------------------------------------------------------ What needs a look: students gone quiet, a locked account
+if ( $run( 'look' ) ) :
 if ( class_exists( 'WPCPM_Student_Flags' ) ) {
 	$o = get_option( 'wpcpm_settings', array() );
 	$o = is_array( $o ) ? $o : array();

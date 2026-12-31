@@ -643,6 +643,9 @@ final class WPCPM_Sponsors_Listing {
 	 * stylesheet for the dark ground that makes it legible, and no stylesheet travels with this
 	 * HTML into whatever page it is pasted into.
 	 *
+	 * A bracket in a name or a description is written as a character reference (`WPCPM_Plain_Text`): the page it is pasted
+	 * into runs the short codes it finds.
+	 *
 	 * @param string $today `Y-m-d` or ''.
 	 * @return string
 	 */
@@ -679,6 +682,6 @@ final class WPCPM_Sponsors_Listing {
 			$out .= '<li>' . $link . ( '' === $sponsor['line'] ? '' : ' - ' . esc_html( $sponsor['line'] ) ) . "</li>\n";
 		}
 
-		return $out . "</ul>\n";
+		return WPCPM_Plain_Text::text( $out . "</ul>\n" );
 	}
 }

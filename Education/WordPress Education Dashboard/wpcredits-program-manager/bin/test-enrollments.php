@@ -2373,18 +2373,20 @@ ck( 'remove() of a key found by an old ID answers true', remove_of( 'recFILLREP0
 ck( 'the post is given wpcpm_removed, and nothing else of it changes', array( get_post_status( $by_students ), get_post_meta( $by_students, '_wpcpm_enr_key', true ), wpcpm_test_calls( 'update_post_meta' ) - 7, wpcpm_test_record_updates() ), array( 'wpcpm_removed', 'recFILLSTU000000J', 0, 1 ) );
 $remove_history = enrollment_history( 'recFILLSTU000000J' );
 ck( 'one history row: enrollment_changed, data removed true, on the system ground for actor 0', array( audit_rows() - $rows_before, isset( $remove_history[1] ) ? array( $remove_history[1]['kind'], $remove_history[1]['actor'], $remove_history[1]['ground'], $remove_history[1]['data'] ) : 'no row' ), array( 1, array( 'enrollment_changed', 0, 'system', array( 'removed' => true ) ) ) );
-ck( 'nothing deleted, nothing trashed, nothing fired', array( wpcpm_test_calls( 'wp_delete_post' ), wpcpm_test_calls( 'wp_trash_post' ), $GLOBALS['actions'] ), array( 0, 0, array() ) );
+ck( 'nothing deleted, nothing trashed, and one action fired, wpcpm_enrollment_removed with the enrollment\'s own key, for what counts the enrollments', array( wpcpm_test_calls( 'wp_delete_post' ), wpcpm_test_calls( 'wp_trash_post' ), $GLOBALS['actions'] ), array( 0, 0, array( array( 'wpcpm_enrollment_removed', 'recFILLSTU000000J' ) ) ) );
 ck( 'and the person\'s lock is let go', $lock_row(), array() );
 ck( 'a reader no longer finds it; asked for removed ones, it does', array( WPCPM_Enrollments::find_by_key( 'recFILLSTU000000J' ), WPCPM_Enrollments::find_by_key( 'recFILLSTU000000J', true ) ), array( 0, $by_students ) );
-$rows_before = audit_rows();
-ck( 'a second remove() answers true and writes no second row', array( remove_of( 'recFILLSTU000000J', 0 ), audit_rows() - $rows_before ), array( true, 0 ) );
+$rows_before        = audit_rows();
+$GLOBALS['actions'] = array();
+ck( 'a second remove() answers true, writes no second row and fires nothing', array( remove_of( 'recFILLSTU000000J', 0 ), audit_rows() - $rows_before, $GLOBALS['actions'] ), array( true, 0, array() ) );
 ck( 'an Administrator\'s remove is on the manager ground', array( remove_of( 'recFILLB00000000B', 7 ), ( enrollment_history( 'recFILLB00000000B' )[2]['ground'] ?? 'no row' ), ( enrollment_history( 'recFILLB00000000B' )[2]['actor'] ?? 'no row' ) ), array( true, 'manager', 7 ) );
 ck( 'a key nothing holds answers wpcpm_enr_unknown', array( said( remove_of( 'recNOTHING000000Z', 0 ) ), said( remove_of( 'not a key', 0 ) ) ), array( array( 'wpcpm_enr_unknown', 'The enrollment was not found.' ), array( 'wpcpm_enr_unknown', 'The enrollment was not found.' ) ) );
 ck( 'an actor that is no whole number is refused', said( remove_of( $fill_key, -1 ) ), array( 'wpcpm_move_ground', 'That change is not yours to make.' ) );
 $GLOBALS['insert_fails_type'] = 'wpcpm_audit_entry';
+$GLOBALS['actions']           = array();
 $refused_remove               = remove_of( $fill_key, 0 );
 $GLOBALS['insert_fails_type'] = '';
-ck( 'a removal whose row the log refuses is put back: wpcpm_enr_write, and the post stays private', array( said( $refused_remove ), get_post_status( $fill_id ) ), array( $write_refused, 'private' ) );
+ck( 'a removal whose row the log refuses is put back: wpcpm_enr_write, the post stays private, and nothing is fired', array( said( $refused_remove ), get_post_status( $fill_id ), $GLOBALS['actions'] ), array( $write_refused, 'private', array() ) );
 
 echo "\n=== Fix round 1: the files' digest beside the plan's hash, and a removal that cannot be put back ===\n";
 
@@ -2642,7 +2644,19 @@ ck( 'a before stamp not owed is not replaced: false', array( $sm_stamp( 'enrollm
 ck( 'a stamp missing owed, and one by somebody else, are wpcpm_enr_field on mailed', array( said( $sm_stamp( 'enrollment-certificate', array( 'at' => 1, 'by' => 'site', 'id' => 'x' ) ) ), said( $sm_stamp( 'enrollment-certificate', array( 'at' => 1, 'by' => 'airtable', 'id' => 'x', 'owed' => false ) ) ) ), array( array( 'wpcpm_enr_field', 'The enrollment\'s field mailed cannot hold that value.' ), array( 'wpcpm_enr_field', 'The enrollment\'s field mailed cannot hold that value.' ) ) );
 $unstamped = method_exists( 'WPCPM_Enrollments', 'unstamp_mailed' ) ? WPCPM_Enrollments::unstamp_mailed( $sm_id, array( 'enrollment-dropped-out', 'enrollment-withdrawn', 'enrollment-not-moving-forward' ) ) : 'none';
 ck( 'unstamp_mailed() of three keys on a post holding two of them answers 2 and leaves the welcome', array( $unstamped, array_keys( WPCPM_Enrollments::get( $sm_id )['mailed'] ?? array() ) ), array( 2, array( 'enrollment-welcome', 'enrollment-registered' ) ) );
-ck( 'no history row and no action for any of them, and no lock left', array( audit_rows() - $rows_sm, $GLOBALS['actions'], $lock_row() ), array( 0, array(), array() ) );
+$sm_said = static function () { return array_map( static function ( $a ) { return array( $a[0], $a[1], implode( ' ', $a[2] ?? array() ) ); }, $GLOBALS['actions'] ); };
+$sm_told = static function ( array $emails ) { return array_map( static function ( $email ) { return array( 'wpcpm_enrollment_mailed', 'enrMAILED00000001', $email ); }, $emails ); };
+ck( 'no history row for any of them, and no lock left; wpcpm_enrollment_mailed, with the key and the emails, once for each that wrote, a stamp refused or kept firing nothing', array( audit_rows() - $rows_sm, $sm_said(), $lock_row() ), array( 0, $sm_told( array( 'enrollment-welcome', 'enrollment-dropped-out', 'enrollment-dropped-out', 'enrollment-registered', 'enrollment-withdrawn', 'enrollment-dropped-out enrollment-withdrawn' ) ), array() ) );
+$GLOBALS['actions']        = array();
+$GLOBALS['events']         = array();
+$GLOBALS['meta_fails_key'] = '_wpcpm_enr_mailed';
+$sm_fails                  = array( said( $sm_stamp( 'enrollment-certificate', $site_one ) ), said( WPCPM_Enrollments::unstamp_mailed( $sm_id, array( 'enrollment-welcome' ) ) ), WPCPM_Enrollments::unstamp_mailed( $sm_id, array( 'enrollment-withdrawn' ) ) );
+$GLOBALS['meta_fails_key'] = '';
+ck( 'a stamp the database refuses, one it will not take off, and one that is not there: nothing fired', array( $sm_fails, $GLOBALS['actions'] ), array( array( $write_refused, $write_refused, 0 ), array() ) );
+$GLOBALS['events'] = array();
+$sm_stamp( 'enrollment-certificate', $site_one );
+WPCPM_Enrollments::unstamp_mailed( $sm_id, array( 'enrollment-certificate' ) );
+ck( 'each is fired once the lock is let go', $GLOBALS['events'], array( 'lock insert', 'lock delete', 'action wpcpm_enrollment_mailed', 'lock insert', 'lock delete', 'action wpcpm_enrollment_mailed' ) );
 $token = WPCPM_Lock::take( 'wpcpm_person_80', 30 );
 ck( 'both take the person\'s lock', array( said( $sm_stamp( 'enrollment-certificate', $site_one ) ), method_exists( 'WPCPM_Enrollments', 'unstamp_mailed' ) ? said( WPCPM_Enrollments::unstamp_mailed( $sm_id, array( 'enrollment-welcome' ) ) ) : 'none' ), array( $locked, $locked ) );
 WPCPM_Lock::release( 'wpcpm_person_80', $token );
@@ -4336,7 +4350,9 @@ ck( 'no option was written by any insert', array( wpcpm_test_calls( 'update_opti
 // One made row per insert() that answered a post ID, but the orphan's first insert above and each insert cut short
 // before its key: each row was written, and the one answered wpcpm_enr_write and the others nothing, so none fired.
 $made_written = count( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_audit_entry' === $p->post_type && array_key_exists( 'made', (array) ( $GLOBALS['pmeta'][ $p->ID ]['_wpcpm_log_data'][0] ?? array() ) ); } ) ) - 1 - $fx_cut_short;
-ck( 'the actions fired are wpcpm_enrollment_made, once by each insert() that answered a post ID, wpcpm_enrollment_changed, once by each patch, account given or erase that changed a field, and wpcpm_enrollment_moved, once by each Reopen a check made through the states\' move()', array( count( array_keys( $GLOBALS['fired'], 'wpcpm_enrollment_made', true ) ), count( array_keys( $GLOBALS['fired'], 'wpcpm_enrollment_changed', true ) ), count( array_keys( $GLOBALS['fired'], 'wpcpm_enrollment_moved', true ) ), array_values( array_unique( $GLOBALS['fired'] ) ) ), array( $made_written, $patch_fires, $moved_fires, array( 'wpcpm_enrollment_made', 'wpcpm_enrollment_changed', 'wpcpm_enrollment_moved' ) ) );
+$fired_names = array_values( array_unique( $GLOBALS['fired'] ) );
+sort( $fired_names );
+ck( 'the actions fired are wpcpm_enrollment_made, once by each insert() that answered a post ID, wpcpm_enrollment_changed, once by each patch, account given or erase that changed a field, wpcpm_enrollment_moved, once by each Reopen a check made through the states\' move(), and the two for what counts, wpcpm_enrollment_mailed and wpcpm_enrollment_removed', array( count( array_keys( $GLOBALS['fired'], 'wpcpm_enrollment_made', true ) ), count( array_keys( $GLOBALS['fired'], 'wpcpm_enrollment_changed', true ) ), count( array_keys( $GLOBALS['fired'], 'wpcpm_enrollment_moved', true ) ), $fired_names ), array( $made_written, $patch_fires, $moved_fires, array( 'wpcpm_enrollment_changed', 'wpcpm_enrollment_made', 'wpcpm_enrollment_mailed', 'wpcpm_enrollment_moved', 'wpcpm_enrollment_removed' ) ) );
 ck( 'nothing was trashed', wpcpm_test_calls( 'wp_trash_post' ), 0 );
 
 $src  = (string) file_get_contents( $class_file );
@@ -4366,7 +4382,7 @@ ck( 'wp_delete_post() is called in one place only, delete_all()', substr_count( 
 foreach ( array( $reflection->getDocComment(), $reflection->getMethod( 'by_person' )->getDocComment() ) as $doc ) {
     ck( 'the class and account reader documentation fit 120 columns', max( array_map( 'strlen', explode( "\n", $doc ) ) ) <= 120, true );
 }
-ck( 'do_action() is called in five places: wpcpm_enrollment_made once, by insert(), and wpcpm_enrollment_changed four times, by patch(), assign_account(), release_account() and erase()', array( substr_count( $code, 'do_action(' ), preg_match_all( "/do_action\(\s*'wpcpm_enrollment_made',/", $code ), preg_match_all( "/do_action\(\s*'wpcpm_enrollment_changed',/", $code ) ), array( 5, 1, 4 ) );
+ck( 'do_action() is called in eight places: wpcpm_enrollment_made once, by insert(), wpcpm_enrollment_changed four times, by patch(), assign_account(), release_account() and erase(), wpcpm_enrollment_mailed twice, by stamp_mailed() and unstamp_mailed(), and wpcpm_enrollment_removed once, by remove()', array( substr_count( $code, 'do_action(' ), preg_match_all( "/do_action\(\s*'wpcpm_enrollment_made',/", $code ), preg_match_all( "/do_action\(\s*'wpcpm_enrollment_changed',/", $code ), preg_match_all( "/do_action\(\s*'wpcpm_enrollment_mailed',/", $code ), preg_match_all( "/do_action\(\s*'wpcpm_enrollment_removed',/", $code ) ), array( 8, 1, 4, 2, 1 ) );
 ck( 'every wpcpm_enrollment_changed hands its listeners the change through announced(), so a sealed code is never in it', preg_match_all( "/do_action\(\s*'wpcpm_enrollment_changed',[^;]*self::announced\(/", $code ), 4 );
 ck( 'the person lock and account guard each take and release in one helper', array( substr_count( $code, 'WPCPM_Lock::take(' ), substr_count( $code, 'WPCPM_Lock::release(' ) ), array( 2, 2 ) );
 ck( 'register_post_status() is called in one place, and once by register_post_status()', array( preg_match_all( '/(?<!function )\bregister_post_status\s*\(/', $code ), $status_calls ), array( 1, 1 ) );

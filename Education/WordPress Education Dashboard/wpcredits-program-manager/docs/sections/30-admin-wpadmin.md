@@ -96,7 +96,7 @@ Everything about schools is on the Administrator Dashboard.
 | **Accounts** | One press creates accounts for about 20 seconds. Press again for the rest. A school with no agreement recorded gets no account, and the message names it |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
-| **Watch** | Under **Scheduled tasks and health**, the **Storage test** checks that nobody can open an agreement file by its address |
+| **Settings**, page **Site checks** | Under **Scheduled tasks and health**, the **Storage test** checks that nobody can open an agreement file by its address |
 
 **No account** gives one of these reasons:
 
@@ -125,10 +125,9 @@ Everything about sponsors is on the Administrator Dashboard.
 
 | Page | Good to know |
 | --- | --- |
-| **All sponsors** | An account acts for one company only. A test company is in the list, but in no count |
+| **All sponsors** | An account acts for one company only. A test company is in the list, but in no count. Under the list, **New interests** holds what sponsors wrote to the program. A sponsor can send 5 a day |
 | A company's page | If someone else saved the record first, your save is refused and your text stays. **Turn posting on** lets the company's accounts write posts. It works only for an **Approved** sponsor |
 | **Offers and codes** | An offer's page shows who claimed a code, and the last four characters of the code |
-| **Watch** | **New interests** lists what sponsors wrote to the program. A sponsor can send 5 a day |
 
 To try something out, tick **Test sponsor: not listed publicly** on the sponsor.
 

@@ -97,6 +97,10 @@ class WPCPM_Guide_Jobs {
 			'anchor' => 'read-scheduled-tasks-and-health',
 			'title'  => 'Read Scheduled tasks and health',
 		),
+		'emails-codes'            => array(
+			'anchor' => 'check-emails-and-certificate-codes',
+			'title'  => 'Check emails and certificate codes',
+		),
 		'mentor-application'      => array(
 			'anchor' => 'review-a-mentor-application',
 			'title'  => 'Review a mentor application',

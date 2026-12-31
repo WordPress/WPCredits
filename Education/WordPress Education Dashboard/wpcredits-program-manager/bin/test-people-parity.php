@@ -612,7 +612,7 @@ $cost                = array( count( $GLOBALS['pqueries'] ), count( $GLOBALS['qu
 ck( 'no answers_differ row and no answer', array( rows_of( $report, 'answers_differ' ), $report['answers'] ), array( array(), array() ) );
 ck( 'answers_compared is the six subjects compared: three students, two mentors, one school', $report['counts']['answers_compared'], 6 );
 ck( 'answers_differ, and every pair count, is 0', array( $report['counts']['answers_differ'], $report['counts']['school_differs'], $report['counts']['tutor_differs'], $report['counts']['dates_differ'], $report['counts']['name_differs'], $report['counts']['username_differs'], $report['counts']['status_differs'] ), array( 0, 0, 0, 0, 0, 0, 0 ) );
-ck( 'the report holds the keys the Watch card reads, and its own', array_keys( $report ), array( 'built', 'fill', 'compared', 'parts', 'problems', 'answers', 'files', 'counts' ) );
+ck( 'the report holds the keys the move card reads, and its own', array_keys( $report ), array( 'built', 'fill', 'compared', 'parts', 'problems', 'answers', 'files', 'counts' ) );
 ck( 'fill is the newest run row, with every key the card reads', array( $report['fill']['finished'], $report['fill']['complete'], $report['fill']['short'], $report['fill']['error'], $report['fill']['skipped'], $report['fill']['groups'] ), array( T_FILL, true, array(), '', false, $both ) );
 ck( 'both groups were compared', $report['compared'], $both );
 ck( 'the plan\'s counts the card reads are carried: persons, by_state, mentors_by_state', array( $report['counts']['persons'], $report['counts']['by_state'], $report['counts']['mentors_by_state'] ), array( 3, array( 'enrolled' => 2, 'graduated' => 1 ), array( 'active' => 2 ) ) );
@@ -1454,7 +1454,7 @@ ck( 'the one write is the report option: no user meta, post, roster, view or set
 ck( 'never the reader\'s two counts against each other (item 113)', preg_match( '/counts_by_(state|status)\s*\(/', $src ), 0 );
 ck( 'no internal constant is public but OPT', preg_match_all( '/^\s*const\s+(?!OPT\b)\w+/m', $src ), 0 );
 ck( 'no em dash or en dash in the class or this suite', preg_match( '/\x{2014}|\x{2013}/u', $src . (string) file_get_contents( __FILE__ ) ), 0 );
-ck( 'the Watch card is handed WPCPM_People_Parity::read() when the class is loaded, else array()', array( 1 === preg_match( '/WPCPM_People_Move_Card::render\(\s*class_exists\(\s*\'WPCPM_People_Parity\'\s*\)\s*\?\s*WPCPM_People_Parity::read\(\)\s*:\s*array\(\)\s*\)/', $dash ), false !== strpos( $dash, 'Plan task A19 passes' ) ), array( true, false ) );
+ck( 'the move card is handed WPCPM_People_Parity::read() when the class is loaded, else array()', array( 1 === preg_match( '/WPCPM_People_Move_Card::render\(\s*class_exists\(\s*\'WPCPM_People_Parity\'\s*\)\s*\?\s*WPCPM_People_Parity::read\(\)\s*:\s*array\(\)\s*\)/', $dash ), false !== strpos( $dash, 'Plan task A19 passes' ) ), array( true, false ) );
 $reflection = new ReflectionClass( 'WPCPM_People_Parity' );
 $public     = array_map( static function ( $m ) { return $m->getName(); }, array_filter( $reflection->getMethods( ReflectionMethod::IS_PUBLIC ), static function ( $m ) { return $m->isStatic(); } ) );
 sort( $public );

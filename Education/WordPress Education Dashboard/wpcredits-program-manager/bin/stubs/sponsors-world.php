@@ -70,6 +70,20 @@ class WPCPM_Settings {
 	public static function get_value( $key, $fallback = null ) { return $fallback; }
 }
 /** The page the list is a view of. */
+/**
+ * The two cards under the list: what they hold, and where they stand. What each draws is held by
+ * bin/test-administrators-dashboard.php, with the real class.
+ */
+class WPCPM_Administrators_Cards {
+	public static function interests() { $GLOBALS['card_reads'][] = 'interests'; return $GLOBALS['card_interests'] ?? array(); }
+	public static function tiers_ending() { $GLOBALS['card_reads'][] = 'tiers_ending'; return $GLOBALS['card_tiers_ending'] ?? array(); }
+	public static function render_interests( array $rows ) { self::card( 'interests', $rows ); }
+	public static function render_tiers_ending( array $rows ) { self::card( 'tiers-ending', $rows ); }
+	private static function card( $id, array $rows ) {
+		if ( array() !== $rows ) { echo '<section class="wpcpm-administrator__card" id="wpcpm-' . $id . '">' . count( $rows ) . '</section>'; }
+	}
+}
+
 class WPCPM_Administrators_Dashboard {
 	const VIEW_ARG    = 'wpcpm_view';
 	const ARG_SPONSOR = 'wpcpm_sponsor';
@@ -119,7 +133,7 @@ class WPCPM_Institution_Audit {
 }
 /** Sponsor tiers, on or off, and the listing it opens. */
 class WPCPM_Sponsor_Tiers { public static function live() { return ! empty( $GLOBALS['tiers'] ); } }
-class WPCPM_Sponsors_Listing { public static function plain() { return '<ul><li>Birch Example & Sons</li></ul>'; } }
+class WPCPM_Sponsors_Listing { public static function plain() { return '<ul><li>Birch Example & Sons &#091;audio]</li></ul>'; } }
 
 require_once __DIR__ . '/posts.php';
 
@@ -278,7 +292,7 @@ function page( array $get = array(), $uid = 7 ) {
 	another_request();
 	WPCPM_UI::enter( 'administrator' );
 	ob_start();
-	View::render( array( 'page_name' => '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>', 'messages' => static function () { echo '<!--messages-->'; } ) );
+	View::render( array( 'page_name' => '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>', 'messages' => static function () { echo '<!--messages-->'; } ) + ( $GLOBALS['frame_rows'] ?? array() ) );
 	$html = (string) ob_get_clean();
 	WPCPM_UI::leave();
 	$_GET = array();

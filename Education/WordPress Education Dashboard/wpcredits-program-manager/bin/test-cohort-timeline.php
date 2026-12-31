@@ -290,14 +290,13 @@ $students[] = WPCPM_Cohort_Timeline::classify_registration( array( 'start' => '2
 $report     = WPCPM_Cohort_Timeline::compute( $students, 2, 3, $today );
 $report['read'] = 0;
 
-// Before the students sync has read any roster there is no forecast: the view says so and the card is
-// not drawn, rather than twelve empty months read as covered (the release's review, 1.123.69).
+// Before the students sync has read any roster there is no forecast: the view says so, rather than twelve empty months
+// read as covered (the release's review, 1.123.69).
 $unread_view = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report ); } );
-$unread_card = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_card( $report ); } );
 ck( 'with no roster read yet the view has no page to choose, whatever page is asked for', array( pages_row( $unread_view ), draw_page( $report, 'months' ) === $unread_view ), array( array(), true ) );
-ck( 'with no roster read yet the view draws no chart, no table and no outlook but the sentence that says the sync has not read the Students table, and the card is not drawn',
-	array( substr_count( $unread_view, '<figure class="wpcpm-timeline"' ), substr_count( $unread_view, '<table>' ), false !== strpos( $unread_view, 'the students sync has not read the Students table' ), '' === trim( $unread_card ) ),
-	array( 0, 0, true, true ) );
+ck( 'with no roster read yet the view draws no chart, no table and no outlook but the sentence that says the sync has not read the Students table',
+	array( substr_count( $unread_view, '<figure class="wpcpm-timeline"' ), substr_count( $unread_view, '<table>' ), false !== strpos( $unread_view, 'the students sync has not read the Students table' ) ),
+	array( 0, 0, true ) );
 
 $report['read'] = strtotime( $today . ' 06:00:00 UTC' );
 
@@ -321,10 +320,10 @@ $ct_row = static function ( $current ) use ( $ct_at ) {
 	);
 };
 ck( 'the row of pages stands under the head and over the four figures: each page its words and its address, how many intakes, the page shown marked, the places it holds', array( pages_row( $view ), pages_row( $view_months ), pages_row( $view_intakes ), array_map( static function ( $html ) { return 1 === preg_match( '#</header><nav class="wpcpm-ui-pages".*?</nav><ul class="wpcpm-timeline-stats">#s', $html ); }, array( $view, $view_months, $view_intakes ) ) ), array( $ct_row( 'Chart' ), $ct_row( 'Month by month' ), $ct_row( 'Intakes' ), array( true, true, true ) ) );
-ck( 'every place a link of the row names is on its page, and no other id of the view is left out of the row', array_map(
+ck( 'every place a link of the row names is on its page, and no other id of the view is left out of the row but its head\'s own', array_map(
 	static function ( $html, $i ) {
 		preg_match_all( '# id="([^"]+)"#', $html, $ids );
-		return array_diff( $ids[1], pages_row( $html )[ $i ][4] ) === array() && array_diff( pages_row( $html )[ $i ][4], $ids[1] ) === array();
+		return array_values( array_diff( $ids[1], pages_row( $html )[ $i ][4] ) ) === array( 'wpcpm-cohort-timeline' ) && array_diff( pages_row( $html )[ $i ][4], $ids[1] ) === array();
 	},
 	array( $view, $view_months, $view_intakes ),
 	array( 1, 2, 3 )
@@ -380,7 +379,7 @@ ck( 'with no roster read and the site keeping the record the view says the site 
 $named = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report, '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' ); } );
 ck( 'the view opens with the frame\'s head, the page\'s name in it once when the dashboard passes it and not at all otherwise, and no link back',
 	array(
-		0 === strpos( $named, '<div class="wpcpm-timeline-view"><header class="wpcpm-head wpcpm-timeline-view__header"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1><h2 class="wpcpm-head__title">Cohort timeline</h2><p class="wpcpm-head__lede">Who is on the program each month' ),
+		0 === strpos( $named, '<div class="wpcpm-timeline-view"><header class="wpcpm-head wpcpm-timeline-view__header" id="wpcpm-cohort-timeline"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1><h2 class="wpcpm-head__title">Cohort timeline</h2><p class="wpcpm-head__lede">Who is on the program each month' ),
 		1 === preg_match( '#<p class="wpcpm-head__facts">Read from the program records on [^<]+\.</p></div></header>#', $named ),
 		array( substr_count( $named, 'Administrator Dashboard' ), substr_count( $view, 'Administrator Dashboard' ) ),
 		array( substr_count( $named, 'wpcpm-timeline-view__back' ), substr_count( $named, '&larr;' ) ),
@@ -394,10 +393,7 @@ ck( 'the notes link the setting', false !== strpos( $view, '<a href="https://exa
 ck( 'the estimated end date is owned up to', false !== strpos( $view, 'have no end date and are counted for 4 months' ) || false !== strpos( $view, 'has no end date and is counted for 4 months' ), true );
 ck( 'no style carries a comma for a decimal', preg_match( '/style="[^"]*\d,\d/', $view ), 0 );
 
-$card = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_card( $report ); } );
-
-// The help link (M3): one on the card, after its disclosure, to the cohort timeline job; none on a site
-// with no published guide.
+// The help link (M3): one in the view's head, to the cohort timeline task; none on a site with no published guide.
 
 if ( ! class_exists( 'WP_Post' ) ) {
 	class WP_Post {
@@ -406,83 +402,35 @@ if ( ! class_exists( 'WP_Post' ) ) {
 }
 $GLOBALS['wpcpm_guide_page'] = new WP_Post();
 WPCPM_Guide_Jobs::forget();
-$help_card                    = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_card( $report ); } );
+$help_view                    = draw_page( $report );
 unset( $GLOBALS['wpcpm_guide_page'] );
 WPCPM_Guide_Jobs::forget();
-ck( 'the Upcoming cohorts card carries one help link, after its disclosure, to the cohort job; a site with no guide draws none',
-	array( substr_count( $help_card, 'class="wpcpm-job-link"' ), false !== strpos( $help_card, '</details><p class="wpcpm-job-link-row"><a class="wpcpm-job-link" href="https://example.test/administrator-guide/#read-the-cohort-timeline-do-we-need-more-mentors">How to do this<span class="screen-reader-text">: Upcoming cohorts</span></a></p>' ), substr_count( $card, 'class="wpcpm-job-link"' ) ),
+ck( 'the view carries one help link, at the end of its line, to the cohort task; a site with no guide draws none',
+	array( substr_count( $help_view, 'class="wpcpm-job-link"' ), false !== strpos( $help_view, 'have the places for them. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/#read-the-cohort-timeline-do-we-need-more-mentors">How to do this<span class="screen-reader-text">: Cohort timeline</span></a></p>' ), substr_count( $view, 'class="wpcpm-job-link"' ) ),
 	array( 1, true, 0 ) );
-ck( 'the card lands on its anchor, in the Administrator Dashboard\'s shell', false !== strpos( $card, '<section class="wpcpm-administrator__card" id="wpcpm-cohort-timeline">' ), true );
-ck( 'the card counts the starts of the next six months', false !== strpos( $card, '<span class="wpcpm-group__count">8</span>' ), true );
-// Task 18f, fix round 2: the month and its year are whole in the head's phrase.
-ck( 'the card\'s phrase says the first tight month, the month and its year whole', false !== strpos( $card, "Tight from February\u{00A0}2027 if the registrations in review are placed" ), true );
-ck( 'the card is folded while nothing is short', false !== strpos( $card, ' open>' ), false );
-ck( 'the card draws six columns and the way to the view', array( substr_count( $card, 'class="wpcpm-timeline__month ' ), substr_count( $card, '?wpcpm_view=cohort-timeline' ) ), array( 6, 2 ) );
+ck( 'the anchor of the card this page took the place of is on the head of each of its pages, once, so a link to it lands at the top',
+	array_map( static function ( $html ) { return array( substr_count( $html, 'id="wpcpm-cohort-timeline"' ), false !== strpos( $html, '<header class="wpcpm-head wpcpm-timeline-view__header" id="wpcpm-cohort-timeline">' ) ); }, array( $view, $view_months, $view_intakes, $unread_view ) ),
+	array_fill( 0, 4, array( 1, true ) ) );
 
 $short_report = WPCPM_Cohort_Timeline::compute( $students, 1, 3, $today );
 $short_report['read'] = $report['read'];
-$short_card   = draw( static function () use ( $short_report ) { WPCPM_Cohort_Timeline_View::render_card( $short_report ); } );
-ck( 'short: the card is drawn open and says how many and by when', array( false !== strpos( $short_card, ' open>' ), false !== strpos( $short_card, "1 more mentor needed by February\u{00A0}2027" ) ), array( true, true ) );
-
-
-ck( 'an empty report draws no card', draw( static function () { WPCPM_Cohort_Timeline_View::render_card( array() ); } ), '' );
 
 $none = WPCPM_Cohort_Timeline::compute( array(), 4, 3, $today );
 $none['read'] = $report['read'];
-ck( 'nothing ahead: the phrase says the mentors cover it', WPCPM_Cohort_Timeline_View::phrase( $none['summary'] ), 'The mentors cover the next six months' );
 ck( 'nothing ahead: Intakes says no intakes yet, and the row says 0', array( false !== strpos( draw_page( $none, 'intakes' ), 'No students start in the next twelve months yet.' ), pages_row( draw_page( $none ) )[3][1] ), array( true, '0' ) );
 
 function ct_has( $h, $n ) { return false !== strpos( (string) $h, (string) $n ); }
 
-// ---------------------------------------------------------------------------------------------
-// The card on the shared parts, behind the switch (UI shared parts, Task 15b).
-// ---------------------------------------------------------------------------------------------
-
-// Each state of the card that changes its markup, and the view, drawn with the switch off, with it on but no surface
-// named, on a wp-admin tab, and on the Administrator Dashboard.
-$ct_draw = static function () use ( $report, $short_report ) {
-	$out = array(
-		'card tight' => draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_card( $report ); } ),
-		'card short' => draw( static function () use ( $short_report ) { WPCPM_Cohort_Timeline_View::render_card( $short_report ); } ),
-	);
-	WPCPM_Administrators_Dashboard::$url = '';
-	$out['card no view'] = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_card( $report ); } );
-	WPCPM_Administrators_Dashboard::$url = 'https://example.test/administrator-dashboard/';
-	foreach ( array( '' => '', ' months' => 'months', ' intakes' => 'intakes' ) as $name => $page ) {
-		$out[ 'view' . $name ] = draw_page( $report, $page, '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' );
-	}
-	return $out;
-};
-// The card and the view are drawn on the parts alone since their old branches left (Task 18b), and their off digests
-// with them.
+// The three pages of the view on the Administrator Dashboard, with the parts on.
 WPCPM_UI::set_live( array( 'administrator' ) );
 WPCPM_UI::enter( 'administrator' );
-$ct_on = $ct_draw();
+$ct_on = array();
+foreach ( array( '' => '', ' months' => 'months', ' intakes' => 'intakes' ) as $name => $page ) {
+	$ct_on[ 'view' . $name ] = draw_page( $report, $page, '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' );
+}
 parts_inventory_add( $ct_on );
 WPCPM_UI::leave();
 WPCPM_UI::set_live( null );
-
-
-$ct_card = $ct_on['card tight'];
-ck( 'on, the card\'s head is the card shell\'s, as every other card\'s: the parts\' card fold at the card\'s anchor, its title with its id, the phrase, the help slot and the chevron; folded while nothing is short, open when it is', array(
-	ct_has( str_replace( "\u{00A0}", ' ', $ct_card ), '<section class="wpcpm-administrator__card wpcpm-ui-fold-card" id="wpcpm-cohort-timeline"><details class="wpcpm-ui-fold"><summary class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title" id="wpcpm-cohort-timeline-title">Upcoming cohorts</h3><span class="wpcpm-ui-fold__phrase">Tight from February 2027 if the registrations in review are placed</span><span class="wpcpm-ui-fold__end"><span class="wpcpm-ui-fold__help-slot" aria-hidden="true"></span></span>' ),
-	ct_has( str_replace( "\u{00A0}", ' ', $ct_on['card short'] ), '<details class="wpcpm-ui-fold" open><summary class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title" id="wpcpm-cohort-timeline-title">Upcoming cohorts</h3><span class="wpcpm-ui-fold__phrase">1 more mentor needed by February 2027</span>' ),
-	strpos( $ct_card . $ct_on['card short'], 'wpcpm-group' ),
-), array( true, true, false ) );
-$ct_foot = '<p class="wpcpm-ui-fold__foot"><a href="https://example.test/administrator-dashboard/?wpcpm_view=cohort-timeline">Open the cohort timeline</a></p></div></details>';
-// Nothing after the fold (task V1, ruling 2): the foot is the card's one way out.
-$ct_act  = '</section>';
-ck( 'on, the card\'s body ends with the fold\'s foot in today\'s words, to today\'s address, with no hidden words as today, in place of today\'s own line, and nothing after the fold; with no view to open, no foot', array(
-	ct_has( $ct_card, '</figure>' . $ct_foot . $ct_act ),
-	ct_has( $ct_on['card short'], '</figure>' . $ct_foot . $ct_act ),
-	strpos( $ct_card, 'wpcpm-administrator__more' ),
-	ct_has( $ct_on['card no view'], '</figure></div></details></section>' ),
-	strpos( $ct_on['card no view'], 'wpcpm_view=cohort-timeline' ),
-), array( true, true, false, true, false ) );
-// The four figures and the small chart: no part draws a tile or a chart, so they are today's, byte for byte.
-$ct_body = static function ( $html ) { return preg_match( '#<ul class="wpcpm-timeline-stats.*</figure>#s', $html, $m ) ? $m[0] : null; };
-// Drawn by the same printers the old card used (`render_stats()`, `render_chart()`); the old card left (Task 18b).
-ck( 'on, the four figures and the small chart are drawn, in every state', array_map( static function ( $state ) use ( $ct_on, $ct_body ) { return null !== $ct_body( $ct_on[ $state ] ); }, array( 'card tight', 'card short', 'card no view' ) ), array_fill( 0, 3, true ) );
 
 // ---------------------------------------------------------------------------------------------
 // The view on the shared parts, behind the switch (UI shared parts, Task 17).
@@ -513,13 +461,11 @@ foreach ( array( '', ' months', ' intakes' ) as $name ) {
 	$cv_on[ 'view tight' . $name ] = $ct_on[ 'view' . $name ];
 }
 // The layout harness's cases (bin/ui/layout/, the census of 19 Nov 2026): the view in each state on the Administrator
-// Dashboard's parts, and the card as Watch draws it (outside its group, which the dashboard's suite draws without it).
+// Dashboard's parts.
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	foreach ( array( 'view tight' => 'tight', 'view tight months' => 'tight, Month by month', 'view tight intakes' => 'tight, Intakes', 'view short' => 'short', 'view short months' => 'short, Month by month', 'view short intakes' => 'short, Intakes', 'view none' => 'nothing ahead', 'view none intakes' => 'nothing ahead, Intakes', 'view unread' => 'no roster read yet' ) as $lk_key => $lk_name ) {
 		wpcpm_layout_keep( 'Administrator Dashboard, Cohort timeline: ' . $lk_name, $cv_on[ $lk_key ], 'administrator/cohort-timeline' );
 	}
-	wpcpm_layout_keep( 'Administrator Dashboard, Watch: the Upcoming cohorts card, tight', $ct_on['card tight'], 'administrator/watch' );
-	wpcpm_layout_keep( 'Administrator Dashboard, Watch: the Upcoming cohorts card, short', $ct_on['card short'], 'administrator/watch' );
 }
 
 // What is today's on the parts too: the frame's head, the four figures and the chart (no part draws a tile or a chart),
@@ -563,7 +509,8 @@ $cv_digest = static function ( array $views ) use ( $cv_sections, $cv_cut ) {
 		foreach ( array( 'view tight', 'view short', 'view none', 'view unread' ) as $state ) {
 			$cut = $cv_cut( $views[ 'intakes' === $name && 'view unread' !== $state ? $state . ' intakes' : $state ], $pattern );
 			if ( null !== $cut ) {
-				$out[ $name . ' ' . $state ] = md5( $cut );
+				// The head's own anchor came with 1.123.148 and is checked above: without it the head is what it was.
+				$out[ $name . ' ' . $state ] = md5( str_replace( ' id="wpcpm-cohort-timeline"', '', $cut ) );
 			}
 		}
 	}

@@ -1314,8 +1314,8 @@ final class WPCPM_Enrollment_Emails {
 	/**
 	 * Mark the emails of before the move, keeping every stamp already held and excluding the switch's arrivals.
 	 *
-	 * Each write takes the person's lock through stamp_mailed(). A held lock or refused write is listed for the
-	 * switch to resume; no mail, history row or action is made here.
+	 * Each write takes the person's lock through stamp_mailed(), which says it to what counts the emails. A held lock
+	 * or refused write is listed for the switch to resume; no mail and no history row is made here.
 	 *
 	 * @return array|WP_Error Counts by email key, owed welcomes and failed enrollment keys, or a refusal.
 	 */

@@ -793,7 +793,8 @@ final class WPCPM_Sponsor_Offers_View {
 	 * @param string $lede      The line under it, escaped.
 	 */
 	private static function render_head( string $page_name, string $title, string $lede ): void {
-		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
+		// The anchor a link to the offers running low lands on: each of them is marked in the list.
+		echo '<header class="wpcpm-head" id="wpcpm-offers-low"><div class="wpcpm-head__copy">';
 		echo WPCPM_UI::head_row( $page_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
 		echo '<p class="wpcpm-head__title">' . $title . '</p><p class="wpcpm-head__lede">' . $lede . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the callers.
 		echo '</div></header>';

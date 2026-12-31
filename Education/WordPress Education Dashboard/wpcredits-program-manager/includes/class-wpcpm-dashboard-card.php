@@ -791,7 +791,7 @@ final class WPCPM_Dashboard_Card {
 	 *     @type array|null $tag           A state tag for the row, after the phrase: `words` (text) and
 	 *                                     `tone` (as `WPCPM_UI::tag()` takes it), so a folded card still
 	 *                                     says a state that holds, such as the record frozen for the
-	 *                                     move on the Watch card; null, the default, for none. A card
+	 *                                     move on the move card; null, the default, for none. A card
 	 *                                     whose oldest item's age is set (`age()`) prints the age in
 	 *                                     its place.
 	 *     @type array|null $action        `label`, optionally `href`, which defaults to the card's

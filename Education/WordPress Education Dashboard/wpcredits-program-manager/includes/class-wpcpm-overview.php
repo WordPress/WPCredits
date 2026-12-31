@@ -78,7 +78,7 @@ final class WPCPM_Overview {
 	 * signed agreements at Waiting for review, each at the card there that lists it, the events' at
 	 * the id the Administrator Dashboard's Events card links to as well; the reports to finish at
 	 * Reports; and the offers running low at Offers and codes. Once that screen has moved, each opens its card on the
-	 * Administrator Dashboard, the offers running low on Watch. The mentor applications open the
+	 * Administrator Dashboard, the offers running low their page, Offers and codes. The mentor applications open the
 	 * Mentors screen at Waiting for review (1.122.31). The duplicated students open the Student
 	 * Duplicate Finder. No one screen holds the four syncs, so the syncs that need a look
 	 * open this page's own Syncs card, which lists each sync with the way to its screen. The institutions' counts

@@ -1026,7 +1026,7 @@ final class WPCPM_Institution_Agreements_View {
 	 * @return string
 	 */
 	private static function lost_words(): string {
-		return __( 'The school\'s access is missing. Run the Institutions check on Watch.', 'wpcredits-program-manager' );
+		return __( 'The school\'s access is missing. Run the Institutions check in Settings, on Site checks.', 'wpcredits-program-manager' );
 	}
 
 	/**

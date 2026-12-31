@@ -266,6 +266,14 @@ final class WPCPM_Settings_Cards {
 			);
 		}
 
+		if ( WPCPM_Settings_View::on_dashboard() ) {
+			$items[] = array(
+				'label'   => self::checks_title(),
+				'href'    => WPCPM_Settings_View::checks_url(),
+				'current' => WPCPM_Settings_View::PAGE_CHECKS === $shown,
+			);
+		}
+
 		return WPCPM_UI::pages(
 			array(
 				'label' => __( 'Settings', 'wpcredits-program-manager' ),
@@ -303,6 +311,29 @@ final class WPCPM_Settings_Cards {
 		}
 
 		echo '</div>';
+	}
+
+	/**
+	 * The name of the page that holds no setting: what the site checks about itself.
+	 *
+	 * @return string
+	 */
+	public static function checks_title(): string {
+		return __( 'Site checks', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Draw the page Site checks: the row of links to all the pages, and the cards the dashboard hands it, open.
+	 *
+	 * @param callable $cards Prints the cards.
+	 */
+	public static function render_checks( callable $cards ): void {
+		printf(
+			'<div class="wpcpm-settings">%1$s<h2 class="screen-reader-text">%2$s</h2>%3$s</div>',
+			self::links( WPCPM_Settings_View::PAGE_CHECKS ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::pages().
+			esc_html( self::checks_title() ),
+			WPCPM_Dashboard_Card::view( $cards ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the cards.
+		);
 	}
 
 	/**
@@ -811,7 +842,7 @@ final class WPCPM_Settings_Cards {
 			),
 			'preview' => array(
 				'label' => __( 'Preview', 'wpcredits-program-manager' ),
-				'hint'  => __( 'Administrators see the list on the Administrator Dashboard, under Watch. Nobody is emailed.', 'wpcredits-program-manager' ),
+				'hint'  => __( 'Administrators see the list on the page Students gone quiet. Nobody is emailed.', 'wpcredits-program-manager' ),
 			),
 			'on'      => array(
 				'label' => __( 'On', 'wpcredits-program-manager' ),

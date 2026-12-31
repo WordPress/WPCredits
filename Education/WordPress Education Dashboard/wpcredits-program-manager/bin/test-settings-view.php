@@ -364,17 +364,32 @@ $at     = static function ( $group ) { return SUBPAGE . ( 'forms' === $group ? '
 ck( 'each group is a page of its own, with its own cards and no other\'s', array_map( 'cards_on', $pages ), $groups );
 ck( 'every card is on one page, in the order of their names', array_merge( ...array_values( $groups ) ), $sets );
 ck( 'the bare address is the first page, and so is one that names a page there is not', array( cards_on( $html ), cards_on( page( 'no-such-page' ) ) ), array( array( 'public-forms' ), array( 'public-forms' ) ) );
-ck( 'the row names every page, each at its own address, and marks the one shown and no other',
+ck( 'the row names every page, each at its own address, Site checks last, and marks the one shown and no other',
 	array_map( 'links_of', $pages ),
 	array_map(
 		static function ( $shown ) use ( $at ) {
 			$row = array();
 			foreach ( array( 'Public forms' => 'forms', 'Who is emailed' => 'emails', 'Students' => 'students', 'Mentors' => 'mentors', 'Institutions' => 'institutions', 'Areas' => 'areas', 'Sponsors' => 'sponsors' ) as $name => $group ) { $row[ $name ] = array( $at( $group ), $group === $shown ); }
+			$row['Site checks'] = array( $at( 'checks' ), false );
 			return $row;
 		},
 		array_combine( array_keys( $groups ), array_keys( $groups ) )
 	) );
 ck( 'each page has a heading of its own for a screen reader, over its cards\'', array_map( static function ( $page ) { return preg_match_all( '#<h2 class="screen-reader-text">([^<]+)</h2>#', $page, $found ) === 1 ? $found[1][0] : ''; }, array_values( $pages ) ), array( 'Public forms', 'Who is emailed', 'Students', 'Mentors', 'Institutions', 'Areas', 'Sponsors' ) );
+
+// Site checks holds no setting: the dashboard hands it its cards (1.123.148), and it is there only on the dashboard.
+$checks = page( 'checks', array( 'messages' => static function () { echo '[the page\'s outcomes]'; }, 'checks' => static function () { echo '<div>[the cards]</div>'; } ) );
+ck( 'Site checks: the page\'s head says what it is, the outcomes follow, then the row with its name marked alone, its heading for a screen reader and the cards handed to it; no card of a setting, and no Save', array(
+	1 === preg_match( '#<p class="wpcpm-head__title">Settings</p><p class="wpcpm-head__lede">What the site checks about itself\. Overview says when something here needs a look\.</p></div></header>\[the page\'s outcomes\]<div class="wpcpm-settings"><nav class="wpcpm-ui-pages"#', $checks ),
+	array_keys( array_filter( links_of( $checks ), static function ( $link ) { return $link[1]; } ) ),
+	1 === preg_match( '#</nav><h2 class="screen-reader-text">Site checks</h2><div>\[the cards\]</div></div>$#', $checks ),
+	array( cards_on( $checks ), substr_count( $checks, '<form' ) ),
+), array( true, array( 'Site checks' ), true, array( array(), 0 ) ) );
+ck( 'it has its address on the dashboard alone; while nothing hands it cards the first page is drawn', array( WPCPM_Settings_View::checks_url(), cards_on( page( 'checks' ) ) ), array( SUBPAGE . '&wpcpm_settings=checks', array( 'public-forms' ) ) );
+$kept_dashboard       = $GLOBALS['dashboard'];
+$GLOBALS['dashboard'] = '';
+ck( 'and while the dashboard has no page there is no such page: no address, no name in the row', array( WPCPM_Settings_View::checks_url(), array_key_exists( 'Site checks', links_of( page( 'areas' ) ) ), WPCPM_Settings_View::is_checks() ), array( '', false, false ) );
+$GLOBALS['dashboard'] = $kept_dashboard;
 // The Partners page's card has a form only while there is something to press: here the tiers are off, so nothing can publish it.
 ck( 'each card has one form, one Save and the set it saves',
 	array_map( static function ( $set ) use ( $pages ) { $card = card( $pages[ WPCPM_Settings_Cards::group_of( $set ) ], $set ); return array( substr_count( $card, '<form ' ), substr_count( $card, 'type="submit"' ), substr_count( $card, 'name="wpcpm_tab" value="' . $set . '"' ) ); }, array_combine( $sets, $sets ) ),

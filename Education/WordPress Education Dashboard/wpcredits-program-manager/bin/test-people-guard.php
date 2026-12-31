@@ -379,8 +379,8 @@ $sentences = array(
 	'institutions' => P . 'the institutions\' record is still Airtable\'s. Move it first, then run the command again.',
 	'frozen'       => P . 'the record is not frozen. Run wp wpcredits people_freeze on first.',
 	'sync'         => P . 'a students or mentors sync is running. Wait until it finishes, then run the command again.',
-	'changed'      => P . 'a row changed in Airtable after the last fill. Find it on the Watch card, then run wp wpcredits people_fill twice and this command again.',
-	'blocking'     => P . 'the report of differences has 2 rows that block the move. Read them on the Administrator Dashboard, under Watch, then run the command again.',
+	'changed'      => P . 'a row changed in Airtable after the last fill. Find it in Settings, on Site checks, then run wp wpcredits people_fill twice and this command again.',
+	'blocking'     => P . 'the report of differences has 2 rows that block the move. Read them on the Administrator Dashboard, in Settings, on Site checks, then run the command again.',
 	'owed'         => P . 'the site owed Airtable 3 registrations, 1 mentor row, 1 graduation, and 1 school import when the freeze began. Run wp wpcredits people_freeze off, settle them as wp wpcredits people_owed says, and start the sitting again.',
 	'history'      => P . '2 screenshots are not stored. Run wp wpcredits people_fill for the screenshots, then wp wpcredits people_import --since-last, then run the command again.',
 	'confirmed'    => P . 'the Airtable steps of the day are not confirmed. Read the list above, and run the command again with --yes once each is done.',
@@ -572,18 +572,18 @@ ck( 'item 5: the comparison deleted after the switch: the guard reads no report,
 	array( array( 'started' => 0, 'blocking' => 0 ), array( 'wpcpm_guard_blocking', STALE ), array( 'wpcpm_guard_blocking', STALE ) ) );
 site();
 $GLOBALS['S']['report']['problems'] = array( array( 'case' => 'institution_disagree', 'blocks' => true, 'who' => '', 'records' => array(), 'note' => '' ), array( 'case' => 'no_address', 'blocks' => false, 'who' => '', 'records' => array(), 'note' => '' ) );
-ck( 'one blocking row: the singular', on_site(), array( 'wpcpm_guard_blocking', P . 'the report of differences has 1 row that blocks the move. Read them on the Administrator Dashboard, under Watch, then run the command again.' ) );
+ck( 'one blocking row: the singular', on_site(), array( 'wpcpm_guard_blocking', P . 'the report of differences has 1 row that blocks the move. Read them on the Administrator Dashboard, in Settings, on Site checks, then run the command again.' ) );
 $gone = static function ( $key ) {
 	return array( 'case' => 'gone', 'blocks' => false, 'who' => 'student.a' . chr( 64 ) . 'example.edu', 'records' => array( $key ), 'note' => '' );
 };
 site();
 $GLOBALS['S']['enrollments'] = array( 'enr-G1' => array( 'post_id' => 501, 'key' => 'enr-G1', 'state' => 'enrolled', 'removed' => false ) );
 $GLOBALS['S']['report']['problems'] = array( $gone( 'enr-G1' ) );
-ck( 'a gone row whose enrollment is Enrolled: the gone sentence, singular', on_site(), array( 'wpcpm_guard_blocking', P . '1 student who is current on the site is gone from Airtable. Find them on the Watch card under Good to know, put the row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.' ) );
+ck( 'a gone row whose enrollment is Enrolled: the gone sentence, singular', on_site(), array( 'wpcpm_guard_blocking', P . '1 student who is current on the site is gone from Airtable. Find them in Settings, on Site checks, under Good to know, put the row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.' ) );
 ck( 'its enrollment was looked up by the key the row lists', array( in_array( 'enrollments:find_by_key:enr-G1', $GLOBALS['calls'], true ), in_array( 'enrollments:get:501', $GLOBALS['calls'], true ) ), array( true, true ) );
 $GLOBALS['S']['enrollments']['enr-G2'] = array( 'post_id' => 502, 'key' => 'enr-G2', 'state' => 'pending', 'removed' => false );
 $GLOBALS['S']['report']['problems'][] = $gone( 'enr-G2' );
-ck( 'two, the plural', on_site(), array( 'wpcpm_guard_blocking', P . '2 students who are current on the site are gone from Airtable. Find them on the Watch card under Good to know, put each row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.' ) );
+ck( 'two, the plural', on_site(), array( 'wpcpm_guard_blocking', P . '2 students who are current on the site are gone from Airtable. Find them in Settings, on Site checks, under Good to know, put each row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again.' ) );
 $GLOBALS['S']['enrollments']['enr-G1']['state'] = 'graduated';
 $GLOBALS['S']['enrollments']['enr-G2']['removed'] = true;
 $GLOBALS['S']['report']['problems'][] = $gone( 'enr-G3' );
@@ -595,12 +595,12 @@ site();
 $GLOBALS['S']['copy_users'] = array( 'recSTU0000000004D' => 31 );
 $GLOBALS['S']['copies']     = array( 31 => array( 'program' => 'In Sensei', 'record_id' => 'recSTU0000000004D' ) );
 $GLOBALS['S']['report']['problems'] = array( $card( 'recSTU0000000004D' ) );
-ck( 'an account with no enrollment whose copy is at "In Sensei": the card sentence', on_site(), array( 'wpcpm_guard_blocking', P . '1 student has a Student Report Card today and no enrollment on the site, so they would lose it. Find them on the Watch card, then run wp wpcredits people_fill and this command again.' ) );
+ck( 'an account with no enrollment whose copy is at "In Sensei": the card sentence', on_site(), array( 'wpcpm_guard_blocking', P . '1 student has a Student Report Card today and no enrollment on the site, so they would lose it. Find them in Settings, on Site checks, then run wp wpcredits people_fill and this command again.' ) );
 ck( 'the account found by the copies\' record ID, its copy read', array( in_array( 'students:record_copy_user:recSTU0000000004D', $GLOBALS['calls'], true ), in_array( 'students:program_copy:31', $GLOBALS['calls'], true ) ), array( true, true ) );
 $GLOBALS['S']['copy_users']['recSTU0000000005E'] = 32;
 $GLOBALS['S']['copies'][32] = array( 'program' => 'Paused' );
 $GLOBALS['S']['report']['problems'][] = $card( 'recSTU0000000005E' );
-ck( 'two, the plural', on_site(), array( 'wpcpm_guard_blocking', P . '2 students have a Student Report Card today and no enrollment on the site, so they would lose it. Find them on the Watch card, then run wp wpcredits people_fill and this command again.' ) );
+ck( 'two, the plural', on_site(), array( 'wpcpm_guard_blocking', P . '2 students have a Student Report Card today and no enrollment on the site, so they would lose it. Find them in Settings, on Site checks, then run wp wpcredits people_fill and this command again.' ) );
 site();
 $GLOBALS['S']['copy_users'] = array( 'recSTU0000000004D' => 31 );
 $GLOBALS['S']['copies']     = array( 31 => array( 'program' => 'Graduate' ) );

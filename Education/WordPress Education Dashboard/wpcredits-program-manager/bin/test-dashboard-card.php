@@ -438,7 +438,7 @@ ck( 'a close() with nothing open still ends the markup, with no action',
 
 echo "\n=== A run of cards drawn folded, and how long one has waited ===\n";
 // The Administrator Dashboard's Overview draws each card as one row (1.123.69): the queues' cards
-// folded with a Review cue, the cards to watch folded with none. A card asks to be open by its own
+// folded with a Review cue, the cards of other pages folded with none. A card asks to be open by its own
 // rule, the queues' above zero, and fold() outweighs it until it is switched off. Each call is made
 // only while the shell has it, so before it does these checks fail as checks.
 $fold         = static function ( $on, $cue = '' ) {
@@ -640,14 +640,14 @@ ck( 'fold( true, \'Review\' ) prints the cue while the cards are drawn folded, n
 	array( 1, false, false, true, false )
 );
 
-// Watch draws its cards folded with no cue, and The program open. Nothing is printed after the fold, whatever action
+// A card outside the Overview is folded with no cue, and The program's are open. Nothing is printed after the fold, whatever action
 // the card asks for: the foot inside the body is the card's one way out (task V1, ruling 2; builder's call 21's
 // quiet button after the fold is gone).
 $fold( true );
 $watch = administrator_card( 'duplicates', 'Duplicated students', 2, array( 'state' => '2 pairs', 'action' => array( 'label' => 'Open <b>it</b>', 'context' => 'the students & more' ) ) );
 $fold( false );
 $program = administrator_card( 'programs', 'Programs', 3, array( 'action' => array( 'label' => 'Open the Institutions screen', 'href' => 'https://example.test/wp-admin/admin.php?page=wpcpm-institutions' ) ) );
-ck( 'on Watch and The program nothing is printed after the fold, though the card asks for an action, and no help link where the card has none',
+ck( 'outside the Overview nothing is printed after the fold, though the card asks for an action, and no help link where the card has none',
 	array(
 		substr( $watch, -strlen( '</div></details></section>' ) ),
 		substr( $program, -strlen( '</div></details></section>' ) ),
@@ -767,20 +767,17 @@ ck( 'both dashboards that draw a view\'s cards open draw it through view(), and 
 ), array( 1, 1, 0 ) );
 
 echo "\n=== Every card is drawn in the shell ===\n";
-// The Sponsor Dashboard's twelve cards and the Administrator Dashboard's twenty, by the file that
+// The Sponsor Dashboard's twelve cards and the Administrator Dashboard's twenty-one, by the file that
 // draws them and how many it draws: the tier card draws Sponsorship and Events, the mentors class its
-// two cards, the Sponsor Dashboard its People card, and the Administrator Dashboard's cards class all
-// twenty of that page, Sponsor offers to review among them since 1.123.18 and Students waiting to graduate since
-// 1.123.93. Each opens the shell once per card, closes it wherever a card ends, and
+// two cards, the Sponsor Dashboard its People card, the Administrator Dashboard's cards class twenty, and
+// Emails and codes to check has a class of its own (1.123.148). Each opens the shell once per card, closes it wherever a card ends, and
 // prints no piece of the shell by hand, so a change to the row reaches every card on both pages at
-// once. Some cards end early: Usage when there is no offer, and on the Administrator Dashboard
-// Offers running low, Sponsor terms ending, Sponsor reports and Students gone quiet when they hold nothing, and
-// Mentor impact when its figures could not be counted. Students gone quiet ends in two more places since 1.123.137:
-// while the site does not keep the schools, and when nobody quiet is in what the reader chose. Every other card of the page ends once since the cards' old
-// branches left (Task 18b). Mentor impact is the cards class's twenty-second card.
+// once. Some cards end early: Usage when there is no offer, and on the Administrator Dashboard Sponsor reports when it
+// holds nothing and Mentor impact when its figures could not be counted. Since 1.123.148 Students gone quiet and Offers
+// running low are pages, with no card, and New interests and Sponsor terms ending print nothing when they hold nothing.
 $early    = array(
 	'class-wpcpm-sponsor-usage.php'        => 1,
-	'class-wpcpm-administrators-cards.php' => 7,
+	'class-wpcpm-administrators-cards.php' => 2,
 );
 $drawers  = array(
 	'class-wpcpm-sponsor-tier-card.php'      => 2,
@@ -793,7 +790,8 @@ $drawers  = array(
 	'class-wpcpm-sponsor-profile.php'        => 1,
 	'class-wpcpm-sponsors-dashboard.php'     => 1,
 	'class-wpcpm-sponsor-agreement-card.php' => 1,
-	'class-wpcpm-administrators-cards.php'   => 22,
+	'class-wpcpm-administrators-cards.php'   => 20,
+	'class-wpcpm-emails-codes-card.php'      => 1,
 );
 $drawn    = array();
 $expected = array();
@@ -810,7 +808,7 @@ foreach ( $drawers as $file => $cards ) {
 		'by hand' => 0,
 	);
 }
-ck( 'the thirty-four cards of both pages open and close the shell, and none prints a piece of it by hand', $drawn, $expected );
+ck( 'the thirty-three cards of both pages open and close the shell, and none prints a piece of it by hand', $drawn, $expected );
 // Offer more, the interests card, left the Sponsor Dashboard in 1.123.22: its class draws no card.
 ck( 'the interests class draws no card any more', substr_count( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-interests.php' ), 'WPCPM_Dashboard_Card::' ), 0 );
 $administrator_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-administrators-cards.php' );
@@ -1109,20 +1107,20 @@ ck( 'a group whose cards print nothing, or nothing but white space, is not print
 	array(
 		group_printed( array( 'id' => 'offer', 'title' => 'What you offer', 'lead' => 'Lead.', 'cards' => static function () {} ) ),
 		group_printed( array( 'id' => 'offer', 'title' => 'What you offer', 'lead' => 'Lead.', 'cards' => static function () { echo " \n\t"; } ) ),
-		group_printed( array_merge( $administrator_group, array( 'id' => 'watch', 'title' => 'Watch', 'lead' => 'Lead.', 'cards' => static function () {} ) ) ),
-		group_printed( array_merge( $administrator_group, array( 'id' => 'watch', 'title' => 'Watch', 'lead' => 'Lead.', 'cards' => static function () { echo " \n\t"; } ) ) ),
+		group_printed( array_merge( $administrator_group, array( 'id' => 'eye', 'title' => 'Keep an eye on', 'lead' => 'Lead.', 'cards' => static function () {} ) ) ),
+		group_printed( array_merge( $administrator_group, array( 'id' => 'eye', 'title' => 'Keep an eye on', 'lead' => 'Lead.', 'cards' => static function () { echo " \n\t"; } ) ) ),
 	),
 	array( '', '', '', '' )
 );
 ck( 'and one whose cards print something is its wrapper, its heading in the eyebrow the Resources and Updates headings wear, its one sentence in the note voice and its cards: in the Sponsor Dashboard\'s classes unless the page asks for its own, as the Administrator Dashboard does, and every value escaped',
 	array(
 		group_printed( array( 'id' => 'offer', 'title' => 'What you <b>offer</b>', 'lead' => 'What your company gives & writes.', 'cards' => static function () { echo '<section class="wpcpm-sponsor__card"></section>'; } ) ),
-		group_printed( array_merge( $administrator_group, array( 'id' => 'watch', 'title' => 'Watch <b>it</b>', 'lead' => 'What to keep an eye on & more.', 'cards' => static function () { echo '<section class="wpcpm-administrator__card" id="wpcpm-x"></section>'; } ) ) ),
+		group_printed( array_merge( $administrator_group, array( 'id' => 'eye', 'title' => 'Keep <b>it</b>', 'lead' => 'What to keep an eye on & more.', 'cards' => static function () { echo '<section class="wpcpm-administrator__card" id="wpcpm-x"></section>'; } ) ) ),
 		group_printed( array( 'id' => 'a" onclick="b', 'title' => 'T', 'lead' => 'L', 'group_class' => 'c" d', 'title_class' => 'e"', 'lead_class' => 'f"', 'cards' => static function () { echo 'x'; } ) ),
 	),
 	array(
 		'<div class="wpcpm-sponsor__group wpcpm-sponsor__group--offer"><h2 class="wpcpm-student__heading wpcpm-sponsor__group-title">What you &lt;b&gt;offer&lt;/b&gt;</h2><p class="wpcpm-student__note wpcpm-sponsor__group-lead">What your company gives &amp; writes.</p><section class="wpcpm-sponsor__card"></section></div>',
-		'<div class="wpcpm-administrator__group wpcpm-administrator__group--watch"><h2 class="wpcpm-student__heading wpcpm-administrator__group-title">Watch &lt;b&gt;it&lt;/b&gt;</h2><p class="wpcpm-student__note wpcpm-administrator__group-lead">What to keep an eye on &amp; more.</p><section class="wpcpm-administrator__card" id="wpcpm-x"></section></div>',
+		'<div class="wpcpm-administrator__group wpcpm-administrator__group--eye"><h2 class="wpcpm-student__heading wpcpm-administrator__group-title">Keep &lt;b&gt;it&lt;/b&gt;</h2><p class="wpcpm-student__note wpcpm-administrator__group-lead">What to keep an eye on &amp; more.</p><section class="wpcpm-administrator__card" id="wpcpm-x"></section></div>',
 		'<div class="c&quot; d c&quot; d--a&quot; onclick=&quot;b"><h2 class="wpcpm-student__heading e&quot;">T</h2><p class="wpcpm-student__note f&quot;">L</p>x</div>',
 	)
 );
@@ -1130,14 +1128,14 @@ ck( 'and one whose cards print something is its wrapper, its heading in the eyeb
 // (Institutions release 3): it draws them through the printer both dashboards draw a module with, and
 // the Administrator Dashboard is the shell's one caller left, asking for its own classes. Since the
 // version 3 concepts (1.123.69) it calls the printer once for each of its three groups, Waiting for you
-// and Watch on the Overview and Reference on its own view, where it called it once in a loop: each call
+// and Keep an eye on on the Overview and Reference on its own view, where it called it once in a loop: each call
 // merges the page's classes into what it asks. Calls are read where a statement starts, so the class's
 // own docblock, which names the printer, is not one. Task V1, ruling 5: Tools from our sponsors is a fourth group on
 // the shared parts, after Reference on its view.
 preg_match_all( '/WPCPM_Dashboard_Card::group\(\s*array_merge\(\s*self::GROUP,\s*array\(\s*\'id\'\s*=>\s*\'([a-z-]+)\'/', $admin_page, $admin_groups );
 // Since 1.123.78 the Sponsor Dashboard's sections are views of its own in the frame, so it draws neither
 // a group nor a module.
-ck( 'the Administrator Dashboard prints each of its four groups through the shell, Waiting for you, Watch, Reference and Tools from our sponsors, each asking for the page\'s own classes, and neither dashboard prints a group by hand; the Sponsor Dashboard draws its sections as views, neither groups nor modules',
+ck( 'the Administrator Dashboard prints each of its four groups through the shell, Waiting for you, Keep an eye on, Reference and Tools from our sponsors, each asking for the page\'s own classes, and neither dashboard prints a group by hand; the Sponsor Dashboard draws its sections as views, neither groups nor modules',
 	array(
 		substr_count( $sponsors_page, 'WPCPM_Dashboard_Card::group(' ),
 		substr_count( $sponsors_page, 'WPCPM_Module_Order::render_module(' ),
@@ -1146,7 +1144,7 @@ ck( 'the Administrator Dashboard prints each of its four groups through the shel
 		substr_count( $sponsors_page . $admin_page, '__group--%' ) + substr_count( $sponsors_page . $admin_page, '__group-lead">%' ) + substr_count( $sponsors_page . $admin_page, '__group-title">%' ),
 		strpos( $admin_page, 'function render_group(' ),
 	),
-	array( 0, 0, 4, array( 'waiting', 'watch', 'reference', 'tools' ), 0, false )
+	array( 0, 0, 4, array( 'waiting', 'eye', 'reference', 'tools' ), 0, false )
 );
 
 // UI shared parts, Task 14: with the Administrator Dashboard's switch on, a group keeps its wrapper and its classes,
@@ -1172,11 +1170,11 @@ $group_sponsor = $group_all();
 WPCPM_UI::leave();
 WPCPM_UI::enter( 'administrator' );
 $group_on    = $group_all();
-$group_empty = group_printed( array_merge( $administrator_group, array( 'id' => 'watch', 'title' => 'Watch', 'lead' => 'Lead.', 'cards' => static function () { echo " \n\t"; } ) ) );
+$group_empty = group_printed( array_merge( $administrator_group, array( 'id' => 'eye', 'title' => 'Keep an eye on', 'lead' => 'Lead.', 'cards' => static function () { echo " \n\t"; } ) ) );
 WPCPM_UI::leave();
 WPCPM_UI::set_live( null );
 // The digests are of the group as it was printed at 4425185d, before Task 14: these same fixtures run on that
-// commit's code, before the printer was changed.
+// commit's code, before the printer was changed. So the second keeps the name a group had then.
 ck( 'off, with the switch on but no surface named, and on the Sponsor Dashboard, a group is the one printed before Task 14, byte for byte, with a lead and without', array(
 	$group_unnamed === $group_off,
 	$group_sponsor === $group_off,

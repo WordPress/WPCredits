@@ -1189,7 +1189,7 @@ final class WPCPM_People_Switch {
 		if ( $owed > 0 ) {
 			$lines[] = sprintf(
 				/* translators: %d: the number of students enrolled with no mentor before the move. */
-				_n( '%d student enrolled with no mentor may be owed a welcome; the Watch card lists each once the site keeps the record.', '%d students enrolled with no mentor may be owed a welcome; the Watch card lists each once the site keeps the record.', $owed, 'wpcredits-program-manager' ),
+				_n( '%d student enrolled with no mentor may be owed a welcome; Site checks, in Settings, lists each once the site keeps the record.', '%d students enrolled with no mentor may be owed a welcome; Site checks, in Settings, lists each once the site keeps the record.', $owed, 'wpcredits-program-manager' ),
 				$owed
 			);
 		}
@@ -2215,7 +2215,7 @@ final class WPCPM_People_Switch {
 	}
 
 	/**
-	 * When the switch turned the setting on, in the Watch card's UTC form, which has one home; "the switch" where that
+	 * When the switch turned the setting on, in the move card's UTC form, which has one home; "the switch" where that
 	 * class is not loaded.
 	 *
 	 * @return string
@@ -2231,7 +2231,7 @@ final class WPCPM_People_Switch {
 	}
 
 	/**
-	 * What each step does, in the words the Watch card prints.
+	 * What each step does, in the words the move card prints.
 	 *
 	 * @return string[] Step => words.
 	 */

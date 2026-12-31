@@ -86,7 +86,7 @@ The company is emailed. When you cancel an approved event, everyone who joined i
 
 ### Add an event of the program's own
 
-1. On **Overview**, open **Events**, then **Plan an event of the program's**.
+1. On **Overview**, open **Events**, then **Plan an event of the program's**. When no event waits or is coming up, **Events** is a link in the line that starts with "Nothing waits in".
 2. Fill in the form and press **Plan the event**. People can join at once.
 3. To change it later, press its name, then **Change the event** or **Cancel the event**. Everyone who joined is emailed when you cancel, or change the time, length, title or link. You cannot undo a cancellation.
 

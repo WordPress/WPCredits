@@ -1,6 +1,5 @@
 /*
- * The cohort timeline (1.123.68): the Administrator Dashboard's Upcoming cohorts card and the
- * timeline view it opens. Over administrator.css.
+ * The cohort timeline (1.123.68): a page of the Administrator Dashboard. Over administrator.css.
  *
  * The chart's three layers were run through the dataviz palette validator against the dashboard's
  * surface: the brand blue (confirmed, starting) and the teal (in review) pass every check in light
@@ -138,10 +137,6 @@
 	line-height: 18px;
 }
 
-.wpcpm-timeline-stats--compact .wpcpm-timeline-stats__item {
-	padding: 12px 14px;
-}
-
 /* Inside the Administrator Dashboard's parts the four figures of a row share their rows (label, figure, note), so the
    figures sit on one line however a label wraps (subgrid, only where it is known: elsewhere the figure is drawn exactly
    as before, fix round 1), and a label and a note balance their lines (Task 18f). */
@@ -165,10 +160,6 @@
 
 .wpcpm-ui-on .wpcpm-timeline-stats__note {
 	text-wrap: balance;
-}
-
-.wpcpm-timeline-stats--compact .wpcpm-timeline-stats__value {
-	font-size: 1.5em;
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -238,14 +229,6 @@
 	padding: 16px 16px 12px;
 }
 
-.wpcpm-timeline--compact {
-	--wpcpm-tl-height: 110px;
-	--wpcpm-tl-gutter: 0px;
-	--wpcpm-tl-room: 0px;
-	margin-bottom: 12px;
-	padding: 12px 12px 8px;
-}
-
 /* The legend: always present, above the plot, in text ink with a swatch beside each name. */
 .wpcpm-timeline__legend {
 	color: var( --wpcpm-tl-ink-70 );
@@ -301,10 +284,6 @@
 	padding-left: var( --wpcpm-tl-gutter );
 	padding-right: var( --wpcpm-tl-room );
 	position: relative;
-}
-
-.wpcpm-timeline--compact .wpcpm-timeline__plot {
-	min-width: 0;
 }
 
 /* The scroll box clips what rises above it, so the flag over the tallest month gets the room it needs above
@@ -418,11 +397,6 @@
 	white-space: nowrap;
 }
 
-/* The card's columns are too close for the label beside a flag; its legend says the places. */
-.wpcpm-timeline--compact .wpcpm-timeline__places-label {
-	display: none;
-}
-
 .wpcpm-timeline__months {
 	display: grid;
 	gap: 0 4px;
@@ -469,10 +443,6 @@
 	justify-content: flex-start;
 	max-width: 24px;
 	width: 56%;
-}
-
-.wpcpm-timeline--compact .wpcpm-timeline__stack {
-	max-width: 20px;
 }
 
 .wpcpm-timeline__seg {
@@ -537,10 +507,6 @@
 .wpcpm-timeline__flag > svg,
 .wpcpm-timeline-chip > svg {
 	display: none;
-}
-
-.wpcpm-timeline--compact .wpcpm-timeline__flag {
-	padding: 1px 4px;
 }
 
 .wpcpm-timeline__label {
@@ -642,12 +608,6 @@
 .wpcpm-timeline__month--end:hover .wpcpm-timeline__tip,
 .wpcpm-timeline__month--end:focus-visible .wpcpm-timeline__tip {
 	transform: translate( 0, 0 );
-}
-
-.wpcpm-timeline--compact .wpcpm-timeline__tip {
-	font-size: 12px;
-	line-height: 15px;
-	top: 0;
 }
 
 @media ( prefers-reduced-motion: reduce ) {

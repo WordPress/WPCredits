@@ -143,6 +143,7 @@ class WPCPM_Request {
 class WPCPM_Return {
 	const FIELD     = 'wpcpm_return';
 	const DASHBOARD = 'dashboard';
+	public static function view_field( $view, $record = '', $show = '', $chosen = array() ) { echo '<input type="hidden" name="wpcpm_return" value="dashboard" /><input type="hidden" name="wpcpm_return_view" value="' . $view . '" /><input type="hidden" name="wpcpm_return_list" value="' . implode( ',', $chosen ) . '" />'; }
 	public static function field( $where, $anchor = '' ) { echo '<input type="hidden" name="wpcpm_return" value="' . $where . '" /><input type="hidden" name="wpcpm_return_to" value="' . $anchor . '" />'; }
 	public static function url( $default ) { return 'https://example.test/admin/#wpcpm-' . $_POST['wpcpm_return_to']; }
 }
@@ -675,11 +676,12 @@ ck( 'talked_card_form_button: a row\'s press posts the student in its value and 
 	false !== strpos( $button_one, 'name="student" value="1"' ),
 	false !== strpos( $button_one, 'formaction="https://example.test/wp-admin/admin-post.php?_wpnonce=nonce-wpcpm_student_talked_1"' ),
 ), array( true, true ) );
-ck( 'and the card\'s one form carries the action and the way back, with no nonce or student of its own', array(
-	false !== strpos( WPCPM_Student_Flags::talked_card_form( 'quiet-students' ), 'name="action" value="wpcpm_student_talked"' ),
-	false !== strpos( WPCPM_Student_Flags::talked_card_form( 'quiet-students' ), '_wpnonce' ),
-	false !== strpos( WPCPM_Student_Flags::talked_card_form( 'quiet-students' ), 'name="student"' ),
-), array( true, false, false ) );
+ck( 'and the list\'s one form carries the action and the way back to the view and its page, with no nonce or student of its own', array(
+	false !== strpos( WPCPM_Student_Flags::talked_list_form( 'students-quiet', array( 'wpcpm_quiet_page' => 2 ) ), 'name="action" value="wpcpm_student_talked"' ),
+	false !== strpos( WPCPM_Student_Flags::talked_list_form( 'students-quiet', array( 'wpcpm_quiet_page' => 2 ) ), 'name="wpcpm_return_view" value="students-quiet" /><input type="hidden" name="wpcpm_return_list" value="2" />' ),
+	false !== strpos( WPCPM_Student_Flags::talked_list_form( 'students-quiet' ), '_wpnonce' ),
+	false !== strpos( WPCPM_Student_Flags::talked_list_form( 'students-quiet' ), 'name="student"' ),
+), array( true, true, false, false ) );
 ck( 'talked_card_press: a press of student 1\'s button is accepted for student 1 and lands on the card', card_press( 60, $button_one ), 'redirect:https://example.test/admin/#wpcpm-quiet-students' );
 ck( 'and writes the stamp for student 1 only, and drops that row', array( isset( $GLOBALS['umeta'][1]['wpcpm_student_talked'] ), isset( $GLOBALS['umeta'][2]['wpcpm_student_talked'] ), ids_of( WPCPM_Student_Flags::snapshot()['rows'] ) ), array( true, false, array( 2 ) ) );
 talked_setup();

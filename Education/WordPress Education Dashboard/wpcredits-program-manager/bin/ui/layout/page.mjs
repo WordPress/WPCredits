@@ -28,7 +28,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 //   main area keys on either;
 // - the page's root inside the main area, as the dashboard's `render()` prints it: `.wpcpm-dashboard.wpcpm-institution`,
 //   `.wpcpm-dashboard.wpcpm-administrator.wpcpm-administrator--<view>`, `.wpcpm-dashboard.wpcpm-sponsor.wpcpm-sponsor--<view>`
-//   (the view `overview` unless the surface names another: `administrator/watch`). A case whose markup starts with
+//   (the view `overview` unless the surface names another: `administrator/settings`). A case whose markup starts with
 //   a dashboard's root (the suites' `main_html()`) is that root, and must be the surface's own;
 // - the body classes and the template's wrappers of templates/page-<page>-dashboard.html.
 //
@@ -94,7 +94,7 @@ const THEME_SHEETS = ALL(SHEETS).filter(([from]) => 'theme' === from).map(([, f]
 const FIXTURE_SHEETS = ALL(SHEETS).filter(([from]) => 'fixture' === from).map(([, f]) => f);
 
 /**
- * A surface's name as a case gives it (`administrator`, `administrator/watch`), as { key, view, spec }: throws on
+ * A surface's name as a case gives it (`administrator`, `administrator/settings`), as { key, view, spec }: throws on
  * a surface the harness does not draw.
  */
 export function surfaceOf(name) {

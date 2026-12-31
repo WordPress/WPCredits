@@ -344,7 +344,7 @@ if ( 'good' !== $world ) {
 		// A site that has never had Presence API, or switched it off.
 		$GLOBALS['uid'] = 1;
 		$heard          = array( 'server_time' => 1 );
-		ck( 'no line, no script, no answer to a check-in, and nothing to say in Watch', array( WPCPM_Presence::ready(), WPCPM_Presence::line( 'student', 'recA' ), $GLOBALS['scripts'], WPCPM_Presence::on_heartbeat( $heard, array( 'wpcpm-presence' => array( 'kind' => 'student', 'key' => 'recA', 'opening' => 'aaaaaaaaaaaa' ) ) ), WPCPM_Presence::health_line() ), array( false, '', array(), $heard, '' ) );
+		ck( 'no line, no script, no answer to a check-in, and nothing to say in the health card', array( WPCPM_Presence::ready(), WPCPM_Presence::line( 'student', 'recA' ), $GLOBALS['scripts'], WPCPM_Presence::on_heartbeat( $heard, array( 'wpcpm-presence' => array( 'kind' => 'student', 'key' => 'recA', 'opening' => 'aaaaaaaaaaaa' ) ) ), WPCPM_Presence::health_line() ), array( false, '', array(), $heard, '' ) );
 		ck( 'no look at a table that is not there, nothing to remove, and every row that is somebody else\'s stays', $swept, array( 0, array(), array_keys( $before ) ) );
 		ck( 'Presence API is not active', WPCPM_Presence::api_active(), false );
 		$GLOBALS['opts']['active_plugins'][] = 'presence-api/presence-api.php';
@@ -416,7 +416,7 @@ if ( 'good' !== $world ) {
 	WPCPM_Presence::arrive( $here, 'bbbbbbbbbbbb' );
 	WPCPM_Presence::leave( $here, 'bbbbbbbbbbbb' );
 	ck( 'and nothing is written', array( $GLOBALS['written'], count( $GLOBALS['rows'] ) ), array( 0, 1 ) );
-	ck( 'Watch says what is off, that saving works, who can put it right, and why', WPCPM_Presence::health_line(), 'The list of who is online is switched off, and so is the line that says who else has a record open. Saving works as before. Ask the person who maintains the site to put the file wpcpm-presence-check.php back in wp-content/mu-plugins: it limits the list to Administrators, and it is missing or out of date.' );
+	ck( 'the health card\'s line says what is off, that saving works, who can put it right, and why', WPCPM_Presence::health_line(), 'The list of who is online is switched off, and so is the line that says who else has a record open. Saving works as before. Ask the person who maintains the site to put the file wpcpm-presence-check.php back in wp-content/mu-plugins: it limits the list to Administrators, and it is missing or out of date.' );
 	ck( 'the record\'s page draws no line and loads no script', array( WPCPM_Presence::line( 'student', 'recA' ), $GLOBALS['scripts'] ), array( '', array() ) );
 	ck( 'and a page that was open already gets no answer, which empties its line', WPCPM_Presence::on_heartbeat( array( 'server_time' => 1 ), array( 'wpcpm-presence' => array( 'kind' => 'student', 'key' => 'recA', 'opening' => 'aaaaaaaaaaaa' ) ) ), array( 'server_time' => 1 ) );
 	finish();
@@ -458,7 +458,7 @@ $GLOBALS['table'] = false;
 ck( 'nor while Presence API says that it is not available, without its table for one', WPCPM_Presence::ready(), false );
 $GLOBALS['table'] = true;
 
-ck( 'Watch has nothing to say while all is well', WPCPM_Presence::health_line(), '' );
+ck( 'it has nothing to say while all is well', WPCPM_Presence::health_line(), '' );
 
 echo "\n=== Presence API's own answers that ask only for the right to edit a post ===\n";
 

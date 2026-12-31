@@ -85,12 +85,30 @@ final class WPCPM_Return {
 			}
 		}
 
-		// Whose work the page showed: a decision comes back to the same page, not to everybody's.
-		if ( class_exists( 'WPCPM_Work_Filter' ) ) {
-			foreach ( WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked() ) as $name => $value ) {
-				printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
-			}
+		self::work_fields();
+	}
+
+	/**
+	 * Print whose work the page showed: a decision comes back to the same page, not to everybody's.
+	 */
+	private static function work_fields(): void {
+		if ( ! class_exists( 'WPCPM_Work_Filter' ) ) {
+			return;
 		}
+
+		foreach ( WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked() ) as $name => $value ) {
+			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
+		}
+	}
+
+	/**
+	 * Whose work the page a press was made on showed, from the fields `work_fields()` printed.
+	 *
+	 * @return array<string, string> `WPCPM_Work_Filter::args()`.
+	 */
+	private static function work(): array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The handler has checked its nonce before it asks for the way back; each value is checked in asked().
+		return class_exists( 'WPCPM_Work_Filter' ) ? WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked( $_POST ) ) : array();
 	}
 
 	/**
@@ -125,6 +143,8 @@ final class WPCPM_Return {
 				printf( '<input type="hidden" name="%1$s[%2$s]" value="%3$s" />', esc_attr( self::LIST_FIELD ), esc_attr( (string) $name ), esc_attr( (string) $value ) );
 			}
 		}
+
+		self::work_fields();
 	}
 
 	/**
@@ -270,19 +290,14 @@ final class WPCPM_Return {
 				$url = (string) add_query_arg( $one, rawurlencode( $record ), $url );
 			}
 
-			if ( '' === $arg ) {
-				return $url;
-			}
-
 			// The view itself holds the lists it has: a name it does not know opens its first one.
-			$keep = ( '' !== $show ? array( $arg => rawurlencode( $show ) ) : array() ) + self::chosen( $arg );
+			$keep = '' === $arg ? array() : ( '' !== $show ? array( $arg => rawurlencode( $show ) ) : array() ) + self::chosen( $arg );
 
-			return array() !== $keep ? (string) add_query_arg( $keep, $url ) : $url;
+			return self::showing( array() !== $keep ? (string) add_query_arg( $keep, $url ) : $url, self::work() );
 		}
 
 		$anchor = WPCPM_Request::posted_key( self::ANCHOR_FIELD );
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The handler has checked its nonce before it asks for the way back; each value is checked in asked().
-		$shown = class_exists( 'WPCPM_Work_Filter' ) ? WPCPM_Work_Filter::args( WPCPM_Work_Filter::asked( $_POST ) ) : array();
+		$shown  = self::work();
 
 		if ( ! in_array( $anchor, self::ANCHORS, true ) ) {
 			return self::showing( $page, $shown );
