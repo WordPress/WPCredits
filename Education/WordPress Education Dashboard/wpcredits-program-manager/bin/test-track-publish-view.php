@@ -388,6 +388,19 @@ foreach ( array(
 	$stays[] = array( has( plain( card( $html, 'wpcpm-track-off' ) ), $why ), form_of( $html, WPCPM_Track_Builder::ACTION_UNPUBLISH ), substr_count( plain( open( press( $asked_off ) ) ), $why ), WPCPM_Track_Store::state( $draft ) );
 }
 ck( 'a track that past students were on stays too, since their answers are read with its questions; the page says how many, and so does the answer to a press made anyway', $stays, array_fill( 0, 2, array( true, array(), 2, 'published' ) ) );
+$waits = array();
+foreach ( array( 1, 2 ) as $many ) {
+	on_track( 'exdraft', 0, 0, $many );
+	$off     = card( open( page_of( $draft, 'publish' ) ), 'wpcpm-track-off' );
+	$waits[] = array( plain( $off ), html_entity_decode( preg_match( '/data-wpcpm-confirm="([^"]*)"/', $off, $asks ) ? $asks[1] : '', ENT_QUOTES ), plain( press( form_of( $off, WPCPM_Track_Builder::ACTION_UNPUBLISH ) ) ) );
+}
+$wait_words = array(
+	'1 student who waits for a decision asked for this track, or their school chose it. An Administrator picks another track when they enroll them.',
+	'2 students who wait for a decision asked for this track, or their school chose it. An Administrator picks another track when they enroll them.',
+);
+ck( 'who waits for a decision is not on the track and does not keep it: the page, the question in the browser and the page that asks each say how many asked for it', array( has( $waits[0][0], $wait_words[0] ), has( $waits[0][1], $wait_words[0] ), has( $waits[0][2], $wait_words[0] ), has( $waits[1][0], $wait_words[1] ), has( $waits[0][0], 'on this track now' ), has( plain( open( page_of( $draft, 'publish' ) ) ), 'student is on this track' ), WPCPM_Track_Store::state( $draft ) ), array( true, true, true, true, false, false, 'published' ) );
+on_track( 'exdraft', 1, 0, 2 );
+ck( 'with one on it too, the page says to move that one, and counts nobody else as on it', array( has( plain( card( open( page_of( $draft, 'publish' ) ), 'wpcpm-track-off' ) ), '1 student is on this track now. Move them to another track first.' ), WPCPM_Track_Publish_View::students( $draft ) ), array( true, 1 ) );
 $GLOBALS['on_track'] = array();
 $html = open( page_of( $draft, 'publish' ) );
 $off  = card( $html, 'wpcpm-track-off' );

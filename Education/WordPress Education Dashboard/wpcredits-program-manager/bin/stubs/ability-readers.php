@@ -1886,6 +1886,8 @@ class WPCPM_Mentors_Sync {
 		$value = preg_split( '/[?#]/', $value )[0];
 
 		if ( false !== strpos( $value, '/' ) ) {
+			// The page where a person edits their profile or settings, "/profile/edit/group/1/", is no username, nor is what follows.
+			$value = preg_replace( '#(?:(?:^|/)profile/edit|/settings)(?:/.*)?$#i', '', $value );
 			$parts = array_values( array_filter( explode( '/', $value ), 'strlen' ) );
 
 			// The first segment is the host when it looks like a domain.
@@ -2252,7 +2254,7 @@ function readers_school_student( $n, $school, $group, array $track = array() ) {
 	$row = array_merge( readers_track( 'alpha', $key, $school, $track + array( 'has_mentor' => '' !== $mentor, 'user_id' => 3000 + $n ) ), $person );
 
 	if ( '' !== $school ) {
-		foreach ( array( 'current', 'waiting', 'finished', 'not_started' ) as $each ) {
+		foreach ( array( 'registered', 'current', 'waiting', 'finished', 'not_started' ) as $each ) {
 			$GLOBALS['readers']['groups'][ $school ]['all'][ $each ] = $GLOBALS['readers']['groups'][ $school ]['all'][ $each ] ?? array();
 		}
 		$GLOBALS['readers']['groups'][ $school ]['all'][ $group ][ $key ] = $row;

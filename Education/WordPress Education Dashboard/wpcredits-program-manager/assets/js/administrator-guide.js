@@ -14,18 +14,19 @@
 ( function () {
 	'use strict';
 
-	// A table too wide for the guide's column scrolls inside its box, and a box that scrolls has to be
-	// reachable from the keyboard: it is a stop, named for a screen reader, only while it scrolls.
+	// A table or a workflow picture too wide for the guide's column scrolls inside its box, and a box that scrolls
+	// has to be reachable from the keyboard: it is a stop, named for a screen reader, only while it scrolls.
 	var guide = document.querySelector( '.wpcpm-guide' );
 	var label = guide ? guide.getAttribute( 'data-wpcpm-table-label' ) : '';
-	var tables = Array.prototype.slice.call( document.querySelectorAll( '.wpcpm-guide__body .wp-block-table' ) );
+	var picture = window.wpcpmGuideStrings ? window.wpcpmGuideStrings.picture : '';
+	var wide = Array.prototype.slice.call( document.querySelectorAll( '.wpcpm-guide__body .wp-block-table, .wpcpm-guide__body .wpcpm-guide-picture' ) );
 
 	function scrollers() {
-		tables.forEach( function ( box ) {
+		wide.forEach( function ( box ) {
 			if ( box.scrollWidth > box.clientWidth + 1 ) {
 				box.setAttribute( 'tabindex', '0' );
 				box.setAttribute( 'role', 'region' );
-				box.setAttribute( 'aria-label', label );
+				box.setAttribute( 'aria-label', box.classList.contains( 'wpcpm-guide-picture' ) ? picture : label );
 			} else if ( box.hasAttribute( 'tabindex' ) ) {
 				box.removeAttribute( 'tabindex' );
 				box.removeAttribute( 'role' );
@@ -34,7 +35,7 @@
 		} );
 	}
 
-	if ( tables.length ) {
+	if ( wide.length ) {
 		scrollers();
 		window.addEventListener( 'resize', scrollers );
 	}

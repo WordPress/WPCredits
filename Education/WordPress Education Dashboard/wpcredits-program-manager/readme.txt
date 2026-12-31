@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.161
+Stable tag: 1.123.162
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,23 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.162 =
+
+Every student is asked which track they would like, and schools can choose too.
+
+* The registration form asks every student for a track, whatever the school offers. "Not sure yet" is an answer, and the choice is a wish: an Administrator decides. Where a school has two or more tracks ticked, its students choose among those.
+* A school can choose the track of a student who waits for a decision, on the student's page or in the list. The page says what the student asked for.
+* The students who wait are a group of their own, "Waiting for a decision", first in the school's **Students** page. A line there leads to those who wait in another cohort, and the Overview says how many wait.
+* **Enroll** says who chose the track: the student, the school or an Administrator. It also says when the start date somebody asked for has passed. A track that nobody is on record for is no longer filled in.
+* In the Track Builder, **Who can choose this track** can show a track only to students at the schools that have it ticked.
+* The email "New student registered" says which track the student asked for, "Not sure yet" included.
+* Claude is told that a track asked for is a wish, and never to take a school's ticked tracks as a student's choice.
+* The lists of students say whether a waiting student's track was chosen or only asked for. **Enroll** stops when the track changed while the page was open, for one student and for several.
+* A waiting student no longer keeps a track on the live site. The page says how many of them asked for it or had it chosen by their school.
+* The email to a student who was never enrolled and is not continuing says "the program", not the name of a track they only asked for.
+* A student who pastes the address of the page where they edit their WordPress.org profile is kept under their username, not under the number at its end, and the report keeps the profile's own address.
+* The Administrator guide shows eight workflows as pictures, which open larger on a press and scroll on a phone.
 
 = 1.123.161 =
 

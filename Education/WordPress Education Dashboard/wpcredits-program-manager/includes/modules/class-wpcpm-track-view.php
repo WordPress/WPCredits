@@ -55,6 +55,7 @@ final class WPCPM_Track_View {
 		) . WPCPM_UI::card_close();
 		echo self::course( $form );
 		echo self::invite( $form, 'draft' !== $row['state'], WPCPM_Track_Invites::FIELD === $box );
+		echo self::choice( $track );
 		echo WPCPM_Track_Certificate_View::card( $track, 'draft' !== $row['state'], $flash );
 		echo self::copy_or_delete( $row );
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -253,6 +254,73 @@ final class WPCPM_Track_View {
 	}
 
 	/**
+	 * Who can choose the track on the registration form (`WPCPM_Track_Choice`), a form of its own: it counts at once, on a
+	 * draft too, with nothing to publish.
+	 *
+	 * @param int $track The track.
+	 * @return string Escaped markup.
+	 */
+	private static function choice( int $track ): string {
+		$chosen = WPCPM_Track_Choice::of( $track );
+		$group  = array(
+			'id'      => 'wpcpm-track-choice-of',
+			'legend'  => __( 'Shown to', 'wpcredits-program-manager' ),
+			'name'    => WPCPM_Track_Choice::FIELD,
+			'type'    => 'radio',
+			'options' => WPCPM_Track_Choice::words(),
+			'checked' => $chosen,
+			'hint'    => __( 'This decides what the registration form shows. Schools and Administrators can still enroll a student on any track.', 'wpcredits-program-manager' ),
+		);
+		$save   = array(
+			'label' => __( 'Save', 'wpcredits-program-manager' ),
+			'kind'  => 'secondary',
+			'side'  => 'front',
+		);
+
+		return WPCPM_UI::card_open(
+			array(
+				'id'    => 'wpcpm-track-choice',
+				'title' => __( 'Who can choose this track', 'wpcredits-program-manager' ),
+			)
+		) . self::form(
+			WPCPM_Track_Builder::ACTION_CHOICE,
+			$track,
+			self::hidden( WPCPM_Track_Choice::FIELD_DRAWN, $chosen ) . WPCPM_UI::choices( $group ) . ( WPCPM_Track_Choice::TICKED === $chosen ? self::ticked_at( $track ) : '' ) . WPCPM_UI::actions( array( WPCPM_UI::button( $save ) ) )
+		) . WPCPM_UI::card_close();
+	}
+
+	/**
+	 * At how many schools a live track for ticked schools only is ticked: with none, no student sees it on the registration
+	 * form, so the line says what to do.
+	 *
+	 * @param int $track The track.
+	 * @return string Escaped markup; empty for a track that is not live, and on a site without the institutions module.
+	 */
+	private static function ticked_at( int $track ): string {
+		$posts  = array_map(
+			static function ( $row ) {
+				return (int) ( $row['post'] ?? 0 );
+			},
+			WPCPM_Tracks::live()
+		);
+		$status = array_search( $track, $posts, true );
+
+		if ( false === $status || ! class_exists( 'WPCPM_Institution_Tracks' ) ) {
+			return '';
+		}
+
+		$schools = WPCPM_Student_Registration_Form::ticked_at( (string) $status );
+
+		return WPCPM_UI::intro(
+			0 === $schools
+				? __( 'No school has it ticked, so no student sees it. Tick it under Tracks offered on a school\'s details.', 'wpcredits-program-manager' )
+				/* translators: %s: a number of schools. */
+				: sprintf( _n( 'Ticked at %s school.', 'Ticked at %s schools.', $schools, 'wpcredits-program-manager' ), number_format_i18n( $schools ) ),
+			'muted'
+		);
+	}
+
+	/**
 	 * An email whose text does not print the link, with what to do and the way to its text.
 	 *
 	 * @param string $email The email's id.
@@ -295,7 +363,7 @@ final class WPCPM_Track_View {
 				'title' => $kept ? __( 'Duplicate', 'wpcredits-program-manager' ) : __( 'Duplicate or delete', 'wpcredits-program-manager' ),
 			)
 		);
-		$out .= WPCPM_UI::intro( __( 'A copy starts as a draft with the same questions and a color of its own. The other details, the course invitation link, the certificate and the students do not come along. This track stays as it is.', 'wpcredits-program-manager' ) )
+		$out .= WPCPM_UI::intro( __( 'A copy starts as a draft with the same questions and a color of its own. The other details, the course invitation link, who can choose it, the certificate and the students do not come along. This track stays as it is.', 'wpcredits-program-manager' ) )
 			. WPCPM_UI::actions( array( self::link( __( 'Duplicate this track', 'wpcredits-program-manager' ), array( WPCPM_Tracks_View::ARG_DUPLICATE => $row['id'] ) ) ) );
 
 		if ( ! $kept ) {
@@ -461,7 +529,7 @@ final class WPCPM_Track_View {
 			. self::submit( __( 'Make the copy', 'wpcredits-program-manager' ) );
 		$lede  = sprintf(
 			/* translators: %s: the name of the track being copied. */
-			__( 'Copying %s. Its questions come along. The course page, the hours target, the partners and their narrative do not, nor do the course invitation link, the certificate and the students. The copy gets a color of its own. Give it a name of its own.', 'wpcredits-program-manager' ),
+			__( 'Copying %s. Its questions come along. The course page, the hours target, the partners and their narrative do not, nor do the course invitation link, who can choose it, the certificate and the students. The copy gets a color of its own. Give it a name of its own.', 'wpcredits-program-manager' ),
 			$form['from']
 		);
 

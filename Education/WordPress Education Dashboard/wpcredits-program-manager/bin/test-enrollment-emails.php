@@ -798,6 +798,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-secret.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+if ( ! class_exists( 'WPCPM_Mentors_Sync' ) ) { class WPCPM_Mentors_Sync { public static function fields() { return array( 'student_requested_track' => 'Requested track', 'student_import_key' => 'Import key' ); } public static function is_record_id( $value ) { return 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', (string) $value ); } } }
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-track.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
@@ -1325,8 +1328,8 @@ em_test( 'not continuing sends once and failed and spam send nothing', static fu
 	$quiet_spam = false === WPCPM_Enrollment_Emails::leaving( 'enrSITE0000000001' ) && array() === $GLOBALS['mails'];
 	return $sent && $quiet_failed && $quiet_spam;
 } );
-// A registration has no track until an Administrator enrolls the student, and most are turned down without one: the
-// email names the program in the track's place, in the subject and in the body, and leaves no hole.
+// An enrollment with no track, or with one that is not live: the email names the program in the track's place, in the
+// subject and in the body, and leaves no hole.
 foreach ( array(
 	'not_moving_forward' => array( 'registered', 'Your place in the program - WordPress Credits Program', 'You are not continuing in the program this time.' ),
 	'dropped_out'        => array( 'enrolled', 'You have left the program - WordPress Credits Program', 'We have recorded that you left the program.' ),
@@ -1341,6 +1344,17 @@ foreach ( array(
 		} );
 	}
 }
+// A track on a registration is a wish, or a choice the student may not have heard of, until an Administrator enrolls them.
+em_test( 'Not continuing for a student who waits names the program and not the track on their record; one who was enrolled reads the track\'s name', static function () {
+	$told = array();
+	foreach ( array( 'registered', 'enrolled' ) as $from ) {
+		em_reset();
+		em_seed( array( 'state' => $from, 'mentor' => '' ) );
+		em_move( 'not_moving_forward' );
+		$told[ $from ] = array( count( $GLOBALS['mails'] ), $GLOBALS['mails'][0]['subject'] ?? '', false !== strpos( $GLOBALS['mails'][0]['body'] ?? '', 'You are not continuing in the program this time.' ), strpos( $GLOBALS['mails'][0]['body'] ?? '', 'Track A' ) );
+	}
+	return array( 'registered' => array( 1, 'Your place in the program - WordPress Credits Program', true, false ) ) === array_slice( $told, 0, 1 ) && array( 1, 'Your place in Track A - WordPress Credits Program', false ) === array_slice( $told['enrolled'], 0, 3 ) && false !== $told['enrolled'][3];
+} );
 em_test( 'a certificate with no track names the program', static function () {
 	em_seed( array( 'track' => '', 'status' => '', 'state' => 'pending' ) );
 	em_move( 'graduated' );
@@ -2049,7 +2063,7 @@ function em_school_fixture() {
 	$GLOBALS['manager_accounts'] = array( $GLOBALS['users'][7], $GLOBALS['users'][8] );
 }
 function em_registration( array $over = array() ) {
-	return em_seed( array_merge( array( 'state' => 'registered', 'name' => 'Źdźbło Łąkowe', 'institution' => 'recSCHOOLA0000001' ), $over ) );
+	return em_seed( array_merge( array( 'state' => 'registered', 'name' => 'Źdźbło Łąkowe', 'institution' => 'recSCHOOLA0000001', 'registration' => array( 'Requested track' => 'Track A' ) ), $over ) );
 }
 function em_registered() { return WPCPM_Enrollment_Emails::registered( 'enrSITE0000000001' ); }
 function em_leaving_copies( array $over = array() ) {
@@ -2117,6 +2131,19 @@ em_test( 'registration action routes once to the area Administrator with all val
 	$mail = $GLOBALS['mails'][0] ?? array(); $stamp = em_mailed( $id )['enrollment-registered'] ?? array();
 	em_made( 'enrSITE0000000001', 'registered', 'registration' );
 	return 1 === count( $GLOBALS['mails'] ) && 'administrator.seven@example.org' === ( $mail['to'] ?? '' ) && array() === em_copies( $mail ) && false !== strpos( $mail['body'], 'Źdźbło Łąkowe' ) && false !== strpos( $mail['body'], 'School A' ) && false !== strpos( $mail['body'], 'Track A' ) && false !== strpos( $mail['body'], 'wpcpm_view=students' ) && false !== strpos( $mail['body'], 'wpcpm_enrollment=enrSITE0000000001' ) && array( 'recCOUNTRY0000001' ) === $GLOBALS['area_calls'] && array( 'at', 'by', 'id', 'owed' ) === array_keys( $stamp ) && $stamp['at'] > 0 && 'site' === $stamp['by'] && 'enrollment-registered' === $stamp['id'] && false === $stamp['owed'];
+} );
+em_test( 'the notice of a registration says the track is what the student asked for', static function () {
+	em_school_fixture(); em_registration(); em_registered();
+	return false !== strpos( $GLOBALS['mails'][0]['body'] ?? '', "\n\nTrack the student asked for: Track A.\n\n" );
+} );
+em_test( 'a student who is not sure yet: the notice says so, and names no track', static function () {
+	em_school_fixture(); em_registration( array( 'track' => '', 'registration' => array( 'Requested track' => 'Not sure yet' ) ) ); em_registered();
+	$body = $GLOBALS['mails'][0]['body'] ?? '';
+	return false !== strpos( $body, "\n\nTrack the student asked for: Not sure yet.\n\n" ) && false === strpos( $body, 'Track A' );
+} );
+em_test( 'a registration with no word about a track: the notice says none is on record', static function () {
+	em_school_fixture(); em_registration( array( 'track' => '', 'registration' => array() ) ); em_registered();
+	return false !== strpos( $GLOBALS['mails'][0]['body'] ?? '', "\n\nTrack the student asked for: Not recorded.\n\n" );
 } );
 em_test( 'an erased student who still waits for a decision: Administrators are not told of the registration, and nobody would be written to', static function () {
 	em_school_fixture(); $id = em_registration();

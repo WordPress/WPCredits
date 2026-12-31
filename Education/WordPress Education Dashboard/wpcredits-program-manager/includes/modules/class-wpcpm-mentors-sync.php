@@ -2878,9 +2878,9 @@ class WPCPM_Mentors_Sync {
 	 * Reduce a WordPress.org profile reference to its username.
 	 *
 	 * The Airtable column is free text and in practice holds full URLs, bare
-	 * usernames, `@handles`, URLs ending in `/profile/`, `http://` variants and at
-	 * least one misspelled host, so every shape collapses to the last path
-	 * segment rather than being parsed strictly.
+	 * usernames, `@handles`, URLs ending in `/profile/`, the address of the page where a person edits their
+	 * profile, `http://` variants and at least one misspelled host, so every shape collapses to the last path
+	 * segment that is not a page of the profile, rather than being parsed strictly.
 	 *
 	 * @param string $raw Raw profile value.
 	 * @return string Lowercased username, or an empty string.
@@ -2900,6 +2900,8 @@ class WPCPM_Mentors_Sync {
 		$value = preg_split( '/[?#]/', $value )[0];
 
 		if ( false !== strpos( $value, '/' ) ) {
+			// The page where a person edits their profile or settings, "/profile/edit/group/1/", is no username, nor is what follows.
+			$value = preg_replace( '#(?:(?:^|/)profile/edit|/settings)(?:/.*)?$#i', '', $value );
 			$parts = array_values( array_filter( explode( '/', $value ), 'strlen' ) );
 
 			// The first segment is the host when it looks like a domain.

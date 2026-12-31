@@ -72,6 +72,8 @@ class WPCPM_Mentor_Checker_Profile {
 		$value = preg_split( '/[?#]/', $value )[0];
 
 		if ( false !== strpos( $value, '/' ) ) {
+			// The page where a person edits their profile or settings, "/profile/edit/group/1/", is no username, nor is what follows.
+			$value = preg_replace( '#(?:(?:^|/)profile/edit|/settings)(?:/.*)?$#i', '', $value );
 			$parts = array_values( array_filter( explode( '/', $value ), 'strlen' ) );
 
 			// The first segment is the host when it looks like a domain.

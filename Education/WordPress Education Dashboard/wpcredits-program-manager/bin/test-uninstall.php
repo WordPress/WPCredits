@@ -715,6 +715,8 @@ $named_options = array(
 	'wpcpm_tracks',                        // WPCPM_Tracks::OPT_TRACKS, through WPCPM_Track_Store::delete_all().
 	'wpcpm_tracks_skipped',                // WPCPM_Track_Store::OPT_SKIPPED.
 	'wpcpm_track_invite_courses',          // WPCPM_Track_Invites::OPTION_COURSES.
+	'wpcpm_track_ticked_only',             // WPCPM_Track_Choice::OPTION (1.123.162).
+	'wpcpm_track_choice_lock',             // WPCPM_Track_Choice::LOCK: a request that died saving one.
 	'wpcpm_tracks_seeded',                 // WPCPM_Track_Store::OPT_SEEDED.
 	'wpcpm_tracks_upgrade_lock',           // WPCPM_Track_Store::OPT_UPGRADE_LOCK, through delete_all().
 	'wpcpm_track_fields_growth',           // The form of the track post below.

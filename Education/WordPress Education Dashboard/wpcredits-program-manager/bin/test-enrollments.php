@@ -2091,7 +2091,7 @@ ck( 'each field patch() may write has its words in the history, in the order of 
 	WPCPM_Enrollments::patch( $id, $values, 0, 'system' );
 	$rows = enrollment_history( 'enrWORDS000000001' );
 	return isset( $rows[0] ) ? sentence_of( $rows[0] ) : 'no row';
-} )(), 'Name changed. Email address changed. WordPress.org username changed. Track changed. Track status changed. Reason changed. Institution changed. mntSITE00000000W1 was assigned. Tutor changed. Start date changed. End date changed. Hours changed. Report answers changed. Screenshots and files changed. Report last edited changed. Registration answers changed. Graduation changed. Graduation day changed. After the program changed. Feedback changed. Help desk link changed. Emails sent changed.' );
+} )(), 'Name changed. Email address changed. WordPress.org username changed. Track set to student.w@example.test. Track status changed. Reason changed. Institution changed. mntSITE00000000W1 was assigned. Tutor changed. Start date changed. End date changed. Hours changed. Report answers changed. Screenshots and files changed. Report last edited changed. Registration answers changed. Graduation changed. Graduation day changed. After the program changed. Feedback changed. Help desk link changed. Emails sent changed.' );
 ++$patch_fires;
 
 echo "\n=== fill(): the fill's writer, by hash (task A15a) ===\n";
@@ -4168,6 +4168,56 @@ $GLOBALS['wpdb']->take_hook = static function () use ( $fx_plain ) {
 ck( 'the same save naming no address, as every other caller makes it, takes off whatever address the enrollment holds under the lock, as before',
 	array( said( WPCPM_Enrollments::patch( $fx_plain, array( 'email' => '' ), 0, 'system' ) ), fr_stored( $fx_plain, 'email' ) ),
 	array( array( 'email' => array( 'from' => 'address.corrected@example.org', 'to' => '' ) ), '' ) );
+
+// A save may be made on the state too: compared under the lock as any other value, and still never written by a patch.
+// A school's choice of a track is such a save: sent after an Administrator enrolled the student, it changes nothing.
+$fx_waits = $fr_make( 'enrEXPECTSTATE001', 1164, array( 'state' => 'registered', 'track' => '', 'status' => '' ) );
+$fx_rows  = count( enrollment_history( 'enrEXPECTSTATE001' ) );
+ck( 'a save made on the state the enrollment is at: taken, and the state stays',
+	array( said( WPCPM_Enrollments::patch( $fx_waits, array( 'track' => 'track-a' ), 7, 'member', array( 'state' => 'registered', 'track' => '' ) ) ), fr_stored( $fx_waits, 'state' ), fr_stored( $fx_waits, 'track' ) ),
+	array( array( 'track' => array( 'from' => '', 'to' => 'track-a' ) ), 'registered', 'track-a' ) );
+$GLOBALS['wpdb']->take_hook = static function () use ( $fx_waits ) {
+	$GLOBALS['pmeta'][ $fx_waits ][ WPCPM_Enrollments::META_STATE ] = array( 'enrolled' );
+};
+$fx_fired  = count( $GLOBALS['fired'] );
+$fx_answer = WPCPM_Enrollments::patch( $fx_waits, array( 'track' => 'track-b' ), 7, 'member', array( 'state' => 'registered', 'track' => 'track-a' ) );
+ck( 'and one whose student another request enrolled at the moment the lock is taken: wpcpm_enr_changed, the track kept, no history row, no action, no lock left',
+	array( said( $fx_answer ), fr_stored( $fx_waits, 'track' ), count( enrollment_history( 'enrEXPECTSTATE001' ) ) - $fx_rows, count( $GLOBALS['fired'] ) - $fx_fired, $lock_row() ),
+	array( $fx_changed, 'track-a', 1, 0, array() ) );
+ck( 'the two fields that follow the state are named by no save: wpcpm_enr_use_move',
+	array( said( WPCPM_Enrollments::patch( $fx_waits, array( 'hours' => '3' ), 7, 'manager', array( 'current' => '1' ) ) )[0] ?? '', said( WPCPM_Enrollments::patch( $fx_waits, array( 'hours' => '3' ), 7, 'manager', array( 'closed_from' => '' ) ) )[0] ?? '' ),
+	array( 'wpcpm_enr_use_move', 'wpcpm_enr_use_move' ) );
+
+// The history says which track: named when the row is drawn, as a mentor is, while the row keeps the short sentence.
+if ( ! class_exists( 'WPCPM_Tracks' ) ) {
+	class WPCPM_Tracks {
+		public static function live() {
+			return array(
+				'Status A' => array( 'key' => 'track-a', 'label' => 'Track A' ),
+				'Status B' => array( 'key' => 'track-b', 'label' => 'Old name' ),
+			);
+		}
+	}
+	class WPCPM_Program {
+		public static function labels() { return array( 'Status B' => 'Track B' ); }
+	}
+}
+$fx_names = $fr_make( 'enrEXPECTSTATE002', 1165, array( 'state' => 'registered', 'track' => '', 'status' => '' ) );
+$fx_rows  = count( enrollment_history( 'enrEXPECTSTATE002' ) );
+foreach ( array( 'track-a', 'track-b', 'track-gone', '' ) as $fx_track ) {
+	WPCPM_Enrollments::patch( $fx_names, array( 'track' => $fx_track ), 7, 'member' );
+}
+$fx_named = array_slice( enrollment_history( 'enrEXPECTSTATE002' ), $fx_rows );
+ck( 'a change of the track is drawn with the tracks by name, and one no live track has by its key',
+	array_map( 'sentence_of', $fx_named ),
+	array( 'Track set to Track A.', 'Track changed from Track A to Track B.', 'Track changed from Track B to track-gone.', 'The track track-gone was removed.' ) );
+ck( 'the stored sentence names none', array_values( array_unique( array_column( $fx_named, 'message' ) ) ), array( 'Track changed.' ) );
+ck( 'a row that keeps the same track on both sides, as a choice of the track already there writes it, says what was set',
+	sentence_of( array( 'kind' => 'enrollment_changed', 'message' => 'Track changed.', 'data' => array( 'track' => array( 'from' => 'track-a', 'to' => 'track-a' ) ) ) ),
+	'Track set to Track A.' );
+ck( 'a row whose track carries no two values is drawn as it is stored',
+	sentence_of( array( 'kind' => 'enrollment_changed', 'message' => 'Track changed.', 'data' => array( 'track' => array( 'changed' => true ) ) ) ),
+	'Track changed.' );
 
 $patch_fires += count( array_keys( array_slice( $GLOBALS['fired'], $fx_fired_from ), 'wpcpm_enrollment_changed', true ) );
 $moved_fires += count( array_keys( array_slice( $GLOBALS['fired'], $fx_fired_from ), 'wpcpm_enrollment_moved', true ) );

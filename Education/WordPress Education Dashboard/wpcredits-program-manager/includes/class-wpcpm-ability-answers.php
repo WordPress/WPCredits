@@ -134,7 +134,7 @@ class WPCPM_Ability_Answers {
 	const PASSAGES_MAX = 5;
 
 	/** The groups a roster puts an institution's students in. */
-	const GROUPS = array( 'current', 'waiting', 'finished', 'not_started' );
+	const GROUPS = array( 'registered', 'current', 'waiting', 'finished', 'not_started' );
 
 	/**
 	 * The stage an institution with none is named by and counted under. It is data, a key of the answer
@@ -3126,8 +3126,8 @@ class WPCPM_Ability_Answers {
 
 	/**
 	 * What a student asked for and said when they registered, and what their school offers: the keys a track and a waiting
-	 * student share. The registration form asks for a course only when the school offers two or more, so the school's
-	 * courses are given beside the answer. The accessibility needs are never read, and nor is any other answer.
+	 * student share. The courses ticked for the school are given beside the answer: they are no answer of the student's.
+	 * The accessibility needs are never read, and nor is any other answer.
 	 *
 	 * @param array                 $answers The registration's answers, by column.
 	 * @param array<string, string> $courses The courses the school offers and the site runs, status to name.
@@ -3373,7 +3373,7 @@ class WPCPM_Ability_Answers {
 					'group'       => array(
 						'type'        => 'string',
 						'enum'        => self::GROUPS,
-						'description' => __( 'One group alone: current, waiting (enrolled, with no report and no mentor yet), finished or not_started. Leave it out for all four.', 'wpcredits-program-manager' ),
+						'description' => __( 'One group alone: registered (asked to join, and waits for an Administrator\'s decision), current, waiting (enrolled, with no report and no mentor yet), finished or not_started. Leave it out for every group.', 'wpcredits-program-manager' ),
 					),
 					'cohort'      => array(
 						'type'        => 'string',
@@ -3762,7 +3762,7 @@ class WPCPM_Ability_Answers {
 		$students = array();
 
 		foreach ( self::GROUPS as $group ) {
-			$students[ $group ] = self::integer();
+			$students[ $group ] = self::integer( 'registered' === $group ? __( 'The students who asked to join and wait for an Administrator\'s decision. They are in no other group, and are not counted as current.', 'wpcredits-program-manager' ) : '' );
 		}
 
 		$students['cohort'] = array(
@@ -4009,10 +4009,10 @@ class WPCPM_Ability_Answers {
 	private static function wishes_schema() {
 		return array(
 			'preferred_language' => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The language the student prefers, as they gave it when they registered; a few records name two. Null when none is on record, or this site does not keep the records of people itself.', 'wpcredits-program-manager' ) ),
-			'course_asked'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The course the student asked for when they registered, or Not sure yet. The form asks only when the school offers two or more courses. Null when it did not ask, none is on record, or this site does not keep the records of people itself.', 'wpcredits-program-manager' ) ),
+			'course_asked'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The course the student asked for when they registered, or Not sure yet. It is a wish: the school or an Administrator decides. Null when none is on record, as for many who registered before the form asked everybody, or this site does not keep the records of people itself.', 'wpcredits-program-manager' ) ),
 			'school_courses'     => array(
 				'type'        => 'array',
-				'description' => __( 'The courses the student\'s school offers today and the site runs. When course_asked is null and there is one course here, a student who has not started is most likely waiting for it: the school may have offered another when they registered. Empty when none is set, or the track has no institution.', 'wpcredits-program-manager' ),
+				'description' => __( 'The courses ticked for the student\'s school today that the site runs. A school can have students on other courses too, so never take one from here as the course a student is waiting for. Empty when none is ticked, or the track has no institution.', 'wpcredits-program-manager' ),
 				'items'       => array( 'type' => 'string' ),
 			),
 			'hours_expected'     => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours the student expects to spend in the program, as they gave them when they registered; null when none are on record.', 'wpcredits-program-manager' ) ),
@@ -4080,7 +4080,7 @@ class WPCPM_Ability_Answers {
 				'registered_on'     => self::date_of_day( __( 'The day the student registered, or the day an Administrator or their school added them, in UTC. Null when the site knows only the day the record was copied from the old system: they registered on that day or before it, so they may have waited longer than those listed above them.', 'wpcredits-program-manager' ) ),
 				'address_confirmed' => self::described( array( 'type' => 'boolean' ), __( 'Whether the student has confirmed their email address, or never had to. False when they have not followed the link in the email yet, or registered before the site sent one.', 'wpcredits-program-manager' ) ),
 				'institution'       => self::school_schema( __( 'The institution the student registered with; null when the record names none.', 'wpcredits-program-manager' ) ),
-				'track'             => self::name_or_none( __( 'The track on the student\'s record; null while none is chosen, as for most who wait.', 'wpcredits-program-manager' ) ),
+				'track'             => self::name_or_none( __( 'The track on the student\'s record. While they wait it may be only the one they asked for, as course_asked says, that nobody chose for them; an Administrator decides. Null while the record names none.', 'wpcredits-program-manager' ) ),
 				'start'             => self::date_of_day( __( 'The day the student is to start, as Y-m-d; null when none is on record.', 'wpcredits-program-manager' ) ),
 			) + self::wishes_schema()
 		);
@@ -4136,7 +4136,7 @@ class WPCPM_Ability_Answers {
 						'type' => 'string',
 						'enum' => self::GROUPS,
 					),
-					__( 'The group the Institution Dashboard keeps the student in: current, waiting (enrolled, with no report and no mentor yet), finished or not_started.', 'wpcredits-program-manager' )
+					__( 'The group the Institution Dashboard keeps the student in: registered (asked to join, and waits for an Administrator\'s decision), current, waiting (enrolled, with no report and no mentor yet), finished or not_started.', 'wpcredits-program-manager' )
 				),
 				'status'           => self::text_of( __( 'The track or the state the student is in, as the record spells it; empty when none is.', 'wpcredits-program-manager' ) ),
 				'cohort'           => self::name_or_none( __( 'The semester the student starts in, YYYY-H1 or YYYY-H2; null when there is no start date.', 'wpcredits-program-manager' ) ),
@@ -4157,14 +4157,14 @@ class WPCPM_Ability_Answers {
 		return self::object(
 			self::school_asked_schema( __( 'The institution whose students are listed; null when the words meant none, or more than one.', 'wpcredits-program-manager' ) ) + array(
 				'cohort'   => self::name_or_none( __( 'The semester asked for; null for every semester.', 'wpcredits-program-manager' ) ),
-				'group'    => self::name_or_none( __( 'The group asked for; null for all four.', 'wpcredits-program-manager' ) ),
+				'group'    => self::name_or_none( __( 'The group asked for; null for every group.', 'wpcredits-program-manager' ) ),
 				'counts'   => self::described( self::object( $counts ), __( 'How many students the institution has in each group, in the semester asked for, whichever group is listed. They are the numbers institution-summary gives.', 'wpcredits-program-manager' ) ),
 				'students' => array(
 					'type'        => 'array',
-					'description' => __( 'The students on this page, at most 25: the current ones first, then those waiting, finished and not started, in each group the latest start first. No one is named.', 'wpcredits-program-manager' ),
+					'description' => __( 'The students on this page, at most 25: those who wait for a decision first, then the current ones, those waiting for a mentor, finished and not started, in each group the latest start first. No one is named.', 'wpcredits-program-manager' ),
 					'items'       => $student,
 				),
-			) + self::pages_schema( __( 'How many students are in the group asked for, or in all four.', 'wpcredits-program-manager' ) ) + array(
+			) + self::pages_schema( __( 'How many students are in the group asked for, or in every group.', 'wpcredits-program-manager' ) ) + array(
 				'on_site'  => self::here_schema(),
 				'read_at'  => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'When the students\' groups were last written; null for never.', 'wpcredits-program-manager' ) ),
 			)

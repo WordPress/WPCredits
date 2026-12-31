@@ -1191,21 +1191,21 @@ scenario(
 	}
 );
 
-// The registration form's track question (#304). The institution combo sets its select's chosen
-// option and fires nothing on the select (switcher.js), so a pick is made here as it makes one: the
-// select's value is set, then what the combo does fire (a click on a name, Enter) reaches the form.
-function trackForm( map, picked, drawn ) {
-	const form = mk( 'form', { 'data-wpcpm-tracks': JSON.stringify( map ) } );
+// The registration form's track question (#304, asked at every institution since 1.123.162). The server
+// draws it open with every track; the script redraws it for an institution with a list of its own. The
+// institution combo sets its select's chosen option and fires nothing on the select (switcher.js), so a
+// pick is made here as it makes one: the select's value is set, then what the combo does fire (a click on
+// a name, Enter) reaches the form.
+function trackForm( own, picked, drawn, only = [] ) {
+	const form = mk( 'form', { 'data-wpcpm-tracks': JSON.stringify( { all: ALL, only, own } ) } );
 	const select = mk( 'select', { name: 'ans[institution]' } );
 	const wrap = mk( 'fieldset', { 'data-wpcpm-tracks-for': 'ans[institution]', 'data-wpcpm-tracks-name': 'ans[track]', 'data-wpcpm-tracks-not-sure': 'Not sure yet' } );
 	const holder = mk( 'span', { 'data-wpcpm-tracks-choices': '' } );
 
 	select.value = picked;
 	form.elements = { 'ans[institution]': select };
-	wrap.hidden = ! drawn;
-	wrap.disabled = ! drawn;
 
-	( drawn || [] ).forEach( ( [ value, checked ] ) => {
+	( drawn || ALL.filter( ( [ status ] ) => ! only.includes( status ) ).map( ( [ status ] ) => [ status, false ] ).concat( [ [ 'not-sure', false ] ] ) ).forEach( ( [ value, checked ] ) => {
 		const input = mk( 'input', { type: 'radio', name: 'ans[track]', value } );
 
 		input.value = value;
@@ -1227,88 +1227,137 @@ function comboPick( page, record ) {
 }
 
 const radiosOf = ( page ) => page.holder.querySelectorAll( 'input[type="radio"]' ).map( ( r ) => r.value + ( r.checked ? '*' : '' ) );
-const stateOf = ( page ) => ( { hidden: page.wrap.hidden, disabled: page.wrap.disabled, radios: radiosOf( page ) } );
-const TWO = [ [ 'In Sensei 50h', 'WordPress Credits Program 50h' ], [ 'Developer Track', 'Developer Track' ] ];
+const tick = ( page, value ) => {
+	page.holder.querySelectorAll( 'input[type="radio"]' ).forEach( ( r ) => {
+		r.checked = r.value === value;
+	} );
+};
+const wordsOf = ( page ) => page.holder.querySelectorAll( 'span' ).map( ( words ) => words.textContent );
+const ALL = [ [ 'In Sensei', 'WordPress Credits Program 150h' ], [ 'In Sensei 50h', 'WordPress Credits Program 50h' ], [ 'Designer Track', 'Designer Track' ], [ 'Developer Track', 'Developer Track' ] ];
+const EVERY = [ 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track', 'not-sure' ];
+const OWN = { recA: [ 'In Sensei 50h', 'Developer Track' ], recC: [ 'Designer Track', 'Developer Track' ] };
 
 scenario(
-	'Track question: closed on a fresh form, open with the institution\'s tracks and Not sure yet after a pick made through the combo',
-	[ { hidden: true, disabled: true, radios: [] }, { hidden: false, disabled: false, radios: [ 'In Sensei 50h', 'Developer Track', 'not-sure' ] } ],
+	'Track question: every track on a fresh form, the institution\'s own and Not sure yet after a pick made through the combo, by name',
+	[ EVERY, [ 'In Sensei 50h', 'Developer Track', 'not-sure' ], [ 'WordPress Credits Program 50h', 'Developer Track', 'Not sure yet' ] ],
 	() => {
-		const page = trackForm( { recA: TWO }, '', null );
-		const before = stateOf( page );
+		const page = trackForm( OWN, '', null );
+		const before = radiosOf( page );
 
 		comboPick( page, 'recA' );
 
-		return [ before, stateOf( page ) ];
+		return [ before, radiosOf( page ), wordsOf( page ) ];
 	}
 );
 
 scenario(
-	'Track question: a pick of an institution that does not ask closes it, empties it and disables it, so nothing posts',
-	{ hidden: true, disabled: true, radios: [] },
+	'Track question: a pick of an institution without a list of its own keeps every track, and the track picked first',
+	[ 'In Sensei', 'In Sensei 50h', 'Designer Track*', 'Developer Track', 'not-sure' ],
 	() => {
-		const page = trackForm( { recA: TWO }, '', null );
+		const page = trackForm( OWN, '', null );
 
-		comboPick( page, 'recA' );
-		page.holder.querySelectorAll( 'input[type="radio"]' )[ 1 ].checked = true;
+		tick( page, 'Designer Track' );
 		comboPick( page, 'recB' );
 
-		return stateOf( page );
+		return radiosOf( page );
+	}
+);
+
+scenario(
+	'Track question: moving from an institution with a list of its own to one without brings every track back, the pick kept',
+	[ 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track*', 'not-sure' ],
+	() => {
+		const page = trackForm( OWN, '', null );
+
+		comboPick( page, 'recA' );
+		tick( page, 'Developer Track' );
+		comboPick( page, 'recB' );
+
+		return radiosOf( page );
 	}
 );
 
 scenario(
 	'Track question: a still valid pick is kept when the pick moves between two institutions that offer it',
-	{ hidden: false, disabled: false, radios: [ 'Designer Track', 'Developer Track*', 'not-sure' ] },
+	[ 'Designer Track', 'Developer Track*', 'not-sure' ],
 	() => {
-		const page = trackForm( { recA: TWO, recC: [ [ 'Designer Track', 'Designer Track' ], [ 'Developer Track', 'Developer Track' ] ] }, '', null );
+		const page = trackForm( OWN, '', null );
 
 		comboPick( page, 'recA' );
-		page.holder.querySelectorAll( 'input[type="radio"]' )[ 1 ].checked = true;
+		tick( page, 'Developer Track' );
 		comboPick( page, 'recC' );
 
-		return stateOf( page );
+		return radiosOf( page );
 	}
 );
 
 scenario(
-	'Track question: a pick the new institution does not offer is dropped on a switch',
-	{ hidden: false, disabled: false, radios: [ 'Designer Track', 'Developer Track', 'not-sure' ] },
+	'Track question: a pick the new institution does not offer is dropped on a switch, and Not sure yet is kept on any',
+	[ [ 'Designer Track', 'Developer Track', 'not-sure' ], [ 'In Sensei 50h', 'Developer Track', 'not-sure*' ] ],
 	() => {
-		const page = trackForm( { recA: TWO, recC: [ [ 'Designer Track', 'Designer Track' ], [ 'Developer Track', 'Developer Track' ] ] }, '', null );
+		const page = trackForm( OWN, '', null );
 
 		comboPick( page, 'recA' );
-		page.holder.querySelectorAll( 'input[type="radio"]' )[ 0 ].checked = true;
+		tick( page, 'In Sensei 50h' );
 		comboPick( page, 'recC' );
 
-		return stateOf( page );
+		const dropped = radiosOf( page );
+
+		tick( page, 'not-sure' );
+		comboPick( page, 'recA' );
+
+		return [ dropped, radiosOf( page ) ];
 	}
 );
 
 scenario(
-	'Track question: the radios the server drew on a redraw are kept, with the posted one checked',
-	{ hidden: false, disabled: false, radios: [ 'In Sensei 50h', 'Developer Track*', 'not-sure' ] },
+	'Track question: the radios the server drew on a redraw are left as they are, with the posted one checked',
+	[ true, [ 'In Sensei 50h', 'Developer Track*', 'not-sure' ] ],
 	() => {
-		const page = trackForm( { recA: TWO }, 'recA', [ [ 'In Sensei 50h', false ], [ 'Developer Track', true ], [ 'not-sure', false ] ] );
+		const page = trackForm( OWN, 'recA', [ [ 'In Sensei 50h', false ], [ 'Developer Track', true ], [ 'not-sure', false ] ] );
+		const first = page.holder.querySelectorAll( 'input[type="radio"]' )[ 0 ];
 
 		flush( page.loaded.log );
 		dispatch( page.form, 'keyup', { key: 'Tab' } );
 		flush( page.loaded.log );
 
-		return stateOf( page );
+		return [ first === page.holder.querySelectorAll( 'input[type="radio"]' )[ 0 ], radiosOf( page ) ];
 	}
 );
 
 scenario(
+	'Track question: a page the browser restored with an institution picked is drawn for it, whatever the server drew',
+	[ 'In Sensei 50h', 'Developer Track', 'not-sure' ],
+	() => radiosOf( trackForm( OWN, 'recA', null ) )
+);
+
+scenario(
 	'Track question: a select that changes by a plain change event is followed as well',
-	{ hidden: false, disabled: false, radios: [ 'In Sensei 50h', 'Developer Track', 'not-sure' ] },
+	[ 'In Sensei 50h', 'Developer Track', 'not-sure' ],
 	() => {
-		const page = trackForm( { recA: TWO }, '', null );
+		const page = trackForm( OWN, '', null );
 
 		page.select.value = 'recA';
 		dispatch( page.select, 'change' );
 
-		return stateOf( page );
+		return radiosOf( page );
+	}
+);
+
+scenario(
+	'Track question: a track for ticked schools only is drawn at the school that has it ticked, with the others, and gone again at the next',
+	[ [ 'In Sensei', 'In Sensei 50h', 'Developer Track', 'not-sure' ], EVERY, [ 'In Sensei', 'In Sensei 50h', 'Developer Track', 'not-sure' ], [ 'In Sensei 50h', 'Developer Track', 'not-sure' ] ],
+	() => {
+		const page = trackForm( { recA: OWN.recA, recD: EVERY.slice( 0, 4 ) }, '', null, [ 'Designer Track' ] );
+		const seen = [ radiosOf( page ) ];
+
+		[ 'recD', 'recB', 'recA' ].forEach( ( record ) => {
+			comboPick( page, record );
+			tick( page, 'Designer Track' );
+			seen.push( radiosOf( page ).map( ( value ) => value.replace( '*', '' ) ) );
+		} );
+
+		return seen;
 	}
 );
 

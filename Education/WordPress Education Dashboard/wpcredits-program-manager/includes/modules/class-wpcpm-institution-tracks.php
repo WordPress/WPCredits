@@ -2,10 +2,12 @@
 /**
  * The tracks an institution offers.
  *
- * An Administrator lists, per institution, the tracks it offers; the registration form asks a student
- * for a track only when the institution offers two or more the site runs. The list is kept on the
- * site, in the institution's record (`WPCPM_Institution_Record`), by each track's Airtable status, the
- * key that stays when a track's name is edited. It is never written to Airtable.
+ * An Administrator lists, per institution, the tracks it offers. The registration form asks every
+ * student for a track: among the institution's own when two or more of them can be joined, among every
+ * track a new student can join otherwise, since a school with one ticked may well offer more. A track
+ * for ticked schools only (`WPCPM_Track_Choice`) is not among those where it is not ticked. The list
+ * is kept on the site, in the institution's record (`WPCPM_Institution_Record`), by each track's Airtable
+ * status, the key that stays when a track's name is edited. It is never written to Airtable.
  *
  * - **What the site runs.** `WPCPM_Program::labels()` (status => name, in the Track Builder's order).
  *   `runnable()` reads the stored list through it, so a track unpublished since is left out.
@@ -141,21 +143,71 @@ class WPCPM_Institution_Tracks {
 	}
 
 	/**
-	 * Whether the registration form asks this institution's students for a track.
+	 * Every track a new student can join: the list **Enroll students** offers a school, so that the
+	 * registration form and the school's own form agree.
 	 *
-	 * @param string $record_id The institution's Airtable record ID.
-	 * @return bool True when two or more of its tracks run.
+	 * @return array<string, string> Status => name, in `WPCPM_Program::labels()` order.
 	 */
-	public static function asks( $record_id ) {
-		return count( self::runnable( $record_id ) ) >= 2;
+	public static function joinable() {
+		return WPCPM_Institutions::offered_programs();
+	}
+
+	/**
+	 * The institutions whose students choose among other tracks than the rest (`choices( '' )`), of many, from
+	 * one read of their records: those with two or more ticked that a new student can join, and those whose one
+	 * ticked track is for ticked schools only.
+	 *
+	 * @param string[] $record_ids The institutions' Airtable record IDs.
+	 * @return array<string, array<string, string>> Record ID => `choices()`'s list, in `labels()` order.
+	 */
+	public static function own_lists( array $record_ids ) {
+		$joinable = self::joinable();
+		$only     = WPCPM_Track_Choice::ticked_only();
+		$rest     = self::among( array(), $joinable, $only );
+		$out      = array();
+
+		foreach ( self::runnable_among( $record_ids ) as $record_id => $runnable ) {
+			$list = self::among( $runnable, $joinable, $only );
+
+			if ( $list !== $rest ) {
+				$out[ (string) $record_id ] = $list;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The tracks a student who registers at this institution chooses from: its own when two or more are
+	 * ticked, otherwise every track that is for every school, and its one ticked track.
+	 *
+	 * @param string $record_id The institution's Airtable record ID, or '' for none picked yet.
+	 * @return array<string, string> Status => name, in `labels()` order; empty when the site runs no track.
+	 */
+	public static function choices( $record_id ) {
+		return self::among( self::runnable( $record_id ), self::joinable(), WPCPM_Track_Choice::ticked_only() );
+	}
+
+	/**
+	 * `choices()` for an institution's ticked tracks.
+	 *
+	 * @param array<string, string> $runnable Its ticked tracks that the site runs, status => name.
+	 * @param array<string, string> $joinable `joinable()`.
+	 * @param array<string, true>   $only     `WPCPM_Track_Choice::ticked_only()`.
+	 * @return array<string, string>
+	 */
+	private static function among( array $runnable, array $joinable, array $only ) {
+		$own = array_intersect_key( $runnable, $joinable );
+
+		return count( $own ) >= 2 ? $own : array_diff_key( $joinable, array_diff_key( $only, $own ) );
 	}
 
 	/**
 	 * The text to write for a posted track.
 	 *
-	 * @param string $record_id The institution's Airtable record ID.
+	 * @param string $record_id The institution's Airtable record ID, or '' for none picked yet.
 	 * @param mixed  $posted    The posted value: a status, or `NOT_SURE`.
-	 * @return string|null The track's name for a status of the institution's `runnable()`,
+	 * @return string|null The track's name for a status of the institution's `choices()`,
 	 *                     `NOT_SURE_TEXT` for `NOT_SURE`, and null for anything else.
 	 */
 	public static function answer_text( $record_id, $posted ) {
@@ -167,9 +219,9 @@ class WPCPM_Institution_Tracks {
 			return self::NOT_SURE_TEXT;
 		}
 
-		$runnable = self::runnable( $record_id );
+		$choices = self::choices( $record_id );
 
-		return isset( $runnable[ $posted ] ) ? (string) $runnable[ $posted ] : null;
+		return isset( $choices[ $posted ] ) ? (string) $choices[ $posted ] : null;
 	}
 
 	/**
@@ -289,7 +341,7 @@ class WPCPM_Institution_Tracks {
 	 * @return string Not escaped.
 	 */
 	private static function form_hint() {
-		return __( 'Students are asked which track they want when two or more are ticked.', 'wpcredits-program-manager' );
+		return __( 'With two or more ticked, students who register choose among those only. Otherwise they see every track that is open to all schools, and the one that is ticked.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -309,7 +361,8 @@ class WPCPM_Institution_Tracks {
 	 * Tracks offered on the shared parts (design 6.4): an in-card heading and a list of the tracks offered that the site
 	 * runs, or the one muted line for none; the outcome of the last post under the heading, where its way back lands (its
 	 * id on a wrapper, since the shell's message takes none); a member is told who sets them; an Administrator has the
-	 * inner fold Change the tracks, a choice group of every track the site runs with its hint, and one primary.
+	 * inner fold Change the tracks, a choice group of every track the site runs with its hint, a track for ticked schools
+	 * only saying so under its name, and one primary.
 	 *
 	 * @param string     $record  The institution's record ID.
 	 * @param bool       $checker Whether the reader is an Administrator, who sets the list.
@@ -348,9 +401,13 @@ class WPCPM_Institution_Tracks {
 		}
 
 		$options = array();
+		$only    = WPCPM_Track_Choice::ticked_only();
 
 		foreach ( WPCPM_Program::labels() as $status => $name ) {
-			$options[ (string) $status ] = (string) $name;
+			$options[ (string) $status ] = ! isset( $only[ $status ] ) ? (string) $name : array(
+				'label' => (string) $name,
+				'hint'  => __( 'only shown to students where ticked', 'wpcredits-program-manager' ),
+			);
 		}
 
 		$fold = WPCPM_UI::inner_open(

@@ -919,12 +919,12 @@ $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ]['enrollments'] = array(
 	$on( 'enrolled', '', 50 ), $on( 'nonsense', 'example', 51 ), array( 'state' => 'enrolled' ),
 );
 ck(
-	'counts_by_track(): on a track now is every state whose program is not over, Pending graduation and Waiting for a decision among them; past is every closed one that entered the program, with an account or without, so neither spam nor one declined while it waited for a decision; no track counts for none',
+	'counts_by_track(): on a track now is every state whose program is not over, Pending graduation among them; who waits for a decision is on none yet and is counted apart; past is every closed one that entered the program, with an account or without, so neither spam nor one declined while it waited for a decision; no track counts for none',
 	WPCPM_People::counts_by_track(),
 	array(
-		'example'  => array( 'now' => 4, 'past' => 6 ),
-		'waiting'  => array( 'now' => 1, 'past' => 0 ),
-		'finished' => array( 'now' => 0, 'past' => 1 ),
+		'example'  => array( 'now' => 3, 'past' => 6, 'waiting' => 1 ),
+		'waiting'  => array( 'now' => 1, 'past' => 0, 'waiting' => 0 ),
+		'finished' => array( 'now' => 0, 'past' => 1, 'waiting' => 0 ),
 	)
 );
 $GLOBALS['meta_primed'] = array();
@@ -937,7 +937,7 @@ $behind = array();
 foreach ( array( 'registered', 'paused', 'graduated', 'spam' ) as $at => $state ) {
 	$behind[] = rec_enrollment( 0, array( 'key' => 'recREPORTBEHIND0' . $at, 'track' => 'example', 'state' => $state ) );
 }
-ck( 'count_on_track(): the list says that nobody was ever on the track, and the enrollments say who is and who was', array( WPCPM_People::counts_by_track(), WPCPM_People::count_on_track( 'example' ), WPCPM_People::count_on_track( 'nobody' ) ), array( array(), array( 'now' => 2, 'past' => 2 ), array( 'now' => 0, 'past' => 0 ) ) );
+ck( 'count_on_track(): the list says that nobody was ever on the track, and the enrollments say who is and who was', array( WPCPM_People::counts_by_track(), WPCPM_People::count_on_track( 'example' ), WPCPM_People::count_on_track( 'nobody' ) ), array( array(), array( 'now' => 1, 'past' => 2, 'waiting' => 1 ), array( 'now' => 0, 'past' => 0, 'waiting' => 0 ) ) );
 foreach ( $behind as $one ) { unset( $GLOBALS['posts'][ $one ], $GLOBALS['pmeta'][ $one ] ); }
 unset( $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ], $GLOBALS['posts'][ $declined ], $GLOBALS['pmeta'][ $declined ], $GLOBALS['posts'][ $began ], $GLOBALS['pmeta'][ $began ] );
 posts_changed();

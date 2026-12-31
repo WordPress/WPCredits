@@ -214,21 +214,26 @@ class WPCPM_Roster_Index {
 	}
 
 	/**
-	 * One institution's rows in the four groups the dashboard prints.
+	 * One institution's rows in the five groups the dashboard prints.
 	 *
 	 * | Group         | Rows                                                        |
+	 * | `registered`  | no status, once the site keeps the record: waiting for a decision |
 	 * | `current`     | a tracked current status, with a mentor or a Students Reports row |
 	 * | `waiting`     | a tracked current status, with neither: nobody has been assigned  |
 	 * | `finished`    | a tracked past status                                       |
-	 * | `not_started` | everything else: `Not moving forward`, `Fail`, no status at all |
+	 * | `not_started` | everything else: `Not moving forward`, `Fail`, `Interested`, and no status at all while the copies are in charge |
 	 *
 	 * The two tracked lists come from the settings through
 	 * `WPCPM_Mentors_Sync::tracked_statuses()`, so the roster and the two syncs cannot
 	 * disagree about what "current" means. `not_started` is the residue rather than a
-	 * third list, which is what keeps the four groups exhaustive: a status the base grows
+	 * third list, which is what keeps the groups exhaustive: a status the base grows
 	 * and nobody adds to the settings shows up under a heading with its own status printed
 	 * beside it, instead of vanishing from a school's roster with no trace. `SPAM` and
 	 * `Duplicated` are the one exception and are dropped outright.
+	 *
+	 * A student who waits for an Administrator's decision has no status, and since 1.123.162 a group
+	 * of their own: under `not_started` a school never looked for them, and it can choose their track.
+	 * While the copies are in charge an empty status is a gap in the copy and says nothing of the kind.
 	 *
 	 * The cohort filter runs **first**, before any row is placed, so the groups, their
 	 * lengths and the comparison strip above them all describe the same semester. Note
@@ -238,11 +243,12 @@ class WPCPM_Roster_Index {
 	 *
 	 * @param string $record_id Institutions record ID.
 	 * @param string $cohort    A `WPCPM_Cohort` key to narrow to; anything else shows every row.
-	 * @return array{current: array, waiting: array, finished: array, not_started: array}
+	 * @return array{registered: array, current: array, waiting: array, finished: array, not_started: array}
 	 *         Each a set of rows keyed by Students record ID, in index order.
 	 */
 	public static function groups( $record_id, $cohort = '' ) {
 		$groups = array(
+			'registered'  => array(),
 			'current'     => array(),
 			'waiting'     => array(),
 			'finished'    => array(),
@@ -257,6 +263,7 @@ class WPCPM_Roster_Index {
 		$active  = isset( $tracked['active'] ) ? (array) $tracked['active'] : array();
 		$past    = isset( $tracked['past'] ) ? (array) $tracked['past'] : array();
 		$narrow  = WPCPM_Cohort::is_key( $cohort );
+		$on_site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 
 		foreach ( self::rows( $record_id ) as $key => $row ) {
 			if ( ! is_array( $row ) ) {
@@ -270,6 +277,11 @@ class WPCPM_Roster_Index {
 			}
 
 			if ( $narrow && WPCPM_Cohort::key( isset( $row['start'] ) ? $row['start'] : '' ) !== $cohort ) {
+				continue;
+			}
+
+			if ( $on_site && '' === $status && ! self::is_enrolled_bare( $row ) ) {
+				$groups['registered'][ $key ] = $row;
 				continue;
 			}
 
@@ -374,7 +386,7 @@ class WPCPM_Roster_Index {
 	/**
 	 * The institution's students whose Students row the site could not find.
 	 *
-	 * The fifth list on the dashboard, "Enrollment not recorded yet": accounts the
+	 * The last list on the dashboard, "Enrollment not recorded yet": accounts the
 	 * students sync could only place from the reports side, because the Students table
 	 * has no row for their address at all. Nineteen such rows exist, seven of them with
 	 * accounts. They are real students of this institution and are listed read-only, with

@@ -267,7 +267,7 @@ class WPCPM_Track_Publish {
 	}
 
 	public static function students( array $definition ): array {
-		return array( 'now' => WPCPM_Students_Sync::count_on_status( $definition['status'] ), 'past' => 0 );
+		return array( 'now' => WPCPM_Students_Sync::count_on_status( $definition['status'] ), 'past' => 0, 'waiting' => 0 );
 	}
 
 	public static function take_down( $post_id, $user_id = 0 ) {
@@ -4581,7 +4581,7 @@ foreach ( array( $caps_tool, $caps_editor, new WPCPM_Track_Certificate_Press() )
 
 ck( 'every handler of the three classes, as many as are hooked on admin-post, dies on the capability for somebody who holds only read, before the nonce',
     array( count( $pressed ), $hooked, array_unique( array_values( $pressed ) ) ),
-    array( 21, 21, array( 'die: You do not have permission to manage the program.' ) ) );
+    array( 22, 22, array( 'die: You do not have permission to manage the program.' ) ) );
 
 ck( 'and not one of them saved, created, copied, deleted, published, ticked, checked, read the base or flashed anything',
     array(

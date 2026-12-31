@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The cohort picker, the comparison strip, the filter bar and the four roster groups.
+ * The cohort picker, the comparison strip, the filter bar and the roster groups.
  *
  * Everything drawn here comes from `WPCPM_Roster_Index` and from the two cached blocks of
  * user meta the students sync writes. No render reaches Airtable: a roster is a page a
@@ -110,6 +110,12 @@ class WPCPM_Institution_Roster_View {
 			return;
 		}
 
+		// What became of a track chosen for a student who waits, over the list and over the student's card alike: the save
+		// comes back to the page it was made on.
+		if ( class_exists( 'WPCPM_Institution_Student_Track' ) ) {
+			echo WPCPM_Institution_Student_Track::outcome(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Institution_Student_Track::outcome().
+		}
+
 		// One student's card instead of the list, when the request asks for one and the fence
 		// allows it. A user ID the fence refuses, whether a stranger's or another institution's
 		// or an account that is not a student at all, falls through to the roster rather than to
@@ -160,6 +166,18 @@ class WPCPM_Institution_Roster_View {
 			$cohorts            = self::sort_cohorts( $cohorts );
 		}
 
+		// Who waits for a decision has a group of their own (1.123.162), only at a school that has such a student: every
+		// other school sees the four groups it always saw, a link to the fifth included.
+		$labels  = self::group_labels();
+		$waiting = self::waiting_cohorts( $record_id );
+
+		if ( array() === $waiting ) {
+			unset( $labels['registered'] );
+			$filters['status'] = 'registered' === $filters['status'] ? '' : $filters['status'];
+		}
+
+		self::$chooses = array() !== $waiting && class_exists( 'WPCPM_Institution_Student_Track' ) && WPCPM_Institution_Student_Track::may_choose( $record_id );
+
 		$here = remove_query_arg( self::ARG_STUDENT );
 
 		// Drawn with the shared parts (Institution Dashboard, Task 15): the wrapper carries no inset of its own, so the
@@ -174,12 +192,12 @@ class WPCPM_Institution_Roster_View {
 
 		$state = self::list_state();
 
-		self::render_filters_parts( $record_id, $cohorts, $cohort, $filters, ! empty( $context['can_manage'] ), $state );
+		self::render_filters_parts( $record_id, $cohorts, $cohort, $filters, ! empty( $context['can_manage'] ), $state, $labels );
 
 		$groups = WPCPM_Roster_Index::groups( $record_id, $cohort );
 		$drawn  = array();
 
-		foreach ( self::group_labels() as $key => $label ) {
+		foreach ( $labels as $key => $label ) {
 			if ( '' !== $filters['status'] && $filters['status'] !== $key ) {
 				continue;
 			}
@@ -188,14 +206,19 @@ class WPCPM_Institution_Roster_View {
 
 			if ( '' !== $filters['search'] ) {
 				$group = self::narrow( $group, $filters['search'] );
+
+				// A search that finds nobody who waits leaves their group out, unless it was asked for.
+				if ( 'registered' === $key && array() === $group && '' === $filters['status'] ) {
+					continue;
+				}
 			}
 
 			$drawn[ $key ] = $group;
 		}
 
-		// The fifth list is nobody's group: these students have no Students row, so they have
+		// The last list is nobody's group: these students have no Students row, so they have
 		// no status and no cohort to be filed under. A group filter is a request for one of
-		// the four, and the list stays out of the answer rather than pretending to be a fifth
+		// the groups, and the list stays out of the answer rather than pretending to be another
 		// bucket of it. The search still narrows it, because a search is a search.
 		$unlinked = '' === $filters['status'] ? self::unlinked_people( WPCPM_Roster_Index::unlinked_for( $record_id ), $filters['search'] ) : array();
 
@@ -213,8 +236,11 @@ class WPCPM_Institution_Roster_View {
 		// No student's row opens by itself, however few a group holds (1.123.145): only the one person a search found.
 		$one = '' !== $filters['search'] && 1 === $found;
 
+		// Where a search finds them in another cohort, `other_cohorts()` has said already.
+		$elsewhere = '' === $filters['search'] ? self::waiting_elsewhere( $waiting, $cohort ) : '';
+
 		foreach ( $drawn as $key => $group ) {
-			self::render_group_parts( $key, self::group_labels()[ $key ], self::ordered( $group, $state ), $columns, $here, $filters, $state, $one );
+			self::render_group_parts( $key, $labels[ $key ], self::ordered( $group, $state ), $columns, $here, $filters, $state, $one, 'registered' === $key ? $elsewhere : '' );
 		}
 
 		self::render_unlinked_parts( $unlinked );
@@ -263,6 +289,63 @@ class WPCPM_Institution_Roster_View {
 
 		/* translators: %s: links to cohorts, as "January to June 2026 (2)", separated by commas. */
 		return WPCPM_UI::intro( '', '', '', sprintf( esc_html__( 'In other cohorts: %s', 'wpcredits-program-manager' ), implode( ', ', $links ) ) );
+	}
+
+	/**
+	 * How many of a school's students wait for a decision, by cohort, in the picker's order. The Overview asks it too, so
+	 * its row and the group it leads to count the same students.
+	 *
+	 * @param string $record_id Institutions record ID.
+	 * @return array<string, int> Cohort key => how many; empty when nobody waits, as while the copies are in charge.
+	 */
+	public static function waiting_cohorts( string $record_id ): array {
+		$counts = array();
+
+		foreach ( (array) ( WPCPM_Roster_Index::groups( $record_id )['registered'] ?? array() ) as $row ) {
+			$key            = WPCPM_Cohort::key( $row['start'] ?? '' );
+			$counts[ $key ] = ( $counts[ $key ] ?? 0 ) + 1;
+		}
+
+		return self::sort_cohorts( $counts );
+	}
+
+	/**
+	 * Where else students wait for a decision: a sentence for each other cohort that holds one, its name a link to the
+	 * group there. A student may ask for a start in the next cohort, which the page does not open on.
+	 *
+	 * @param array  $waiting `waiting_cohorts()`.
+	 * @param string $cohort  The chosen cohort.
+	 * @return string Escaped markup; '' when nobody waits in another cohort.
+	 */
+	private static function waiting_elsewhere( array $waiting, $cohort ): string {
+		$more  = isset( $waiting[ $cohort ] );
+		$lines = array();
+
+		unset( $waiting[ $cohort ] );
+
+		foreach ( $waiting as $key => $count ) {
+			$none = WPCPM_Cohort::NONE === (string) $key;
+
+			if ( $more ) {
+				$words = $none
+					? /* translators: 1: how many more students, 2: the words "no start date", a link. */ _n( '%1$s more waits with %2$s.', '%1$s more wait with %2$s.', $count, 'wpcredits-program-manager' )
+					: /* translators: 1: how many more students, 2: a cohort's name, as "January to June 2027", a link. */ _n( '%1$s more waits in %2$s.', '%1$s more wait in %2$s.', $count, 'wpcredits-program-manager' );
+			} else {
+				$words = $none
+					? /* translators: 1: how many students, 2: the words "no start date", a link. */ _n( '%1$s student waits with %2$s.', '%1$s students wait with %2$s.', $count, 'wpcredits-program-manager' )
+					: /* translators: 1: how many students, 2: a cohort's name, as "January to June 2027", a link. */ _n( '%1$s student waits in %2$s.', '%1$s students wait in %2$s.', $count, 'wpcredits-program-manager' );
+			}
+
+			$link = sprintf(
+				'<a href="%1$s">%2$s</a>',
+				esc_url( self::group_url( 'registered', array( self::ARG_COHORT => $key ) ) ),
+				esc_html( $none ? __( 'no start date', 'wpcredits-program-manager' ) : WPCPM_Cohort::label( $key ) )
+			);
+
+			$lines[] = sprintf( esc_html( $words ), esc_html( number_format_i18n( $count ) ), $link );
+		}
+
+		return implode( ' ', $lines );
 	}
 
 	/**
@@ -392,10 +475,11 @@ class WPCPM_Institution_Roster_View {
 	}
 
 	/**
-	 * The four groups, in the order design spec 7.5 lists them, with the names it gives them.
+	 * The groups, in the order design spec 7.5 lists its four, with the names it gives them, after the students who wait
+	 * for a decision (1.123.162), whose track the school can choose until it is made.
 	 *
-	 * "Not on the program now" is the honest name for the last one: it holds the students who have
-	 * not started yet, the applicants who never began (the first question an institution asks
+	 * "Not on the program now" is the honest name for the last one: it holds the students the base calls
+	 * Interested, who have not started yet, the applicants who never began (the first question an institution asks
 	 * about a cohort) and the students who stopped before finishing. Only the heading is plain;
 	 * the group's key and the statuses filed in it are the base's own words.
 	 *
@@ -403,6 +487,7 @@ class WPCPM_Institution_Roster_View {
 	 */
 	public static function group_labels() {
 		return array(
+			'registered'  => __( 'Waiting for a decision', 'wpcredits-program-manager' ),
 			'current'     => __( 'Current', 'wpcredits-program-manager' ),
 			'waiting'     => __( 'Waiting for a mentor', 'wpcredits-program-manager' ),
 			'finished'    => __( 'Finished', 'wpcredits-program-manager' ),
@@ -622,8 +707,9 @@ class WPCPM_Institution_Roster_View {
 	 * @param array  $filters    The chosen group and search term.
 	 * @param bool   $can_manage Whether the viewer is an Administrator.
 	 * @param array  $state      `list_state()`.
+	 * @param array  $labels     The groups this school has: `group_labels()`, or all but the first.
 	 */
-	private static function render_filters_parts( $record_id, array $cohorts, $cohort, array $filters, $can_manage, array $state ) {
+	private static function render_filters_parts( $record_id, array $cohorts, $cohort, array $filters, $can_manage, array $state, array $labels ) {
 		echo '<form class="wpcpm-roster__bar wpcpm-ui-block" method="get">';
 
 		// The same hidden fields as today's form (`hidden_fields()`), then the view's own.
@@ -663,7 +749,7 @@ class WPCPM_Institution_Roster_View {
 			'key'     => self::ARG_STATUS,
 			'label'   => __( 'Group', 'wpcredits-program-manager' ),
 			'type'    => 'select',
-			'options' => array_merge( array( '' => __( 'All students', 'wpcredits-program-manager' ) ), self::group_labels() ),
+			'options' => array_merge( array( '' => __( 'All students', 'wpcredits-program-manager' ) ), $labels ),
 			'value'   => (string) $filters['status'],
 		);
 
@@ -730,17 +816,19 @@ class WPCPM_Institution_Roster_View {
 	 * One group on the parts (design 6.1; the controller's ruling 1 and the planner's P7): a card fold of its own,
 	 * drawn through the fold's head, open by today's rule (`fold_open()`), its title the group's name and its count a
 	 * phrase in words; the group's sentence its first line, today's empty line when it holds nobody, then the students.
+	 * Where others wait for a decision, its second line; it stands alone, in an open group, when nobody waits here.
 	 *
-	 * @param string $key     Group key.
-	 * @param string $label   Group heading.
-	 * @param array  $rows    The group's rows, already filtered.
-	 * @param array  $columns The columns the fence permits.
-	 * @param string $here    The current URL, without the detail view's argument.
-	 * @param array  $filters The chosen group and search term.
-	 * @param array  $state   `list_state()`.
-	 * @param bool   $one     Whether the search found one person on the whole page, whose row is then open.
+	 * @param string $key       Group key.
+	 * @param string $label     Group heading.
+	 * @param array  $rows      The group's rows, already filtered.
+	 * @param array  $columns   The columns the fence permits.
+	 * @param string $here      The current URL, without the detail view's argument.
+	 * @param array  $filters   The chosen group and search term.
+	 * @param array  $state     `list_state()`.
+	 * @param bool   $one       Whether the search found one person on the whole page, whose row is then open.
+	 * @param string $elsewhere `waiting_elsewhere()` for the group of the students who wait for a decision, or ''.
 	 */
-	private static function render_group_parts( $key, $label, array $rows, array $columns, $here, array $filters, array $state, $one ) {
+	private static function render_group_parts( $key, $label, array $rows, array $columns, $here, array $filters, array $state, $one, $elsewhere = '' ) {
 		$count = count( $rows );
 		$whole = $filters['status'] === $key;
 		$found = '' !== $filters['search'] && $count > 0;
@@ -749,11 +837,19 @@ class WPCPM_Institution_Roster_View {
 		$open = $whole || ( $count > 0 && ( $found || ! in_array( $key, array( 'finished', 'not_started' ), true ) ) && $count <= self::OPEN_MAX );
 		$page = $whole ? WPCPM_List_State::slice( $rows, $state ) : array( 'rows' => array_slice( $rows, 0, self::SHOWN ) );
 
-		self::fold_open( $key, $label, $count, $open );
+		$alone = 0 === $count && '' !== $elsewhere;
 
-		echo WPCPM_UI::intro( self::group_note( $key ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		self::fold_open( $key, $label, $count, $open || $alone );
 
-		if ( 0 === $count ) {
+		if ( ! $alone ) {
+			echo WPCPM_UI::intro( self::group_note( $key ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+
+		if ( '' !== $elsewhere ) {
+			echo WPCPM_UI::intro( '', '', '', $elsewhere ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in waiting_elsewhere().
+		}
+
+		if ( 0 === $count && ! $alone ) {
 			$empty = ( '' !== $filters['search'] || '' !== $filters['status'] )
 				? __( 'No students in this group match the filters.', 'wpcredits-program-manager' )
 				: __( 'No students in this group.', 'wpcredits-program-manager' );
@@ -989,9 +1085,19 @@ class WPCPM_Institution_Roster_View {
 			$hours[0] = sprintf( esc_html__( 'Hours: %s', 'wpcredits-program-manager' ), $hours[0] );
 		}
 
+		// The track, while the student waits for a decision: here, since most of them have no account yet, so no card. Asked
+		// for a row without a status alone, which is what such a row is, so no other row is read again.
+		$track = class_exists( 'WPCPM_Institution_Student_Track' ) && '' === $values['status'] && empty( $values['enrolled'] )
+			? WPCPM_Institution_Student_Track::row( isset( $row['record_id'] ) ? $row['record_id'] : '' )
+			: array(
+				'line' => '',
+				'form' => '',
+			);
+
 		$second = array_filter(
 			array(
 				self::dates_line( (string) $values['start'], (string) $values['end'] ),
+				esc_html( $track['line'] ),
 				'' !== self::mentor_name_of( $row ) ? esc_html( self::mentor_name_of( $row ) ) : '',
 				$team,
 				$hours[0],
@@ -1066,7 +1172,8 @@ class WPCPM_Institution_Roster_View {
 				. WPCPM_UI::row_close();
 		}
 
-		echo $table . WPCPM_UI::table_close() . WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; each value built by cells_parts(), which escapes what it interpolates.
+		// The field for the track comes first: it is what a school opens the row of a student who waits for.
+		echo $track['form'] . $table . WPCPM_UI::table_close() . WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts and in WPCPM_Institution_Student_Track::row(); each value built by cells_parts(), which escapes what it interpolates.
 	}
 
 	/**
@@ -1381,6 +1488,14 @@ class WPCPM_Institution_Roster_View {
 	private static $manages = false;
 
 	/**
+	 * Whether this page is drawn for somebody who may choose the track of a student who waits for a decision, set by
+	 * `render()` as `$manages` is and read by the group's own sentence.
+	 *
+	 * @var bool
+	 */
+	private static $chooses = false;
+
+	/**
 	 * What a group means, in the words a school uses for it.
 	 *
 	 * The two signals a student is filed by are a mentor assigned and a progress record started
@@ -1393,7 +1508,9 @@ class WPCPM_Institution_Roster_View {
 	 * @return string
 	 */
 	private static function group_note( $key ) {
+		$waits = __( 'They registered. An Administrator decides about them.', 'wpcredits-program-manager' );
 		$notes = array(
+			'registered'  => self::$chooses ? $waits . ' ' . __( 'Until then you can choose their track.', 'wpcredits-program-manager' ) : $waits,
 			'current'     => __( 'With a mentor assigned or a progress record already started, students waiting to graduate included.', 'wpcredits-program-manager' ),
 			'waiting'     => __( 'Signed up, with no mentor assigned and no progress record yet.', 'wpcredits-program-manager' ),
 			'finished'    => __( 'Mentoring has finished. Their details are kept for reference.', 'wpcredits-program-manager' ),
@@ -1778,7 +1895,7 @@ class WPCPM_Institution_Roster_View {
 	}
 
 	/**
-	 * The fifth list's people, one shape each, the search applied.
+	 * The last list's people, one shape each, the search applied.
 	 *
 	 * @param mixed  $rows   What `WPCPM_Roster_Index::unlinked_for()` returned.
 	 * @param string $search The search term, or ''.

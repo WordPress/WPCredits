@@ -90,6 +90,20 @@ class WPCPM_Enrollment_Card {
 		return array( 'said' => array( 'success', 'Done.' ), 'now' => WPCPM_People::enrollment( $record['key'] ) + array( 'graduates_on' => $typed['graduates_on'] ?? '' ) ) + $answer;
 	}
 }
+/**
+ * Whose choice a waiting student's track is, as the lists ask it: the school's, unless a check plants the sentences
+ * (`$GLOBALS['said']`, by key: chose, asked). The real one is bin/test-institution-student-track.php's.
+ */
+class WPCPM_Institution_Student_Track {
+	public static function with_history( array $records ) {
+		$GLOBALS['history_reads'][] = array_keys( array_filter( $records, static function ( $one ) { return 'registered' === $one['state']; } ) );
+		foreach ( $records as $key => $one ) { if ( 'registered' === $one['state'] ) { $records[ $key ]['history'] = array(); } }
+		return $records;
+	}
+	public static function of_list( array $posts ) { return $posts ? self::with_history( WPCPM_People::enrollments( array_column( array_filter( $GLOBALS['enrollments'], static function ( $one ) use ( $posts ) { return in_array( $one['post_id'], $posts, true ); } ), 'key' ) ) ) : array(); }
+	public static function said( array $record ) { return array( 'box' => $record['track'] ) + ( $GLOBALS['said'][ $record['key'] ] ?? array( 'chose' => 'The school chose: Developer.', 'asked' => '' ) ); }
+	public static function line( array $record, $bare = false ) { $wish = '' === self::said( $record )['chose']; return ( $wish ? 'Asked for: ' : ( $bare ? '' : 'Track: ' ) ) . 'Developer'; }
+}
 /** No find here is a record's ID: bin/test-students-view.php holds that one. */
 class WPCPM_Enrollments { const META_END = '_wpcpm_enr_end'; const FIELDS = array( 'mailed' => '_wpcpm_enr_mailed' ); public static function find_by_key( $key ) { return 0; } }
 class WPCPM_Program {
@@ -177,6 +191,8 @@ function here() {
 	$GLOBALS['performed']    = array();
 	$GLOBALS['refuse']       = array();
 	$GLOBALS['batches']      = 0;
+	$GLOBALS['said']         = array();
+	$GLOBALS['history_reads'] = array();
 	unset( $GLOBALS['send_answer'], $GLOBALS['queue_answer'], $GLOBALS['invite_run'], $GLOBALS['invite_progress'] );
 }
 /** The view for one reader, as a request of its own. */

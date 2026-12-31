@@ -36,9 +36,11 @@ $made   = array();
  *
  * @param string|null $clips JSON for docs/clips.json, or null to copy the real one.
  * @param array       $edit  Section slug => text to append.
+ * @param string|null $pictures JSON for docs/pictures.json, or null to copy the real one. As with the clips,
+ *                              a case that brings its own table takes the sections' own tokens out.
  * @return string The root.
  */
-function scratch_tree( $clips = null, array $edit = array() ) {
+function scratch_tree( $clips = null, array $edit = array(), $pictures = null ) {
 	global $plugin, $made;
 	$root   = rtrim( sys_get_temp_dir(), '/' ) . '/wpcpm-build-docs-' . getmypid() . '-' . count( $made );
 	$made[] = $root;
@@ -64,6 +66,16 @@ function scratch_tree( $clips = null, array $edit = array() ) {
 	}
 	if ( is_file( $plugin . '/docs/old-sections.json' ) ) {
 		copy( $plugin . '/docs/old-sections.json', $root . '/docs/old-sections.json' );
+	}
+	if ( null === $pictures ) {
+		if ( is_file( $plugin . '/docs/pictures.json' ) ) {
+			copy( $plugin . '/docs/pictures.json', $root . '/docs/pictures.json' );
+		}
+	} else {
+		file_put_contents( $root . '/docs/pictures.json', $pictures );
+		foreach ( (array) glob( $root . '/docs/sections/*.md' ) as $f ) {
+			file_put_contents( $f, preg_replace( '/^\{\{picture:[a-z0-9-]+\}\}\n/m', '', (string) file_get_contents( $f ) ) );
+		}
 	}
 	foreach ( $edit as $slug => $text ) {
 		file_put_contents( $root . '/docs/sections/' . $slug . '.md', "\n\n" . $text . "\n", FILE_APPEND );
@@ -157,6 +169,40 @@ foreach ( $real_clips as $clip ) {
 	}
 }
 ck( 'each clip, its poster and its captions are files in the site\'s own media library, over https', in_array( false, $clip_urls, true ), false );
+
+// The guide's own pictures: every token has its entry, each is drawn once, and each says in words what it shows.
+$real_pictures = json_decode( (string) @file_get_contents( $plugin . '/docs/pictures.json' ), true );
+$real_pictures = is_array( $real_pictures ) ? $real_pictures : array();
+$tokens        = array();
+foreach ( (array) glob( $plugin . '/docs/sections/*.md' ) as $f ) {
+	if ( preg_match_all( '/^\{\{picture:([a-z0-9-]+)\}\}$/m', (string) file_get_contents( $f ), $found ) ) {
+		$tokens = array_merge( $tokens, $found[1] );
+	}
+}
+sort( $tokens );
+$listed = array_keys( $real_pictures );
+sort( $listed );
+ck( 'every picture in the table is in a section once, and every token has its entry', $tokens, $listed );
+ck( 'the built Administrator guide draws each picture once', substr_count( $html, '<figure class="wp-block-image size-full wpcpm-guide-picture">' ), count( $listed ) );
+$picture_faults = array();
+foreach ( $real_pictures as $slug => $picture ) {
+	$file = $plugin . '/docs/images/' . $slug . '.png';
+	$size = is_file( $file ) ? getimagesize( $file ) : array( 0, 0 );
+	if ( 0 !== strpos( (string) $picture['src'], 'https://wordpresseducation.org/wp-content/uploads/' ) ) {
+		$picture_faults[] = $slug . ': not in the site\'s media library';
+	}
+	if ( 1 > (int) $picture['id'] ) {
+		$picture_faults[] = $slug . ': not uploaded yet, so it has no attachment id';
+	}
+	if ( array( $picture['width'], $picture['height'] ) !== array( $size[0], $size[1] ) ) {
+		$picture_faults[] = $slug . ': width and height are not the file\'s';
+	}
+	if ( strlen( (string) $picture['alt'] ) < 100 || false !== strpos( $picture['alt'] . $picture['caption'], '**' ) ) {
+		$picture_faults[] = $slug . ': the text for a person who cannot see it is short, or holds Markdown';
+	}
+}
+ck( 'each picture is a file of the site, has the file\'s own size, and its alt text tells the steps', $picture_faults, array() );
+
 $first = outputs( $root );
 build( $root );
 ck( 'a second build changes nothing', outputs( $root ), $first );
@@ -180,6 +226,41 @@ ck( 'a clip token builds the video block from its table entry, values escaped', 
 ck( 'the clip never autoplays, and the token is gone', array( stripos( $html, 'autoplay' ), strpos( $html, '{{clip:' ) ), array( false, false ) );
 ck( 'in Markdown a clip is its caption in italics', false !== strpos( $md, "*Clip: Approving a school & \"its\" agreement.*" ) && false === strpos( $md, '{{clip:' ), true );
 cleanup( $root );
+
+// A label over a table is a paragraph that is bold and nothing else. A style rule cannot tell it from a sentence
+// with one bold name in it, so the builder marks the label, and the style asks for the mark.
+$root = scratch_tree( null, array( '60-admin-start' => "**Quiet things**\n\nPress **Save** and go on.\n\n**Two** and **three**" ) );
+list( $status ) = build( $root );
+$html = (string) @file_get_contents( $root . '/docs/build/administrators.html' );
+ck( 'a paragraph that is bold and nothing else is marked as a label', false !== strpos( $html, "<!-- wp:paragraph {\"className\":\"wpcpm-guide-label\"} -->\n<p class=\"wpcpm-guide-label\"><strong>Quiet things</strong></p>\n<!-- /wp:paragraph -->" ), true );
+ck( 'a sentence with one bold name, or a line of two, is an ordinary paragraph', array( false !== strpos( $html, "<!-- wp:paragraph -->\n<p>Press <strong>Save</strong> and go on.</p>" ), false !== strpos( $html, "<!-- wp:paragraph -->\n<p><strong>Two</strong> and <strong>three</strong></p>" ) ), array( true, true ) );
+$guide_css = (string) file_get_contents( $plugin . '/assets/css/administrator-guide.css' );
+ck( 'the guide\'s style asks for the mark, and never guesses a label from a lone bold word', array( strpos( $guide_css, 'strong:only-child' ), false !== strpos( $guide_css, 'p.wpcpm-guide-label' ) ), array( false, true ) );
+cleanup( $root );
+
+// Pictures. The core image block enlarges on a press, because the words in one are small in the guide's column.
+$drawn = array( 'id' => 88, 'src' => 'https://example.test/u/p.png', 'width' => 2400, 'height' => 1248, 'alt' => 'A school "applies" & signs.', 'caption' => 'How a school joins. Press the picture to enlarge it.' );
+$root  = scratch_tree( null, array( '60-admin-start' => '{{picture:demo}}' ), json_encode( array( 'demo' => $drawn ) ) );
+list( $status ) = build( $root );
+$html     = (string) @file_get_contents( $root . '/docs/build/administrators.html' );
+$md       = (string) @file_get_contents( $root . '/docs/administrators.md' );
+ck( 'a picture token builds an image block that enlarges on a press', array( $status, 1 === preg_match( '/<!-- wp:image (\{[^\n]*\}) -->\n<figure class="wp-block-image size-full wpcpm-guide-picture"><img src="https:\/\/example\.test\/u\/p\.png" alt="A school &quot;applies&quot; &amp; signs\." class="wp-image-88" sizes="\(max-width: 1100px\) 960px, 760px"\/><figcaption class="wp-element-caption">How a school joins\. Press the picture to enlarge it\.<\/figcaption><\/figure>\n<!-- \/wp:image -->/', $html, $block ) ), array( 0, true ) );
+ck( 'the block carries its settings', json_decode( $block[1] ?? '', true ), array( 'lightbox' => array( 'enabled' => true ), 'id' => 88, 'sizeSlug' => 'full', 'linkDestination' => 'none', 'className' => 'wpcpm-guide-picture' ) );
+ck( 'in Markdown a picture is the file in docs/images with the same words', array( false !== strpos( $md, '![A school "applies" & signs.](images/demo.png)' ), false !== strpos( $md, '*How a school joins. Press the picture to enlarge it.*' ), strpos( $md, '{{picture:' ) ), array( true, true, false ) );
+cleanup( $root );
+
+foreach ( array(
+	'a picture with an unknown slug'       => array( '{}', '{{picture:demo}}', 'demo' ),
+	'a picture without its alt text'       => array( json_encode( array( 'demo' => array_diff_key( $drawn, array( 'alt' => 1 ) ) ) ), '{{picture:demo}}', 'alt' ),
+	'a picture with an empty caption'      => array( json_encode( array( 'demo' => array_merge( $drawn, array( 'caption' => ' ' ) ) ) ), '{{picture:demo}}', 'caption' ),
+	'a picture token with a trailing word' => array( json_encode( array( 'demo' => $drawn ) ), '{{picture:demo}} and more', 'and more' ),
+	'a picture table that is not JSON'     => array( 'no', '{{picture:demo}}', 'pictures.json' ),
+) as $what => $case ) {
+	$root = scratch_tree( null, array( '60-admin-start' => $case[1] ), $case[0] );
+	list( $status, $log ) = build( $root );
+	ck( $what . ' stops the build with exit 1, says so and writes no file', array( $status, false !== strpos( $log, $case[2] ), outputs( $root ) ), array( 1, true, array() ) );
+	cleanup( $root );
+}
 
 foreach ( array(
 	'an unknown slug'    => '{}',
@@ -339,12 +420,12 @@ $know = '<div class="wp-block-group wpcpm-guide-note wpcpm-guide-note--know"><!-
 ck( 'What happens next and the list under it are one group, with the flow layout named and the note\'s kind as its class',
 	array( $status, false !== strpos( $html, $next ) ), array( 0, true ) );
 ck( 'Good to know and its list are one group of the other kind', false !== strpos( $html, $know ), true );
-ck( 'any other line in bold stays a paragraph over its list',
-	false !== strpos( $html, "<!-- wp:paragraph -->\n<p><strong>Some other line in bold</strong></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->" ), true );
+ck( 'any other line in bold stays a label over its list',
+	false !== strpos( $html, "<!-- wp:paragraph {\"className\":\"wpcpm-guide-label\"} -->\n<p class=\"wpcpm-guide-label\"><strong>Some other line in bold</strong></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->" ), true );
 ck( 'and so does a note\'s line over a paragraph or a numbered list',
 	array(
-		false !== strpos( $html, "<!-- wp:paragraph -->\n<p><strong>Good to know</strong></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A paragraph, not a list.</p>" ),
-		false !== strpos( $html, "<!-- wp:paragraph -->\n<p><strong>What happens next</strong></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list {\"ordered\":true} -->" ),
+		false !== strpos( $html, "<!-- wp:paragraph {\"className\":\"wpcpm-guide-label\"} -->\n<p class=\"wpcpm-guide-label\"><strong>Good to know</strong></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A paragraph, not a list.</p>" ),
+		false !== strpos( $html, "<!-- wp:paragraph {\"className\":\"wpcpm-guide-label\"} -->\n<p class=\"wpcpm-guide-label\"><strong>What happens next</strong></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list {\"ordered\":true} -->" ),
 	),
 	array( true, true ) );
 ck( 'every group that opens closes, and none is inside another',

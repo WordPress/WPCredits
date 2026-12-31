@@ -811,6 +811,66 @@ ck( 'write_one() of a school with no rows writes it empty and takes its counts e
 $one_snapshot = $GLOBALS['opts'];
 ck( 'a value that is no school\'s record ID writes nothing and answers false', array( WPCPM_Roster_Index::write_one( 'krakow', array( $one_row( $one_a1, $inst_a ) ) ), WPCPM_Roster_Index::write_one( 'enrSCHOOLA0000001', array() ), WPCPM_Roster_Index::write_one( array( $inst_a ), array() ), $GLOBALS['opts'] ), array( false, false, false, $one_snapshot ) );
 
+echo "\n=== groups(): a student who waits for a decision has a group of their own (1.123.162) ===\n";
+
+/** The one test of who keeps the record, from the suite's own switch: off unless a check turns it on. */
+class WPCPM_People {
+	public static function on_site() { return ! empty( $GLOBALS['on_site'] ); }
+}
+
+/** The two lists of statuses the settings keep, which the groups are made of. */
+class WPCPM_Settings {
+	public static function get() { return array( 'student_statuses' => array( 'In Sensei' ), 'past_statuses' => array( 'Graduate' ) ); }
+}
+
+$waits_kept = $GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $inst_a ) ] ?? null;
+$waits_row  = static function ( $id, $status, array $extra = array() ) {
+	return row( $id, strtolower( $id ) . '@example.org', $extra + array( 'status' => $status, 'reports' => array(), 'has_mentor' => 0, 'user_id' => 0, 'start' => '2026-10-01' ) );
+};
+WPCPM_Roster_Index::write_one(
+	$inst_a,
+	array(
+		$waits_row( 'recWAITS000000001', '' ),
+		$waits_row( 'recWAITS000000002', '', array( 'start' => '2027-02-01' ) ),
+		$waits_row( 'recWAITS000000003', '', array( 'enrolled' => 1 ) ),
+		$waits_row( 'recWAITS000000004', 'Interested' ),
+		$waits_row( 'recWAITS000000005', 'Not moving forward' ),
+		$waits_row( 'recWAITS000000006', 'In Sensei' ),
+		$waits_row( 'recWAITS000000007', 'Graduate' ),
+		$waits_row( 'recWAITS000000008', 'SPAM' ),
+	)
+);
+$waits_ids = static function ( $cohort = '' ) use ( $inst_a ) { return array_map( 'array_keys', WPCPM_Roster_Index::groups( $inst_a, $cohort ) ); };
+
+$GLOBALS['on_site'] = false;
+ck( 'while the copies are in charge an empty status is a gap in the copy: the group is there and holds nobody', $waits_ids(), array(
+	'registered'  => array(),
+	'current'     => array(),
+	'waiting'     => array( 'recWAITS000000003', 'recWAITS000000006' ),
+	'finished'    => array( 'recWAITS000000007' ),
+	'not_started' => array( 'recWAITS000000001', 'recWAITS000000002', 'recWAITS000000004', 'recWAITS000000005' ),
+) );
+$waits_before = WPCPM_Roster_Index::current_count( $inst_a );
+
+$GLOBALS['on_site'] = true;
+ck( 'once the site keeps the record, those with no status wait for a decision and come first; who came back with no track, a lead by its own word and who stopped stay where they were', $waits_ids(), array(
+	'registered'  => array( 'recWAITS000000001', 'recWAITS000000002' ),
+	'current'     => array(),
+	'waiting'     => array( 'recWAITS000000003', 'recWAITS000000006' ),
+	'finished'    => array( 'recWAITS000000007' ),
+	'not_started' => array( 'recWAITS000000004', 'recWAITS000000005' ),
+) );
+ck( 'a cohort narrows the group as it narrows the others', array( $waits_ids( '2026-H2' )['registered'], $waits_ids( '2027-H1' )['registered'], $waits_ids( '2026-H1' )['registered'] ), array( array( 'recWAITS000000001' ), array( 'recWAITS000000002' ), array() ) );
+ck( 'nobody who waits for a decision is counted as on the program: the count of current students is the one it was', array( WPCPM_Roster_Index::current_count( $inst_a ), $waits_before ), array( 2, 2 ) );
+ck( 'a value that is no school\'s record gives the five groups, empty', WPCPM_Roster_Index::groups( 'krakow' ), array( 'registered' => array(), 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() ) );
+
+$GLOBALS['on_site'] = false;
+if ( null === $waits_kept ) {
+	unset( $GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $inst_a ) ] );
+} else {
+	$GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $inst_a ) ] = $waits_kept;
+}
+
 // The same suite without the keys class: every check above, on the fallback pattern.
 if ( ! $without_keys ) {
 	$child = array();

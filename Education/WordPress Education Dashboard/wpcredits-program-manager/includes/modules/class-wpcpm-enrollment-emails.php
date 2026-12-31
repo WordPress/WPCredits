@@ -379,10 +379,11 @@ final class WPCPM_Enrollment_Emails {
 
 				$institution = trim( (string) $current['institution'] );
 				$school      = '' !== $institution && class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::row( $institution ) : null;
+				$asked       = WPCPM_Institution_Student_Track::wish( $current );
 				$values      = array(
 					'student_name'     => $current['name'],
 					'institution_name' => is_array( $school ) ? trim( (string) ( $school['name'] ?? '' ) ) : '',
-					'track_name'       => self::track_name( $current ),
+					'track_name'       => '' !== $asked ? $asked : __( 'Not recorded', 'wpcredits-program-manager' ),
 					'queue_link'       => add_query_arg( 'wpcpm_enrollment', $current['key'], WPCPM_Administrators_Dashboard::view_url( 'students' ) ),
 				);
 
@@ -767,14 +768,15 @@ final class WPCPM_Enrollment_Emails {
 	}
 
 	/**
-	 * The live track's name, or "the program" for an enrollment that names none: a registration has no track until an
-	 * Administrator enrolls the student, and its email still has to read as a sentence.
+	 * The live track's name, or "the program" for an enrollment that names none, and for one that was closed straight from
+	 * the registration: nobody enrolled that student, so the track on the record is only what they asked for, or what
+	 * their school chose and they may never have heard of.
 	 *
 	 * @param array $enrollment Enrollment record.
 	 * @return string
 	 */
 	private static function track_or_program( array $enrollment ): string {
-		$track = self::track_name( $enrollment );
+		$track = WPCPM_Enrollment_States::REGISTERED === trim( (string) $enrollment['closed_from'] ) ? '' : self::track_name( $enrollment );
 
 		/* translators: stands in an email where a track's name would, as in "You are not continuing in the program this time." */
 		return '' !== $track ? $track : __( 'the program', 'wpcredits-program-manager' );

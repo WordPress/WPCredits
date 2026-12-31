@@ -426,6 +426,8 @@ final class WPCPM_Track_History_Screen {
 		$words = array(
 			'publish'           => __( 'Published', 'wpcredits-program-manager' ),
 			'unpublish'         => __( 'Unpublished', 'wpcredits-program-manager' ),
+			'choice_every'      => __( 'Changed who can choose this track: students at every school', 'wpcredits-program-manager' ),
+			'choice_ticked'     => __( 'Changed who can choose this track: only students at schools that have it ticked', 'wpcredits-program-manager' ),
 			// Never what it asks for, nor anything of the code.
 			'certificate'       => __( 'Changed what a student has to do for the certificate', 'wpcredits-program-manager' ),
 			'certificate_off'   => __( 'Removed the certificate', 'wpcredits-program-manager' ),

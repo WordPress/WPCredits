@@ -494,6 +494,8 @@ $profile_no = array( WPCPM_Student_Report_Form::key( 'WordPress Profile' ) => 'E
 ck( 'the profile question takes a username, with or without an @, in any case', array( $profile_of( 'student-one' ), $profile_of( ' @Student-One ' ), $profile_of( 'mentor-two' ) ), array( 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/mentor-two/' ) );
 ck( 'and a profile page as it was typed', array( $profile_of( 'https://profiles.wordpress.org/student-one/' ), $profile_of( 'profiles.wordpress.org/student-one' ), $profile_of( '' ) ), array( 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/student-one', '' ) );
 ck( 'but not words, or no name at all', array( $profile_of( 'student one' ), $profile_of( '@' ), $profile_of( '...' ) ), array( $profile_no, $profile_no, $profile_no ) );
+// 43 students pasted the address of the page where they edit their profile: it opens for nobody else.
+ck( 'while the address of one of the profile\'s own pages becomes the profile\'s', array( $profile_of( 'https://profiles.wordpress.org/Student-One/profile/edit/group/1/' ), $profile_of( 'profiles.wordpress.org/student-one/profile/edit/group/3/?screen=home' ), $profile_of( ' https://profiles.wordpress.org/student-one/profile ' ), $profile_of( 'https://profiles.wordpress.org' . '/profile/edit/group/1/' ) ), array( 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org' . '/profile/edit/group/1/' ) );
 ck( 'and a host on its own is nobody\'s username', $profile_of( 'profiles.wordpress.org' ), 'https://profiles.wordpress.org' );
 ck( 'a username is no answer to another question of an address', $profile_of( 'student-one', 'Closing post URL' ), array( WPCPM_Student_Report_Form::key( 'Closing post URL' ) => 'Enter a web address such as example.com.' ) );
 
@@ -3365,6 +3367,12 @@ rf_site_post( $rf_al, array( $rf_k_prof => 'https://profiles.wordpress.org/stude
 ck( 'a new profile is the answer as typed and the enrollment\'s username, and the student\'s card links it',
 	array( $rf_al_now()[0], $rf_al_now()[1]['WordPress Profile'] ?? null, WPCPM_Students_Sync::get_program( $rf_al )['username'] ?? null ),
 	array( 'student-eight', 'https://profiles.wordpress.org/student-eight/', 'student-eight' ) );
+
+$rf_al_long = 'https://profiles.wordpress.org/student-eight/profile/edit/group/1/';
+WPCPM_Enrollments::patch( $rf_al_post, array( 'answers' => array( 'WordPress Profile' => $rf_al_long ) + $rf_al_now()[1], 'username' => '1' ), 0, 'system' );
+$rf_al_was = array( $rf_al_now()[0], $rf_al_now()[1]['WordPress Profile'] ?? null );
+rf_site_post( $rf_al, array( $rf_k_prof => $rf_al_long ) );
+ck( 'an address of the page where the profile is edited, kept before the form cut it, is cut at the next save, and the username follows', array( $rf_al_was, array( $rf_al_now()[0], $rf_al_now()[1]['WordPress Profile'] ?? null ) ), array( array( '1', $rf_al_long ), array( 'student-eight', 'https://profiles.wordpress.org/student-eight/' ) ) );
 
 rf_site_post( $rf_al, array( $rf_k_perso => 'later.example@example.org' ) );
 $rf_al_last = rf_rows( $rf_al_key );

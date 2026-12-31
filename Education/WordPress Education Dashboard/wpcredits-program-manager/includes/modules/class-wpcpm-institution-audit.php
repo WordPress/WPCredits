@@ -517,6 +517,53 @@ class WPCPM_Institution_Audit {
 	}
 
 	/**
+	 * The finished rows about each of several enrollments, read at once: for a list, which would read the history once
+	 * for each of its rows. No limit, so it is for enrollments whose history is short, as one that waits for a decision.
+	 *
+	 * @param array $keys Enrollment keys; a value that is none is passed over.
+	 * @return array<string, array[]> By key, each as `entries_for_enrollment()` returns it; a key with no row has none.
+	 */
+	public static function entries_for_enrollments( array $keys ): array {
+		$keys = array_values( array_unique( array_filter( $keys, array( __CLASS__, 'is_enrollment_key' ) ) ) );
+
+		if ( array() === $keys ) {
+			return array();
+		}
+
+		$out   = array_fill_keys( $keys, array() );
+		$posts = get_posts(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => 'private',
+				'numberposts'      => -1,
+				'orderby'          => array(
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				),
+				'suppress_filters' => false,
+				'meta_query'       => array(
+					array(
+						'key'     => self::META_ENROLLMENT,
+						'value'   => $keys,
+						'compare' => 'IN',
+					),
+				),
+			)
+		);
+
+		foreach ( $posts as $post ) {
+			// The key as it is stored: the database takes one in other letter case for the same.
+			$key = $post instanceof WP_Post ? get_post_meta( $post->ID, self::META_ENROLLMENT, true ) : '';
+
+			if ( is_string( $key ) && isset( $out[ $key ] ) && self::is_finished( $post->ID ) ) {
+				$out[ $key ][] = self::entry_from( $post );
+			}
+		}
+
+		return $out;
+	}
+
+	/**
 	 * Write one row about a mentor record (People release 1).
 	 *
 	 * As `record_enrollment()`, keyed by `META_MENTOR_REC`, so only `entries_for_mentor_rec()` lists it.

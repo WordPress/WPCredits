@@ -100,6 +100,16 @@ final class WPCPM_Students_Bulk extends WPCPM_Bulk {
 	}
 
 	/**
+	 * With the history of those who wait for a decision: whose choice the track of each is, is read from it.
+	 *
+	 * @param array[] $records The enrollments, by key.
+	 * @return array[]
+	 */
+	protected static function made_ready( array $records ): array {
+		return WPCPM_Institution_Student_Track::with_history( $records );
+	}
+
+	/**
 	 * The button that brings an enrollment back to where an action fits it: Resume for a paused one, Back to the track for
 	 * one pending graduation. None when the action asks for the state the enrollment has.
 	 *
@@ -148,7 +158,7 @@ final class WPCPM_Students_Bulk extends WPCPM_Bulk {
 
 			return 'enroll' === $action && ! WPCPM_Enrollment_Card::track_ready( $record )
 				/* translators: %s: students' names, with commas. */
-				? __( 'No track yet. Press the name in the list to choose one and enroll them there: %s.', 'wpcredits-program-manager' )
+				? __( 'No track chosen yet. Press the name in the list to choose one and enroll them there: %s.', 'wpcredits-program-manager' )
 				: '';
 		}
 
@@ -254,6 +264,17 @@ final class WPCPM_Students_Bulk extends WPCPM_Bulk {
 	}
 
 	/**
+	 * To enroll, the page to check shows each student's track, and the press enrolls them in it.
+	 *
+	 * @param string $action The action.
+	 * @param array  $record The enrollment.
+	 * @return string
+	 */
+	protected static function decided_on( string $action, array $record ): string {
+		return 'enroll' === $action ? ' ' . trim( (string) $record['track'] ) : '';
+	}
+
+	/**
 	 * Carry out a decision for one student, as their own page does.
 	 *
 	 * @param string                $action The action.
@@ -314,6 +335,8 @@ final class WPCPM_Students_Bulk extends WPCPM_Bulk {
 
 		return array(
 			'track'   => trim( (string) $record['track'] ),
+			// The same track: one that changes before the student's lock is taken is not written over.
+			'was'     => trim( (string) $record['track'] ),
 			'mentor'  => $mentor,
 			'start'   => $start,
 			'welcome' => (string) ( $typed['welcome'] ?? '' ),

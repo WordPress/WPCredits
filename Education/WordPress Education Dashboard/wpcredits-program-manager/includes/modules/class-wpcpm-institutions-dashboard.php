@@ -925,10 +925,10 @@ class WPCPM_Institutions_Dashboard {
 	 *   row for the school, and a tutor, whom the agreement does not ask, gets none;
 	 * - a checked list of students not yet created waits; a creation in progress carries on by itself and is
 	 *   "In progress";
-	 * - the school's facts (1.123.98), with the news and only when `$news` asks: the students who have not signed in
-	 *   yet, those who finish within 30 days, the placements that ended and are still open and the students waiting to
-	 *   graduate, each `kind` 'neutral' with no tag, counted nowhere, for a reader offered its list (`only_offered()`),
-	 *   an Administrator looking at the school included;
+	 * - the school's facts (1.123.98), with the news and only when `$news` asks: the students who wait for an
+	 *   Administrator's decision (1.123.162), those who have not signed in yet, those who finish within 30 days, the
+	 *   placements that ended and are still open and the students waiting to graduate, each `kind` 'neutral' with no tag,
+	 *   counted nowhere, for a reader offered its list (`only_offered()`), an Administrator looking at the school included;
 	 * - news, for a reader who is not an Administrator: each semester report approved in the last 30 days,
 	 *   newest first, and the details request approved or declined in the last 30 days while no newer one is
 	 *   sent, for a reader the details card is drawn for (`ACT_EDIT_DETAILS`: never a tutor). A stamp later than now
@@ -947,7 +947,8 @@ class WPCPM_Institutions_Dashboard {
 	 * @return array[] Each `card` (a `VIEW_CARDS` key), `count` (int), `title`, `why`, `action` (the link's words),
 	 *                 `kind` ('waits', 'neutral' or 'news'), `tag` (the tag's words: "Waits", "With the school",
 	 *                 "In progress" or "New"), `tone` ('red' for a row that waits, '' for the rest), `args` (query
-	 *                 arguments for `card_url()`) and `news` (bool, `kind` is 'news').
+	 *                 arguments for `card_url()`) and `news` (bool, `kind` is 'news'); and `item`, the anchor inside the
+	 *                 card the link leads to, where it is not the card's own.
 	 */
 	public static function waiting_items( string $record, WP_User $viewer, bool $can_manage, bool $news = true ): array {
 		$rows = array();
@@ -1059,6 +1060,30 @@ class WPCPM_Institutions_Dashboard {
 		// facts and not "your" news; worked out only on the Overview, which alone prints them, so the menu's count never
 		// asks for them and no other view reads the school's accounts because of them.
 		$see = __( 'See them', 'wpcredits-program-manager' );
+
+		// Before the four, the students who wait for an Administrator's decision (1.123.162): theirs is the first step, and
+		// until it is taken the school can choose their track. The way leads to their group on the Students view, in the
+		// cohort that view opens on when somebody waits there and in the newest that holds one when nobody does.
+		$waiting = $has( self::VIEW_STUDENTS ) && self::settled( $record ) ? WPCPM_Institution_Roster_View::waiting_cohorts( $record ) : array();
+
+		if ( array() !== $waiting ) {
+			$count   = (int) array_sum( $waiting );
+			$cohort  = WPCPM_Institution_Roster_View::opening_cohort( $record );
+			$chooses = class_exists( 'WPCPM_Institution_Student_Track' ) && WPCPM_Institution_Student_Track::may_choose( $record, $viewer );
+			$items[] = array( 'item' => 'wpcpm-roster-registered' ) + $row(
+				'roster',
+				/* translators: %s: a number of students. */
+				sprintf( _n( '%s student waits for a decision', '%s students wait for a decision', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ) ),
+				$chooses ? __( 'You can choose their track.', 'wpcredits-program-manager' ) : '',
+				$see,
+				self::KIND_NEUTRAL,
+				'',
+				array(
+					WPCPM_Institution_Roster_View::ARG_STATUS => 'registered',
+					WPCPM_Institution_Roster_View::ARG_COHORT => isset( $waiting[ $cohort ] ) ? $cohort : (string) array_key_first( $waiting ),
+				)
+			);
+		}
 
 		foreach ( array( self::ONLY_NO_SIGN_IN, self::ONLY_FINISHING, self::ONLY_ENDED_OPEN, self::ONLY_PENDING ) as $only ) {
 			if ( ! self::only_offered( $only, $record, $viewer, $can_manage ) ) {
@@ -2273,8 +2298,8 @@ class WPCPM_Institutions_Dashboard {
 	 * "Waiting for you" holds only what waits, with the red tag the other dashboards give it, or the one quiet line
 	 * "Nothing waits for you." when nothing does. "Good to know" follows only when there is something to say without
 	 * waiting: the rows that carry a neutral tag first, then the news, then the school's facts with no tag (1.123.98:
-	 * the students who have not signed in yet, those who finish within 30 days, the placements that ended and are still
-	 * open, the students waiting to graduate). Within each of those the rows keep the order `waiting_items()` gave them.
+	 * the students who wait for a decision, have not signed in yet or finish within 30 days, the placements that ended and
+	 * are still open, the students waiting to graduate). Within each of those the rows keep the order `waiting_items()` gave them.
 	 *
 	 * @param array[] $items   What `waiting_items()` returned.
 	 * @param string  $managed The school an Administrator is looking at, or ''.
@@ -2442,7 +2467,7 @@ class WPCPM_Institutions_Dashboard {
 						WPCPM_UI::button(
 							array(
 								'kind'  => 'secondary',
-								'href'  => self::card_url( (string) $item['card'], $managed, '', (array) $item['args'] ),
+								'href'  => self::card_url( (string) $item['card'], $managed, (string) ( $item['item'] ?? '' ), (array) $item['args'] ),
 								'label' => (string) $item['action'],
 								'side'  => 'front',
 							)

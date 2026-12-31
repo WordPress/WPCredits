@@ -1,0 +1,66 @@
+{
+  "workflow-student-joins": {
+    "id": 11814,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-student-joins.png",
+    "width": 2400,
+    "height": 1568,
+    "alt": "The student fills in the registration form, which asks for a track; \"Not sure yet\" is an answer. A student the school enrolls itself does not fill in this form. The site emails a link to confirm the address, which works for three days, and the student presses Confirm my registration. If the school's agreement is accepted, its representative can now open Students and choose a track for the student, until an Administrator decides. An Administrator gets the email \"New student registered\", presses Enroll, checks the track, picks the mentor and presses Enroll the student. The page says which track the student asked for, and which one the school chose if it did. The site makes the account and sends two emails: the welcome email with the course link and the mentor's name, and the invitation with a link to set a password. A student who already has an account gets only the welcome email. The student sets the password and opens the Student Report Card.",
+    "caption": "How a student joins the program"
+  },
+  "workflow-mentor-joins": {
+    "id": 11815,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-mentor-joins.png",
+    "width": 2400,
+    "height": 1248,
+    "alt": "A person sends the mentor application. The site then sends two emails: the applicant gets a link to confirm their address, and an Administrator gets \"New mentor application\". The applicant opens the link. Now the Administrator can decide: they press Select for the course, or, if something is unclear, first Ask for more information or Second opinion. The applicant gets the link to the mentors' course and finishes it. Once a day the site reads the WordPress.org profile of every selected applicant. When the course shows there, the site makes the account and sends the email \"Your mentor account is ready\", which has a link to set a password. If the site finds an account by its WordPress.org username alone, it holds the email until an Administrator presses Send invite or Resend invite. If the site cannot see the course, the Administrator presses The course is completed and can add a note on how they know. The mentor sets a password and opens the Mentor Report Card.",
+    "caption": "How a mentor joins the program"
+  },
+  "workflow-school-joins": {
+    "id": 11816,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-school-joins.png",
+    "width": 2400,
+    "height": 1248,
+    "alt": "A school fills in the application form. The site sends it a link to confirm its email address, and tells an Administrator at once: every Administrator gets the email \"New institution application from\" the school, or, when the school goes to one Administrator, that person alone gets the email that the school \"is assigned to you\". Once the address is confirmed, the Administrator presses Approve. The site makes the school's account and sends its contact an email with a link to set a password. The school generates the Collaboration Agreement, has it signed and uploads the signed agreement. The Administrator gets the email that the signed agreement is waiting for review, checks the agreement and presses Accept it, or presses Return with a note, and the school uploads it again. Once it is accepted, the school gets an email and the whole Institution Dashboard opens. The school enrolls its students, one student or a list, and an Administrator chooses each student's mentor.",
+    "caption": "How a school joins the program"
+  },
+  "workflow-student-finishes": {
+    "id": 11817,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-student-finishes.png",
+    "width": 2400,
+    "height": 1248,
+    "alt": "The student records hours and writes the report. When the hours and answers the track asks for are complete, the site shows the certificate code on the Student Report Card. When all work is done, the student completes the last feedback form, Finishing up. The site moves the student to Pending graduation and lists them on Overview, in Students waiting to graduate. An Administrator reads the Student Report Card and approves the student's quiz on Learn WordPress, then presses Graduate, chooses the graduation date and presses Graduate the student. If the work is not finished, they press Back to the track instead. The site does not list the student again, so the Administrator tells them what is missing, and later approves the quiz, if that is still open, and presses Graduate on the student's card. On the graduation date the site sends the certificate email, with the mentor in copy.",
+    "caption": "How a student finishes the program"
+  },
+  "workflow-student-gets-help": {
+    "id": 11818,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-student-gets-help.png",
+    "width": 2400,
+    "height": 1640,
+    "alt": "Two parts. First, the student asks. The student opens the Help Center on any page and searches the guides; for a question in their own words, they ask the AI Mentor, which answers from the program's guides and can be wrong. The student can also write to the mentor by Email or Slack, or book a call in My mentor. The mentor has the final word. Second, the student goes quiet. Every day the site lists the students it has not seen for a while, 14 days unless the setting is changed. An Administrator opens Students gone quiet, writes, then presses We've already talked. Only when Daily list is On, the site also sends emails. The student gets one reminder, \"Checking in\", and answers with Book a call or We've already talked. The mentor gets \"Your students gone quiet\" and writes to the student. On Mondays an Administrator gets the list of quiet students at their own schools.",
+    "caption": "How a student gets help"
+  },
+  "workflow-sponsor-joins": {
+    "id": 11819,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-sponsor-joins.png",
+    "width": 2400,
+    "height": 1568,
+    "alt": "A company fills in the sponsor application on the site. An Administrator gets the email \"New sponsor application\", opens Sponsor applications on Overview, presses Approve and then Approve the application. The site makes the account, sends an invitation and makes a first offer in draft. The sponsor adds the codes or the link, completes the offer and presses Send for review. No email tells the Administrator: the offer waits on Overview, in Sponsor offers to review. The Administrator presses Approve, or Return with a note, and the sponsor corrects it. Once approved, the offer is Live in Tools and resources. A student, or a mentor when the offer is open to mentors, presses Get my code, or Show me the code when everybody gets the same one, and finds it in Your codes. The sponsor opens People reached and sees how many people took the offer, never their names.",
+    "caption": "How a sponsor joins the program"
+  },
+  "workflow-new-track": {
+    "id": 11820,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-new-track.png",
+    "width": 2400,
+    "height": 928,
+    "alt": "One person, the Administrator, does every step in the Track Builder. They press New track, name it and press Create the track, then set the Hours target under Change the details. In Questions they press Add the hours box, then Add a question for each question. On the page Track, under Course invitation link, they paste the join link of the course on Learn WordPress and press Save the link. In Preview they read the form as a student sees it. In Publish they press Publish this track. If the track has no question yet, Publish says so, and they go back to add one. Then the track is live. Students can be put on it at once. The registration form offers it too. A school with two or more tracks ticked offers only those. When Who can choose this track is set to Only students at schools that have it ticked, only those schools offer it.",
+    "caption": "How to build a new track"
+  },
+  "workflow-semester-report": {
+    "id": 11821,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-semester-report.png",
+    "width": 2400,
+    "height": 1568,
+    "alt": "After the semester, when every student has finished or 45 days have passed, the site makes a draft report from the records of the school's students. An Administrator gets the email \"Semester report drafted\" and opens the draft. If some students have not answered yet, the Administrator presses Ask the students, and they say on their own form if the report may name them and quote them. The Administrator presses Check the students' answers again, which brings in the new answers. They write the report and press Save the report, read As it prints and press Approve this report. The site emails the school \"Your semester report is ready\". The school opens Semester reports and presses View or Download PDF.",
+    "caption": "How a semester report is made"
+  }
+}

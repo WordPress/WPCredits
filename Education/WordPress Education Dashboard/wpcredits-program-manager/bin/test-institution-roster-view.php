@@ -259,7 +259,8 @@ class WPCPM_Mentors_Dashboard {
  *
  * `groups()` is a faithful miniature of the real one: the cohort filter first, SPAM and
  * Duplicated dropped outright, the two tracked lists deciding current from finished and an
- * empty `reports` list and no `has_mentor` deciding waiting from current, everything else the residue.
+ * empty `reports` list and no `has_mentor` deciding waiting from current, no status at all once the site
+ * keeps the record deciding who waits for a decision, everything else the residue.
  */
 class WPCPM_Roster_Index {
 	const NEVER_SHOWN = array( 'SPAM', 'Duplicated' );
@@ -275,7 +276,7 @@ class WPCPM_Roster_Index {
 		return ! empty( $row['enrolled'] ) && '' === trim( (string) ( $row['status'] ?? '' ) );
 	}
 	public static function groups( $record_id, $cohort = '' ) {
-		$groups  = array( 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() );
+		$groups  = array( 'registered' => array(), 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() );
 		$tracked = WPCPM_Mentors_Sync::tracked_statuses();
 		$narrow  = WPCPM_Cohort::is_key( $cohort );
 
@@ -283,6 +284,8 @@ class WPCPM_Roster_Index {
 			$status = trim( (string) ( $row['status'] ?? '' ) );
 			if ( in_array( $status, self::NEVER_SHOWN, true ) ) { continue; }
 			if ( $narrow && WPCPM_Cohort::key( $row['start'] ?? '' ) !== $cohort ) { continue; }
+			// Once the site keeps the record, no status is a student who waits for a decision (1.123.162).
+			if ( '' === $status && ! empty( $GLOBALS['on_site'] ) && ! self::is_enrolled_bare( $row ) ) { $groups['registered'][ $key ] = $row; continue; }
 			if ( in_array( $status, $tracked['active'], true ) ) {
 				$groups[ ( empty( $row['reports'] ) && empty( $row['has_mentor'] ) ) ? 'waiting' : 'current' ][ $key ] = $row;
 				continue;
@@ -634,7 +637,7 @@ ck( 'and the earlier headings and notes are gone', array(
 ), array( false, false, false ) );
 ck( 'the group filter offers the same four headings, in the same order',
 	options( $html, 'wpcpm_roster_status' ), array( 'All students', 'Current', 'Waiting for a mentor', 'Finished', 'Not on the program now' ) );
-ck( 'while the group keys are the same four', array_keys( WPCPM_Institution_Roster_View::group_labels() ), array( 'current', 'waiting', 'finished', 'not_started' ) );
+ck( 'the group keys are the index\'s five, who waits for a decision first', array_keys( WPCPM_Institution_Roster_View::group_labels() ), array( 'registered', 'current', 'waiting', 'finished', 'not_started' ) );
 // Every group is a disclosure, so the same chevron is on every row of the page. The two a
 // school works from start open; the two it reads rarely start closed. The group, not its
 // students: every student is an inner fold of its own, so the assertions name the group's own tag.
@@ -2331,17 +2334,18 @@ $site               = parts( array(), $school_a );
 $site_manager       = parts( array(), $school_a, array( 'can_manage' => true ) );
 $waiting_tag        = '<span class="wpcpm-status wpcpm-status--amber">Waiting for a decision</span>';
 
-ck( 'School A\'s roster holds its three students: the imported one Current, the graduate Finished, the one registered on the site under "Not on the program now"', array(
+ck( 'School A\'s roster holds its three students: the one registered on the site first, under "Waiting for a decision", the imported one Current, the graduate Finished', array(
 	names_drawn( $site ),
+	group_count( $site, 'Waiting for a decision' ),
 	group_count( $site, 'Current' ),
 	group_count( $site, 'Waiting for a mentor' ),
 	group_count( $site, 'Finished' ),
 	group_count( $site, 'Not on the program now' ),
-	has( parts_group( $site, 'not_started' ), 'Źdźbło Łąkowe' ),
-), array( array( '架空 花子', 'Pădure Înaltă', 'Źdźbło Łąkowe' ), 1, 0, 1, 1, true ) );
+	has( parts_group( $site, 'registered' ), 'Źdźbło Łąkowe' ),
+), array( array( 'Źdźbło Łąkowe', '架空 花子', 'Pădure Înaltă' ), 1, 1, 0, 1, 0, true ) );
 ck( 'the one registered on the site reads "Waiting for a decision", amber, the state\'s one word, and nobody else does', array(
 	has( parts_student( $site, 'Źdźbło Łąkowe' ), $waiting_tag ),
-	substr_count( $site, 'Waiting for a decision' ),
+	substr_count( $site, $waiting_tag ),
 ), array( true, 1 ) );
 /** The closed row of one student on a page already drawn, as it is printed. */
 function closed_part( $html, $name ) { return (string) strstr( parts_student( $html, $name ), '</summary>', true ); }
@@ -2415,8 +2419,119 @@ ck( 'no page of the roster prints a tutor\'s address, and the tutor is named whe
 	has( parts_student( $site, 'Źdźbło Łąkowe' ), 'Tutor Example' ),
 ), array( 0, true ) );
 
+// The track a school chooses for a student who waits: its form in that student's row, and what became of the last save over
+// the list. The class has a suite of its own (bin/test-institution-student-track.php); a stand-in says where it is drawn.
+if ( ! class_exists( 'WPCPM_Institution_Student_Track' ) ) {
+	class WPCPM_Institution_Student_Track {
+		public static function row( $key ) { $GLOBALS['track_asked'][] = $key; return array( 'line' => 'Asked for: Track <A>', 'form' => '<form data-track-of="' . $key . '"></form>' ); }
+		public static function outcome() { return '<div id="wpcpm-track-outcome">Saved.</div>'; }
+		/** Whether the reader may choose it, whose rule is that suite's too. */
+		public static function may_choose( $school ) { $GLOBALS['may_asked'][] = $school; return empty( $GLOBALS['only_reads'] ); }
+	}
+}
+$GLOBALS['track_asked'] = array();
+$with_track             = parts( array(), $school_a );
+ck( 'the track\'s form opens the row of the student who waits, over their details, and no other student is asked about', array(
+	$GLOBALS['track_asked'],
+	1 === preg_match( '#<form data-track-of="enrSITE0000000062"></form><(div|table)[^>]*>#', parts_student( $with_track, 'Źdźbło Łąkowe' ) ),
+	substr_count( $with_track, 'data-track-of' ),
+), array( array( 'enrSITE0000000062' ), true, 1 ) );
+ck( 'the closed row says the track after the dates, escaped, so nobody opens each row to see who has none', array( has( str_replace( "\u{a0}", ' ', strip_tags( parts_student( $with_track, 'Źdźbło Łąkowe' ) ) ), '2027-03-31 · Asked for: Track &lt;A&gt;' ), substr_count( $with_track, 'Asked for: ' ) ), array( true, 1 ) );
+ck( 'and what became of the last save stands over the list, once', array( substr_count( $with_track, 'id="wpcpm-track-outcome"' ), strpos( $with_track, 'id="wpcpm-track-outcome"' ) < strpos( $with_track, 'id="wpcpm-roster"' ) ), array( 1, true ) );
+
+// 1.123.162: a school in which nobody waits for a decision sees what it saw before, byte for byte. The digests were taken
+// of the code before the group, of this very page.
+$waits_rows = $GLOBALS['index'][ $school_a ]['rows'];
+unset( $GLOBALS['index'][ $school_a ]['rows']['enrSITE0000000062'] );
+$none_waits = array(
+	'member'   => parts( array(), $school_a ),
+	'manager'  => parts( array(), $school_a, array( 'can_manage' => true ) ),
+	'search'   => parts( array( 'wpcpm_roster_search' => 'Example' ), $school_a ),
+	'group'    => parts( array( 'wpcpm_roster_status' => 'not_started' ), $school_a ),
+	'cohort'   => parts( array( 'wpcpm_cohort' => '2027-H1' ), $school_a ),
+	'school B' => parts( array(), $school_b ),
+);
+$GLOBALS['index'][ $school_a ]['rows'] = $waits_rows;
+ck( 'once the site keeps the record, a school in which nobody waits for a decision sees the bytes it saw before', array_map( 'sha1', $none_waits ), array(
+	'member'   => 'f8f112234dbb053118bf4a0851869f3fd316f58a',
+	'manager'  => 'cdb54dac40f257ad29b3bebfd6b5c1863a2396b4',
+	'search'   => '5a60537f4a7be017ac2c928c86655e70af62c93f',
+	'group'    => '2cff09aed9126b48c8ca71e53c3c8ea5cded9641',
+	'cohort'   => '9bc04fb10b52ba8f13c24c2561183fc41a3c56bb',
+	'school B' => 'b133fe142474acf696c52418c44c97c96535fa1a',
+) );
+
+echo "\n=== The students who wait for a decision have a group of their own (1.123.162) ===\n";
+
+/** The groups a page draws, by key, in their order. */
+function groups_drawn( $html ) {
+	return preg_match_all( '/wpcpm-roster__group--([a-z_]+)" id=/', $html, $m ) ? $m[1] : array();
+}
+/** The paragraphs of a group's body, before its students, as they are printed. */
+function group_lines( $html, $key ) {
+	return preg_match_all( '#<p class="wpcpm-ui-intro[^"]*">(.*?)</p>#s', parts_group( $html, $key ), $m ) ? $m[1] : array();
+}
+/** The addresses a group's lines link to, by the words of each link. */
+function group_links( $html, $key ) {
+	preg_match_all( '#<a href="([^"]+)">([^<]+)</a>#', implode( '', group_lines( $html, $key ) ), $m );
+	return array_combine( $m[2], array_map( static function ( $href ) { return html_entity_decode( $href, ENT_QUOTES, 'UTF-8' ); }, $m[1] ) );
+}
+$all_groups = array( 'registered', 'current', 'waiting', 'finished', 'not_started' );
+$the_page   = '/institution-dashboard/?';
+$decides    = 'They registered. An Administrator decides about them.';
+$with_group = parts( array(), $school_a );
+
+ck( 'the group is the first, open, named and counted, and the filter by group offers it', array(
+	groups_drawn( $with_group ), parts_open( $with_group, 'registered' ), parts_phrase( $with_group, 'registered' ), options( $with_group, 'wpcpm_roster_status' ),
+), array( $all_groups, true, '1 student', array( 'All students', 'Waiting for a decision', 'Current', 'Waiting for a mentor', 'Finished', 'Not on the program now' ) ) );
+ck( 'it says who decides, and that the reader can choose their track until then', group_lines( $with_group, 'registered' ), array( $decides . ' Until then you can choose their track.' ) );
+$GLOBALS['only_reads'] = true;
+ck( 'who may not choose it is told who decides and no more', group_lines( parts( array(), $school_a ), 'registered' ), array( $decides ) );
+$GLOBALS['only_reads'] = false;
+$GLOBALS['may_asked']  = array();
+parts( array(), $school_a );
+ck( 'the right is asked for the school on the page', array_unique( $GLOBALS['may_asked'] ), array( $school_a ) );
+ck( 'the track\'s form is in that group, in the student\'s own fold', substr_count( parts_group( $with_group, 'registered' ), 'data-track-of="enrSITE0000000062"' ), 1 );
+ck( 'an Administrator looking at the school sees the same group first', array( groups_drawn( $site_manager ), parts_open( $site_manager, 'registered' ) ), array( $all_groups, true ) );
+$asked_group = parts( array( 'wpcpm_roster_status' => 'registered' ), $school_a );
+ck( 'the group can be asked for alone, and what was chosen is named', array( groups_drawn( $asked_group ), names_drawn( $asked_group ), chosen( $asked_group, 'wpcpm_roster_status' ), 1 === preg_match( '#<div class="wpcpm-ui-chosen">.*?Waiting for a decision.*?</div>#s', $asked_group ) ), array( array( 'registered' ), array( 'Źdźbło Łąkowe' ), 'registered', true ) );
+ck( 'a search that finds nobody in it leaves it out, one that finds them draws it', array( groups_drawn( parts( array( 'wpcpm_roster_search' => 'Pădure' ), $school_a ) ), parts_open( parts( array( 'wpcpm_roster_search' => 'Źdźbło' ), $school_a ), 'registered' ) ), array( array( 'current', 'waiting', 'finished', 'not_started' ), true ) );
+ck( 'asked for with a search that finds nobody, it says so', has( parts_group( parts( array( 'wpcpm_roster_status' => 'registered', 'wpcpm_roster_search' => 'Pădure' ), $school_a ), 'registered' ), 'No students in this group match the filters.' ), true );
+ck( 'a link to the group of a school where nobody waits any more shows the four groups and every student', array( groups_drawn( parts( array( 'wpcpm_roster_status' => 'registered' ), $school_b ) ), count( names_drawn( parts( array( 'wpcpm_roster_status' => 'registered' ), $school_b ) ) ) ), array( array( 'current', 'waiting', 'finished', 'not_started' ), 1 ) );
+
+// More who wait, in other cohorts: two in January to June 2027 and one with no start date.
+foreach ( array( array( 'enrSITE0000000081', 'Ada Example', '2027-02-01' ), array( 'enrSITE0000000082', 'Bo Example', '2027-03-01' ), array( 'enrSITE0000000083', 'Cy Example', '' ) ) as $more ) {
+	$GLOBALS['index'][ $school_a ]['rows'][ $more[0] ] = site_row( $more[0], $more[1], '', array( 'start' => $more[2] ) );
+}
+$here_too  = parts( array(), $school_a );
+$spring    = $the_page . 'wpcpm_cohort=2027-H1&wpcpm_roster_status=registered#wpcpm-roster-registered';
+$no_day    = $the_page . 'wpcpm_cohort=none&wpcpm_roster_status=registered#wpcpm-roster-registered';
+$autumn    = $the_page . 'wpcpm_cohort=2026-H2&wpcpm_roster_status=registered#wpcpm-roster-registered';
+$line_text = static function ( $html ) { return trim( strip_tags( (string) ( array_slice( group_lines( $html, 'registered' ), -1 )[0] ?? '' ) ) ); };
+ck( 'where others wait is one line of the group, a sentence for each cohort', array( count( group_lines( $here_too, 'registered' ) ), $line_text( $here_too ), names_drawn( parts_section( $here_too, 'registered' ) ) ), array( 2, '2 more wait in January to June 2027. 1 more waits with no start date.', array( 'Źdźbło Łąkowe' ) ) );
+ck( 'each cohort\'s name leads to the group in that cohort', group_links( $here_too, 'registered' ), array( 'January to June 2027' => $spring, 'no start date' => $no_day ) );
+$from_spring = parts( array( 'wpcpm_cohort' => '2027-H1' ), $school_a );
+ck( 'from another cohort the line looks the other way', array( $line_text( $from_spring ), group_links( $from_spring, 'registered' ), names_drawn( $from_spring ) ), array( '1 more waits in July to December 2026. 1 more waits with no start date.', array( 'July to December 2026' => $autumn, 'no start date' => $no_day ), array( 'Ada Example', 'Bo Example' ) ) );
+$followed = parts( array( 'wpcpm_cohort' => '2027-H1', 'wpcpm_roster_status' => 'registered' ), $school_a );
+ck( 'the link\'s page is that cohort\'s group alone, open', array( groups_drawn( $followed ), parts_open( $followed, 'registered' ), names_drawn( $followed ), chosen( $followed, 'wpcpm_cohort' ) ), array( array( 'registered' ), true, array( 'Ada Example', 'Bo Example' ), '2027-H1' ) );
+$nobody_here = parts( array( 'wpcpm_cohort' => '2026-H1' ), $school_a );
+ck( 'a cohort in which nobody waits draws the group with that line alone, open', array( groups_drawn( $nobody_here ), parts_open( $nobody_here, 'registered' ), parts_phrase( $nobody_here, 'registered' ), array_map( 'strip_tags', group_lines( $nobody_here, 'registered' ) ), has( parts_group( $nobody_here, 'registered' ), 'No students in this group' ) ), array( $all_groups, true, '0 students', array( '2 students wait in January to June 2027. 1 student waits in July to December 2026. 1 student waits with no start date.' ), false ) );
+ck( 'and its links lead to them', group_links( $nobody_here, 'registered' ), array( 'January to June 2027' => $spring, 'July to December 2026' => $autumn, 'no start date' => $no_day ) );
+ck( 'the same line when the group was asked for in such a cohort', array( groups_drawn( parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'registered' ), $school_a ) ), count( group_lines( parts( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'registered' ), $school_a ), 'registered' ) ) ), array( array( 'registered' ), 1 ) );
+ck( 'a search says where else it finds somebody in its own line, and the group does not say it twice', array( has( parts( array( 'wpcpm_roster_search' => 'Example' ), $school_a ), 'In other cohorts: ' ), has( parts( array( 'wpcpm_roster_search' => 'Example' ), $school_a ), 'more wait' ) ), array( true, false ) );
+
+// Like Current, a group longer than a screen starts closed, and asked for it is open.
+foreach ( range( 1, WPCPM_Institution_Roster_View::OPEN_MAX ) as $n ) {
+	$id = sprintf( 'enrSITE00000001%02d', $n );
+	$GLOBALS['index'][ $school_a ]['rows'][ $id ] = site_row( $id, 'Student ' . $n . ' Example', '', array( 'start' => '2026-10-01' ) );
+}
+ck( 'the group follows the length rule of Current', array( parts_open( parts( array(), $school_a ), 'registered' ), parts_phrase( parts( array(), $school_a ), 'registered' ), parts_open( parts( array( 'wpcpm_roster_status' => 'registered' ), $school_a ), 'registered' ) ), array( false, '13 students', true ) );
+$GLOBALS['index'][ $school_a ]['rows'] = $waits_rows;
+
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Students view, parts, once the site keeps the record: a student waiting for a decision, a graduate', $site_manager );
+	wpcpm_layout_keep( 'Students view, parts, a student waits for a decision here and three more in other cohorts', $here_too );
+	wpcpm_layout_keep( 'Students view, parts, nobody waits for a decision in this cohort and four do in others', $nobody_here );
 	wpcpm_layout_keep( 'Students view, parts, once the site keeps the record: the narrowed list with a student waiting for a decision', $only_site );
 }
 $GLOBALS['on_site'] = false;

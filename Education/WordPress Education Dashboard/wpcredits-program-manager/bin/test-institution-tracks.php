@@ -11,8 +11,13 @@
  * - **A track the site stopped running is kept.** `runnable()` leaves it out; `save()` keeps it in the
  *   stored list so it comes back when the track is published again, and drops only what the site never
  *   ran.
- * - **Asked only where it matters.** `asks()` is true for two or more runnable tracks.
- * - **An answer is one of the institution's runnable tracks, or "Not sure yet".** Anything else is null.
+ * - **A new student can join what Enroll students offers.** `joinable()` is `WPCPM_Institutions::offered_programs()`,
+ *   the plugin's own, on a site that keeps the record and on one that does not.
+ * - **Every school has tracks to choose from.** `choices()` is the institution's own list when two or more of its
+ *   tracks can be joined, and every track a new student can join otherwise; `own_lists()` says the first for many
+ *   institutions from one read. A track for ticked schools only (`WPCPM_Track_Choice`) is shown where it is ticked, and
+ *   nowhere else.
+ * - **An answer is one of those, or "Not sure yet".** Anything else is null.
  * - **A change is audited once, and an unchanged save writes nothing.** A record the site cannot keep
  *   is an error and no row of history.
  *
@@ -33,6 +38,7 @@ $GLOBALS['pmeta']        = array();
 $GLOBALS['next_id']      = 100;
 $GLOBALS['record_fails'] = '';
 $GLOBALS['labels']       = array();
+$GLOBALS['opts']         = array();
 
 class WP_Error {
 	public $code = '';
@@ -63,6 +69,8 @@ require_once __DIR__ . '/stubs/cleaners.php';
 require_once __DIR__ . '/stubs/specialchars.php';
 
 function wp_cache_delete( $key, $group = '' ) { return true; }
+function get_option( $name, $default = false ) { return array_key_exists( $name, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $name ] : $default; }
+function update_meta_cache( $type, $ids ) { return array(); }
 
 function wp_insert_post( $postarr, $wp_error = false ) {
 	$postarr = wp_unslash( $postarr );
@@ -137,7 +145,27 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-policy.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-record.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-history.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-choice.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-module.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php';
+
+/** Who keeps the students' record: the site, unless a check says Airtable. */
+final class WPCPM_People {
+	public static function on_site(): bool { return empty( $GLOBALS['airtable_keeps'] ); }
+}
+
+/** The live tracks, status => row: each track of the site's list, its post one hundred and its place in it. */
+final class WPCPM_Tracks {
+	public static function live() {
+		$rows = array();
+		foreach ( array_keys( $GLOBALS['labels'] ) as $place => $status ) { $rows[ $status ] = array( 'key' => 'track-' . $place, 'post' => 100 + $place ); }
+		return $rows;
+	}
+	public static function confirmed_automation_statuses() { return array(); }
+}
 
 $fail = 0;
 function ck( $label, $actual, $expected ) {
@@ -167,6 +195,14 @@ function reset_world() {
 	$GLOBALS['next_id']      = 100;
 	$GLOBALS['record_fails'] = '';
 	$GLOBALS['labels']       = FOUR;
+	$GLOBALS['opts']         = array();
+}
+
+/** Say that some of the site's tracks are only for students at schools that have them ticked. */
+function ticked_only( array $statuses ) {
+	$posts = array_column( array_intersect_key( WPCPM_Tracks::live(), array_flip( $statuses ) ), 'post' );
+
+	$GLOBALS['opts'][ WPCPM_Track_Choice::OPTION ] = $posts;
 }
 
 function audit_rows( $record = REC ) {
@@ -195,7 +231,7 @@ reset_world();
 ck( 'no record: nothing stored', WPCPM_Institution_Tracks::stored( REC ), array() );
 ck( 'a bad ID: nothing stored', WPCPM_Institution_Tracks::stored( 'nope' ), array() );
 ck( 'a bad ID: nothing runnable', WPCPM_Institution_Tracks::runnable( 'nope' ), array() );
-ck( 'a bad ID: no question', WPCPM_Institution_Tracks::asks( 'nope' ), false );
+ck( 'a bad ID, or none picked yet: every track a new student can join', array( WPCPM_Institution_Tracks::choices( 'nope' ), WPCPM_Institution_Tracks::choices( '' ) ), array( FOUR, FOUR ) );
 ck( 'a bad ID cannot be saved', WPCPM_Institution_Tracks::save( 'nope', array( 'In Sensei' ), 7 ), false );
 
 echo "\n-- saving ---------------------------------------------------------------\n";
@@ -207,7 +243,7 @@ ck(
 	WPCPM_Institution_Tracks::runnable( REC ),
 	array( 'In Sensei 50h' => 'WordPress Credits Program 50h', 'Developer Track' => 'Developer Track' )
 );
-ck( 'two runnable tracks: the form asks', WPCPM_Institution_Tracks::asks( REC ), true );
+ck( 'two runnable tracks: its students choose among those, in labels order', WPCPM_Institution_Tracks::choices( REC ), array( 'In Sensei 50h' => 'WordPress Credits Program 50h', 'Developer Track' => 'Developer Track' ) );
 ck( 'one audit row', count( audit_rows() ), 1 );
 
 $row = audit_rows()[0];
@@ -251,7 +287,7 @@ unset( $GLOBALS['labels']['Designer Track'] );
 
 ck( 'unpublished: left out of runnable', WPCPM_Institution_Tracks::runnable( REC ), array( 'Developer Track' => 'Developer Track' ) );
 ck( 'unpublished: still stored', WPCPM_Institution_Tracks::stored( REC ), array( 'Designer Track', 'Developer Track' ) );
-ck( 'unpublished: fewer than two, no question', WPCPM_Institution_Tracks::asks( REC ), false );
+ck( 'unpublished: fewer than two left, every track a new student can join, without the one unpublished', WPCPM_Institution_Tracks::choices( REC ), $GLOBALS['labels'] );
 
 reset_world();
 WPCPM_Institution_Tracks::save( REC, array( 'Designer Track' ), 7 );
@@ -265,12 +301,59 @@ ck(
 	array( 'In Sensei' => 'WordPress Credits Program 150h', 'Designer Track' => 'Designer Track' )
 );
 
-echo "\n-- asks -----------------------------------------------------------------\n";
+echo "\n-- what a student chooses from ------------------------------------------\n";
 
 reset_world();
-ck( 'no track: no question', WPCPM_Institution_Tracks::asks( REC ), false );
+ck( 'no track ticked: every track a new student can join, in labels order', WPCPM_Institution_Tracks::choices( REC ), FOUR );
 WPCPM_Institution_Tracks::save( REC, array( 'In Sensei' ), 7 );
-ck( 'one track: no question', WPCPM_Institution_Tracks::asks( REC ), false );
+ck( 'one track ticked: the same, since a school with one ticked may offer more', WPCPM_Institution_Tracks::choices( REC ), FOUR );
+
+WPCPM_Institution_Tracks::save( OTHER, array( 'Developer Track', 'In Sensei 50h' ), 7 );
+ck(
+	'the institutions with a list of their own, of many: those with two or more, each with its tracks',
+	WPCPM_Institution_Tracks::own_lists( array( REC, OTHER ) ),
+	array( OTHER => array( 'In Sensei 50h' => 'WordPress Credits Program 50h', 'Developer Track' => 'Developer Track' ) )
+);
+
+// The list Enroll students offers a school (`WPCPM_Institutions::offered_programs()`), so the two agree in either mode.
+$GLOBALS['labels']['New Track'] = 'New Track';
+$on_site                        = array( WPCPM_Institution_Tracks::joinable(), WPCPM_Institutions::offered_programs() );
+$GLOBALS['airtable_keeps']      = true;
+$on_airtable                    = array( WPCPM_Institution_Tracks::joinable(), WPCPM_Institutions::offered_programs() );
+
+ck( 'a new student can join every track the site runs, as Enroll students offers them', $on_site, array( FOUR + array( 'New Track' => 'New Track' ), FOUR + array( 'New Track' => 'New Track' ) ) );
+ck( 'and while Airtable keeps the record, only the ones Enroll students offers then', $on_airtable, array( FOUR, FOUR ) );
+
+WPCPM_Institution_Tracks::save( OTHER, array( 'Developer Track', 'New Track' ), 7 );
+ck( 'a ticked track Enroll students does not offer is not one of the two', array( WPCPM_Institution_Tracks::choices( OTHER ), WPCPM_Institution_Tracks::own_lists( array( OTHER ) ) ), array( FOUR, array() ) );
+unset( $GLOBALS['airtable_keeps'] );
+
+reset_world();
+$GLOBALS['labels'] = array();
+ck( 'a site that runs no track has none to choose from', WPCPM_Institution_Tracks::choices( REC ), array() );
+
+echo "\n-- a track for ticked schools only --------------------------------------\n";
+
+// Designer Track is one. The third record is of an institution with nothing ticked.
+const NONE   = 'recINSTITUTION003';
+const OPEN_3 = array(
+	'In Sensei'       => 'WordPress Credits Program 150h',
+	'In Sensei 50h'   => 'WordPress Credits Program 50h',
+	'Developer Track' => 'Developer Track',
+);
+
+reset_world();
+ticked_only( array( 'Designer Track' ) );
+WPCPM_Institution_Tracks::save( OTHER, array( 'Developer Track' ), 7 );
+ck( 'nobody sees it at a school that has not ticked it, with none ticked, with another one, or before a school is picked', array( WPCPM_Institution_Tracks::choices( NONE ), WPCPM_Institution_Tracks::choices( OTHER ), WPCPM_Institution_Tracks::choices( '' ) ), array( OPEN_3, OPEN_3, OPEN_3 ) );
+WPCPM_Institution_Tracks::save( REC, array( 'Designer Track' ), 7 );
+ck( 'at a school whose one ticked track it is, students see it with every track that is for every school, in labels order', WPCPM_Institution_Tracks::choices( REC ), FOUR );
+ck( 'which is a list of its own, and the only one', WPCPM_Institution_Tracks::own_lists( array( REC, OTHER, NONE ) ), array( REC => FOUR ) );
+WPCPM_Institution_Tracks::save( REC, array( 'Designer Track', 'Developer Track' ), 7 );
+WPCPM_Institution_Tracks::save( OTHER, array( 'In Sensei', 'Developer Track' ), 7 );
+ck( 'a school with two or more ticked shows those, with it or without', array( WPCPM_Institution_Tracks::choices( REC ), array_keys( WPCPM_Institution_Tracks::choices( OTHER ) ), array_map( 'array_keys', WPCPM_Institution_Tracks::own_lists( array( REC, OTHER, NONE ) ) ) ), array( array( 'Designer Track' => 'Designer Track', 'Developer Track' => 'Developer Track' ), array( 'In Sensei', 'Developer Track' ), array( OTHER => array( 'In Sensei', 'Developer Track' ), REC => array( 'Designer Track', 'Developer Track' ) ) ) );
+ck( 'an answer that names it is taken where it is ticked, and nowhere else', array( WPCPM_Institution_Tracks::answer_text( REC, 'Designer Track' ), WPCPM_Institution_Tracks::answer_text( OTHER, 'Designer Track' ), WPCPM_Institution_Tracks::answer_text( NONE, 'Designer Track' ), WPCPM_Institution_Tracks::answer_text( '', 'Designer Track' ) ), array( 'Designer Track', null, null, null ) );
+ck( 'what Enroll students offers a school, and what an Administrator can tick, stay every track', array( WPCPM_Institution_Tracks::joinable(), WPCPM_Institutions::offered_programs(), WPCPM_Institution_Tracks::runnable( REC ) ), array( FOUR, FOUR, array( 'Designer Track' => 'Designer Track', 'Developer Track' => 'Developer Track' ) ) );
 
 echo "\n-- the answer's text ---------------------------------------------------\n";
 
@@ -285,6 +368,7 @@ ck( 'a track of another institution: null', WPCPM_Institution_Tracks::answer_tex
 ck( 'empty: null', WPCPM_Institution_Tracks::answer_text( REC, '' ), null );
 ck( 'made up: null', WPCPM_Institution_Tracks::answer_text( REC, 'Made Up' ), null );
 ck( 'not a string: null', WPCPM_Institution_Tracks::answer_text( REC, array( 'Developer Track' ) ), null );
+ck( 'at an institution with one track ticked, any track a new student can join: its name', WPCPM_Institution_Tracks::answer_text( OTHER, 'In Sensei' ), 'WordPress Credits Program 150h' );
 
 echo "\n-- the record refuses ---------------------------------------------------\n";
 

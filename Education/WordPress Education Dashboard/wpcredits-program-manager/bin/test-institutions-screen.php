@@ -670,6 +670,13 @@ if ( ! class_exists( 'WPCPM_Institution_Student_Form' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WPCPM_Institution_Student_Track' ) ) {
+	/** Stands in for the track of a student who waits: its own suite covers it. */
+	class WPCPM_Institution_Student_Track {
+		public static function init() {}
+	}
+}
+
 if ( ! class_exists( 'WPCPM_Institution_Invite' ) ) {
 	/** Stands in for member invitations. */
 	class WPCPM_Institution_Invite {

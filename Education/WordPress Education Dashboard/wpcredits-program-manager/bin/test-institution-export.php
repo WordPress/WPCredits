@@ -185,7 +185,8 @@ class WPCPM_Institution_Policy {
  *
  * `groups()` is a faithful miniature of the real one: the cohort filter first, SPAM and
  * Duplicated dropped outright, the two tracked lists deciding current from finished and an
- * empty `reports` list and no `has_mentor` deciding waiting from current, everything else the residue. The export
+ * empty `reports` list and no `has_mentor` deciding waiting from current, no status at all once the site keeps the
+ * record deciding who waits for a decision, everything else the residue. The export
  * reads nothing else, which is the point of stubbing it this way rather than returning a list.
  */
 class WPCPM_Roster_Index {
@@ -199,7 +200,7 @@ class WPCPM_Roster_Index {
 		return self::read( $record_id )['rows'];
 	}
 	public static function groups( $record_id, $cohort = '' ) {
-		$groups  = array( 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() );
+		$groups  = array( 'registered' => array(), 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() );
 		$tracked = WPCPM_Mentors_Sync::tracked_statuses();
 		$narrow  = WPCPM_Cohort::is_key( $cohort );
 
@@ -207,6 +208,8 @@ class WPCPM_Roster_Index {
 			$status = trim( (string) ( $row['status'] ?? '' ) );
 			if ( in_array( $status, self::NEVER_SHOWN, true ) ) { continue; }
 			if ( $narrow && WPCPM_Cohort::key( $row['start'] ?? '' ) !== $cohort ) { continue; }
+			// Once the site keeps the record, no status is a student who waits for a decision (1.123.162).
+			if ( '' === $status && ! empty( $GLOBALS['on_site'] ) && empty( $row['enrolled'] ) ) { $groups['registered'][ $key ] = $row; continue; }
 			if ( in_array( $status, $tracked['active'], true ) ) {
 				$groups[ ( empty( $row['reports'] ) && empty( $row['has_mentor'] ) ) ? 'waiting' : 'current' ][ $key ] = $row;
 				continue;
@@ -587,7 +590,7 @@ ck( 'nor the Duplicated one', has( implode( '|', array_map( 'implode', array_fil
 
 // The groups in the dashboard's order, so the file reads top to bottom the way the page does.
 ck(
-	'rows come out in the four groups, in the screen\'s order',
+	'rows come out in the groups, in the screen\'s order',
 	column_of( $file, 0 ),
 	array( 'Current', 'Current', 'Waiting for a mentor', 'Finished', 'Not on the program now' )
 );
@@ -813,9 +816,9 @@ ck(
 // would quietly stop matching and every export would be of the whole roster.
 ck( 'the cohort argument is the roster view\'s', WPCPM_Institution_Export::ARG_COHORT, WPCPM_Institution_Roster_View::ARG_COHORT );
 
-// The four groups are the index's and the headings are the screen's, so a fifth group added to
+// The groups are the index's and the headings are the screen's, so a group added to
 // either shows up in the file under its own name instead of being dropped.
-ck( 'the group column uses the screen\'s headings', array_values( WPCPM_Institution_Roster_View::group_labels() ), array( 'Current', 'Waiting for a mentor', 'Finished', 'Not on the program now' ) );
+ck( 'the group column uses the screen\'s headings', array_values( WPCPM_Institution_Roster_View::group_labels() ), array( 'Waiting for a decision', 'Current', 'Waiting for a mentor', 'Finished', 'Not on the program now' ) );
 
 // The four characters are one rule with two halves: the import refuses them, the export
 // neutralizes them. Listed as data so the two halves can be read side by side.
@@ -1172,10 +1175,10 @@ $GLOBALS['on_site'] = true;
 $site_roster        = rows_of( site_files()['roster'] );
 $site_roster_raw    = site_files()['roster'];
 
-ck( 'School A\'s roster file holds the student registered on the site, under "Not on the program now", with the other two', array(
+ck( 'School A\'s roster file holds the student registered on the site first, under "Waiting for a decision", with the other two', array(
 	column_of( $site_roster, 1 ),
 	column_of( $site_roster, 0 ),
-), array( array( '架空 花子', 'Pădure Înaltă', 'Źdźbło Łąkowe' ), array( 'Current', 'Finished', 'Not on the program now' ) ) );
+), array( array( 'Źdźbło Łąkowe', '架空 花子', 'Pădure Înaltă' ), array( 'Waiting for a decision', 'Current', 'Finished' ) ) );
 ck( 'and no email column, and no address: the students\', the tutor\'s or the mentor\'s', array(
 	heading_at( $site_roster, 'Email' ),
 	has( $site_roster_raw, '@' ),

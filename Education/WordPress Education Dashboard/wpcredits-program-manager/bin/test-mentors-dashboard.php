@@ -846,13 +846,15 @@ ck( 'the username a lookup tries: whole, or a profile address\'s, and none for a
 	WPCPM_Mentors_Sync::typed_username( 'https://profiles.wordpress.org/mentor-find-example/' ),
 	WPCPM_Mentors_Sync::typed_username( 'profiles.wordpress.org/mentor-find-example/profile?x=1#y' ),
 	WPCPM_Mentors_Sync::typed_username( 'mentor-find-example/profile' ),
+	WPCPM_Mentors_Sync::typed_username( 'https://profiles.wordpress.org/mentor-find-example/profile/edit/group/1/' ),
+	WPCPM_Mentors_Sync::typed_username( 'https://profiles.wordpress.org' . '/profile/edit/group/1/' ),
 	WPCPM_Mentors_Sync::typed_username( "\u{00C9}xample-example/profile" ),
 	WPCPM_Mentors_Sync::typed_username( "\u{00C9}xample-example" ),
 	WPCPM_Mentors_Sync::typed_username( 'Ada Example' ),
 	WPCPM_Mentors_Sync::typed_username( 'https://profiles.wordpress.org/%C3%89xample-example/' ),
 	WPCPM_Mentors_Sync::typed_username( '' ),
 	WPCPM_Mentors_Sync::typed_username( null ),
-), array( 'mentor-find-example', 'mentor-find-example', 'mentor-find-example', 'mentor-find-example', 'mentor-find-example', '', '', '', '', '', '' ) );
+), array( 'mentor-find-example', 'mentor-find-example', 'mentor-find-example', 'mentor-find-example', 'mentor-find-example', 'mentor-find-example', '', '', '', '', '', '', '' ) );
 
 unset( $GLOBALS['users'][81], $GLOBALS['users'][82], $GLOBALS['users'][83], $GLOBALS['users'][84] );
 

@@ -1210,7 +1210,8 @@ final class WPCPM_Track_Store {
 	 * Add a line to a track's log.
 	 *
 	 * The codes written now are `publish`, `unpublish`, `columns` (with the columns a publish made)
-	 * and `tick-<item>` and `untick-<item>` (the checklist), and those of `WPCPM_Track_Certificate_Press`, which say that
+	 * and `tick-<item>` and `untick-<item>` (the checklist), `choice_every` and `choice_ticked` (who can choose the track,
+	 * `WPCPM_Track_Choice`), and those of `WPCPM_Track_Certificate_Press`, which say that
 	 * the track's certificate changed and nothing more. A `publish` the plugin made itself, at
 	 * seeding or at the upgrade, and the `tick-<item>` lines after it name nobody and carry the
 	 * detail `plugin`, `seed` or `upgrade` (`publish_seed()`). A site's logs also hold

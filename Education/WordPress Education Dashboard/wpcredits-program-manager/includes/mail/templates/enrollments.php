@@ -296,8 +296,8 @@ return $wpcpm_welcomes + array(
 					'{institution_name}'
 				),
 				sprintf(
-					/* translators: %s: the track's name. */
-					__( 'Track: %s.', 'wpcredits-program-manager' ),
+					/* translators: %s: the track's name, or "Not sure yet". */
+					__( 'Track the student asked for: %s.', 'wpcredits-program-manager' ),
 					'{track_name}'
 				),
 				sprintf(

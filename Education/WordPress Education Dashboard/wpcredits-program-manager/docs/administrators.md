@@ -89,13 +89,17 @@ The page's address holds your choices. Send it to another Administrator, and the
 3. The school enrolls its students, or you do it for them.
 4. After the semester, the site drafts a report. You check it and approve it.
 
+![A school fills in the application form. The site sends it a link to confirm its email address, and tells an Administrator at once: every Administrator gets the email "New institution application from" the school, or, when the school goes to one Administrator, that person alone gets the email that the school "is assigned to you". Once the address is confirmed, the Administrator presses Approve. The site makes the school's account and sends its contact an email with a link to set a password. The school generates the Collaboration Agreement, has it signed and uploads the signed agreement. The Administrator gets the email that the signed agreement is waiting for review, checks the agreement and presses Accept it, or presses Return with a note, and the school uploads it again. Once it is accepted, the school gets an email and the whole Institution Dashboard opens. The school enrolls its students, one student or a list, and an Administrator chooses each student's mentor.](images/workflow-school-joins.png)
+
+*How a school joins the program*
+
 A school that has not applied yet is a lead. Leads and schools are both in **Partnerships**.
 
 The pages for schools are under **Institutions** in the menu. To open a school's page, choose **Partnerships**, type the school's name in **Find a school** and press its name in the list.
 
 ### Review a school's application
 
-You get the email "New institution application from {school}" or "{school} is assigned to you".
+You get the email "New institution application from {school}" or "{school} is assigned to you". An application the spam checks hold sends no email, so look at the list too.
 
 1. On **Overview**, press **Review** on **Institution applications**. The one that has waited longest is open. For another, press its name.
 2. Read **Before you decide**. It says if the email address is confirmed and if the school is already on the site.
@@ -110,7 +114,7 @@ You get the email "New institution application from {school}" or "{school} is as
 
 Once you approve, you cannot remove the school's record.
 
-**If it goes wrong:** **Send the confirmation link again** means the contact has not confirmed the email address. Press it, and approve once they have. Do the same when the page says **No acknowledgement was sent when it arrived**. An approval that stopped halfway? Press **Approve** again.
+**If it goes wrong:** **Send the confirmation link again** means the contact has not confirmed the email address. Press it, and approve once they have. Do the same when the page says **No acknowledgement was sent when it arrived**. An approval that stopped halfway? Press **Approve** again. If the page says that the address already has an account, nothing was approved. Look at that account first.
 
 ### Find an application that is not on the card
 
@@ -156,7 +160,7 @@ You get the email "Signed agreement from {school} is waiting for review".
 2. Press **Download the signed agreement** and check it against the list above the link.
 3. If it is right, press **Accept it**. If not, press **Return with a note**, write what has to change and press **Return it with this note**.
 
-The school is emailed either way. Once you accept, its Institution Dashboard opens.
+The school is emailed either way. Once you accept, its whole Institution Dashboard opens.
 
 If the school emailed you the file, upload it first: open the school's page, choose **Agreement** and use **Upload the signed agreement**. The site emails everyone at the school that it arrived.
 
@@ -253,6 +257,8 @@ The school is not emailed.
 
 The school is not emailed.
 
+The registration form asks every student which track they would like. With two or more tracks ticked, the school's students choose among those. Otherwise they see every track that is open to all schools, and the one that is ticked.
+
 ### Invite a representative or a tutor
 
 *Clip: Invite a representative or a tutor for a school: sending the invitation and adding a tutor to the list (35 seconds, no sound).*
@@ -277,6 +283,10 @@ Do not send these students to the registration form as well. That makes a second
 
 ### Make a semester report
 
+![After the semester, when every student has finished or 45 days have passed, the site makes a draft report from the records of the school's students. An Administrator gets the email "Semester report drafted" and opens the draft. If some students have not answered yet, the Administrator presses Ask the students, and they say on their own form if the report may name them and quote them. The Administrator presses Check the students' answers again, which brings in the new answers. They write the report and press Save the report, read As it prints and press Approve this report. The site emails the school "Your semester report is ready". The school opens Semester reports and presses View or Download PDF.](images/workflow-semester-report.png)
+
+*How a semester report is made*
+
 You get the email "Semester report drafted".
 
 1. On **Overview**, press **Review** on **Semester reports**, then **Review** beside the draft. It opens on **Write**, which has three steps.
@@ -292,10 +302,13 @@ To have a report before the site drafts it, choose **Semester reports**, then **
 ## Students
 
 1. A student registers and confirms their email address.
-2. You press **Enroll** and choose a mentor. The site sends the welcome email.
-3. You send the invitation, which has the link to set a password.
-4. The student works with the mentor and records hours.
-5. You press **Graduate**, and the site sends the certificate email.
+2. You press **Enroll** and choose a mentor. The site sends the welcome email and a link to set a password.
+3. The student works with the mentor and records hours.
+4. You press **Graduate**, and the site sends the certificate email on the graduation date.
+
+![The student fills in the registration form, which asks for a track; "Not sure yet" is an answer. A student the school enrolls itself does not fill in this form. The site emails a link to confirm the address, which works for three days, and the student presses Confirm my registration. If the school's agreement is accepted, its representative can now open Students and choose a track for the student, until an Administrator decides. An Administrator gets the email "New student registered", presses Enroll, checks the track, picks the mentor and presses Enroll the student. The page says which track the student asked for, and which one the school chose if it did. The site makes the account and sends two emails: the welcome email with the course link and the mentor's name, and the invitation with a link to set a password. A student who already has an account gets only the welcome email. The student sets the password and opens the Student Report Card.](images/workflow-student-joins.png)
+
+*How a student joins the program*
 
 The pages for students are under **Students** in the menu of the Administrator Dashboard. Each student has an enrollment card. To open it, choose **All students**, type a name in **Find a student**, press **Show** and press the name. Press **All** to include students who finished or left.
 
@@ -318,7 +331,7 @@ To list students without a mentor, set **Mentor** to **No mentor** and press **S
 You get the email "New student registered".
 
 1. Open the link in the email.
-2. Check the track, the institution and the **Registration answers**, such as the preferred language and the expected hours.
+2. Check the track, the institution and the **Registration answers**, such as the preferred language and the expected hours. The track is the student's wish. If the school chose one, the **Track** row says so.
 3. Press **Enroll**, **Not continuing** or **Mark as spam**.
 
 **Not continuing** emails the student, the institution's contacts and the tutor. **Mark as spam** emails nobody.
@@ -349,11 +362,10 @@ To leave out one student, clear their box in the list. With many students the pa
 ### Enroll a student and give them a mentor
 
 1. On the student's card, press **Enroll**.
-2. Check the **Track** and the **Start date**, and pick the **Mentor**.
+2. Check the **Track** and the **Start date**, and pick the **Mentor**. The line under **Track** says who chose it: the student, the school or an Administrator. If the record does not say, the field is empty and you choose. The line under **Start date** says if that day has passed.
 3. Press **Enroll the student**.
-4. Send the invitation. See [Invite students](#invite-students).
 
-The student gets the welcome email with the course link and the mentor's name. The mentor gets an email within a day.
+A new student gets two emails: the welcome email with the course link and the mentor's name, and a link to set a password. Do not send an invitation as well, because it stops the link they have. A student who already has an account gets only the welcome email. The mentor gets an email within a day.
 
 No mentor yet? Leave **Mentor** empty. The welcome email waits until you choose one, unless you tick **Send the welcome email now, with no mentor**.
 
@@ -398,6 +410,10 @@ The student's access returns at once. No **Reopen** button means the student has
 
 ### Graduate a student
 
+![The student records hours and writes the report. When the hours and answers the track asks for are complete, the site shows the certificate code on the Student Report Card. When all work is done, the student completes the last feedback form, Finishing up. The site moves the student to Pending graduation and lists them on Overview, in Students waiting to graduate. An Administrator reads the Student Report Card and approves the student's quiz on Learn WordPress, then presses Graduate, chooses the graduation date and presses Graduate the student. If the work is not finished, they press Back to the track instead. The site does not list the student again, so the Administrator tells them what is missing, and later approves the quiz, if that is still open, and presses Graduate on the student's card. On the graduation date the site sends the certificate email, with the mentor in copy.](images/workflow-student-finishes.png)
+
+*How a student finishes the program*
+
 **Students waiting to graduate** on **Overview** lists the 20 who have waited longest. **Show all** opens the whole list.
 
 1. Press the student's name and read the Student Report Card.
@@ -407,11 +423,11 @@ The student's access returns at once. No **Reopen** button means the student has
 
 On that date the student gets the certificate email, with the mentor in copy.
 
-**If it goes wrong:** The student has not finished? Press **Back to the track** on their card. No certificate code on the Student Report Card? A required answer or some hours are missing, or the track has no code yet.
+**If it goes wrong:** The student has not finished? Press **Back to the track** on their card and tell them what is missing, because the site does not email them. Once they have finished, approve the quiz if you have not, and press **Graduate** on their card yourself. The site does not list them again. No certificate code on the Student Report Card? A required answer or some hours are missing, or the track has no code yet.
 
 ### Invite students
 
-A student needs the invitation to set a password.
+A student needs the invitation to set a password. The site sends it when you enroll a new student. Send it yourself when they never got it, or when the link no longer works.
 
 1. Choose **All students** on the Administrator Dashboard.
 2. For one student, press their name, then **Send invite** or **Resend invite**.
@@ -436,6 +452,10 @@ The site cannot join two records.
 3. Write on both cards, under **Notes**, which one is in use.
 
 ### Follow up students who have gone quiet
+
+![Two parts. First, the student asks. The student opens the Help Center on any page and searches the guides; for a question in their own words, they ask the AI Mentor, which answers from the program's guides and can be wrong. The student can also write to the mentor by Email or Slack, or book a call in My mentor. The mentor has the final word. Second, the student goes quiet. Every day the site lists the students it has not seen for a while, 14 days unless the setting is changed. An Administrator opens Students gone quiet, writes, then presses We've already talked. Only when Daily list is On, the site also sends emails. The student gets one reminder, "Checking in", and answers with Book a call or We've already talked. The mentor gets "Your students gone quiet" and writes to the student. On Mondays an Administrator gets the list of quiet students at their own schools.](images/workflow-student-gets-help.png)
+
+*How a student gets help*
 
 1. On the Administrator Dashboard, choose **Students**, then **Students gone quiet**. The longest quiet are first.
 2. To see one person's students, or one country's, choose an **Administrator** or a **Country** and press **Show**. **You** is your own schools.
@@ -465,14 +485,18 @@ The student gets an email that removes it from their calendar.
 
 1. A person applies and confirms their email address.
 2. You press **Select for the course**. They get the link to the mentors' course.
-3. They finish the course, and you make them a mentor. The site makes the account and sends the invitation.
+3. They finish the course and become a mentor. The site sees to it once a day for everyone whose course it can find, and you do it for the others. It makes the account and sends the invitation.
 4. You choose them on a student's card.
+
+![A person sends the mentor application. The site then sends two emails: the applicant gets a link to confirm their address, and an Administrator gets "New mentor application". The applicant opens the link. Now the Administrator can decide: they press Select for the course, or, if something is unclear, first Ask for more information or Second opinion. The applicant gets the link to the mentors' course and finishes it. Once a day the site reads the WordPress.org profile of every selected applicant. When the course shows there, the site makes the account and sends the email "Your mentor account is ready", which has a link to set a password. If the site finds an account by its WordPress.org username alone, it holds the email until an Administrator presses Send invite or Resend invite. If the site cannot see the course, the Administrator presses The course is completed and can add a note on how they know. The mentor sets a password and opens the Mentor Report Card.](images/workflow-mentor-joins.png)
+
+*How a mentor joins the program*
 
 The pages for mentors are under **Mentors** in the menu of the Administrator Dashboard: **All mentors**, **Mentor applications**, **Mentor Status Checker**, **Mentor impact** and **Cohort timeline**.
 
 ### Review a mentor application
 
-You get the email "New mentor application".
+You get the email "New mentor application". An application the spam checks hold sends no email, so look at the list too.
 
 1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row.
 2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
@@ -489,11 +513,11 @@ You get the email "New mentor application".
 
 ### Make the applicant a mentor
 
-The applicant writes that they finished the course.
+Once a day the site makes a mentor of every applicant whose finished course it finds on their WordPress.org profile. Do it yourself when an applicant writes that they finished the course and it does not show there.
 
 1. In **Mentor applications**, press **Course pending**, then the applicant's name.
 2. Read what the site found on their profile. If the course does not show, check it with the applicant.
-3. Press **The course is completed**, write how you know, and press the button under the note.
+3. Press **The course is completed**. You can add a note on how you know. Then press the button under the note.
 
 The mentor gets an email with a link to set a password.
 
@@ -595,6 +619,10 @@ The number of places counts every active mentor, so make mentors who have stoppe
 1. A company applies on the site, and you approve it. The site makes its account, a first offer in draft, and sends an invitation.
 2. The company sends you offers and posts, and you approve each one. Students and mentors see them after that.
 
+![A company fills in the sponsor application on the site. An Administrator gets the email "New sponsor application", opens Sponsor applications on Overview, presses Approve and then Approve the application. The site makes the account, sends an invitation and makes a first offer in draft. The sponsor adds the codes or the link, completes the offer and presses Send for review. No email tells the Administrator: the offer waits on Overview, in Sponsor offers to review. The Administrator presses Approve, or Return with a note, and the sponsor corrects it. Once approved, the offer is Live in Tools and resources. A student, or a mentor when the offer is open to mentors, presses Get my code, or Show me the code when everybody gets the same one, and finds it in Your codes. The sponsor opens People reached and sees how many people took the offer, never their names.](images/workflow-sponsor-joins.png)
+
+*How a sponsor joins the program*
+
 A signed agreement is optional.
 
 The pages for sponsors are under **Sponsors** in the menu of the Administrator Dashboard: **All sponsors** and **Offers and codes**.
@@ -605,7 +633,7 @@ Under the company's name are its pages: **Overview**, **Record**, **Accounts**, 
 
 ### Review a company's application
 
-You get the email "New sponsor application from {company}".
+You get the email "New sponsor application from {company}". An application the spam checks hold sends no email, so look at the list too.
 
 1. On **Overview**, press **Review** on **Sponsor applications**. The one that has waited longest is open. For another, press its name.
 2. Read the lines under the company's name. They say if the company is already on the site, and why the anti-spam checks held an application. No lines means that nothing was noticed.
@@ -613,14 +641,14 @@ You get the email "New sponsor application from {company}".
 
 | Button | What happens |
 |---|---|
-| **Approve** | The company gets its account, and the contact gets a link to set a password |
+| **Approve**, then **Approve the application** | The company gets its account, and the contact gets a link to set a password |
 | **Ask a question** | The contact gets your question and replies to you |
 | **Reject** | The company gets a short email without your reason |
 | **Reject as spam** | Nobody is emailed |
 
 To decide again on a rejected or spam application, open **decided applications** at the end of the card, press the company's line, then **Put back in the queue**. **Delete for good** removes every answer. You cannot undo it.
 
-**If it goes wrong:** An approval that stopped halfway? Press **Approve** again.
+**If it goes wrong:** An approval that stopped halfway? Press **Approve** again. If the page says that the address already has an account, nothing was approved. Look at that account first.
 
 ### Add a company that never applied
 
@@ -843,6 +871,10 @@ Each level is for one group. For students and mentors together, choose **Student
 
 ### Build and publish a new track
 
+![One person, the Administrator, does every step in the Track Builder. They press New track, name it and press Create the track, then set the Hours target under Change the details. In Questions they press Add the hours box, then Add a question for each question. On the page Track, under Course invitation link, they paste the join link of the course on Learn WordPress and press Save the link. In Preview they read the form as a student sees it. In Publish they press Publish this track. If the track has no question yet, Publish says so, and they go back to add one. Then the track is live. Students can be put on it at once. The registration form offers it too. A school with two or more tracks ticked offers only those. When Who can choose this track is set to Only students at schools that have it ticked, only those schools offer it.](images/workflow-new-track.png)
+
+*How to build a new track*
+
 1. On the Administrator Dashboard, choose **Track Builder** and press **New track**. To start from a track you have, open it and press **Duplicate this track**.
 2. Fill in **Name** and press **Create the track**, or **Make the copy**.
 3. Press **Change the details**, set the **Hours target** and press **Save the track**.
@@ -888,6 +920,14 @@ The site does not show a saved link. **Set** means that there is one.
 
 A link counts for the course the track had when you saved it. If you give the track another course, **Track** and **Publish** show *To do* beside the link until you replace it.
 
+### Show a track only to some schools' students
+
+1. On the Administrator Dashboard, choose **Track Builder** and open the track.
+2. Under **Who can choose this track**, choose **Only students at schools that have it ticked** and press **Save**. It counts at once.
+3. Tick the track on the details of each of those schools. See [Correct a school's details and its tracks](#correct-a-school-s-details-and-its-tracks).
+
+This changes the registration form only. Schools and Administrators can still put any student on the track.
+
 ### Set a track's certificate
 
 A student who has done what the certificate asks sees a code on their Student Report Card. The track has to be live first.
@@ -920,7 +960,7 @@ A student who has done what the certificate asks sees a code on their Student Re
 
 You cannot put anybody on the track until you publish it again. Its questions and history stay.
 
-**If it goes wrong:** The page says how many students keep the track on the site. Past students count too, because their answers are read with its questions. The program's four original tracks always stay. If somebody published the track after you opened the page, nothing changes. Read what is live now, then press the button again.
+**If it goes wrong:** The page says how many students keep the track on the site. Past students count too, because their answers are read with its questions. A student who waits for a decision does not keep it. The page says how many of them asked for it or had it chosen by their school. The program's four original tracks always stay. If somebody published the track after you opened the page, nothing changes. Read what is live now, then press the button again.
 
 ### Switch quiet-student reminders on or off
 
@@ -929,7 +969,7 @@ You cannot put anybody on the track until you publish it again. Its questions an
 3. Set **Days of quiet**.
 4. Press **Save**.
 
-With **On**, a student gets one reminder each time they go quiet, and the mentor gets a list.
+With **On**, a student gets one reminder each time they go quiet, and the mentor gets a list. A student who is quiet already when you choose **On** gets none until the next time.
 
 ### Set up Need help? and the AI Mentor
 
@@ -1474,7 +1514,7 @@ The list has every track. Press a track's name to open it. A track has five page
 | **Invitation link** | An https address on learn.wordpress.org. It is saved apart from the track, at once, and is not in **History** |
 | **Code**, under **Certificate** | **Set** means that there is one. The page does not show it. **History** says who changed it and when |
 
-A copy made with **Duplicate this track** has the same questions and a color of its own. The other details, the course invitation link, the certificate and the students do not come along.
+A copy made with **Duplicate this track** has the same questions and a color of its own. The other details, the course invitation link, who can choose the track, the certificate and the students do not come along.
 
 **History** keeps the last 20 saves. You can delete a track only if it was never published.
 
@@ -1678,7 +1718,7 @@ See [Check these things before you delete the plugin](#check-these-things-before
 
 ## Semester reports
 
-- The site drafts a report when every student of the semester has finished, or 45 days after it ended. **Days to wait for the last students** in Settings changes the 45.
+- After the semester has ended, the site drafts a report once every student has finished, or 45 days later at the latest. **Days to wait for the last students** in Settings changes the 45.
 - It drafts ten reports a day at most. To have one sooner, press **Draft now** in **Semester reports**, under **Due for drafting**.
 - **Ask the students** writes to each student once in 30 days at most.
 - If the school has no account, nobody is emailed. Send the PDF yourself.
@@ -1735,7 +1775,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 | **To students** | When |
 |---|---|
-| **Invitation: student** | You press **Send invite**, or the school presses **Resend invitation** |
+| **Invitation: student** | You enroll a new student, you press **Send invite**, or the school presses **Resend invitation** |
 | **Track welcome:** and the track's name | They are enrolled and have a mentor |
 | **Not continuing, to the student** | You press **Not continuing**. The school and the tutor get it too |
 | **Dropped out, to the student** | You press **Drop out**, for any reason but **Withdrew**. The school and the tutor get it too |

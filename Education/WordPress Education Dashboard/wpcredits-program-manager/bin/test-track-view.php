@@ -225,7 +225,7 @@ ck( 'a refused one makes nothing, and keeps what was typed', array( $to, count( 
 
 $html = open( T . '&wpcpm_duplicate=' . $ids['every'] );
 $form = form_of( $html, WPCPM_Track_Builder::ACTION_DUPLICATE );
-ck( 'Duplicate says what comes with the copy and what does not', array( has( plain( $html ), 'Copying Every "property" & more. Its questions come along. The course page, the hours target, the partners and their narrative do not, nor do the course invitation link, the certificate and the students. The copy gets a color of its own. Give it a name of its own.' ), array_keys( $form ), has( $html, 'data-wpcpm-once' ) ), array( true, array( '_wpnonce', '_wp_http_referer', 'action', 'track', 'wpcpm_label', 'wpcpm_status', 'wpcpm_key' ), true ) );
+ck( 'Duplicate says what comes with the copy and what does not', array( has( plain( $html ), 'Copying Every "property" & more. Its questions come along. The course page, the hours target, the partners and their narrative do not, nor do the course invitation link, who can choose it, the certificate and the students. The copy gets a color of its own. Give it a name of its own.' ), array_keys( $form ), has( $html, 'data-wpcpm-once' ) ), array( true, array( '_wpnonce', '_wp_http_referer', 'action', 'track', 'wpcpm_label', 'wpcpm_status', 'wpcpm_key' ), true ) );
 WPCPM_Track_Invites::save( $ids['every'], JOIN );
 $was  = kept( $ids['every'] );
 $to   = press( array( 'wpcpm_status' => 'Copy Status', 'wpcpm_key' => 'copy-key' ) + $form );
@@ -235,7 +235,7 @@ ck( 'the copy holds every question, and the track it came from is as it was', ar
 ck( 'and what the page said does not come along is not there', array( array_intersect( array( 'course_url', 'learn_course_id', 'hours_target', 'sponsors', 'partners_narrative', 'certificate' ), array_keys( WPCPM_Track_Store::get( $copy ) ) ), WPCPM_Track_Invites::for_post( $copy ), WPCPM_Track_Publish_View::students( $copy ) ), array( array(), '', 0 ) );
 $hues = array_map( static function ( $id ) { return WPCPM_Track_Store::get( $id )['hue'] ?? ''; }, array( $ids['every'], $copy ) );
 ck( 'the copy has a color of its own, and no page or guide says that the color comes along', array( in_array( '', $hues, true ), $hues[0] === $hues[1], preg_grep( '/questions and (its |the same )?color/i', array_merge( file( WPCPM_PLUGIN_DIR . 'docs/sections/32-admin-tools.md' ), file( WPCPM_PLUGIN_DIR . 'docs/sections/65-admin-steps-site.md' ), array( plain( $html ), plain( open( page( $ids['every'] ) ) ) ) ) ) ), array( false, false, array() ) );
-ck( 'Duplicate this track says so before the press too', has( plain( open( page( $ids['every'] ) ) ), 'A copy starts as a draft with the same questions and a color of its own. The other details, the course invitation link, the certificate and the students do not come along. This track stays as it is. Duplicate this track' ), true );
+ck( 'Duplicate this track says so before the press too', has( plain( open( page( $ids['every'] ) ) ), 'A copy starts as a draft with the same questions and a color of its own. The other details, the course invitation link, who can choose it, the certificate and the students do not come along. This track stays as it is. Duplicate this track' ), true );
 $to = press( array( 'wpcpm_status' => 'Every Status', 'wpcpm_key' => 'third-key', 'wpcpm_label' => 'Typed name' ) + $form );
 ck( 'a refused one comes back with what was typed', array( $to, form_of( open( $to ), WPCPM_Track_Builder::ACTION_DUPLICATE )['wpcpm_label'] ?? '' ), array( T . '&wpcpm_duplicate=' . $ids['every'], 'Typed name' ) );
 
@@ -351,6 +351,98 @@ $to    = press( $old[1] ?? array() );
 $drawn = open( OLD . '&wpcpm_track=' . $id );
 ck( 'and the press removes it', array( $to, WPCPM_Track_Invites::for_post( $id ), count( forms_of( $drawn, WPCPM_Track_Builder::ACTION_INVITE ) ), has( plain( $drawn ), 'There is a link.' ) ), array( OLD . '&wpcpm_track=' . $id, '', 1, false ) );
 $GLOBALS['page'] = true;
+
+echo "\n=== Who can choose this track ===\n";
+
+/** The form of the choice, as it is drawn now, and what a press of it with one of the two leaves: the address, the choice kept and what the page says. */
+$choice = static function ( $id, $uid = 5 ) { return form_of( open( page( $id ), $uid ), WPCPM_Track_Builder::ACTION_CHOICE ); };
+$choose = static function ( $id, $pick, $uid = 5 ) use ( $choice ) {
+	$to = press( array( WPCPM_Track_Choice::FIELD => $pick ) + $choice( $id, $uid ), $uid );
+	return array( $to, WPCPM_Track_Choice::of( $id ), sentence( said_on( open( $to, $uid ) ) ) );
+};
+/** The part of the page, and all a site stores but the choice and the track's log. */
+$part   = static function ( $id ) { return element( open( page( $id ) ), '<section class="wpcpm-ui-fold-card wpcpm-ui-card" id="wpcpm-track-choice"' ); };
+$others = static function () {
+	$opts  = $GLOBALS['opts'];
+	$pmeta = $GLOBALS['pmeta'];
+	unset( $opts[ WPCPM_Track_Choice::OPTION ] );
+	foreach ( array_keys( $pmeta ) as $post ) { unset( $pmeta[ $post ][ WPCPM_Track_Store::META_LOG ] ); }
+	return serialize( array( $GLOBALS['posts'], $pmeta, $opts ) );
+};
+$says_only  = 'Saved. Students can choose this track only at schools that have it ticked under Tracks offered.';
+$says_every = 'Saved. Students at every school can choose this track.';
+
+$ids   = five_tracks();
+$id    = $ids['every'];
+$draft = a_draft( 'Example draft', 'Example Status', 'example-key' );
+$words = 'Who can choose this track Shown to This decides what the registration form shows. Schools and Administrators can still enroll a student on any track. Students at every school Only students at schools that have it ticked Save';
+ck( 'every track has the part, live or a draft, with its two radios, its help and a Save', array( array_unique( array_map( static function ( $id ) use ( $part ) { return plain( $part( $id ) ); }, array_merge( array_values( $ids ), array( $draft ) ) ) ), substr_count( $part( $id ), 'type="radio"' ), substr_count( $part( $id ), '<fieldset' ) ), array( array( $words ), 2, 1 ) );
+ck( 'and starts with every school, with nothing stored', array( $choice( $id )[ WPCPM_Track_Choice::FIELD ] ?? '', $choice( $draft )[ WPCPM_Track_Choice::FIELD ] ?? '', isset( $GLOBALS['opts'][ WPCPM_Track_Choice::OPTION ] ), WPCPM_Track_Choice::ticked_only() ), array( 'every', 'every', false, array() ) );
+$before = stored();
+ck( 'a Save that changes nothing says so and stores nothing, not even a line of History', array( $choose( $id, 'every' ), stored() === $before ), array( array( page( $id ), 'every', 'Nothing was changed: this is saved already.' ), true ) );
+
+$was   = kept( $id );
+$else  = $others();
+ck( 'the other choice is saved at once, and the track, its questions, its state and the copy students have stay as they are', array( $choose( $id, 'ticked' ), kept( $id ) === $was, $others() === $else ), array( array( page( $id ), 'ticked', $says_only ), true, true ) );
+ck( 'the form is drawn with it, for this track alone', array( $choice( $id )[ WPCPM_Track_Choice::FIELD ] ?? '', $choice( $ids['dev'] )[ WPCPM_Track_Choice::FIELD ] ?? '', WPCPM_Track_Choice::ticked_only() ), array( 'ticked', 'every', array( 'Every Status' => true ) ) );
+$lines = static function ( $id ) { return array_column( array_slice( WPCPM_Track_Store::log_entries( $id ), -2 ), 'by', 'did' ); };
+ck( 'and back again, each with a line of History that names who did it', array( $choose( $id, 'every', 6 ), isset( $GLOBALS['opts'][ WPCPM_Track_Choice::OPTION ] ), $lines( $id ) ), array( array( page( $id ), 'every', $says_every ), false, array( 'choice_ticked' => 5, 'choice_every' => 6 ) ) );
+$history = plain( open( page( $id, 'history' ) ) );
+ck( 'in words', array( has( $history, 'Changed who can choose this track: only students at schools that have it ticked' ), has( $history, 'Changed who can choose this track: students at every school' ) ), array( true, true ) );
+
+ck( 'a draft keeps the choice too, and it counts once the track is live', array( $choose( $draft, 'ticked' ), WPCPM_Track_Choice::ticked_only() ), array( array( page( $draft ), 'ticked', $says_only ), array() ) );
+$choose( $id, 'ticked' );
+$listed = array( WPCPM_Track_Choice::ticked_only() );
+WPCPM_Track_Store::unpublish( $id );
+another_request();
+$listed[] = WPCPM_Track_Choice::ticked_only();
+$held     = $choice( $id )[ WPCPM_Track_Choice::FIELD ] ?? '';
+WPCPM_Track_Store::publish( $id );
+another_request();
+$listed[] = WPCPM_Track_Choice::ticked_only();
+ck( 'a track taken off the site keeps it for when it comes back', array( $listed, $held ), array( array( array( 'Every Status' => true ), array(), array( 'Every Status' => true ) ), 'ticked' ) );
+
+press( array( 'wpcpm_status' => 'Copy Status', 'wpcpm_key' => 'copy-key' ) + form_of( open( T . '&wpcpm_duplicate=' . $id ), WPCPM_Track_Builder::ACTION_DUPLICATE ) );
+$copy = track( 'copy-key' );
+ck( 'a copy starts with every school, and the track it came from keeps its own', array( $copy > 0, WPCPM_Track_Choice::of( $copy ), WPCPM_Track_Choice::of( $id ) ), array( true, 'every', 'ticked' ) );
+
+$form   = $choice( $id );
+$before = stored();
+$none   = array( WPCPM_Track_Choice::FIELD => null );
+$no     = 'Nothing was changed: pick one of the two and save again.';
+ck( 'a post with neither, or with something else, is refused and changes nothing', array( sentence( said_on( open( press( array_diff_key( $form, $none ) ) ) ) ), sentence( said_on( open( press( array( WPCPM_Track_Choice::FIELD => 'nobody' ) + $form ) ) ) ), stored() === $before ), array( $no, $no, true ) );
+ck( 'so is one for a track that is not there', array( $to = press( array( 'track' => 99999, WPCPM_Track_Choice::FIELD => 'every' ) + $form ), sentence( said_on( open( $to ) ) ), stored() === $before ), array( T, 'That track does not exist.', true ) );
+ck( 'an account that is no Administrator, and a post without its nonce, change nothing', array( substr( press( array( WPCPM_Track_Choice::FIELD => 'every' ) + $form, 9 ), 0, 4 ), substr( press( array( '_wpnonce' => '', WPCPM_Track_Choice::FIELD => 'every' ) + $form ), 0, 4 ), stored() === $before ), array( 'die:', 'die:', true ) );
+
+// How many schools have it ticked: the count is the registration form's own, held by bin/test-student-registration.php, and here a check gives it.
+$ids   = five_tracks();
+$id    = $ids['every'];
+$draft = a_draft( 'Example draft', 'Example Status', 'example-key' );
+$choose( $id, 'ticked' );
+ck( 'with no institutions on the site the part says nothing about schools', plain( $part( $id ) ), $words );
+if ( ! class_exists( 'WPCPM_Institution_Tracks' ) ) {
+	class WPCPM_Institution_Tracks {}
+	class WPCPM_Student_Registration_Form {
+		public static function ticked_at( $status ) {
+			$GLOBALS['counted'][] = $status;
+			return $GLOBALS['schools'];
+		}
+	}
+}
+$GLOBALS['counted'] = array();
+$GLOBALS['schools'] = 0;
+$line = static function ( $id ) use ( $part ) { return preg_match_all( '#</fieldset>\s*<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">([^<]*)</p>\s*<div class="wpcpm-ui-actions#', $part( $id ), $found ) ? array_map( 'plain', $found[1] ) : array(); };
+$nobody = 'No school has it ticked, so no student sees it. Tick it under Tracks offered on a school\'s details.';
+ck( 'a live track for ticked schools only, ticked nowhere, says under its radios that no student sees it, and what to do', array( $line( $id ), $GLOBALS['counted'] ), array( array( $nobody ), array( 'Every Status' ) ) );
+$said = array();
+foreach ( array( 1, 3 ) as $GLOBALS['schools'] ) { $said[] = $line( $id ); }
+ck( 'ticked somewhere, it says at how many schools', $said, array( array( 'Ticked at 1 school.' ), array( 'Ticked at 3 schools.' ) ) );
+$GLOBALS['counted'] = array();
+$choose( $draft, 'ticked' );
+ck( 'a draft for ticked schools only, and a track for every school, say nothing of it, and nothing is counted for them', array( plain( $part( $draft ) ), plain( $part( $ids['dev'] ) ), $GLOBALS['counted'] ), array( $words, $words, array() ) );
+WPCPM_Track_Store::unpublish( $id );
+another_request();
+ck( 'nor does a track taken off the site', array( plain( $part( $id ) ), $GLOBALS['counted'] ), array( $words, array() ) );
 
 printf( "\n%s (%d checks)\n", $fails ? $fails . ' FAILED' : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

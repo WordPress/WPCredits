@@ -88,6 +88,7 @@ function wp_delete_post( $id, $force = false ) {
 // `key`+`value` or `key`+`compare EXISTS` clauses (AND), a date_query of `before` clauses on the GMT date
 // (exclusive), and newest first (date, then ID) unless the date is asked for ascending.
 function get_posts( array $args ) {
+	$GLOBALS['post_reads'] = ( $GLOBALS['post_reads'] ?? 0 ) + 1;
 	$out = array();
 	$ids = array_keys( $GLOBALS['posts'] );
 	usort( $ids, function ( $a, $b ) {
@@ -102,7 +103,7 @@ function get_posts( array $args ) {
 			if ( ! is_array( $clause ) || ! isset( $clause['key'] ) ) { continue; }
 			$have = isset( $GLOBALS['pmeta'][ $id ][ $clause['key'] ] );
 			if ( isset( $clause['compare'] ) && 'EXISTS' === $clause['compare'] ) { $ok = $ok && $have; continue; }
-			$ok = $ok && $have && 0 === strcasecmp( (string) $GLOBALS['pmeta'][ $id ][ $clause['key'] ], (string) $clause['value'] );
+			$ok = $ok && $have && in_array( strtolower( (string) $GLOBALS['pmeta'][ $id ][ $clause['key'] ] ), array_map( 'strtolower', array_map( 'strval', (array) $clause['value'] ) ), true );
 		}
 		foreach ( isset( $args['date_query'] ) ? $args['date_query'] : array() as $clause ) {
 			if ( is_array( $clause ) && isset( $clause['before'] ) ) { $ok = $ok && wpcpm_test_when( $post ) < strtotime( $clause['before'] . ' UTC' ); }
@@ -663,6 +664,23 @@ $GLOBALS['updates']     = array();
 ck( 'the database refusing the data: wpcpm_audit_write, nothing changed, the message never asked', array( $erase_values( $refused_row, array( 'reason' ), 'Moved from Enrolled to Dropped out.' ), get_post_meta( $refused_row, WPCPM_Institution_Audit::META_DATA, true ), $GLOBALS['posts'][ $refused_row ]->post_content, $GLOBALS['updates'] ), array( $write_gone, array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => 'Gone' ), 'Moved from Enrolled to Dropped out: Gone.', array() ) );
 ck( 'a new message is cleaned and cut as a written one is', array( $erase_values( $refused_row, array(), '<b>Moved</b> ' . str_repeat( 'a', 2100 ) ), mb_strlen( $GLOBALS['posts'][ $refused_row ]->post_content ), substr( $GLOBALS['posts'][ $refused_row ]->post_content, 0, 6 ) ), array( true, 2000, 'Moved ' ) );
 ck( 'a row\'s words keep their backslashes', array( $erase_values( $refused_row, array(), 'Kept in C:\drafts\log.' ), array_column( WPCPM_Institution_Audit::entries_for_enrollment( $EK ), 'message', 'id' )[ $refused_row ] ?? 'no row' ), array( true, 'Kept in C:\drafts\log.' ) );
+
+echo "\n=== The history of several enrollments, read at once (1.123.162) ===\n";
+$many_a = 'enrMANYEXAMPLE001';
+$many_b = 'enrMANYEXAMPLE002';
+$many_c = 'enrMANYEXAMPLE003';
+$many   = array();
+foreach ( array( array( $many_a, 'First.' ), array( $many_b, 'Other.' ), array( $many_a, 'Second.' ), array( 'enrmanyexample001', 'Case-different twin.' ) ) as $one ) {
+	$many[] = WPCPM_Institution_Audit::record_enrollment( array_merge( $base, array( 'kind' => 'enrollment_changed', 'enrollment' => $one[0], 'subject' => $one[0], 'message' => $one[1], 'data' => array( 'track' => array( 'from' => '', 'to' => 'x' ) ) ) ) );
+}
+$cut = WPCPM_Institution_Audit::record_enrollment( array_merge( $base, array( 'kind' => 'enrollment_changed', 'enrollment' => $many_b, 'subject' => $many_b, 'message' => 'Unfinished.', 'data' => array( 'a' => 1 ) ) ) );
+unset( $GLOBALS['pmeta'][ $cut ][ WPCPM_Institution_Audit::META_DATA ] );
+$GLOBALS['post_reads'] = 0;
+$read                  = WPCPM_Institution_Audit::entries_for_enrollments( array( $many_a, $many_b, $many_c, 'not a key', $many_a ) );
+ck( 'the rows of each, by key, newest first; a key with none is there with none, a value that is no key is not; and one read of the posts for all', array( array_map( static function ( $rows ) { return array_column( $rows, 'message' ); }, $read ), $GLOBALS['post_reads'] ), array( array( $many_a => array( 'Second.', 'First.' ), $many_b => array( 'Other.' ), $many_c => array() ), 1 ) );
+ck( 'each row as a read of one enrollment gives it', $read[ $many_a ], WPCPM_Institution_Audit::entries_for_enrollment( $many_a ) );
+$GLOBALS['post_reads'] = 0;
+ck( 'no keys, no read', array( WPCPM_Institution_Audit::entries_for_enrollments( array() ), WPCPM_Institution_Audit::entries_for_enrollments( array( 'no key' ) ), $GLOBALS['post_reads'] ), array( array(), array(), 0 ) );
 
 echo "\n=== House rules ===\n";
 ck( 'no em or en dash in the class', preg_match( '/\x{2013}|\x{2014}/u', (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-audit.php' ) ), 0 );

@@ -223,66 +223,123 @@ function wpcpm_docs_images_blocks( $text, $base, $ids ) {
 }
 
 /**
- * The clips table, docs/clips.json: slug => attachment id, urls, size and caption. A missing file is an
- * empty table; a file that is not a JSON object stops the build.
+ * A table of the guides' media: docs/clips.json or docs/pictures.json, slug => attachment id, urls, size and
+ * words. A missing file is an empty table; a file that is not a JSON object stops the build.
  *
- * @param string $path Path to clips.json.
+ * @param string $path Path to the table.
  * @return array
  */
-function wpcpm_docs_clips( $path ) {
+function wpcpm_docs_media( $path ) {
 	if ( ! is_file( $path ) ) {
 		return array();
 	}
 
-	$clips = json_decode( (string) file_get_contents( $path ), true );
+	$table = json_decode( (string) file_get_contents( $path ), true );
 
-	if ( ! is_array( $clips ) ) {
-		fwrite( STDERR, "docs/clips.json is not a JSON object.\n" );
+	if ( ! is_array( $table ) ) {
+		fwrite( STDERR, 'docs/' . basename( $path ) . " is not a JSON object.\n" );
 		exit( 1 );
 	}
 
-	return $clips;
+	return $table;
 }
 
 /**
- * Stop the build when a clip token names a slug the table lacks, or an entry lacks a field.
+ * Stop the build when a clip or picture token names a slug its table lacks, or an entry lacks a field.
  *
- * @param string $text  Section text.
- * @param array  $clips The clips table.
+ * @param string $text   Section text.
+ * @param string $kind   'clip' or 'picture', as the token says it.
+ * @param array  $table  The kind's table.
+ * @param array  $fields The fields an entry has to have.
  */
-function wpcpm_docs_clips_check( $text, $clips ) {
-	// A line that starts like a clip and is not exactly one would print as text in the guide.
+function wpcpm_docs_media_check( $text, $kind, $table, $fields ) {
+	$file = 'docs/' . $kind . 's.json';
+	$name = ucfirst( $kind );
+
+	// A line that starts like a token and is not exactly one would print as text in the guide.
 	foreach ( explode( "\n", (string) $text ) as $line ) {
-		if ( 0 === strpos( $line, '{{clip:' ) && ! preg_match( '/^\{\{clip:[a-z0-9-]+\}\}$/', rtrim( $line ) ) ) {
-			fwrite( STDERR, 'Not a clip token: ' . $line . "\n" );
+		if ( 0 === strpos( $line, '{{' . $kind . ':' ) && ! preg_match( '/^\{\{' . $kind . ':[a-z0-9-]+\}\}$/', rtrim( $line ) ) ) {
+			fwrite( STDERR, "Not a {$kind} token: " . $line . "\n" );
 			exit( 1 );
 		}
 	}
 
-	if ( ! preg_match_all( '/^\{\{clip:([a-z0-9-]+)\}\}$/m', $text, $found ) ) {
+	if ( ! preg_match_all( '/^\{\{' . $kind . ':([a-z0-9-]+)\}\}$/m', $text, $found ) ) {
 		return;
 	}
 
 	foreach ( array_unique( $found[1] ) as $slug ) {
-		if ( ! isset( $clips[ $slug ] ) || ! is_array( $clips[ $slug ] ) ) {
-			fwrite( STDERR, "Clip \"{$slug}\" is not in docs/clips.json.\n" );
+		if ( ! isset( $table[ $slug ] ) || ! is_array( $table[ $slug ] ) ) {
+			fwrite( STDERR, "{$name} \"{$slug}\" is not in {$file}.\n" );
 			exit( 1 );
 		}
 
-		foreach ( array( 'id', 'src', 'poster', 'captions', 'width', 'height', 'caption' ) as $field ) {
-			$value = $clips[ $slug ][ $field ] ?? null;
+		foreach ( $fields as $field ) {
+			$value = $table[ $slug ][ $field ] ?? null;
 
 			if ( ! is_string( $value ) && ! is_int( $value ) && ! is_float( $value ) ) {
-				fwrite( STDERR, "Clip \"{$slug}\" in docs/clips.json has no \"{$field}\" as a string or a number.\n" );
+				fwrite( STDERR, "{$name} \"{$slug}\" in {$file} has no \"{$field}\" as a string or a number.\n" );
 				exit( 1 );
 			}
 
 			if ( '' === trim( (string) $value ) ) {
-				fwrite( STDERR, "Clip \"{$slug}\" in docs/clips.json has an empty \"{$field}\".\n" );
+				fwrite( STDERR, "{$name} \"{$slug}\" in {$file} has an empty \"{$field}\".\n" );
 				exit( 1 );
 			}
 		}
 	}
+}
+
+/**
+ * Turn a line that is exactly `{{picture:slug}}` into the file in docs/images, with its caption in italics.
+ *
+ * @param string $text     Section text.
+ * @param array  $pictures The pictures table.
+ * @return string
+ */
+function wpcpm_docs_pictures_md( $text, $pictures ) {
+	return preg_replace_callback(
+		'/^\{\{picture:([a-z0-9-]+)\}\}$/m',
+		static function ( $m ) use ( $pictures ) {
+			return sprintf( "![%s](images/%s.png)\n\n*%s*", $pictures[ $m[1] ]['alt'], $m[1], $pictures[ $m[1] ]['caption'] );
+		},
+		$text
+	);
+}
+
+/**
+ * Turn a line that is exactly `{{picture:slug}}` into a core image block that enlarges on a press: drawn for
+ * twice the guide's column, its words are too small to read in it. `sizes` names the widths the style draws it
+ * at (assets/css/administrator-guide.css), so a phone gets the sharp file and not the one for its screen.
+ *
+ * @param string $text     Section text.
+ * @param array  $pictures The pictures table.
+ * @return string
+ */
+function wpcpm_docs_pictures_blocks( $text, $pictures ) {
+	return preg_replace_callback(
+		'/^\{\{picture:([a-z0-9-]+)\}\}$/m',
+		static function ( $m ) use ( $pictures ) {
+			$p     = $pictures[ $m[1] ];
+			$attrs = wpcpm_docs_block_json( array(
+				'lightbox'        => array( 'enabled' => true ),
+				'id'              => (int) $p['id'],
+				'sizeSlug'        => 'full',
+				'linkDestination' => 'none',
+				'className'       => 'wpcpm-guide-picture',
+			) );
+
+			return sprintf(
+				"<!-- wp:image %s -->\n<figure class=\"wp-block-image size-full wpcpm-guide-picture\"><img src=\"%s\" alt=\"%s\" class=\"wp-image-%d\" sizes=\"(max-width: 1100px) 960px, 760px\"/><figcaption class=\"wp-element-caption\">%s</figcaption></figure>\n<!-- /wp:image -->",
+				$attrs,
+				htmlspecialchars( (string) $p['src'], ENT_QUOTES, 'UTF-8' ),
+				htmlspecialchars( (string) $p['alt'], ENT_QUOTES, 'UTF-8' ),
+				(int) $p['id'],
+				htmlspecialchars( (string) $p['caption'], ENT_QUOTES, 'UTF-8' )
+			);
+		},
+		$text
+	);
 }
 
 /**
@@ -357,6 +414,17 @@ function wpcpm_docs_block_json( $data ) {
 }
 
 /**
+ * A paragraph that is bold and nothing else: the label over a table. It carries a class, because a style rule
+ * cannot tell it from a sentence with one bold name in it.
+ *
+ * @param string $html The bold text, as HTML.
+ * @return string
+ */
+function wpcpm_docs_label( $html ) {
+	return "<!-- wp:paragraph {\"className\":\"wpcpm-guide-label\"} -->\n<p class=\"wpcpm-guide-label\">" . $html . "</p>\n<!-- /wp:paragraph -->";
+}
+
+/**
  * Convert the Markdown subset the sections use into block markup.
  *
  * Deliberately small: headings, paragraphs, lists, tables and the image blocks already
@@ -383,7 +451,9 @@ function wpcpm_docs_to_blocks( $md, $reference = false ) {
 		if ( '' === $text ) {
 			return;
 		}
-		$out[] = "<!-- wp:paragraph -->\n<p>" . wpcpm_docs_inline( $text ) . "</p>\n<!-- /wp:paragraph -->";
+		$out[] = preg_match( '/^\*\*[^*]+\*\*$/', $text )
+			? wpcpm_docs_label( wpcpm_docs_inline( $text ) )
+			: "<!-- wp:paragraph -->\n<p>" . wpcpm_docs_inline( $text ) . "</p>\n<!-- /wp:paragraph -->";
 	};
 
 	for ( $i = 0; $i < $count; $i++ ) {
@@ -539,7 +609,7 @@ function wpcpm_docs_notes( $blocks ) {
 		$name = '';
 
 		foreach ( $kinds as $title => $slug ) {
-			if ( "<!-- wp:paragraph -->\n<p><strong>" . $title . "</strong></p>\n<!-- /wp:paragraph -->" === $blocks[ $i ] ) {
+			if ( wpcpm_docs_label( '<strong>' . $title . '</strong>' ) === $blocks[ $i ] ) {
 				$kind = $slug;
 				$name = $title;
 				break;
@@ -839,7 +909,11 @@ function wpcpm_docs_keep_old_names( $blocks, array $names, $slug ) {
 	);
 }
 
-$clips = wpcpm_docs_clips( $root . '/docs/clips.json' );
+$clips    = wpcpm_docs_media( $root . '/docs/clips.json' );
+$pictures = wpcpm_docs_media( $root . '/docs/pictures.json' );
+
+$clip_fields    = array( 'id', 'src', 'poster', 'captions', 'width', 'height', 'caption' );
+$picture_fields = array( 'id', 'src', 'width', 'height', 'alt', 'caption' );
 $names = wpcpm_docs_old_names( $root . '/docs/old-sections.json', $guides );
 
 // Everything is built in memory first and written after, so a build that stops writes no file.
@@ -881,21 +955,23 @@ foreach ( $guides as $slug => $guide ) {
 		$section = wpcpm_docs_section( $sections, $part );
 		$section = isset( $guide['demote'] ) && in_array( $part, $guide['demote'], true ) ? wpcpm_docs_demote( $section ) : $section;
 
-		wpcpm_docs_clips_check( $section, $clips );
+		wpcpm_docs_media_check( $section, 'clip', $clips, $clip_fields );
+		wpcpm_docs_media_check( $section, 'picture', $pictures, $picture_fields );
 
 		$body[] = $section;
 	}
 
-	wpcpm_docs_clips_check( $guide['intro'], $clips );
+	wpcpm_docs_media_check( $guide['intro'], 'clip', $clips, $clip_fields );
+	wpcpm_docs_media_check( $guide['intro'], 'picture', $pictures, $picture_fields );
 
 	// Block markup is built part by part, in order, so a reference part can mark its headings. The parts
 	// were joined by a blank line before and are still, and every part ends its own paragraph and list.
-	$blocks = wpcpm_docs_to_blocks( wpcpm_docs_images_blocks( wpcpm_docs_clips_blocks( $guide['intro'], $clips ), $base, $ids ) ) . "\n\n";
+	$blocks = wpcpm_docs_to_blocks( wpcpm_docs_images_blocks( wpcpm_docs_pictures_blocks( wpcpm_docs_clips_blocks( $guide['intro'], $clips ), $pictures ), $base, $ids ) ) . "\n\n";
 	$pieces = array();
 
 	foreach ( $guide['parts'] as $n => $part ) {
 		$is_ref   = isset( $guide['reference'] ) && in_array( $part, $guide['reference'], true );
-		$pieces[] = wpcpm_docs_to_blocks( wpcpm_docs_images_blocks( wpcpm_docs_clips_blocks( $body[ $n ], $clips ), $base, $ids ), $is_ref );
+		$pieces[] = wpcpm_docs_to_blocks( wpcpm_docs_images_blocks( wpcpm_docs_pictures_blocks( wpcpm_docs_clips_blocks( $body[ $n ], $clips ), $pictures ), $base, $ids ), $is_ref );
 	}
 
 	$blocks .= implode( "\n\n", $pieces ) . "\n";
@@ -913,8 +989,8 @@ foreach ( $guides as $slug => $guide ) {
 	// Markdown, for reading in the repository.
 	$md  = '# ' . $guide['title'] . "\n\n";
 	$md .= '*' . $guide['lede'] . "*\n\n";
-	$md .= wpcpm_docs_pointers_md( wpcpm_docs_clips_md( $guide['intro'], $clips ) ) . "\n\n";
-	$md .= wpcpm_docs_pointers_md( wpcpm_docs_images_md( wpcpm_docs_clips_md( $body, $clips ), 'images' ) ) . "\n";
+	$md .= wpcpm_docs_pointers_md( wpcpm_docs_pictures_md( wpcpm_docs_clips_md( $guide['intro'], $clips ), $pictures ) ) . "\n\n";
+	$md .= wpcpm_docs_pointers_md( wpcpm_docs_images_md( wpcpm_docs_pictures_md( wpcpm_docs_clips_md( $body, $clips ), $pictures ), 'images' ) ) . "\n";
 
 	$result[ $slug ] = array( $md, $blocks );
 	$made[ $slug ]   = array( strlen( $md ), substr_count( $blocks, '<!-- wp:' ) );

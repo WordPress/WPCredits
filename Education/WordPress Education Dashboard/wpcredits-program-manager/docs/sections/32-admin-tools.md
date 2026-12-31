@@ -34,7 +34,7 @@ The list has every track. Press a track's name to open it. A track has five page
 | **Invitation link** | An https address on learn.wordpress.org. It is saved apart from the track, at once, and is not in **History** |
 | **Code**, under **Certificate** | **Set** means that there is one. The page does not show it. **History** says who changed it and when |
 
-A copy made with **Duplicate this track** has the same questions and a color of its own. The other details, the course invitation link, the certificate and the students do not come along.
+A copy made with **Duplicate this track** has the same questions and a color of its own. The other details, the course invitation link, who can choose the track, the certificate and the students do not come along.
 
 **History** keeps the last 20 saves. You can delete a track only if it was never published.
 

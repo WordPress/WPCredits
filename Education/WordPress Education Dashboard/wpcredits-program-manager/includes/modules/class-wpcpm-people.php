@@ -569,14 +569,16 @@ final class WPCPM_People {
 	 * How many students each track has, from the record, by the track an enrollment names and never by the words of its
 	 * state: a student waiting for graduation is on their track, and "Pending graduation" names none.
 	 *
-	 * - `now`: every live enrollment whose program is not over (`WPCPM_Enrollment_States::current_states()`).
+	 * - `now`: every live enrollment whose program is not over (`WPCPM_Enrollment_States::current_states()`), but for:
+	 * - `waiting`: a student who waits for a decision. They are on no track yet: theirs is what they asked for, or what
+	 *   their school chose, and an Administrator decides.
 	 * - `past`: every closed one that entered the program, with an account or without: an Administrator, a mentor and a
 	 *   school read its answers with the track's questions. Left out: Spam, and one declined while it waited for a decision
 	 *   (`never_entered()`).
 	 *
 	 * The record's alone, with no `$source`: a copy's status does not say which track a finished student was on.
 	 *
-	 * @return array<string,array{now:int,past:int}> Track key => counts; a track nobody was on is not in it.
+	 * @return array<string,array{now:int,past:int,waiting:int}> Track key => counts; a track no enrollment names is not in it.
 	 */
 	public static function counts_by_track(): array {
 		return self::tally( self::listed_enrollments() );
@@ -587,7 +589,7 @@ final class WPCPM_People {
 	 * from the list view, whose row of a student may be behind: what decides whether a track is taken off the live site.
 	 *
 	 * @param string $track A track's key.
-	 * @return array{now:int,past:int}
+	 * @return array{now:int,past:int,waiting:int}
 	 */
 	public static function count_on_track( $track ): array {
 		$rows = array();
@@ -601,8 +603,9 @@ final class WPCPM_People {
 		}
 
 		return self::tally( $rows )[ (string) $track ] ?? array(
-			'now'  => 0,
-			'past' => 0,
+			'now'     => 0,
+			'past'    => 0,
+			'waiting' => 0,
 		);
 	}
 
@@ -610,7 +613,7 @@ final class WPCPM_People {
 	 * Rows counted by their track, as `counts_by_track()` tells it.
 	 *
 	 * @param array[] $rows Each with its `track`, its `state` and its `post_id`.
-	 * @return array<string,array{now:int,past:int}>
+	 * @return array<string,array{now:int,past:int,waiting:int}>
 	 */
 	private static function tally( array $rows ): array {
 		$now    = WPCPM_Enrollment_States::current_states();
@@ -623,14 +626,17 @@ final class WPCPM_People {
 			$state = isset( $row['state'] ) && is_string( $row['state'] ) ? $row['state'] : '';
 			$group = in_array( $state, $now, true ) ? 'now' : ( in_array( $state, $past, true ) ? 'past' : '' );
 
+			$group = WPCPM_Enrollment_States::REGISTERED === $state ? 'waiting' : $group;
+
 			if ( '' === $track || '' === $group || isset( $never[ $at ] ) ) {
 				continue;
 			}
 
 			if ( ! isset( $counts[ $track ] ) ) {
 				$counts[ $track ] = array(
-					'now'  => 0,
-					'past' => 0,
+					'now'     => 0,
+					'past'    => 0,
+					'waiting' => 0,
 				);
 			}
 

@@ -546,6 +546,7 @@ class WPCPM_Mentors_Sync {
 	}
 	const OPT_LAST = 'wpcpm_mentors_last_sync'; const CRON_DAILY = 'wpcpm_mentors_daily';
 	public static function progress() { return $GLOBALS['sync']['mentors']; }
+	public static function fields() { return array( 'student_requested_track' => 'Requested track', 'student_import_key' => 'Import key' ); }
 }
 class WPCPM_Settings {
 	public static function get_value( $key, $fallback = null ) {
@@ -1169,6 +1170,9 @@ class WPCPM_Sponsors_Dashboard {
 class WPCPM_Institution_Audit {
 	// What an enrollment's history holds, by key (`$GLOBALS['enr_audit']`), asked for the rows it reads and no more.
 	public static function entries_for_enrollment( $key, $limit = 50 ) { $GLOBALS['audit_asked'][] = array( (string) $key, (int) $limit ); $rows = isset( $GLOBALS['enr_audit'][ (string) $key ] ) ? $GLOBALS['enr_audit'][ (string) $key ] : array(); return $limit > 0 ? array_slice( $rows, 0, (int) $limit ) : $rows; }
+	// Of several, read at once: one ask, whatever number of keys it names (`$GLOBALS['audit_at_once']`).
+	public static function entries_for_enrollments( array $keys ) { if ( $keys ) { $GLOBALS['audit_at_once'][] = array_values( $keys ); } return array_combine( $keys, array_map( static function ( $key ) { return $GLOBALS['enr_audit'][ $key ] ?? array(); }, $keys ) ); }
+	const GROUND_MANAGER = 'manager'; const GROUND_MEMBER = 'member'; const GROUND_TUTOR = 'tutor';
 	public static function sponsor_entries( $kind = '', $limit = 50 ) {
 		$rows = isset( $GLOBALS['audit'] ) ? $GLOBALS['audit'] : array();
 		if ( '' !== $kind ) { $rows = array_values( array_filter( $rows, static function ( $r ) use ( $kind ) { return $r['kind'] === $kind; } ) ); }
@@ -10205,6 +10209,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-card.ph
 if ( ! function_exists( '_prime_post_caches' ) ) {
 	function _prime_post_caches( $ids, $update_term_cache = true, $update_meta_cache = true ) { $GLOBALS['primed'][] = array_values( (array) $ids ); }
 }
+// Whose choice a waiting student's track is: the real class, on the history and the enrollments stood in here.
+class WPCPM_Institution_Tracks { const NOT_SURE_TEXT = 'Not sure yet'; }
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-track.php';
 class WPCPM_Enrollments {
 	// The post of an enrollment by its key or by a Students ID it came from (`$GLOBALS['enr_posts']`).
 	public static function find_by_key( $key, $with_removed = false ) { return isset( $GLOBALS['enr_posts'][ (string) $key ] ) ? (int) $GLOBALS['enr_posts'][ (string) $key ]['post_id'] : 0; }
@@ -10257,9 +10264,9 @@ $dq_list = array(
 	'mentors'     => array(),
 );
 $GLOBALS['enr_posts'] = array(
-	$dq_a => array( 'key' => $dq_a, 'state' => 'registered', 'removed' => false, 'post_id' => 901 ),
-	$dq_b => array( 'key' => $dq_b, 'state' => 'registered', 'removed' => false, 'post_id' => 902 ),
-	$dq_c => array( 'key' => $dq_c, 'state' => 'registered', 'removed' => false, 'post_id' => 903 ),
+	$dq_a => array( 'key' => $dq_a, 'state' => 'registered', 'removed' => false, 'post_id' => 901, 'track' => $dq_track_a ),
+	$dq_b => array( 'key' => $dq_b, 'state' => 'registered', 'removed' => false, 'post_id' => 902, 'track' => $dq_track_a ),
+	$dq_c => array( 'key' => $dq_c, 'state' => 'registered', 'removed' => false, 'post_id' => 903, 'track' => $dq_track_a ),
 	// The imported one is found by the Students ID it came from, and answers with its own key.
 	'recSTUDENT0000001' => array( 'key' => $dq_p, 'state' => 'pending', 'removed' => false, 'post_id' => 920 ),
 	$dq_q => array( 'key' => $dq_q, 'state' => 'enrolled', 'removed' => false, 'post_id' => 921 ),
@@ -10267,7 +10274,7 @@ $GLOBALS['enr_posts'] = array(
 );
 $GLOBALS['enr_audit'] = array(
 	$dq_a => array( array( 'data' => array( 'made' => 'registration', 'confirmed' => true ) ) ),
-	$dq_b => array( array( 'data' => array( 'made' => 'administrator' ) ) ),
+	$dq_b => array( array( 'ground' => 'manager', 'data' => array( 'made' => 'administrator' ) ) ),
 );
 $dq_grad = static function ( $record, $name ) {
 	return array( 'record_id' => $record, 'name' => $name, 'institution' => 'recSCHOOLA0000001', 'known' => true, 'test' => false, 'user_id' => 0, 'end' => '', 'hours' => '', 'mentor_name' => '', 'has_mentor' => false, 'at' => 0, 'before' => false, 'owed' => false );
@@ -10327,6 +10334,7 @@ ck( 'off: the Overview, the counts and the graduation card are byte for byte wha
 $GLOBALS['people_on_site'] = true;
 $GLOBALS['list_reads']     = 0;
 $GLOBALS['audit_asked']    = array();
+$GLOBALS['audit_at_once']  = array();
 $GLOBALS['primed']         = array();
 $dq_data   = WPCPM_Administrators_Cards::collect();
 $dq_queue  = isset( $dq_data['enrollment_queue'] ) ? $dq_data['enrollment_queue'] : null;
@@ -10346,15 +10354,15 @@ ck( 'site mode: the queue holds the registrations oldest first, each with its ke
 	array( 'recSCHOOLA0000001', 'recSCHOOLB0000001', 'recSCHOOLT0000001' ),
 	array( false, false, true ),
 	array( false, false, false ),
-	array( array( 'key', 'name', 'track', 'institution', 'test', 'at', 'unconfirmed', 'post' ) ),
+	array( array( 'key', 'name', 'track', 'institution', 'test', 'at', 'unconfirmed', 'post', 'said' ) ),
 ) );
-ck( 'site mode: the list view is read, the three posts are primed in one query, and the history is read for the waiting rows alone, the whole of it', array(
+ck( 'site mode: the list view is read, the three posts are primed in one query, then with what they hold, and the history is read for the waiting rows alone, once for them all', array(
 	$GLOBALS['list_reads'] > 0,
 	array_values( array_map( static function ( $ids ) { sort( $ids ); return $ids; }, array_filter( $GLOBALS['primed'], static function ( $ids ) { return in_array( 901, $ids, true ); } ) ) ),
-	array_values( array_unique( array_column( $GLOBALS['audit_asked'], 1 ) ) ),
-	( static function ( $keys ) { sort( $keys ); return $keys; } )( array_values( array_unique( array_column( $GLOBALS['audit_asked'], 0 ) ) ) ),
+	$GLOBALS['audit_asked'],
+	$GLOBALS['audit_at_once'],
 	is_array( $dq_queue ) ? array_map( static function ( $row ) { return abs( $row['at'] - time() ) > 0; }, $dq_queue ) : null,
-), array( true, array( array( 901, 902, 903 ) ), array( 0 ), array( $dq_a, $dq_b, $dq_c ), array( true, true, true ) ) );
+), array( true, array( array( 901, 902, 903 ), array( 901, 902, 903 ) ), array(), array( array( $dq_a, $dq_b, $dq_c ) ), array( true, true, true ) ) );
 $dq_card = capture( static function () use ( $dq_queue ) { WPCPM_Administrators_Cards::render_enrollment_queue( (array) $dq_queue ); } );
 $dq_show = $dq_students . '&wpcpm_students_show=registered';
 $dq_link = static function ( $key ) use ( $dq_students ) { return $dq_students . '&wpcpm_enrollment=' . $key; };
@@ -10377,17 +10385,17 @@ $dq_pos = static function ( $html, array $needles ) {
 	return $at;
 };
 $dq_day = static function ( $days ) { return str_replace( ' ', "\u{00A0}", wp_date( (string) get_option( 'date_format' ), time() - $days * DAY_IN_SECONDS - 120 ) ); };
-ck( 'site mode: the rows are in a list of people rows, oldest first, each name linked to its enrollment card, with the track, the school and "Registered" with the day whole', array(
+ck( 'site mode: the rows are in a list of people rows, oldest first, each name linked to its enrollment card, with whose choice the track is (what the student asked for, what an Administrator chose, a track nobody is on record for), the school and "Registered" with the day whole', array(
 	has( $dq_card, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ),
 	substr_count( $dq_card, '<li class="wpcpm-ui-list__row' ),
 	( $p = $dq_pos( $dq_card, array( 'href="' . $dq_link( $dq_a ) . '"', 'href="' . $dq_link( $dq_b ) . '"', 'href="' . $dq_link( $dq_c ) . '"' ) ) ) && is_int( $p[0] ) && $p[0] < $p[1] && $p[1] < $p[2],
-	substr_count( $dq_card, $dq_name_a ),
+	$dq_pos( $dq_card, array( '>Asked for: ' . $dq_name_a . '<', '>Track: ' . $dq_name_a . '<', '>No track yet<' ) ) === array_filter( $dq_pos( $dq_card, array( '>Asked for: ' . $dq_name_a . '<', '>Track: ' . $dq_name_a . '<', '>No track yet<' ) ) ),
 	has( $dq_card, 'School A' ) && has( $dq_card, 'School B' ) && has( $dq_card, 'TEST School' ),
 	has( $dq_card, 'Registered ' . $dq_day( 3 ) . '</span>' ) && has( $dq_card, 'Registered ' . $dq_day( 2 ) . '</span>' ) && has( $dq_card, 'Registered ' . $dq_day( 1 ) . '</span>' ),
 	has( $dq_card, 'TEST School</span>' ) || has( $dq_card, 'TEST School <span' ) || has( $dq_card, 'TEST School</span> <span' ),
 	has( $dq_card, '>Test</span>' ),
 	substr_count( $dq_card, 'Test</span>' ),
-), array( true, 3, true, 3, true, true, true, true, 1 ) );
+), array( true, 3, true, true, true, true, true, true, 1 ) );
 ck( 'site mode: each row says how long the student waits, in the words of every card (1.123.145)', array( has( $dq_card, '<span class="wpcpm-ui-item__fact">3 days waiting</span>' ), has( $dq_card, '<span class="wpcpm-ui-item__fact">2 days waiting</span>' ), has( $dq_card, '<span class="wpcpm-ui-item__fact">1 day waiting</span>' ) ), array( true, true, true ) );
 // Its history says the person confirmed the address before the enrollment was made.
 ck( 'site mode: a registration whose address was confirmed does not say "Address not confirmed", and no row has an action', array(
@@ -10404,8 +10412,9 @@ ck( 'site mode: the foot is "Open on the Students view", to the Students view fi
 $dq_empty = capture( static function () { WPCPM_Administrators_Cards::render_enrollment_queue( array() ); } );
 ck( 'site mode: with none waiting the card says "No student is waiting for a decision." and the phrase says 0 waiting', array( has( $dq_empty, 'No student is waiting for a decision.' ), has( $dq_empty, '0 waiting' ), has( $dq_empty, 'Open on the Students view' ) ), array( true, true, true ) );
 // The three drawings pinned whole, as hashes, the day a row says it was registered written as D (it moves with the clock),
-// and without how long the student waits, which each row says since 1.123.145 (checked above).
-$dq_picture = static function ( $html ) { return md5( (string) preg_replace( array( '/Registered [^<]*</u', '#<span class="wpcpm-ui-item__fact">\d+ days? waiting</span>#' ), array( 'Registered D<', '' ), (string) $html ) ); };
+// and without how long the student waits, which each row says since 1.123.145 (checked above). Since 1.123.162 a row says
+// whose choice the track is (checked above too): with the bare name put back, the hash is the one before.
+$dq_picture = static function ( $html ) use ( $dq_name_a ) { return md5( (string) preg_replace( array( '/Registered [^<]*</u', '#<span class="wpcpm-ui-item__fact">\d+ days? waiting</span>#' ), array( 'Registered D<', '' ), str_replace( array( '>Asked for: ' . $dq_name_a . '<', '>Track: ' . $dq_name_a . '<', '>No track yet<' ), '>' . $dq_name_a . '<', (string) $html ) ) ); };
 ck( 'site mode: the pictures of the card with three rows, of the card with none, and of the graduation card with its actions are as approved', array( $dq_picture( $dq_card ), $dq_picture( $dq_empty ), $dq_picture( capture( static function () use ( $dq_grad_rows ) { WPCPM_Administrators_Cards::render_graduation( $dq_grad_rows ); } ) ) ), array( '3da74d355c040a5d8282c65d7466ac71', '1e330b08ddb25e60e2925bc3e085e1fb', '08f71b7b3f5525376642f82870dea86e' ) );
 $dq_one = array( $dq_queue[0] );
 ck( 'site mode: one student is "1 waiting"', has( capture( static function () use ( $dq_one ) { WPCPM_Administrators_Cards::render_enrollment_queue( $dq_one ); } ), '1 waiting<' ), true );
@@ -10482,20 +10491,23 @@ $dq_nodate = 'enrNODAY0000000001';
 $dq_long[ $dq_nodate ] = $dq_row( $dq_nodate, 0, 'الواحة الخضراء', 'registered', 'recSCHOOLA0000001' );
 $GLOBALS['opts']['wpcpm_people_list'] = array( 'built' => time(), 'enrollments' => $dq_long, 'mentors' => array() );
 $GLOBALS['enr_audit']  = $dq_long_audit;
-$GLOBALS['audit_asked'] = array();
+$dq_kept_enr           = $GLOBALS['enr_posts'];
+$GLOBALS['enr_posts']  = $dq_long;
+$GLOBALS['audit_at_once'] = array();
 $dq_lq   = WPCPM_Administrators_Cards::collect()['enrollment_queue'];
-$dq_asked = array_column( $GLOBALS['audit_asked'], 0 );
+$dq_asked = array_merge( ...$GLOBALS['audit_at_once'] );
 $dq_lcard = capture( static function () use ( $dq_lq ) { WPCPM_Administrators_Cards::render_enrollment_queue( $dq_lq ); } );
 $dq_lkeys = array_column( $dq_lq, 'key' );
-ck( 'a long queue: 52 registrations wait, the card draws the oldest 20 and says of how many, and the history is read for the oldest 50 alone, the whole of it', array(
+ck( 'a long queue: 52 registrations wait, the card draws the oldest 20 and says of how many, and the history is read for the oldest 50 alone, in one ask', array(
 	count( $dq_lq ),
 	substr_count( $dq_lcard, '<li class="wpcpm-ui-list__row' ),
 	has( $dq_lcard, 'The 20 who have waited longest, of 52.' ),
 	count( $dq_asked ),
-	array_values( array_unique( array_column( $GLOBALS['audit_asked'], 1 ) ) ),
+	count( $GLOBALS['audit_at_once'] ),
 	array_diff( $dq_asked, array_slice( $dq_lkeys, 0, 50 ) ),
 	has( $dq_lcard, '52 waiting' ),
-), array( 52, 20, true, 50, array( 0 ), array(), true ) );
+), array( 52, 20, true, 50, 1, array(), true ) );
+$GLOBALS['enr_posts'] = $dq_kept_enr;
 ck( 'a long queue: the switch\'s row is first by its post and a row whose day is not known is last, and of two on one day the lower key comes first', array(
 	$dq_lkeys[0],
 	end( $dq_lkeys ),

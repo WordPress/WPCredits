@@ -3637,7 +3637,7 @@ foreach ( $track_handlers as $name => $handler ) {
 
 check( 'each reaches its redirect with an error queued in the raw flash meta, the real WPCPM_Flash\'s',
     array( count( $track_handlers ), array_unique( array_values( $track_flashes ) ) ),
-    array( 21, array( 'error' ) ) );
+    array( 22, array( 'error' ) ) );
 
 // Where each is sent, read right (the fix round of TESTS-DOCS-2): the builder's handlers name their
 // screen with add_query_arg( key, value, url ), which this harness's stand-in did not know, so the
@@ -3653,6 +3653,7 @@ check( 'and each is sent to the screen it names: the list, the new track form, o
         'WPCPM_Track_Builder::handle_new'       => $list_screen . '&wpcpm_new=1',
         'WPCPM_Track_Builder::handle_course'    => $list_screen,
         'WPCPM_Track_Builder::handle_invite'    => $list_screen,
+        'WPCPM_Track_Builder::handle_choice'    => $list_screen,
         'WPCPM_Track_Builder::handle_publish'   => $publish_screen,
         'WPCPM_Track_Builder::handle_unpublish' => $publish_screen,
         'WPCPM_Track_Builder::handle_verify'    => $publish_screen,

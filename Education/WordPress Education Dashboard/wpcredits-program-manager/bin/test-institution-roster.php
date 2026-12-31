@@ -1583,14 +1583,15 @@ $GLOBALS['audit'] = array();
 ck( 'with the buckets gone, as they are when the day turns, the member of B is themselves again',
 	is_array( WPCPM_Institution_Roster::claim( $S_B1, $P::ACT_EDIT_STUDENT, 'student', 3 ) ), true );
 
-/* ---- 7.5: the four groups ------------------------------------------------- */
+/* ---- 7.5: the groups ------------------------------------------------------ */
 
 echo "\n=== groups() ===\n";
 
 $groups = WPCPM_Roster_Index::groups( $A );
 
-ck( 'the four groups are always present, in this order', array_keys( $groups ),
-	array( 'current', 'waiting', 'finished', 'not_started' ) );
+ck( 'the five groups are always present, in this order', array_keys( $groups ),
+	array( 'registered', 'current', 'waiting', 'finished', 'not_started' ) );
+ck( 'while the copies are in charge nobody waits for a decision here: an empty status is a gap in the copy', $groups['registered'], array() );
 ck( 'current: a tracked status with a report record',
 	array_keys( $groups['current'] ), array( $S_CURRENT, $S_H2, $S_STALE ) );
 ck( 'waiting: a tracked status with none', array_keys( $groups['waiting'] ), array( $S_WAITING ) );
@@ -1614,12 +1615,12 @@ $b_groups = WPCPM_Roster_Index::groups( $B );
 ck( "another institution's roster is another institution's",
 	array_keys( $b_groups['waiting'] ), array( $S_B1 ) );
 
-ck( 'a record ID nothing holds gives four empty groups',
+ck( 'a record ID nothing holds gives five empty groups',
 	WPCPM_Roster_Index::groups( $GHOST ),
-	array( 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() ) );
+	array( 'registered' => array(), 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() ) );
 ck( 'and so does a value that is not one',
 	WPCPM_Roster_Index::groups( 'nonsense' ),
-	array( 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() ) );
+	array( 'registered' => array(), 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() ) );
 
 echo "\n--- the cohort narrows first, before anything is placed ---\n";
 

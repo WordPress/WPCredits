@@ -577,6 +577,24 @@ final class WPCPM_Student_Registration_Form {
 	}
 
 	/**
+	 * At how many of the schools a visitor is offered a track is ticked under Tracks offered, from one read of
+	 * their records. The track's page asks it for a track that only ticked schools' students can choose, so a
+	 * test institution is not counted, whoever asks.
+	 *
+	 * @param string $status The track's Airtable status.
+	 * @return int
+	 */
+	public static function ticked_at( $status ) {
+		$count = 0;
+
+		foreach ( WPCPM_Institution_Tracks::runnable_among( array_map( 'strval', array_keys( self::offered( false ) ) ) ) as $tracks ) {
+			$count += isset( $tracks[ $status ] ) ? 1 : 0;
+		}
+
+		return $count;
+	}
+
+	/**
 	 * The languages the form offers: the names of the copy of Airtable's Languages table, A to Z, each
 	 * once. The name is what is stored; the row's link is found by it.
 	 *
@@ -687,14 +705,14 @@ final class WPCPM_Student_Registration_Form {
 				'type'     => 'study',
 				'required' => true,
 			),
-			// Asked only where the institution offers two or more tracks the site runs (#304): the
-			// requiredness is `clean_all()`'s, which reads the institution's list, so the spec says no.
+			// Asked at every institution (1.123.162; #304 asked only where two or more were offered). The
+			// requiredness is `clean_all()`'s, since a site that runs no track asks nothing, so the spec says no.
 			'track'       => array(
 				'group'    => 'institution',
 				'label'    => __( 'Which track would you like to join?', 'wpcredits-program-manager' ),
 				'type'     => 'track',
 				'required' => false,
-				'help'     => __( 'Your institution offers more than one track. If you have not decided yet, choose Not sure yet.', 'wpcredits-program-manager' ),
+				'help'     => __( 'Your choice is a wish: an Administrator decides. Not sure yet is a fine answer.', 'wpcredits-program-manager' ),
 			),
 			'tutor'       => array(
 				'group'    => 'institution',
@@ -1015,13 +1033,14 @@ final class WPCPM_Student_Registration_Form {
 	 * nothing ticks a box the student did not tick.
 	 *
 	 * The institution's name is kept beside its ID (`institution_name`), as the row's receiving email
-	 * names it. The track is asked after the institution is known (#304): where the institution offers
-	 * two or more tracks the site runs, one of them or Not sure yet is required and kept as `track` (the
-	 * posted key) beside `track_name` (its words); for any other institution a posted track is ignored
-	 * and neither key is kept. The list is read again here, so a track unpublished since the page was
-	 * drawn is refused at the question. Two problems belong to a pair of answers and are found once both are cleaned: an end
-	 * date before the start date, and a preferred language the student did not tick among the ones they
-	 * speak. Each leaves its answer in the box.
+	 * names it. The track is checked after the institution is known (#304), against what a student there
+	 * chooses from (`WPCPM_Institution_Tracks::choices()`; with no institution picked, every track that is
+	 * for every school): one of them or Not sure yet is required and kept as `track` (the posted key)
+	 * beside `track_name` (its words). The list is read again here, so a track unpublished since the page
+	 * was drawn is refused at the question, and so is one the institution does not offer, which a student
+	 * without a script can pick on the first page. Two problems belong to a pair of answers and are found
+	 * once both are cleaned: an end date before the start date, and a preferred language the student did
+	 * not tick among the ones they speak. Each leaves its answer in the box.
 	 *
 	 * A free text, a name or a tutor that is refused has no cleaned value to hand back, so what was
 	 * typed comes back beside the values as `typed`, cut to the length of its box, for the form to draw
@@ -1073,17 +1092,22 @@ final class WPCPM_Student_Registration_Form {
 
 		unset( $values['consent'] );
 
-		$chosen = isset( $values['institution'] ) ? (string) $values['institution'] : '';
+		$chosen   = isset( $values['institution'] ) ? (string) $values['institution'] : '';
+		$joinable = WPCPM_Institution_Tracks::joinable();
 
-		if ( '' !== $chosen && isset( $institution[ $chosen ] ) && WPCPM_Institution_Tracks::asks( $chosen ) ) {
-			$asked = self::clean( 'track', isset( $posted['track'] ) ? $posted['track'] : '' );
-			$text  = WPCPM_Institution_Tracks::answer_text( $chosen, $asked['value'] );
+		if ( ! empty( $joinable ) ) {
+			$asked = self::clean( 'track', isset( $posted['track'] ) ? $posted['track'] : '' )['value'];
+			$text  = WPCPM_Institution_Tracks::answer_text( $chosen, $asked );
 
-			if ( null === $text ) {
-				$problems['track'] = 'track_needed';
-			} else {
-				$values['track']      = $asked['value'];
+			if ( null !== $text ) {
+				$values['track']      = $asked;
 				$values['track_name'] = $text;
+			} elseif ( '' === $asked ) {
+				$problems['track'] = 'track_needed';
+			} elseif ( ! isset( $joinable[ $asked ] ) ) {
+				$problems['track'] = 'track_closed';
+			} else {
+				$problems['track'] = '' !== $chosen ? 'track_not_offered' : 'track_before_school';
 			}
 		}
 
@@ -1513,25 +1537,19 @@ final class WPCPM_Student_Registration_Form {
 	 * @param array $problems Problem slugs from that attempt, keyed by question key.
 	 */
 	private static function render_form( array $values, array $problems ) {
-		// The tracks of each institution that asks for one, for the script to show the question as an
-		// institution is picked (`assets/js/forms.js`); the page is drawn from the same list the check reads.
-		$tracks = self::tracks_asked();
-		$map    = array();
-
-		foreach ( $tracks as $record_id => $runnable ) {
-			$map[ $record_id ] = array();
-
-			foreach ( $runnable as $status => $name ) {
-				$map[ $record_id ][] = array( (string) $status, (string) $name );
-			}
-		}
+		// The tracks the question offers, and the institutions whose students choose among others, for the
+		// script to draw as an institution is picked (`assets/js/forms.js`): the lists the check reads. One
+		// read of every offered institution's record, not one for each.
+		$joinable = WPCPM_Institution_Tracks::joinable();
+		$rest     = WPCPM_Institution_Tracks::choices( '' );
+		$own      = WPCPM_Institution_Tracks::own_lists( array_map( 'strval', array_keys( self::institutions() ) ) );
 
 		printf(
 			'<form class="wpcpm-application__form" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s" data-wpcpm-status="%3$s"%4$s>',
 			esc_url( admin_url( 'admin-post.php' ) ),
 			esc_attr__( 'Sending...', 'wpcredits-program-manager' ),
 			esc_attr__( 'Sending your registration.', 'wpcredits-program-manager' ),
-			empty( $map ) ? '' : ' data-wpcpm-tracks="' . esc_attr( (string) wp_json_encode( $map ) ) . '"'
+			empty( $own ) ? '' : ' data-wpcpm-tracks="' . esc_attr( self::tracks_json( $joinable, $rest, $own ) ) . '"'
 		);
 
 		// The summary of a refused send, the form's first child: a heading counting the problems and
@@ -1559,8 +1577,11 @@ final class WPCPM_Student_Registration_Form {
 				$in = isset( $spec['group'], $groups[ $spec['group'] ] ) ? (string) $spec['group'] : $last;
 
 				if ( $in === $group && 'track' === $spec['type'] ) {
-					if ( ! empty( $tracks ) ) {
-						self::render_track( $spec, $values, isset( $problems[ $key ] ) ? (string) $problems[ $key ] : '', $tracks );
+					// A site that runs no track has nothing to ask.
+					if ( ! empty( $joinable ) ) {
+						$chosen = isset( $values['institution'] ) && is_scalar( $values['institution'] ) ? (string) $values['institution'] : '';
+
+						self::render_track( $spec, $values, isset( $problems[ $key ] ) ? (string) $problems[ $key ] : '', isset( $own[ $chosen ] ) ? $own[ $chosen ] : $rest );
 					}
 				} elseif ( $in === $group ) {
 					self::render_field( $key, $spec, isset( $values[ $key ] ) ? $values[ $key ] : null, isset( $problems[ $key ] ) ? (string) $problems[ $key ] : '' );
@@ -1579,67 +1600,74 @@ final class WPCPM_Student_Registration_Form {
 	}
 
 	/**
-	 * The institutions the form offers that ask a student for a track, each with the tracks the site
-	 * runs for it: record ID => status => name, in the Track Builder's order.
+	 * What the script draws the track question from: every track once, by status and name, and the
+	 * statuses alone for each institution with a list of its own, so that no track's name is on the page
+	 * once for each institution. A track for ticked schools only that none of them has ticked is left out.
 	 *
-	 * @return array<string, array<string, string>>
+	 * @param array                                $joinable `WPCPM_Institution_Tracks::joinable()`.
+	 * @param array                                $rest     What an institution without a list of its own offers.
+	 * @param array<string, array<string, string>> $own      `WPCPM_Institution_Tracks::own_lists()`.
+	 * @return string JSON: `all`, a list of `[status, name]`, `only`, the statuses among them that are not in
+	 *                `$rest`, and `own`, record ID to a list of statuses.
 	 */
-	private static function tracks_asked() {
-		$out = array();
+	private static function tracks_json( array $joinable, array $rest, array $own ) {
+		$all      = array();
+		$statuses = array();
+		$shown    = $rest;
 
-		// One read of every offered institution's record, not one for each.
-		$ids = array_map( 'strval', array_keys( self::institutions() ) );
-
-		foreach ( WPCPM_Institution_Tracks::runnable_among( $ids ) as $record_id => $runnable ) {
-			if ( count( $runnable ) >= 2 ) {
-				$out[ (string) $record_id ] = $runnable;
-			}
+		foreach ( $own as $record_id => $tracks ) {
+			$statuses[ $record_id ] = array_map( 'strval', array_keys( $tracks ) );
+			$shown                 += $tracks;
 		}
 
-		return $out;
+		foreach ( array_intersect_key( $joinable, $shown ) as $status => $name ) {
+			$all[] = array( (string) $status, (string) $name );
+		}
+
+		return (string) wp_json_encode(
+			array(
+				'all'  => $all,
+				'only' => array_map( 'strval', array_keys( array_diff_key( array_intersect_key( $joinable, $shown ), $rest ) ) ),
+				'own'  => $statuses,
+			)
+		);
 	}
 
 	/**
-	 * The track question: a group of radios under its legend, the institution's tracks and Not sure yet.
+	 * The track question: a group of radios under its legend, the tracks to choose from and Not sure yet.
 	 *
-	 * Drawn hidden, and disabled so that it posts nothing, until the institution picked asks for a track:
-	 * the script opens it when a pick is in `data-wpcpm-tracks` and builds the radios (`forms.js`). A
-	 * form drawn again after a refusal whose institution asks draws it open, with its radios, and the
-	 * posted track checked; with no script that is the only way a student meets it, and a student at a
-	 * school that offers one track or none never does. The wrapper names the institution's select by its
-	 * `name`, which the script follows.
+	 * Always open, so that a student without a script answers it on the first page: with no institution
+	 * picked it offers every track that is for every school, and the check after the send says when the
+	 * institution does not offer the one picked. A form drawn again offers what that institution's
+	 * students choose from, the posted track checked. The script redraws the radios as an institution
+	 * with a list of its own is picked or left (`forms.js`); the wrapper names the institution's select by
+	 * its `name`, which the script follows.
 	 *
-	 * @param array  $spec    The question's spec.
-	 * @param array  $values  The answers of a failed attempt, keyed by question key.
-	 * @param string $problem The problem slug from that attempt, or ''.
-	 * @param array  $tracks  `tracks_asked()`.
+	 * @param array                 $spec    The question's spec.
+	 * @param array                 $values  The answers of a failed attempt, keyed by question key.
+	 * @param string                $problem The problem slug from that attempt, or ''.
+	 * @param array<string, string> $choices The tracks to choose from, status => name.
 	 */
-	private static function render_track( array $spec, array $values, $problem, array $tracks ) {
-		$id      = self::field_id( 'track' );
-		$name    = self::FIELD_ANSWERS . '[track]';
-		$chosen  = isset( $values['institution'] ) && is_scalar( $values['institution'] ) ? (string) $values['institution'] : '';
-		$choices = isset( $tracks[ $chosen ] ) ? $tracks[ $chosen ] : array();
-		$open    = ! empty( $choices );
-		$picked  = isset( $values['track'] ) && is_scalar( $values['track'] ) ? (string) $values['track'] : '';
-		$says    = array( $id . '-help' );
+	private static function render_track( array $spec, array $values, $problem, array $choices ) {
+		$id     = self::field_id( 'track' );
+		$name   = self::FIELD_ANSWERS . '[track]';
+		$picked = isset( $values['track'] ) && is_scalar( $values['track'] ) ? (string) $values['track'] : '';
+		$says   = array( $id . '-help' );
 
 		if ( '' !== $problem ) {
 			$says[] = $id . '-problem';
 		}
 
-		if ( $open ) {
-			$choices[ WPCPM_Institution_Tracks::NOT_SURE ] = __( 'Not sure yet', 'wpcredits-program-manager' );
-		}
+		$choices[ WPCPM_Institution_Tracks::NOT_SURE ] = __( 'Not sure yet', 'wpcredits-program-manager' );
 
 		printf(
-			'<fieldset class="wpcpm-field wpcpm-field--track%1$s" id="%2$s" data-wpcpm-tracks-for="%3$s" data-wpcpm-tracks-not-sure="%4$s" data-wpcpm-tracks-name="%5$s" aria-describedby="%6$s"%7$s>',
+			'<fieldset class="wpcpm-field wpcpm-field--track%1$s" id="%2$s" data-wpcpm-tracks-for="%3$s" data-wpcpm-tracks-not-sure="%4$s" data-wpcpm-tracks-name="%5$s" aria-describedby="%6$s">',
 			'' !== $problem ? ' has-problem' : '',
 			esc_attr( $id ),
 			esc_attr( self::FIELD_ANSWERS . '[institution]' ),
 			esc_attr__( 'Not sure yet', 'wpcredits-program-manager' ),
 			esc_attr( $name ),
-			esc_attr( implode( ' ', $says ) ),
-			$open ? '' : ' hidden disabled' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A literal.
+			esc_attr( implode( ' ', $says ) )
 		);
 		printf(
 			'<legend>%1$s <span class="wpcpm-field__required">%2$s</span></legend>',
@@ -1927,6 +1955,9 @@ final class WPCPM_Student_Registration_Form {
 			'unticked'             => __( 'The program can only take students who can say this, so please tick it.', 'wpcredits-program-manager' ),
 			'consent'              => __( 'Tick this box to send the form.', 'wpcredits-program-manager' ),
 			'track_needed'         => __( 'Choose a track, or Not sure yet.', 'wpcredits-program-manager' ),
+			'track_not_offered'    => __( 'Your institution does not offer that track. Choose one of the tracks listed, or Not sure yet.', 'wpcredits-program-manager' ),
+			'track_before_school'  => __( 'Pick your institution first, then choose a track, or Not sure yet.', 'wpcredits-program-manager' ),
+			'track_closed'         => __( 'New students cannot join that track now. Choose one of the tracks listed, or Not sure yet.', 'wpcredits-program-manager' ),
 		);
 
 		return isset( $said[ $problem ] ) ? $said[ $problem ] : __( 'That answer could not be read. Write it again.', 'wpcredits-program-manager' );

@@ -1789,7 +1789,13 @@ class WPCPM_Institution_Record {
 	}
 }
 
+require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-choice.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+// The tracks a new student can join are the plugin's own list, the one Enroll students offers a school.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-module.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php';
 
 /** The institutions the site holds, in the stages the form's setting names and out of them. */
 function form_institutions() {
@@ -2057,7 +2063,7 @@ ck( 'the fourteen questions, in the Airtable form\'s order, and the track questi
 ck( 'with its labels, its two en dashes written as hyphens', array_values( array_column( $fields, 'label' ) ),
 	array( 'Full Name', 'Email', 'Educational Institution', 'Department / Area of Study', 'Which track would you like to join?', 'Tutor Name: the professor or main contact person at your educational institution', 'Your tutor\'s email address', 'Preferred Start Date', 'Estimated End Date', 'Total Expected Hours (Approximate)', 'Languages You Speak', 'Preferred Language', 'Do you have any accessibility needs we should be aware of?', 'Compliance declaration', 'Privacy Policy Compliance' ) );
 ck( 'the help of five, in its words, the track question\'s among them, and none under the dates', array_filter( array_map( function ( $spec ) { return isset( $spec['help'] ) ? $spec['help'] : ''; }, $fields ) ), array(
-	'track'     => 'Your institution offers more than one track. If you have not decided yet, choose Not sure yet.',
+	'track'     => 'Your choice is a wish: an Administrator decides. Not sure yet is a fine answer.',
 	'tutor'     => 'If your educational institution doesn\'t require you to indicate a tutor, you can skip this question.',
 	'hours'     => 'Format: Decimal',
 	'languages' => 'Select as many as you speak.',
@@ -2271,7 +2277,7 @@ $page = WPCPM_Student_Registration_Form::render();
 
 preg_match_all( '#name="wpcpm_student_registration\[([a-z_]+)\]#', $page, $named );
 
-ck( 'open, the form asks every question in order, under the site\'s keys, but the track question, which is drawn only where an institution offers two tracks', array_values( array_unique( $named[1] ) ), array_values( array_diff( array_keys( WPCPM_Student_Registration_Form::fields() ), array( 'track' ) ) ) );
+ck( 'open, the form asks every question in order, under the site\'s keys, but the track question, which is not drawn while the site runs no track', array_values( array_unique( $named[1] ) ), array_values( array_diff( array_keys( WPCPM_Student_Registration_Form::fields() ), array( 'track' ) ) ) );
 ck( 'it posts to its handler with a nonce, a token and the honeypot, its button and its busy words',
 	array( false !== strpos( $page, 'name="action" value="wpcpm_student_register"' ), false !== strpos( $page, 'name="_wpnonce" value="nonce-wpcpm_student_register"' ), false !== strpos( $page, 'name="wpcpm_student_registration_token"' ), false !== strpos( $page, 'name="wpcpm_confirm_campus"' ), false !== strpos( $page, 'data-wpcpm-busy="Sending..." data-wpcpm-status="Sending your registration."' ), false !== strpos( $page, '>Send this registration</button>' ), false !== strpos( $page, 'data-wpcpm-once' ) ),
 	array( true, true, true, true, true, true, true ) );
@@ -2539,9 +2545,21 @@ ck( 'every problem the form raises is worded in the site\'s voice, each as the d
 ck( 'and the markup problem is the plugin\'s own sentence for text the cleaner would cut, naming the box',
 	form_problem_drawn( $again, 'access' ), esc_html( WPCPM_Typed_Text::loss_message( 'Do you have any accessibility needs we should be aware of?', 'send' ) ) );
 
+if ( ! class_exists( 'WPCPM_Tracks' ) ) {
+	/** The tracks the site runs, status => row, as the suite sets them. */
+	final class WPCPM_Tracks {
+		public static function live() {
+			return isset( $GLOBALS['live_tracks'] ) ? $GLOBALS['live_tracks'] : array();
+		}
+		public static function confirmed_automation_statuses() {
+			return array();
+		}
+	}
+}
+
 echo "\n--- The track question (#304) ---\n";
 
-// A has two tracks, B one, C none; the site runs four.
+// A has two tracks, B one, C none, D one of its two no longer run; the site runs four.
 function track_labels() {
 	return array(
 		'In Sensei'       => 'WordPress Credits Program 150h',
@@ -2560,6 +2578,23 @@ function track_world( array $a = array( 'In Sensei 50h', 'Developer Track' ) ) {
 	$GLOBALS['records'] = array(
 		'recINSTITUTION001' => array( WPCPM_Institution_Tracks::RECORD_KEY => $a ),
 		'recINSTITUTION002' => array( WPCPM_Institution_Tracks::RECORD_KEY => array( 'Developer Track' ) ),
+		'recINSTITUTION006' => array( WPCPM_Institution_Tracks::RECORD_KEY => array( 'Developer Track', 'Not Run Track' ) ),
+	);
+}
+
+/** The track question as a page draws it: its opening tag, its radios' values, their words and the ones checked. */
+function track_drawn( $page ) {
+	$from  = strpos( $page, '<fieldset class="wpcpm-field wpcpm-field--track' );
+	$block = false === $from ? '' : substr( $page, $from, strpos( $page, '</fieldset>', $from ) - $from );
+
+	preg_match( '#^<fieldset[^>]*>#', $block, $tag );
+	preg_match_all( '#<input type="radio" name="wpcpm_student_registration\[track\]" value="([^"]*)"([^>]*)> <span>([^<]*)</span></label>#', $block, $radios );
+
+	return array(
+		'tag'     => $tag[0] ?? '',
+		'values'  => $radios[1],
+		'words'   => $radios[3],
+		'checked' => array_values( array_intersect_key( $radios[1], array_filter( $radios[2], static function ( $rest ) { return false !== strpos( $rest, ' checked' ); } ) ) ),
 	);
 }
 
@@ -2579,7 +2614,7 @@ $at     = array_search( 'study', $keys, true );
 
 ck( 'the track question comes straight after Department / Area of Study, in its group, with its label and help, and is not required by its spec',
 	array( $keys[ $at + 1 ], $fields['track']['group'], $fields['track']['label'], $fields['track']['type'], $fields['track']['required'], $fields['track']['help'] ),
-	array( 'track', 'institution', 'Which track would you like to join?', 'track', false, 'Your institution offers more than one track. If you have not decided yet, choose Not sure yet.' ) );
+	array( 'track', 'institution', 'Which track would you like to join?', 'track', false, 'Your choice is a wish: an Administrator decides. Not sure yet is a fine answer.' ) );
 
 $no_track = form_submit( form_posted() );
 
@@ -2608,23 +2643,57 @@ ck( 'the name is the Track Builder\'s, not the status', $named['values']['track_
 $other = track_clean( form_posted( array( 'track' => 'In Sensei' ) ) );
 ck( 'a track the institution does not offer is refused at the question, and none is kept',
 	array( $other['problems'], isset( $other['values']['track'] ), isset( $other['values']['track_name'] ) ),
-	array( array( 'track' => 'track_needed' ), false, false ) );
+	array( array( 'track' => 'track_not_offered' ), false, false ) );
 
-foreach ( array( 'B' => 'recINSTITUTION002', 'C' => 'recINSTITUTION003' ) as $name => $id ) {
-	$post = track_clean( form_posted( array( 'institution' => $id, 'track' => 'Developer Track' ) ) );
+$other = form_submit( form_posted( array( 'track' => 'In Sensei' ) ) );
+$again = form_redraw( $other );
+ck( 'the refusal says so and names what to do, nothing is stored, and the page draws the institution\'s own tracks to pick from, every other answer kept',
+	array( form_problem_drawn( $again, 'track' ), count( form_regs() ), track_drawn( $again )['values'], track_drawn( $again )['checked'], false !== strpos( $again, 'value="Ada Example"' ) ),
+	array( 'Your institution does not offer that track. Choose one of the tracks listed, or Not sure yet.', 1, array( 'In Sensei 50h', 'Developer Track', 'not-sure' ), array(), true ) );
 
-	ck( sprintf( 'a post for an institution that offers fewer than two tracks (%s) with a track is taken, and holds no track and no track name', $name ),
-		array( $post['problems'], isset( $post['values']['track'] ), isset( $post['values']['track_name'] ) ),
-		array( array(), false, false ) );
+// Every other institution: one track ticked, none, and one of its two no longer run by the site.
+foreach ( array( 'one track ticked' => 'recINSTITUTION002', 'none ticked' => 'recINSTITUTION003', 'two ticked, one no longer run' => 'recINSTITUTION006' ) as $name => $id ) {
+	$bare = track_clean( form_posted( array( 'institution' => $id ) ) );
+
+	ck( sprintf( 'an institution with %s asks as well: a post without a track is refused at the question', $name ),
+		array( $bare['problems'], isset( $bare['values']['track'] ) ), array( array( 'track' => 'track_needed' ), false ) );
+
+	$post = track_clean( form_posted( array( 'institution' => $id, 'track' => 'In Sensei' ) ) );
+
+	ck( sprintf( 'with %s any track a new student can join is taken, kept as its key and its name', $name ),
+		array( $post['problems'], $post['values']['track'] ?? null, $post['values']['track_name'] ?? null ),
+		array( array(), 'In Sensei', 'WordPress Credits Program 150h' ) );
+
+	$sure = track_clean( form_posted( array( 'institution' => $id, 'track' => 'not-sure' ) ) );
+
+	ck( sprintf( 'with %s Not sure yet is taken, as it always was', $name ),
+		array( $sure['problems'], $sure['values']['track'] ?? null, $sure['values']['track_name'] ?? null ),
+		array( array(), 'not-sure', 'Not sure yet' ) );
 }
 
-$bare = track_clean( form_posted( array( 'institution' => 'recINSTITUTION003' ) ) );
-ck( 'and one without a track is taken as well', $bare['problems'], array() );
+// A track the form never drew: one the site does not run, and a value nobody can pick.
+foreach ( array( 'Not Run Track', '<b>x</b>', '__proto__' ) as $posted_track ) {
+	$closed_track = track_clean( form_posted( array( 'institution' => 'recINSTITUTION003', 'track' => $posted_track ) ) );
 
-track_world( array( 'Developer Track', 'Not Run Track' ) );
-$one = track_clean( form_posted() );
-ck( 'an institution with one of its two tracks unpublished asks nothing: a post without a track is taken',
-	array( $one['problems'], isset( $one['values']['track'] ) ), array( array(), false ) );
+	ck( sprintf( 'a track no new student can join (%s) is refused at the question, and none is kept', $posted_track ),
+		array( $closed_track['problems'], isset( $closed_track['values']['track'] ) ), array( array( 'track' => 'track_closed' ), false ) );
+}
+
+ck( 'an array only a crafted post sends is no answer', track_clean( form_posted( array( 'track' => array( 'Developer Track' ) ) ) )['problems'], array( 'track' => 'track_needed' ) );
+
+$closed_track = form_redraw( form_submit( form_posted( array( 'institution' => 'recINSTITUTION003', 'track' => 'Not Run Track' ) ) ) );
+ck( 'and that refusal names what to do too, over every track a new student can join',
+	array( form_problem_drawn( $closed_track, 'track' ), track_drawn( $closed_track )['values'] ),
+	array( 'New students cannot join that track now. Choose one of the tracks listed, or Not sure yet.', array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track', 'not-sure' ) ) );
+
+// The institution forgotten: the track picked on the first page is kept, for the page that asks for the institution.
+$no_school = form_submit( form_posted( array( 'institution' => '', 'track' => 'Designer Track' ) ) );
+$again     = form_redraw( $no_school );
+ck( 'a post without an institution keeps the track picked, and asks for the institution alone',
+	array( $no_school['stash']['problems'], track_drawn( $again )['checked'], track_drawn( $again )['values'] ),
+	array( array( 'institution' => 'required' ), array( 'Designer Track' ), array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track', 'not-sure' ) ) );
+ck( 'and one with neither asks for both at once',
+	form_submit( form_posted( array( 'institution' => '' ) ) )['stash']['problems'], array( 'track' => 'track_needed', 'institution' => 'required' ) );
 
 track_world( array( 'In Sensei 50h', 'Designer Track', 'Developer Track' ) );
 $before = track_clean( form_posted( array( 'track' => 'Developer Track' ) ) );
@@ -2633,30 +2702,36 @@ $GLOBALS['filtered']['wpcpm_program_labels'] = static function () {
 };
 $gone = track_clean( form_posted( array( 'track' => 'Developer Track' ) ) );
 ck( 'a status the institution held, unpublished by the site since the page was drawn, is refused at the question, never taken stale',
-	array( $before['problems'], $gone['problems'], isset( $gone['values']['track'] ) ), array( array(), array( 'track' => 'track_needed' ), false ) );
+	array( $before['problems'], $gone['problems'], isset( $gone['values']['track'] ) ), array( array(), array( 'track' => 'track_closed' ), false ) );
 $GLOBALS['filtered']['wpcpm_program_labels'] = 'track_labels';
 
 // The page.
 track_world();
 $page = WPCPM_Student_Registration_Form::render();
 
-ck( 'the form carries the tracks of the institution that asks, as JSON in the Track Builder\'s order, and no other',
+ck( 'the form carries every track once, by status and name in the Track Builder\'s order, and the statuses of each institution with a list of its own, no other institution\'s',
 	1 === preg_match( '#<form[^>]* data-wpcpm-tracks="([^"]*)"#', $page, $map ) ? html_entity_decode( $map[1], ENT_QUOTES ) : null,
-	'{"recINSTITUTION001":[["In Sensei 50h","WordPress Credits Program 50h"],["Developer Track","Developer Track"]]}' );
+	'{"all":[["In Sensei","WordPress Credits Program 150h"],["In Sensei 50h","WordPress Credits Program 50h"],["Designer Track","Designer Track"],["Developer Track","Developer Track"]],"only":[],"own":{"recINSTITUTION001":["In Sensei 50h","Developer Track"]}}' );
 
-$wrap = 1 === preg_match( '#<fieldset[^>]*wpcpm-field--track[^>]*>#', $page, $found ) ? $found[0] : '';
+$drawn = track_drawn( $page );
 
-ck( 'a fresh form draws the question in a wrapper tied to the institution\'s select by name, hidden and disabled so that it posts nothing',
-	array( false !== strpos( $wrap, ' data-wpcpm-tracks-for="wpcpm_student_registration[institution]"' ), false !== strpos( $wrap, ' hidden' ), false !== strpos( $wrap, ' disabled' ) ),
-	array( true, true, true ) );
-ck( 'with its legend, its help tied to the group, and no radio yet',
+ck( 'a fresh form asks the question at once, open, so a student without a script answers it on the first page: every track a new student can join, then Not sure yet, none picked for them',
+	array( false === strpos( $drawn['tag'], ' hidden' ) && false === strpos( $drawn['tag'], ' disabled' ), $drawn['values'], $drawn['words'], $drawn['checked'] ),
 	array(
-		false !== strpos( $page, '<legend>Which track would you like to join?' ),
-		false !== strpos( $page, 'id="wpcpm-student-registration-track-help">Your institution offers more than one track. If you have not decided yet, choose Not sure yet.</span>' ),
-		false !== strpos( $wrap, 'aria-describedby="wpcpm-student-registration-track-help"' ),
-		false !== strpos( $page, 'type="radio"' ),
+		true,
+		array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track', 'not-sure' ),
+		array( 'WordPress Credits Program 150h', 'WordPress Credits Program 50h', 'Designer Track', 'Developer Track', 'Not sure yet' ),
+		array(),
+	) );
+ck( 'tied to the institution\'s select by name, with its legend marked Required, its help tied to the group, and every radio required',
+	array(
+		false !== strpos( $drawn['tag'], ' data-wpcpm-tracks-for="wpcpm_student_registration[institution]"' ),
+		false !== strpos( $page, '<legend>Which track would you like to join? <span class="wpcpm-field__required">Required</span></legend>' ),
+		false !== strpos( $page, 'id="wpcpm-student-registration-track-help">Your choice is a wish: an Administrator decides. Not sure yet is a fine answer.</span>' ),
+		false !== strpos( $drawn['tag'], 'aria-describedby="wpcpm-student-registration-track-help"' ),
+		preg_match_all( '#type="radio"[^>]* required="required"#', $page ),
 	),
-	array( true, true, true, false ) );
+	array( true, true, true, true, 5 ) );
 ck( 'the wrapper sits straight after the study, before the tutor',
 	1 === preg_match( '#wpcpm-student-registration-study.*?wpcpm-field--track.*?wpcpm-student-registration-tutor#s', $page ), true );
 
@@ -2664,12 +2739,8 @@ $bounced = form_submit( form_posted( array( 'name' => '', 'track' => 'In Sensei'
 $again   = form_redraw( $bounced );
 $wrap    = 1 === preg_match( '#<fieldset[^>]*wpcpm-field--track[^>]*>#', $again, $found ) ? $found[0] : '';
 
-ck( 'a redraw whose institution asks draws the question visible and enabled, with the two tracks and Not sure yet as radios',
-	array(
-		false === strpos( $wrap, ' hidden' ) && false === strpos( $wrap, ' disabled' ),
-		preg_match_all( '#<input type="radio" name="wpcpm_student_registration\[track\]" value="([^"]*)"#', $again, $radios ) ? $radios[1] : array(),
-		preg_match_all( '#<span>([^<]*)</span></label>#', substr( $again, (int) strpos( $again, 'wpcpm-field--track' ), 1500 ), $texts ) ? $texts[1] : array(),
-	),
+ck( 'a redraw whose institution has two tracks ticked draws those two and Not sure yet as radios',
+	array( false === strpos( $wrap, ' hidden' ) && false === strpos( $wrap, ' disabled' ), track_drawn( $again )['values'], track_drawn( $again )['words'] ),
 	array( true, array( 'In Sensei 50h', 'Developer Track', 'not-sure' ), array( 'WordPress Credits Program 50h', 'Developer Track', 'Not sure yet' ) ) );
 ck( 'and a track the institution does not offer comes back with nothing checked',
 	preg_match_all( '#type="radio"[^>]*? checked#', $again ), 0 );
@@ -2689,12 +2760,42 @@ ck( 'a track refused is drawn with its sentence under the radios, the group desc
 	),
 	array( true, true ) );
 
-$bounced = form_submit( form_posted( array( 'institution' => 'recINSTITUTION002', 'name' => '' ) ) );
-$again   = form_redraw( $bounced );
-$wrap    = 1 === preg_match( '#<fieldset[^>]*wpcpm-field--track[^>]*>#', $again, $found ) ? $found[0] : '';
-ck( 'a redraw whose institution offers one track keeps the question hidden and disabled, with no radio',
-	array( false !== strpos( $wrap, ' hidden' ), false !== strpos( $wrap, ' disabled' ), false !== strpos( $again, 'type="radio" name="wpcpm_student_registration[track]"' ) ),
-	array( true, true, false ) );
+foreach ( array( 'one track ticked' => 'recINSTITUTION002', 'none ticked' => 'recINSTITUTION003', 'two ticked, one no longer run' => 'recINSTITUTION006' ) as $name => $id ) {
+	$drawn = track_drawn( form_redraw( form_submit( form_posted( array( 'institution' => $id, 'name' => '', 'track' => 'Designer Track' ) ) ) ) );
+
+	ck( sprintf( 'a redraw whose institution has %s draws every track a new student can join, the one picked still picked', $name ),
+		array( $drawn['values'], $drawn['checked'] ),
+		array( array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track', 'not-sure' ), array( 'Designer Track' ) ) );
+}
+
+// What is stored at an institution with none ticked: the two answers every reader of a registration reads.
+foreach ( array( 'Designer Track' => 'Designer Track', 'In Sensei' => 'WordPress Credits Program 150h', 'not-sure' => 'Not sure yet' ) as $key => $words ) {
+	track_world();
+	form_submit( form_posted( array( 'institution' => 'recINSTITUTION003', 'track' => $key ) ) );
+	$kept = form_only() ? WPCPM_Student_Registration::fields_of( form_only() ) : array();
+	ck( sprintf( 'a registration from an institution with none ticked is stored with its answer (%s) as its key and its words, as one from an institution that asked was', $key ),
+		array( $kept['track'] ?? null, $kept['track_name'] ?? null ), array( $key, $words ) );
+}
+
+// A form drawn before 1.123.162 at an institution that asked nothing then: it posts no track.
+track_world();
+$old_form = form_submit( form_posted( array( 'institution' => 'recINSTITUTION003' ) ) );
+$again    = form_redraw( $old_form );
+ck( 'a form drawn before the question was asked everywhere comes back with the question as its one problem, nothing stored',
+	array( $old_form['outcome'], $old_form['stash']['problems'], form_problem_drawn( $again, 'track' ), count( form_regs() ) ),
+	array( 'again', array( 'track' => 'track_needed' ), 'Choose a track, or Not sure yet.', 0 ) );
+ck( 'and with everything the student typed, picked and ticked',
+	array_map(
+		static function ( $html ) use ( $again ) {
+			return substr_count( $again, $html );
+		},
+		array(
+			'value="Ada Example"', 'value="ada@example.test"', '<option value="recINSTITUTION003" selected=\'selected\'>', '<option value="Technology &amp; Engineering" selected=\'selected\'>',
+			'value="Tutor Example"', 'value="tutor@example.test"', 'value="2026-12-01"', 'value="2027-03-31"', 'value="150.6"', 'value="English" checked="checked"', 'value="Polish" checked="checked"',
+			'<option value="English" selected=\'selected\'>', '>Large text.</textarea>', 'name="wpcpm_student_registration[english]" value="1" checked="checked"', 'name="wpcpm_student_registration[consent]" value="1" checked="checked"',
+		)
+	),
+	array_fill( 0, 15, 1 ) );
 
 track_world();
 $GLOBALS['record_reads'] = array();
@@ -2703,11 +2804,87 @@ ck( 'drawing the form reads the offered institutions\' records in one bulk read,
 	array( count( $GLOBALS['record_reads'] ), count( $GLOBALS['record_reads'][0] ?? array() ) > 1 ),
 	array( 1, true ) );
 
+// Two institutions with a list of their own: each name once in what the script reads.
+$GLOBALS['records']['recINSTITUTION002'] = array( WPCPM_Institution_Tracks::RECORD_KEY => array( 'In Sensei 50h', 'Designer Track' ) );
+$page = WPCPM_Student_Registration_Form::render();
+preg_match( '#<form[^>]* data-wpcpm-tracks="([^"]*)"#', $page, $map );
+ck( 'a second institution with a list of its own adds its statuses, and no track\'s name a second time',
+	array( array_keys( json_decode( html_entity_decode( $map[1] ?? '', ENT_QUOTES ), true )['own'] ?? array() ), substr_count( $map[1] ?? '', 'WordPress Credits Program 50h' ) ),
+	array( array( 'recINSTITUTION001', 'recINSTITUTION002' ), 1 ) );
+
 $GLOBALS['records'] = array();
 $page = WPCPM_Student_Registration_Form::render();
-ck( 'with no institution asking, the question is not drawn at all',
-	array( false !== strpos( $page, 'wpcpm-field--track' ), false !== strpos( $page, 'data-wpcpm-tracks' ) ),
-	array( false, false ) );
+ck( 'with no institution holding a list of its own the question is drawn all the same, with every track and nothing for the script',
+	array( track_drawn( $page )['values'], false !== strpos( $page, ' data-wpcpm-tracks="' ) ),
+	array( array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track', 'not-sure' ), false ) );
+
+// A track for ticked schools only: the Designer Track, ticked at no school, then as the one ticked track of a school.
+$GLOBALS['live_tracks'] = array( 'Designer Track' => array( 'key' => 'design', 'post' => 903 ), 'Developer Track' => array( 'key' => 'dev', 'post' => 904 ) );
+$three                  = array( 'In Sensei', 'In Sensei 50h', 'Developer Track', 'not-sure' );
+$script                 = static function ( $page ) { return 1 === preg_match( '#<form[^>]* data-wpcpm-tracks="([^"]*)"#', $page, $map ) ? json_decode( html_entity_decode( $map[1], ENT_QUOTES ), true ) : null; };
+
+track_world();
+update_option( WPCPM_Track_Choice::OPTION, array( 903 ), false );
+$page = WPCPM_Student_Registration_Form::render();
+ck( 'a track for ticked schools only, ticked nowhere, is nowhere on a fresh form: not among the radios, and not in what the script reads',
+	array( track_drawn( $page )['values'], strpos( $page, 'Designer Track' ) ), array( $three, false ) );
+
+$GLOBALS['records']['recINSTITUTION003'] = array( WPCPM_Institution_Tracks::RECORD_KEY => array( 'Designer Track' ) );
+$page = WPCPM_Student_Registration_Form::render();
+ck( 'ticked at one school, a fresh form still does not show it, and tells the script which school does',
+	array( track_drawn( $page )['values'], $script( $page )['only'] ?? null, $script( $page )['own'] ?? null, array_column( $script( $page )['all'] ?? array(), 0 ) ),
+	array( $three, array( 'Designer Track' ), array( 'recINSTITUTION001' => array( 'In Sensei 50h', 'Developer Track' ), 'recINSTITUTION003' => array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track' ) ), array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track' ) ) );
+
+$at_it = track_clean( form_posted( array( 'institution' => 'recINSTITUTION003', 'track' => 'Designer Track' ) ) );
+$drawn = track_drawn( form_redraw( form_submit( form_posted( array( 'institution' => 'recINSTITUTION003', 'name' => '', 'track' => 'Designer Track' ) ) ) ) );
+ck( 'a student there can choose it, and any track that is for every school',
+	array( $at_it['problems'], $at_it['values']['track'] ?? null, $drawn['values'], $drawn['checked'], track_clean( form_posted( array( 'institution' => 'recINSTITUTION003', 'track' => 'In Sensei' ) ) )['problems'] ),
+	array( array(), 'Designer Track', array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track', 'not-sure' ), array( 'Designer Track' ), array() ) );
+
+foreach ( array( 'two others ticked' => 'recINSTITUTION001', 'one other ticked' => 'recINSTITUTION002' ) as $name => $id ) {
+	$refused = form_submit( form_posted( array( 'institution' => $id, 'track' => 'Designer Track' ) ) );
+	$again   = form_redraw( $refused );
+
+	ck( sprintf( 'posted from a school with %s it is refused as a track the school does not offer, and is not among the ones to pick from', $name ),
+		array( $refused['stash']['problems'] ?? null, form_problem_drawn( $again, 'track' ), in_array( 'Designer Track', track_drawn( $again )['values'], true ), track_drawn( $again )['checked'] ),
+		array( array( 'track' => 'track_not_offered' ), 'Your institution does not offer that track. Choose one of the tracks listed, or Not sure yet.', false, array() ) );
+}
+
+$unnamed = form_submit( form_posted( array( 'institution' => '', 'track' => 'Designer Track' ) ) );
+ck( 'posted with no institution it is not said to be missing at theirs: the form asks for the institution first',
+	array( $unnamed['stash']['problems'] ?? null, form_problem_drawn( form_redraw( $unnamed ), 'track' ) ),
+	array( array( 'track' => 'track_before_school', 'institution' => 'required' ), 'Pick your institution first, then choose a track, or Not sure yet.' ) );
+
+// At how many schools it is ticked, as the track's page tells an Administrator: the schools a visitor is offered.
+track_world();
+$GLOBALS['uid']    = 1;
+$GLOBALS['manage'] = array( 1 );
+$ticked            = static function ( array $ids ) {
+	$GLOBALS['records'] = array_fill_keys( $ids, array( WPCPM_Institution_Tracks::RECORD_KEY => array( 'Designer Track' ) ) );
+	return WPCPM_Student_Registration_Form::ticked_at( 'Designer Track' );
+};
+ck( 'a track is counted at each school the form offers that has it ticked: none, one or more',
+	array( $ticked( array() ), $ticked( array( 'recINSTITUTION003' ) ), $ticked( array( 'recINSTITUTION001', 'recINSTITUTION002', 'recINSTITUTION003' ) ) ), array( 0, 1, 3 ) );
+ck( 'not at the test institution, which this Administrator is offered and a visitor is not, nor at a school in another stage',
+	array( isset( WPCPM_Student_Registration_Form::institutions()['recINSTITUTION005'] ), $ticked( array( 'recINSTITUTION004', 'recINSTITUTION005' ) ) ), array( true, 0 ) );
+$GLOBALS['records']['recINSTITUTION001'] = array( WPCPM_Institution_Tracks::RECORD_KEY => array( 'Developer Track' ) );
+$GLOBALS['record_reads']                 = array();
+ck( 'nor at a school that has another track ticked, and from one read of the records',
+	array( WPCPM_Student_Registration_Form::ticked_at( 'Designer Track' ), count( $GLOBALS['record_reads'] ) ), array( 0, 1 ) );
+$GLOBALS['uid']    = 0;
+$GLOBALS['manage'] = array();
+
+delete_option( WPCPM_Track_Choice::OPTION );
+unset( $GLOBALS['live_tracks'] );
+$GLOBALS['records'] = array();
+
+// The site runs no track: there is nothing to choose, so nothing is asked. The rest of the suite runs on such a site.
+unset( $GLOBALS['filtered']['wpcpm_program_labels'] );
+$page = WPCPM_Student_Registration_Form::render();
+$bare = track_clean( form_posted( array( 'track' => 'Developer Track' ) ) );
+ck( 'on a site that runs no track the question is not drawn, and a post is taken without one',
+	array( false !== strpos( $page, 'wpcpm-field--track' ), $bare['problems'], isset( $bare['values']['track'] ) ),
+	array( false, array(), false ) );
 
 $js = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/js/forms.js' );
 ck( 'the forms script documents its track hook in the header list and reads both data attributes',
@@ -4073,15 +4250,6 @@ if ( ! class_exists( 'WPCPM_Enrollment_States' ) ) {
 	final class WPCPM_Enrollment_States {
 		public static function is_current( $state ): bool {
 			return in_array( $state, array( 'registered', 'enrolled', 'paused', 'pending' ), true );
-		}
-	}
-}
-
-if ( ! class_exists( 'WPCPM_Tracks' ) ) {
-	/** The tracks the site runs, status => row, as the suite sets them. */
-	final class WPCPM_Tracks {
-		public static function live() {
-			return isset( $GLOBALS['live_tracks'] ) ? $GLOBALS['live_tracks'] : array();
 		}
 	}
 }

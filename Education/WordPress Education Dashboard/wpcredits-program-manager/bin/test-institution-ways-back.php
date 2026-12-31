@@ -184,6 +184,7 @@ foreach ( array(
 	'modules/class-wpcpm-institution-tutors.php',
 	'modules/class-wpcpm-semester-report-screen.php',
 	'modules/class-wpcpm-institution-student-form.php',
+	'modules/class-wpcpm-institution-student-track.php',
 	'modules/class-wpcpm-institution-students.php',
 	'modules/class-wpcpm-institution-resend.php',
 	'modules/class-wpcpm-institution-student-view.php',
@@ -264,6 +265,7 @@ function exits( $rec ) {
 		'semester report leave'                 => function () use ( $rec ) { call( 'WPCPM_Semester_Report_Screen', 'leave', array( 'saved', array(), '', $rec ) ); },
 		'semester report leave, a semester'     => function () use ( $rec ) { call( 'WPCPM_Semester_Report_Screen', 'leave', array( 'saved', array(), '2026-H1', $rec ) ); },
 		'student form, no referer'              => function () { call( 'WPCPM_Institution_Student_Form', 'bounce', array( 'saved', '', 'recSTUDENTRE00001' ) ); },
+		'student track, no referer'             => function () { call( 'WPCPM_Institution_Student_Track', 'bounce', array( 'saved', 'recSTUDENTRE00001', 'track-a' ) ); },
 		'student status, no referer'            => function () { call( 'WPCPM_Institution_Students', 'bounce', array( 'changed', '', 'recSTUDENTRE00001' ) ); },
 		'resend, no referer'                    => function () { call( 'WPCPM_Institution_Resend', 'bounce', array( 'sent', 12 ) ); },
 		'sponsor events, institution'           => function () { wp_safe_redirect( WPCPM_Sponsor_Event_List::back_to( WPCPM_Sponsor_Event_List::BACK_INSTITUTION, get_current_user_id() ) ); wpcpm_ways_back_exit(); },
@@ -289,7 +291,7 @@ function exit_url( $name, $who, $rec, $referer = false, array $post = array() ) 
 	$GLOBALS['uid']      = 'admin' === $who ? 4 : 20;
 	$GLOBALS['referer']  = $referer;
 	$GLOBALS['redirect'] = '';
-	// The request names the school only where the form's action address carries it: never for the four forms that
+	// The request names the school only where the form's action address carries it: never for the five forms that
 	// post to a bare admin-post.php (`bare_forms()`), whose way back is their referer.
 	$_GET                = 'admin' === $who && ! in_array( $name, bare_forms(), true ) ? array( 'wpcpm_institution_view' => $rec ) : array();
 	$_POST               = $post;
@@ -306,14 +308,14 @@ function exit_url( $name, $who, $rec, $referer = false, array $post = array() ) 
 }
 
 /**
- * The four forms that post to a bare admin-post.php, with no school in the address or the form: the student's form,
- * its status and its invitation, and the details withdrawal. Their ordinary way back is the referer their nonce field
+ * The five forms that post to a bare admin-post.php, with no school in the address or the form: the student's form,
+ * its track, its status and its invitation, and the details withdrawal. Their ordinary way back is the referer their nonce field
  * prints; with none, an Administrator lands on the view with no school (the choice), and the message waits there.
  *
  * @return string[] Row names.
  */
 function bare_forms() {
-	return array( 'details request bounce, no referer', 'student form, no referer', 'student status, no referer', 'resend, no referer' );
+	return array( 'details request bounce, no referer', 'student form, no referer', 'student track, no referer', 'student status, no referer', 'resend, no referer' );
 }
 
 /** Whether a channel is waiting in the reader's flash, read from the meta and not through the flash's memo. */
@@ -343,6 +345,7 @@ $rows = array(
 	array( 'semester report leave',                 'reports',      '#wpcpm-report',                             WPCPM_Semester_Report_Screen::FLASH ),
 	array( 'semester report leave, a semester',     'reports',      '#wpcpm-report',                             WPCPM_Semester_Report_Screen::FLASH ),
 	array( 'student form, no referer',              'students',     '#wpcpm-student-form',                       WPCPM_Institution_Student_Form::FLASH ),
+	array( 'student track, no referer',             'students',     '#' . WPCPM_Institution_Student_Track::OUTCOME_ID, WPCPM_Institution_Student_Track::FLASH ),
 	array( 'student status, no referer',            'students',     '#wpcpm-student-status',                     WPCPM_Institution_Students::FLASH ),
 	array( 'resend, no referer',                    'students',     '#wpcpm-student-invite',                     WPCPM_Institution_Resend::FLASH ),
 	array( 'sponsor events, institution',           'events',       '#wpcpm-sevents',                            '' ),
@@ -367,6 +370,7 @@ $takers = array(
 	WPCPM_Semester_Report_Screen::FLASH           => array( 'report', 'WPCPM_Semester_Report_Screen', 'WPCPM_Flash::take( self::FLASH )', array() ),
 	WPCPM_Institution_Student_Form::FLASH         => array( 'student-form', 'WPCPM_Institution_Student_Form', 'WPCPM_Flash::take( self::FLASH )', array( 'WPCPM_Institution_Student_View', 'WPCPM_Institution_Roster_View' ) ),
 	'kept: student form'                          => array( 'student-form', 'WPCPM_Institution_Student_Form', 'WPCPM_Flash::kept( self::kept_form( $record ) )', array( 'WPCPM_Institution_Student_View', 'WPCPM_Institution_Roster_View' ) ),
+	WPCPM_Institution_Student_Track::FLASH        => array( 'roster', 'WPCPM_Institution_Roster_View', 'echo WPCPM_Institution_Student_Track::outcome();', array() ),
 	WPCPM_Institution_Students::FLASH             => array( 'student-status', 'WPCPM_Institution_Students', 'WPCPM_Flash::take( self::FLASH )', array( 'WPCPM_Institution_Student_View', 'WPCPM_Institution_Roster_View' ) ),
 	WPCPM_Institution_Resend::FLASH               => array( 'student-invite', 'WPCPM_Institution_Resend', 'WPCPM_Flash::take( self::FLASH )', array( 'WPCPM_Institution_Student_View', 'WPCPM_Institution_Roster_View' ) ),
 	WPCPM_Institutions::FLASH                     => array( 'agreement', 'WPCPM_Institution_Panel', 'WPCPM_Flash::take( WPCPM_Institutions::FLASH )', array() ),
@@ -384,6 +388,7 @@ function class_source( $class ) {
 		'WPCPM_Institution_Tutors'       => 'class-wpcpm-institution-tutors.php',
 		'WPCPM_Semester_Report_Screen'   => 'class-wpcpm-semester-report-screen.php',
 		'WPCPM_Institution_Student_Form' => 'class-wpcpm-institution-student-form.php',
+		'WPCPM_Institution_Student_Track' => 'class-wpcpm-institution-student-track.php',
 		'WPCPM_Institution_Students'     => 'class-wpcpm-institution-students.php',
 		'WPCPM_Institution_Resend'       => 'class-wpcpm-institution-resend.php',
 		'WPCPM_Institution_Student_View' => 'class-wpcpm-institution-student-view.php',
@@ -464,23 +469,25 @@ foreach ( $rows as $r ) {
 
 /* ---- Ruling 4: a referer is kept whole; only the fallback changed ---- */
 
-// The four forms that post no school: the referer an Administrator's page really sends comes back whole, the school
+// The five forms that post no school: the referer an Administrator's page really sends comes back whole, the school
 // in it, at the card (the withdrawal names its card, as its form posts it).
 $details_post = array( WPCPM_Institution_Request::RETURN_FIELD => WPCPM_Institution_Request::DETAILS_ANCHOR );
 foreach ( array(
 	array( 'details request bounce, no referer', 'institution', $details_post, '#wpcpm-details' ),
 	array( 'student form, no referer', 'students', array(), '#wpcpm-student-form' ),
+	array( 'student track, no referer', 'students', array(), '#' . WPCPM_Institution_Student_Track::OUTCOME_ID ),
 	array( 'student status, no referer', 'students', array(), '#wpcpm-student-status' ),
 	array( 'resend, no referer', 'students', array(), '#wpcpm-student-invite' ),
 ) as $b ) {
 	$from = $page . '?wpcpm_view=' . $b[1] . '&wpcpm_institution_view=' . $rec;
 	ck( "$b[0], Administrator, from their page: the referer whole, the school in it", exit_url( $b[0], 'admin', $rec, $from, $b[2] ), $from . $b[3] );
 }
-// That referer is the ordinary case: each of the four forms prints WordPress's referer field with its nonce
+// That referer is the ordinary case: each of the five forms prints WordPress's referer field with its nonce
 // (`WPCPM_UI::nonce()` with its referer argument left at true), read from the form's own source: the stretch from the
 // form's opening up to its nonce.
 foreach ( array(
 	'student'            => array( 'WPCPM_Institution_Student_Form', 'WPCPM_UI::nonce( self::nonce_action( $record ) )' ),
+	'student track'      => array( 'WPCPM_Institution_Student_Track', 'WPCPM_UI::nonce( self::ACTION . \'_\' . $record[\'key\'] )' ),
 	'student status'     => array( 'WPCPM_Institution_Students', 'WPCPM_UI::nonce( self::nonce_action( $record, $state ) )' ),
 	'resend'             => array( 'WPCPM_Institution_Resend', 'WPCPM_UI::nonce( self::nonce_action( $user_id ) )' ),
 	'details withdrawal' => array( 'WPCPM_Institution_Details_Card', 'WPCPM_UI::nonce( WPCPM_Institution_Request::ACTION_DETAILS_WITHDRAW . \'_\' . $request )' ),

@@ -167,7 +167,7 @@ abstract class WPCPM_Bulk {
 			return new WP_Error( 'wpcpm_bulk_many', sprintf( $words['many'], number_format_i18n( count( $keys ) ), number_format_i18n( static::MAX ) ) );
 		}
 
-		foreach ( self::drawn( static::records( $keys ) ) as $key => $drawn ) {
+		foreach ( self::drawn( static::records( $keys ), $action ) as $key => $drawn ) {
 			$rows[ (string) $key ] = $drawn;
 		}
 
@@ -183,19 +183,34 @@ abstract class WPCPM_Bulk {
 	 * anybody's address.
 	 *
 	 * @param array[] $records The records, by key.
-	 * @return array<string, string> By key: the state, a space, the digest.
+	 * @param string  $action  The action of the draft, for what else it is decided on (`decided_on()`).
+	 * @return array<string, string> By key: the state, a space, the digest, then what else the action is decided on.
 	 */
-	protected static function drawn( array $records ): array {
+	protected static function drawn( array $records, string $action = '' ): array {
 		$out = array();
 
 		// One query for them all: a draft can hold thousands.
 		cache_users( array_values( array_unique( array_filter( array_map( 'intval', array_column( $records, 'user_id' ) ) ) ) ) );
 
 		foreach ( $records as $key => $record ) {
-			$out[ $key ] = $record['state'] . ' ' . md5( strtolower( implode( ' ', static::reached( $record ) ) ) );
+			$out[ $key ] = $record['state'] . ' ' . md5( strtolower( implode( ' ', static::reached( $record ) ) ) ) . static::decided_on( $action, $record );
 		}
 
 		return $out;
+	}
+
+	/**
+	 * What else of a record the reader decides on, beside its state and its address: a list whose page shows more that an
+	 * action uses adds it here, and a press leaves out whoever has another by then.
+	 *
+	 * @param string $action The action.
+	 * @param array  $record The record.
+	 * @return string '' for nothing, as most actions.
+	 */
+	protected static function decided_on( string $action, array $record ): string {
+		unset( $action, $record );
+
+		return '';
 	}
 
 	/**
@@ -363,15 +378,16 @@ abstract class WPCPM_Bulk {
 	 * @param array $draft `drafted()`'s.
 	 * @return array{fits: array[], out: array[], changed: string[]} `fits`: records by key. `out`: a list, each `why` (a
 	 *         sentence with `NAMES` where the names go) and `names`. `changed`: the names of those whose state, account or
-	 *         address is not the one the draft was made for, who are in neither of the others.
+	 *         address, or what else the action is decided on, is not the one the draft was made for, who are in neither of
+	 *         the others.
 	 */
 	public static function sorted( array $draft ): array {
 		$fits    = array();
 		$out     = array();
 		$changed = array();
 		$asked   = array();
-		$records = static::records( array_map( 'strval', array_keys( $draft['rows'] ) ) );
-		$drawn   = self::drawn( $records );
+		$records = static::made_ready( static::records( array_map( 'strval', array_keys( $draft['rows'] ) ) ) );
+		$drawn   = self::drawn( $records, $draft['action'] );
 		$facts   = self::invites( $draft['action'] ) ? WPCPM_Invites::facts( array_column( $records, 'user_id' ) ) : array();
 
 		foreach ( $records as $key => $record ) {
@@ -411,6 +427,17 @@ abstract class WPCPM_Bulk {
 			'out'     => $left,
 			'changed' => $changed,
 		);
+	}
+
+	/**
+	 * A draft's records with what a list reads beside them, read once for all of them and not once for each; most lists
+	 * need nothing.
+	 *
+	 * @param array[] $records The records, by key.
+	 * @return array[] The same, by key.
+	 */
+	protected static function made_ready( array $records ): array {
+		return $records;
 	}
 
 	/**

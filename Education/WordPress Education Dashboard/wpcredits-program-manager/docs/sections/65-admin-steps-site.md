@@ -114,6 +114,8 @@ Each level is for one group. For students and mentors together, choose **Student
 
 ### Build and publish a new track
 
+{{picture:workflow-new-track}}
+
 1. On the Administrator Dashboard, choose **Track Builder** and press **New track**. To start from a track you have, open it and press **Duplicate this track**.
 2. Fill in **Name** and press **Create the track**, or **Make the copy**.
 3. Press **Change the details**, set the **Hours target** and press **Save the track**.
@@ -159,6 +161,14 @@ The site does not show a saved link. **Set** means that there is one.
 
 A link counts for the course the track had when you saved it. If you give the track another course, **Track** and **Publish** show *To do* beside the link until you replace it.
 
+### Show a track only to some schools' students
+
+1. On the Administrator Dashboard, choose **Track Builder** and open the track.
+2. Under **Who can choose this track**, choose **Only students at schools that have it ticked** and press **Save**. It counts at once.
+3. Tick the track on the details of each of those schools. See [[Correct a school's details and its tracks]].
+
+This changes the registration form only. Schools and Administrators can still put any student on the track.
+
 ### Set a track's certificate
 
 A student who has done what the certificate asks sees a code on their Student Report Card. The track has to be live first.
@@ -191,7 +201,7 @@ A student who has done what the certificate asks sees a code on their Student Re
 
 You cannot put anybody on the track until you publish it again. Its questions and history stay.
 
-**If it goes wrong:** The page says how many students keep the track on the site. Past students count too, because their answers are read with its questions. The program's four original tracks always stay. If somebody published the track after you opened the page, nothing changes. Read what is live now, then press the button again.
+**If it goes wrong:** The page says how many students keep the track on the site. Past students count too, because their answers are read with its questions. A student who waits for a decision does not keep it. The page says how many of them asked for it or had it chosen by their school. The program's four original tracks always stay. If somebody published the track after you opened the page, nothing changes. Read what is live now, then press the button again.
 
 ### Switch quiet-student reminders on or off
 
@@ -200,7 +210,7 @@ You cannot put anybody on the track until you publish it again. Its questions an
 3. Set **Days of quiet**.
 4. Press **Save**.
 
-With **On**, a student gets one reminder each time they go quiet, and the mentor gets a list.
+With **On**, a student gets one reminder each time they go quiet, and the mentor gets a list. A student who is quiet already when you choose **On** gets none until the next time.
 
 ### Set up Need help? and the AI Mentor
 

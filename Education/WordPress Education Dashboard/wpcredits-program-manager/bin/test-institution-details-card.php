@@ -501,7 +501,12 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-policy.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-roster.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-request.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-choice.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+/** The live tracks, status => row, as a check sets them. */
+final class WPCPM_Tracks {
+	public static function live() { return $GLOBALS['live_tracks'] ?? array(); }
+}
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-details-card.php';
 
@@ -1539,6 +1544,22 @@ ck( 'and the card reads the busy sentence', has( plain( $page ), WPCPM_Instituti
 WPCPM_Lock::release( 'wpcpm_req_lock_details_' . A, $token );
 ck( 'the lock free, the same post saves', array( post_tracks( 1, array( 'In Sensei', 'Developer Track' ) ), $GLOBALS['records'][ A ]['tracks_offered'], count( audit( A, 'tracks_saved' ) ), WPCPM_Lock::take( 'wpcpm_req_lock_details_' . A, 300 ) !== '' ), array( tracks_back( A ), array( 'In Sensei', 'Developer Track' ), 1, true ) );
 
+// A track for ticked schools only (1.123.162): the one box that says why it matters to tick it. The first drawing
+// takes the last save's message with it.
+draw( 1 );
+$tracks_plain                              = array( tracks_part( draw( 1 ) ), tracks_part( draw( 7 ) ) );
+$GLOBALS['live_tracks']                    = array( 'Designer Track' => array( 'key' => 'design', 'post' => 903 ), 'Developer Track' => array( 'key' => 'dev', 'post' => 904 ) );
+$GLOBALS['opts']['wpcpm_track_ticked_only'] = array( 903 );
+$tracks_marked                             = array( tracks_part( draw( 1 ) ), tracks_part( draw( 7 ) ) );
+$tracks_word                               = '<span class="wpcpm-ui-choice__hint" id="wpcpm-details-tracks-offered-DesignerTrack-hint">only shown to students where ticked</span>';
+ck( 'a track for ticked schools only says so under its name, muted, for the Administrator who ticks it; no other track does, and nothing else on the section changes', array(
+	substr_count( $tracks_marked[0], $tracks_word ),
+	substr_count( $tracks_marked[0], 'only shown to students' ),
+	str_replace( array( $tracks_word, ' aria-labelledby="wpcpm-details-tracks-offered-DesignerTrack-words" aria-describedby="wpcpm-details-tracks-offered-DesignerTrack-hint"' ), '', $tracks_marked[0] ) === $tracks_plain[0],
+	'' !== $tracks_plain[1] && $tracks_marked[1] === $tracks_plain[1],
+), array( 1, 1, true, true ) );
+unset( $GLOBALS['live_tracks'], $GLOBALS['opts']['wpcpm_track_ticked_only'] );
+
 $tracks_src                                = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php' );
 $handler                                   = (string) method_body( $tracks_src, 'handle_save' );
 ck( 'the handler checks the nonce, the record, the policy, the manager ground, and only then saves', array(
@@ -1985,6 +2006,8 @@ ck( 'and the view\'s three cards together, every details state with every people
 // before it was deleted (Task 23): digests of `t19_forms()` and of `t19_words()` (the old lead left out, as the view's
 // lede says it), each of the drawing with the request ID and the days masked. The parts are held to them. The
 // words digests were taken again when Greek joined the language list: each is the old one with that word added.
+// The digests of the 16 states that draw Change the tracks were taken again in 1.123.162, when its hint changed: with
+// the old hint put back, each is the old one.
 $t19_old_pins = array(
 	'forms' => array(
 		'representative, filled' => '06c1491e857dc09ac600cde5a3795c4a',
@@ -2041,26 +2064,26 @@ $t19_old_pins = array(
 		'representative, the second group refused, typing kept' => '44be165ba0514639bd9109ee6f8aca40',
 		'representative, a request waiting' => 'e6f1ad0f43560ffde2b48f4892c3c6e3',
 		'representative, long words, a request waiting' => 'eb179dcc4d3df9e7b31dac5819231da8',
-		'Administrator, a request waiting' => 'a9aa33a15d6791ed5f18e7be619524cf',
-		'Administrator, a request waiting, no Administrator Dashboard' => '34c6e709cb6b372d5873d4f71f606d03',
+		'Administrator, a request waiting' => '0384b80c2bb8f0ba277d024127fe91eb',
+		'Administrator, a request waiting, no Administrator Dashboard' => '09f281d221681aa4b882069c48a45174',
 		'representative, an approved request' => '72b6787b9ef89301ddc98e79e939960c',
 		'representative, a declined request with a note' => 'dfffffaba1725c19201e6ffaa6d44d12',
 		'representative, a declined request' => 'aea07b4cf6ad2a67ae2bac2f457cd7ed',
-		'Administrator, filled' => 'f59423e0c8daa62517c342f834fab941',
-		'Administrator, long words, four tracks' => 'a3e301c643970999ee30d87fcd7b7bd0',
-		'Administrator, nothing recorded, nobody assigned, no track' => '4b9ce113d134a455cc1677d167c36503',
-		'Administrator, an account no longer an Administrator' => 'b4cd17d99c9ae47bf46f1ce0b5557aaa',
-		'Administrator, the second group refused' => '3b9403f3263ff759982941f6aeb660b9',
-		'Administrator, a school whose agreement is not settled' => '2ec6e6131c9b125e77f445e63e54fe59',
-		'Administrator, the tracks saved' => 'f59423e0c8daa62517c342f834fab941',
-		'Administrator, the tracks refused' => '71ca1f81cfca87c9b89487c4569340c3',
-		'Administrator, the assignment saved' => '7dc6500f1dcfc7308008b56e07a44187',
-		'Administrator, the assignment refused' => '9fea472e2f2be97e75f358f20e64bafa',
+		'Administrator, filled' => 'c010ed8d966a0b91d967828b40a7a3dd',
+		'Administrator, long words, four tracks' => 'd7e8d48566e5c2eb383695ab83765045',
+		'Administrator, nothing recorded, nobody assigned, no track' => 'a657b455fc2ba8ca084955253596665d',
+		'Administrator, an account no longer an Administrator' => '5636c823c9fb5cf4cb5536047853a99b',
+		'Administrator, the second group refused' => '42c8770903ea7baa0d6128e200995f4a',
+		'Administrator, a school whose agreement is not settled' => '06b386b5c1e8b0bffa188daf2425d04f',
+		'Administrator, the tracks saved' => 'c010ed8d966a0b91d967828b40a7a3dd',
+		'Administrator, the tracks refused' => '7bdd83b973e660265860b50432a6549b',
+		'Administrator, the assignment saved' => '9603d1130d57aa43acf151f6e1768ac5',
+		'Administrator, the assignment refused' => '4d154f2bfbaebedb86c431760b545212',
 		'representative, a sentence said' => 'e0b320616d3c801f2a364dc05042ffd4',
 		'tutor' => '40cd750bba9870f18aada2478b24840a',
 		'representative of a school whose agreement is not settled' => '40cd750bba9870f18aada2478b24840a',
 		'member of another school' => '40cd750bba9870f18aada2478b24840a',
-		'hostile, an Administrator' => 'd3c99530a0484de433bba31ed11c8062',
+		'hostile, an Administrator' => '6b30ef6c069a84d8ec8dded2a63e5e99',
 		'hostile, a representative' => 'ac99059c63cfa2eb4d478ae738076f18',
 		'hostile, a declined request' => '1f5620552f828f2a959570bb69119a0c',
 		'hostile, a request waiting' => '724f4342c94c2390fa12dff82e0443fc',
@@ -2071,9 +2094,9 @@ $t19_old_pins = array(
 		'message: airtable' => '19450a1592134553755d673ad20e47d2',
 		'message: refused-now' => '74984b086779108fc95c7d112ea4961a',
 		'message: refused-checked' => '52439d71c9c0ba13639f57ba325b63df',
-		'message: tracks-saved' => 'f59423e0c8daa62517c342f834fab941',
-		'message: assignment-emailed' => '7dc6500f1dcfc7308008b56e07a44187',
-		'message: assignment-saved' => 'f9c4fb10b6cbd44336802bc832fc2987',
+		'message: tracks-saved' => 'c010ed8d966a0b91d967828b40a7a3dd',
+		'message: assignment-emailed' => '9603d1130d57aa43acf151f6e1768ac5',
+		'message: assignment-saved' => '3aa3fad03acc061265e22458ce29fafe',
 		'message: saving-busy' => '83e47283fed8ee40af6e0d3b71249b8c',
 		'message: withdrawn' => '283368bab7d58cb20249a65cf5fd4474',
 		'message: withdrawn-already' => '9badf88f1bfcad3b898dfe226b5a5eaa',
@@ -2372,7 +2395,7 @@ ck( 'four tracks, four rows; none, the one muted line', array( substr_count( t19
 $t19_tr_fold = t19_fold( $t19_new['Administrator, filled'], 'wpcpm-details-tracks' );
 ck( 'an Administrator\'s Change the tracks: an inner fold, closed, a choice group of every track the site runs, its hint, one primary', array(
 	0 === strpos( $t19_tr_fold, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-details-tracks"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Change the tracks</span></span>' ),
-	has( $t19_tr_fold, '<fieldset class="wpcpm-ui-choices" aria-describedby="wpcpm-details-tracks-offered-hint"><legend class="wpcpm-ui-choices__legend">Tracks offered</legend><p class="wpcpm-ui-field__hint" id="wpcpm-details-tracks-offered-hint">Students are asked which track they want when two or more are ticked.</p>' ),
+	has( $t19_tr_fold, '<fieldset class="wpcpm-ui-choices" aria-describedby="wpcpm-details-tracks-offered-hint"><legend class="wpcpm-ui-choices__legend">Tracks offered</legend><p class="wpcpm-ui-field__hint" id="wpcpm-details-tracks-offered-hint">With two or more ticked, students who register choose among those only. Otherwise they see every track that is open to all schools, and the one that is ticked.</p>' ),
 	substr_count( $t19_tr_fold, 'name="wpcpm_tracks_offered[]"' ),
 	substr_count( $t19_tr_fold, 'name="wpcpm_tracks_offered[]" value="In Sensei" checked>' ) + substr_count( $t19_tr_fold, 'name="wpcpm_tracks_offered[]" value="Developer Track" checked>' ),
 	has( $t19_tr_fold, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Save tracks</button></div>' ),
@@ -2392,7 +2415,8 @@ ck( 'an Administrator\'s Assigned Administrator: the one row, then Change who fo
 
 $t19_facts = array();
 foreach ( $t19_states as $t19_name => $t19_state ) {
-	if ( md5( serialize( t19_words( t19_mask( $t19_new[ $t19_name ] ) ) ) ) !== $t19_old_pins['words'][ $t19_name ] ) {
+	// The hint under the tracks' boxes says since 1.123.162 which tracks are seen (checked above), so its old words are put back.
+	if ( md5( serialize( t19_words( t19_mask( str_replace( 'they see every track that is open to all schools, and the one that is ticked.', 'they see every track.', $t19_new[ $t19_name ] ) ) ) ) ) !== $t19_old_pins['words'][ $t19_name ] ) {
 		$t19_facts[] = $t19_name;
 	}
 }

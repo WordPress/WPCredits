@@ -1976,6 +1976,20 @@ ck( 'both at one school: her card is the decided enrollment\'s, with nothing of 
 	array( array(), array( 'Mentor Alpha', 'mentor.alpha@', 'Tutor Alpha', 'Alpha Studies' ), false, '2026-07-06 to 2026-12-18', 'recSTU0000000076S', 'recSTU0000000076S', array( 'Alpha Studies', '2026-07-06' ), true )
 ) );
 ck( 'no card of the four cases holds her address or a tutor\'s', count( array_filter( array_merge( $a_first_cards, $b_first_cards, $a_current_cards, $one_place_cards ), static function ( $html ) { return has( $html, 'zdzblo.lakowe@' ) || has( $html, 'example.edu' ); } ) ), 0 );
+
+// The track of a student who waits, chosen on their card too when they have an account: asked for the enrollment the card
+// draws. The class has a suite of its own (bin/test-institution-student-track.php).
+if ( ! class_exists( 'WPCPM_Institution_Student_Track' ) ) {
+	class WPCPM_Institution_Student_Track {
+		public static function form( $key ) { return '<form data-track-of="' . $key . '"></form>'; }
+	}
+}
+$track_card = card_as( 70, $school_a, 61 );
+ck( 'the track\'s form stands once on the card, under the details and before the report, for the enrollment the card draws', array(
+	substr_count( $track_card, 'data-track-of="recSTU0000000076S"' ),
+	strpos( $track_card, '</table>' ) < strpos( $track_card, 'data-track-of' ),
+	strpos( $track_card, 'data-track-of' ) < strpos( $track_card, WPCPM_Institution_Student_Form::ANCHOR ),
+), array( 1, true, true ) );
 $GLOBALS['on_site'] = false;
 forget_case();
 

@@ -73,7 +73,7 @@ See [[Check these things before you delete the plugin]].
 
 ## Semester reports
 
-- The site drafts a report when every student of the semester has finished, or 45 days after it ended. **Days to wait for the last students** in Settings changes the 45.
+- After the semester has ended, the site drafts a report once every student has finished, or 45 days later at the latest. **Days to wait for the last students** in Settings changes the 45.
 - It drafts ten reports a day at most. To have one sooner, press **Draft now** in **Semester reports**, under **Due for drafting**.
 - **Ask the students** writes to each student once in 30 days at most.
 - If the school has no account, nobody is emailed. Send the PDF yourself.
@@ -130,7 +130,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 | **To students** | When |
 |---|---|
-| **Invitation: student** | You press **Send invite**, or the school presses **Resend invitation** |
+| **Invitation: student** | You enroll a new student, you press **Send invite**, or the school presses **Resend invitation** |
 | **Track welcome:** and the track's name | They are enrolled and have a mentor |
 | **Not continuing, to the student** | You press **Not continuing**. The school and the tutor get it too |
 | **Dropped out, to the student** | You press **Drop out**, for any reason but **Withdrew**. The school and the tutor get it too |

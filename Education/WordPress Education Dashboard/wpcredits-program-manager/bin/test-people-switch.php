@@ -4666,7 +4666,7 @@ if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
 	class WPCPM_Administrators_Dashboard { public static function view_url( $view = 'overview' ) { return home_url( '/administrators/' ); } }
 }
 if ( ! class_exists( 'WPCPM_Mentors_Sync' ) ) {
-	class WPCPM_Mentors_Sync { public static function fields() { return array(); } }
+	class WPCPM_Mentors_Sync { public static function fields() { return array( 'student_requested_track' => 'Requested track', 'student_import_key' => 'Site import key' ); } }
 }
 if ( ! class_exists( 'WPCPM_Student_Airtable_Row' ) ) {
 	class WPCPM_Student_Airtable_Row {
@@ -4680,6 +4680,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-guard.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-process.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-track.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-emails.php';
 // The cron, as far as the eighth step books the daily deletion of the saved comparison: each event by its hook.
 $GLOBALS['sw_cron'] = array();

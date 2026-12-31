@@ -3,6 +3,8 @@
 1. A company applies on the site, and you approve it. The site makes its account, a first offer in draft, and sends an invitation.
 2. The company sends you offers and posts, and you approve each one. Students and mentors see them after that.
 
+{{picture:workflow-sponsor-joins}}
+
 A signed agreement is optional.
 
 The pages for sponsors are under **Sponsors** in the menu of the Administrator Dashboard: **All sponsors** and **Offers and codes**.
@@ -13,7 +15,7 @@ Under the company's name are its pages: **Overview**, **Record**, **Accounts**, 
 
 ### Review a company's application
 
-You get the email "New sponsor application from {company}".
+You get the email "New sponsor application from {company}". An application the spam checks hold sends no email, so look at the list too.
 
 1. On **Overview**, press **Review** on **Sponsor applications**. The one that has waited longest is open. For another, press its name.
 2. Read the lines under the company's name. They say if the company is already on the site, and why the anti-spam checks held an application. No lines means that nothing was noticed.
@@ -21,14 +23,14 @@ You get the email "New sponsor application from {company}".
 
 | Button | What happens |
 |---|---|
-| **Approve** | The company gets its account, and the contact gets a link to set a password |
+| **Approve**, then **Approve the application** | The company gets its account, and the contact gets a link to set a password |
 | **Ask a question** | The contact gets your question and replies to you |
 | **Reject** | The company gets a short email without your reason |
 | **Reject as spam** | Nobody is emailed |
 
 To decide again on a rejected or spam application, open **decided applications** at the end of the card, press the company's line, then **Put back in the queue**. **Delete for good** removes every answer. You cannot undo it.
 
-**If it goes wrong:** An approval that stopped halfway? Press **Approve** again.
+**If it goes wrong:** An approval that stopped halfway? Press **Approve** again. If the page says that the address already has an account, nothing was approved. Look at that account first.
 
 ### Add a company that never applied
 

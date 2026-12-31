@@ -777,13 +777,15 @@ if ( ! class_exists( 'WPCPM_Institution_Roster_View' ) ) {
 		}
 		/** The cohort the Students view opens on (Task 6); the rule is the roster view suite's. */
 		public static function opening_cohort( string $record ): string { return (string) ( $GLOBALS['opening_cohort'] ?? '2026-H1' ); }
+		/** Nobody waits for a decision in this suite (1.123.162). */
+		public static function waiting_cohorts( string $record ): array { return array(); }
 		public static function cohort_from_request() {
 			$asked = WPCPM_Request::text( self::ARG_COHORT );
 			return WPCPM_Cohort::is_key( $asked ) ? $asked : '';
 		}
 		public static function filters_from_request() {
 			$status = WPCPM_Request::key( self::ARG_STATUS );
-			$groups = array( 'current', 'waiting', 'finished', 'not_started' );
+			$groups = array( 'registered', 'current', 'waiting', 'finished', 'not_started' );
 			return array(
 				'status' => in_array( $status, $groups, true ) ? $status : '',
 				'search' => trim( WPCPM_Request::text( self::ARG_SEARCH ) ),

@@ -547,9 +547,9 @@
 	font-weight: 600;
 }
 
-/* "What happens next" and "Good to know", set as quiet small headings. Never upper-cased: a bold-only
-   paragraph may name WordPress. */
-.wpcpm-frame .wpcpm-guide__body p:has( > strong:only-child ) {
+/* The label over a table, set as a quiet small heading. The builder (bin/build-docs.php) marks it: a selector
+   cannot see the words around a bold name. Never upper-cased: a label may name WordPress. */
+.wpcpm-frame .wpcpm-guide__body p.wpcpm-guide-label {
 	color: var( --wpcpm-f-muted );
 	font-family: var( --wpcpm-f-sans );
 	font-size: 13px;
@@ -558,7 +558,7 @@
 	margin-block: 24px 6px;
 }
 
-.wpcpm-guide__body p > strong:only-child {
+.wpcpm-guide__body p.wpcpm-guide-label > strong {
 	font-weight: 600;
 }
 
@@ -659,7 +659,8 @@
 	color: var( --wpcpm-f-ink-2 );
 }
 
-.wpcpm-frame .wpcpm-guide-clip {
+.wpcpm-frame .wpcpm-guide-clip,
+.wpcpm-frame .wpcpm-guide-picture {
 	margin-inline: 0;
 	max-width: 100%;
 }
@@ -674,11 +675,43 @@
 	width: 100%;
 }
 
-.wpcpm-frame .wpcpm-guide-clip figcaption {
+.wpcpm-frame .wpcpm-guide-clip figcaption,
+.wpcpm-frame .wpcpm-guide-picture figcaption {
 	color: var( --wpcpm-f-muted );
 	font-size: 13px;
 	line-height: 1.5;
 	margin-top: 8px;
+}
+
+/* A workflow picture is drawn for twice the column, so WordPress enlarges it on a press. Its button stays in
+   sight: core shows it only under a pointer, and nothing else says the picture opens. */
+.wpcpm-frame .wpcpm-guide-picture .lightbox-trigger {
+	opacity: 1;
+}
+
+/* Where enlarging gains nothing, the picture keeps a size its words can be read at and scrolls in its own box,
+   from left to right as it is read. The caption stays in view. */
+@container wpcpm-main ( max-width: 719px ) {
+	.wpcpm-frame .wpcpm-guide-picture {
+		overflow-x: auto;
+		position: relative;
+	}
+
+	.wpcpm-frame .wpcpm-guide-picture img {
+		max-width: none;
+		pointer-events: none;
+		width: 960px;
+	}
+
+	.wpcpm-frame .wpcpm-guide-picture .lightbox-trigger {
+		display: none;
+	}
+
+	.wpcpm-frame .wpcpm-guide-picture figcaption {
+		inset-inline-start: 0;
+		position: sticky;
+		width: fit-content;
+	}
 }
 
 /* ---------- Too narrow for the column ---------- */

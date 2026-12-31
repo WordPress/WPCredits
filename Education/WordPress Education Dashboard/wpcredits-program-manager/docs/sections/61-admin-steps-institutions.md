@@ -5,13 +5,15 @@
 3. The school enrolls its students, or you do it for them.
 4. After the semester, the site drafts a report. You check it and approve it.
 
+{{picture:workflow-school-joins}}
+
 A school that has not applied yet is a lead. Leads and schools are both in **Partnerships**.
 
 The pages for schools are under **Institutions** in the menu. To open a school's page, choose **Partnerships**, type the school's name in **Find a school** and press its name in the list.
 
 ### Review a school's application
 
-You get the email "New institution application from {school}" or "{school} is assigned to you".
+You get the email "New institution application from {school}" or "{school} is assigned to you". An application the spam checks hold sends no email, so look at the list too.
 
 1. On **Overview**, press **Review** on **Institution applications**. The one that has waited longest is open. For another, press its name.
 2. Read **Before you decide**. It says if the email address is confirmed and if the school is already on the site.
@@ -26,7 +28,7 @@ You get the email "New institution application from {school}" or "{school} is as
 
 Once you approve, you cannot remove the school's record.
 
-**If it goes wrong:** **Send the confirmation link again** means the contact has not confirmed the email address. Press it, and approve once they have. Do the same when the page says **No acknowledgement was sent when it arrived**. An approval that stopped halfway? Press **Approve** again.
+**If it goes wrong:** **Send the confirmation link again** means the contact has not confirmed the email address. Press it, and approve once they have. Do the same when the page says **No acknowledgement was sent when it arrived**. An approval that stopped halfway? Press **Approve** again. If the page says that the address already has an account, nothing was approved. Look at that account first.
 
 ### Find an application that is not on the card
 
@@ -72,7 +74,7 @@ You get the email "Signed agreement from {school} is waiting for review".
 2. Press **Download the signed agreement** and check it against the list above the link.
 3. If it is right, press **Accept it**. If not, press **Return with a note**, write what has to change and press **Return it with this note**.
 
-The school is emailed either way. Once you accept, its Institution Dashboard opens.
+The school is emailed either way. Once you accept, its whole Institution Dashboard opens.
 
 If the school emailed you the file, upload it first: open the school's page, choose **Agreement** and use **Upload the signed agreement**. The site emails everyone at the school that it arrived.
 
@@ -169,6 +171,8 @@ The school is not emailed.
 
 The school is not emailed.
 
+The registration form asks every student which track they would like. With two or more tracks ticked, the school's students choose among those. Otherwise they see every track that is open to all schools, and the one that is ticked.
+
 ### Invite a representative or a tutor
 
 {{clip:invite-a-representative}}
@@ -192,6 +196,8 @@ Then choose a mentor for each student, which sends the student the welcome email
 Do not send these students to the registration form as well. That makes a second record.
 
 ### Make a semester report
+
+{{picture:workflow-semester-report}}
 
 You get the email "Semester report drafted".
 

@@ -740,19 +740,30 @@ final class WPCPM_Track_Publish_View {
 				'kind'    => 'danger',
 				'confirm' => self::take_off_question( $track ),
 			);
-			$inner  = WPCPM_UI::intro( '', '', '', trim( esc_html( self::take_off_sentence() ) . $help ) ) . WPCPM_UI::actions( array( WPCPM_Track_View::press( WPCPM_Track_Builder::ACTION_UNPUBLISH, $track, $button, WPCPM_Track_View::hidden( WPCPM_Track_Builder::FIELD_LIVE, WPCPM_Track_Store::live_mark( $track ) ) ) ) );
+			$inner  = WPCPM_UI::intro( '', '', '', trim( esc_html( self::take_off_sentence( $track ) ) . $help ) ) . WPCPM_UI::actions( array( WPCPM_Track_View::press( WPCPM_Track_Builder::ACTION_UNPUBLISH, $track, $button, WPCPM_Track_View::hidden( WPCPM_Track_Builder::FIELD_LIVE, WPCPM_Track_Store::live_mark( $track ) ) ) ) );
 		}
 
 		return WPCPM_UI::card_open( $card ) . $inner . WPCPM_UI::card_close( true );
 	}
 
 	/**
-	 * What taking a track off the live site does.
+	 * What taking a track off the live site does, and how many students who wait for a decision it leaves without the
+	 * track they asked for, or that their school chose.
 	 *
+	 * @param int $track The track.
 	 * @return string
 	 */
-	private static function take_off_sentence(): string {
-		return __( 'Nobody can be put on this track until you publish it again. Its questions and history stay.', 'wpcredits-program-manager' );
+	private static function take_off_sentence( int $track ): string {
+		$says    = __( 'Nobody can be put on this track until you publish it again. Its questions and history stay.', 'wpcredits-program-manager' );
+		$waiting = WPCPM_Track_Publish::students( (array) WPCPM_Track_Store::get( $track ) )['waiting'];
+
+		if ( $waiting > 0 ) {
+			/* translators: %s: how many students. */
+			$says .= ' ' . sprintf( _n( '%s student who waits for a decision asked for this track, or their school chose it.', '%s students who wait for a decision asked for this track, or their school chose it.', $waiting, 'wpcredits-program-manager' ), number_format_i18n( $waiting ) );
+			$says .= ' ' . __( 'An Administrator picks another track when they enroll them.', 'wpcredits-program-manager' );
+		}
+
+		return $says;
 	}
 
 	/**
@@ -763,7 +774,7 @@ final class WPCPM_Track_Publish_View {
 	 */
 	public static function take_off_question( int $track ): string {
 		/* translators: 1: the track's name, 2: what it does. */
-		return sprintf( __( 'Take %1$s off the live site? %2$s', 'wpcredits-program-manager' ), (string) ( WPCPM_Track_Store::get( $track )['label'] ?? '' ), self::take_off_sentence() );
+		return sprintf( __( 'Take %1$s off the live site? %2$s', 'wpcredits-program-manager' ), (string) ( WPCPM_Track_Store::get( $track )['label'] ?? '' ), self::take_off_sentence( $track ) );
 	}
 
 	/**

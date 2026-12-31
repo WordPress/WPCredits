@@ -512,5 +512,32 @@ ck( 'not a link in its box', link_after( $id, press( array( $box => OTHER_JOIN )
 unset( $old[0]['wpcpm_invite_front'] );
 ck( 'and not a box that held the link and was emptied', link_after( $id, press( $old[0] ) ), array( JOIN, array( 'updated' ) ) );
 
+echo "\n=== Who can choose the track ===\n";
+
+/** The form of the choice as it is drawn now, and what a press leaves: the choice kept and what its page says. */
+function choice_form( $id ) { return drawn( DASH . '?wpcpm_view=tracks&wpcpm_track=' . $id, WPCPM_Track_Builder::ACTION_CHOICE ); }
+function choice_after( $id, array $form ) {
+	$to = press( $form );
+	return array( WPCPM_Track_Choice::of( $id ), sentence( said_on( open( $to ) ) ) );
+}
+$id    = a_site();
+$other = a_draft( 'Example other', 'Example Other', 'example-other' );
+$older = 'Nothing was changed: another Administrator changed this after you opened the page. Check it and save again.';
+$form  = choice_form( $id );
+press( array( WPCPM_Track_Choice::FIELD => 'ticked' ) + form_of( open( DASH . '?wpcpm_view=tracks&wpcpm_track=' . $id, 6 ), WPCPM_Track_Builder::ACTION_CHOICE ), 6 );
+ck( 'a Save from a page drawn before somebody else\'s choice does not take theirs back', choice_after( $id, $form ), array( 'ticked', $older ) );
+ck( 'the same choice made twice is saved once, with one line of History', array( choice_after( $id, array( WPCPM_Track_Choice::FIELD => 'ticked' ) + $form ), count( array_keys( array_column( WPCPM_Track_Store::log_entries( $id ), 'did' ), 'choice_ticked', true ) ) ), array( array( 'ticked', 'Nothing was changed: this is saved already.' ), 1 ) );
+$form = choice_form( $id );
+$GLOBALS['meanwhile'] = static function () use ( $other ) { update_option( WPCPM_Track_Choice::OPTION, array_merge( (array) get_option( WPCPM_Track_Choice::OPTION, array() ), array( $other ) ) ); };
+ck( 'and one for another track, saved at the same moment, stays', array( choice_after( $id, array( WPCPM_Track_Choice::FIELD => 'every' ) + $form )[0], WPCPM_Track_Choice::of( $other ) ), array( 'every', 'ticked' ) );
+$form = array( WPCPM_Track_Choice::FIELD => 'ticked' ) + choice_form( $id );
+$lock = WPCPM_Lock::take( WPCPM_Track_Choice::LOCK, 15 );
+ck( 'while another track\'s choice is being written, the Save changes nothing and says to try again', choice_after( $id, $form ), array( 'every', 'Nothing was changed: another Administrator is saving a choice right now. Press the button again.' ) );
+WPCPM_Lock::release( WPCPM_Track_Choice::LOCK, $lock );
+$lock = WPCPM_Lock::take( WPCPM_Track_Turn::PREFIX . $id, 60 );
+ck( 'nor does it while somebody else is saving the track', choice_after( $id, $form ), array( 'every', WPCPM_Track_Turn::busy() ) );
+WPCPM_Lock::release( WPCPM_Track_Turn::PREFIX . $id, $lock );
+ck( 'and both locks are given back after a Save', array( choice_after( $id, $form )[0], isset( $GLOBALS['opts'][ WPCPM_Track_Choice::LOCK ] ), isset( $GLOBALS['opts'][ WPCPM_Track_Turn::PREFIX . $id ] ) ), array( 'ticked', false, false ) );
+
 printf( "\n%s (%d checks)\n", 0 === $fails ? 'ALL PASS' : $fails . ' FAILED', $total );
 exit( 0 === $fails ? 0 : 1 );

@@ -343,6 +343,8 @@ class WPCPM_Administrator_Guide_View {
 			'separator'  => ' › ',
 			'open_all'   => __( 'Open every part', 'wpcredits-program-manager' ),
 			'close_all'  => __( 'Close every part', 'wpcredits-program-manager' ),
+			/* translators: What a screen reader calls a picture in a guide that is wider than a phone. */
+			'picture'    => __( 'Picture, scrolls sideways', 'wpcredits-program-manager' ),
 		);
 	}
 

@@ -562,6 +562,12 @@
 	margin-top: var( --wpcpm-f-block );
 }
 
+/* A line under a fold's own muted sentence, 12px off it, so the two do not read as one: where else students wait for a
+   decision (1.123.162). */
+.wpcpm-frame .wpcpm-institution .wpcpm-ui-fold__body > .wpcpm-ui-intro--muted + .wpcpm-ui-intro:not( .wpcpm-ui-intro--muted ) {
+	margin-top: var( --wpcpm-f-gap );
+}
+
 /* A list stands off the sentence that opens it as any block does (1.123.145: its first hairline touched the words of
    People, Events and the school's reports), and a fold right after a list has the list's last hairline over it, so it
    draws none of its own (two lines stood 16px apart over Invite a colleague and Add a tutor). A fold after a table

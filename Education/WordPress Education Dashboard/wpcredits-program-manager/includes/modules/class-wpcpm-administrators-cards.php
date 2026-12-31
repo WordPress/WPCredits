@@ -2806,8 +2806,9 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The registrations with what their history says, read for the rows the card draws alone: whether the address was
-	 * confirmed, and whether the day is the student's. A row the switch made has the switch's day, and a record copied
+	 * The registrations with what their history says, read for the rows the card draws alone and at once for them all:
+	 * whether the address was confirmed, whether the day is the student's, and whose choice the track is, under `said`
+	 * (`WPCPM_Institution_Student_Track::line()`). A row the switch made has the switch's day, and a record copied
 	 * from the old system has the day it was copied, unless its post was given an earlier one: neither is the day the
 	 * person registered, so it keeps no day.
 	 *
@@ -2815,8 +2816,17 @@ final class WPCPM_Administrators_Cards {
 	 * @return array[]
 	 */
 	public static function mark_enrollments( array $queue ) {
-		foreach ( array_slice( array_keys( $queue ), 0, self::LIMIT ) as $at ) {
-			$made = self::enrollment_made( $queue[ $at ]['key'] );
+		$shown = array_slice( $queue, 0, self::LIMIT, true );
+		$posts = array_filter( array_column( $shown, 'post' ) );
+		$whole = array() === $posts ? array() : WPCPM_Institution_Student_Track::of_list( $posts );
+
+		foreach ( $shown as $at => $row ) {
+			$record = $whole[ $row['key'] ] ?? array();
+			$made   = self::enrollment_made( $record['history'] ?? WPCPM_Institution_Audit::entries_for_enrollment( $row['key'], 0 ) );
+
+			if ( array() !== $record ) {
+				$queue[ $at ]['said'] = WPCPM_Institution_Student_Track::line( $record );
+			}
 
 			$queue[ $at ]['unconfirmed'] = $made['unconfirmed'];
 
@@ -2866,27 +2876,23 @@ final class WPCPM_Administrators_Cards {
 	/**
 	 * What an enrollment's history says of how it was made: whether the switch made it, whether it came from a
 	 * registration, the switch's or a later one, whose address the person never confirmed, and when it was first copied
-	 * from the old system, for one no registration on the site made. The whole history is read, as the Students view
-	 * reads it, so the two answer alike.
+	 * from the old system, for one no registration on the site made. The whole history is asked, as the Students view
+	 * asks it, so the two answer alike.
 	 *
-	 * @param string $key An enrollment's key.
+	 * @param array[] $history The enrollment's history, all of it.
 	 * @return array{switch: bool, unconfirmed: bool, copied: int} `copied` a Unix time, 0 for never.
 	 */
-	private static function enrollment_made( $key ) {
+	private static function enrollment_made( array $history ) {
 		$found = array(
 			'switch'      => false,
 			'unconfirmed' => false,
 			'copied'      => 0,
 		);
 
-		if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
-			return $found;
-		}
-
 		$confirmed  = false;
 		$registered = false;
 
-		foreach ( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) as $entry ) {
+		foreach ( $history as $entry ) {
 			$time = is_array( $entry ) && isset( $entry['kind'], $entry['time'] ) && in_array( $entry['kind'], array( 'enrollment_filled', 'enrollment_imported' ), true ) ? (int) $entry['time'] : 0;
 
 			if ( $time > 0 && ( 0 === $found['copied'] || $time < $found['copied'] ) ) {
@@ -4578,8 +4584,11 @@ final class WPCPM_Administrators_Cards {
 		$name  = '' !== (string) $row['name'] ? (string) $row['name'] : (string) $row['key'];
 		$facts = array();
 
-		if ( '' !== (string) $row['track'] ) {
-			$facts[] = (string) $row['track'];
+		// Whose choice the track is, where the history was read: a wish is not the track the student is on.
+		$track = ! empty( $row['said'] ) ? (string) $row['said'] : (string) $row['track'];
+
+		if ( '' !== $track ) {
+			$facts[] = $track;
 		}
 
 		$record = (string) $row['institution'];

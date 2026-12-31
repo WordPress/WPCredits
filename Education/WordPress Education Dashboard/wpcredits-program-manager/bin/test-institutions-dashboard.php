@@ -1118,17 +1118,27 @@ if ( ! class_exists( 'WPCPM_Institution_Roster_View' ) ) {
 		}
 		/** The cohort the Students view opens on (Task 6); the rule is the roster view suite's. */
 		public static function opening_cohort( string $record ): string { return (string) ( $GLOBALS['opening_cohort'] ?? '2026-H1' ); }
+		/** How many wait for a decision by cohort, newest first (1.123.162); whom it counts is the roster view suite's. */
+		public static function waiting_cohorts( string $record ): array { return (array) ( $GLOBALS['waiting_cohorts'][ $record ] ?? array() ); }
 		public static function cohort_from_request() {
 			$asked = WPCPM_Request::text( self::ARG_COHORT );
 			return WPCPM_Cohort::is_key( $asked ) ? $asked : '';
 		}
 		public static function filters_from_request() {
 			$status = WPCPM_Request::key( self::ARG_STATUS );
-			$groups = array( 'current', 'waiting', 'finished', 'not_started' );
+			$groups = array( 'registered', 'current', 'waiting', 'finished', 'not_started' );
 			return array(
 				'status' => in_array( $status, $groups, true ) ? $status : '',
 				'search' => trim( WPCPM_Request::text( self::ARG_SEARCH ) ),
 			);
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Institution_Student_Track' ) ) {
+	/** Who may choose a waiting student's track (1.123.162): whoever may correct the student's details, as the class itself. */
+	class WPCPM_Institution_Student_Track {
+		public static function may_choose( $school, $user = null ) {
+			return ! empty( WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_STUDENT, WPCPM_Institution_Policy::subject_institution( $school ), $user )['allowed'] );
 		}
 	}
 }
@@ -3370,6 +3380,39 @@ $more_locked = overview_as( $locked, $school );
 ck( 'a school with no settled agreement: none of it', array( strpos( $more_locked, 'signed in yet' ), strpos( $more_locked, 'waiting to graduate' ), work_html( $more_locked ) ), array( false, false, '' ) );
 $more_badge = static function ( $html ) { return preg_match( '#<span class="wpcpm-frame__label">Students<span class="screen-reader-text">, ([^<]+)</span>#', (string) $html, $m ) ? $m[1] : ''; };
 ck( 'the menu counts none of them beside Students, for any reader', array( $more_badge( $more_rep ), $more_badge( $more_tutor ), $more_badge( $more_admin ) ), array( '', '', '' ) );
+
+// 1.123.162: the students who wait for a decision, a fact of the school before the four, since theirs is the first step.
+$waits_none = overview_as( $rep, $school );
+$waits_of   = static function ( $html ) {
+	foreach ( group_rows( $html, 'news' ) as $row ) {
+		if ( false !== strpos( $row, 'for a decision' ) ) {
+			preg_match( '#<span class="wpcpm-ui-list__name">(.*?)</span>#', $row, $name );
+			preg_match( '#<a class="wpcpm-btn wpcpm-btn--secondary" href="([^"]+)">(.*?)</a>#', $row, $link );
+			return array( $name[1] ?? '', false !== strpos( $row, 'You can choose their track.' ), $link[2] ?? '', html_entity_decode( $link[1] ?? '', ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) );
+		}
+	}
+	return null;
+};
+ck( 'with nobody waiting for a decision the Overview has no such row', array( $waits_of( $waits_none ), $waits_none === $more_rep ), array( null, true ) );
+$GLOBALS['waiting_cohorts'][ $rec ] = array( '2026-H2' => 1, '2026-H1' => 2 );
+$waits_rep = overview_as( $rep, $school );
+ck( 'three students wait: how many, that their track can be chosen, and the way to their group in the cohort the page opens on', $waits_of( $waits_rep ), array( '3 students wait for a decision', true, 'See them', $page . '?wpcpm_view=students&wpcpm_roster_status=registered&wpcpm_cohort=2026-H1#wpcpm-roster-registered' ) );
+ck( 'it stands first among the school\'s facts, with no tag, and nothing waits for the reader because of it', groups_of( $waits_rep ), array(
+	'Waiting for you' => array( 'Nothing waits for you.' ),
+	'Good to know'    => array( ': 3 students wait for a decision', ': 2 students have not signed in yet', ': 2 students finish within 30 days', ': 1 placement ended and is still open', ': 1 student is waiting to graduate' ),
+) );
+ck( 'the menu counts none of them beside Students', array( $more_badge( $waits_rep ), $more_badge( overview_as( $admin, $school ) ) ), array( '', '' ) );
+ck( 'a tutor, who may not choose a track, is told how many and no more', array_slice( (array) $waits_of( overview_as( $tutor, $school ) ), 0, 3 ), array( '3 students wait for a decision', false, 'See them' ) );
+ck( 'an Administrator looking at the school is told as the school is, the link keeping the school', array( array_slice( (array) $waits_of( overview_as( $admin, $school ) ), 0, 3 ), 1 === preg_match( '/[?&]wpcpm_institution_view=' . $rec . '(&|#)/', (string) ( $waits_of( overview_as( $admin, $school ) )[3] ?? '' ) ) ), array( array( '3 students wait for a decision', true, 'See them' ), true ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Institution Dashboard Overview, 1.123.162: three students wait for a decision, a representative', main_html( $waits_rep ) );
+}
+$GLOBALS['waiting_cohorts'][ $rec ] = array( '2027-H1' => 1 );
+ck( 'one student, and in the next cohort alone: the way leads there', $waits_of( overview_as( $rep, $school ) ), array( '1 student waits for a decision', true, 'See them', $page . '?wpcpm_view=students&wpcpm_roster_status=registered&wpcpm_cohort=2027-H1#wpcpm-roster-registered' ) );
+$GLOBALS['waiting_cohorts'][ $rec2 ] = array( '2026-H1' => 2 );
+$waits_locked = render_as( $admin, array( 'wpcpm_institution_view' => $rec2 ) );
+ck( 'a school without its Collaboration Agreement has no such row, for an Administrator who looks at it or for its own representative', array( false !== strpos( $waits_locked, 'wpcpm-institution' ), false !== strpos( $waits_locked, 'for a decision' ), false !== strpos( render_as( $locked, array() ), 'for a decision' ) ), array( true, false, false ) );
+$GLOBALS['waiting_cohorts'] = array();
 // Fix round 1, B3: the figures never add up to more than signed up, on every Overview this suite draws.
 $more_sums = array();
 foreach ( array( 'held' => $more_rep, 'tutor' => $more_tutor, 'admin' => $more_admin, 'five' => overview_with_counts( 5, 1, 3, 1 ), 'two' => overview_with_counts( 3, 0, 2, 1 ) ) as $more_name => $more_html ) {

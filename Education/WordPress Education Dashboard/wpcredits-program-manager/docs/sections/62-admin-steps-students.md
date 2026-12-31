@@ -1,10 +1,11 @@
 ## Students
 
 1. A student registers and confirms their email address.
-2. You press **Enroll** and choose a mentor. The site sends the welcome email.
-3. You send the invitation, which has the link to set a password.
-4. The student works with the mentor and records hours.
-5. You press **Graduate**, and the site sends the certificate email.
+2. You press **Enroll** and choose a mentor. The site sends the welcome email and a link to set a password.
+3. The student works with the mentor and records hours.
+4. You press **Graduate**, and the site sends the certificate email on the graduation date.
+
+{{picture:workflow-student-joins}}
 
 The pages for students are under **Students** in the menu of the Administrator Dashboard. Each student has an enrollment card. To open it, choose **All students**, type a name in **Find a student**, press **Show** and press the name. Press **All** to include students who finished or left.
 
@@ -27,7 +28,7 @@ To list students without a mentor, set **Mentor** to **No mentor** and press **S
 You get the email "New student registered".
 
 1. Open the link in the email.
-2. Check the track, the institution and the **Registration answers**, such as the preferred language and the expected hours.
+2. Check the track, the institution and the **Registration answers**, such as the preferred language and the expected hours. The track is the student's wish. If the school chose one, the **Track** row says so.
 3. Press **Enroll**, **Not continuing** or **Mark as spam**.
 
 **Not continuing** emails the student, the institution's contacts and the tutor. **Mark as spam** emails nobody.
@@ -58,11 +59,10 @@ To leave out one student, clear their box in the list. With many students the pa
 ### Enroll a student and give them a mentor
 
 1. On the student's card, press **Enroll**.
-2. Check the **Track** and the **Start date**, and pick the **Mentor**.
+2. Check the **Track** and the **Start date**, and pick the **Mentor**. The line under **Track** says who chose it: the student, the school or an Administrator. If the record does not say, the field is empty and you choose. The line under **Start date** says if that day has passed.
 3. Press **Enroll the student**.
-4. Send the invitation. See [[Invite students]].
 
-The student gets the welcome email with the course link and the mentor's name. The mentor gets an email within a day.
+A new student gets two emails: the welcome email with the course link and the mentor's name, and a link to set a password. Do not send an invitation as well, because it stops the link they have. A student who already has an account gets only the welcome email. The mentor gets an email within a day.
 
 No mentor yet? Leave **Mentor** empty. The welcome email waits until you choose one, unless you tick **Send the welcome email now, with no mentor**.
 
@@ -107,6 +107,8 @@ The student's access returns at once. No **Reopen** button means the student has
 
 ### Graduate a student
 
+{{picture:workflow-student-finishes}}
+
 **Students waiting to graduate** on **Overview** lists the 20 who have waited longest. **Show all** opens the whole list.
 
 1. Press the student's name and read the Student Report Card.
@@ -116,11 +118,11 @@ The student's access returns at once. No **Reopen** button means the student has
 
 On that date the student gets the certificate email, with the mentor in copy.
 
-**If it goes wrong:** The student has not finished? Press **Back to the track** on their card. No certificate code on the Student Report Card? A required answer or some hours are missing, or the track has no code yet.
+**If it goes wrong:** The student has not finished? Press **Back to the track** on their card and tell them what is missing, because the site does not email them. Once they have finished, approve the quiz if you have not, and press **Graduate** on their card yourself. The site does not list them again. No certificate code on the Student Report Card? A required answer or some hours are missing, or the track has no code yet.
 
 ### Invite students
 
-A student needs the invitation to set a password.
+A student needs the invitation to set a password. The site sends it when you enroll a new student. Send it yourself when they never got it, or when the link no longer works.
 
 1. Choose **All students** on the Administrator Dashboard.
 2. For one student, press their name, then **Send invite** or **Resend invite**.
@@ -145,6 +147,8 @@ The site cannot join two records.
 3. Write on both cards, under **Notes**, which one is in use.
 
 ### Follow up students who have gone quiet
+
+{{picture:workflow-student-gets-help}}
 
 1. On the Administrator Dashboard, choose **Students**, then **Students gone quiet**. The longest quiet are first.
 2. To see one person's students, or one country's, choose an **Administrator** or a **Country** and press **Show**. **You** is your own schools.

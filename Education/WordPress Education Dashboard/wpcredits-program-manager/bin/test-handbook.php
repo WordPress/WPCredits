@@ -2380,6 +2380,9 @@ if ( @mkdir( $fresh_root . '/bin', 0700, true ) && @mkdir( $fresh_root . '/docs/
     if ( is_file( __DIR__ . '/../docs/clips.json' ) ) {
         copy( __DIR__ . '/../docs/clips.json', $fresh_root . '/docs/clips.json' );
     }
+    if ( is_file( __DIR__ . '/../docs/pictures.json' ) ) {
+        copy( __DIR__ . '/../docs/pictures.json', $fresh_root . '/docs/pictures.json' );
+    }
     foreach ( (array) glob( __DIR__ . '/../docs/sections/*.md' ) as $fresh_section ) {
         copy( $fresh_section, $fresh_root . '/docs/sections/' . basename( $fresh_section ) );
     }
@@ -2482,6 +2485,9 @@ if ( @mkdir( $escape_root . '/bin', 0700, true ) && @mkdir( $escape_root . '/doc
     copy( __DIR__ . '/docs-guides.php', $escape_root . '/bin/docs-guides.php' );
     if ( is_file( __DIR__ . '/../docs/clips.json' ) ) {
         copy( __DIR__ . '/../docs/clips.json', $escape_root . '/docs/clips.json' );
+    }
+    if ( is_file( __DIR__ . '/../docs/pictures.json' ) ) {
+        copy( __DIR__ . '/../docs/pictures.json', $escape_root . '/docs/pictures.json' );
     }
     foreach ( (array) glob( __DIR__ . '/../docs/sections/*.md' ) as $escape_section ) {
         copy( $escape_section, $escape_root . '/docs/sections/' . basename( $escape_section ) );

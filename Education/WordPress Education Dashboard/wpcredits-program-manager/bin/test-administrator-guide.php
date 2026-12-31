@@ -478,8 +478,8 @@ ck( 'the list of sections still holds every h2 and h3 as a link to its id, folde
 ), array( 1, 1, 1, 1, 2 ) );
 
 $strings = isset( $GLOBALS['localized']['wpcpm-administrator-guide'] ) ? $GLOBALS['localized']['wpcpm-administrator-guide'] : array( '', array() );
-ck( 'the script is given every string it shows, through wp_localize_script, as wpcpmGuideStrings', array( $strings[0], array_keys( $strings[1] ) ), array( 'wpcpmGuideStrings', array( 'found_one', 'found_many', 'none', 'cut', 'ellipsis', 'separator', 'open_all', 'close_all' ) ) );
-ck( 'and they read as the brief words them', array( $strings[1]['found_one'], $strings[1]['found_many'], $strings[1]['none'], $strings[1]['cut'], $strings[1]['open_all'], $strings[1]['close_all'] ), array( '%d place found', '%d places found', 'No part of the guide has these words.', 'Showing the first %1$d of %2$d.', 'Open every part', 'Close every part' ) );
+ck( 'the script is given every string it shows, through wp_localize_script, as wpcpmGuideStrings', array( $strings[0], array_keys( $strings[1] ) ), array( 'wpcpmGuideStrings', array( 'found_one', 'found_many', 'none', 'cut', 'ellipsis', 'separator', 'open_all', 'close_all', 'picture' ) ) );
+ck( 'and they read as the brief words them', array( $strings[1]['found_one'], $strings[1]['found_many'], $strings[1]['none'], $strings[1]['cut'], $strings[1]['open_all'], $strings[1]['close_all'], $strings[1]['picture'] ?? '' ), array( '%d place found', '%d places found', 'No part of the guide has these words.', 'Showing the first %1$d of %2$d.', 'Open every part', 'Close every part', 'Picture, scrolls sideways' ) );
 
 // The script, read as source.
 $js  = (string) file_get_contents( __DIR__ . '/../assets/js/administrator-guide.js' );
@@ -490,6 +490,8 @@ ck( 'the script reads its strings from the page and holds no English of its own'
 	false !== strpos( $js, 'wpcpmGuideStrings' ),
 	1 === preg_match( '/Open every part|Close every part|places? found|Search the guide|No part of the guide/', $plain_js ),
 ), array( true, false ) );
+
+ck( 'a workflow picture that scrolls on a phone is a stop with a name of its own, as a wide table is', array( false !== strpos( $js, ".wpcpm-guide__body .wp-block-table, .wpcpm-guide__body .wpcpm-guide-picture" ), false !== strpos( $js, "box.classList.contains( 'wpcpm-guide-picture' ) ? picture : label" ) ), array( true, true ) );
 
 ck( 'the script checks CSS.highlights before it marks anything', 1 === preg_match( '/CSS\.highlights/', $js ) && 1 === preg_match( '/CSS\s*&&\s*(?:window\.)?CSS\.highlights|window\.CSS\s*&&\s*window\.CSS\.highlights|typeof Highlight/', $js ), true );
 

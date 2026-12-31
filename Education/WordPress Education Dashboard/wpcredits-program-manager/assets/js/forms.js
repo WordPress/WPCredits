@@ -29,15 +29,16 @@
  * - `data-wpcpm-needs="<name>"` on a control makes it required, and open, only while the form's
  *   one control of that name holds a value (the count of a repeat rule on the planning form);
  *   a name shared by radios is not a control and is left alone;
- * - `data-wpcpm-tracks` on a form is JSON, institution record ID to a list of `[status, name]`, for the
- *   institutions that ask a student for a track (the student registration form), and
- *   `data-wpcpm-tracks-for="<name>"` on the question's wrapper names the institution select it follows.
- *   While the select holds an ID in the map the wrapper is open, with that institution's tracks and Not
- *   sure yet as radios (a still valid pick is kept); otherwise it is hidden and disabled and holds no
- *   radio, so nothing is posted. `data-wpcpm-tracks-name` is the radios' name, `data-wpcpm-tracks-not-sure` the
- *   words of the Not sure yet choice and `data-wpcpm-tracks-choices` the element the radios are drawn in.
- *   The institution combo sets its select and sends no `change`, so the
- *   select is read again after a click, a key or a blur in the form as well as on `change`;
+ * - `data-wpcpm-tracks` on a form is JSON (the student registration form): `all`, every track as
+ *   `[status, name]`, `only`, the statuses of those drawn for no institution but the ones that list
+ *   them, and `own`, institution record ID to a list of statuses, for the institutions whose students
+ *   choose among others than the rest. `data-wpcpm-tracks-for="<name>"` on the question's wrapper names
+ *   the institution select it follows. While the select holds an ID in `own` the radios are that
+ *   institution's tracks and Not sure yet, otherwise every track not in `only` and Not sure yet; a pick
+ *   still among them is kept. `data-wpcpm-tracks-name` is the radios' name, `data-wpcpm-tracks-not-sure`
+ *   the words of the Not sure yet choice and `data-wpcpm-tracks-choices` the element the radios are
+ *   drawn in. The institution combo sets its select and sends no `change`, so the select is read again
+ *   after a click, a key or a blur in the form as well as on `change`;
  * - `data-wpcpm-confirm` on a form or on a submit control is a question asked with
  *   `window.confirm()` before the form posts, and a No posts nothing. A yes adds the hidden field
  *   `wpcpm_confirmed` to the form, so a handler guarded by `WPCPM_Request::ask_first()` does not ask
@@ -656,11 +657,11 @@
 	}
 
 	/**
-	 * Show the registration form's track question for an institution that asks for one.
+	 * Offer the registration form's track question the tracks of the institution picked.
 	 *
-	 * A convenience, never a control: the server asks again when it checks the post, and with no script
-	 * the question is drawn only after a refusal that names it, so a student at a school that offers one
-	 * track never meets it.
+	 * A convenience, never a control: the server draws the question open with every track, and its check
+	 * says when the institution does not offer the one picked, so with no script a student answers it all
+	 * the same.
 	 */
 	function trackQuestion() {
 		var forms = document.querySelectorAll( 'form[data-wpcpm-tracks]' );
@@ -680,7 +681,6 @@
 		var source = wrap ? form.elements[ wrap.getAttribute( 'data-wpcpm-tracks-for' ) ] : null;
 		var holder = wrap ? wrap.querySelector( '[data-wpcpm-tracks-choices]' ) : null;
 		var last = null;
-		var shownFor;
 
 		try {
 			map = JSON.parse( form.getAttribute( 'data-wpcpm-tracks' ) );
@@ -688,11 +688,9 @@
 			return;
 		}
 
-		if ( ! map || ! holder || ! source || 'undefined' === typeof source.value || 'function' !== typeof source.addEventListener ) {
+		if ( ! map || ! map.all || ! map.only || ! map.own || ! holder || ! source || 'undefined' === typeof source.value || 'function' !== typeof source.addEventListener ) {
 			return;
 		}
-
-		shownFor = wrap.hidden ? null : source.value;
 
 		/**
 		 * One radio, with its words.
@@ -720,54 +718,45 @@
 			return label;
 		}
 
-		function empty() {
-			while ( holder.firstChild ) {
-				holder.removeChild( holder.firstChild );
-			}
+		/**
+		 * The tracks to choose from at the institution picked, then Not sure yet.
+		 *
+		 * @return {Array} Each `[status, name]`.
+		 */
+		function wanted() {
+			var own = Object.prototype.hasOwnProperty.call( map.own, source.value ) ? map.own[ source.value ] : null;
+			var list = map.all.filter( function ( track ) {
+				return own ? -1 !== own.indexOf( track[ 0 ] ) : -1 === map.only.indexOf( track[ 0 ] );
+			} );
+
+			return list.concat( [ [ 'not-sure', wrap.getAttribute( 'data-wpcpm-tracks-not-sure' ) ] ] );
 		}
 
 		function apply() {
-			var id = source.value;
-			var list = Object.prototype.hasOwnProperty.call( map, id ) ? map[ id ] : null;
-			var radios = wrap.querySelectorAll( 'input[type="radio"]' );
+			var list = wanted();
+			var radios = holder.querySelectorAll( 'input[type="radio"]' );
+			var same = radios.length === list.length;
 			var kept = '';
-			var valid = false;
 			var j;
+
+			last = source.value;
 
 			for ( j = 0; j < radios.length; j++ ) {
 				kept = radios[ j ].checked ? radios[ j ].value : kept;
+				same = same && radios[ j ].value === list[ j ][ 0 ];
 			}
 
-			last = id;
-
-			if ( ! list ) {
-				// Closed and emptied: a disabled group posts nothing, and no radio is left to hold a pick.
-				wrap.hidden = true;
-				wrap.disabled = true;
-				empty();
-				shownFor = null;
+			if ( same ) {
 				return;
 			}
 
-			if ( ! wrap.hidden && shownFor === id ) {
-				return;
+			while ( holder.firstChild ) {
+				holder.removeChild( holder.firstChild );
 			}
 
 			for ( j = 0; j < list.length; j++ ) {
-				valid = valid || list[ j ][ 0 ] === kept;
+				holder.appendChild( radio( list[ j ][ 0 ], list[ j ][ 1 ], list[ j ][ 0 ] === kept ) );
 			}
-
-			valid = valid || kept === 'not-sure';
-			empty();
-
-			for ( j = 0; j < list.length; j++ ) {
-				holder.appendChild( radio( list[ j ][ 0 ], list[ j ][ 1 ], valid && list[ j ][ 0 ] === kept ) );
-			}
-
-			holder.appendChild( radio( 'not-sure', wrap.getAttribute( 'data-wpcpm-tracks-not-sure' ), valid && 'not-sure' === kept ) );
-			wrap.disabled = false;
-			wrap.hidden = false;
-			shownFor = id;
 		}
 
 		function check() {

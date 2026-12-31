@@ -1179,6 +1179,21 @@ $page_answer = $move( $page_key, 'dropped_out', array( 'actor' => 3, 'ground' =>
 ck( 'the state compared is the one read under the lock: a page drawn at Enrolled, the enrollment paused at the moment the lock is taken, wpcpm_move_changed and nothing written',
 	array( $said( $page_answer ), $stored( $page_id ), $history( $page_key ), $lock_rows() ),
 	array( $changed, array( 'state' => 'paused', 'current' => array( '1' ), 'closed_from' => array( '' ), 'reason' => '' ), array(), array() ) );
+
+// `expect` compares what else the page showed, the same way.
+list( $page_key, $page_id ) = $make( 712, 'registered', '', array( 'track' => 'track-a' ) );
+wpcpm_test_new_request( true );
+$GLOBALS['wpdb']->take_hook = static function () use ( $page_id ) {
+	wpcpm_test_other_request( static function () use ( $page_id ) {
+		update_post_meta( $page_id, WPCPM_Enrollments::META_TRACK, 'track-b' );
+	} );
+};
+$page_answer = $move( $page_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager', 'from' => 'registered', 'expect' => array( 'track' => 'track-a' ) ) );
+ck( 'a field the page showed that is another one as the lock is taken: wpcpm_move_changed and nothing written',
+	array( $said( $page_answer ), $stored( $page_id )['state'], $history( $page_key ), $lock_rows() ),
+	array( $changed, 'registered', array(), array() ) );
+$made_up = $move( $page_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager', 'expect' => array( 'nothing' => '' ) ) );
+ck( 'a field no record has is no match, and the value of now, padded or not, is one', array( $said( $made_up ), $said( $move( $page_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager', 'expect' => array( 'track' => ' track-b ' ) ) ) ), $stored( $page_id )['state'] ), array( $changed, true, 'enrolled' ) );
 wpcpm_test_new_request( false );
 
 $code = preg_replace( '#/\*.*?\*/|//[^\n]*#s', '', $src );

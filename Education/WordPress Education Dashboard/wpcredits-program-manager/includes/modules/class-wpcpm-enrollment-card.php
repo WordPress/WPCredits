@@ -199,6 +199,11 @@ final class WPCPM_Enrollment_Card {
 			return;
 		}
 
+		// The head, the details and the box of Enroll each say whose choice a waiting student's track is, from one read.
+		if ( WPCPM_People::on_site() ) {
+			$record = WPCPM_Institution_Student_Track::with_history( array( $record ) )[0];
+		}
+
 		echo WPCPM_UI::item_open( 'wpcpm-enrollment-record', 'wpcpm-enrollment-record' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
 		echo self::header( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 		echo WPCPM_Presence::line( 'student', (string) $record['key'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
@@ -288,6 +293,19 @@ final class WPCPM_Enrollment_Card {
 		$tracks = self::tracks();
 
 		return isset( $tracks[ $track ] ) ? $tracks[ $track ]['name'] : $track;
+	}
+
+	/**
+	 * What the head of the card says of the track: its name, and while the student waits for a decision whether it was
+	 * chosen, only asked for, or none yet.
+	 *
+	 * @param array $record The enrollment.
+	 * @return string '' for none.
+	 */
+	private static function track_words( array $record ): string {
+		$line = WPCPM_People::on_site() ? WPCPM_Institution_Student_Track::line( $record ) : '';
+
+		return '' !== $line ? $line : self::track_name( self::text( $record['track'] ) );
 	}
 
 	/**
@@ -465,7 +483,7 @@ final class WPCPM_Enrollment_Card {
 		$user_id = (int) $record['user_id'];
 		$held    = $user_id > 0 && (bool) get_userdata( $user_id );
 		$state   = (string) $record['state'];
-		$track   = self::track_name( self::text( $record['track'] ) );
+		$track   = self::track_words( $record );
 		$school  = self::school_name( self::text( $record['institution'] ) );
 		$start   = self::day( $record['start'] );
 		$mentor  = self::mentor_name( self::text( $record['mentor'] ) );
@@ -484,9 +502,11 @@ final class WPCPM_Enrollment_Card {
 		}
 
 		if ( '' !== $start ) {
+			// Who waits for a decision has started nothing: the day is the one asked for (1.123.162).
 			$facts[] = sprintf(
-				/* translators: %s: the day the enrollment started. */
-				__( 'Started %s', 'wpcredits-program-manager' ),
+				WPCPM_Enrollment_States::REGISTERED === $state
+					? /* translators: %s: the day the student asked to start. */ __( 'Asked to start %s', 'wpcredits-program-manager' )
+					: /* translators: %s: the day the enrollment started. */ __( 'Started %s', 'wpcredits-program-manager' ),
 				$start
 			);
 		}
@@ -539,8 +559,10 @@ final class WPCPM_Enrollment_Card {
 		$none   = __( 'Not recorded', 'wpcredits-program-manager' );
 		$tutor  = self::tutor_of( $record );
 		$mail   = WPCPM_UI::mail_line( $tutor['email'], '', '' );
+		// While the student waits, the row says who chose the track, or that it is only what the student asked for.
+		$chose  = WPCPM_People::on_site() ? WPCPM_Institution_Student_Track::said( $record )['chose'] : '';
 		$rows   = array(
-			array( __( 'Track', 'wpcredits-program-manager' ), self::track_name( $track ), $none ),
+			array( __( 'Track', 'wpcredits-program-manager' ), '' !== $chose ? $chose : self::track_words( $record ), $none ),
 			array( __( 'Institution', 'wpcredits-program-manager' ), self::school_name( self::text( $record['institution'] ) ), __( 'No institution', 'wpcredits-program-manager' ) ),
 			array( __( 'Mentor', 'wpcredits-program-manager' ), self::mentor_name( self::text( $record['mentor'] ) ), __( 'No mentor', 'wpcredits-program-manager' ) ),
 			array( __( 'Tutor', 'wpcredits-program-manager' ), esc_html( $tutor['name'] ) . ( '' !== $mail && '' !== $tutor['name'] ? WPCPM_UI::cell_sub( '', $mail ) : $mail ), __( 'No tutor', 'wpcredits-program-manager' ), true ),
@@ -1102,12 +1124,17 @@ final class WPCPM_Enrollment_Card {
 				'data-wpcpm-once' => true,
 				'data-wpcpm-busy' => __( 'Saving', 'wpcredits-program-manager' ),
 			),
-			'hidden'     => static function () use ( $action, $key, $decision, $drawn ): void {
+			'hidden'     => static function () use ( $action, $key, $decision, $drawn, $record ): void {
 				echo WPCPM_UI::nonce( $action . '_' . $key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
 				echo '<input type="hidden" name="action" value="' . esc_attr( $action ) . '"><input type="hidden" name="key" value="' . esc_attr( $key ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 
 				if ( self::ACTION_MOVE === $action ) {
 					echo '<input type="hidden" name="decision" value="' . esc_attr( $decision ) . '"><input type="hidden" name="from" value="' . esc_attr( $drawn ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
+				}
+
+				// The track the card was drawn with, so that one chosen since is not written over unseen.
+				if ( 'enroll' === $decision ) {
+					echo '<input type="hidden" name="was" value="' . esc_attr( self::text( $record['track'] ) ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 				}
 			},
 		);
@@ -1164,8 +1191,10 @@ final class WPCPM_Enrollment_Card {
 		};
 
 		if ( 'enroll' === $decision ) {
+			// The track is somebody's choice, or none stands in the box: the line under it says whose.
+			$said   = WPCPM_Institution_Student_Track::said( $record );
 			$stored = array(
-				'track'  => self::text( $record['track'] ),
+				'track'  => $said['box'],
 				'mentor' => self::text( $record['mentor'] ),
 				'start'  => self::text( $record['start'] ),
 			);
@@ -1177,6 +1206,7 @@ final class WPCPM_Enrollment_Card {
 				array(
 					'need'    => 'required',
 					'options' => self::track_options( $stored['track'] ),
+					'hint'    => trim( $said['chose'] . ' ' . $said['asked'] ),
 				)
 			);
 			$out   .= $field(
@@ -1194,7 +1224,10 @@ final class WPCPM_Enrollment_Card {
 				__( 'Start date', 'wpcredits-program-manager' ),
 				'date',
 				'' !== $stored['start'] ? $stored['start'] : $today,
-				array( 'need' => 'required' )
+				array(
+					'need' => 'required',
+					'hint' => WPCPM_Institution_Student_Track::start_line( $record ),
+				)
 			);
 
 			return $out . WPCPM_UI::choices(
@@ -2015,8 +2048,11 @@ final class WPCPM_Enrollment_Card {
 			self::finish( (string) $record['key'], 'error', self::changed_words() );
 		}
 
-		$key  = (string) $record['key'];
-		$done = self::perform( $decision, $record, $typed, get_current_user_id(), $from );
+		$key = (string) $record['key'];
+
+		// The track the form drew goes with the press and is not kept as typing: a card drawn again says its own.
+		$post = 'enroll' === $decision ? $typed + array( 'was' => WPCPM_Request::posted_text( 'was' ) ) : $typed;
+		$done = self::perform( $decision, $record, $post, get_current_user_id(), $from );
 
 		if ( array() !== $done['fields'] ) {
 			self::refuse_fields( $key, $typed, $done['fields'] );
@@ -2036,7 +2072,7 @@ final class WPCPM_Enrollment_Card {
 	 *
 	 * @param string $decision The decision's key.
 	 * @param array  $record   The enrollment.
-	 * @param array  $typed    What its panel posted, by field.
+	 * @param array  $typed    What its panel posted, by field; to enroll, with `was`, the track the page drew.
 	 * @param int    $actor    The Administrator.
 	 * @param string $from     The state the page drew.
 	 * @return array{fields: array<string, string>, refused: WP_Error|null, said: string[], now: array|null} What a field
@@ -2257,13 +2293,16 @@ final class WPCPM_Enrollment_Card {
 	}
 
 	/**
-	 * Whether an enrollment holds a live track, so that it can be enrolled as it is.
+	 * Whether an enrollment holds a live track that somebody chose, so that it can be enrolled as it is: while the
+	 * student waits, only one the box of **Enroll** would hold too.
 	 *
 	 * @param array $record The enrollment.
 	 * @return bool
 	 */
 	public static function track_ready( array $record ): bool {
-		return isset( self::tracks()[ self::text( $record['track'] ) ] );
+		$track = self::text( $record['track'] );
+
+		return isset( self::tracks()[ $track ] ) && WPCPM_Institution_Student_Track::said( $record )['box'] === $track;
 	}
 
 	/**
@@ -2655,7 +2694,14 @@ final class WPCPM_Enrollment_Card {
 			'start'  => self::typed_value( $typed, 'start' ),
 		);
 		$send   = '1' === self::typed_value( $typed, 'welcome' );
+		$was    = self::typed_value( $typed, 'was' );
 		$wrong  = array();
+
+		// Somebody chose another track since the page was drawn: the Administrator decides on the one of now. A page that
+		// says no track was opened before the update, and is drawn again. Compared once more under the lock (`enroll()`).
+		if ( self::text( $record['track'] ) !== $was ) {
+			return self::refused( new WP_Error( 'wpcpm_move_changed', self::changed_words() ) );
+		}
 
 		if ( ! isset( $tracks[ $given['track'] ] ) ) {
 			$wrong['track'] = __( 'Choose a track from the list.', 'wpcredits-program-manager' );
@@ -2776,6 +2822,7 @@ final class WPCPM_Enrollment_Card {
 			'actor'  => $actor,
 			'ground' => 'manager',
 			'from'   => $from,
+			'expect' => array( 'track' => self::text( $record['track'] ) ),
 		);
 
 		// The track's welcome is sent below, once the track the Administrator chose is saved: not by this move.

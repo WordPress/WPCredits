@@ -161,6 +161,10 @@ class WPCPM_Institution_Student_View {
 
 		self::render_table_parts( $cells, $caption );
 
+		if ( class_exists( 'WPCPM_Institution_Student_Track' ) ) {
+			echo WPCPM_Institution_Student_Track::form( $drawn['record'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Institution_Student_Track::form().
+		}
+
 		self::render_report( $drawn['record'] );
 		self::render_correction( $record_id, $student, $drawn['record'] );
 		self::render_export( $user_id );

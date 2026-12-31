@@ -379,11 +379,12 @@ if ( ! class_exists( 'WPCPM_Enrollments', false ) ) {
 		public static function get( $id ) { return array( 'key' => 'enrEXAMPLE' . $id, 'name' => 'Student Example ' . $id ); }
 	}
 }
-/** Put students on a track, by its key: so many whose program is not over, all of them waiting for graduation, whose status words name no track; and so many past ones. */
-function on_track( $key, $now, $past = 0 ) {
+/** Put students on a track, by its key: so many whose program is not over, all of them waiting for graduation, whose status words name no track; so many past ones; and so many who wait for a decision. */
+function on_track( $key, $now, $past = 0, $waiting = 0 ) {
 	$GLOBALS['on_track'][ $key ] = array_merge(
 		$now > 0 ? array_fill( 0, $now, array( 'state' => 'pending', 'track' => $key, 'user_id' => 9 ) ) : array(),
-		$past > 0 ? array_fill( 0, $past, array( 'state' => 'graduated', 'track' => $key, 'user_id' => 9 ) ) : array()
+		$past > 0 ? array_fill( 0, $past, array( 'state' => 'graduated', 'track' => $key, 'user_id' => 9 ) ) : array(),
+		$waiting > 0 ? array_fill( 0, $waiting, array( 'state' => 'registered', 'track' => $key, 'user_id' => 9 ) ) : array()
 	);
 }
 /** The two pages whose sheets dress the form of the Student Report Card; the button is the page's own. */
@@ -434,7 +435,7 @@ foreach ( array(
 	'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-dates.php', 'includes/class-wpcpm-dashboard-card.php', 'includes/class-wpcpm-list-state.php', 'includes/class-wpcpm-learn.php', 'includes/class-wpcpm-program.php', 'includes/class-wpcpm-cohort.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-people-fill.php',
 	'includes/class-wpcpm-field-value.php', 'includes/class-wpcpm-image-upload.php', 'includes/class-wpcpm-contribution-teams.php', 'includes/modules/class-wpcpm-student-report-form.php',
 	'includes/tracks/class-wpcpm-track-palette.php', 'includes/tracks/class-wpcpm-track-definition.php', 'includes/tracks/class-wpcpm-track-diff.php', 'includes/tracks/class-wpcpm-track-headings.php', 'includes/tracks/class-wpcpm-track-changes.php', 'includes/tracks/class-wpcpm-track-place.php', 'includes/tracks/class-wpcpm-track-columns.php', 'includes/tracks/class-wpcpm-track-questions.php',
-	'includes/tracks/class-wpcpm-track-invites.php', 'includes/tracks/class-wpcpm-tracks.php', 'includes/tracks/class-wpcpm-track-publish.php', 'includes/tracks/class-wpcpm-track-live.php', 'includes/tracks/class-wpcpm-track-store.php',
+	'includes/tracks/class-wpcpm-track-invites.php', 'includes/tracks/class-wpcpm-track-choice.php', 'includes/tracks/class-wpcpm-tracks.php', 'includes/tracks/class-wpcpm-track-publish.php', 'includes/tracks/class-wpcpm-track-live.php', 'includes/tracks/class-wpcpm-track-store.php',
 	'includes/tools/class-wpcpm-tool.php', 'includes/tools/class-wpcpm-track-drawn.php', 'includes/tools/class-wpcpm-track-turn.php', 'includes/tools/class-wpcpm-track-names.php', 'includes/tools/class-wpcpm-track-editor.php', 'includes/tools/class-wpcpm-track-editor-screen.php', 'includes/tools/class-wpcpm-track-builder-screen.php', 'includes/tools/class-wpcpm-track-history-screen.php',
 	'includes/tools/class-wpcpm-track-certificate.php', 'includes/tools/class-wpcpm-track-certificate-press.php', 'includes/tools/class-wpcpm-track-builder.php', 'includes/class-wpcpm-admin-redirects.php',
 	'includes/modules/class-wpcpm-tracks-view.php', 'includes/modules/class-wpcpm-track-view.php', 'includes/modules/class-wpcpm-track-question-form.php', 'includes/modules/class-wpcpm-track-questions-view.php', 'includes/modules/class-wpcpm-track-publish-view.php',

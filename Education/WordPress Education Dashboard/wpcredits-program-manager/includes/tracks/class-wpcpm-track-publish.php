@@ -656,22 +656,24 @@ final class WPCPM_Track_Publish {
 	/**
 	 * How many students a track has: `now`, everybody on it whose program is not over, and `past`, those who finished or
 	 * left it, with an account or without. The Track Builder's list, its question before Publish and
-	 * `take_down()` all ask here, so they say the same number.
+	 * `take_down()` all ask here, so they say the same number. `waiting` is those who wait for a decision and asked for
+	 * the track, or whose school chose it: they are not on it, and do not keep it on the live site.
 	 *
 	 * The pages read the list of people. `take_down()` reads the enrollments themselves (`WPCPM_People::count_on_track()`):
-	 * the list is written after them, so somebody just registered may not be on it yet.
+	 * the list is written after them, so somebody just enrolled may not be on it yet.
 	 *
 	 * Counted by the track each enrollment names (`WPCPM_People::counts_by_track()`). While Airtable keeps the record a
 	 * student is on a track by their status alone, as before, and no copy says which track a past student was on.
 	 *
 	 * @param array $definition The track's definition.
 	 * @param bool  $decides    Whether a track goes by the answer.
-	 * @return array{now:int,past:int}
+	 * @return array{now:int,past:int,waiting:int}
 	 */
 	public static function students( array $definition, bool $decides = false ): array {
 		$none = array(
-			'now'  => 0,
-			'past' => 0,
+			'now'     => 0,
+			'past'    => 0,
+			'waiting' => 0,
 		);
 
 		if ( self::site_mode() ) {

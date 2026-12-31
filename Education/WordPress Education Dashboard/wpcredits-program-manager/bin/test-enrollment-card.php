@@ -699,7 +699,7 @@ function get_posts( $args = array() ) {
 			foreach ( wpcpm_test_table_meta( $post->ID, $clause['key'] ) as $have ) {
 				if ( isset( $clause['compare'] ) && 'EXISTS' === $clause['compare'] ) {
 					$found = true;
-				} elseif ( is_scalar( $have ) && wpcpm_test_loose( $have ) === wpcpm_test_loose( $clause['value'] ?? '' ) ) {
+				} elseif ( is_scalar( $have ) && in_array( wpcpm_test_loose( $have ), array_map( 'wpcpm_test_loose', (array) ( $clause['value'] ?? '' ) ), true ) ) {
 					$found = true;
 				}
 			}
@@ -1116,6 +1116,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-histor
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-record.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tutors.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-track.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
@@ -2070,7 +2072,7 @@ $GLOBALS['manage'][] = 114;
 $graduates_on = gmdate( 'Y-m-d', time() + 5 * DAY_IN_SECONDS );
 
 $state_of = array(
-	'waiting'  => array( 'enrSITE0000000301', WPCPM_Enrollment_States::REGISTERED, array( 'mentor' => '', 'start' => '', 'graduates_on' => '' ) ),
+	'waiting'  => array( 'enrSITE0000000301', WPCPM_Enrollment_States::REGISTERED, array( 'mentor' => '', 'start' => '', 'graduates_on' => '', 'registration' => array( 'Requested track' => 'Track A Label' ) ) ),
 	'enrolled' => array( 'enrSITE0000000302', WPCPM_Enrollment_States::ENROLLED, array( 'graduates_on' => $graduates_on ) ),
 	'paused'   => array( 'enrSITE0000000303', WPCPM_Enrollment_States::PAUSED, array() ),
 	'pending'  => array( 'enrSITE0000000304', WPCPM_Enrollment_States::PENDING, array() ),
@@ -2167,7 +2169,7 @@ $panels_e = decide_panels( decide_of( $decide['enrolled'] ) );
 $panels_d = decide_panels( decide_of( $decide['dropped'] ) );
 ck( 'the panels are Enroll and Not continuing; Graduate, Drop out and Not continuing; Reopen', array( array_keys( $panels_w ), array_keys( $panels_e ), array_keys( $panels_d ) ), array( array( 'enroll', 'not_continuing' ), array( 'graduate', 'drop_out', 'not_continuing' ), array( 'reopen' ) ) );
 ck(
-	'the Enroll panel: Track and Start date required, Mentor optional, no hint under them, the checkbox with its words and its hint, and "Enroll the student"',
+	'the Enroll panel: Track and Start date required, Mentor optional, under Track whose choice it is and no other hint, the checkbox with its words and its hint, and "Enroll the student"',
 	array(
 		panel_words( $panels_w['enroll']['body'] ),
 		1 === preg_match( '#<label class="wpcpm-ui-choice" for="wpcpm-enr-welcome-enrSITE0000000301"><input type="checkbox" class="wpcpm-ui-choice__input" id="wpcpm-enr-welcome-enrSITE0000000301" name="welcome" value="1" [^>]*><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="wpcpm-enr-welcome-enrSITE0000000301-words">Send the welcome email now, with no mentor</span><span class="wpcpm-ui-choice__hint" id="wpcpm-enr-welcome-enrSITE0000000301-hint">With a mentor, the student gets the track&\#039;s welcome email now\. With none, it goes when a mentor is set, unless you tick the box\.</span>#', $panels_w['enroll']['body'] ),
@@ -2175,7 +2177,7 @@ ck(
 		preg_match_all( '#name="(track|mentor|start|welcome|decision|key|action)"#', $panels_w['enroll']['body'], $names ) ? $names[1] : array(),
 	),
 	array(
-		array( array( 'Track', 'Required', '' ), array( 'Mentor', 'Optional', '' ), array( 'Start date', 'Required', '' ) ),
+		array( array( 'Track', 'Required', 'The student asked for: Track A Label.' ), array( 'Mentor', 'Optional', '' ), array( 'Start date', 'Required', '' ) ),
 		true,
 		'Enroll the student',
 		array( 'action', 'key', 'decision', 'track', 'mentor', 'start', 'welcome' ),
@@ -2184,7 +2186,7 @@ ck(
 ck(
 	'the Enroll panel holds the stored track chosen, "No mentor" first in the mentor list, the stored start or else today in UTC',
 	array(
-		1 === preg_match( '#<select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-enr-track-enroll-enrSITE0000000301" name="track" required><option value="">Not recorded</option><option value="track-a" selected>Track A Label</option><option value="track-b">Track B Row</option></select>#', $panels_w['enroll']['body'] ),
+		1 === preg_match( '#<select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-enr-track-enroll-enrSITE0000000301" name="track" required aria-describedby="wpcpm-enr-track-enroll-enrSITE0000000301-hint"><option value="">Not recorded</option><option value="track-a" selected>Track A Label</option><option value="track-b">Track B Row</option></select>#', $panels_w['enroll']['body'] ),
 		1 === preg_match( '#<option value="" selected="selected">No mentor</option><option value="mntSITE0000000001">Źdźbło Łąkowe</option>#', $panels_w['enroll']['body'] ),
 		1 === preg_match( '#name="start" required value="' . gmdate( 'Y-m-d' ) . '"#', $panels_w['enroll']['body'] ),
 		1 === preg_match( '#<select [^>]*name="mentor"#', $panels_w['enroll']['body'] ),
@@ -2192,7 +2194,7 @@ ck(
 	array( true, true, true, true )
 );
 $with_start = decide_case( 'enrSITE0000000309', 309, array( 'state' => WPCPM_Enrollment_States::REGISTERED, 'start' => '2026-10-05', 'mentor' => $m2 ) );
-ck( 'the stored start and the stored mentor fill the Enroll panel', array( 1 === preg_match( '#name="start" required value="2026-10-05"#', draw( 'enrSITE0000000309', 7, true ) ), 1 === preg_match( '#<option value="' . $m2 . '" selected="selected">Mentor Two</option>#', draw( 'enrSITE0000000309', 7, true ) ) ), array( true, true ) );
+ck( 'the stored start and the stored mentor fill the Enroll panel', array( 1 === preg_match( '#name="start" required aria-describedby="wpcpm-enr-start-enroll-enrSITE0000000309-hint" value="2026-10-05"#', draw( 'enrSITE0000000309', 7, true ) ), 1 === preg_match( '#<option value="' . $m2 . '" selected="selected">Mentor Two</option>#', draw( 'enrSITE0000000309', 7, true ) ) ), array( true, true ) );
 ck(
 	'the Graduate panel: the date required with "Today or a later day.", the Note optional with its hint, "Graduate the student", the stored day or else today',
 	array(
@@ -2554,7 +2556,8 @@ echo "--- the decisions' handlers\n";
  * @param string $key     The key as posted (a padded one is posted as given).
  * @param array  $fields  The posted fields: `decision` and the panel's own.
  * @param array  $over    `viewer`, `on_site`, `nonce` (false for a stale one), `nonce_for` (the key the nonce was made for),
- *                        `no_from` (post no state, as a hand-made post does).
+ *                        `no_from` (post no state, as a hand-made post does), `no_was` (post no track, as a page opened
+ *                        before the update does).
  */
 function press( $handler, $key, array $fields, array $over = array() ) {
 	$action = 'handle_welcome' === $handler ? 'wpcpm_enrollment_welcome' : 'wpcpm_enrollment_move';
@@ -2565,6 +2568,15 @@ function press( $handler, $key, array $fields, array $over = array() ) {
 
 		if ( $post_id > 0 ) {
 			$fields['from'] = stored_of( $post_id )['state'];
+		}
+	}
+
+	// And Enroll the track it drew.
+	if ( 'handle_move' === $handler && 'enroll' === ( $fields['decision'] ?? '' ) && ! isset( $fields['was'] ) && empty( $over['no_was'] ) && empty( $over['no_from'] ) ) {
+		$post_id = WPCPM_Enrollments::find_by_key( trim( $key ) );
+
+		if ( $post_id > 0 ) {
+			$fields['was'] = stored_of( $post_id )['track'];
 		}
 	}
 
@@ -4606,18 +4618,21 @@ if ( file_exists( $bulk_file ) ) {
 	$out = several( 'drop_out', array( $bf ), array( 'reason' => WPCPM_Enrollment_Card::reasons()[0] ), 60, static function () use ( $iff ) { $GLOBALS['pmeta'][ $iff ][ WPCPM_Enrollments::FIELDS['state'] ] = array( WPCPM_Enrollment_States::PAUSED ); } );
 	ck( 'somebody else changed one while the page was open: it is left as it is, and named', array( $out['done'], array_values( $out['refused'] ), state_of_card( $iff ) ), array( array(), array( array( 'Bulk Fay' ) ), 'paused' ) );
 
-	list( $bg, $ig ) = handler_case( '907', array( 'name' => 'Bulk Gus', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a', 'status' => '', 'start' => '' ) );
-	list( $bh, $ih ) = handler_case( '908', array( 'name' => 'Bulk Hal', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a', 'start' => '2026-10-05', 'mentor' => $m2 ) );
+	list( $bg, $ig ) = handler_case( '907', array( 'name' => 'Bulk Gus', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a', 'registration' => array( 'Requested track' => 'Track A Label' ), 'status' => '', 'start' => '' ) );
+	list( $bh, $ih ) = handler_case( '908', array( 'name' => 'Bulk Hal', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a', 'registration' => array( 'Requested track' => 'Track A Label' ), 'start' => '2026-10-05', 'mentor' => $m2 ) );
 	list( $bi, $ii ) = handler_case( '909', array( 'name' => 'Bulk Ida', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => '', 'status' => '' ) );
 	$GLOBALS['mails'] = array();
 	$out = several( 'enroll', array( $bg, $bh, $bi ), array( 'mentor' => '', 'start' => '', 'welcome' => '' ) );
 	ck( 'Enroll keeps each student\'s own track, mentor and start date; one with no start date starts today; one with no track is left out', array( done_of( $out ), array_column( $out['left_out'], 'names' ), array( stored_of( $ig )['track'], stored_of( $ig )['start'], stored_of( $ig )['mentor'] ), array( stored_of( $ih )['start'], stored_of( $ih )['mentor'] ), state_of_card( $ii ) ), array( array( 'Bulk Gus enrolled', 'Bulk Hal enrolled mailed' ), array( array( 'Bulk Ida' ) ), array( 'track-a', $today, '' ), array( '2026-10-05', $m2 ), 'registered' ) );
 	$out = several( 'welcome', array( $bg, $bh ) );
 	ck( 'the welcome email goes to the one who has not had it', array( done_of( $out ), array_column( $out['left_out'], 'names' ) ), array( array( 'Bulk Gus enrolled mailed' ), array( array( 'Bulk Hal' ) ) ) );
-	list( $bj, $ij ) = handler_case( '910', array( 'name' => 'Bulk Joy', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a' ) );
+	list( $bj, $ij ) = handler_case( '910', array( 'name' => 'Bulk Joy', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a', 'registration' => array( 'Requested track' => 'Track A Label' ) ) );
 	$out = several( 'enroll', array( $bj ), array( 'mentor' => $m5, 'start' => '2026-13-45', 'welcome' => '' ) );
 	ck( 'a start date that is no day is refused for all', array( $out['problems'], state_of_card( $ij ) ), array( array( 'start' => 'Write the date as a day of the calendar.' ), 'registered' ) );
 	$out = several( 'enroll', array( $bj ), array( 'mentor' => $m5, 'start' => '2026-11-02', 'welcome' => '' ) );
+	list( $bk, $ik ) = handler_case( '911', array( 'name' => 'Bulk Kit', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a' ) );
+	$unsaid = several( 'enroll', array( $bk ), array( 'mentor' => '', 'start' => '', 'welcome' => '' ) );
+	ck( 'one whose track nobody is on record for is left out as well: a person chooses it on the student\'s own page', array( done_of( $unsaid ), array_column( $unsaid['left_out'], 'names' ), state_of_card( $ik ) ), array( array(), array( array( 'Bulk Kit' ) ), 'registered' ) );
 	ck( 'a mentor and a day given to all are theirs', array( done_of( $out ), stored_of( $ij )['mentor'], stored_of( $ij )['start'] ), array( array( 'Bulk Joy enrolled mailed' ), $m5, '2026-11-02' ) );
 
 	$out = several( 'reopen', array( $bd ), array( 'why' => 'Closed by mistake' ) );
@@ -4670,6 +4685,152 @@ $bare = draw( 'enrSITE0000000954', 7, true );
 ck( 'a record with no answers says so', array( fold_second( $bare, 'Registration answers' ), array_values( array_unique( registration_rows( $bare ) ) ) ), array( '0 answers', array( 'Not recorded' ) ) );
 ck( 'left out in silence are only the questions the table above answers, and the consent, which the registration itself keeps', array_keys( registration_rows( $bare ) ), array( $asked[0], 'Which track would you like to join?', 'Preferred Start Date', 'Estimated End Date', $asked[1], $asked[2], $asked[3], $q_access, 'Compliance declaration' ) );
 ck( 'while the site does not keep the record, there is no such fold', fold_of( draw( 'enrSITE0000000951', 7, false ), 'Registration answers' ), null );
+
+echo "\n=== Whose choice the track is, while the student waits (1.123.162) ===\n";
+/** A student who waits, with the answer of their form and the rows of their history, oldest first: data, ground, actor. */
+function waits_case( $n, array $over, array $rows = array() ) {
+	$key = 'enrSITE0000000' . $n;
+	enroll( $key, 0, array_merge( array( 'name' => 'Wai Example', 'email' => 'wai' . $n . '@example.org', 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => '', 'status' => '', 'mentor' => '', 'registration' => array() ), $over ) );
+	foreach ( $rows as $row ) {
+		WPCPM_Institution_Audit::record_enrollment( array( 'kind' => 'enrollment_changed', 'enrollment' => $key, 'subject' => $key, 'actor' => $row[2], 'ground' => $row[1], 'evidence' => 'live', 'message' => 'A row.', 'data' => $row[0] ) );
+	}
+	return draw( $key, 7, true );
+}
+/** What the Enroll panel says of the track: the choice in the box, the tracks it offers, and the words under it. */
+function enroll_track( $html ) {
+	$body = decide_panels( decide_of( $html ) )['enroll']['body'] ?? '';
+	preg_match( '#<select [^>]*name="track" required[^>]*>(.*?)</select>#s', $body, $box );
+	preg_match_all( '#<option value="([^"]*)"( selected)?>#', $box[1] ?? '', $options, PREG_SET_ORDER );
+	$chosen = '';
+	foreach ( $options as $option ) { $chosen = isset( $option[2] ) ? $option[1] : $chosen; }
+	return array( $chosen, array_column( $options, 1 ), array_column( panel_words( $body ), 2, 0 )['Track'] ?? null );
+}
+$live_tracks = array( '', 'track-a', 'track-b' );
+$answered    = static function ( $track ) { return array( 'Requested track' => $track ); };
+$chose       = static function ( $from, $to, $ground = 'member', $actor = 20 ) { return array( array( 'track' => array( 'from' => $from, 'to' => $to ) ), $ground, $actor ); };
+$registered  = array( array( 'made' => 'registration' ), 'system', 0 );
+
+ck( 'nobody chose and nobody asked: "Not recorded", and nothing under it', enroll_track( waits_case( '960', array() ) ), array( '', $live_tracks, '' ) );
+ck( 'the student asked for a track: it stands in the box, and the line says whose it is', enroll_track( waits_case( '961', array( 'track' => 'track-a', 'registration' => $answered( 'Track A Label' ) ), array( $registered ) ) ), array( 'track-a', $live_tracks, 'The student asked for: Track A Label.' ) );
+ck( 'the student is not sure', enroll_track( waits_case( '962', array( 'registration' => $answered( 'Not sure yet' ) ), array( $registered ) ) ), array( '', $live_tracks, 'The student is not sure yet.' ) );
+$school_chose = waits_case( '963', array( 'track' => 'track-b', 'registration' => $answered( 'Not sure yet' ) ), array( $registered, $chose( '', 'track-b' ) ) );
+ck( 'the school chose', enroll_track( $school_chose ), array( 'track-b', $live_tracks, 'The school chose: Track B Row. The student is not sure yet.' ) );
+$both = waits_case( '964', array( 'track' => 'track-b', 'registration' => $answered( 'Track A Label' ) ), array( $registered, $chose( 'track-a', 'track-b' ) ) );
+ck( 'the school chose another than the student asked for: the school\'s in the box, both lines, no warning', enroll_track( $both ), array( 'track-b', $live_tracks, 'The school chose: Track B Row. The student asked for: Track A Label.' ) );
+ck( 'an Administrator changed the school\'s choice: it is theirs from then on', enroll_track( waits_case( '965', array( 'track' => 'track-a' ), array( $registered, $chose( '', 'track-b' ), $chose( 'track-b', 'track-a', 'manager', 7 ) ) ) ), array( 'track-a', $live_tracks, 'An Administrator chose: Track A Label.' ) );
+ck( 'the student asked for a track that has no such name now: named, not in the box and not offered', enroll_track( waits_case( '966', array( 'track' => 'track-old', 'registration' => $answered( 'Old Track' ) ), array( $registered ) ) ), array( '', $live_tracks, 'The student asked for: Old Track. No track has that name now.' ) );
+ck( 'and one the school chose', enroll_track( waits_case( '967', array( 'track' => 'track-old' ), array( $registered, $chose( '', 'track-old' ) ) ) ), array( '', $live_tracks, 'The school chose: track-old. That track is no longer on the site.' ) );
+ck( 'a track nobody is on record for is not in the box, and the line says so', enroll_track( waits_case( '968', array( 'track' => 'track-b' ) ) ), array( '', $live_tracks, 'The record names Track B Row, but not who chose it.' ) );
+
+// Before Enroll is opened: the details say who chose, and what the student asked for stands in their answers alone.
+ck( 'the details above say that the school chose', array( kv( $school_chose, 'Track' ), kv( $both, 'Track' ) ), array( 'The school chose: Track B Row.', 'The school chose: Track B Row.' ) );
+ck( 'the student\'s wish is in the registration answers, and outside the panel nowhere else', array( registration_rows( $both )['Which track would you like to join?'] ?? null, substr_count( words_of( str_replace( decide_of( $both ), '', $both ) ), 'The student asked for' ) ), array( 'Track A Label', 0 ) );
+enroll( 'enrSITE0000000969', 0, array( 'name' => 'Wai Example', 'email' => 'wai969@example.org', 'track' => 'track-b', 'registration' => $answered( 'Track A Label' ) ) );
+ck( 'once decided, the details name the track alone', kv( draw( 'enrSITE0000000969', 7, true ), 'Track' ), 'Track B Row' );
+
+echo "\n=== A start date that has passed (1.123.162) ===\n";
+/** What the Enroll panel says of the start date: the day in the box, and the words under it. */
+function enroll_start( $html ) {
+	$body = decide_panels( decide_of( $html ) )['enroll']['body'] ?? '';
+	return array( preg_match( '#<input [^>]*name="start"[^>]*value="([^"]*)"#', $body, $m ) ? $m[1] : null, array_column( panel_words( $body ), 2, 0 )['Start date'] ?? null );
+}
+$passed = ' That day has passed.';
+ck( 'yesterday: the box keeps the day, and the line says whose it is and that it has passed', enroll_start( waits_case( '970', array( 'start' => $day_before ), array( $registered ) ) ), array( $day_before, 'The student asked for ' . WPCPM_Dates::day( $day_before ) . '.' . $passed ) );
+/** The facts in a card's header, as words. */
+function header_facts( $html ) {
+	return preg_match( '#<p class="wpcpm-ui-item__facts">(.*?)</p>#s', $html, $line ) && preg_match_all( '#<span class="wpcpm-ui-item__fact">(.*?)</span>#s', $line[1], $facts ) ? array_map( 'strip_tags', $facts[1] ) : array();
+}
+$ahead_words = WPCPM_Dates::day( $day_ahead );
+$asked_start = header_facts( waits_case( '976', array( 'start' => $day_ahead ), array( $registered ) ) );
+ck( 'the header of a student who waits says the day they asked to start, and not that they started', array( in_array( 'Asked to start ' . $ahead_words, $asked_start, true ), in_array( 'Started ' . $ahead_words, $asked_start, true ) ), array( true, false ) );
+/** What the header and the details say of the track of one who waits. */
+$track_said = static function ( $html ) { return array( header_facts( $html )[1] ?? null, kv( $html, 'Track' ) ); };
+ck( 'the head of the card never shows a wish as a plain track: what was asked for, what was chosen and none each say so, and the row Track with it', array(
+	$track_said( waits_case( '978', array( 'track' => 'track-a', 'registration' => $answered( 'Track A Label' ) ), array( $registered ) ) ),
+	$track_said( $school_chose ),
+	$track_said( waits_case( '979', array( 'registration' => $answered( 'Not sure yet' ) ), array( $registered ) ) ),
+	$track_said( waits_case( '980', array( 'track' => 'track-b' ) ) ),
+), array(
+	array( 'Asked for: Track A Label', 'Asked for: Track A Label' ),
+	array( 'Track: Track B Row', 'The school chose: Track B Row.' ),
+	array( 'No track yet', 'No track yet' ),
+	array( 'No track yet', 'The record names Track B Row, but not who chose it.' ),
+) );
+ck( 'and the head of one who was enrolled names the track alone', $track_said( draw( 'enrSITE0000000969', 7, true ) ), array( 'Track B Row', 'Track B Row' ) );
+enroll( 'enrSITE0000000977', 0, array( 'name' => 'Wai Example', 'email' => 'wai977@example.org', 'start' => $day_ahead ) );
+ck( 'and of an enrolled one, as before, when they started', in_array( 'Started ' . $ahead_words, header_facts( draw( 'enrSITE0000000977', 7, true ) ), true ), true );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	waits_case( '975', array( 'track' => 'track-b', 'start' => $day_before, 'registration' => $answered( 'Track A Label' ) ), array( $registered, $chose( 'track-a', 'track-b' ) ) );
+	wpcpm_layout_keep( 'Enrollment card: waiting, the school and the student each chose, and the day has passed', draw( 'enrSITE0000000975', 7, true, true, false, array( 'wpcpm_decide' => 'enroll' ) ), 'administrator/students' );
+}
+ck( 'today and a day to come: no line', array( enroll_start( waits_case( '971', array( 'start' => $today ), array( $registered ) ) ), enroll_start( waits_case( '972', array( 'start' => $day_ahead ), array( $registered ) ) ) ), array( array( $today, '' ), array( $day_ahead, '' ) ) );
+ck( 'the school enrolled the student itself: the school\'s day', enroll_start( waits_case( '973', array( 'start' => $day_before ), array( array( array( 'made' => 'import' ), 'member', 20 ) ) ) ), array( $day_before, 'The school asked for ' . WPCPM_Dates::day( $day_before ) . '.' . $passed ) );
+waits_case( '974', array( 'start' => $day_before ), array( $registered ) );
+$on_passed = press_move( 'enrSITE0000000974', 'enroll', array( 'track' => 'track-a', 'mentor' => '', 'start' => $day_before ) );
+ck( 'and the save with that day is not stopped', array( $on_passed['kept']['problems'] ?? array(), WPCPM_Enrollments::get( WPCPM_Enrollments::find_by_key( 'enrSITE0000000974' ) )['state'], WPCPM_Enrollments::get( WPCPM_Enrollments::find_by_key( 'enrSITE0000000974' ) )['start'] ), array( array(), WPCPM_Enrollment_States::ENROLLED, $day_before ) );
+
+echo "\n=== The track changed while the page was open (1.123.162) ===\n";
+/** Another person's save of the track while a page is open: a school's, on the record as its own page showed it. */
+function school_sets( $post_id, $track ) {
+	$now = WPCPM_Enrollments::get( $post_id );
+	return WPCPM_Enrollments::patch( $post_id, array( 'track' => $track ), 20, 'member', array( 'state' => 'registered', 'institution' => $now['institution'], 'track' => $now['track'] ) );
+}
+/** A student who asked for Track A in the form, as the site's own registration makes the record. */
+function asked_case( $n, $name, array $over = array() ) {
+	$case = handler_case( $n, array_merge( array( 'name' => $name, 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-a', 'status' => '', 'start' => '2026-10-05', 'registration' => array( 'Requested track' => 'Track A Label' ) ), $over ) );
+	WPCPM_Institution_Audit::record_enrollment( array( 'kind' => 'enrollment_changed', 'enrollment' => $case[0], 'subject' => $case[0], 'actor' => 0, 'ground' => 'system', 'evidence' => 'live', 'message' => 'A row.', 'data' => array( 'made' => 'registration' ) ) );
+	return $case;
+}
+list( $wa, $wia ) = asked_case( '986', 'Ann Example' );
+list( $wb, $wib ) = asked_case( '987', 'Ben Example' );
+$GLOBALS['mails'] = array();
+$out              = several( 'enroll', array( $wa, $wb ), array( 'mentor' => '', 'start' => '', 'welcome' => '1' ), 60, static function () use ( $wia ) { school_sets( $wia, 'track-b' ); } );
+ck( 'Enroll for several: whoever got another track while the page was open is left as they are and named with those who changed, and the other is enrolled', array( done_of( $out ), $out['refused'], state_of_card( $wia ), stored_of( $wia )['track'], state_of_card( $wib ), count( $GLOBALS['mails'] ) ), array( array( 'Ben Example enrolled mailed' ), array( WPCPM_Students_Bulk::changed() => array( 'Ann Example' ) ), 'registered', 'track-b', 'enrolled', 1 ) );
+$out = several( 'enroll', array( $wa ), array( 'mentor' => '', 'start' => '', 'welcome' => '' ) );
+ck( 'on a page opened since, the track of now is enrolled', array( done_of( $out ), stored_of( $wia )['track'] ), array( array( 'Ann Example enrolled' ), 'track-b' ) );
+list( $wc, $wic )           = asked_case( '988', 'Cat Example' );
+$GLOBALS['mails']           = array();
+$out                        = several( 'enroll', array( $wc ), array( 'mentor' => '', 'start' => '', 'welcome' => '1' ), 60, static function () use ( $wic ) {
+	// The first lock is the press's own; the next one is the student's.
+	$GLOBALS['wpdb']->take_hook = static function () use ( $wic ) {
+		$GLOBALS['wpdb']->take_hook = static function () use ( $wic ) { update_post_meta( $wic, WPCPM_Enrollments::META_TRACK, 'track-b' ); };
+	};
+} );
+$GLOBALS['wpdb']->take_hook = null;
+ck( 'and one whose track changes as their enrollment is written is left out the same way', array( done_of( $out ), array_values( $out['refused'] ), state_of_card( $wic ), $GLOBALS['mails'] ), array( array(), array( array( 'Cat Example' ) ), 'registered', array() ) );
+list( $wd, $wid ) = asked_case( '989', 'Dee Example' );
+$out              = several( 'spam', array( $wd ), array(), 60, static function () use ( $wid ) { school_sets( $wid, 'track-b' ); } );
+ck( 'a decision that does not use the track is not stopped by another one', done_of( $out ), array( 'Dee Example spam' ) );
+
+$crowd = array();
+foreach ( range( 1, 8 ) as $n ) { $crowd[] = asked_case( 'A' . sprintf( '%02d', $n ), 'Crowd Example ' . $n )[0]; }
+$crowd_id           = WPCPM_Students_Bulk::draft( 'enroll', $crowd );
+$GLOBALS['queries'] = array();
+$crowd_fits         = WPCPM_Students_Bulk::sorted( WPCPM_Students_Bulk::drafted( $crowd_id ) )['fits'];
+ck( 'the page to check for several to enroll reads the history once, however many they are', array( count( $crowd_fits ), count( array_filter( $GLOBALS['queries'], static function ( $asked ) { return is_array( $asked ) && WPCPM_Institution_Audit::POST_TYPE === ( $asked['post_type'] ?? '' ); } ) ) ), array( 8, 1 ) );
+
+list( $we, $wie ) = asked_case( '990', 'Eve Example' );
+$was_of           = static function ( $html ) { return preg_match_all( '#<input type="hidden" name="decision" value="([a-z_]+)">(?:<input[^>]*>)*?<input type="hidden" name="was" value="([^"]*)">#', $html, $found, PREG_SET_ORDER ) ? array_map( static function ( $one ) { return array( $one[1], $one[2] ); }, $found ) : array(); };
+$drawn            = decide_of( draw( $we, 7, true ) );
+ck( 'the form of Enroll posts the track the card was drawn with, and no other form does', array( $was_of( $drawn ), substr_count( $drawn, 'name="was"' ) ), array( array( array( 'enroll', 'track-a' ) ), 1 ) );
+school_sets( $wie, 'track-b' );
+$GLOBALS['mails'] = array();
+$before_we        = standing();
+$late             = press_move( $we, 'enroll', array( 'track' => 'track-a', 'mentor' => '', 'start' => '2026-10-05', 'was' => 'track-a', 'welcome' => '1' ) );
+ck( 'Enroll for one, the school chose another track while the page was open: nothing is changed or sent, the line says that it changed, and nothing typed is kept', array( $late['text'], $late['flash']['tone'] ?? '', standing() === $before_we, state_of_card( $wie ), stored_of( $wie )['track'], $GLOBALS['mails'], $late['kept']['values'] ), array( $changed_said, 'error', true, 'registered', 'track-b', array(), array() ) );
+$again = enroll_track( draw( $we, 7, true ) );
+ck( 'and the card is drawn with the choice of now', array( $again[0], $again[2] ), array( 'track-b', 'The school chose: Track B Row. The student asked for: Track A Label.' ) );
+$knowing = press_move( $we, 'enroll', array( 'track' => 'track-a', 'mentor' => '', 'start' => '2026-10-05', 'was' => 'track-b' ) );
+ck( 'the Administrator may still pick the other one, having seen the school\'s', array( state_of_card( $wie ), stored_of( $wie )['track'] ), array( 'enrolled', 'track-a' ) );
+list( $wf, $wif )           = asked_case( '994', 'Fay Example' );
+$GLOBALS['mails']           = array();
+$GLOBALS['wpdb']->take_hook = static function () use ( $wif ) { update_post_meta( $wif, WPCPM_Enrollments::META_TRACK, 'track-b' ); };
+$raced                      = press_move( $wf, 'enroll', array( 'track' => 'track-a', 'mentor' => '', 'start' => '2026-10-05', 'was' => 'track-a', 'welcome' => '1' ) );
+$GLOBALS['wpdb']->take_hook = null;
+ck( 'the track changing between the card being read and the lock: the same line, and nothing is changed', array( $raced['text'], state_of_card( $wif ), stored_of( $wif )['track'], $GLOBALS['mails'], $raced['kept']['values'] ), array( $changed_said, 'registered', 'track-b', array(), array() ) );
+list( $wg, $wig ) = asked_case( '995', 'Gil Example' );
+$old_page         = press_move( $wg, 'enroll', array( 'track' => 'track-a', 'mentor' => '', 'start' => '2026-10-05' ), array( 'no_was' => true ) );
+ck( 'a page opened before the update says no track: it is drawn again, and nothing is changed', array( $old_page['text'], state_of_card( $wig ) ), array( $changed_said, 'registered' ) );
 
 echo "\n" . ( 0 === $fail ? 'ALL OK' : $fail . ' FAILED' ) . ' (' . $total . " checks)\n";
 exit( 0 === $fail ? 0 : 1 );

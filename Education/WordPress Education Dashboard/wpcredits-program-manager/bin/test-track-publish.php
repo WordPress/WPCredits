@@ -1391,7 +1391,8 @@ function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
 $site_downs = array();
 foreach ( array(
 	'three waiting for graduation' => array( array( 'pending', 41 ), array( 'pending', 42 ), array( 'pending', 0 ) ),
-	'one waiting for a decision'   => array( array( 'registered', 41 ) ),
+	'two waiting for a decision'   => array( array( 'registered', 41 ), array( 'registered', 0 ) ),
+	'one now, one waiting'         => array( array( 'enrolled', 41 ), array( 'registered', 42 ) ),
 	'one now, two before'          => array( array( 'enrolled', 41 ), array( 'graduated', 42 ), array( 'dropped_out', 43 ) ),
 	'one before'                   => array( array( 'failed', 41 ) ),
 	'one before, no account'       => array( array( 'graduated', 0 ), array( 'spam', 44 ) ),
@@ -1406,11 +1407,12 @@ foreach ( array(
 	$down                = WPCPM_Track_Publish::take_down( 7, 5 );
 	$site_downs[ $case ] = array( $down instanceof WP_Error ? array( $down->get_error_code(), $down->get_error_message(), $down->get_error_data() ) : $down, count( WPCPM_Track_Store::$unpublished ), WPCPM_Students_Sync::$asked );
 }
-ck( 'in site mode a track stays while anybody is on it or was on it once, since their answers are read with its questions, and the refusal says how many of each',
+ck( 'in site mode a track stays while anybody is on it or was on it once, since their answers are read with its questions, and the refusal says how many of each; who waits for a decision is not on it and does not keep it',
     $site_downs,
     array(
         'three waiting for graduation' => array( array( 'wpcpm_track_in_use', '3 students are on this track now. Move them to another track first.', array( 'students' => 3, 'past' => 0 ) ), 0, array() ),
-        'one waiting for a decision'   => array( array( 'wpcpm_track_in_use', '1 student is on this track now. Move them to another track first.', array( 'students' => 1, 'past' => 0 ) ), 0, array() ),
+        'two waiting for a decision'   => array( 7, 1, array() ),
+        'one now, one waiting'         => array( array( 'wpcpm_track_in_use', '1 student is on this track now. Move them to another track first.', array( 'students' => 1, 'past' => 0 ) ), 0, array() ),
         'one now, two before'          => array( array( 'wpcpm_track_in_use', '1 student is on this track now. 2 past students finished or left this track. Their answers are read with its questions, so it stays on the live site.', array( 'students' => 1, 'past' => 2 ) ), 0, array() ),
         'one before'                   => array( array( 'wpcpm_track_in_use', '1 past student finished or left this track. Their answers are read with its questions, so it stays on the live site.', array( 'students' => 0, 'past' => 1 ) ), 0, array() ),
         'one before, no account'       => array( array( 'wpcpm_track_in_use', '1 past student finished or left this track. Their answers are read with its questions, so it stays on the live site.', array( 'students' => 0, 'past' => 1 ) ), 0, array() ),
@@ -1419,7 +1421,7 @@ ck( 'in site mode a track stays while anybody is on it or was on it once, since 
 
 // The list of people is a copy, written after the enrollment: the decision does not rest on it. The pages may.
 fresh_site_run();
-WPCPM_Enrollments::$rows  = array( array( 'state' => 'registered', 'track' => 'marketing' ) );
+WPCPM_Enrollments::$rows  = array( array( 'state' => 'enrolled', 'track' => 'marketing' ) );
 WPCPM_People_Views::$rows = array();
 $behind                   = WPCPM_Track_Publish::take_down( 7, 5 );
 $page_says                = WPCPM_Track_Publish::students( WPCPM_Track_Store::$definitions[7] );
@@ -1427,7 +1429,7 @@ WPCPM_Enrollments::$rows  = array( array( 'state' => 'not_moving_forward', 'trac
 WPCPM_People_Views::$rows = array( array( 'state' => 'enrolled', 'track' => 'marketing' ) );
 ck( 'taking off counts from the enrollments: one the list does not hold yet keeps the track, and one the list still holds, long gone, does not',
     array( $behind instanceof WP_Error ? $behind->get_error_message() : $behind, $page_says, WPCPM_Track_Publish::take_down( 7, 5 ), count( WPCPM_Track_Store::$unpublished ) ),
-    array( '1 student is on this track now. Move them to another track first.', array( 'now' => 0, 'past' => 0 ), 7, 1 ) );
+    array( '1 student is on this track now. Move them to another track first.', array( 'now' => 0, 'past' => 0, 'waiting' => 0 ), 7, 1 ) );
 
 fresh_run();
 WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 3 );

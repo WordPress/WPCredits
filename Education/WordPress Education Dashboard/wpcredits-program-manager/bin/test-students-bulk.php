@@ -153,6 +153,18 @@ ck( 'one sentence where everybody gets the same email, and no column for it', ar
 ck( 'one that ends an enrollment is red, asks for what the record needs and names it', array( 1 === preg_match( '#<button type="submit" class="[^"]*btn--danger[^"]*">Record 1 student as dropped out</button>#', $red = opened( 'drop_out', array( 'ada' ) ) ), has( $red, 'name="reason"' ), has( plain( $red ), 'Choose a reason Withdrew No answer' ), has( plain( $red ), 'What the email says of the reason.' ) ), array( true, true, true, true ) );
 ck( 'the three that end an enrollment say whom each is for, so a wrong choice is seen here', array( ledes_in( $red )[0], ledes_in( opened( 'not_continuing', array( 'ada' ) ) )[0], ledes_in( opened( 'failed', array( 'ada' ) ) )[0] ), array( 'For students who left or stopped taking part. They are recorded as dropped out. The student is emailed.', 'For students who will not go on for another reason. They are recorded as not continuing. Nobody is emailed.', 'For students whose time ended with the work not finished. They are recorded as not having completed the program. Nobody is emailed.' ) );
 ck( 'to enroll: a mentor for all or each student\'s own, a start date or each student\'s own, and the welcome email', array( title_in( $in = opened( 'enroll', array( 'fay' ) ) ), has( $in, 'name="mentor"' ), has( plain( $in ), 'Each student\'s own, if they have one' ), has( $in, 'name="start"' ), has( $in, 'name="welcome"' ) ), array( 'Enroll 1 student', true, true, true, true ) );
+$GLOBALS['enrollments'][] = enrollment( 'fay2', 0, 'Example Fay Two', 'registered' );
+$GLOBALS['said']          = array(
+	'fay'  => array( 'chose' => '', 'asked' => 'The student asked for: Developer.' ),
+	'fay2' => array( 'chose' => 'The school chose: Developer.', 'asked' => 'The student asked for: Designer.' ),
+);
+$whose                    = way( check( 'enroll', array( 'fay', 'fay2' ), array( 'wpcpm_students_show' => 'all' ) ) );
+$GLOBALS['history_reads'] = array();
+$whose                    = page( $whose );
+ck( 'and it says the track each is enrolled in, and whose choice it is, in the words of the student\'s own page', array( ledes_in( $whose )[0], array_column( rows_in( $whose ), 1 ) ), array( 'Each student is enrolled in the track shown.', array( 'Developer The student asked for: Developer.', 'Developer The school chose: Developer. The student asked for: Designer.' ) ) );
+ck( 'read once for the page, not once for each', $GLOBALS['history_reads'], array( array( 'fay', 'fay2' ) ) );
+ck( 'the page to check of another action says a wish as a wish', array_column( rows_in( opened( 'spam', array( 'fay', 'fay2' ) ) ), 1 ), array( 'Asked for: Developer', 'Developer' ) );
+here();
 $nobody = opened( 'enroll', array( 'ada', 'cid' ) );
 ck( 'nobody it fits: it says so and why, with nothing to press but Go back', array( title_in( $nobody ), out_in( $nobody ), has( $nobody, 'type="submit"' ), has( plain( $nobody ), 'Go back' ) ), array( 'Nothing to do for the students you selected', array( 'Why', 'Enrolled now, so this does not fit: Example Ada, Example Cid.' ), false, true ) );
 here();

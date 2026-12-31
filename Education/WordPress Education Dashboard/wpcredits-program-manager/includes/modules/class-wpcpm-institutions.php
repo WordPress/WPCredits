@@ -491,6 +491,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		WPCPM_Institutions_Dashboard::init();
 		WPCPM_Institution_People::init();
 		WPCPM_Institution_Student_Form::init();
+		WPCPM_Institution_Student_Track::init();
 		WPCPM_Institution_Invite::init();
 		WPCPM_Institution_Request::init();
 		WPCPM_Institution_Details_Card::init();

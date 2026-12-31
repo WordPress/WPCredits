@@ -980,6 +980,7 @@ foreach ( array( 'includes/modules/class-wpcpm-students-sync.php', 'includes/mod
 // write or history row, and only after the nonce (and the status form's guard 1, which costs nothing).
 foreach ( array(
 	array( 'includes/modules/class-wpcpm-institution-student-form.php', 'handle_save', 'check_admin_referer(' ),
+	array( 'includes/modules/class-wpcpm-institution-student-track.php', 'handle_save', 'check_admin_referer(' ),
 	array( 'includes/modules/class-wpcpm-institution-students.php', 'handle_change', 'isset( $states[ $state ] )' ),
 	array( 'includes/modules/class-wpcpm-institutions.php', 'handle_link', '$this->verify(' ),
 ) as $freeze_entry ) {

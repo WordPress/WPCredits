@@ -390,6 +390,18 @@ ck( 'angle-bracketed @handle strips markers', WPCPM_Mentor_Checker_Profile::norm
 ck( 'full profile URL strips scheme, query, and fragment', WPCPM_Mentor_Checker_Profile::normalize_username( 'https://profiles.wordpress.org/Mentor-One/?tab=activity#top' ), 'mentor-one' );
 ck( 'scheme-less URL strips host and trailing /profile/', WPCPM_Mentor_Checker_Profile::normalize_username( 'profiles.wordpress.org/Mentor-Two/profile/' ), 'mentor-two' );
 ck( 'BuddyPress sub-paths strip activity and badges segments', WPCPM_Mentor_Checker_Profile::normalize_username( 'https://profiles.wordpress.org/student-one/activity/badges/' ), 'student-one' );
+// 43 students pasted the address of the page where they edit their profile, and were kept as the user "1".
+ck(
+	'the address of a profile\'s edit page, and of its other pages, gives the username',
+	array(
+		WPCPM_Mentor_Checker_Profile::normalize_username( 'https://profiles.wordpress.org/student-one/profile/edit/group/1/' ),
+		WPCPM_Mentor_Checker_Profile::normalize_username( 'profiles.wordpress.org/Student-One/profile/edit/group/3/?screen=home' ),
+		WPCPM_Mentor_Checker_Profile::normalize_username( 'https://profiles.wordpress.org/student-one/settings/notifications/' ),
+		WPCPM_Mentor_Checker_Profile::normalize_username( 'https://wordpress.org/profiles/student-one' ),
+		WPCPM_Mentor_Checker_Profile::normalize_username( 'https://profiles.wordpress.org' . '/profile/edit/group/1/' ),
+	),
+	array( 'student-one', 'student-one', 'student-one', 'student-one', '' )
+);
 ck( 'misspelled host still isolates username segment', WPCPM_Mentor_Checker_Profile::normalize_username( 'https://profile.wordpres.org/mentor-three/notifications/' ), 'mentor-three' );
 ck( 'host without path segment yields empty', WPCPM_Mentor_Checker_Profile::normalize_username( 'https://profiles.wordpress.org/' ), '' );
 ck( 'host with only BuddyPress path segment yields empty', WPCPM_Mentor_Checker_Profile::normalize_username( 'https://example.test/profile/' ), '' );

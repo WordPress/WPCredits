@@ -2,14 +2,16 @@
 
 1. A person applies and confirms their email address.
 2. You press **Select for the course**. They get the link to the mentors' course.
-3. They finish the course, and you make them a mentor. The site makes the account and sends the invitation.
+3. They finish the course and become a mentor. The site sees to it once a day for everyone whose course it can find, and you do it for the others. It makes the account and sends the invitation.
 4. You choose them on a student's card.
+
+{{picture:workflow-mentor-joins}}
 
 The pages for mentors are under **Mentors** in the menu of the Administrator Dashboard: **All mentors**, **Mentor applications**, **Mentor Status Checker**, **Mentor impact** and **Cohort timeline**.
 
 ### Review a mentor application
 
-You get the email "New mentor application".
+You get the email "New mentor application". An application the spam checks hold sends no email, so look at the list too.
 
 1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row.
 2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
@@ -26,11 +28,11 @@ You get the email "New mentor application".
 
 ### Make the applicant a mentor
 
-The applicant writes that they finished the course.
+Once a day the site makes a mentor of every applicant whose finished course it finds on their WordPress.org profile. Do it yourself when an applicant writes that they finished the course and it does not show there.
 
 1. In **Mentor applications**, press **Course pending**, then the applicant's name.
 2. Read what the site found on their profile. If the course does not show, check it with the applicant.
-3. Press **The course is completed**, write how you know, and press the button under the note.
+3. Press **The course is completed**. You can add a note on how you know. Then press the button under the note.
 
 The mentor gets an email with a link to set a password.
 

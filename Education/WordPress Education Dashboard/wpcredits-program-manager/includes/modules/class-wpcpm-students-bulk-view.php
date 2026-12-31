@@ -141,10 +141,13 @@ final class WPCPM_Students_Bulk_View extends WPCPM_Bulk_Screen {
 		$out = WPCPM_UI::table_open( $columns, array( 'label' => self::words()['table'] ) );
 
 		foreach ( $rows as $key => $record ) {
-			$row  = WPCPM_Students_View::shaped( $record, false );
+			// The press enrolls each in the track they have now, so its name stands alone, and under it whose choice it is, as
+			// the student's own page says it.
+			$said = 'enroll' === $action ? WPCPM_Institution_Student_Track::said( $record ) : array();
+			$row  = WPCPM_Students_View::shaped( 'enroll' === $action ? array_diff_key( $record, array( 'history' => true ) ) : $record, false );
 			$name = WPCPM_UI::breakable( '' !== $row['name'] ? $row['name'] : (string) $key ) . ( '' !== $row['institution'] ? WPCPM_UI::cell_sub( $row['institution'] ) : '' );
 			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $student, $name );
-			$out .= '' === $row['track'] ? WPCPM_UI::cell( $track, $none, 'empty' ) : WPCPM_UI::cell( $track, esc_html( $row['track'] ) );
+			$out .= '' === $row['track'] ? WPCPM_UI::cell( $track, $none, 'empty' ) : WPCPM_UI::cell( $track, esc_html( $row['track'] ) . ( array() === $said ? '' : WPCPM_UI::cell_sub( trim( $said['chose'] . ' ' . $said['asked'] ) ) ) );
 
 			if ( $invites ) {
 				$out .= WPCPM_UI::cell( $invited, WPCPM_Invites::words( $facts[ (int) $record['user_id'] ] ) );
@@ -301,7 +304,7 @@ final class WPCPM_Students_Bulk_View extends WPCPM_Bulk_Screen {
 		$emails = array_unique( self::emails( $action, $rows ) );
 		$email  = count( $emails ) > 1 ? '' : (string) reset( $emails );
 		$words  = array(
-			'enroll'                    => __( 'Each student is enrolled in their own track.', 'wpcredits-program-manager' ),
+			'enroll'                    => __( 'Each student is enrolled in the track shown.', 'wpcredits-program-manager' ),
 			'graduate'                  => __( 'They graduate on the day you choose.', 'wpcredits-program-manager' ),
 			'resume'                    => __( 'Each enrollment goes on.', 'wpcredits-program-manager' ),
 			'pending'                   => __( 'They wait for you to graduate them.', 'wpcredits-program-manager' ),

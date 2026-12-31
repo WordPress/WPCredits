@@ -3767,6 +3767,12 @@ person_fire( 'wpcpm_enrollment_made', 'enrABCDEFGHIJKLMN', 'registered', 0, 'reg
 $person_rows = WPCPM_Roster_Index::rows( $school_one );
 ck( 'an enrollment made on the site with no Students row is on its school\'s roster, keyed and named by its own key', array( isset( $person_rows['enrABCDEFGHIJKLMN'] ), isset( $person_rows['enrABCDEFGHIJKLMN'] ) ? $person_rows['enrABCDEFGHIJKLMN']['record_id'] : null, isset( $person_rows['enrABCDEFGHIJKLMN'] ) ? $person_rows['enrABCDEFGHIJKLMN']['reports'] : null ), array( true, 'enrABCDEFGHIJKLMN', array() ) );
 ck( 'and on the list view, and its account holds its key', array( isset( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['enrABCDEFGHIJKLMN'] ), $GLOBALS['umeta'][100099]['wpcpm_student_record_id'] ), array( true, 'enrABCDEFGHIJKLMN' ) );
+// It waits for a decision and holds a track, as after its school chose one (1.123.162): the track is a choice, not a place.
+person_fire( 'wpcpm_enrollment_changed', 'enrABCDEFGHIJKLMN', array( 'track' => array( 'from' => '', 'to' => 'developer' ) ), 0 );
+$person_waits = WPCPM_Roster_Index::rows( $school_one )['enrABCDEFGHIJKLMN'] ?? array();
+ck( 'a student who waits and holds a track has no status on the roster and none on their account, so every page reads "Waiting for a decision"',
+	array( $person_waits['status'] ?? null, isset( $person_waits['enrolled'] ), $GLOBALS['umeta'][100099][ WPCPM_Students_Sync::META_PROGRAM ]['program'] ?? null, get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['enrABCDEFGHIJKLMN']['state'] ?? null ),
+	array( '', false, '', 'registered' ) );
 ck( 'and it is on that roster once: not in "Enrollment not recorded yet" too, whose sentence is about a student with no enrollment', array_map( static function ( $row ) { return $row['name']; }, WPCPM_Roster_Index::unlinked_for( $school_one ) ), array() );
 // The school's roster without the student's row, as a save the host dropped or a rebuild cut short leaves it, while the
 // account still holds what it held: the record itself says whether the student is this school's.

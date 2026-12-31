@@ -35,6 +35,9 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	/** Set or clear the track's private course invitation link (#298). */
 	const ACTION_INVITE = 'wpcpm_track_invite';
 
+	/** Say who can choose the track on the registration form. */
+	const ACTION_CHOICE = 'wpcpm_track_choice';
+
 	/** How many saves History shows, the cap the semester report screen gives its own. */
 	const HISTORY_LIMIT = 20;
 
@@ -189,6 +192,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		add_action( 'admin_post_' . self::ACTION_NEW, array( $this, 'handle_new' ) );
 		add_action( 'admin_post_' . self::ACTION_COURSE, array( $this, 'handle_course' ) );
 		add_action( 'admin_post_' . self::ACTION_INVITE, array( $this, 'handle_invite' ) );
+		add_action( 'admin_post_' . self::ACTION_CHOICE, array( $this, 'handle_choice' ) );
 		add_action( 'admin_post_' . self::ACTION_PUBLISH, array( $this, 'handle_publish' ) );
 		add_action( 'admin_post_' . self::ACTION_UNPUBLISH, array( $this, 'handle_unpublish' ) );
 		add_action( 'admin_post_' . self::ACTION_VERIFY, array( $this, 'handle_verify' ) );
@@ -1497,6 +1501,73 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			array( 'wpcpm_track' => $post_id )
 		);
 	}
+	/**
+	 * Save who can choose the track on the registration form (`WPCPM_Track_Choice`): students at every school, or only
+	 * those at schools that have it ticked.
+	 *
+	 * Its own form and its own option, as the course invitation link has: it changes no question and no column, so it
+	 * counts at once and nothing has to be published. It is not private, so History names who changed it, written in the
+	 * track's turn like every other line of its log.
+	 */
+	public function handle_choice() {
+		$this->verify( self::ACTION_CHOICE );
+
+		$post_id = WPCPM_Request::posted_id( 'track' );
+		$page    = array( 'wpcpm_track' => $post_id );
+
+		if ( ! is_array( WPCPM_Track_Store::get( $post_id ) ) ) {
+			$this->redirect_back(
+				array(
+					'status'  => 'error',
+					'message' => __( 'That track does not exist.', 'wpcredits-program-manager' ),
+				)
+			);
+		}
+
+		if ( ! WPCPM_Track_Turn::take( $post_id ) ) {
+			$this->redirect_back(
+				array(
+					'status'  => 'error',
+					'message' => WPCPM_Track_Turn::busy(),
+				),
+				$page
+			);
+		}
+
+		$choice = WPCPM_Request::posted_key( WPCPM_Track_Choice::FIELD );
+		$saved  = WPCPM_Track_Choice::save( $post_id, $choice, WPCPM_Request::posted_key( WPCPM_Track_Choice::FIELD_DRAWN ) );
+
+		if ( is_wp_error( $saved ) ) {
+			$this->redirect_back(
+				array(
+					'status'  => 'error',
+					'message' => $saved->get_error_message(),
+				),
+				$page
+			);
+		}
+
+		if ( ! $saved ) {
+			$message = __( 'Nothing was changed: this is saved already.', 'wpcredits-program-manager' );
+		} elseif ( WPCPM_Track_Choice::TICKED === $choice ) {
+			$message = __( 'Saved. Students can choose this track only at schools that have it ticked under Tracks offered.', 'wpcredits-program-manager' );
+		} else {
+			$message = __( 'Saved. Students at every school can choose this track.', 'wpcredits-program-manager' );
+		}
+
+		if ( $saved ) {
+			WPCPM_Track_Store::log( $post_id, 'choice_' . $choice );
+		}
+
+		$this->redirect_back(
+			array(
+				'status'  => 'success',
+				'message' => $message,
+			),
+			$page
+		);
+	}
+
 
 	/**
 	 * The posted properties, on top of the definition the track holds.

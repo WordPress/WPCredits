@@ -550,17 +550,12 @@
 	outline-offset: 2px;
 }
 
-/* The registration form's track question: a group of radios in a fieldset. An author `display` beats the
-   browser's `[hidden]`, so the closed state is said again. */
+/* The registration form's track question: a group of radios in a fieldset. */
 .wpcpm-application .wpcpm-field--track {
 	border: 0;
 	margin: 0;
 	min-width: 0;
 	padding: 0;
-}
-
-.wpcpm-application .wpcpm-field--track[hidden] {
-	display: none;
 }
 
 .wpcpm-application .wpcpm-field--track legend {

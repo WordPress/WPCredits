@@ -5297,16 +5297,23 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
-	 * What was typed for the WordPress.org profile, as the profile's address when it is a username alone: the question
-	 * takes either, and the record keeps an address. An address, an unreadable value and the answer to any other
-	 * question go through as they are.
+	 * What was typed for the WordPress.org profile, as the profile's address when it is a username alone, or the address
+	 * of one of the profile's own pages, such as the one where its owner edits it: the question takes each, and the
+	 * record keeps the profile's address. Any other address, an unreadable value and the answer to any other question go
+	 * through as they are.
 	 *
 	 * @param string $name The question's column.
 	 * @param mixed  $raw  Posted value.
 	 * @return mixed
 	 */
 	private static function profile_typed( $name, $raw ) {
-		if ( ! is_string( $raw ) || WPCPM_Mentors_Sync::fields()['report_profile'] !== $name || 1 !== preg_match( '/^\s*@?[A-Za-z0-9._-]+\s*\z/', $raw ) ) {
+		if ( ! is_string( $raw ) || WPCPM_Mentors_Sync::fields()['report_profile'] !== $name ) {
+			return $raw;
+		}
+
+		$page = '#^\s*(?:https?://)?' . preg_quote( 'profiles.wordpress.org', '#' ) . '/(?!profile/)[A-Za-z0-9._-]+/(?:profile|settings|activity|badges|notifications|messages)(?:[/?\#]\S*)?\s*\z#i';
+
+		if ( 1 !== preg_match( '/^\s*@?[A-Za-z0-9._-]+\s*\z/', $raw ) && 1 !== preg_match( $page, $raw ) ) {
 			return $raw;
 		}
 

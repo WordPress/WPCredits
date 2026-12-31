@@ -906,7 +906,7 @@ ck( 'its agreement: status, kind, three dates and whether a document is on file,
 	'status' => 'Accepted', 'kind' => 'Standard', 'submitted_on' => '2026-02-20', 'accepted_on' => '2026-03-02', 'signed_on' => '2026-03-01', 'has_document' => true,
 ) );
 ck( 'members: how many accounts act for it', $a['matches'][0]['members'], 3 );
-ck( 'students per group, for every semester when none is asked', $a['matches'][0]['students'], array( 'current' => 7, 'waiting' => 2, 'finished' => 4, 'not_started' => 1, 'cohort' => null ) );
+ck( 'students per group, for every semester when none is asked', $a['matches'][0]['students'], array( 'registered' => 0, 'current' => 7, 'waiting' => 2, 'finished' => 4, 'not_started' => 1, 'cohort' => null ) );
 ck( 'the roster was asked for every semester', groups_asked(), array( 'recINST0000000001', '' ) );
 ck( 'its page: the Institution Dashboard as an Administrator opens that school, the address its name links to on the Administrator Dashboard', $a['matches'][0]['dashboard_url'], 'https://example.test/institution-dashboard/?wpcpm_institution_view=recINST0000000001' );
 ck( 'and each match of a search by name has its own page', array_column( plain( build( 'institutions', array( 'institution' => 'univ' ) )['answer'] )['matches'], 'dashboard_url', 'record_id' ), array(
@@ -973,14 +973,14 @@ ck( 'accented names sort among their letters, as the dashboards sort them: E, L,
 
 readers_reset();
 $built = build( 'institutions', array( 'institution' => 'recINST0000000001', 'cohort' => '2026-H2' ) );
-ck( 'a semester narrows the students\' groups, and the answer says which', array( $built['answer']['matches'][0]['students'], groups_asked() ), array( array( 'current' => 5, 'waiting' => 1, 'finished' => 0, 'not_started' => 0, 'cohort' => '2026-H2' ), array( 'recINST0000000001', '2026-H2' ) ) );
+ck( 'a semester narrows the students\' groups, and the answer says which', array( $built['answer']['matches'][0]['students'], groups_asked() ), array( array( 'registered' => 0, 'current' => 5, 'waiting' => 1, 'finished' => 0, 'not_started' => 0, 'cohort' => '2026-H2' ), array( 'recINST0000000001', '2026-H2' ) ) );
 foreach ( array( 'text that is no semester' => 'last year', 'a half that does not exist' => '2026-H3', 'the "none" bucket' => 'none', 'a number' => 2026, 'a list' => array( '2026-H2' ), 'an empty string' => '', 'a semester with white space' => '2026-H2 ', 'a semester with a trailing newline, which the schema\'s pattern lets through' => "2026-H2\n" ) as $label => $cohort ) {
 	$GLOBALS['reader_calls'] = array();
 	$built = build( 'institutions', array( 'institution' => 'recINST0000000001', 'cohort' => $cohort ) );
 	ck( "$label as the semester: ignored, every semester counted", array( groups_asked(), $built['answer']['matches'][0]['students']['cohort'], $built['answer']['matches'][0]['students']['current'] ), array( array( 'recINST0000000001', '' ), null, 7 ) );
 }
 $built = build( 'institutions', array( 'institution' => 'recINST0000000003' ) );
-ck( 'an institution with no students and no members has zeros', array( $built['answer']['matches'][0]['students'], $built['answer']['matches'][0]['members'] ), array( array( 'current' => 0, 'waiting' => 0, 'finished' => 0, 'not_started' => 0, 'cohort' => null ), 0 ) );
+ck( 'an institution with no students and no members has zeros', array( $built['answer']['matches'][0]['students'], $built['answer']['matches'][0]['members'] ), array( array( 'registered' => 0, 'current' => 0, 'waiting' => 0, 'finished' => 0, 'not_started' => 0, 'cohort' => null ), 0 ) );
 ck( 'no country name falls back to the country the record holds, and an empty city is empty', array( $built['answer']['matches'][0]['country'], build( 'institutions', array( 'institution' => 'recINST0000000002' ) )['answer']['matches'][0]['city'] ), array( 'XF', '' ) );
 ck( 'an agreement not yet accepted: empty dates, no document', plain( $built['answer'] )['matches'][0]['agreement'], array( 'status' => 'Submitted', 'kind' => 'Standard', 'submitted_on' => '2026-09-30', 'accepted_on' => '', 'signed_on' => '', 'has_document' => false ) );
 ck( 'a record with no stage is in the stage "No stage", as the stages are counted', build( 'institutions', array( 'institution' => 'recINST0000000005' ) )['answer']['matches'][0]['stage'], 'No stage' );
@@ -4558,6 +4558,7 @@ $copies                                 = plain( build( 'waiting_students' )['an
 ck( 'a copied record: no day while its post holds the day of the copy, its own day once its post was given an earlier one', array( $copies[0]['registered_on'], $copies[1]['registered_on'], $copies[2]['registered_on'] ), array( null, '2026-12-31', '2026-12-31' ) );
 ck( 'the page\'s records are read in one go before they are read one by one', array_values( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'primed' === $call[0]; } ) ), array( array( 'primed', 2, true ) ) );
 $said = WPCPM_Ability_Answers::output_schema( 'waiting_students' )['properties']['students'];
+ck( 'the schema says that the track of a student who waits may be only their wish', $said['items']['properties']['track']['description'], 'The track on the student\'s record. While they wait it may be only the one they asked for, as course_asked says, that nobody chose for them; an Administrator decides. Null while the record names none.' );
 ck( 'the schema says how the list is ordered when a day is not known, and never that nobody waited longer', array( strpos( json_encode( $said ), 'waited the longest' ), false !== strpos( $said['items']['properties']['registered_on']['description'], 'copied' ), false !== strpos( $said['description'], 'on record the longest' ) ), array( false, true, true ) );
 
 $GLOBALS['site_on']      = false;
@@ -4748,14 +4749,16 @@ $PUPILS = array(
 	readers_school_student( 4, $school, 'finished', array( 'status' => 'Graduated', 'start' => '2026-02-02', 'hours' => '150', 'mentor' => 'mentor-one@example.test' ) ),
 	readers_school_student( 5, $school, 'not_started', array( 'status' => '' ) ),
 	readers_school_student( 6, $school, 'current', array( 'status' => 'Contributor Track', 'start' => '2026-11-02' ) ),
+	readers_school_student( 7, $school, 'registered', array( 'status' => '', 'start' => '2027-02-01' ) ),
 );
 $built = build( 'institution_students', array( 'institution' => $school ) );
 $a     = plain( $built['answer'] );
 ck( 'the answer\'s keys, in the order the schema lists them', array_keys( $a ), array( 'institution', 'schools', 'more', 'cohort', 'group', 'counts', 'students', 'total', 'page', 'pages', 'on_site', 'read_at' ) );
 ck( 'the school asked for is named, and is the one that matched', array( $a['institution'], $a['schools'], $a['more'] ), array( array( 'record_id' => $school, 'name' => 'University of Example' ), array( array( 'record_id' => $school, 'name' => 'University of Example' ) ), false ) );
-ck( 'how many in each group, whichever is listed', $a['counts'], array( 'current' => 3, 'waiting' => 1, 'finished' => 1, 'not_started' => 1 ) );
-ck( 'group by group, the latest start first and then by record ID', array_column( $a['students'], 'record_id' ), array( 'enrSCHL0000000002', 'enrSCHL0000000006', 'enrSCHL0000000001', 'enrSCHL0000000003', 'enrSCHL0000000004', 'enrSCHL0000000005' ) );
-ck( 'a student, with everything on their track', $a['students'][2], array(
+ck( 'how many in each group, whichever is listed', $a['counts'], array( 'registered' => 1, 'current' => 3, 'waiting' => 1, 'finished' => 1, 'not_started' => 1 ) );
+ck( 'group by group, who waits for a decision first as on the school\'s page, the latest start first and then by record ID', array_column( $a['students'], 'record_id' ), array( 'enrSCHL0000000007', 'enrSCHL0000000002', 'enrSCHL0000000006', 'enrSCHL0000000001', 'enrSCHL0000000003', 'enrSCHL0000000004', 'enrSCHL0000000005' ) );
+ck( 'a student who waits for a decision: the group says so, and the status is empty', array_slice( $a['students'][0], 2, 4 ), array( 'group' => 'registered', 'status' => '', 'cohort' => '2027-H1', 'start' => '2027-02-01' ) );
+ck( 'a student, with everything on their track', $a['students'][3], array(
 	'record_id'        => 'enrSCHL0000000001',
 	'page_url'         => 'https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=enrSCHL0000000001',
 	'group'            => 'current',
@@ -4767,20 +4770,29 @@ ck( 'a student, with everything on their track', $a['students'][2], array(
 	'team'             => 'Polyglots',
 	'mentor_record_id' => 'mntSCHL0000000001',
 ) );
-ck( 'one with nothing on record: null and empty, never an error', array_slice( $a['students'][5], 2 ), array( 'group' => 'not_started', 'status' => '', 'cohort' => null, 'start' => null, 'end' => null, 'hours' => null, 'team' => '', 'mentor_record_id' => null ) );
-ck( 'a mentor kept as anything but a record ID is not given', $a['students'][4]['mentor_record_id'], null );
-ck( 'six students, one page, read when the rosters were', array( $a['total'], $a['page'], $a['pages'], $a['on_site'], $a['cohort'], $a['group'], $a['read_at'] ), array( 6, 1, 1, true, null, null, '2026-10-24T03:00:00+00:00' ) );
+ck( 'one with nothing on record: null and empty, never an error', array_slice( $a['students'][6], 2 ), array( 'group' => 'not_started', 'status' => '', 'cohort' => null, 'start' => null, 'end' => null, 'hours' => null, 'team' => '', 'mentor_record_id' => null ) );
+ck( 'a mentor kept as anything but a record ID is not given', $a['students'][5]['mentor_record_id'], null );
+ck( 'seven students, one page, read when the rosters were', array( $a['total'], $a['page'], $a['pages'], $a['on_site'], $a['cohort'], $a['group'], $a['read_at'] ), array( 7, 1, 1, true, null, null, '2026-10-24T03:00:00+00:00' ) );
 ck( 'the records that went out: the school, then the students listed', $built['records'], array_merge( array( $school ), array_column( $a['students'], 'record_id' ) ) );
-people_walk( 'a school\'s six students', $built, $PUPILS );
+people_walk( 'a school\'s seven students', $built, $PUPILS );
 ck( 'the numbers are the ones institution-summary gives for the same school', $a['counts'], array_intersect_key( plain( build( 'institutions', array( 'institution' => $school ) )['answer'] )['matches'][0]['students'], $a['counts'] ) );
 
 $one = plain( build( 'institution_students', array( 'institution' => 'versity of exam', 'group' => 'finished' ) )['answer'] );
 ck( 'by part of its name, one group alone: that group is listed and counted, and every group\'s number stays', array( $one['institution']['record_id'], $one['group'], array_column( $one['students'], 'record_id' ), $one['total'], $one['counts']['current'] ), array( $school, 'finished', array( 'enrSCHL0000000004' ), 1, 3 ) );
-ck( 'a group that is none of the four is read as none asked', array( plain( build( 'institution_students', array( 'institution' => $school, 'group' => 'graduates' ) )['answer'] )['group'], plain( build( 'institution_students', array( 'institution' => $school, 'group' => array( 'current' ) ) )['answer'] )['total'] ), array( null, 6 ) );
+$asked_group = plain( build( 'institution_students', array( 'institution' => $school, 'group' => 'registered' ) )['answer'] );
+ck( 'the students who wait for a decision can be asked for alone', array( $asked_group['group'], array_column( $asked_group['students'], 'record_id' ), $asked_group['total'] ), array( 'registered', array( 'enrSCHL0000000007' ), 1 ) );
+$group_words = array(
+	WPCPM_Ability_Answers::input_schema( 'institution_students' )['properties']['group']['description'],
+	WPCPM_Ability_Answers::output_schema( 'institution_students' )['properties']['students']['items']['properties']['group']['description'],
+);
+ck( 'where a group is asked for and where it is given, the words say what "registered" is, and that "waiting" is for a mentor', array_map( static function ( $words ) { return array( false !== strpos( $words, 'registered (asked to join, and waits for an Administrator\'s decision)' ), false !== strpos( $words, 'waiting (enrolled, with no report and no mentor yet)' ) ); }, $group_words ), array( array( true, true ), array( true, true ) ) );
+ck( 'and the count institution-summary gives says who is in it', WPCPM_Ability_Answers::output_schema( 'institutions' )['properties']['matches']['items']['properties']['students']['properties']['registered'] ?? null, array( 'type' => 'integer', 'description' => 'The students who asked to join and wait for an Administrator\'s decision. They are in no other group, and are not counted as current.' ) );
+ck( 'and nothing in the two schemas still counts four groups', preg_match( '/\\bfour\\b/', (string) json_encode( array( WPCPM_Ability_Answers::input_schema( 'institution_students' ), WPCPM_Ability_Answers::output_schema( 'institution_students' ), WPCPM_Ability_Answers::output_schema( 'institutions' ) ) ) ), 0 );
+ck( 'a group that is none of them is read as none asked', array( plain( build( 'institution_students', array( 'institution' => $school, 'group' => 'graduates' ) )['answer'] )['group'], plain( build( 'institution_students', array( 'institution' => $school, 'group' => array( 'current' ) ) )['answer'] )['total'] ), array( null, 7 ) );
 
 $built = build( 'institution_students', array( 'institution' => 'university' ) );
 $many  = plain( $built['answer'] );
-ck( 'words that mean two schools: both are named and nobody is listed', array( $many['institution'], count( $many['schools'] ) > 1, $many['students'], $many['total'], $many['counts'] ), array( null, true, array(), 0, array( 'current' => 0, 'waiting' => 0, 'finished' => 0, 'not_started' => 0 ) ) );
+ck( 'words that mean two schools: both are named and nobody is listed', array( $many['institution'], count( $many['schools'] ) > 1, $many['students'], $many['total'], $many['counts'] ), array( null, true, array(), 0, array( 'registered' => 0, 'current' => 0, 'waiting' => 0, 'finished' => 0, 'not_started' => 0 ) ) );
 ck( 'the schools are the ones institution-summary finds, in its order, and only they went out', array( $many['schools'], $built['records'] ), array(
 	array_map( static function ( $match ) { return array( 'record_id' => $match['record_id'], 'name' => $match['name'] ); }, plain( build( 'institutions', array( 'institution' => 'university' ) )['answer'] )['matches'] ),
 	array_column( $many['schools'], 'record_id' ),
@@ -4802,7 +4814,7 @@ $first  = build( 'institution_students', array( 'institution' => $school ) );
 $second = plain( build( 'institution_students', array( 'institution' => $school, 'page' => 2 ) )['answer'] );
 ck( '27 students: 25 on the first page and two on the second', array( count( $first['answer']['students'] ), $first['answer']['pages'], array_column( $second['students'], 'record_id' ), $second['total'] ), array( 25, 2, array( 'enrSCHL0000000026', 'enrSCHL0000000027' ), 27 ) );
 $past = plain( build( 'institution_students', array( 'institution' => $school, 'cohort' => '2026-H1' ) )['answer'] );
-ck( 'one semester alone: its students, its numbers and its name', array( $past['cohort'], $past['total'], $past['counts'] ), array( '2026-H1', 2, array( 'current' => 0, 'waiting' => 0, 'finished' => 2, 'not_started' => 0 ) ) );
+ck( 'one semester alone: its students, its numbers and its name', array( $past['cohort'], $past['total'], $past['counts'] ), array( '2026-H1', 2, array( 'registered' => 0, 'current' => 0, 'waiting' => 0, 'finished' => 2, 'not_started' => 0 ) ) );
 ck( 'a semester that is none is read as every semester', plain( build( 'institution_students', array( 'institution' => $school, 'cohort' => '2026-H9' ) )['answer'] )['total'], 27 );
 $GLOBALS['site_on'] = false;
 $off = build( 'institution_students', array( 'institution' => $school ) );

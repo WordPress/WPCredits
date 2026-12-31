@@ -189,6 +189,15 @@ function get_posts( $args ) {
 	return $ids;
 }
 
+/** A post is an enrollment once a check has written its key (`whole()`). */
+function get_post( $id ) {
+	return isset( $GLOBALS['pmeta'][ (int) $id ]['_wpcpm_enr_key'] ) ? (object) array( 'ID' => (int) $id, 'post_type' => WPCPM_Enrollments::POST_TYPE, 'post_status' => 'private', 'post_author' => '0' ) : null;
+}
+
+function _prime_post_caches( $ids, $terms = true, $meta = true ) {
+	$GLOBALS['primed'][] = array( $ids, $meta );
+}
+
 function get_post_meta( $id, $key = '', $single = false ) {
 	$GLOBALS['meta_reads'][] = array( (int) $id, $key );
 	$rows                    = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
@@ -587,6 +596,19 @@ class WPCPM_Settings_Choices {
 
 /** The history of an enrollment: the rows the suite plants, newest first, and each ask kept. */
 class WPCPM_Institution_Audit {
+	const GROUND_MANAGER = 'manager';
+	const GROUND_MEMBER  = 'member';
+	const GROUND_TUTOR   = 'tutor';
+
+	/** Of several, read at once: one ask, whatever number of keys it names. */
+	public static function entries_for_enrollments( array $keys ) {
+		if ( $keys ) {
+			$GLOBALS['audit_reads'][] = array_values( $keys );
+		}
+
+		return array_combine( $keys, array_map( static function ( $key ) { return $GLOBALS['audit'][ $key ] ?? array(); }, $keys ) );
+	}
+
 	public static function entries_for_enrollment( $key, $limit = 50 ) {
 		$GLOBALS['audit_reads'][] = array( $key, $limit );
 
@@ -631,6 +653,8 @@ class WPCPM_Dashboards {
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-track.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-program.php';
@@ -719,6 +743,15 @@ function mentor_row( $key, $name, $state = 'active' ) {
 		'country' => '',
 		'since'   => '0',
 	);
+}
+
+/** Write a row of the list as the enrollment it stands for, whole, with what its registration answered. */
+function whole( array $row, array $answers = array() ) {
+	foreach ( array( 'key', 'name', 'email', 'username', 'track', 'state', 'institution', 'mentor', 'start', 'hours' ) as $field ) {
+		$GLOBALS['pmeta'][ $row['post_id'] ][ WPCPM_Enrollments::FIELDS[ $field ] ] = array( $row[ $field ] );
+	}
+
+	$GLOBALS['pmeta'][ $row['post_id'] ][ WPCPM_Enrollments::FIELDS['registration'] ] = array( $answers );
 }
 
 /** Put a list of rows into the option the list view is read from, keyed as the view keys them. */
@@ -1276,17 +1309,33 @@ foreach ( $GLOBALS['combos'] as $combo ) {
 }
 ck( 'the fields hold what was asked', array( $chosen['wpcpm_students_mentor'] ?? null, $chosen['wpcpm-students-institution'] ?? null, $chosen['wpcpm-students-mentor'] ?? null ), array( null, $sb, 'none' ) );
 
+// ------------------------------------------------------------------ the track of one who waits
+echo "--- the track of a student who waits\n";
+$planted = $GLOBALS['audit'];
+$row_of  = static function ( $n, $html ) { foreach ( table_rows( $html ) as $row ) { if ( 0 === strpos( $row[0], $n ) ) { return $row[1]; } } return 'no row'; };
+whole( $base_students[1], array( 'Requested track' => 'Track A' ) );
+whole( $base_students[2] );
+$GLOBALS['audit']['enrSITE0000000102'] = array( array( 'kind' => 'enrollment_changed', 'ground' => 'system', 'data' => array( 'made' => 'registration', 'confirmed' => true ) ) );
+$GLOBALS['audit']['enrSITE0000000103'] = array( array( 'kind' => 'enrollment_changed', 'ground' => 'member', 'data' => array( 'track' => array( 'from' => '', 'to' => 'track-b' ) ) ) );
+$waiting = draw( array( 'wpcpm_students_show' => 'registered' ) );
+ck( 'what the student only asked for says so; a track the school chose is its name, as the column is headed Track', array( $row_of( 'Student B', $waiting ), $row_of( 'Student C', $waiting ) ), array( 'Asked for: Track A', 'Track B' ) );
+$GLOBALS['audit']['enrSITE0000000103'] = array();
+ck( 'a track nobody is on record for is not said to be chosen', $row_of( 'Student C', draw( array( 'wpcpm_students_show' => 'registered' ) ) ), 'No track yet' );
+ck( 'and the students past waiting read as before', array( $row_of( 'Student D', draw( array( 'wpcpm_students_show' => 'all' ) ) ), $row_of( 'Student E', draw( array( 'wpcpm_students_show' => 'all' ) ) ) ), array( 'Track A', 'Track B' ) );
+$GLOBALS['audit'] = $planted;
+
 // ------------------------------------------------------------------ the waiting row the switch made
 echo "--- address not confirmed\n";
 $GLOBALS['audit_reads'] = array();
+$GLOBALS['primed']      = array();
 $waiting                = draw( array( 'wpcpm_students_show' => 'registered' ) );
 $cells                  = table_rows( $waiting );
 ck( 'a waiting enrollment the switch made says "Address not confirmed", on a line of its own under the name; one made by an Administrator does not', array( $cells[0][0] ?? null, $cells[1][0] ?? null, false !== strpos( without_several( $waiting ), '</a> <span class="wpcpm-ui-cell__sub">School A</span> <span class="wpcpm-ui-cell__sub">Address not confirmed</span></th>' ) ), array( 'Student B School A Address not confirmed', 'Student C School B', true ) );
-ck( 'the history is read for the waiting rows alone, every entry of each', array( array_map( 'array_values', $GLOBALS['audit_reads'] ) ), array( array( array( 'enrSITE0000000102', 0 ), array( 'enrSITE0000000103', 0 ) ) ) );
+ck( 'the history is read for the waiting rows alone, every entry of each, and once for them all, as the records are', array( $GLOBALS['audit_reads'], $GLOBALS['primed'] ), array( array( array( 'enrSITE0000000102', 'enrSITE0000000103' ) ), array( array( array( 102, 103 ), true ) ) ) );
 $GLOBALS['audit_reads'] = array();
 draw( array( 'wpcpm_students_show' => 'all' ) );
 view_rows( 'current' );
-ck( 'a drawing of All reads it for the same two, and Current reads none', array( array_column( $GLOBALS['audit_reads'], 0 ) ), array( array( 'enrSITE0000000102', 'enrSITE0000000103' ) ) );
+ck( 'a drawing of All reads it for the same two, and Current reads none', $GLOBALS['audit_reads'], array( array( 'enrSITE0000000102', 'enrSITE0000000103' ) ) );
 ck( 'rows() says which waiting row the switch made', array_column( view_rows( 'registered' ), 'unconfirmed', 'key' ), array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ) );
 // An address the person confirmed is said by the history, whoever made the enrollment, and the row and the page say nothing.
 $GLOBALS['audit']['enrSITE0000000103'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'registration', 'confirmed' => true ) ) );

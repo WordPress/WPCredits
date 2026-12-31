@@ -1274,8 +1274,9 @@ final class WPCPM_Enrollments {
 	 * value (as `as_read()` reads it, so an address in other letters or with spaces is the same, and by its contents,
 	 * `by_contents()`, so a map's keys may come back in any order while a list keeps its own) is not the one expected
 	 * refuses the save (`wpcpm_enr_changed`): nothing is written, no history row, no action, and the page shows the
-	 * enrollment as it is now. `user_id`, whose enrollment it was then, may be named too. With none, nothing is
-	 * compared.
+	 * enrollment as it is now. `user_id`, whose enrollment it was then, may be named too, and so may `state`, which a
+	 * save reads and never writes: a school's choice of a track counts only while the student waits for a decision.
+	 * With none, nothing is compared.
 	 *
 	 * @param mixed  $post_id An enrollment's post ID.
 	 * @param array  $changes Field name => new value. `state`, `current` and `closed_from` move only through
@@ -1304,9 +1305,14 @@ final class WPCPM_Enrollments {
 			return $refused;
 		}
 
-		// The values the save was made on are checked as the values it writes are; the account, which no patch writes, is
-		// compared alone.
-		foreach ( array( $changes, array_diff_key( $expect, array( 'user_id' => true ) ) ) as $given ) {
+		// The values the save was made on are checked as the values it writes are; the account and the state, which no
+		// patch writes, are compared alone.
+		$compared_alone = array(
+			'user_id' => true,
+			'state'   => true,
+		);
+
+		foreach ( array( $changes, array_diff_key( $expect, $compared_alone ) ) as $given ) {
 			foreach ( array_keys( $given ) as $field ) {
 				if ( in_array( $field, self::MOVED_ONLY, true ) ) {
 					return new WP_Error( 'wpcpm_enr_use_move', __( 'Change the state with a move.', 'wpcredits-program-manager' ) );
@@ -3561,10 +3567,12 @@ final class WPCPM_Enrollments {
 	 * The history's sentence for the fields a patch wrote, one sentence each, in the order of `FIELDS`: the mentor
 	 * ("Mentor changed from %1$s to %2$s.", design 9.4, or "%s was assigned." and "%s was unassigned." when one side is
 	 * empty), every other field by its words ("%s changed."), which never show a value. The row stores the mentors by
-	 * key, so no row holds a mentor's name; `history_sentence()` names them when the row is drawn.
+	 * key, so no row holds a mentor's name; `history_sentence()` names them when the row is drawn, and the track with
+	 * them (`track_sentence()`).
 	 *
 	 * @param array $written Field => `array( 'from', 'to' )`, or a row's data, in which a mentor keeps both.
-	 * @param bool  $names   Whether the mentors are named (when a row is drawn), or given by key (when it is stored).
+	 * @param bool  $names   Whether the mentors and the tracks are named (when a row is drawn), or the mentors given by
+	 *                       key and the track by its words alone (when it is stored).
 	 * @return string
 	 */
 	private static function history_message( array $written, $names = false ): string {
@@ -3592,6 +3600,12 @@ final class WPCPM_Enrollments {
 				continue;
 			}
 
+			if ( 'track' === $field && $names && self::has_both( $pair ) ) {
+				$sentences[] = self::track_sentence( self::track_name( $pair['from'] ), self::track_name( $pair['to'] ) );
+
+				continue;
+			}
+
 			/* translators: %s: what changed on an enrollment, such as "Start date". */
 			$sentences[] = sprintf( __( '%s changed.', 'wpcredits-program-manager' ), isset( $words[ $field ] ) ? $words[ $field ] : $field );
 		}
@@ -3600,10 +3614,10 @@ final class WPCPM_Enrollments {
 	}
 
 	/**
-	 * A history row's sentence as it is drawn. A row about a change of an enrollment's mentor stores the two mentors by
-	 * key (so no row holds a mentor's name): its sentence is built again from its data, the same sentences,
-	 * each mentor named by the record that holds the key now, and a key no record holds printed as the key. Every other
-	 * row answers its stored message.
+	 * A history row's sentence as it is drawn. A row about a change of an enrollment's mentor or its track stores both
+	 * by key (so no row holds a mentor's name): its sentence is built again from its data, the same sentences,
+	 * each mentor named by the record that holds the key now, and a key no record holds printed as the key; the track
+	 * named as the site names it now. Every other row answers its stored message.
 	 *
 	 * @param array $entry A row as `WPCPM_Institution_Audit::entries_for_enrollment()` answers it.
 	 * @return string
@@ -3612,11 +3626,70 @@ final class WPCPM_Enrollments {
 		$message = self::old_records_words( isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? (string) $entry['message'] : '' );
 		$data    = isset( $entry['data'] ) && is_array( $entry['data'] ) ? $entry['data'] : array();
 
-		if ( ! isset( $entry['kind'] ) || WPCPM_Institution_Audit::KIND_ENROLLMENT_CHANGED !== $entry['kind'] || ! isset( $data['mentor'] ) || ! is_array( $data['mentor'] ) || ! array_key_exists( 'from', $data['mentor'] ) || ! array_key_exists( 'to', $data['mentor'] ) ) {
+		if ( ! isset( $entry['kind'] ) || WPCPM_Institution_Audit::KIND_ENROLLMENT_CHANGED !== $entry['kind'] || ( ! self::has_both( $data['mentor'] ?? null ) && ! self::has_both( $data['track'] ?? null ) ) ) {
 			return $message;
 		}
 
 		return self::history_message( $data, true );
+	}
+
+	/**
+	 * Whether a history row keeps a field's value before and after.
+	 *
+	 * @param mixed $pair What the row's data holds of the field.
+	 * @return bool
+	 */
+	private static function has_both( $pair ): bool {
+		return is_array( $pair ) && array_key_exists( 'from', $pair ) && array_key_exists( 'to', $pair );
+	}
+
+	/**
+	 * What a change of the track says once the tracks are named. The same track on both sides is a choice of the track
+	 * the record already held, and reads as one that was set.
+	 *
+	 * @param string $from The track before, '' for none.
+	 * @param string $to   The track after, '' for none.
+	 * @return string
+	 */
+	private static function track_sentence( string $from, string $to ): string {
+		if ( '' === $to ) {
+			/* translators: %s: a track's name. */
+			return sprintf( __( 'The track %s was removed.', 'wpcredits-program-manager' ), $from );
+		}
+
+		if ( '' === $from || $from === $to ) {
+			/* translators: %s: a track's name. */
+			return sprintf( __( 'Track set to %s.', 'wpcredits-program-manager' ), $to );
+		}
+
+		/* translators: 1: the track before, 2: the track after, each by name. */
+		return sprintf( __( 'Track changed from %1$s to %2$s.', 'wpcredits-program-manager' ), $from, $to );
+	}
+
+	/**
+	 * A track as the history names it: the live track's name, the key itself for one that is not live, or '' for none.
+	 *
+	 * @param mixed $value A track's key, as the enrollment holds it.
+	 * @return string
+	 */
+	private static function track_name( $value ): string {
+		$value = is_scalar( $value ) ? trim( (string) $value ) : '';
+
+		if ( '' === $value || ! class_exists( 'WPCPM_Tracks' ) || ! class_exists( 'WPCPM_Program' ) ) {
+			return $value;
+		}
+
+		foreach ( WPCPM_Tracks::live() as $status => $track ) {
+			if ( ! isset( $track['key'] ) || (string) $track['key'] !== $value ) {
+				continue;
+			}
+
+			$name = (string) ( WPCPM_Program::labels()[ $status ] ?? $track['label'] ?? '' );
+
+			return '' !== $name ? $name : $value;
+		}
+
+		return $value;
 	}
 
 	/**

@@ -109,6 +109,11 @@ class WPCPM_Settings {
 	public static function get_value( $key ) { return 'import_enabled' === $key ? true : null; }
 }
 
+/* The Students view: nobody waits for a decision here (1.123.162; the row about them is bin/test-institutions-dashboard.php's). */
+class WPCPM_Institution_Roster_View {
+	public static function waiting_cohorts( string $record ): array { return array(); }
+}
+
 /* The agreement: the summary and the settled answer, from the suite's globals. */
 $GLOBALS['summary'] = array( 'state' => 'none', 'airtable_status' => '' );
 $GLOBALS['settled'] = false;

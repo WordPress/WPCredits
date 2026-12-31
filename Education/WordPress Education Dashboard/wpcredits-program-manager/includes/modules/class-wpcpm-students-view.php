@@ -229,7 +229,7 @@ final class WPCPM_Students_View {
 		$page   = WPCPM_List_State::slice( $picked, $state );
 		$rows   = array();
 
-		foreach ( $page['rows'] as $row ) {
+		foreach ( self::with_waiting( $page['rows'] ) as $row ) {
 			$rows[] = self::shaped( $row ) + array(
 				'waits'   => self::waits( $row ),
 				'account' => (int) ( $row['user_id'] ?? 0 ),
@@ -825,7 +825,33 @@ final class WPCPM_Students_View {
 	}
 
 	/**
-	 * One enrollment as the view draws it.
+	 * Rows of the list view, those who wait for a decision given whole with their history, read at once for them all:
+	 * what the row says of their track and of their address is in it.
+	 *
+	 * @param array[] $rows Rows of the list view.
+	 * @return array[] The same, in the same order.
+	 */
+	private static function with_waiting( array $rows ): array {
+		$posts = array();
+
+		foreach ( $rows as $row ) {
+			if ( WPCPM_Enrollment_States::REGISTERED === self::text( $row['state'] ?? '' ) ) {
+				$posts[] = (int) ( $row['post_id'] ?? 0 );
+			}
+		}
+
+		$whole = WPCPM_Institution_Student_Track::of_list( $posts );
+
+		foreach ( $rows as $i => $row ) {
+			$rows[ $i ] = isset( $whole[ $row['key'] ]['history'] ) ? $whole[ $row['key'] ] : $row;
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * One enrollment as the view draws it. One that waits, given whole with its history
+	 * (`WPCPM_Institution_Student_Track::with_history()`), says of its track whether it is chosen or only asked for.
 	 *
 	 * @param array $row  A row of the list view, or an enrollment.
 	 * @param bool  $full False for the file and the page to check, which hold neither the hours nor the address note:
@@ -843,13 +869,13 @@ final class WPCPM_Students_View {
 		return array(
 			'key'         => $key,
 			'name'        => self::text( $row['name'] ?? '' ),
-			'track'       => isset( $tracks[ $track ] ) ? $tracks[ $track ]['name'] : $track,
+			'track'       => isset( $row['history'] ) ? WPCPM_Institution_Student_Track::line( $row, true ) : ( isset( $tracks[ $track ] ) ? $tracks[ $track ]['name'] : $track ),
 			'state'       => $state,
 			'institution' => self::school_name( self::text( $row['institution'] ?? '' ) ),
 			'mentor'      => self::mentor_name( $mentor ),
 			'start'       => self::text( $row['start'] ?? '' ),
 			'hours'       => $full && '' !== $hours ? WPCPM_Program::hours_text( $hours, isset( $tracks[ $track ] ) ? $tracks[ $track ]['status'] : '' ) : '',
-			'unconfirmed' => $full && WPCPM_Enrollment_States::REGISTERED === $state && self::address_unconfirmed( $key ),
+			'unconfirmed' => $full && WPCPM_Enrollment_States::REGISTERED === $state && self::address_unconfirmed( $row['history'] ?? WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) ),
 		);
 	}
 
@@ -858,17 +884,13 @@ final class WPCPM_Students_View {
 	 * and does not say the person confirmed the address (`WPCPM_Student_Registration::confirm()`): only a link that was
 	 * followed is proof, never who made the enrollment or when. Read for a waiting enrollment alone.
 	 *
-	 * @param string $key An enrollment's key.
+	 * @param array[] $history The enrollment's history.
 	 * @return bool
 	 */
-	private static function address_unconfirmed( string $key ): bool {
-		if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
-			return false;
-		}
-
+	private static function address_unconfirmed( array $history ): bool {
 		$unconfirmed = false;
 
-		foreach ( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) as $entry ) {
+		foreach ( $history as $entry ) {
 			if ( ! is_array( $entry ) || ! isset( $entry['data']['made'] ) || ! in_array( $entry['data']['made'], array( 'registration', 'switch' ), true ) ) {
 				continue;
 			}

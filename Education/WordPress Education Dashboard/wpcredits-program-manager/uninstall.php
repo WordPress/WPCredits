@@ -112,6 +112,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-de
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-tracks.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-partners.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-invites.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-choice.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-store.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-module.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sync-module.php';
@@ -265,6 +266,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institu
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-groups.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-history.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-student-form.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-student-track.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-students.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-export.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-import.php';
@@ -436,6 +438,9 @@ delete_option( WPCPM_Privacy_Guard::OPT_VERSION );
 // Each track's private course invitation link (#298), and the course each was saved for.
 delete_option( WPCPM_Track_Invites::OPTION );
 delete_option( WPCPM_Track_Invites::OPTION_COURSES );
+// The tracks only students at schools that have them ticked can choose (1.123.162), and a save's lock, which a request that dies leaves behind.
+delete_option( WPCPM_Track_Choice::OPTION );
+delete_option( WPCPM_Track_Choice::LOCK );
 // The turn a press that makes a track takes, which a request that dies while making one leaves behind.
 delete_option( WPCPM_Track_Builder::LOCK );
 // What Administrators added to Tools and resources and hid there (1.123.149).

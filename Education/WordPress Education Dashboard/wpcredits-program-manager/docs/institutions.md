@@ -44,11 +44,22 @@ Each student gets an email when their place is ready. Do not send them to the re
 
 **If it goes wrong:** A row that cannot be created says why. A row that leaves a detail out says which one. No **Enroll students** in the menu? Write to your contact at the program.
 
+### Choose the track of a student who waits
+
+A student who registers on the site waits until an Administrator decides. Until then you can choose the track.
+
+1. Open **Students**. The first group, **Waiting for a decision**, holds the students who wait. If some asked to start in another cohort, a line there links to them. Each row says which track the student asked for, or that there is no track yet.
+2. Press the student's name. Under **Track**, read which track the student asked for, choose one and press **Save the track**.
+
+The student is not emailed. The Administrator sees your choice, and you can change it until they decide.
+
 ### See how a student is doing
 
 1. Open **Students**. Choose a **Cohort** or a **Group**, or type a name in **Find a student**. Choose the order under **Sort by** and press **Show**. Each row shows the student's team and hours.
 2. Press the student's name to see their dates, mentor and progress.
 3. Open **Student Report Card** to read their report.
+
+Students who registered and wait for an Administrator come first, under **Waiting for a decision**. With nobody waiting, that group is not there.
 
 A long group shows its first 20 students. **Show all** opens the whole group.
 
@@ -65,7 +76,7 @@ To save the list, press **Download this cohort (CSV)**.
 1. Open the student's page and open **Correct this student's details**.
 2. Change the name, the dates or the field of study, and press **Save changes**.
 
-For anything else, write to your contact at the program.
+The track of a student who waits has its own task, above. For anything else, write to your contact at the program.
 
 ### Record that a student has dropped out
 

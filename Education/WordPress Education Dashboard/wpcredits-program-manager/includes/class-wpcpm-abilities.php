@@ -322,7 +322,7 @@ class WPCPM_Abilities {
 			),
 			'wpcpm/institution-students'      => array(
 				__( 'An institution\'s students', 'wpcredits-program-manager' ),
-				__( 'One institution\'s students, found by the institution\'s record id or part of its name, 25 a page, for one group or all four and for one semester or all: each one\'s record id, the address of their page on the site, their group, status, semester, start and end dates, hours, contribution team and the record id of their mentor, with how many students are in each group. When the words mean more than one institution, the institutions are given and no students. People are given by record id, never by name: open the page on the site for the name.', 'wpcredits-program-manager' ),
+				__( 'One institution\'s students, found by the institution\'s record id or part of its name, 25 a page, for one group or all of them (who waits for a decision is in a group of their own) and for one semester or all: each one\'s record id, the address of their page on the site, their group, status, semester, start and end dates, hours, contribution team and the record id of their mentor, with how many students are in each group. When the words mean more than one institution, the institutions are given and no students. People are given by record id, never by name: open the page on the site for the name.', 'wpcredits-program-manager' ),
 				'institution_students',
 			),
 			'wpcpm/find-student'              => array(

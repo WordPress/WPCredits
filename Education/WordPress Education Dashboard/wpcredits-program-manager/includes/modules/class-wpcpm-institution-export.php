@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **Everything a school may read on a screen it may take away as a file, and nothing else.**
  * The roster export is the roster: the same rows, from the same index, dropped by the same
- * rule, grouped by the same four groups, narrowed by the same cohort. The single-student
+ * rule, grouped by the same groups, narrowed by the same cohort. The single-student
  * export is the student's card, plus the course grades that card is the one screen to show
  * (design spec 7.5). Neither reaches past what the fence already allowed, and both ask
  * `WPCPM_Institution_Policy::decide()` with `ACT_EXPORT` and pass the answer through
@@ -261,7 +261,7 @@ class WPCPM_Institution_Export {
 	 *
 	 * Rows come from `WPCPM_Roster_Index::groups()` and from nothing else, which is what makes
 	 * the file and the screen the same list: the cohort narrows first, `SPAM` and `Duplicated`
-	 * are dropped by the index's own contract, and the four groups are the four the dashboard
+	 * are dropped by the index's own contract, and the groups are the ones the dashboard
 	 * prints, in its order. A second walk over `rows()` here would be a second grouping rule
 	 * to keep in step, and the first thing it would disagree about is which rows are people.
 	 *
