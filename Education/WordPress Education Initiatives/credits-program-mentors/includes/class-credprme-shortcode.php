@@ -103,6 +103,7 @@ class CREDPRME_Shortcode {
 	 */
 	public function __construct() {
 		add_shortcode( 'credits_program_mentors', array( $this, 'render' ) );
+		add_filter( 'do_shortcode_tag', array( 'CREDPRME_Block', 'in_shortcode' ), 999, 2 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 	}
 

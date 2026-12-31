@@ -4,7 +4,7 @@ Tags: mentors, directory, shortcode, block
 Requires at least: 6.3
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.7.7
+Stable tag: 1.7.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -149,6 +149,10 @@ Example: `[credits_program_mentors layout="grid" columns="3" map="yes"]`
 5. The optional country map highlighting mentor countries above the list.
 
 == Changelog ==
+
+= 1.7.8 =
+* What a mentor's record holds stays text on the page: a shortcode in a name, a
+  country, a language or a sponsor is shown as it was typed and never runs.
 
 = 1.7.7 =
 * The directory shows the site's own list of mentors and has no other source.

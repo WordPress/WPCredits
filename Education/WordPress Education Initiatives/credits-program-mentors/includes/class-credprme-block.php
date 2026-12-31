@@ -102,7 +102,35 @@ class CREDPRME_Block {
 			return '<div class="credprme-mentors credprme-mentors--empty"><p>' . esc_html__( 'Nothing to preview yet. This site offers no list of mentors.', 'credits-program-mentors' ) . '</p></div>';
 		}
 
-		return $output;
+		return self::plain( (string) $output );
+	}
+
+	/**
+	 * What the block drew, with no bracket a shortcode can begin with.
+	 *
+	 * WordPress looks for shortcodes in a page after its blocks have drawn, so
+	 * one written in a mentor's record would run. A browser shows the bracket.
+	 * Written with the zero: `&#91;` is WordPress's own mark, which it turns
+	 * back into a bracket.
+	 *
+	 * @param string $html The block's output. The plugin prints no script in it.
+	 * @return string
+	 */
+	private static function plain( $html ) {
+		return str_replace( '[', '&#091;', $html );
+	}
+
+	/**
+	 * `do_shortcode_tag`: the same for the plugin's own shortcode. In a synced
+	 * pattern it runs while the page's blocks are drawn, and WordPress reads the
+	 * page after that.
+	 *
+	 * @param mixed  $html What the shortcode drew.
+	 * @param string $tag  Its name.
+	 * @return mixed The output; another shortcode's as it came.
+	 */
+	public static function in_shortcode( $html, $tag ) {
+		return is_string( $html ) && 'credits_program_mentors' === $tag ? self::plain( $html ) : $html;
 	}
 
 	/**
