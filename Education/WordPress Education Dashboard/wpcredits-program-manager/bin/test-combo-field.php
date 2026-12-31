@@ -3,15 +3,15 @@
  * The one field for a long list, drawn on its own (`WPCPM_Dashboards::render_combo()`).
  *
  * The Viewing as switcher draws it inside its form (bin/test-dashboard-switcher.php holds that
- * markup, byte for byte, and runs assets/js/switcher.js on it); the Emails tool's Log draws it as its
- * Email filter, in a form of its own. What each block pins, and why:
+ * markup, byte for byte, and runs assets/js/switcher.js on it); the Email log draws it as its
+ * filter by email, in a form of its own. What each block pins, and why:
  *
  * - **The label is the field's.** switcher.js finds its parts through their ARIA: the field names
  *   its list, the list names the label, the label names the select. A form that drew its own label
  *   without the `-label` id would leave the list naming nothing, and the script would leave the
  *   select where it is. So the label's id is the list's `aria-labelledby`, its `for` the select's
  *   id, and the field's `aria-controls` the list's id.
- * - **The options are drawn as given.** The caller sorts them: the switcher A to Z, the Log A to Z
+ * - **The options are drawn as given.** The caller sorts them: the switcher A to Z, the log A to Z
  *   after its "Every email". The chosen one is selected, and only it.
  * - **The count's sentence is the caller's**, with the switcher's "Names in the list: %s" when none
  *   is given.

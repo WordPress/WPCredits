@@ -930,7 +930,7 @@ ck( 'a send that fails carries its context too', end( $GLOBALS['mail'] )['contex
 wp_mail( 'someone@example.test', 'Comment awaiting moderation', 'body' );
 ck( 'a message the plugin did not send carries no context', end( $GLOBALS['mail'] )['context'], '' );
 
-// A test, since 1.122.19 (Send me a test in WPCredits Program > Tools > Emails), is sent under its
+// A test, since 1.122.19 (Send me a test on an email's page), is sent under its
 // template's own id and marked as one, which the capture takes beside the context.
 $GLOBALS['mail'] = array();
 WPCPM_Mail::send( 30, 'invite-student', function () { return array( 'subject' => '[Test] Welcome', 'body' => 'x', 'test' => true ); } );
@@ -3234,7 +3234,7 @@ ck( 'a call crossing midnight dates its end',
 echo "\n=== The sample invitation is gone ===\n";
 
 // Settings > Mail's four "Email me the ... invitation" buttons and their handler went in 1.122.19:
-// Send me a test, on each template's editor in WPCredits Program > Tools > Emails, sends the
+// Send me a test, on each email's page, sends the
 // invitation as it is saved, with its example values, and its tests are bin/test-mail-templates.php's
 // and bin/test-emails-templates.php's.
 ck( 'the mail layer has no sample handler, no action for one, and hooks none',

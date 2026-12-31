@@ -42,7 +42,7 @@ final class WPCPM_People_Guard {
 	/** The groups a fill must have read whole to count (`WPCPM_People_Fill::GROUPS`). */
 	private const BOTH = array( 'students', 'mentors' );
 
-	/** The Enrollments emails with fixed ids that must be saved in Tools > Emails, in the order they are asked. */
+	/** The Enrollments emails with fixed ids that must be saved in Emails, in the order they are asked. */
 	private const EMAILS = array( 'enrollment-not-moving-forward', 'enrollment-dropped-out', 'enrollment-withdrawn', 'enrollment-certificate', 'enrollment-registered' );
 
 	/** The id of a track's welcome, before the track's key. */
@@ -501,13 +501,13 @@ final class WPCPM_People_Guard {
 	}
 
 	/**
-	 * `emails`: every Enrollments email the switch can send has an edit saved, or was saved in Tools > Emails with its
+	 * `emails`: every Enrollments email the switch can send has an edit saved, or was saved in Emails with its
 	 * shipped words (which stores no edit, so it stays at its shipped text, and the time of the save is recorded); the
 	 * first that has neither named. An edit set aside refuses whatever time was recorded: it goes out with the shipped
 	 * words, which that save did not keep.
 	 *
 	 * @param array $fact Each email in the order asked: `id`, `label`, `state`, `saved` (the time it was last saved in
-	 *                    Tools > Emails, 0 for none).
+	 *                    Emails, 0 for none).
 	 * @return true|WP_Error
 	 */
 	private static function check_emails( array $fact ) {
@@ -520,8 +520,8 @@ final class WPCPM_People_Guard {
 				return self::refuse(
 					'emails',
 					sprintf(
-						/* translators: %s: the email's name, as Tools > Emails lists it. */
-						__( 'The students\' and mentors\' record was not moved: %s has not been read and saved in Tools > Emails, so it would go out with its shipped words. Save it there, then run the command again.', 'wpcredits-program-manager' ),
+						/* translators: %s: the email's name, as Emails lists it. */
+						__( 'The students\' and mentors\' record was not moved: %s has not been read and saved under Emails on the Administrator Dashboard, so it would go out with its shipped words. Save it there, then run the command again.', 'wpcredits-program-manager' ),
 						isset( $email['label'] ) ? (string) $email['label'] : ''
 					)
 				);
@@ -762,7 +762,7 @@ final class WPCPM_People_Guard {
 	 * `emails`' facts: the five fixed Enrollments emails, then the welcome of each track that holds a current
 	 * enrollment in the list view, and of each track a registration waiting to be made names (the switch's second step
 	 * makes those enrollments, waiting for a decision, so their welcome is asked before the switch begins, not first at
-	 * its seventh step), each with its catalog name, its state in Tools > Emails, and the time it was last saved there.
+	 * its seventh step), each with its catalog name, its state in Emails, and the time it was last saved there.
 	 *
 	 * @return array[] Each `id`, `label`, `state`, `saved`.
 	 */

@@ -147,6 +147,7 @@ add('admin-dashboard', 'site-checks', 'closed', DASH + '?wpcpm_view=settings&wpc
 add('admin-dashboard', 'site-checks', 'all-open', DASH + '?wpcpm_view=settings&wpcpm_settings=checks', { act: p => openAll(p, 'main') });
 add('admin-dashboard', 'cohort-timeline', 'all-open', DASH + '?wpcpm_view=cohort-timeline', { act: p => openAll(p, 'main') });
 for (const page of ['months', 'intakes']) add('admin-dashboard', `cohort-timeline-${page}`, 'all-open', DASH + `?wpcpm_view=cohort-timeline&wpcpm_page=${page}`, { act: p => openAll(p, 'main') }); // The view's other pages (1.123.145).
+for (const [name, at] of [['emails', ''], ['emails-one', '&wpcpm_emails_one=invite-institution'], ['emails-one-edit', '&wpcpm_emails_one=invite-institution&wpcpm_emails_do=edit'], ['emails-log', '&wpcpm_emails=log'], ['emails-footer', '&wpcpm_emails=footer']]) add('admin-dashboard', name, 'closed', DASH + '?wpcpm_view=emails' + at);
 add('admin-dashboard', 'the-program', 'all-open', DASH + '?wpcpm_view=reference', { act: p => openAll(p, 'main') });
 // One file per card, found on the page: added at run time (cardScenes below).
 
@@ -193,10 +194,6 @@ for (const t of ['accounts', 'registrations', 'interests', 'sync']) add('wpadmin
 for (const t of ['queue', 'accounts', 'engagement', 'sync']) add('wpadmin', `mentors-${t}`, t === 'queue' ? 'application-open' : 'default', ADMIN('wpcpm-mentors') + `&tab=${t}`, t === 'queue' ? { note: "Taylor Example's application, its decision area open (it is drawn open)" } : {});
 for (const t of ['queue', 'sponsors', 'accounts', 'offers', 'interests', 'reports', 'agreements', 'listing']) add('wpadmin', `sponsors-${t}`, 'default', ADMIN('wpcpm-sponsors') + `&tab=${t}`, { note: 'as the copy holds it (names replaced)' });
 for (const t of ['accounts', 'capabilities']) add('wpadmin', `administrators-${t}`, 'default', ADMIN('wpcpm-administrators') + `&tab=${t}`);
-add('wpadmin', 'tools-emails-templates', 'list', ADMIN('wpcpm-tool-emails') + '&tab=templates');
-add('wpadmin', 'tools-emails-template-editor', 'invite-institution', ADMIN('wpcpm-tool-emails') + '&tab=templates&edit=invite-institution');
-add('wpadmin', 'tools-emails-footer', 'default', ADMIN('wpcpm-tool-emails') + '&tab=footer');
-add('wpadmin', 'tools-emails-log', 'default', ADMIN('wpcpm-tool-emails') + '&tab=log');
 for (const t of ['connection', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings') + `&tab=${t}`, { act: async p => { const s = p.locator('#wpbody-content details:not([open]) > summary').first(); if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await settle(p); } }, note: 'the first Details fold opened' });
 
 // F. The guide: the first screen, and one job with its notes (viewport-tall captures; the page is very long).

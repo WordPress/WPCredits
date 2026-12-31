@@ -1,0 +1,222 @@
+/*
+ * The Emails pages of the Administrator Dashboard (WPCPM_Emails_View). Over parts.css, which draws everything else: this
+ * sheet holds what only these pages need.
+ */
+
+/* ---------- How to do this stands on one line ---------- */
+
+.wpcpm-administrator--emails .wpcpm-job-link {
+	white-space: nowrap;
+}
+
+/* ---------- Email texts: the words under Find an email make its field the taller one, so the fields start on one line and
+   Show stands as far down as a box, under a label's own room. ---------- */
+
+@container wpcpm-main ( min-width: 480px ) {
+	.wpcpm-administrator--emails .wpcpm-ui-narrow:has( .wpcpm-ui-field__hint ) {
+		align-items: start;
+	}
+
+	.wpcpm-administrator--emails .wpcpm-ui-narrow:has( .wpcpm-ui-field__hint ) > .wpcpm-ui-narrow__send {
+		margin-top: calc( 20px + var( --wpcpm-f-tie ) );
+	}
+}
+
+/* ---------- Email texts on a phone: a row is the email's name and its state, so a group is read in one go. What sends
+   the email and who edited it last are on the email's own page. ---------- */
+
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-administrator--emails .wpcpm-emails__groups .wpcpm-ui-table--joins .wpcpm-ui-cell--rowhead > .wpcpm-ui-cell__sub.wpcpm-ui-cell__sub,
+	.wpcpm-administrator--emails .wpcpm-emails__groups .wpcpm-ui-table--joins:not( .wpcpm-ui-table--keyvalue ) td:not( .wpcpm-ui-cell--joins ) {
+		display: none;
+	}
+}
+
+/* ---------- The Email log's two dates: side by side under one name, as wide as two of the fields beside them ---------- */
+
+.wpcpm-administrator--emails .wpcpm-emails__dates {
+	display: grid;
+	gap: 0 var( --wpcpm-f-gap );
+	grid-column: span 2;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	min-width: 0;
+}
+
+.wpcpm-administrator--emails .wpcpm-emails__dates-name {
+	color: var( --wpcpm-f-ink );
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	grid-column: 1 / -1;
+	margin: 0 0 var( --wpcpm-f-tie );
+}
+
+.wpcpm-administrator--emails .wpcpm-emails__dates .wpcpm-ui-field__label {
+	color: var( --wpcpm-f-muted );
+	font-weight: 400;
+}
+
+/* What the statuses mean stands as near the fields as the count of a list does. */
+
+.wpcpm-administrator--emails .wpcpm-emails__statuses {
+	margin-top: 0;
+}
+
+/* ---------- The Email log on a phone: when and the status, the person, the email with its subject, and why one failed. The
+   area with the kind of person (the fourth cell) is for a wider screen. Why one failed can be a long sentence, so it has a
+   line of its own. ---------- */
+
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-administrator--emails .wpcpm-emails__dates {
+		column-gap: 8px;
+		flex: 1 1 100%;
+	}
+
+	.wpcpm-administrator--emails .wpcpm-emails__log tbody td:nth-child( 4 ) {
+		display: none;
+	}
+
+	.wpcpm-administrator--emails .wpcpm-emails__log tbody td:nth-child( n ) {
+		flex: 0 0 100%;
+	}
+
+	.wpcpm-administrator--emails .wpcpm-emails__log tbody td.wpcpm-ui-cell--joins {
+		flex: 0 1 auto;
+		max-width: 190px;
+		text-align: end;
+	}
+
+	.wpcpm-administrator--emails .wpcpm-emails__log tbody td.wpcpm-ui-cell--joins:has( > .wpcpm-ui-cell__sub ) {
+		display: contents;
+	}
+
+	.wpcpm-administrator--emails .wpcpm-emails__log td.wpcpm-ui-cell--joins > .wpcpm-ui-cell__sub {
+		flex: 0 0 100%;
+		order: 1;
+		text-align: start;
+	}
+}
+
+/* ---------- One email: its text as it is sent, with its own lines, and a long address broken where the line ends ---------- */
+
+.wpcpm-administrator--emails .wpcpm-emails__text,
+.wpcpm-administrator--emails .wpcpm-emails__subject {
+	background: none;
+	border: 0;
+	color: var( --wpcpm-f-ink );
+	font: 400 14px/22px var( --wpcpm-f-sans );
+	margin-bottom: 0;
+	overflow-wrap: anywhere;
+	padding: 0;
+}
+
+.wpcpm-administrator--emails .wpcpm-emails__text {
+	white-space: pre-wrap;
+}
+
+/* Over the email: the link that opens the boxes beside the test's button; where there is no room, over it. */
+
+.wpcpm-administrator--emails .wpcpm-emails__presses {
+	align-items: flex-start;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var( --wpcpm-f-gap );
+}
+
+.wpcpm-administrator--emails .wpcpm-emails__presses > form {
+	flex: 1 1 320px;
+	min-width: 0;
+}
+
+.wpcpm-administrator--emails .wpcpm-emails__presses > form > .wpcpm-ui-actions {
+	margin-top: 0;
+}
+
+/* ---------- Editing one: the boxes, and beside them what may stand in them; one under the other where there is no room ---------- */
+
+.wpcpm-administrator--emails .wpcpm-emails__edit {
+	margin-bottom: 10px;
+}
+
+.wpcpm-administrator--emails .wpcpm-emails__edit > * + * {
+	margin-top: 10px;
+}
+
+@container wpcpm-main ( min-width: 800px ) {
+	.wpcpm-administrator--emails .wpcpm-emails__edit {
+		align-items: start;
+		display: grid;
+		gap: 22px;
+		grid-template-columns: minmax( 0, 3fr ) minmax( 0, 2fr );
+		margin-bottom: 22px;
+	}
+
+	.wpcpm-administrator--emails .wpcpm-emails__edit > * {
+		margin-top: 0;
+	}
+}
+
+/* A placeholder the email cannot do without: the word, as beside a field's label. */
+
+.wpcpm-administrator--emails .wpcpm-emails__need {
+	color: var( --wpcpm-f-muted );
+	font-weight: 400;
+}
+
+/* What there is to know about the email that is shown, under its card. */
+
+.wpcpm-administrator--emails .wpcpm-emails__note {
+	margin: 16px 0 24px;
+}
+
+/* ---------- Signature and footer: the page each kind of person is given, a line each ---------- */
+
+.wpcpm-administrator--emails .wpcpm-emails__dashboards {
+	margin: 8px 0 14px;
+	overflow-wrap: anywhere;
+	padding-inline-start: 20px;
+}
+
+.wpcpm-administrator--emails .wpcpm-emails__note > .wpcpm-ui-facts {
+	margin-top: 24px;
+}
+
+/* ---------- In wp-admin, while the dashboard has no page: its sheets are not there, so the page measures itself, the
+   blocks keep their distance, and the title and the messages take wp-admin's look. ---------- */
+
+.wpcpm-wrap--emails {
+	container: wpcpm-main / inline-size;
+}
+
+.wpcpm-wrap--emails > * + * {
+	margin-top: var( --wpcpm-f-apart );
+}
+
+.wpcpm-wrap--emails .wpcpm-head__title {
+	color: #1d2327;
+	font-size: 23px;
+	line-height: 1.3;
+	margin: 0 0 8px;
+}
+
+.wpcpm-wrap--emails .wpcpm-head__copy > p:not( .wpcpm-head__title ) {
+	font-size: 13px;
+	margin: 0 0 4px;
+}
+
+.wpcpm-wrap--emails .wpcpm-dashboard__message {
+	background: #fff;
+	border-inline-start: 4px solid var( --wpcpm-f-brand );
+	margin-bottom: 0;
+	padding: 12px;
+}
+
+.wpcpm-wrap--emails .wpcpm-dashboard__message--success {
+	border-color: var( --wpcpm-f-green );
+}
+
+.wpcpm-wrap--emails .wpcpm-dashboard__message--warning {
+	border-color: var( --wpcpm-f-amber );
+}
+
+.wpcpm-wrap--emails .wpcpm-dashboard__message--error {
+	border-color: var( --wpcpm-f-red );
+}

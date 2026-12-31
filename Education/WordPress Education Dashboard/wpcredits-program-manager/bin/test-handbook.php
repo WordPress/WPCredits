@@ -3762,9 +3762,9 @@ WPCPM_Settings::save( array( 'handbook_model' => $model ), 'answer-models' );
 ck( 'a refusal kept included', false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ), false );
 
 WPCPM_Handbook_Answer::provider_state();
-WPCPM_Settings::save( array( 'mail_contact' => '' ), 'tool:emails' );
+WPCPM_Settings::save( array( 'mail_contact' => '' ), 'mail-contact' );
 WPCPM_Settings::save( array( 'handbook_enabled' => '1', 'handbook_limit' => '25' ), 'need-help' );
-ck( 'while a Save of a tool\'s settings, or of the card Need help?, which holds no model, leaves it',
+ck( 'while a Save of another card, or of the card Need help?, which holds no model, leaves it',
     array( WPCPM_Settings::get_value( 'handbook_limit' ), false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( 25, true ) );
 
 /* ---- a public page, checked at the question ------------------------------------------------ */

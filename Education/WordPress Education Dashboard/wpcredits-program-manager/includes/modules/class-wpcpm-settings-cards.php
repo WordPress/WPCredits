@@ -1,6 +1,6 @@
 <?php
 /**
- * The cards of the Settings page: the program's own settings, twenty-two cards with a Save each.
+ * The cards of the Settings page: the program's own settings, twenty-three cards with a Save each.
  *
  * @package WPCreditsProgramManager
  */
@@ -31,7 +31,7 @@ final class WPCPM_Settings_Cards {
 	 */
 	const GROUPS = array(
 		'forms'        => array( 'public-forms' ),
-		'emails'       => array( 'who-is-emailed', 'student-mentor-emails' ),
+		'emails'       => array( 'who-is-emailed', 'student-mentor-emails', 'mail-contact' ),
 		'students'     => array( 'students-on-program', 'student-report-card', 'quiet-students' ),
 		'mentors'      => array( 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable' ),
 		'institutions' => array( 'school-accounts', 'agreements-reports' ),
@@ -90,6 +90,7 @@ final class WPCPM_Settings_Cards {
 			'public-forms'          => __( 'Public forms', 'wpcredits-program-manager' ),
 			'who-is-emailed'        => __( 'Who is emailed', 'wpcredits-program-manager' ),
 			'student-mentor-emails' => __( 'Emails to students and mentors', 'wpcredits-program-manager' ),
+			'mail-contact'          => __( 'Contact address in emails', 'wpcredits-program-manager' ),
 			'students-on-program'   => __( 'Students on the program', 'wpcredits-program-manager' ),
 			'student-report-card'   => __( 'Student Report Card', 'wpcredits-program-manager' ),
 			'quiet-students'        => __( 'Quiet students', 'wpcredits-program-manager' ),
@@ -185,6 +186,7 @@ final class WPCPM_Settings_Cards {
 			'public-forms'          => __( 'Which forms on the site people outside the program can send. A closed form says on its page that it is closed.', 'wpcredits-program-manager' ),
 			'who-is-emailed'        => __( 'Who gets an email when something new arrives.', 'wpcredits-program-manager' ),
 			'student-mentor-emails' => __( 'Which emails the site sends to them by itself.', 'wpcredits-program-manager' ),
+			'mail-contact'          => __( 'The address every email names for questions, in its signature and footer.', 'wpcredits-program-manager' ),
 			'students-on-program'   => __( 'Which statuses make a student current, which make a student past, and what happens to the account of a student who leaves.', 'wpcredits-program-manager' ),
 			'student-report-card'   => __( 'What a student sees first after logging in.', 'wpcredits-program-manager' ),
 			'quiet-students'        => __( 'Whether the site looks every day for students nobody has heard from, and after how many days a student counts as quiet.', 'wpcredits-program-manager' ),
@@ -216,6 +218,7 @@ final class WPCPM_Settings_Cards {
 			'public-forms'          => __( 'The forms on the site change as soon as you save.', 'wpcredits-program-manager' ),
 			'who-is-emailed'        => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
 			'student-mentor-emails' => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
+			'mail-contact'          => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
 			'areas'                 => __( 'It counts for institutions that arrive from now on. The ones already assigned stay where they are.', 'wpcredits-program-manager' ),
 			'ai-mentor'             => __( 'It applies from the next message on. The next nightly run deletes the AI Mentor notes of students who can no longer use it.', 'wpcredits-program-manager' ),
 			'answer-models'         => __( 'It applies from the next question on. If the provider does not offer the model, students lose the AI Mentor until you save one that it offers.', 'wpcredits-program-manager' ),
@@ -562,6 +565,9 @@ final class WPCPM_Settings_Cards {
 			case 'student-mentor-emails':
 				self::student_mentor_emails( $settings );
 				break;
+			case 'mail-contact':
+				self::mail_contact( $settings );
+				break;
 			case 'students-on-program':
 				self::students_on_program( $settings );
 				break;
@@ -749,6 +755,21 @@ final class WPCPM_Settings_Cards {
 			$settings
 		);
 		echo '</div>';
+	}
+
+	/**
+	 * Contact address in emails: the one mailbox the emails name.
+	 *
+	 * @param array $settings Current settings.
+	 */
+	private static function mail_contact( array $settings ) {
+		self::text(
+			'mail_contact',
+			__( 'Contact address in emails', 'wpcredits-program-manager' ),
+			__( 'A mailbox the Administrators read; left empty, the footer leaves out the sentence that names it.', 'wpcredits-program-manager' ),
+			'email',
+			(string) $settings['mail_contact']
+		);
 	}
 
 	/**

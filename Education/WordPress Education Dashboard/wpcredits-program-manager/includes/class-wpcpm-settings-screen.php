@@ -59,6 +59,7 @@ class WPCPM_Settings_Screen {
 		'people'                     => 'students',
 		'institutions'               => 'institutions',
 		'sponsors'                   => 'sponsors',
+		'tool:emails'                => 'emails',
 		'tool:handbook'              => 'help',
 		'tool:mentor-status-checker' => 'mentors',
 	);
@@ -99,11 +100,10 @@ class WPCPM_Settings_Screen {
 	const MCP_LOG_ROWS = 100;
 
 	/**
-	 * The two tools that keep settings of their own, in the order the first line of the tab the screen
-	 * opens on names them (`render_tools_lede()`): each keeps them in the Settings section of its own screen.
-	 * bin/test-admin-menu.php holds the list to the registry's tools that keep settings.
+	 * The one tool that keeps settings in the Settings section of its own screen, which the first line of the tab the
+	 * screen opens on names (`render_tools_lede()`). bin/test-admin-menu.php holds it to the registry's tools.
 	 */
-	const TOOLS_WITH_SETTINGS = array( 'duplicate-finder', 'emails' );
+	const TOOL_WITH_SETTINGS = 'duplicate-finder';
 
 	/**
 	 * Boolean settings that no settings form draws yet, neither a tab of this screen nor a tool's
@@ -1015,7 +1015,7 @@ class WPCPM_Settings_Screen {
 	 * settings, the tool's own screen, whose Settings section is the form.
 	 *
 	 * A tool's scope names no tab: the address's `tab` is read through `sanitize_key()`, which would
-	 * take the colon out of `tool:emails`, and the screen has no tab for a tool. The scope of a tool
+	 * take the colon out of `tool:duplicate-finder`, and the screen has no tab for a tool. The scope of a tool
 	 * that is not registered, whose screen is therefore not there, goes back to this screen, and the
 	 * scope of one that is registered and not listed, which has no page either, to the Tools screen,
 	 * which draws its notice (`WPCPM_Tool::render_unlisted_notice()`).
@@ -1137,7 +1137,7 @@ class WPCPM_Settings_Screen {
 	 *
 	 * A save names what it saved, the tab or the tool, because Save on one tab leaves every other
 	 * tab as it was, and a bare "Settings saved." would read as though the whole screen had been.
-	 * A tab reads "Security settings saved.", a tool "Settings saved for the Emails tool.". With no scope the sentence names nothing.
+	 * A tab reads "Security settings saved.", a tool "Settings saved for the Student Duplicate Finder tool.". With no scope the sentence names nothing.
 	 *
 	 * @param string $scope The scope the save posted: a key of `WPCPM_Settings::scopes()`, or ''.
 	 * @return array<string, string[]> Outcome => array( notice type, sentence ).
@@ -1158,7 +1158,7 @@ class WPCPM_Settings_Screen {
 			/* translators: %s: the name of a card of the Settings page, such as Public forms. */
 			$elsewhere = sprintf( __( 'Some of "%s" was not saved, because it was changed elsewhere meanwhile. It is named here. The rest is saved.', 'wpcredits-program-manager' ), $label );
 		} elseif ( '' !== $label && 0 === strpos( $scope, 'tool:' ) ) {
-			/* translators: %s: a tool's name, such as Emails. */
+			/* translators: %s: a tool's name, such as Student Duplicate Finder. */
 			$saved = sprintf( __( 'Settings saved for the %s tool.', 'wpcredits-program-manager' ), $label );
 		} elseif ( '' !== $label ) {
 			/* translators: %s: the name of a Settings tab, such as Sponsors. */
@@ -1288,8 +1288,8 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * Draw one tab's sections, by the tab's slug, from the methods named here so each is called where
-	 * it can be found. The first tab of the bar opens with the line that says where the tools keep
-	 * their settings (`render_tools_lede()`).
+	 * it can be found. The first tab of the bar opens with the line that says where the Student
+	 * Duplicate Finder keeps its settings (`render_tools_lede()`).
 	 *
 	 * @param string $tab      A slug of `tab_section_slugs()`.
 	 * @param array  $settings Current settings.
@@ -1786,50 +1786,27 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * The first line of the tab the screen opens on: the two tools that keep settings of their own
-	 * keep them on their own screens, each named with a link to its Settings section there, for the
-	 * manager who remembers them on this screen and opens it looking for them.
+	 * The first line of the tab the screen opens on: where the Student Duplicate Finder keeps its settings, with a link,
+	 * for an Administrator who looks for them here.
 	 *
-	 * Once the site keeps the students' and mentors' record, the Student Duplicate Finder has no
-	 * screen in the menu (`WPCPM_Duplicate_Finder::listed()`), so the line names the other one.
-	 *
-	 * Drawn only while the registry holds every tool it names: a tool a site's `wpcpm_tools` filter
-	 * took away has no screen to send anybody to, and the sentence names them all.
+	 * Nothing once the site keeps the students' and mentors' record, when the finder has no screen in the menu
+	 * (`WPCPM_Duplicate_Finder::listed()`), or where a site's `wpcpm_tools` filter took it away.
 	 */
 	private function render_tools_lede() {
-		$retired = self::site_keeps_people();
-		$links   = array();
+		$tool = self::site_keeps_people() ? null : self::tool_of( 'tool:' . self::TOOL_WITH_SETTINGS );
 
-		foreach ( self::TOOLS_WITH_SETTINGS as $id ) {
-			if ( $retired && 'duplicate-finder' === $id ) {
-				continue;
-			}
-
-			$tool = self::tool_of( 'tool:' . $id );
-
-			if ( null === $tool ) {
-				return;
-			}
-
-			$links[] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( $tool->settings_url() . '#settings' ), esc_html( $tool->label() ) );
+		if ( null === $tool ) {
+			return;
 		}
 
-		if ( $retired ) {
-			$sentence = sprintf(
-				/* translators: %s: Emails, the tool's name as a link to the Settings section of its screen. */
-				esc_html__( 'The %s tool keeps its settings on its own screen, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
-				$links[0]
-			);
-		} else {
-			$sentence = sprintf(
-				/* translators: 1: Student Duplicate Finder, 2: Emails, each a tool's name as a link to the Settings section of its screen. */
-				esc_html__( 'The %1$s and %2$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
-				$links[0],
-				$links[1]
-			);
-		}
-
-		printf( '<p class="wpcpm-lede">%s</p>', $sentence ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The sentence escaped above, and each link built from escaped parts.
+		printf(
+			'<p class="wpcpm-lede">%s</p>',
+			sprintf(
+				/* translators: %s: Student Duplicate Finder, the tool's name as a link to the Settings section of its screen. */
+				esc_html__( 'The %s keeps its settings on its own screen, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
+				sprintf( '<a href="%1$s">%2$s</a>', esc_url( $tool->settings_url() . '#settings' ), esc_html( $tool->label() ) )
+			)
+		);
 	}
 
 	/**
@@ -2090,7 +2067,7 @@ class WPCPM_Settings_Screen {
 	 * sections stay two. The table is read-only and is drawn inside the tab's form, ahead of Save, so it
 	 * sits in a box no taller than a screen that scrolls inside itself, sideways as well on a narrow one,
 	 * and Save stays within reach. The box is a tab stop and a region named by the heading, as the
-	 * Administrator Dashboard's and the Emails tool's tables are.
+	 * Administrator Dashboard's tables are.
 	 *
 	 * Every cell is plain text and escaped: the password's name was typed by a person. All cells are
 	 * data cells, since the first of a row is a time, not a name for the row.
@@ -2218,14 +2195,12 @@ class WPCPM_Settings_Screen {
 	/**
 	 * The Mail tab: what is waiting to be sent, where the emails' wording is, and what has gone out.
 	 *
-	 * No Save: nothing here is a setting. What each invitation says, and a test of it sent to
-	 * yourself, are in the Emails tool, on its Templates tab, since 1.122.19; the tab's sample
-	 * buttons went with that.
+	 * No Save: nothing here is a setting. The words and the log are the Emails pages' (`WPCPM_Emails_View`).
 	 */
 	private function render_mail_card() {
 		self::section_heading(
 			__( 'Invitations', 'wpcredits-program-manager' ),
-			__( 'What each invitation says, and a test of it sent to your own address, are in WPCredits Program > Tools > Emails, on its Templates tab.', 'wpcredits-program-manager' ),
+			__( 'Open the email texts to read or change what an invitation says, and to send yourself a test of it.', 'wpcredits-program-manager' ),
 			'the-mail-tab'
 		);
 
@@ -2249,36 +2224,24 @@ class WPCPM_Settings_Screen {
 			);
 		}
 
-		// The Templates tab, whichever way the tool is reached, as Recent mail finds the Log.
-		$tool = WPCPM_Tools::get( 'emails' );
-
 		printf(
 			'<p><a class="button" href="%1$s">%2$s</a></p>',
-			esc_url( add_query_arg( 'tab', 'templates', $tool ? $tool->admin_url() : admin_url( 'admin.php?page=wpcpm-tool-emails' ) ) ),
-			esc_html__( 'Open the email templates', 'wpcredits-program-manager' )
+			esc_url( WPCPM_Emails_View::url() ),
+			esc_html__( 'Open the email texts', 'wpcredits-program-manager' )
 		);
 
 		$this->render_mail_log();
 	}
 
 	/**
-	 * The Mail tab's second section: where the record of sent email is.
-	 *
-	 * Until 1.122.18 this drew the plugin's last hundred emails from an option. The Emails tool's Log
-	 * keeps every email the site sends for 30 days, so the section points there, with how many of
-	 * them failed, when any did.
+	 * The Mail tab's second section: the way to the email log, with how many of its emails failed, when any did.
 	 */
 	private function render_mail_log() {
 		self::section_heading(
 			__( 'Recent mail', 'wpcredits-program-manager' ),
-			__( 'Every email the site sends is kept for 30 days in WPCredits Program > Tools > Emails, where it can be searched and filtered.', 'wpcredits-program-manager' ),
+			__( 'Every email the site sends is kept for 30 days in the email log, where you can search and filter it.', 'wpcredits-program-manager' ),
 			'the-mail-tab'
 		);
-
-		// The Log tab, whichever way the tool is reached: through the registry, or, with the tool
-		// filtered out of it, at the address it would have.
-		$tool = WPCPM_Tools::get( 'emails' );
-		$log  = add_query_arg( 'tab', 'log', $tool ? $tool->admin_url() : admin_url( 'admin.php?page=wpcpm-tool-emails' ) );
 
 		$failed = WPCPM_Mail_Log::failures_since( gmdate( 'Y-m-d H:i:s', time() - WPCPM_Mail_Log::KEEP_DAYS * DAY_IN_SECONDS ) );
 
@@ -2292,12 +2255,12 @@ class WPCPM_Settings_Screen {
 						number_format_i18n( $failed )
 					)
 				),
-				esc_url( add_query_arg( 'status', WPCPM_Mail_Log::STATUS_FAILED, $log ) ),
+				esc_url( WPCPM_Email_Log_View::address( array( 'status' => WPCPM_Mail_Log::STATUS_FAILED ) ) ),
 				esc_html__( 'Show the failed emails', 'wpcredits-program-manager' )
 			);
 		}
 
-		printf( '<p><a class="button" href="%1$s">%2$s</a></p>', esc_url( $log ), esc_html__( 'Open the email log', 'wpcredits-program-manager' ) );
+		printf( '<p><a class="button" href="%1$s">%2$s</a></p>', esc_url( WPCPM_Email_Log_View::address() ), esc_html__( 'Open the email log', 'wpcredits-program-manager' ) );
 	}
 
 	/**

@@ -1951,6 +1951,9 @@ function queue_days_named( array $recording ) {
 	$days['is off, in Settings under Mentor applications.'] = 'is off, under Mentor applications on the Students and mentors tab of Settings.';
 	$days['and none is set. Add it in Settings, under Mentor applications, then select the applicant again.'] = 'and none is set: fill in Mentors\' course invitation link on the Students and mentors tab of WPCredits Program > Settings.';
 
+	// The notice of an email that could not go names the Email log's place on the Administrator Dashboard; the recording named wp-admin's.
+	$days['The Email log, under Emails on the Administrator Dashboard, says what happened to it.'] = 'The Log tab of Tools > Emails says what happened to it.';
+
 	array_walk_recursive(
 		$recording,
 		static function ( &$value ) use ( $days ) {

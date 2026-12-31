@@ -772,7 +772,7 @@ export const PANELS = [
 ];
 
 // Release 2's wp-admin tabs (design 4.2), the only ones taken at 768 as well.
-export const RELEASE_2_TABS = ['wpcpm-sponsors queue', 'wpcpm-sponsors agreements', 'wpcpm-mentors queue', 'wpcpm-students interests', 'wpcpm-institutions queue', 'wpcpm-institutions pipeline', 'wpcpm-institutions accounts', 'wpcpm-institutions agreements', 'wpcpm-tool-emails log'];
+export const RELEASE_2_TABS = ['wpcpm-sponsors queue', 'wpcpm-sponsors agreements', 'wpcpm-mentors queue', 'wpcpm-students interests', 'wpcpm-institutions queue', 'wpcpm-institutions pipeline', 'wpcpm-institutions accounts', 'wpcpm-institutions agreements'];
 
 /**
  * Every scene, in the order they are taken. `graduation` (gate 7, a students state with somebody pending) adds the
@@ -805,6 +805,10 @@ export function scenes({ graduation = false } = {}) {
   for (const [name, at] of [['forms', ''], ['emails', '&wpcpm_settings=emails'], ['students', '&wpcpm_settings=students'], ['mentors', '&wpcpm_settings=mentors'], ['institutions', '&wpcpm_settings=institutions'], ['areas', '&wpcpm_settings=areas'], ['sponsors', '&wpcpm_settings=sponsors'], ['help', '&wpcpm_settings=help'], ['checks', '&wpcpm_settings=checks']]) {
     add('admin-dashboard', `settings-${name}`, 'closed', DASH + '?wpcpm_view=settings' + at);
     add('admin-dashboard', `settings-${name}`, 'all-open', DASH + '?wpcpm_view=settings' + at, { act: { open: 'main' }, ...(name === 'checks' ? { widths: LIST_WIDTHS } : {}) });
+  }
+  // Emails: the texts, one email's page read and with its boxes open, the log, and the signature and footer.
+  for (const [name, at] of [['emails', ''], ['emails-one', '&wpcpm_emails_one=invite-institution'], ['emails-one-edit', '&wpcpm_emails_one=invite-institution&wpcpm_emails_do=edit'], ['emails-log', '&wpcpm_emails=log'], ['emails-footer', '&wpcpm_emails=footer']]) {
+    add('admin-dashboard', name, 'closed', DASH + '?wpcpm_view=emails' + at);
   }
   // Program updates: the list of updates, Notices, and one notice's own page.
   for (const [name, at] of [['updates', ''], ['updates-notices', '&wpcpm_updates=notices'], ['updates-notice', '&wpcpm_updates=notices&wpcpm_notice_for=mentor']]) {
@@ -1004,10 +1008,6 @@ export function scenes({ graduation = false } = {}) {
   for (const t of ['accounts', 'capabilities']) add('wpadmin', `administrators-${t}`, 'default', ADMIN('wpcpm-administrators', t));
   add('wpadmin', 'tools', 'default', ADMIN('wpcpm-tools'));
   add('wpadmin', 'tools-header-notices', 'default', ADMIN('wpcpm-tool-header-notices'));
-  add('wpadmin', 'tools-emails-templates', 'list', ADMIN('wpcpm-tool-emails', 'templates'));
-  add('wpadmin', 'tools-emails-template-editor', 'invite-institution', ADMIN('wpcpm-tool-emails', 'templates') + '&edit=invite-institution');
-  add('wpadmin', 'tools-emails-footer', 'default', ADMIN('wpcpm-tool-emails', 'footer'));
-  add('wpadmin', 'tools-emails-log', 'default', ADMIN('wpcpm-tool-emails', 'log'));
   add('wpadmin', 'tools-duplicate-finder', 'default', ADMIN('wpcpm-tool-duplicate-finder'));
   add('wpadmin', 'tools-track-builder', 'default', ADMIN('wpcpm-tool-track-builder'));
   for (const t of ['connection', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings', t), { act: { openFirst: '#wpbody-content' }, note: 'the first Details fold open' });

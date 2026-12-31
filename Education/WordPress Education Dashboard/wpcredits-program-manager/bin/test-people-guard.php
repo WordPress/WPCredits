@@ -151,7 +151,7 @@ class WPCPM_People_Files {
 	public static function progress() { rec( 'files:progress' ); return $GLOBALS['S']['files']; }
 	public static function may_fetch() { rec( 'files:may_fetch' ); return ! $GLOBALS['S']['rehearsal']; }
 }
-/** Tools > Emails and the catalog's names. */
+/** Emails and the catalog's names. */
 class WPCPM_Mail_Templates {
 	const STATE_SHIPPED   = 'shipped';
 	const STATE_EDITED    = 'edited';
@@ -385,7 +385,7 @@ $sentences = array(
 	'history'      => P . '2 screenshots are not stored. Run wp wpcredits people_fill for the screenshots, then wp wpcredits people_import --since-last, then run the command again.',
 	'confirmed'    => P . 'the Airtable steps of the day are not confirmed. Read the list above, and run the command again with --yes once each is done.',
 	'tracks'       => P . 'the track Źdźbło Łąkowe was published after the last fill. Run wp wpcredits people_fill, then run the command again.',
-	'emails'       => P . 'New student registered, to Administrators has not been read and saved in Tools > Emails, so it would go out with its shipped words. Save it there, then run the command again.',
+	'emails'       => P . 'New student registered, to Administrators has not been read and saved under Emails on the Administrator Dashboard, so it would go out with its shipped words. Save it there, then run the command again.',
 	'codes'        => P . 'the certificate code of Pădure Înaltă is not typed in. Type it with wp wpcredits certificate_code, then run the command again.',
 	'privacy'      => P . 'the Privacy Notice has not been updated since the site began keeping students\' records. Update it, then run the command again.',
 );
@@ -715,14 +715,14 @@ ck( 'the five fixed emails and the welcome of the one track with a current enrol
 ck( 'the welcome of a track holding no current enrollment is not asked', array( in_array( 'mail:state:enrollment-welcome-trackB', $GLOBALS['calls'], true ), in_array( 'mail:state:enrollment-welcome-trackA', $GLOBALS['calls'], true ) ), array( false, true ) );
 ck( 'an email edited with its shipped text changed since (changed) passes', array( $GLOBALS['S']['mail']['enrollment-withdrawn'], on_site() ), array( 'changed', true ) );
 $GLOBALS['S']['mail']['enrollment-certificate'] = 'shipped';
-ck( 'one at its shipped text refuses, named by its catalog name', on_site(), array( 'wpcpm_guard_emails', P . 'Certificate, to the student has not been read and saved in Tools > Emails, so it would go out with its shipped words. Save it there, then run the command again.' ) );
+ck( 'one at its shipped text refuses, named by its catalog name', on_site(), array( 'wpcpm_guard_emails', P . 'Certificate, to the student has not been read and saved under Emails on the Administrator Dashboard, so it would go out with its shipped words. Save it there, then run the command again.' ) );
 $GLOBALS['S']['mail']['enrollment-certificate'] = 'set-aside';
 ck( 'and one whose edit was set aside', on_site()[0], 'wpcpm_guard_emails' );
-// Rehearsal 1, finding 2: a save in Tools > Emails whose words read as the shipped ones stores no edit, so the email
+// Rehearsal 1, finding 2: a save in Emails whose words read as the shipped ones stores no edit, so the email
 // stays at its shipped text; the time it was saved is recorded, and the condition passes on that record.
 $GLOBALS['S']['mail']['enrollment-certificate'] = 'shipped';
 $GLOBALS['S']['mail_saved']                     = array( 'enrollment-certificate' => FROZE - DAY_IN_SECONDS );
-ck( 'one at its shipped text and saved in Tools > Emails with those words: met', on_site(), true );
+ck( 'one at its shipped text and saved in Emails with those words: met', on_site(), true );
 ck( 'the fact carries the time it was saved, and 0 for an email with none recorded', array_column( WPCPM_People_Guard::facts( array() )['emails'], 'saved', 'id' ), array( 'enrollment-not-moving-forward' => 0, 'enrollment-dropped-out' => 0, 'enrollment-withdrawn' => 0, 'enrollment-certificate' => FROZE - DAY_IN_SECONDS, 'enrollment-registered' => 0, 'enrollment-welcome-trackA' => 0 ) );
 $GLOBALS['S']['mail']['enrollment-certificate'] = 'set-aside';
 ck( 'an edit set aside still refuses, whatever time was recorded: it would go out with the shipped words, which the save did not keep', on_site()[0], 'wpcpm_guard_emails' );
@@ -737,11 +737,11 @@ $f['emails'][0]['saved'] = 'yesterday';
 ck( 'a time it cannot read as one, refused', said( WPCPM_People_Guard::judge( $f ) ), array( 'wpcpm_guard_emails', $sentences['emails'] ) );
 site();
 $GLOBALS['S']['list']['enr-B2'] = array( 'key' => 'enr-B2', 'track' => 'trackB', 'state' => 'registered' );
-ck( 'a track whose student waits for a decision: its welcome is asked, and refuses', on_site()[1], P . 'Track welcome: Źdźbło Łąkowe, to the student has not been read and saved in Tools > Emails, so it would go out with its shipped words. Save it there, then run the command again.' );
+ck( 'a track whose student waits for a decision: its welcome is asked, and refuses', on_site()[1], P . 'Track welcome: Źdźbło Łąkowe, to the student has not been read and saved under Emails on the Administrator Dashboard, so it would go out with its shipped words. Save it there, then run the command again.' );
 
 // A registration that arrived during the freeze is made an enrollment waiting for a decision by the switch's step 2, on
 // the track it names: that track's welcome is asked now, at step 1 and in the dry run, not first at step 7.
-$welcome_b = P . 'Track welcome: Źdźbło Łąkowe, to the student has not been read and saved in Tools > Emails, so it would go out with its shipped words. Save it there, then run the command again.';
+$welcome_b = P . 'Track welcome: Źdźbło Łąkowe, to the student has not been read and saved under Emails on the Administrator Dashboard, so it would go out with its shipped words. Save it there, then run the command again.';
 site();
 $GLOBALS['S']['registrations'] = array( 301 => array( 'waiting', FROZE + 60, array( 'track' => 'Design Way' ) ) );
 ck( 'a registration waiting to be made on a track with no current enrollment and no saved welcome: emails refuses in judge() and in all()',

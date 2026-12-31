@@ -1218,7 +1218,7 @@ ck( 'one message to the managers, through the sponsors module\'s own setting', a
 ck( 'naming the company in the subject and linking the queue row', array( $GLOBALS['managermail'][0]['subject'], false !== strpos( $GLOBALS['managermail'][0]['body'], 'page=wpcpm-sponsors&wpcpm_sapp_id=' . $row->ID ) ), array( '[WordPress Education] New sponsor application from Gadgetry Inc', true ) );
 ck( 'the managers\' mail does not carry the applicant\'s own writing', strpos( $GLOBALS['managermail'][0]['body'], 'We make gadgets' ), false );
 // The support question went in 1.123.12, and no email ever printed its answer: none of the five
-// application emails in Tools > Emails offers a placeholder for it or names it, and the two sent for
+// application emails in Emails offers a placeholder for it or names it, and the two sent for
 // an application without it name it nowhere, so there is no label left with nothing after it.
 $app_mail_marks = array();
 foreach ( array( 'sponsor-applied', 'sponsor-applied-no-logo', 'sponsor-application', 'sponsor-information', 'sponsor-declined' ) as $mail_id ) {

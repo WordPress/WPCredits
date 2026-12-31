@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The Institutions screen has moved once the site keeps both records and the dashboard's page is published
  * (`institutions_moved()`), the Students and Mentors screens once the site keeps the students' and mentors' record
- * (`students_moved()`, `mentors_moved()`), the Sponsors screen once the sponsors' move is complete (`sponsors_moved()`), and the Mentor Status Checker once the dashboard has its page (`checker_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
+ * (`students_moved()`, `mentors_moved()`), the Sponsors screen once the sponsors' move is complete (`sponsors_moved()`), and the Mentor Status Checker and the Emails tool once the dashboard has its page (`checker_moved()`, `emails_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
  *
  * Nothing in the address is carried as it came: a school's record is checked as a record, an application's ID
  * is read as a number, a search is cleaned as text, and every address is made by the dashboard itself.
@@ -40,6 +40,15 @@ final class WPCPM_Admin_Redirects {
 	const PAGE_CHECKER = 'wpcpm-tool-mentor-status-checker';
 	/** The Header notices tool's screen. An address may name one audience by its editor's id, which its row in the list has now. */
 	const PAGE_NOTICES = 'wpcpm-tool-header-notices';
+	/** The Emails tool's screen. Its Log's filters are the fields of the Email log, each key of `WPCPM_Email_Log_View::ARGS` => its old argument. */
+	const PAGE_EMAILS = 'wpcpm-tool-emails';
+	const EMAIL_LOG   = array(
+		'email'  => 'email',
+		'status' => 'status',
+		'area'   => 'module',
+		'type'   => 'type',
+		'when'   => 'when',
+	);
 	/** The argument that opened one application, `WPCPM_Institution_Application::QUERY_QUEUE`. */
 	const ARG_APPLICATION = 'wpcpm_app_id';
 	/** The argument that searched the Accounts tab. */
@@ -265,6 +274,16 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
+	 * Whether the Emails tool has moved to the Administrator Dashboard: once the dashboard has a page. Until then wp-admin
+	 * lists the tool and draws the same pages.
+	 *
+	 * @return bool
+	 */
+	public static function emails_moved(): bool {
+		return class_exists( 'WPCPM_Emails_View' ) && class_exists( 'WPCPM_Administrators_Dashboard' ) && '' !== (string) WPCPM_Administrators_Dashboard::page_url();
+	}
+
+	/**
 	 * The address of a part of the Institutions screen: its new place once the screen has moved, else its own.
 	 *
 	 * @param string $tab    The screen's tab, or '' for the screen as it opened.
@@ -377,7 +396,8 @@ final class WPCPM_Admin_Redirects {
 			|| ( self::PAGE_SPONSORS === $asked && self::sponsors_moved() )
 			|| ( self::PAGE_HELP === $asked && self::help_moved() )
 			|| ( self::PAGE_CHECKER === $asked && self::checker_moved() )
-			|| ( self::PAGE_NOTICES === $asked && self::notices_moved() );
+			|| ( self::PAGE_NOTICES === $asked && self::notices_moved() )
+			|| ( self::PAGE_EMAILS === $asked && self::emails_moved() );
 
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
@@ -429,9 +449,46 @@ final class WPCPM_Admin_Redirects {
 				return self::checker_moved() ? (string) WPCPM_Administrators_Dashboard::view_url( 'mentor-status-checker' ) : '';
 			case self::PAGE_NOTICES:
 				return self::notices_moved() ? WPCPM_Notices_View::url() : '';
+			case self::PAGE_EMAILS:
+				return self::emails_moved() && WPCPM_Emails_View::shown() ? self::emails_target( $query ) : '';
 		}
 
 		return '';
+	}
+
+	/**
+	 * The new address of one of the Emails tool's: an email's own page, the signature and footer, or the log with what it
+	 * was narrowed to. Anything else was the list of the emails.
+	 *
+	 * @param array $query The old address's arguments, unslashed.
+	 * @return string
+	 */
+	private static function emails_target( array $query ): string {
+		$tab = self::word( $query, 'tab' );
+
+		if ( 'footer' === $tab ) {
+			return WPCPM_Emails_View::url( WPCPM_Emails_View::PAGE_FOOTER );
+		}
+
+		if ( 'log' !== $tab ) {
+			$id = self::word( $query, self::ARG_EDIT );
+
+			return WPCPM_Emails_View::url( '', null === WPCPM_Mail_Templates::get( $id ) ? '' : $id );
+		}
+
+		$asked = array( 'find' => self::text( $query, self::ARG_SEARCH ) );
+
+		foreach ( self::EMAIL_LOG as $field => $name ) {
+			$asked[ $field ] = self::word( $query, $name );
+		}
+
+		// The old log read its two dates only while nothing else was chosen in When; the new one always does.
+		if ( in_array( $asked['when'], array( '', WPCPM_Email_Log_View::WHEN_RANGE ), true ) ) {
+			$asked['from'] = self::text( $query, 'from' );
+			$asked['to']   = self::text( $query, 'to' );
+		}
+
+		return WPCPM_Email_Log_View::address( $asked );
 	}
 
 	/**

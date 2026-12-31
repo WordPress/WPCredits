@@ -5327,7 +5327,7 @@ final class WPCPM_Administrators_Cards {
 
 	/**
 	 * The Syncs and health card's last lines, each escaped markup: a missing check on who is online, the private
-	 * storage's probe, the latest email and the last day's failures, each with its link to the Emails tool's Log, and a
+	 * storage's probe, the latest email and the last day's failures, each with its link to the Email log, and a
 	 * run of invitations still going.
 	 *
 	 * @param array $health What `health()` returned.
@@ -5369,8 +5369,8 @@ final class WPCPM_Administrators_Cards {
 			);
 		}
 
-		// The latest email by name, and the last day's failures, each linked to the Emails tool's Log.
-		// The address is masked: this is a page of the site, and the full one is the Log's, in wp-admin.
+		// The latest email by name, and the last day's failures, each linked to the Email log.
+		// The address is masked: the card says how the emails go out, and the full one is in the log it links.
 		// The sentence says "sent to" because some names hold a "to" of their own ("..., to Administrators"),
 		// and a bare "to" after one read as "to Administrators to m***@...".
 		$latest = isset( $mail['latest'] ) ? (array) $mail['latest'] : array();
@@ -5406,7 +5406,7 @@ final class WPCPM_Administrators_Cards {
 						number_format_i18n( $failed )
 					)
 				),
-				esc_url( add_query_arg( 'status', WPCPM_Mail_Log::STATUS_FAILED, $log ) ),
+				esc_url( self::email_log_url( array( 'status' => WPCPM_Mail_Log::STATUS_FAILED ) ) ),
 				esc_html__( 'Show the failed emails', 'wpcredits-program-manager' )
 			);
 		}
@@ -6062,15 +6062,13 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The address of the Emails tool's Log, for the cards that send an Administrator there: the tool's own, or, with the
-	 * tool filtered out of the registry, the one it would have.
+	 * The address of the Email log, for the cards that send an Administrator there.
 	 *
+	 * @param string[] $narrowed What it is narrowed to, as `WPCPM_Email_Log_View::address()` takes it.
 	 * @return string Not escaped.
 	 */
-	public static function email_log_url(): string {
-		$tool = WPCPM_Tools::get( 'emails' );
-
-		return (string) add_query_arg( 'tab', 'log', $tool ? $tool->admin_url() : admin_url( 'admin.php?page=wpcpm-tool-emails' ) );
+	public static function email_log_url( array $narrowed = array() ): string {
+		return WPCPM_Email_Log_View::address( $narrowed );
 	}
 
 	/**

@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The names the Emails tool shows for what the site sends.
+ * The names the Emails pages show for what the site sends.
  *
  * An email's id is the context the plugin hands `WPCPM_Mail` when it sends it, so the log can name
  * it without the sending code knowing the log exists; WordPress's own emails and the Two Factor

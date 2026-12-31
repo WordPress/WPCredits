@@ -460,8 +460,7 @@ class WPCPM_Dashboards {
 	 * The one field for a long list (the owner's rule of 9 October 2026): its label, the select a form
 	 * sends, and beside it, hidden, the combobox assets/js/switcher.js shows in the select's place, a
 	 * text field that drops down, takes typing and narrows its list. The Viewing as switcher draws it
-	 * between its block of fields' opening and Show (`render_switcher()`); the Emails tool's Log draws
-	 * it as its Email filter. The options are drawn in the order given, so the caller sorts them, and
+	 * between its block of fields' opening and Show (`render_switcher()`). The options are drawn in the order given, so the caller sorts them, and
 	 * a caller decides whether one entry is worth a field.
 	 *
 	 * The script finds the parts through their ARIA: the field names its list (`aria-controls`), the
@@ -550,7 +549,7 @@ class WPCPM_Dashboards {
 		);
 
 		// Registered here the first time a field is drawn, in the footer, which a block's render still
-		// reaches: the four dashboards and the Emails screen share the handle and whichever draws first
+		// reaches: the dashboards and the screens in wp-admin share the handle and whichever draws first
 		// wins.
 		if ( ! wp_script_is( self::SWITCHER_SCRIPT, 'registered' ) ) {
 			wp_register_script( self::SWITCHER_SCRIPT, WPCPM_PLUGIN_URL . 'assets/js/switcher.js', array(), WPCPM_VERSION, true );

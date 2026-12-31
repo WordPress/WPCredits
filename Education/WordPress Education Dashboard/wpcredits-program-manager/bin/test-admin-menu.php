@@ -1018,10 +1018,10 @@ ck( 'no guide section and none of the plugin\'s strings holds the arrow',
     array( $arrows, array_values( array_filter( $plugin_says, function ( $string ) { return false !== strpos( $string, '→' ); } ) ) ),
     array( array(), array() ) );
 
-echo "\n=== The Settings screen names the tools that keep their own settings ===\n";
+echo "\n=== The Settings screen names the tool that keeps its own settings ===\n";
 
-// The Connection tab's first line names the tools that keep settings on their own screens, each a
-// link to its Settings section there: the tools the registry holds that keep settings, every one.
+// The Connection tab's first line names the tool that keeps settings on its own screen, a link to its Settings section
+// there: the one tool of the registry's that keeps any.
 $keeping_own = array();
 
 foreach ( WPCPM_Tools::all() as $tool ) {
@@ -1030,13 +1030,8 @@ foreach ( WPCPM_Tools::all() as $tool ) {
 	}
 }
 
-$named_there = defined( 'WPCPM_Settings_Screen::TOOLS_WITH_SETTINGS' ) ? WPCPM_Settings_Screen::TOOLS_WITH_SETTINGS : array();
-
-sort( $keeping_own );
-sort( $named_there );
-
-ck( 'the tools the Connection tab names as keeping their settings on their own screens are the registry\'s tools that keep settings, both of them',
-    array( $named_there, count( $keeping_own ) ), array( $keeping_own, 2 ) );
+ck( 'the tool the Connection tab names as keeping its settings on its own screen is the registry\'s one tool that keeps settings',
+    $keeping_own, array( WPCPM_Settings_Screen::TOOL_WITH_SETTINGS ) );
 
 echo "\n=== The Student Duplicate Finder is out of sight once the site keeps the students' and mentors' record ===\n";
 

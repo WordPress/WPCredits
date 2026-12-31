@@ -397,7 +397,8 @@ class WPCPM_Settings {
 	 * **A scope's name is never used again for another set.** A page opened before a set changed
 	 * posts the old name with the old set's boxes. Read as the new set, every box that page did not
 	 * draw would count as unticked, so `people`, `institutions`, `sponsors` and `advanced`, the
-	 * tabs of before 1.123.144, name no scope and a form that posts one writes nothing.
+	 * tabs of before 1.123.144, name no scope and a form that posts one writes nothing. Nor does `tool:emails`, whose one
+	 * setting is the card `mail-contact` now.
 	 *
 	 * @return array<string, string[]> Scope => the settings it saves.
 	 */
@@ -438,6 +439,9 @@ class WPCPM_Settings {
 			'student-mentor-emails'      => array(
 				'send_welcome_email',
 				'mentor_assigned_email',
+			),
+			'mail-contact'               => array(
+				'mail_contact',
 			),
 			'students-on-program'        => array(
 				'student_statuses',
@@ -563,9 +567,6 @@ class WPCPM_Settings {
 			),
 			'tool:duplicate-finder'      => array(
 				'duplicate_delete_enabled',
-			),
-			'tool:emails'                => array(
-				'mail_contact',
 			),
 		);
 	}

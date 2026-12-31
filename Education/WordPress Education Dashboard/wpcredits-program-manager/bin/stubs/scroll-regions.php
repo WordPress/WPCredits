@@ -4,8 +4,8 @@
  * screen reader calls it, and the stylesheet rules that draw it.
  *
  * 1.122.35 made the Administrator Dashboard's tables scroll in boxes that are tab stops and named
- * regions (bin/test-administrators-dashboard.php), and 1.122.36 the Student Duplicate Finder's and
- * the Emails tool's (bin/test-duplicate-finder.php, bin/test-emails-templates.php). The three
+ * regions (bin/test-administrators-dashboard.php), and 1.122.36 the Student Duplicate Finder's
+ * (bin/test-duplicate-finder.php). The two
  * suites read the boxes the same way, so the reading is here once: `scroll_region_name()` and
  * `scroll_boxes()` off the markup a screen drew, and `scroll_css_rules()` off a stylesheet.
  *

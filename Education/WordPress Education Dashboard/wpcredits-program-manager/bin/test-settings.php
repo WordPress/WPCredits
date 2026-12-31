@@ -391,8 +391,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-rules.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-vault.php';
 function wp_next_scheduled( $hook ) { return false; }
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
-// And the Emails tool, which keeps no settings but is registered: the Mail tab links its Log through
-// the registry, so the real tool answers for its own address.
+// And the Emails tool, which keeps no settings but is registered.
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-emails.php';
 // The guide the Resources section links for program managers, which the Administrator Dashboard's
 // Resources button opens and the screen's intros leave alone: the real list, since a stand-in's
@@ -564,6 +563,12 @@ class WPCPM_Mail {
 
 		return true;
 	}
+}
+
+// Where the Mail tab's two buttons lead: the Emails pages.
+require_once __DIR__ . '/stubs/email-log-address.php';
+class WPCPM_Emails_View {
+	public static function url() { return 'https://example.test/administrator-dashboard/?wpcpm_view=emails'; }
 }
 
 /** The email log, for the Mail tab's Recent mail: how many failed, and since when it was asked. */
@@ -943,15 +948,14 @@ ck( 'the word remove takes it away, and then there is no mask to show',
 $channel = WPCPM_Settings::save( array( 'checker_slack_channel' => ' #mentors ' ), 'mentor-check-slack' );
 ck( 'the channel the message names is saved as typed, trimmed', $channel['checker_slack_channel'], '#mentors' );
 
-// The Emails tool's Contact address in emails, which every email's footer names (1.122.19): an
-// address, or blank for none; anything else keeps the one saved, and the Signature and footer tab
-// is told why.
-$contact = WPCPM_Settings::save( array( 'mail_contact' => ' programs@example.test ' ), 'tool:emails' );
-$typo    = WPCPM_Settings::save( array( 'mail_contact' => 'programs@' ), 'tool:emails' );
+// Contact address in emails, which every email's footer names (1.122.19): an address, or blank for
+// none; anything else keeps the one saved, and its card is told why.
+$contact = WPCPM_Settings::save( array( 'mail_contact' => ' programs@example.test ' ), 'mail-contact' );
+$typo    = WPCPM_Settings::save( array( 'mail_contact' => 'programs@' ), 'mail-contact' );
 ck( 'the contact address in emails is saved trimmed, and one that is not an address is refused: the one saved stays, and the sentence says why; the old notice flash is gone',
     array( $contact['mail_contact'], $typo['mail_contact'], WPCPM_Settings::last_refused(), WPCPM_Flash::take( 'emails-contact-refused' ) ),
     array( 'programs@example.test', 'programs@example.test', array( 'mail_contact' => 'Enter one email address, such as program@example.org, or leave the box empty to name none. The address saved before was kept.' ), '' ) );
-ck( 'and a blank one clears it', WPCPM_Settings::save( array( 'mail_contact' => '' ), 'tool:emails' )['mail_contact'], '' );
+ck( 'and a blank one clears it', WPCPM_Settings::save( array( 'mail_contact' => '' ), 'mail-contact' )['mail_contact'], '' );
 
 $saved = WPCPM_Settings::save( array( 'handbook_access' => 'nonsense' ) );
 ck( 'an unknown audience falls back to mentors', array( $saved['handbook_access'] ), array( 'mentor' ) );
@@ -2075,23 +2079,9 @@ class WPCPM_Mentor_Activation {
 	}
 }
 
-/**
- * The Emails tool at an address of its own, as a site's `wpcpm_tools` filter could register it: the
- * Mail tab's links to the Log are the registered tool's address, whatever it is.
- */
-class Moved_Emails_Tool extends WPCPM_Emails {
-	public function admin_url() {
-		return 'https://example.test/wp-admin/admin.php?page=moved-emails';
-	}
-}
-
-/**
- * The tool registry, over the real tools, the Emails tool the Mail tab links among them, less any a check takes out of it, as a site's `wpcpm_tools` filter may, or in place of
- * which it registers another by the same ID.
- */
+/** The tool registry, over the real tools, less any a check takes out of it, as a site's `wpcpm_tools` filter may. */
 class WPCPM_Tools {
 	public static $removed = array();
-	public static $instead = array();
 
 	public static function all() {
 		$all = array();
@@ -2108,10 +2098,6 @@ class WPCPM_Tools {
 	}
 
 	public static function get( $id ) {
-		if ( isset( self::$instead[ $id ] ) && ! in_array( $id, self::$removed, true ) ) {
-			return self::$instead[ $id ];
-		}
-
 		foreach ( array( new WPCPM_Mentor_Checker(), new WPCPM_Duplicate_Finder(), new WPCPM_Handbook(), new WPCPM_Emails() ) as $tool ) {
 			if ( $tool->id() === $id && ! in_array( $id, self::$removed, true ) ) {
 				return $tool;
@@ -2240,20 +2226,20 @@ foreach ( array_keys( $defaults ) as $key ) {
 
 ck( 'every setting is in exactly one scope, so a setting added without one, or put in two, fails here', $not_once, array() );
 ck( 'and no scope names a setting that does not exist', array_values( array_diff( $in_scope, array_keys( $defaults ) ) ), array() );
-$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page', 'need-help', 'ai-mentor', 'answer-models' );
+$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'mail-contact', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page', 'need-help', 'ai-mentor', 'answer-models' );
 // The Partners page's card holds no setting, and a form only while its box can publish: bin/test-settings-view.php has it.
 $with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) ) );
 
-ck( 'the scopes are Connection, the twenty-two cards of the Settings page in their order, Security and Advanced, then the two tools that keep settings; Mail saves nothing of its own',
+ck( 'the scopes are Connection, the twenty-three cards of the Settings page in their order, Security and Advanced, then the one tool that keeps settings; Mail saves nothing of its own',
     array_keys( $scopes ),
-    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-options', 'tool:duplicate-finder', 'tool:emails' ) ) );
-ck( 'the twenty-two cards hold the 70 settings that moved, and no card has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
-    array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced', 'tool:handbook' ), array_keys( $scopes ) ) ) ),
-    array( 70, array() ) );
+    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-options', 'tool:duplicate-finder' ) ) );
+ck( 'the twenty-three cards hold the 71 settings that moved, and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
+    array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced', 'tool:handbook', 'tool:emails' ), array_keys( $scopes ) ) ) ),
+    array( 71, array() ) );
 
 $tool_scopes = array();
 
-foreach ( array( new WPCPM_Duplicate_Finder(), new WPCPM_Emails() ) as $tool ) {
+foreach ( array( new WPCPM_Duplicate_Finder() ) as $tool ) {
 	$tool_scopes[] = 'tool:' . $tool->id();
 }
 
@@ -2268,6 +2254,7 @@ $by_design = array(
 	'public-forms'               => array( 'student_registrations_enabled', 'student_registration_stages', 'student_interest_open', 'mentor_applications_enabled', 'applications_enabled', 'sponsor_applications_enabled' ),
 	'who-is-emailed'             => array( 'student_interest_notify', 'mentor_notify', 'agreement_notify', 'report_notify', 'sponsor_notify' ),
 	'student-mentor-emails'      => array( 'send_welcome_email', 'mentor_assigned_email' ),
+	'mail-contact'               => array( 'mail_contact' ),
 	'students-on-program'        => array( 'student_statuses', 'past_statuses', 'student_on_inactive' ),
 	'student-report-card'        => array( 'student_home', 'student_checklist_enabled' ),
 	'quiet-students'             => array( 'student_flags_mode', 'student_quiet_days' ),
@@ -2290,7 +2277,6 @@ $by_design = array(
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
 	'advanced-options'           => array( 'institutions_on_site', 'people_shadow', 'people_on_site', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
 	'tool:duplicate-finder'      => array( 'duplicate_delete_enabled' ),
-	'tool:emails'                => array( 'mail_contact' ),
 );
 
 $sorted = static function ( array $map ) {
@@ -2511,15 +2497,17 @@ ck( 'and says so naming the card, and goes back to it, with nothing compiled or 
     array( $ended, $queued['settings'] ?? null, $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'], WPCPM_Track_Store::$compiled - $compiled_then, count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then ),
     array( 'redirect', 'saved', 'sponsor-accounts', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=program&wpcpm_settings=sponsors#wpcpm-settings-sponsor-accounts', 0, 0 ) );
 
-store_settings( $switched_on );
-$ended  = press_tab( 'tool:emails', array( 'mail_contact' => 'desk@example.org', 'auto_sync' => '' ) );
+// The finder has a screen while Airtable keeps the students' record.
+$finder_open = array_merge( $switched_on, array( 'people_on_site' => false, 'duplicate_delete_enabled' => false ) );
+store_settings( $finder_open );
+$ended  = press_tab( 'tool:duplicate-finder', array( 'duplicate_delete_enabled' => '1', 'auto_sync' => '' ) );
 $queued = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
 
 // Back to the tool's own screen, whose Settings section holds the tool's settings: the Settings
 // screen has no tab for them.
 ck( 'a tool\'s settings save under the tool\'s scope the same way, and go back to the tool\'s own screen, where its Settings section is',
-    array( settings_changed_since( $switched_on ), $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'] ),
-    array( array( 'mail_contact' ), 'tool:emails', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=footer' ) );
+    array( settings_changed_since( $finder_open ), $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'] ),
+    array( array( 'duplicate_delete_enabled' ), 'tool:duplicate-finder', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder' ) );
 
 // A tab this version does not have is refused whole: the save does not guess which settings the
 // form held, and writes none of them.
@@ -2698,6 +2686,7 @@ ck( 'the notice names the card, the tab or the tool that was saved',
         'public-forms'               => array( 'success', '"Public forms" is saved. It counts from now on.' ),
         'who-is-emailed'             => array( 'success', '"Who is emailed" is saved. It counts from now on.' ),
         'student-mentor-emails'      => array( 'success', '"Emails to students and mentors" is saved. It counts from now on.' ),
+        'mail-contact'               => array( 'success', '"Contact address in emails" is saved. It counts from now on.' ),
         'students-on-program'        => array( 'success', '"Students on the program" is saved. It counts from now on.' ),
         'student-report-card'        => array( 'success', '"Student Report Card" is saved. It counts from now on.' ),
         'quiet-students'             => array( 'success', '"Quiet students" is saved. It counts from now on.' ),
@@ -2720,7 +2709,6 @@ ck( 'the notice names the card, the tab or the tool that was saved',
         'security'                   => array( 'success', 'Security settings saved.' ),
         'advanced-options'           => array( 'success', 'Advanced settings saved.' ),
         'tool:duplicate-finder'      => array( 'success', 'Settings saved for the Student Duplicate Finder tool.' ),
-        'tool:emails'                => array( 'success', 'Settings saved for the Emails tool.' ),
     ) );
 
 $messages = WPCPM_Settings_Screen::settings_messages();
@@ -2736,8 +2724,8 @@ $GLOBALS['umeta']   = array();
 // drift: the scope's own, every setting for none, and nothing at all for a scope this version does
 // not have, which both refuse rather than read as every scope.
 ck( 'one answer says which settings a scope saves: every setting for none, the scope\'s own for a scope, and none at all for a scope this version does not have',
-    array( WPCPM_Settings::scope_keys( '' ), WPCPM_Settings::scope_keys( 'sponsor-tiers' ), WPCPM_Settings::scope_keys( 'tool:emails' ), WPCPM_Settings::scope_keys( 'no-such-tab' ) ),
-    array( array_keys( $defaults ), $scopes['sponsor-tiers'], $scopes['tool:emails'], null ) );
+    array( WPCPM_Settings::scope_keys( '' ), WPCPM_Settings::scope_keys( 'sponsor-tiers' ), WPCPM_Settings::scope_keys( 'tool:duplicate-finder' ), WPCPM_Settings::scope_keys( 'no-such-tab' ) ),
+    array( array_keys( $defaults ), $scopes['sponsor-tiers'], $scopes['tool:duplicate-finder'], null ) );
 
 $settings_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php' );
 
@@ -2988,7 +2976,7 @@ $noted       = array_keys( array_filter( $cards_apart, static function ( $card )
 
 ck( 'over all the pages, what a Save did stands on its own card and on no other, nor over a page',
     array( count( $cards_apart ) - 1, count( $noted ), false !== strpos( $cards_apart[ $noted[0] ], 'id="wpcpm-settings-mentor-applications"' ), substr_count( $whole_page, $kept_note ), substr_count( $whole_page, $rest_beside ) ),
-    array( 22, 1, true, 1, 1 ) );
+    array( 23, 1, true, 1, 1 ) );
 
 // And a Save of another card before the page is drawn leaves this one's warning waiting.
 $GLOBALS['signed_in'] = 86;
@@ -3496,13 +3484,8 @@ $want_tabs = array(
 $saving        = array( 'connection' => 'connection', 'security' => 'security', 'advanced' => 'advanced-options' );
 $settings_home = 'https://example.test/wp-admin/admin.php?page=wpcpm-settings';
 
-// The two tools that keep settings, each by its ID, its scope and the address of its Settings
-// section: its screen, or for the Emails tool the Signature and footer tab, where the footer that
-// names its contact address is.
-$keeping = array(
-	'duplicate-finder'      => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder',
-	'emails'                => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=footer',
-);
+// The tool that keeps settings, by its ID, and the address of its Settings section: its screen.
+$keeping = array( 'duplicate-finder' => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder' );
 
 ck( 'the screen has its five tabs in their order, one for the cards of the program\'s settings, and no tab for the tools, whose settings are on their own screens',
     method_exists( 'WPCPM_Settings_Screen', 'settings_tabs' ) ? WPCPM_Settings_Screen::settings_tabs() : null,
@@ -3689,7 +3672,7 @@ foreach ( array_intersect_key( WPCPM_Settings_Cards::titles(), array_flip( $with
 	$cards_want[] = array( $set, true, 1, $own, true, $title );
 }
 
-ck( 'the twenty-one cards with settings are a form each, in the design\'s order, with the nonce and one Save that names its card, each holding exactly the settings a save of it writes',
+ck( 'the twenty-two cards with settings are a form each, in the design\'s order, with the nonce and one Save that names its card, each holding exactly the settings a save of it writes',
     array( array_column( $cards_drawn, 0 ), $cards_drawn ),
     array( $with_settings, $cards_want ) );
 ck( 'and the page has two forms more, which hold no setting: Rebuild the index and Try a question', $other_forms, array( array( '_wpnonce', 'action' ), array( '_wpnonce', 'action', WPCPM_Help_Settings::FIELD_QUESTION ) ) );
@@ -3760,7 +3743,7 @@ foreach ( $with_settings as $set ) {
 
 $GLOBALS['users'] = array();
 
-ck( 'the Save of each of the twenty-one cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
+ck( 'the Save of each of the twenty-two cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
     $cards_kept, array_fill_keys( $with_settings, array( 'untouched' => true, 'without fingerprints' => true, 'every setting changed' => true ) ) );
 ck( 'and a Save with nothing changed writes nothing on its own card either, with the fingerprints and without them, while one with changes does',
     $cards_wrote, array_fill_keys( $with_settings, array( 0, 0, true ) ) );
@@ -3786,11 +3769,12 @@ ck( 'no tab of the Settings screen draws a tool\'s settings, or a form posting a
 
 // Each tool's Settings section: its heading, then one form, since a form posts one scope, with the
 // nonce and a Save of its own, posting the tool's scope and holding exactly the settings a save of
-// that scope writes, which are the settings the tool says it keeps.
+// that scope writes, which are the settings the tool says it keeps. The Emails tool draws none: its
+// one setting is a card of the program's (bin/test-emails-templates.php has what its tab says).
 $drawn = array();
 $want  = array();
 
-foreach ( array_keys( $keeping ) as $id ) {
+foreach ( array_keys( array_diff_key( $keeping, array( 'emails' => 1 ) ) ) as $id ) {
 	$html = draw_tool_settings( $id );
 	$tool = WPCPM_Tools::get( $id );
 	$own  = WPCPM_Settings::scope_keys( 'tool:' . $id );
@@ -3818,7 +3802,7 @@ foreach ( array_keys( $keeping ) as $id ) {
 	$want[ $id ]  = array( 1, 'tool:' . $id, $own, array( array( ' method="post" action=""', 'tool:' . $id, true, 1, $own ) ), array( 'wpcpm-save-' . $id ) );
 }
 
-ck( 'each tool that keeps settings draws them in a Settings section: one form, with the nonce and a Save of its own, posting the tool\'s scope and holding exactly the settings it says it keeps, which a save of that scope writes',
+ck( 'each tool that keeps settings, but for Emails, draws them in a Settings section: one form, with the nonce and a Save of its own, posting the tool\'s scope and holding exactly the settings it says it keeps, which a save of that scope writes',
     $drawn, $want );
 
 // A tool that keeps no settings, as the Header notices and the Track Builder keep none of these,
@@ -4068,8 +4052,7 @@ ck( 'and a filter that answers no address leaves the intros without a link', $go
 $GLOBALS['pages'] = array();
 
 // Mail saves nothing: it says what is waiting to be sent, and links where the invitations' wording is
-// and where the record of what went out is. Its four sample buttons, a form each, went in 1.122.19,
-// with Send me a test on each template's editor in the Emails tool in their place.
+// and where the record of what went out is.
 WPCPM_Mail::$queued = 3;
 $mail_html          = draw_settings( 'mail' );
 WPCPM_Mail::$queued = 0;
@@ -4077,11 +4060,11 @@ WPCPM_Mail::$queued = 0;
 ck( 'the Mail tab has no form and no Save: its sample buttons are gone, and with them their action',
     array( forms_of( $mail_html ), substr_count( $mail_html, 'value="Save settings"' ), false !== strpos( $mail_html, 'wpcpm_send_test_mail' ) ),
     array( array(), 0, false ) );
-ck( 'it draws what is waiting to be sent, the way to the email templates and the way to the email log',
-    array( false !== strpos( $mail_html, '3 invitations are waiting to be sent.' ), false !== strpos( $mail_html, '<a class="button" href="https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=templates">Open the email templates</a>' ), false !== strpos( $mail_html, '<a class="button" href="https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log">Open the email log</a>' ) ),
+ck( 'it draws what is waiting to be sent, the way to the email texts and the way to the email log',
+    array( false !== strpos( $mail_html, '3 invitations are waiting to be sent.' ), false !== strpos( $mail_html, '<a class="button" href="' . WPCPM_Emails_View::url() . '">Open the email texts</a>' ), false !== strpos( $mail_html, '<a class="button" href="' . EMAIL_LOG . '">Open the email log</a>' ) ),
     array( true, true, true ) );
 
-// Recent mail points to the Emails tool's Log, which keeps every email for 30 days, and says how many
+// Recent mail points to the Email log, which keeps every email for 30 days, and says how many
 // failed in that time, linked to them; with none failed it says nothing of failures.
 WPCPM_Mail_Log::$failed = 2;
 WPCPM_Mail_Log::$asked  = array();
@@ -4090,39 +4073,8 @@ WPCPM_Mail_Log::$failed = 0;
 $asked_since            = isset( WPCPM_Mail_Log::$asked[0] ) ? (int) strtotime( WPCPM_Mail_Log::$asked[0] . ' UTC' ) : 0;
 
 ck( 'Recent mail says the log keeps every email for 30 days, and counts the failures of those 30 days, linked to the failed emails',
-    array( false !== strpos( $mail_failed_html, 'Every email the site sends is kept for 30 days in WPCredits Program &gt; Tools &gt; Emails, where it can be searched and filtered.' ), false !== strpos( $mail_failed_html, '2 emails failed in the last 30 days. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log&status=failed">Show the failed emails</a>' ), abs( $asked_since - ( time() - 30 * DAY_IN_SECONDS ) ) <= 5, false !== strpos( $mail_html, 'failed in the last 30 days' ) ),
+    array( false !== strpos( $mail_failed_html, 'Every email the site sends is kept for 30 days in the email log, where you can search and filter it.' ), false !== strpos( $mail_failed_html, '2 emails failed in the last 30 days. <a href="' . EMAIL_LOG . '&wpcpm_log_status=failed">Show the failed emails</a>' ), abs( $asked_since - ( time() - 30 * DAY_IN_SECONDS ) ) <= 5, false !== strpos( $mail_html, 'failed in the last 30 days' ) ),
     array( true, true, true, false ) );
-
-// The Log's links are found through the registry: the registered tool's own address with the Log tab,
-// the failed emails' link adding the status; a tool registered at another address is linked at that one
-// (the registry is asked, not the fallback); and with the tool filtered out the link is the address it
-// would have.
-WPCPM_Mail_Log::$failed = 2;
-$log_links              = array();
-
-foreach ( array( 'the tool registered' => array(), 'at another address' => array( 'emails' => new Moved_Emails_Tool() ), 'filtered out' => array() ) as $case => $registered ) {
-	WPCPM_Tools::$instead = $registered;
-	WPCPM_Tools::$removed = 'filtered out' === $case ? array( 'emails' ) : array();
-	$drawn_mail           = draw_settings( 'mail' );
-
-	$log_links[ $case ] = array(
-		preg_match( '#<a class="button" href="([^"]*)">Open the email log</a>#', $drawn_mail, $open ) ? $open[1] : null,
-		preg_match( '#<a href="([^"]*)">Show the failed emails</a>#', $drawn_mail, $failed_link ) ? $failed_link[1] : null,
-		preg_match( '#<a class="button" href="([^"]*)">Open the email templates</a>#', $drawn_mail, $templates_link ) ? $templates_link[1] : null,
-	);
-}
-
-WPCPM_Tools::$instead   = array();
-WPCPM_Tools::$removed   = array();
-WPCPM_Mail_Log::$failed = 0;
-
-ck( 'Recent mail links the Log, and Invitations the templates, at the Emails tool\'s own address with their tab, as the registry has it, and at the address the tool would have when it is filtered out',
-    $log_links,
-    array(
-        'the tool registered' => array( 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log&status=failed', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=templates' ),
-        'at another address'  => array( 'https://example.test/wp-admin/admin.php?page=moved-emails&tab=log', 'https://example.test/wp-admin/admin.php?page=moved-emails&tab=log&status=failed', 'https://example.test/wp-admin/admin.php?page=moved-emails&tab=templates' ),
-        'filtered out'        => array( 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log&status=failed', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=templates' ),
-    ) );
 
 $twice = array();
 
@@ -5517,20 +5469,20 @@ ck( 'Save on each tab goes back to that tab, on a card to that card, and in a to
 // Save, from a page drawn before, is saved as ever and goes back to the Settings screen, whose notice
 // names no tool it cannot find.
 store_settings( $defaults );
-WPCPM_Tools::$removed = array( 'emails' );
-press_tab( 'tool:emails', array( 'mail_contact' => 'desk@example.org' ) );
-$unregistered         = array( WPCPM_Settings::get()['mail_contact'], $GLOBALS['redirected_to'], WPCPM_Settings_Screen::settings_messages( 'tool:emails' )['saved'] );
+WPCPM_Tools::$removed = array( 'duplicate-finder' );
+press_tab( 'tool:duplicate-finder', array( 'duplicate_delete_enabled' => '1' ) );
+$unregistered         = array( WPCPM_Settings::get()['duplicate_delete_enabled'], $GLOBALS['redirected_to'], WPCPM_Settings_Screen::settings_messages( 'tool:duplicate-finder' )['saved'] );
 WPCPM_Tools::$removed = array();
 
 ck( 'the Save of a tool that is not registered is saved, goes back to the Settings screen, and names no tool',
-    $unregistered, array( 'desk@example.org', $settings_home, array( 'success', 'Settings saved.' ) ) );
+    $unregistered, array( true, $settings_home, array( 'success', 'Settings saved.' ) ) );
 
 // And the notice it leaves is read there: on the tool's screen, above its Settings section, naming the
 // tool. A flash is read once a request, so each tool's is read by a person of its own.
 $notices = array();
 $signed  = 10;
 
-foreach ( array_keys( $keeping ) as $id ) {
+foreach ( array_keys( array_diff_key( $keeping, array( 'emails' => 1 ) ) ) as $id ) {
 	$GLOBALS['signed_in'] = ++$signed;
 	store_settings( $defaults );
 	press_tab( 'tool:' . $id, array() );
@@ -5545,7 +5497,6 @@ ck( 'and the notice a tool\'s Save leaves is printed on the tool\'s screen, abov
     $notices,
     array(
         'duplicate-finder'      => 'Settings saved for the Student Duplicate Finder tool.',
-        'emails'                => 'Settings saved for the Emails tool.',
     ) );
 
 $GLOBALS['umeta'] = array();
@@ -6183,7 +6134,7 @@ ck( 'the agreement\'s wording says which Doc it is, and neither the card nor the
     array( $card_said['agreements-reports']['agreement_doc_url']['hint'], stripos( draw_card( 'agreements-reports' ) . $settings_guide, 'Check against the Doc' ) ),
     array( 'The Google Doc the site\'s copy of the Collaboration Agreement came from. Google addresses only.', false ) );
 
-// The six emails Tools > Emails says go to it name the card, the list and the page.
+// The six emails that Emails says go to it name the card, the list and the page.
 $institution_templates = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/mail/templates/institutions.php' );
 ck( 'the six institution emails that go to it name it as the card does, and none by an old name',
     array(
@@ -6438,7 +6389,7 @@ $contact_said  = 'Enter one email address, such as program@example.org, or leave
 store_settings( array_merge( $defaults, array( 'mail_contact' => 'programs@example.test', 'checker_slack_webhook' => $hook ) ) );
 $GLOBALS['signed_in'] = 63;
 
-press_tab( 'tool:emails', array( 'mail_contact' => 'name@' ) );
+press_tab( 'mail-contact', array( 'mail_contact' => 'name@' ) );
 $contact_refusal = array( WPCPM_Settings::get()['mail_contact'], WPCPM_Settings::last_refused(), $GLOBALS['umeta'][63][ WPCPM_Flash::META ]['settings'] ?? null );
 press_tab( 'mentor-check-slack', array( 'checker_slack_webhook' => $webhook_typed ) );
 $webhook_refusal = array( WPCPM_Settings::get()['checker_slack_webhook'], WPCPM_Settings::last_refused(), $GLOBALS['umeta'][63][ WPCPM_Flash::META ]['settings'] ?? null );
@@ -6522,44 +6473,38 @@ foreach ( array_keys( $want_tabs ) as $slug ) {
 	}
 }
 
-ck( 'the Connection tab opens on one sentence naming the two tools that keep their settings on their own screens, each a link to its Settings section there, and no other tab says it',
+ck( 'the Connection tab opens on one sentence naming the tool that keeps its settings on its own screen, a link to its Settings section there, and no other tab says it',
     array( html_entity_decode( strip_tags( $connection_lede ), ENT_QUOTES ), $linked, $keeps, $ledes_elsewhere ),
     array(
-        'The Student Duplicate Finder and Emails keep their settings on their own screens, under WPCredits Program > Tools.',
-        array(
-            array( 'Student Duplicate Finder', $keeping['duplicate-finder'] . '#settings' ),
-            array( 'Emails', $keeping['emails'] . '#settings' ),
-        ),
+        'The Student Duplicate Finder keeps its settings on its own screen, under WPCredits Program > Tools.',
+        array( array( 'Student Duplicate Finder', $keeping['duplicate-finder'] . '#settings' ) ),
         array_fill_keys( array_keys( $keeping ), true ),
         array(),
     ) );
 
-// A tool a site's filter took out of the registry has no screen to send anybody to, so the sentence,
-// which names both, is not drawn rather than drawn with a hole in it.
-WPCPM_Tools::$removed = array( 'emails' );
+// A tool a site's filter took out of the registry has no screen to send anybody to.
+WPCPM_Tools::$removed = array( 'duplicate-finder' );
 $without_one          = draw_settings( 'connection' );
 WPCPM_Tools::$removed = array();
 
-ck( 'and with one of the two taken out of the registry, the sentence is not drawn',
+ck( 'and with it taken out of the registry, the sentence is not drawn',
     false !== strpos( $without_one, 'wpcpm-lede' ), false );
 
-echo "\n=== The guides say where each tool's settings are ===\n";
+echo "\n=== The guides say where the emails' settings are ===\n";
 
-// Guide 31 is the Settings screen's: it has no Tools tab, and says where the tools' settings are.
-// Guide 32 is the tools': each tool it describes that keeps settings has a Settings section there.
+// Guide 31 is the Settings screen's: it has no Tools tab, and holds the contact address, the one setting the emails
+// have. The pages of the emails are in guide 34, and guide 32, the tools' own, no longer describes them.
 $guide_31 = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/31-admin-settings.md' );
 $guide_32 = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/32-admin-tools.md' );
+$guide_34 = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/34-admin-operations.md' );
+$emailed  = preg_match( '/^### Settings: who is emailed\n(.*?)(?=^### |\z)/ms', $guide_31, $found ) ? $found[1] : '';
 
-$tool_parts = array();
-
-foreach ( array( 'Emails' ) as $tool_name ) {
-	$part                     = preg_match( '/^### ' . preg_quote( $tool_name, '/' ) . '\n(.*?)(?=^### |\z)/ms', $guide_32, $found ) ? $found[1] : '';
-	$tool_parts[ $tool_name ] = 1 === preg_match( '/^#### Settings$/m', $part );
-}
-
-ck( 'guide 31 has no Tools tab and says the tools keep their settings on their own screens, and guide 32 gives each tool with settings a Settings section',
-    array( 1 === preg_match( '/^### The Tools tab$/m', $guide_31 ), false !== strpos( $guide_31, 'eighth' ), false !== strpos( $guide_31, 'The other tools keep their settings on their own screens' ), $tool_parts ),
-    array( false, false, true, array_fill_keys( array( 'Emails' ), true ) ) );
+ck( 'guide 31 has no Tools tab, sends nobody to a tool for its settings, and has the contact address with who is emailed',
+    array( 1 === preg_match( '/^### The Tools tab$/m', $guide_31 ), false !== strpos( $guide_31, 'on their own screens' ), 1 === preg_match( '/^\| \*\*Contact address in emails\*\* \| Empty \|/m', $emailed ) ),
+    array( false, false, true ) );
+ck( 'the emails\' pages are in guide 34, with the dashboard, and not with the tools',
+    array( 1 === preg_match( '/^### Emails$/m', $guide_34 ), 1 === preg_match( '/^### Emails$/m', $guide_32 ), 1 === preg_match( '/Tools > Emails/', $guide_31 . $guide_32 . $guide_34 ) ),
+    array( true, false, false ) );
 
 echo "\n=== The Sponsor tiers card holds the switch and the grace date, and saves them alone ===\n";
 
@@ -7568,52 +7513,19 @@ ck( 'an address that names no tab, or one the screen does not have, opens Connec
 		'both'        => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Program' ), array( 'public-forms' ) ) ),
 	) );
 
-$sight_three = 'The Student Duplicate Finder and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
-$sight_two   = 'The Emails tool keeps its settings on its own screen, under WPCredits Program > Tools.';
-
-ck( 'the line on the tools\' settings opens the first tab of the bar, once, and names the Student Duplicate Finder only while the site does not keep the students\' and mentors\' record',
+ck( 'the line on the Student Duplicate Finder\'s settings opens the first tab of the bar, once, and only while the site does not keep the students\' and mentors\' record',
 	array( $sight_ledes, $sight_first ),
 	array(
 		array(
-			'neither'     => array( 'connection' => array( $sight_three ) ),
-			'people only' => array( 'connection' => array( $sight_two ) ),
-			'both'        => array( 'connection' => array( $sight_two ), 'program' => array( $sight_two ) ),
+			'neither' => array( 'connection' => array( 'The Student Duplicate Finder keeps its settings on its own screen, under WPCredits Program > Tools.' ) ),
 		),
-		array(
-			'neither'     => array( 'connection' => true ),
-			'people only' => array( 'connection' => true ),
-			'both'        => array( 'connection' => true, 'program' => true ),
-		),
+		array( 'neither' => array( 'connection' => true ) ),
 	) );
 
-$sight_two_links = array( $keeping['emails'] . '#settings' );
-
-ck( 'and each tool it names is a link to the Settings section of its screen, the Student Duplicate Finder\'s among them only while it is named',
-	$sight_links,
-	array(
-		'neither'     => array( 'connection' => array( $keeping['duplicate-finder'] . '#settings', $keeping['emails'] . '#settings' ) ),
-		'people only' => array( 'connection' => $sight_two_links ),
-		'both'        => array( 'connection' => $sight_two_links, 'program' => $sight_two_links ),
-	) );
+ck( 'and its name is a link to the Settings section of its screen', $sight_links, array( 'neither' => array( 'connection' => array( $keeping['duplicate-finder'] . '#settings' ) ) ) );
 ck( 'once the site keeps both records, the Details of the students\' and mentors\' record end with where the old connection\'s token and base ID are, a link to the Connection tab; before, they say nothing of it',
 	$sight_back,
 	array( 'neither' => array( 0, 0, 2 ), 'people only' => array( 0, 0, 3 ), 'both' => array( 1, 1, 4 ) ) );
-
-// The Student Duplicate Finder taken out of the registry, as a site's filter may: the line names it only while it is
-// asked for, so its absence stops the line before the switch and not after it.
-WPCPM_Tools::$removed = array( 'duplicate-finder' );
-$sight_gone           = array();
-
-foreach ( array( 'neither', 'both' ) as $sight_state ) {
-	store_settings( array_merge( $defaults, $sight_states[ $sight_state ] ) );
-	$sight_gone[ $sight_state ] = substr_count( draw_settings( null ), 'wpcpm-lede' );
-}
-
-WPCPM_Tools::$removed = array();
-
-ck( 'with the Student Duplicate Finder out of the registry the line is not drawn while it would name it, and is drawn once it no longer does',
-	$sight_gone,
-	array( 'neither' => 0, 'both' => 1 ) );
 
 // The guide describes the site that keeps its own records, and says nothing of the Connection tab. So once the site
 // keeps both records the tab's two sections say their sentence and link no part of the guide, while every other

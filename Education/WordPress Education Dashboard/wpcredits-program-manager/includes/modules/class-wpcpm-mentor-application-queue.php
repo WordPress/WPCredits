@@ -1370,7 +1370,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-unconfirmed'    => array( 'error', __( 'Nothing was sent. The applicant has not confirmed the address with the link in the acknowledgement, and a decision that emails them waits until they have. If they never do, Mark as spam closes the application without writing to anyone.', 'wpcredits-program-manager' ) ),
 			'mapp-no-email'       => array( 'error', __( 'Nothing was sent. That application holds no address an email can go to.', 'wpcredits-program-manager' ) ),
 			'mapp-no-course-link' => array( 'error', __( 'Nothing was sent. The selection email gives the mentors\' course invitation link, and none is set. Add it in Settings, under Mentor applications, then select the applicant again.', 'wpcredits-program-manager' ) ),
-			'mapp-not-sent'       => array( 'error', __( 'The email could not be handed off, so the application was left as it was. The Log tab of Tools > Emails says what happened to it.', 'wpcredits-program-manager' ) ),
+			'mapp-not-sent'       => array( 'error', __( 'The email could not be handed off, so the application was left as it was. The Email log, under Emails on the Administrator Dashboard, says what happened to it.', 'wpcredits-program-manager' ) ),
 			/* translators: %s: the least length of a note, in characters. */
 			'mapp-note-short'     => array( 'error', sprintf( __( 'Nothing was done. This decision needs a note of at least %s characters, for whoever reads the application next.', 'wpcredits-program-manager' ), number_format_i18n( self::MIN_NOTE ) ) ),
 			/* translators: %s: the longest note allowed, in characters. */

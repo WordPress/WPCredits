@@ -5499,15 +5499,12 @@ ck( 'a sponsor\'s Edit form is the Sponsors tab with the sponsor\'s key in the a
 // word other code uses too, as a key of a map whatever its value but markup (a row action named
 // Edit, as the accounts list's and the Engagement tab's are, writes no address), as a key an array
 // is given a value under whatever its value but markup, or as add_query_arg()'s first argument.
-// The Emails tool's editor_url() (1.122.19) builds its own screen's address, whose `edit` names a
-// template on the Emails screen and not a sponsor, so its body is left out as these two are. So is
-// report_url() (1.123.143), which opens a report on its company's page of the Administrator Dashboard
-// under the editor's own argument.
+// report_url() (1.123.143) is left out as these two are: it opens a report on its company's page of the
+// Administrator Dashboard under the editor's own argument.
 $builders   = array(
 	'modules/class-wpcpm-sponsors.php'              => 'edit_url',
 	'modules/class-wpcpm-sponsor-report-screen.php' => 'editor_url',
 	'modules/class-wpcpm-sponsor-record-view.php'   => 'report_url',
-	'tools/class-wpcpm-emails.php'                  => 'editor_url',
 );
 $by_hand    = '/\bARG_EDIT(?:OR)?\b|wpcpm_sreport(?![\w-])|[?&]edit=|[\'"]edit[\'"]\s*=>(?!\s*(?:sprintf\(\s*)?[\'"]<)|\[\s*[\'"]edit[\'"]\s*\]\s*=(?!=)(?!\s*(?:sprintf\(\s*)?[\'"]<)|add_query_arg\(\s*[\'"]edit[\'"]/';
 $hand_built = array();

@@ -1,11 +1,11 @@
 <?php
 /**
- * The Settings page of the Administrator Dashboard (1.123.144): the head, the links to its groups, the twenty-two cards and
+ * The Settings page of the Administrator Dashboard (1.123.144): the head, the links to its groups, the twenty-three cards and
  * what a Save says on its own card.
  *
  * What is pinned here and why:
  *
- * - **The page is whole.** Each of the twenty-two cards is drawn once, open, with one Save of its own, under its group's
+ * - **The page is whole.** Each of the twenty-three cards is drawn once, open, with one Save of its own, under its group's
  *   heading, and each link at the top leads to a group that is there.
  * - **One address for each card.** `card_url()` and `group_url()` lead to the dashboard while its page is published and to
  *   the same cards in wp-admin while it is not, and a Save comes back to the card it was pressed on.
@@ -470,7 +470,7 @@ preg_match( '#data-wpcpm-elsewhere="([^"]*)"#', $pages['institutions'], $elsewhe
 $elsewhere = json_decode( html_entity_decode( $elsewhere[1] ?? '', ENT_QUOTES ), true );
 ck( 'a page knows where the cards it does not draw are, by the anchors old links name, and says nothing of its own',
 	array( $elsewhere['wpcpm-areas'] ?? '', $elsewhere['cohort-planning'] ?? '', count( (array) $elsewhere ), array_key_exists( 'wpcpm-settings-school-accounts', (array) $elsewhere ) ),
-	array( WPCPM_Settings_View::card_url( 'areas' ), WPCPM_Settings_View::card_url( 'mentors-on-program' ), 20, false ) );
+	array( WPCPM_Settings_View::card_url( 'areas' ), WPCPM_Settings_View::card_url( 'mentors-on-program' ), 21, false ) );
 
 echo "=== A Save, and what its card says ===\n";
 store( array( 'students_per_mentor' => 3 ) );
@@ -553,13 +553,50 @@ ck( 'and so for a list to tick: the head names what is stored, the boxes hold wh
 echo "=== Emails to students and mentors ===\n";
 store( $lists );
 $html = page( 'emails' );
-ck( 'the two emails have a card of their own, after the lists', array( cards_on( $html ), 1 === substr_count( $html, '>Emails to students and mentors<' ), array_keys( array_intersect_key( browser_post( card( $html, 'who-is-emailed' ) ), array_flip( array( 'send_welcome_email', 'mentor_assigned_email' ) ) ) ) ), array( array( 'who-is-emailed', 'student-mentor-emails' ), true, array() ) );
+ck( 'the two emails have a card of their own, after the lists', array( cards_on( $html ), 1 === substr_count( $html, '>Emails to students and mentors<' ), array_keys( array_intersect_key( browser_post( card( $html, 'who-is-emailed' ) ), array_flip( array( 'send_welcome_email', 'mentor_assigned_email' ) ) ) ) ), array( array( 'who-is-emailed', 'student-mentor-emails', 'mail-contact' ), true, array() ) );
 $before = WPCPM_Settings::get();
 press( 'student-mentor-emails', array_merge( array( 'send_welcome_email' => '1', 'mentor_assigned_email' => null ), array_fill_keys( array_keys( $lists ), array( 'other@example.org' ) ) ) );
 ck( 'its Save stores the two, and leaves the lists, though its request holds them', WPCPM_Settings::get(), array_merge( $before, array( 'send_welcome_email' => true, 'mentor_assigned_email' => false ) ) );
 $before = WPCPM_Settings::get();
 press( 'who-is-emailed', array( 'sponsor_notify' => array( 'ana@example.org', '' ), 'send_welcome_email' => null, 'mentor_assigned_email' => '1' ) );
 ck( 'and the Save of the lists leaves the two', WPCPM_Settings::get(), array_merge( $before, array( 'sponsor_notify' => 'ana@example.org' ) ) );
+
+echo "=== Contact address in emails ===\n";
+store( array_merge( $lists, array( 'mail_contact' => 'programs@example.test' ) ) );
+$card = card( page( 'emails' ), 'mail-contact' );
+$posts = browser_post( $card );
+ck( 'the contact address has a card of its own, third on the page, with the words it had and what its Save does', array(
+	1 === substr_count( $card, '>Contact address in emails</h3>' ),
+	false !== strpos( $card, 'The address every email names for questions, in its signature and footer.' ),
+	false !== strpos( $card, 'A mailbox the Administrators read; left empty, the footer leaves out the sentence that names it.' ),
+	false !== strpos( $card, 'It counts from the next email on. Saving sends nothing.' ),
+	$posts['mail_contact'] ?? null,
+	array_values( array_intersect( array_keys( $posts ), array_keys( WPCPM_Settings::defaults() ) ) ),
+	WPCPM_Settings::scope_keys( 'mail-contact' ),
+), array( true, true, true, true, 'programs@example.test', array( 'mail_contact' ), array( 'mail_contact' ) ) );
+$before = WPCPM_Settings::get();
+$back   = press( 'mail-contact', array_merge( array( 'mail_contact' => ' desk@example.test ', 'send_welcome_email' => '1' ), array_fill_keys( array_keys( $lists ), array( 'other@example.org' ) ) ) );
+ck( 'its Save stores the address and no other setting, though its request holds more, and comes back to the card', array( WPCPM_Settings::get(), $back ), array( array_merge( $before, array( 'mail_contact' => 'desk@example.test' ) ), SUBPAGE . '&wpcpm_settings=emails#wpcpm-settings-mail-contact' ) );
+press( 'mail-contact', array( 'mail_contact' => 'desk@' ) );
+$card = card( page( 'emails' ), 'mail-contact' );
+ck( 'one that is no address is there to correct, with why, and the stored one stays', array( WPCPM_Settings::get()['mail_contact'], browser_post( $card )['mail_contact'] ?? null, false !== strpos( $card, 'Enter one email address, such as program@example.org, or leave the box empty to name none. The address saved before was kept.' ) ), array( 'desk@example.test', 'desk@', true ) );
+press( 'mail-contact', array( 'mail_contact' => '' ) );
+ck( 'and an empty one names none', WPCPM_Settings::get()['mail_contact'], '' );
+
+// The form the Emails tool's own screen drew, on a page opened before the release.
+store( array( 'mail_contact' => 'programs@example.test' ) );
+$before = WPCPM_Settings::get();
+$_POST  = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'nonce', 'wpcpm_tab' => 'tool:emails', 'mail_contact' => 'typed@example.test' );
+try {
+	( new WPCPM_Settings_Screen() )->handle_settings_save();
+	$back = 'no outcome';
+} catch ( Exception $e ) {
+	$back = $e->getMessage();
+}
+$_POST = array();
+ck( 'the Emails tool\'s old form of it changes nothing, and comes to the page that has the card, which says so',
+	array( WPCPM_Settings::get(), WPCPM_Settings::scope_keys( 'tool:emails' ), $back, said( page( 'emails' ) ) ),
+	array( $before, null, SUBPAGE . '&wpcpm_settings=emails', array( array( 'error', 'Nothing was saved: that page was opened before its settings moved here. Make your change in the card below and press its Save.' ) ) ) );
 
 echo "=== Every card's Save, pressed with nothing changed ===\n";
 $moved = array();
@@ -570,7 +607,7 @@ foreach ( $sets as $set ) {
 
 	if ( WPCPM_Settings::get() !== $before || WPCPM_Settings_View::card_url( $set ) !== $back ) { $moved[ $set ] = $back; }
 }
-ck( 'each of the twenty-one leaves every setting as it was, and comes back to its card', array( count( $sets ), $moved ), array( 21, array() ) );
+ck( 'each of the twenty-two leaves every setting as it was, and comes back to its card', array( count( $sets ), $moved ), array( 22, array() ) );
 
 echo "=== The Mentor Status Checker's cards ===\n";
 store();
@@ -657,7 +694,7 @@ foreach ( preg_grep( '#^tool:#', array_keys( WPCPM_Settings_Screen::MOVED_TABS )
 }
 unset( $GLOBALS['plugin_page'] );
 $why = array( 'error', 'Nothing was saved: that page was opened before its settings moved here. Make your change in the card below and press its Save.' );
-ck( '  and so it is when it is posted to the old address, for every tool whose settings moved', array( $answers, WPCPM_Settings::get()['checker_course_title'] ), array( array( 'tool:handbook' => array( SUBPAGE . '&wpcpm_settings=help', $why ), 'tool:mentor-status-checker' => array( SUBPAGE . '&wpcpm_settings=mentors', $why ) ), WPCPM_Settings::defaults()['checker_course_title'] ) );
+ck( '  and so it is when it is posted to the old address, for every tool whose settings moved', array( $answers, WPCPM_Settings::get()['checker_course_title'] ), array( array( 'tool:emails' => array( SUBPAGE . '&wpcpm_settings=emails', $why ), 'tool:handbook' => array( SUBPAGE . '&wpcpm_settings=help', $why ), 'tool:mentor-status-checker' => array( SUBPAGE . '&wpcpm_settings=mentors', $why ) ), WPCPM_Settings::defaults()['checker_course_title'] ) );
 ck( 'the first of the four leads to the checker\'s own page', substr_count( card( page( 'mentors' ), 'mentor-check' ), '<a href="' . esc_url( WPCPM_Mentor_Checker_Cards::page_url() ) . '">' ), 1 );
 $way = preg_match( '#href="([^"]+)"#', WPCPM_Settings_View::link( WPCPM_Mentor_Checker_Cards::DAILY, 'Settings of the check' ), $m ) ? wp_parse_url( html_entity_decode( $m[1] ) ) : array();
 parse_str( (string) ( $way['query'] ?? '' ), $asked );

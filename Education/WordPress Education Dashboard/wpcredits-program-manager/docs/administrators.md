@@ -30,6 +30,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
 | None | **Tools and resources** | Find the program's links, and choose who gets which. |
+| None | **Emails** | Read and change what the site's emails say, and see what it sent to someone. |
 | None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
 
 The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
@@ -48,14 +49,14 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 ### Find, sort and download a long list
 
-**All students**, **Registrations**, **Students gone quiet**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors** and **Offers and codes** work the same way.
+**All students**, **Registrations**, **Students gone quiet**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors**, **Offers and codes** and the **Email log** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
-4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and **Students gone quiet** by days of quiet, so they have no column headings to press.
+4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage, **Students gone quiet** by days of quiet, and the **Email log** shows the newest first, so they have no column headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
-6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors** and **Offers and codes** have no file.
+6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors**, **Offers and codes** and the **Email log** have no file.
 
 | List | You can narrow it by |
 | --- | --- |
@@ -71,6 +72,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **Agreements** | Administrator, country |
 | **All sponsors** | Company, person, status, account, agreement, Administrator |
 | **Offers and codes** | Company, offer, person, state |
+| **Email log**, under **Emails** | Person or subject, email, status, area, recipient type, dates |
 
 To find students of no school, open **All students** and choose **No institution** under **Institution**.
 
@@ -752,22 +754,26 @@ New applications from that place go to that Administrator. **Partnerships** name
 
 ### Edit an email
 
-1. Go to `WPCredits Program > Tools > Emails` and press **Edit** beside the email.
-2. Change the **Subject** or the **Body**. Keep the words in curly brackets, such as `{site_name}`: the site puts the real name or link there.
-3. Press **Save**, then **Send me a test**.
+1. On the Administrator Dashboard, choose **Emails**.
+2. Type part of its name under **Find an email**, press **Show**, and press the email's name.
+3. Press **Edit the text** and change the **Subject** or the **Body**. Keep the words in curly brackets, such as `{site_name}`: the site puts the real name or link there. **Placeholders**, beside the boxes, says what each one is.
+4. Press **Save**. Your words are sent from the next email on.
+5. Press **Send me a test**. The test goes to your own address and to nobody else.
 
-To go back to the first text, press **Restore the original**.
+To go back to the original, open **The original text** at the end of the email's page and press **Restore the original**. This deletes your text.
+
+**If it goes wrong:** If nothing was saved, the page says why, and what you typed is still in the boxes. If somebody else saved the email while you were writing, their text is under the boxes. Compare the two, then save again to send yours.
 
 ### Change the signature, footer or contact address
 
-1. Go to `WPCredits Program > Tools > Emails`, tab **Signature and footer**.
-2. For the mailbox, change **Contact address in emails** and press **Save settings**.
-3. For the words, change **Signature and footer** and press **Save**.
+1. On the Administrator Dashboard, choose **Emails**, then **Signature and footer**.
+2. For the words, press **Edit the text**, change them and press **Save**. Every email ends with them from the next one on.
+3. For the address, press **Change the contact address**. It opens **Settings**, where you type the address under **Contact address in emails** and press **Save**.
 
 ### See what the site sent to someone
 
-1. Go to `WPCredits Program > Tools > Emails`, tab **Log**.
-2. Type the person's address or name and press **Filter**.
+1. On the Administrator Dashboard, choose **Emails**, then **Email log**.
+2. Type the person's name or address under **Person or subject** and press **Show**.
 3. Read the **Status**:
 
 | Status | What to do |
@@ -841,7 +847,7 @@ Each level is for one group. For students and mentors together, choose **Student
 6. Press **Preview** and read the form as a student.
 7. Back on the list, press **Publish**, then **Publish this track**.
 
-Then read its welcome email in `WPCredits Program > Tools > Emails`.
+Then read its welcome email: on the Administrator Dashboard, choose **Emails** and find it by the track's name.
 
 **If it goes wrong:** If the page says an email does not print the link, press **Open the email's text** and add `{course_invite_link}` where the link should stand.
 
@@ -1123,7 +1129,7 @@ On the Administrator Dashboard, choose **Settings** in the side menu. The links 
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
 - A value the site cannot use is not saved. The old one stays, and the card says why.
 
-Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on. The other tools keep their settings on their own screens, under `WPCredits Program > Tools`.
+Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on.
 
 Below is only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
@@ -1151,9 +1157,15 @@ All five lists start as **Every Administrator**. A list with nobody on it is not
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
 | **Email each new student a link to set a password when their account is made** | Not ticked | A new mentor made from an application always gets the link |
-| **Email a mentor when a student is assigned to them** | Ticked | Its words are in `WPCredits Program > Tools > Emails` |
+| **Email a mentor when a student is assigned to them** | Ticked | Its words are under **Emails**, in the side menu |
 
-Step by step: [Choose who is emailed](#choose-who-is-emailed), [See what the site sent to someone](#see-what-the-site-sent-to-someone).
+**Contact address in emails**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Contact address in emails** | Empty | The footer of every email names it. It also gets the replies to emails about enrollments, student registrations, student interests and mentor applications. Other replies go to the person who acted |
+
+Step by step: [Choose who is emailed](#choose-who-is-emailed), [Change the signature, footer or contact address](#change-the-signature-footer-or-contact-address).
 
 ### Settings: students
 
@@ -1357,7 +1369,7 @@ Step by step: [Switch on two-factor sign-in for a role](#switch-on-two-factor-si
 
 ### The Mail tab
 
-You set nothing here. The tab shows the invitations that wait, and opens the email log.
+You set nothing here. The tab shows the invitations that wait, and opens the email texts and the email log.
 
 Step by step: [See what the site sent to someone](#see-what-the-site-sent-to-someone), [Edit an email](#edit-an-email).
 
@@ -1382,155 +1394,7 @@ Step by step: [Choose how long things are kept](#choose-how-long-things-are-kept
 
 ## Tools you run on their own
 
-The tools are under `WPCredits Program > Tools`. The settings of **Need help?** are on the Administrator Dashboard, under **Settings**. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
-
-### Emails
-
-The tables list every email the program sends. On the screen, most names also end with the reader, such as **Call booked, to the mentor**.
-
-Some emails have a second version, for example for a mentor with no meeting link. Edit both.
-
-*Administrators* means the people you chose in [Choose who is emailed](#choose-who-is-emailed). *Its Administrator* is the one assigned to the sponsor, or those same people when nobody is.
-
-| **Invitations** | Who gets it | When |
-|---|---|---|
-| **Invitation: student** | The student | You press **Send invite**, or the school presses **Resend invitation** |
-| **Invitation: mentor** | The mentor | You make them a mentor, or press **Send invite** |
-| **Invitation: institution** | The school's person | You approve the school, or press **Send invite** |
-| **Invitation: sponsor** | The sponsor's person | You approve the sponsor, or press **Send invite** |
-| **Student assigned** | The mentor | You give them a student, unless Settings has this email off |
-
-| **Enrollments** | Who gets it | When |
-|---|---|---|
-| **New student registered** | The Administrator of the school's area, or all | A registration waits for a decision |
-| **Track welcome:** and the track's name | The student | They are enrolled and have a mentor |
-| **Not continuing, to the student** | The student, school and tutor | You press **Not continuing** |
-| **Dropped out, to the student** | The student, school and tutor | You press **Drop out**, for any reason but **Withdrew** |
-| **Withdrawal, to the student** | The student, school and tutor | You press **Drop out**, then **Withdrew** |
-| **Certificate, to the student** | The student and mentor | The graduation date comes |
-
-| **Student registrations** | Who gets it | When |
-|---|---|---|
-| **Confirm the address of a student registration** | The student | They register |
-| **Student registration received** | The student | They confirm the address |
-| **Student registration from an address already registered** | The student | They register again while enrolled |
-
-**Student registration from an address with an account** is on the screen, but the site never sends it.
-
-| **Student interests** | Who gets it | When |
-|---|---|---|
-| **Student interest received** | The student | They send the interest form |
-| **New student interest** | Administrators | The form passes the spam checks |
-
-| **Mentor calls** | Who gets it | When |
-|---|---|---|
-| **Call booked** | Mentor and student | A student books a call |
-| **Call canceled** | Mentor and student, except who canceled | Somebody cancels, or the student changes mentor |
-| **Call reminder** | Mentor and student | The day before |
-| **Group session joined** | Mentor and student | A student joins one session |
-| **Session series joined** | Mentor and student | A student presses **Join all** |
-| **Group session moved** | Students, and the mentor if you moved it | The time changes |
-| **Left a group session** | The student | They leave, or you take them off |
-| **Place on a group session released** | The student | They get a new mentor |
-| **Group session canceled** | Mentor and students, except who canceled | Somebody cancels the session |
-| **Group session reminder** | Mentor and students | The day before |
-
-| **Mentor applications** | Who gets it | When |
-|---|---|---|
-| **Mentor application received** | The applicant | They apply |
-| **New mentor application** | Administrators | The application passes the checks |
-| **Selected to mentor** | The applicant | You press **Select for the course** |
-| **More information asked of a mentor applicant** | The applicant | You press **Ask for more information** |
-| **Mentor application declined** | The applicant | You press **Decline** |
-
-| **Institutions** | Who gets it | When |
-|---|---|---|
-| **Institution application received** | The applicant | A school applies |
-| **New institution application** | Administrators | It passes the checks and has no assigned Administrator |
-| **Institution assigned** | That Administrator | The site or a colleague assigns them a school |
-| **Question about an institution application** | The applicant | You press **Ask a question** |
-| **Institution application declined** | The applicant | You press **Reject** |
-| **Invitation to join an institution** | The colleague | Somebody invites a representative |
-| **Invitation to an institution as a tutor** | The tutor | Somebody invites a tutor |
-| **Collaboration Agreement received** | The school's people | They upload the signed agreement |
-| **Collaboration Agreement uploaded by an institution** | Administrators | A school uploads its agreement |
-| **Collaboration Agreement accepted** | The school's people | You accept it |
-| **Collaboration Agreement returned with a note** | The school's people | You return it |
-| **Collaboration Agreement taken out of force** | The school's people | You revoke it |
-| **Collaboration Agreement back in force** | The school's people | You reinstate it |
-| **Collaboration Agreements from institutions waiting for review** | Administrators | Daily, while an agreement has waited too long |
-| **Collaboration Agreement for an institution could not be generated** | Administrators | The agreement template does not work |
-| **Institution has no members left** | Administrators | The last person leaves or is removed |
-| **Institution details corrected** | Administrators | Somebody saves a school's details |
-| **Institution asks to correct its details** | Administrators | A school asks for a change you must approve |
-| **Correction of institution details approved** | The person who asked | You approve the change |
-| **Correction of institution details declined** | The person who asked | You decline the change |
-| **Institution withdrew its request to correct its details** | Administrators | The school takes the request back |
-| **Institution follow-ups due this week** | Each Administrator with follow-ups due | Mondays at 07:00 UTC |
-
-| **Semester reports** | Who gets it | When |
-|---|---|---|
-| **Semester report drafted** | Administrators | The site drafts a report |
-| **Semester report approved** | The school's people | You approve the report |
-| **Consent for the semester report** | The student | You press **Ask the students** |
-
-| **Sponsors** | Who gets it | When |
-|---|---|---|
-| **Sponsor application received** | The applicant | A company applies |
-| **New sponsor application** | Administrators | The application passes the checks |
-| **Question about a sponsor application** | The applicant | You press **Ask a question** |
-| **Sponsor application declined** | The applicant | You press **Reject** |
-| **Collaboration Agreement received** | Its Administrator | The sponsor uploads its agreement |
-| **Collaboration Agreement accepted** | The sponsor's people | You accept it |
-| **Collaboration Agreement returned with a note** | The sponsor's people | You return it |
-| **Collaboration Agreement taken out of force** | The sponsor's people | You take it out of force |
-| **Collaboration Agreement back in force** | The sponsor's people | You put it back |
-| **Sponsor interest** | Its Administrator | The sponsor presses **Talk to your program contact** |
-| **Request to sponsor a mentor** | Its Administrator | The sponsor asks for a mentor |
-| **Codes running low** | The sponsor's people and its Administrator | Once, until the sponsor adds codes |
-| **Problem with a claimed code** | Its Administrator | Somebody reports a code |
-| **Sponsor post returned with a note** | The author | You return a post |
-| **Sponsor offer returned with a note** | The person who sent it | You return an offer |
-| **Sponsor term ending** | Its Administrator | 30 days before the term ends |
-| **Sponsor term ended** | Its Administrator | The term ended before that email went out |
-
-| **Sponsor events** | Who gets it | When |
-|---|---|---|
-| **Event joined**, **Program event joined** | The person | They join |
-| **Event left**, **Program event left** | The person | They leave |
-| **Event changed**, **Program event changed** | Everyone who joined | The time, length, title or link changes |
-| **Event canceled**, **Program event canceled** | Everyone who joined | Somebody cancels it |
-| **Event reminder**, **Program event reminder** | Everyone who joined | The day before |
-| **Event reminder, to the sponsor** | The sponsor's people | The day before |
-| **Event planned** | Its Administrator | The sponsor plans an event, or you do it for them |
-| **Event approved** | The sponsor's people | You approve it |
-| **Event returned with a note** | The sponsor's people | You return it, which cancels it |
-| **Event canceled with a note** | The sponsor's people | You cancel it |
-| **Waiting event changed** | Its Administrator | The sponsor changes it before you approve it |
-| **Approved event changed** | The sponsor's people and its Administrator | The sponsor changes an approved event |
-| **Approved event canceled** | The sponsor's people | The sponsor cancels an approved event |
-| **Event canceled by its sponsor** | Its Administrator | The sponsor cancels an event |
-| **Event canceled for a sponsor** | Its Administrator | You cancel it on the sponsor's Sponsor Dashboard |
-
-| **Quiet students** | Who gets it | When |
-|---|---|---|
-| **Quiet student reminder** | The student | Once each time they go quiet |
-| **Quiet students, to the mentor** | The mentor | The day the reminders go out |
-| **Quiet students this week** | Each Administrator with quiet students | Mondays |
-
-| **Need help?** | Who gets it | When |
-|---|---|---|
-| **A student's question** | The mentor | A student sends it from **Need help?** |
-
-WordPress's own emails, such as a new password, are only in the **Log**. The log keeps no text, attachments or links.
-
-If the **State** column says *Edit set aside*, your text lost a word in curly brackets that it needs. The site sends the original until you edit and save it again.
-
-See [Edit an email](#edit-an-email) and [See what the site sent to someone](#see-what-the-site-sent-to-someone).
-
-#### Settings
-
-**Contact address in emails** is in the footer of every email. It also gets the replies to emails about enrollments, student registrations, student interests and mentor applications. Other replies go to the person who acted.
+The **Track Builder** is in wp-admin, under `WPCredits Program > Tools`. The settings of **Need help?** are on the Administrator Dashboard, under **Settings**. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
 
 ### Track Builder
 
@@ -1766,6 +1630,161 @@ See [Make a semester report](#make-a-semester-report).
 | **Students and mentors move**, in **Settings** | There while the record of students and mentors is frozen: since when, until when, and the steps done |
 
 A school whose name starts with TEST has the mark **Test** and is not counted. A test sponsor is counted.
+
+### Emails
+
+**Emails**, in the side menu, holds the texts of every email the site sends, and a log of the ones it sent. The links under the title open its three pages:
+
+| Page | What you do there |
+|---|---|
+| **Email texts** | Find an email, read it as it is sent, change it, and send yourself a test |
+| **Email log** | See what the site sent to someone in the last 30 days, and if it went out |
+| **Signature and footer** | Change what every email ends with |
+
+In **Email texts**, **State** says what is sent now:
+
+| State | What it means |
+|---|---|
+| **Not edited** | The original text is sent |
+| **Edited** | Your text is sent |
+| **Original changed** | Your text is still sent, but an update changed the original. Compare the two. Then save your text again, or restore the original |
+| **Edit set aside** | The original is sent, because your text no longer fits the email. The email's page says why. Correct your text and save it again |
+
+An email in one of the last two states is also at the top of the list, under **Needs a look**.
+
+- Some emails have a second version, for example for a mentor with no meeting link. Edit both.
+- An email you edited goes out in your words to everybody. One nobody edited goes out in the person's own language, if it is translated.
+- WordPress's own emails, such as a new password, are only in the **Email log**. The log keeps no text, attachments or links.
+
+Step by step: [Edit an email](#edit-an-email), [Change the signature, footer or contact address](#change-the-signature-footer-or-contact-address), [See what the site sent to someone](#see-what-the-site-sent-to-someone).
+
+### Every email the site sends
+
+The groups are the ones in **Email texts**. There, most names also end with the reader, such as **Call booked, to the mentor**.
+
+| **To students** | When |
+|---|---|
+| **Invitation: student** | You press **Send invite**, or the school presses **Resend invitation** |
+| **Track welcome:** and the track's name | They are enrolled and have a mentor |
+| **Not continuing, to the student** | You press **Not continuing**. The school and the tutor get it too |
+| **Dropped out, to the student** | You press **Drop out**, for any reason but **Withdrew**. The school and the tutor get it too |
+| **Withdrawal, to the student** | You press **Drop out**, then **Withdrew**. The school and the tutor get it too |
+| **Certificate, to the student** | The graduation date comes. The mentor gets it too |
+| **Call booked** | They book a call |
+| **Call canceled** | The mentor or you cancel, or they change mentor |
+| **Call reminder** | The day before |
+| **Group session joined** | They join one session |
+| **Session series joined** | They press **Join all** |
+| **Group session moved** | The time changes |
+| **Left a group session** | They leave, or you take them off |
+| **Place on a group session released** | They get a new mentor |
+| **Consent for the semester report** | You press **Ask the students** |
+| **Quiet student reminder** | Once each time they go quiet |
+
+| **To mentors** | When |
+|---|---|
+| **Invitation: mentor** | You make them a mentor, or press **Send invite** |
+| **Student assigned** | You give them a student, unless Settings has this email off |
+| **Call booked** | A student books a call |
+| **Call canceled** | The student or you cancel, or the student changes mentor |
+| **Call reminder** | The day before |
+| **Group session joined** | A student joins one session |
+| **Session series joined** | A student presses **Join all** |
+| **Group session moved** | You change the time |
+| **Quiet students, to the mentor** | The day the reminders go out |
+| **A student's question** | A student sends it from **Need help?** |
+
+| **To institution members** | When |
+|---|---|
+| **Invitation: institution** | You approve the school, or press **Send invite** |
+| **Invitation to join an institution** | Somebody invites a representative |
+| **Invitation to an institution as a tutor** | Somebody invites a tutor |
+| **Collaboration Agreement received** | They upload the signed agreement |
+| **Collaboration Agreement accepted** | You accept it |
+| **Collaboration Agreement returned with a note** | You return it |
+| **Collaboration Agreement taken out of force** | You revoke it |
+| **Collaboration Agreement back in force** | You reinstate it |
+| **Correction of institution details approved** | You approve the change. Only the person who asked gets it |
+| **Correction of institution details declined** | You decline the change. Only the person who asked gets it |
+| **Semester report approved** | You approve the report |
+
+| **To sponsor members** | When |
+|---|---|
+| **Invitation: sponsor** | You approve the sponsor, or press **Send invite** |
+| **Collaboration Agreement accepted** | You accept it |
+| **Collaboration Agreement returned with a note** | You return it |
+| **Collaboration Agreement taken out of force** | You take it out of force |
+| **Collaboration Agreement back in force** | You put it back |
+| **Sponsor post returned with a note** | You return a post. Only its author gets it |
+| **Sponsor offer returned with a note** | You return an offer. Only the person who sent it gets it |
+| **Event reminder, to the sponsor** | The day before |
+| **Event approved** | You approve it |
+| **Event returned with a note** | You return it, which cancels it |
+| **Event canceled with a note** | You cancel it on the Administrator Dashboard |
+| **Approved event changed** | The sponsor changes it, or you do it for them |
+| **Approved event canceled** | The sponsor cancels it, or you do it for them |
+
+*Administrators* means the people you chose in [Choose who is emailed](#choose-who-is-emailed). *Its Administrator* is the one assigned to the sponsor, or those same people when nobody is.
+
+| **To Administrators** | Who gets it | When |
+|---|---|---|
+| **New student registered** | The Administrator of the school's area, or all | A registration waits for a decision |
+| **New student interest** | Administrators | The form passes the spam checks |
+| **Quiet students this week** | Each Administrator with quiet students | Mondays |
+| **New mentor application** | Administrators | The application passes the checks |
+| **New institution application** | Administrators | It passes the checks and has no assigned Administrator |
+| **Institution assigned** | That Administrator | The site or a colleague assigns them a school |
+| **Institution follow-ups due this week** | Each Administrator with follow-ups due | Mondays at 07:00 UTC |
+| **Collaboration Agreement uploaded by an institution** | Administrators | A school uploads its agreement |
+| **Collaboration Agreements from institutions waiting for review** | Administrators | Daily, while an agreement has waited too long |
+| **Collaboration Agreement for an institution could not be generated** | Administrators | The agreement template does not work |
+| **Institution has no members left** | Administrators | The last person leaves or is removed |
+| **Institution details corrected** | Administrators | Somebody saves a school's details |
+| **Institution asks to correct its details** | Administrators | A school asks for a change you must approve |
+| **Institution withdrew its request to correct its details** | Administrators | The school takes the request back |
+| **Semester report drafted** | Administrators | The site drafts a report |
+| **New sponsor application** | Administrators | The application passes the checks |
+| **Collaboration Agreement received** | Its Administrator | The sponsor uploads its agreement |
+| **Sponsor interest** | Its Administrator | The sponsor presses **Talk to your program contact** |
+| **Request to sponsor a mentor** | Its Administrator | The sponsor asks for a mentor |
+| **Problem with a claimed code** | Its Administrator | Somebody reports a code |
+| **Sponsor term ending** | Its Administrator | 30 days before the term ends |
+| **Sponsor term ended** | Its Administrator | The term ended before that email went out |
+| **Event planned** | Its Administrator | The sponsor plans an event, or you do it for them |
+| **Waiting event changed** | Its Administrator | The sponsor changes it before you approve it, or you do it for them |
+| **Approved event changed** | Its Administrator | The sponsor changes it, or you do it for them |
+| **Event canceled by its sponsor** | Its Administrator | The sponsor cancels an event |
+| **Event canceled for a sponsor** | Its Administrator | You cancel it on the sponsor's Sponsor Dashboard |
+
+| **To applicants with no account** | When |
+|---|---|
+| **Institution application received** | A school applies |
+| **Question about an institution application** | You press **Ask a question** |
+| **Institution application declined** | You press **Reject** |
+| **Sponsor application received** | A company applies |
+| **Question about a sponsor application** | You press **Ask a question** |
+| **Sponsor application declined** | You press **Reject** |
+| **Mentor application received** | They apply to mentor |
+| **Selected to mentor** | You press **Select for the course** |
+| **More information asked of a mentor applicant** | You press **Ask for more information** |
+| **Mentor application declined** | You press **Decline** |
+| **Confirm the address of a student registration** | A student registers |
+| **Student registration received** | The student confirms the address |
+| **Student registration from an address already registered** | The student registers again while enrolled |
+| **Student interest received** | A student sends the interest form |
+
+**Student registration from an address with an account** is in the list, but the site never sends it.
+
+| **To several kinds of people** | Who gets it | When |
+|---|---|---|
+| **Group session canceled** | Mentor and students, except who canceled | Somebody cancels the session |
+| **Group session reminder** | Mentor and students | The day before |
+| **Codes running low** | The sponsor's people and its Administrator | Once, until the sponsor adds codes |
+| **Event joined**, **Program event joined** | The person | They join |
+| **Event left**, **Program event left** | The person | They leave |
+| **Event changed**, **Program event changed** | Everyone who joined | The time, length, title or link changes |
+| **Event canceled**, **Program event canceled** | Everyone who joined | Somebody cancels it |
+| **Event reminder**, **Program event reminder** | Everyone who joined | The day before |
 
 ### The cohort timeline's figures
 

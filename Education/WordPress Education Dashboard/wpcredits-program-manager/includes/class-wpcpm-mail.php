@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   answering "Call booked with your mentor" is writing to a mailbox nobody reads.
  * - **A record.** `wp_mail()` returns a boolean that every caller discarded, so "the student
  *   says they got nothing" was unanswerable. The context each message carries names it in the
- *   mail log (`WPCPM_Mail_Log`, WPCredits Program > Tools > Emails), which keeps who, what, when
+ *   mail log (`WPCPM_Mail_Log`, the Email log on the Administrator Dashboard), which keeps who, what, when
  *   and status for 30 days and never the message text.
  * - **One filter.** `wpcpm_mail` sees subject, body and headers together, so a site can
  *   change any of it without patching a template.
@@ -2268,7 +2268,7 @@ class WPCPM_Mail {
 	 * actually bites when ninety invitations go out and some are opened on Thursday.
 	 *
 	 * The wording is the template registry's (`WPCPM_Mail_Templates`, the Invitations area), which
-	 * an Administrator can edit in WPCredits Program > Tools > Emails; this works out which of the
+	 * an Administrator can edit under Emails on the Administrator Dashboard; this works out which of the
 	 * five invitations the account is sent and the values its placeholders take. The mentor's
 	 * carries the welcome a new mentor is sent, which asks for a reply, and so the program's
 	 * Reply-To (1.122.33).

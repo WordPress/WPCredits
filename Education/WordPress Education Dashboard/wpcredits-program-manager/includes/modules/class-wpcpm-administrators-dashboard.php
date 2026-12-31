@@ -96,6 +96,8 @@ final class WPCPM_Administrators_Dashboard {
 	 * thing they are about, whether the site keeps the record or not (1.123.144).
 	 */
 	const VIEW_SETTINGS = 'settings';
+	/** The emails the site sends, their texts, their log and the footer they end with. */
+	const VIEW_EMAILS = 'emails';
 	/** Tools and resources, `WPCPM_Resources`: at the same address on all five dashboards. */
 	const VIEW_TOOLS = 'tools';
 	/**
@@ -494,6 +496,8 @@ final class WPCPM_Administrators_Dashboard {
 				);
 			} elseif ( self::VIEW_SPONSOR_OFFERS === $view ) {
 				WPCPM_Sponsor_Offers_View::render( self::people_frame() );
+			} elseif ( self::VIEW_EMAILS === $view ) {
+				WPCPM_Emails_View::render( self::people_frame() );
 			} else {
 				self::render_overview( $data, $wait );
 			}
@@ -558,6 +562,7 @@ final class WPCPM_Administrators_Dashboard {
 			self::VIEW_CHECKER             => 'WPCPM_Mentor_Checker_View',
 			self::VIEW_SPONSORS            => 'WPCPM_Sponsors_View',
 			self::VIEW_SPONSOR_OFFERS      => 'WPCPM_Sponsor_Offers_View',
+			self::VIEW_EMAILS              => 'WPCPM_Emails_View',
 			self::VIEW_TOOLS               => 'WPCPM_Resources_View',
 		);
 		$class = $views[ (string) $view ] ?? '';
@@ -610,6 +615,8 @@ final class WPCPM_Administrators_Dashboard {
 				return class_exists( 'WPCPM_Sponsors_View' ) && WPCPM_Sponsors_View::shown();
 			case self::VIEW_SPONSOR_OFFERS:
 				return class_exists( 'WPCPM_Sponsor_Offers_View' ) && WPCPM_Sponsor_Offers_View::shown();
+			case self::VIEW_EMAILS:
+				return class_exists( 'WPCPM_Emails_View' ) && WPCPM_Emails_View::shown();
 		}
 
 		return false;
@@ -1162,6 +1169,10 @@ final class WPCPM_Administrators_Dashboard {
 		// Not on the guide or an update while the dashboard has no page: the page being read would be the address then.
 		if ( '' !== self::page_url() || ! in_array( $view, array( self::VIEW_GUIDE, self::VIEW_UPDATES ), true ) ) {
 			$items[] = WPCPM_Resources::item( self::view_url( self::VIEW_TOOLS ), self::VIEW_TOOLS === $view );
+		}
+
+		if ( self::is_view( self::VIEW_EMAILS ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Emails', 'wpcredits-program-manager' ), self::view_url( self::VIEW_EMAILS ), 'email', array( 'current' => self::VIEW_EMAILS === $view ) );
 		}
 
 		// Settings, the last of the dashboard's own pages (1.123.144). What stays in wp-admin is then named by its three tabs,

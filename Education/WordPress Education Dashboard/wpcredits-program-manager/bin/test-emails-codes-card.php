@@ -127,11 +127,7 @@ class WPCPM_Program {
 class WPCPM_Mail_Catalog {
 	public static function get( $id ) { return array( 'enrollment-certificate' => array( 'label' => 'Certificate, to the student' ), 'enrollment-withdrawn' => array( 'label' => 'Withdrawal, to the student' ) )[ $id ] ?? null; }
 }
-// The Emails tool, whose Log the card links to: not in the registry, else at the address it gives.
-class WPCPM_Tools {
-	public static $emails = null;
-	public static function get( $id ) { return 'emails' === $id ? self::$emails : null; }
-}
+require_once __DIR__ . '/stubs/email-log-address.php';
 function admin_url( $path = '' ) { return 'https://example.org/wp-admin/' . $path; }
 class WPCPM_Guide_Jobs {
 	public static function link( $key, $about = '', $words = '' ) { return '<a class="wpcpm-job-link" href="https://example.org/guide/#' . $key . '">How to do this</a>'; }
@@ -215,7 +211,7 @@ WPCPM_People::$on = true;
 $lists = WPCPM_Emails_Codes_Card::read();
 ck( 'once it does: each source is asked once, the names of the codes\' rows with them, and settle_imported() never', $GLOBALS['asked'], array( 'doubtful', 'unsent', 'compare_imported', 'list_view' ) );
 ck( 'a welcome that may be owed: the enrollment and the name', $lists['owed'][0], array( 'key' => 'enrSITE0000000001', 'name' => '架空 Example', 'email' => '' ) );
-ck( 'an email not recorded as sent: its name in Tools > Emails too', $lists['unsent'], array( array( 'key' => 'enrSITE0000000052', 'name' => 'Pădure Example', 'email' => 'Certificate, to the student' ) ) );
+ck( 'an email not recorded as sent: its name in Emails too', $lists['unsent'], array( array( 'key' => 'enrSITE0000000052', 'name' => 'Pădure Example', 'email' => 'Certificate, to the student' ) ) );
 ck( 'a code that differs: whose, and on which track, and neither code', $lists['codes'], array( array( 'key' => 'recREP0000000081C', 'name' => 'Coded Example', 'track' => 'Track A' ) ) );
 ck( 'counted together', WPCPM_Emails_Codes_Card::count( $lists ), 4 );
 ck( 'and said in a sentence each, in the lists\' order, one and more', array(
@@ -263,18 +259,14 @@ ck( 'the three lists, each under its own name, in the order of what they ask', a
 ck( 'each list says what to do: how a welcome goes out, where to look for an email, and which code holds', array(
 	has( part( $html, 'owed' ), 'It goes out by itself when a student gets a mentor.' ),
 	has( part( $html, 'owed' ), 'press Send the welcome email.' ),
-	has( strip_tags( part( $html, 'unsent' ) ), 'Look in the Log in Tools &gt; Emails first.' ),
+	has( strip_tags( part( $html, 'unsent' ) ), 'Look in the email log first.' ),
 	has( part( $html, 'unsent' ), 'nothing on the site sends it again: write to the student yourself' ),
 	has( part( $html, 'codes' ), 'stays the one shown on the Student Report Card.' ),
 ), array( true, true, true, true, true ) );
-WPCPM_Tools::$emails = new class() { public function admin_url() { return 'https://example.org/wp-admin/admin.php?page=moved-emails'; } };
-$moved_log           = card( WPCPM_Emails_Codes_Card::read() );
-WPCPM_Tools::$emails = null;
-ck( 'the place to look in is a link to it, at the address the health card gives the Log, so the two move together', array(
-	has( part( $html, 'unsent' ), 'Look in <a href="https://example.org/wp-admin/admin.php?page=wpcpm-tool-emails&#038;tab=log">the Log in Tools &gt; Emails</a> first.' ),
-	has( part( $moved_log, 'unsent' ), 'Look in <a href="https://example.org/wp-admin/admin.php?page=moved-emails&#038;tab=log">the Log in Tools &gt; Emails</a> first.' ),
-	WPCPM_Administrators_Cards::email_log_url(),
-), array( true, true, 'https://example.org/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log' ) );
+ck( 'the place to look in is a link to the Email log, and the words to use are under Emails', array(
+	has( part( $html, 'unsent' ), 'Look in <a href="' . esc_url( EMAIL_LOG ) . '">the email log</a> first.' ),
+	has( part( $html, 'unsent' ), 'with the words under Emails on the Administrator Dashboard' ),
+), array( true, true ) );
 ck( 'a name opens the student on the Students page, and is escaped', array(
 	has( part( $html, 'owed' ), 'href="https://example.org/admin/?wpcpm_view=students&#038;wpcpm_enrollment=enrSITE0000000001"' ),
 	has( $html, 'Źdźbło &lt;b&gt;Example&lt;/b&gt;' ),

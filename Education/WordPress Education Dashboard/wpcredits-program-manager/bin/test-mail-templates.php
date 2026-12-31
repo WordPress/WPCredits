@@ -96,8 +96,23 @@ function get_bloginfo( $k = 'name' ) { $GLOBALS['site_name_read'] = ( $GLOBALS['
 function is_email( $s ) { return false !== filter_var( (string) $s, FILTER_VALIDATE_EMAIL ) ? $s : false; }
 // Nobody here may manage the program, so each account is the kind its role says.
 function user_can( $user, $cap ) { return false; }
-function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
-function update_option( $k, $v, $autoload = null ) { $GLOBALS['opts'][ $k ] = $v; $GLOBALS['autoload'][ $k ] = $autoload; return true; }
+// An option as this request read it stays as it was read (`$GLOBALS['cache']`, which a check fills) until its copy is
+// dropped, as WordPress's own cache keeps it, whatever another request wrote meanwhile.
+$GLOBALS['cache'] = array();
+function wp_cache_get( $k, $group = '' ) { return $GLOBALS['cache'][ $k ] ?? false; }
+function wp_cache_delete( $k, $group = '' ) { unset( $GLOBALS['cache'][ $k ] ); return true; }
+function get_option( $k, $d = false ) { return $GLOBALS['cache'][ $k ] ?? ( array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d ); }
+function update_option( $k, $v, $autoload = null ) {
+	if ( isset( $GLOBALS['events'] ) ) {
+		$GLOBALS['events'][] = 'write ' . $k;
+	}
+
+	unset( $GLOBALS['cache'][ $k ] );
+	$GLOBALS['opts'][ $k ]     = $v;
+	$GLOBALS['autoload'][ $k ] = $autoload;
+
+	return true;
+}
 function current_user_can( $cap ) { return false; }
 // The language the fingerprint of a shipped text is built in, recorded: the site's, or the one a
 // check sets.
@@ -138,6 +153,9 @@ function wp_mail( $to, $subject, $body, $headers = array(), $attachments = array
 }
 require_once __DIR__ . '/stubs/specialchars.php';
 require_once __DIR__ . '/stubs/cleaners.php';
+// The options table, which the lock of a save is a row of.
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+require_once __DIR__ . '/../includes/class-wpcpm-lock.php';
 
 // The site's date format, which an invitation's example day is printed in.
 require_once __DIR__ . '/../includes/class-wpcpm-admin-redirects.php';
@@ -1685,13 +1703,13 @@ ck( 'and there is nothing to restore a second time', WPCPM_Mail_Templates::resto
 
 ck( 'a typing that reads as the shipped text stores nothing, so the email goes on translating', array( save_mentor( $shipped['subject'], str_replace( "\n", "\r\n", $shipped['body'] ) ), WPCPM_Mail_Templates::edit( 'invite-mentor' ) ), array( true, null ) );
 
-// Rehearsal 1, finding 2: a save in Tools > Emails is recorded, per email and by its time alone, whatever its words, so
+// Rehearsal 1, finding 2: a save in Emails is recorded, per email and by its time alone, whatever its words, so
 // the switch's condition 10 can tell an email saved with its shipped words from one nobody read (no edit either way).
 $saved_at = static function ( $id ) {
 	return is_callable( array( 'WPCPM_Mail_Templates', 'saved_at' ) ) ? WPCPM_Mail_Templates::saved_at( $id ) : null;
 };
 unset( $GLOBALS['opts']['wpcpm_mail_saved'], $GLOBALS['autoload']['wpcpm_mail_saved'] );
-ck( 'an email never saved in Tools > Emails has no time saved', $saved_at( 'invite-mentor' ), 0 );
+ck( 'an email never saved in Emails has no time saved', $saved_at( 'invite-mentor' ), 0 );
 $at_save = time();
 ck( 'a save that reads as the shipped text stores no edit, stays shipped text, and records the time it was saved', array( save_mentor( $shipped['subject'], $shipped['body'] ), WPCPM_Mail_Templates::edit( 'invite-mentor' ), WPCPM_Mail_Templates::state( 'invite-mentor' )['state'], $saved_at( 'invite-mentor' ) >= $at_save && $saved_at( 'invite-mentor' ) <= time() ), array( true, null, 'shipped', true ) );
 ck( 'the record is the time alone, by the email\'s id, in an option of its own, not loaded on every page', array( $GLOBALS['opts']['wpcpm_mail_saved'] ?? null, $GLOBALS['autoload']['wpcpm_mail_saved'] ?? null ), array( array( 'invite-mentor' => $saved_at( 'invite-mentor' ) ), false ) );
@@ -2202,9 +2220,104 @@ WPCPM_Mail_Templates::restore( 'invite-student' );
 ck( 'save() with no base writes as before', array( WPCPM_Mail_Templates::save( 'invite-student', 'Plain subject', "Hello.\n\n{set_password_link}", 7 ), WPCPM_Mail_Templates::edit( 'invite-student' )['subject'] ), array( true, 'Plain subject' ) );
 WPCPM_Mail_Templates::restore( 'invite-student' );
 
+// Restore the original deletes the edit its page showed, and no other.
+echo "\n=== Restore the original over another edit ===\n";
+/** What a save or a restore answered: true, false, or the error's code. */
+function answer( $said ) { return $said instanceof WP_Error ? $said->get_error_code() : $said; }
+/** The option as it would be with these edits, each by its email, and no footer of its own. */
+function edits( array $templates ) { return array( 'templates' => $templates, 'footer' => null ); }
+$theirs = array( 'subject' => 'Welcome {student_name}', 'body' => "Hi {student_name}.\n\n{set_password_link}", 'by' => 9, 'at' => 1700000000, 'shipped' => WPCPM_Mail_Templates::shipped_fingerprint( 'invite-student' ) );
+$GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ] = edits( array( 'invite-student' => $theirs ) );
+$GLOBALS['opts']['wpcpm_mail_saved']             = array( 'invite-student' => 1700000000 );
+$other = WPCPM_Mail_Templates::restore( 'invite-student', 1699999999 );
+ck( 'restore() with a base that is not the stored edit\'s at deletes nothing, and the time of the save stays', array( answer( $other ), $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ], $GLOBALS['opts']['wpcpm_mail_saved'] ), array( 'wpcpm_edit_stale', edits( array( 'invite-student' => $theirs ) ), array( 'invite-student' => 1700000000 ) ) );
+ck( 'and the sentence names who changed the email and when, and that nothing was restored', $other instanceof WP_Error ? $other->get_error_message() : '', 'Nothing was restored: Ida Admin changed this email at November 14, 2023 11:13 pm, after you opened it. Read it as it is now, and press Restore the original again if you still want the original text.' );
+ck( 'with the base that is the stored edit\'s at it deletes the edit, and a second time there is none', array( answer( WPCPM_Mail_Templates::restore( 'invite-student', 1700000000 ) ), WPCPM_Mail_Templates::edit( 'invite-student' ), WPCPM_Mail_Templates::restore( 'invite-student', 1700000000 ) ), array( true, null, false ) );
+
+// Two Administrators at once: each change waits for the other's, and is made to what the other left.
+echo "\n=== Two saves at once ===\n";
+const LOCK_ROW = 'wpcpm_mail_templates_lock';
+$words  = array( 'Hello there', "Hello.\n\n{set_password_link}" );
+$mentor = array( 'subject' => 'Welcome aboard', 'body' => "Hi.\n\n{set_password_link}", 'by' => 9, 'at' => 1700000000, 'shipped' => 'x' );
+// This request read the options before the other one wrote them.
+$GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]  = edits( array( 'invite-mentor' => $mentor ) );
+$GLOBALS['opts']['wpcpm_mail_saved']              = array( 'invite-mentor' => 1700000000 );
+$GLOBALS['cache']                                 = array( WPCPM_Mail_Templates::OPTION => edits( array() ), 'wpcpm_mail_saved' => array() );
+$saved = answer( WPCPM_Mail_Templates::save( 'invite-student', $words[0], $words[1], 7, 0 ) );
+ck( 'a save keeps the edit of another email that was saved after this request read the edits, and its time', array( $saved, array_keys( $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates'] ), array_keys( $GLOBALS['opts']['wpcpm_mail_saved'] ) ), array( true, array( 'invite-mentor', 'invite-student' ), array( 'invite-mentor', 'invite-student' ) ) );
+$GLOBALS['cache'] = array( WPCPM_Mail_Templates::OPTION => edits( array( 'invite-student' => $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates']['invite-student'] ) ), 'wpcpm_mail_saved' => array( 'invite-student' => 1 ) );
+ck( 'and so does Restore the original', array( WPCPM_Mail_Templates::restore( 'invite-student' ), array_keys( $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates'] ), array_keys( $GLOBALS['opts']['wpcpm_mail_saved'] ) ), array( true, array( 'invite-mentor' ), array( 'invite-mentor' ) ) );
+$GLOBALS['cache'] = array( WPCPM_Mail_Templates::OPTION => edits( array() ) );
+ck( 'a save of the same email is told of the other one, not of what this request read before', array( answer( WPCPM_Mail_Templates::save( 'invite-mentor', $words[0], $words[1], 7, 0 ) ), $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates']['invite-mentor'] ), array( 'wpcpm_edit_stale', $mentor ) );
+$GLOBALS['cache'] = array( 'notoptions' => array( WPCPM_Mail_Templates::OPTION => true, 'another' => true ), 'alloptions' => array( 'blogname' => 'x' ) );
+WPCPM_Mail_Templates::save( 'invite-student', $words[0], $words[1], 7, 0 );
+ck( 'WordPress\'s own list of the options it knows to be absent is dropped when it names this one, and its other list stays', array_keys( $GLOBALS['cache'] ), array( 'alloptions' ) );
+$GLOBALS['cache'] = array();
+
+$GLOBALS['events'] = array();
+WPCPM_Mail_Templates::save( 'invite-student', $words[0] . '!', $words[1], 7 );
+WPCPM_Mail_Templates::restore( 'invite-student' );
+ck( 'the edit and the time of the save are written under one lock, which is let go after', $GLOBALS['events'], array( 'lock insert', 'write wpcpm_mail_templates', 'write wpcpm_mail_saved', 'lock delete', 'lock insert', 'write wpcpm_mail_templates', 'write wpcpm_mail_saved', 'lock delete' ) );
+unset( $GLOBALS['events'] );
+answer( WPCPM_Mail_Templates::save( 'invite-student', '', $words[1], 7 ) );
+answer( WPCPM_Mail_Templates::save( 'invite-student', $words[0], $words[1], 7, 5 ) );
+ck( 'and after a save that is refused', array_key_exists( LOCK_ROW, $GLOBALS['opts'] ), false );
+
+$before                       = $GLOBALS['opts'];
+$GLOBALS['opts'][ LOCK_ROW ] = (string) ( time() + 60 );
+$began                        = microtime( true );
+$busy                         = array( WPCPM_Mail_Templates::save( 'invite-mentor', $words[0], $words[1], 7 ), WPCPM_Mail_Templates::restore( 'invite-mentor' ) );
+$took                         = microtime( true ) - $began;
+unset( $GLOBALS['opts'][ LOCK_ROW ] );
+ck( 'while another change holds the lock, a save and a restore wait a few seconds and then change nothing', array( array_map( 'answer', $busy ), $GLOBALS['opts'], $took > 2 && $took < 20 ), array( array( 'wpcpm_edit_busy', 'wpcpm_edit_busy' ), $before, true ) );
+ck( 'and each says so, and what to press again', array_map( static function ( $said ) { return $said instanceof WP_Error ? $said->get_error_message() : $said; }, $busy ), array(
+	'Nothing was saved: the site was busy saving another change to the emails. Your wording is still in the boxes: press Save again.',
+	'Nothing was restored: the site was busy saving another change to the emails. Press Restore the original again.',
+) );
+
+// The other request ends while this one waits: it writes its edit and lets go of the lock.
+$GLOBALS['opts'][ LOCK_ROW ]        = (string) ( time() + 60 );
+$GLOBALS['wpdb']->before_takeover = static function () use ( $mentor ) {
+	$GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ] = edits( array( 'invite-mentor' => array( 'at' => 1700000005 ) + $mentor ) );
+	unset( $GLOBALS['opts'][ LOCK_ROW ] );
+};
+ck( 'one that got the lock after waiting checks the edit the other one left', array( answer( WPCPM_Mail_Templates::save( 'invite-mentor', $words[0], $words[1], 7, 1700000000 ) ), WPCPM_Mail_Templates::edit( 'invite-mentor' )['at'] ), array( 'wpcpm_edit_stale', 1700000005 ) );
+$GLOBALS['wpdb']->before_takeover = null;
+unset( $GLOBALS['opts'][ LOCK_ROW ] );
+
+$ahead = time() + 100;
+$GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ] = edits( array( 'invite-mentor' => array( 'at' => $ahead ) + $mentor ) );
+WPCPM_Mail_Templates::save( 'invite-mentor', $words[0], $words[1], 7, $ahead );
+$first = WPCPM_Mail_Templates::edit( 'invite-mentor' )['at'];
+WPCPM_Mail_Templates::save( 'invite-mentor', $words[0] . '!', $words[1], 7, $first );
+ck( 'each save of an email is told apart from the one before it, in the same second too', array( $first, WPCPM_Mail_Templates::edit( 'invite-mentor' )['at'] ), array( $ahead + 1, $ahead + 2 ) );
+
+// A box posted as it was drawn keeps what is stored, to the byte: "&amp;lt;" is drawn as "&lt;", and read once more would
+// go out as "<".
+echo "\n=== A save of what was not changed ===\n";
+$typed = array( 'subject' => 'Write &amp;lt;b&amp;gt; for {site_name}', 'body' => "Type &amp;lt;b&amp;gt; for bold, \"5 &lt; 6 &amp; 7\".\n\n{set_password_link}", 'by' => 9, 'at' => 1700000000, 'shipped' => WPCPM_Mail_Templates::shipped_fingerprint( 'invite-student' ) );
+$drawn = array( WPCPM_Typed_Text::typed_text( $typed['subject'] ), str_replace( "\n", "\r\n", WPCPM_Typed_Text::typed_text( $typed['body'] ) ) );
+/** The edit of the student invitation stored so, saved with these words: what is stored after. */
+function saved_over( array $edit, $subject, $body ) {
+	$GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ] = edits( array( 'invite-student' => $edit ) );
+	$GLOBALS['opts']['wpcpm_mail_saved']             = array();
+	$said = answer( WPCPM_Mail_Templates::save( 'invite-student', $subject, $body, 7, $edit['at'] ) );
+
+	return true === $said ? $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates']['invite-student'] : $said;
+}
+ck( 'posted as drawn, both boxes: nothing of the edit changes, not who saved it nor when; that it was read and saved is recorded', array( saved_over( $typed, $drawn[0], $drawn[1] ), $GLOBALS['opts']['wpcpm_mail_saved']['invite-student'] > 1700000000 ), array( $typed, true ) );
+ck( 'over an original an update changed, the edit is marked as made on today\'s, and nothing else of it changes', array( saved_over( array( 'shipped' => 'an older one' ) + $typed, $drawn[0], $drawn[1] ) == $typed, WPCPM_Mail_Templates::state( 'invite-student' )['state'] ), array( true, 'edited' ) ); // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- The same fields, in any order.
+$one = saved_over( $typed, 'Another subject', $drawn[1] );
+ck( 'with the subject changed, the body stays as stored, and the save is the presser\'s', array( $one['subject'] ?? null, $one['body'] ?? null, $one['by'] ?? null, ( $one['at'] ?? 0 ) > 1700000000 ), array( 'Another subject', $typed['body'], 7, true ) );
+$one = saved_over( $typed, $drawn[0], 'Type less. {set_password_link}' );
+ck( 'and with the body changed, the subject', array( $one['subject'] ?? null, $one['body'] ?? null, $one['by'] ?? null ), array( $typed['subject'], 'Type less. {set_password_link}', 7 ) );
+ck( 'an unchanged edit that no longer fits its email is refused all the same', saved_over( array( 'body' => 'No link' ) + $typed, $drawn[0], 'No link' ), 'wpcpm_mail_refused' );
+$GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ] = array();
+unset( $GLOBALS['opts']['wpcpm_mail_saved'] );
+
 // The Enrollments area: the emails the site sends about a student's enrollment once it keeps the
 // students' record. Their texts are the plugin's starting words, which their owner edits in
-// Tools > Emails: a welcome for each live track, every one in the same words, the three leaving
+// Emails: a welcome for each live track, every one in the same words, the three leaving
 // notices, the certificate and the Administrators' notice of a registration. Each is kept here as
 // written, and compared character for character.
 echo "\n=== The Enrollments emails ===\n";
@@ -2227,7 +2340,7 @@ $means = array(
 	'report_card_link' => 'The student\'s Student Report Card.',
 	'mentor_name'      => 'The mentor\'s name. Left out, with its sentence, when there is no mentor.',
 	'mentor_email'     => 'The mentor\'s email address. Left out, with its sentence, when there is no mentor.',
-	'private_links'    => 'The private links an Administrator adds here in Tools > Emails. Empty as the plugin ships it.',
+	'private_links'    => 'The private links an Administrator adds here, under Emails on the Administrator Dashboard. Empty as the plugin ships it.',
 	'institution_name' => 'The institution of the enrollment. Left out, with its sentence, when there is none.',
 	'graduation_date'  => 'The day the student graduated.',
 	'student_name'     => 'The student\'s name, as they typed it on the form. Left out, with its sentence, when there is none. It goes in the body, never in the subject, which the mail log keeps.',
@@ -2513,7 +2626,7 @@ $GLOBALS['people_on_site'] = false;
 WPCPM_Mail_Templates::flush();
 ck( 'the institution\'s record is described in each mode\'s words, and in site mode no placeholder of an institution\'s email names Airtable', array( $means_off, $means_on, $naming_airtable ), array( array( 'The institution\'s Airtable record.' ), array( 'The institution\'s record ID.' ), array() ) );
 
-// What sends the two invitations and the mentor's email about a new student, as Tools > Emails says it: once the site
+// What sends the two invitations and the mentor's email about a new student, as Emails says it: once the site
 // keeps the students' and mentors' record no sync makes an account or reads who was assigned to whom, so each sentence
 // says what the site does then. With the setting off each is the sentence the checks above hold, and the invitations
 // of the institutions and the sponsors, which no sync of students or mentors ever sent, say the same in both.

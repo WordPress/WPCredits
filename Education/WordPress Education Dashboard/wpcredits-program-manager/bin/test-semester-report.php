@@ -3495,7 +3495,7 @@ ck( 'the institution options list the two active institutions with a roster', ha
 ck( 'and not the one outside the active stages', has( $picker, 'value="' . $C . '"' ), false );
 ck( 'the cohort options include the finished semester, the current one and the one before', has( $picker, 'value="2026-H1"' ) && has( $picker, 'value="' . WPCPM_Cohort::current() . '"' ) && has( $picker, 'value="' . WPCPM_Cohort::previous( WPCPM_Cohort::current() ) . '"' ), true );
 
-// The institution is the one field for a long list, as the Emails tool's Email filter is: labeled,
+// The institution is the one field for a long list, as the Email log's filter by email is: labeled,
 // taking typing and narrowing, the plain select still what the form sends without the script.
 preg_match( '#<select name="institution" id="wpcpm-draft-institution" autocomplete="off">(.*?)</select>#s', $picker, $institution_select );
 ck( 'the institution is chosen in one labeled field that takes typing, wrapped for the wp-admin field rules, the script enqueued', array(

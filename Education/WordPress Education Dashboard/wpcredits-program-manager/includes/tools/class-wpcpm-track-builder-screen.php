@@ -560,7 +560,7 @@ final class WPCPM_Track_Builder_Screen {
 	/**
 	 * What a new track still needs by hand once the site keeps the record, in the checklist's list markup and with
 	 * no tick: the site cannot tell whether either was done. Both can be met only once the track is live: its welcome
-	 * email is listed in Tools > Emails from then, under the catalog's label for it, and is sent as shipped until
+	 * email is listed in Emails from then, under the catalog's label for it, and is sent as shipped until
 	 * somebody reads and saves it; a certificate's rule and code are kept by two commands, each taking the track's
 	 * key, which refuse a track that is not live.
 	 *
@@ -575,7 +575,7 @@ final class WPCPM_Track_Builder_Screen {
 		echo esc_html(
 			sprintf(
 				/* translators: %s: the track's name. */
-				__( 'Its welcome email: once the track is live, in Tools > Emails, read "Track welcome: %s, to the student" and save it.', 'wpcredits-program-manager' ),
+				__( 'Its welcome email: once the track is live, open Emails on the Administrator Dashboard, read "Track welcome: %s, to the student" and save it.', 'wpcredits-program-manager' ),
 				$label
 			)
 		);
@@ -1090,19 +1090,17 @@ final class WPCPM_Track_Builder_Screen {
 		}
 
 		if ( array() !== $notes ) {
-			// The Emails tool writes the address of an email's editor, and nothing else does (`editor_url()`).
-			$tool = class_exists( 'WPCPM_Tools' ) ? WPCPM_Tools::get( 'emails' ) : null;
-			$how  = sprintf(
+			$how = sprintf(
 				/* translators: %s: a placeholder of an email's text, in braces, as it is typed. */
-				__( 'Add %s to the text where the link should stand, or restore the shipped text.', 'wpcredits-program-manager' ),
+				__( 'Add %s to the text where the link should stand, or restore the original.', 'wpcredits-program-manager' ),
 				WPCPM_Track_Invites::PLACEHOLDER
 			);
 
 			foreach ( $notes as $email => $note ) {
 				echo '<div class="notice notice-warning inline"><p>' . esc_html( $note . ' ' . $how );
 
-				if ( $tool && method_exists( $tool, 'editor_url' ) ) {
-					printf( ' <a href="%1$s">%2$s</a>', esc_url( $tool->editor_url( $email ) ), esc_html__( 'Open the email\'s text', 'wpcredits-program-manager' ) );
+				if ( class_exists( 'WPCPM_Emails_View' ) && WPCPM_Emails_View::shown() ) {
+					printf( ' <a href="%1$s">%2$s</a>', esc_url( WPCPM_Emails_View::url( '', $email ) ), esc_html__( 'Open the email\'s text', 'wpcredits-program-manager' ) );
 				}
 
 				echo '</p></div>';

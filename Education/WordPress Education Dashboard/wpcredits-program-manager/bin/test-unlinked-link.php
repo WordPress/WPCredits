@@ -767,7 +767,7 @@ ck( 'posting to the module\'s own action', has( $html, '<input type="hidden" nam
 // is a row it refuses: the refusal would then rest on the markup, which is not a check.
 ck( 'under a nonce keyed to that row', has( $html, 'value="nonce-wpcpm_institutions_link_' . $CLEAN . '"' ), true );
 
-// The one field for a long list, as the Emails tool's Email filter is: labeled, taking typing and
+// The one field for a long list, as the Email log's filter by email is: labeled, taking typing and
 // narrowing, the plain select still what the form sends without the script. It opens on its prompt,
 // so a press with nothing chosen sends nothing the handler would link.
 preg_match( '#<select name="wpcpm_institution" id="wpcpm-link-' . $CLEAN . '" autocomplete="off" required>(.*?)</select>#s', $html, $link_select );

@@ -199,7 +199,8 @@ $named_in = array(
 	'includes/modules/class-wpcpm-students.php'                 => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
 	'includes/modules/class-wpcpm-administrators.php'           => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
 	'includes/modules/trait-wpcpm-accounts-screen.php'          => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
-	'includes/tools/class-wpcpm-emails.php'                     => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
+	// The dashboard's own pages, drawn in wp-admin while the dashboard has no page.
+	'includes/tools/class-wpcpm-emails.php'                     => "WPCPM_UI::enter( 'administrator' );",
 	// The two views drawn in a dashboard's frame name the frame's surface: the Administrator Dashboard's, or the
 	// Sponsor Dashboard's for its own updates and guide (follow-up round, item 3).
 	'includes/modules/class-wpcpm-administrator-updates-view.php' => "WPCPM_UI::enter( self::surface_of( \$audience ) );",

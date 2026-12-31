@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.152
+Stable tag: 1.123.153
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,7 +22,7 @@ The plugin is organized around five audiences:
 
 Students, Mentors, Institutions and Sponsors each get a custom role cloned from **Subscriber**, plus one marker capability that controls which content they can read. Administrators can read every level.
 
-Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tools are **Emails** and the **Track Builder**.
+Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tool there now is the **Track Builder**.
 
 = Roles and capabilities =
 
@@ -211,6 +211,17 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.153 =
+
+**Emails** is a page of the Administrator Dashboard, and no longer in wp-admin.
+
+* Find an email by its name, its subject or when it is sent. Read it as it is sent, edit it, send yourself a test and restore the original.
+* The boxes open with the original text in the site's language, and the page says in which language people get the email.
+* When somebody else saved an email while you were writing, nothing of theirs or yours is lost: their text is shown under yours, and **Restore the original** does not delete it.
+* The **Email log** says what each status means and opens a student's own page from their name.
+* The contact address in emails is set in **Settings**, on the page **Who is emailed**.
+* Old links to Emails open the new pages. The Administrator guide describes them, and each page links its own task.
 
 = 1.123.152 =
 

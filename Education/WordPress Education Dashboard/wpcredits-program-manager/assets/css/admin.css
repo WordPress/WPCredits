@@ -428,8 +428,7 @@ p.wpcpm-settings__intro {
  *
  * The combobox assets/js/switcher.js shows in a select's place, as the Viewing
  * as switchers draw it on the dashboards (assets/css/dashboard.css), in
- * wp-admin's own colors: the Emails tool's Email filter, and on the
- * Institutions screen the Pipeline's Find an institution, the Draft now
+ * wp-admin's own colors: on the Institutions screen the Pipeline's Find an institution, the Draft now
  * picker's institution and each Reconciliation row's Link. Every rule is under
  * the wrapper the field is drawn in, `.wpcpm-admin-combo`, so none redefines a
  * switcher class the dashboards' stylesheet owns. An author `display` beats the

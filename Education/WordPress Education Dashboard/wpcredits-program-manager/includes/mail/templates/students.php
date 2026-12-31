@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Every placeholder an email of the area may have, for one of its three emails (`student`, `mentor` or
 // `weekly`): what each means and its example, a value or a function that works one out when a preview
 // or a test asks for it. An email takes the ones it uses (`$wpcpm_take`). The examples follow the email:
-// each email's links lead where that email's do, so its preview in Tools > Emails reads as a real one.
+// each email's links lead where that email's do, so its preview in Emails reads as a real one.
 $wpcpm_placeholders = static function ( $email ) {
 	$dashboard = 'mentor' === $email ? WPCPM_Mail_Catalog::TYPE_MENTOR : WPCPM_Mail_Catalog::TYPE_STUDENT;
 

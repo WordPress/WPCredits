@@ -93,7 +93,8 @@ foreach ( $GLOBALS['site_screens'] as $slug => $callback ) {
 		$class = is_object( $callback[0] ) ? get_class( $callback[0] ) : $callback[0];
 		$reflection = new ReflectionClass( $class );
 		$tabs = $reflection->hasConstant( 'TABS' ) ? $reflection->getConstant( 'TABS' ) : array();
-		if ( 'WPCPM_Emails' === $class ) { $tabs = WPCPM_Emails::tabs(); }
+		// The Emails screen draws the dashboard's pages, each at an argument of its own (the worker sets it).
+		if ( 'WPCPM_Emails' === $class ) { $tabs = array( WPCPM_Emails_View::PAGE_LOG => '', WPCPM_Emails_View::PAGE_FOOTER => '' ); }
 		foreach ( is_array( $tabs ) ? array_keys( $tabs ) : array() as $tab ) {
 			$entries[ 'screen ' . $slug . '/' . $tab . ' ' . site_callback_name( $callback ) ] = array( $callback, array() );
 		}
@@ -190,8 +191,8 @@ if ( '--worker' !== ( $argv[1] ?? '' ) ) {
 		$status = proc_close( $process );
 		$result = json_decode( $output, true );
 		// The three pins: the Connection tab with a switch off is the page it was. The pin with the students' and
-		// mentors' record on the site differs from the other two in one sentence, the line on the tools' settings,
-		// which no longer names the Student Duplicate Finder then (bin/test-settings.php holds its words).
+		// mentors' record on the site differs from the other two in one sentence, where the Student Duplicate Finder
+		// keeps its settings, which is not there then (bin/test-settings.php holds its words).
 		if ( is_array( $result ) && 0 === strpos( $name, 'connection flags=' ) ) {
 			$pins = json_decode( file_get_contents( __DIR__ . '/fixtures/people-connection.json' ), true );
 			if ( ( $pins[ $name ] ?? null ) !== array( 'html_hash' => $result['html_hash'], 'http' => $result['http'] ) ) { $result['error'] = 'Connection output or requests changed with a switch off'; }
@@ -275,6 +276,9 @@ try {
 	$_SERVER['REQUEST_URI'] = '/wp-admin/admin.php?page=wpcpm-settings';
 	if ( preg_match( '#screen [^ /]+/([\w-]+) #', $name, $match ) ) {
 		$_GET['tab'] = $_REQUEST['tab'] = $match[1];
+	}
+	if ( preg_match( '#screen ' . WPCPM_Admin_Redirects::PAGE_EMAILS . '/([\w-]+) #', $name, $match ) ) {
+		$_GET = $_REQUEST = array( WPCPM_Emails_View::ARG_SHOW => $match[1] );
 	}
 	if ( preg_match( '/connection flags=(\d)(\d)/', $name, $match ) ) {
 		$GLOBALS['connection_pin'] = true;

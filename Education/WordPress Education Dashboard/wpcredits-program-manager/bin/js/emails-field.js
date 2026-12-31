@@ -1,11 +1,11 @@
 'use strict';
 /*
- * assets/js/switcher.js on the Emails screen's Email filter, run in node.
+ * assets/js/switcher.js on the Email log's Email field, run in node.
  *
- *   php bin/test-emails-screen.php
+ *   php bin/test-email-log-view.php
  *
- * which hands over, as JSON on stdin, the filter form exactly as the screen draws it
- * (WPCPM_Emails::render_admin_page()), what to type and the ID of the email that should be picked:
+ * which hands over, as JSON on stdin, the form exactly as the page draws it
+ * (WPCPM_Email_Log_View::render()), the select's name where it is not `email`, what to type and the ID of the email that should be picked:
  *
  *   node bin/js/emails-field.js <path to switcher.js> -
  *
@@ -357,9 +357,9 @@ function open( script, html ) {
 	const input = document.body.querySelector( '[role="combobox"]' );
 	const list = document.body.querySelector( '[role="listbox"]' );
 	const status = document.body.querySelector( '[role="status"]' );
-	// The form holds other selects and labels: the Email filter's are the one named `email` and the one
+	// The form holds other selects and labels: the Email filter's are the one of that name and the one
 	// the list names.
-	const select = document.body.descendants().find( ( one ) => 'SELECT' === one.tagName && 'email' === one.getAttribute( 'name' ) );
+	const select = document.body.descendants().find( ( one ) => 'SELECT' === one.tagName && field === one.getAttribute( 'name' ) );
 	const label = list ? document.getElementById( list.getAttribute( 'aria-labelledby' ) ) : null;
 
 	return {
@@ -389,6 +389,7 @@ function open( script, html ) {
 
 const script = fs.readFileSync( path.resolve( process.argv[ 2 ] ), 'utf8' );
 const given = '-' === process.argv[ 3 ] ? JSON.parse( fs.readFileSync( 0, 'utf8' ) ) : {};
+const field = given.name || 'email';
 const out = { error: null };
 
 try {
@@ -405,7 +406,7 @@ try {
 
 	page.type( given.query );
 	out.typed = { listed: page.listed(), said: page.status.textContent };
-	out.picked = { prevented: page.key( 'Enter' ), field: page.input.value, select: page.select.value, sent: page.sent( 'email' ), closed: page.list.hidden };
+	out.picked = { prevented: page.key( 'Enter' ), field: page.input.value, select: page.select.value, sent: page.sent( field ), closed: page.list.hidden };
 
 	// The control: the same form with the label the list names no longer there to name.
 	const broken = open( script, given.html.replace( /aria-labelledby="[^"]*"/, 'aria-labelledby="no-label-has-this-id"' ) );

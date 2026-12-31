@@ -24,6 +24,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
 | None | **Tools and resources** | Find the program's links, and choose who gets which. |
+| None | **Emails** | Read and change what the site's emails say, and see what it sent to someone. |
 | None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
 
 The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
@@ -42,14 +43,14 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 ### Find, sort and download a long list
 
-**All students**, **Registrations**, **Students gone quiet**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors** and **Offers and codes** work the same way.
+**All students**, **Registrations**, **Students gone quiet**, **All mentors**, **Mentor applications**, **Mentor impact**, **Partnerships**, **Accounts**, **Semester reports**, **Agreements**, **All sponsors**, **Offers and codes** and the **Email log** work the same way.
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
 3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
-4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage and **Students gone quiet** by days of quiet, so they have no column headings to press.
+4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage, **Students gone quiet** by days of quiet, and the **Email log** shows the newest first, so they have no column headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
-6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors** and **Offers and codes** have no file.
+6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors**, **Offers and codes** and the **Email log** have no file.
 
 | List | You can narrow it by |
 | --- | --- |
@@ -65,6 +66,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **Agreements** | Administrator, country |
 | **All sponsors** | Company, person, status, account, agreement, Administrator |
 | **Offers and codes** | Company, offer, person, state |
+| **Email log**, under **Emails** | Person or subject, email, status, area, recipient type, dates |
 
 To find students of no school, open **All students** and choose **No institution** under **Institution**.
 

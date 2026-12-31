@@ -3017,7 +3017,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				),
 			),
 			'app-no-email'         => array( 'error', __( 'Nothing was sent. This application carries no usable address, so there is nobody to ask.', 'wpcredits-program-manager' ) ),
-			'app-not-sent'         => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the question to its mail server, so the application is exactly where it was and the question is still yours to ask. Try again. If it keeps failing, the Log tab of Tools > Emails says why.', 'wpcredits-program-manager' ) ),
+			'app-not-sent'         => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the question to its mail server, so the application is exactly where it was and the question is still yours to ask. Try again. If it keeps failing, the Email log, under Emails on the Administrator Dashboard, says why.', 'wpcredits-program-manager' ) ),
 			'app-info'             => array( 'success', __( 'The question is on its way, with your address to reply to. The application waits in the queue for their answer.', 'wpcredits-program-manager' ) ),
 			'app-rejected'         => array( 'success', __( 'The application is rejected and the applicant has a neutral acknowledgement with no reason in it. Your reason is on the application\'s own history, where the next Administrator can read it.', 'wpcredits-program-manager' ) ),
 			'app-rejected-unsent'  => array( 'warning', __( 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
@@ -3042,7 +3042,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					WPCPM_Institution_Application::RESEND_PER_DAY
 				),
 			),
-			'app-ack-not-sent'     => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the acknowledgement to its mail server, so the application is exactly where it was. Try again. If it keeps failing, the Log tab of Tools > Emails says why.', 'wpcredits-program-manager' ) ),
+			'app-ack-not-sent'     => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the acknowledgement to its mail server, so the application is exactly where it was. Try again. If it keeps failing, the Email log, under Emails on the Administrator Dashboard, says why.', 'wpcredits-program-manager' ) ),
 			'app-purged'           => array( 'success', __( 'The application is deleted. The log keeps its reference and the date, and nothing else.', 'wpcredits-program-manager' ) ),
 		);
 	}

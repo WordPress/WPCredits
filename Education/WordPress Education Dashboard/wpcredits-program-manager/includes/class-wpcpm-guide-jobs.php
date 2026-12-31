@@ -109,6 +109,18 @@ class WPCPM_Guide_Jobs {
 			'anchor' => 'check-who-finished-the-mentors-course',
 			'title'  => "Check who finished the mentors' course",
 		),
+		'email-texts'             => array(
+			'anchor' => 'edit-an-email',
+			'title'  => 'Edit an email',
+		),
+		'email-footer'            => array(
+			'anchor' => 'change-the-signature-footer-or-contact-address',
+			'title'  => 'Change the signature, footer or contact address',
+		),
+		'email-log'               => array(
+			'anchor' => 'see-what-the-site-sent-to-someone',
+			'title'  => 'See what the site sent to someone',
+		),
 		'student-registration'    => array(
 			'anchor' => 'review-a-registration',
 			'title'  => 'Review a registration',

@@ -1134,7 +1134,7 @@ ck( 'never_seen_has_own_sentence: a student never seen since their track started
 $from_account = never_seen_body( 20, null );
 ck( 'and one never seen since their account was made is told that', array( false !== strpos( $from_account, 'Your account was made 20 days ago and we have not seen you on the program site yet, so we wanted to check in and see how you are doing.' ), false === strpos( $from_account, 'since we last saw you' ), false === strpos( $from_account, 'Your track started' ) ), array( true, true, true ) );
 
-echo "\n=== The examples in Tools > Emails (Release B, parked item 17) ===\n";
+echo "\n=== The examples in Emails (Release B, parked item 17) ===\n";
 $ex_student = WPCPM_Mail_Templates::example_values( 'student-quiet-student' );
 $ex_mentor  = WPCPM_Mail_Templates::example_values( 'student-quiet-mentor' );
 $ex_weekly  = WPCPM_Mail_Templates::example_values( 'student-quiet-weekly' );

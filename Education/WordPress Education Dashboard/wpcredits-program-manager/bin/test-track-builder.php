@@ -627,16 +627,14 @@ class WPCPM_Roles {
 	const CAP_MANAGE = 'wpcpm_manage_program';
 }
 
-/** The tools' registry: the Emails tool alone, which writes the address of an email's editor. */
-class WPCPM_Tools {
-	public static function get( $id ) {
-		return 'emails' === $id ? new WPCPM_Emails_Stand_In() : null;
+/** The Emails pages: where an email's own page is. */
+class WPCPM_Emails_View {
+	public static function shown() {
+		return true;
 	}
-}
 
-class WPCPM_Emails_Stand_In {
-	public function editor_url( $id ) {
-		return 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=templates&edit=' . $id;
+	public static function url( $page = '', $id = '' ) {
+		return 'https://example.test/administrator-dashboard/?wpcpm_view=emails&wpcpm_emails_one=' . $id;
 	}
 }
 
@@ -5986,7 +5984,7 @@ ck( 'off: the page draws the checklist with its ticks, the columns\' verdict in 
 	array( md5( $ps_off_page ), substr_count( $ps_off_page, 'What the site cannot do' ), substr_count( $ps_off_page, 'Every column this track writes to is already in the base.' ), substr_count( $ps_off_page, 'What a new track still needs on the site' ), substr_count( $ps_off_page, 'kept on the site' ) ),
 	array( 'e6c46fb6095dc76f69d8ec4b0664a8ce', 1, 1, 0, 0 ) );
 
-$ps_welcome  = 'Its welcome email: once the track is live, in Tools &gt; Emails, read &quot;Track welcome: Traducteurs Track, to the student&quot; and save it.';
+$ps_welcome  = 'Its welcome email: once the track is live, open Emails on the Administrator Dashboard, read &quot;Track welcome: Traducteurs Track, to the student&quot; and save it.';
 $ps_command  = 'Its certificate, when it gives one: once the track is live, its rule and its code are set from the command line, with <code>wp wpcredits track_certificate traducteurs</code> and <code>wp wpcredits certificate_code traducteurs</code>. Each command says what it needs.';
 $ps_columns  = '<h3>Columns</h3><p>There are no columns to create: a track&#039;s answers are kept on the site.</p>';
 $ps_needs    = '<h3>What a new track still needs on the site</h3><ul class="wpcpm-tracks__checklist"><li class="wpcpm-tracks__item">' . $ps_welcome . '</li><li class="wpcpm-tracks__item">' . $ps_command . '</li></ul>';
@@ -6019,7 +6017,7 @@ ck( 'and none of what is true of Airtable alone: no "already in the base", no "W
 ck( 'site mode, the live track: no check against Airtable, the way off the live site still offered, and the same two items',
 	array( $ps_absent( $ps_site_live ), substr_count( $ps_site_live, 'Take it off the live site' ), substr_count( $ps_site_live, $ps_needs ) ),
 	array( array( 0, 0, 0, 0, 0, 0 ), 1, 1 ) );
-ck( 'the site-mode drawing, pinned', md5( $ps_site_page ), '57b2b3ab33f184198c5c2e9e8c6a8bc3' );
+ck( 'the site-mode drawing, pinned', md5( $ps_site_page ), '7ae0d60a6257101a6e423cad7f305559' );
 ck( 'and with the setting off again the page is today\'s, byte for byte', $ps_page( 21 ), $ps_off_page );
 
 // A name and a key that are not plain text reach the page encoded.
@@ -6416,9 +6414,9 @@ $invite_page = static function () {
 
 	return ob_get_clean();
 };
-$invite_note = 'This track\'s welcome email is sent with an edited text that does not hold {course_invite_link}, so it does not print the link. Add {course_invite_link} to the text where the link should stand, or restore the shipped text.';
+$invite_note = 'This track\'s welcome email is sent with an edited text that does not hold {course_invite_link}, so it does not print the link. Add {course_invite_link} to the text where the link should stand, or restore the original.';
 $invite_drawn = $invite_page();
-ck( 'the track\'s page says so under Course invitation link, with the way to the email\'s text', array( false !== strpos( $invite_drawn, esc_html( $invite_note ) ), 1 === preg_match( '/<a href="[^"]*page=wpcpm-tool-emails[^"]*tab=templates[^"]*edit=enrollment-welcome-marketing[^"]*">Open the email&#039;s text<\/a>/', $invite_drawn ) ), array( true, true ) );
+ck( 'the track\'s page says so under Course invitation link, with the way to the email\'s text', array( false !== strpos( $invite_drawn, esc_html( $invite_note ) ), 1 === preg_match( '/<a href="[^"]*wpcpm_emails_one=enrollment-welcome-marketing">Open the email&#039;s text<\/a>/', $invite_drawn ) ), array( true, true ) );
 
 // The outside review of this change: above its own warning the page still said the welcome prints the link.
 ck( 'beside the warning the page no longer says the welcome prints the link, and still says where the link is kept', array( false === strpos( $invite_drawn, 'The student welcome prints it' ), false !== strpos( $invite_drawn, 'It is kept on this site only, never in the track&#039;s History.' ) ), array( true, true ) );
@@ -6430,7 +6428,7 @@ ck( 'a welcome that holds the saved address itself is not warned about, and the 
 $GLOBALS['mail_text']['enrollment-welcome-marketing']['body'] = 'A welcome as an Administrator rewrote it.';
 
 $GLOBALS['mail_text']['invite-student'] = array( 'subject' => 's', 'body' => 'An invitation as an Administrator rewrote it.' );
-ck( 'and names the invitation too when its edited text does not hold the placeholder', array( false !== strpos( $invite_page(), 'The student invitation is sent with an edited text that does not hold {course_invite_link}, so it does not print the link.' ), 1 === preg_match( '/edit=invite-student[^"]*">Open the email&#039;s text/', $invite_page() ) ), array( true, true ) );
+ck( 'and names the invitation too when its edited text does not hold the placeholder', array( false !== strpos( $invite_page(), 'The student invitation is sent with an edited text that does not hold {course_invite_link}, so it does not print the link.' ), 1 === preg_match( '/wpcpm_emails_one=invite-student">Open the email&#039;s text/', $invite_page() ) ), array( true, true ) );
 
 $GLOBALS['mail_text'] = array( 'enrollment-welcome-marketing' => array( 'subject' => 's', 'body' => "Welcome\n{course_invite_link}\n" ), 'invite-student' => array( 'subject' => 's', 'body' => "Hi\n{course_invite_link}\n" ) );
 ck( 'once both texts hold the placeholder the page says nothing of it, and the press promises the welcome again', array( false === strpos( $invite_page(), 'does not print the link' ), outcome( array( $tool, 'handle_invite' ) ), $invite_flash()['message'] ?? null ), array( true, 'redirect', 'The course invitation link is saved. New students on this track get it in their welcome email.' ) );

@@ -284,20 +284,14 @@ ck( 'and the handle it names is registered on init by the call calendar, which t
     ),
     array( true, true ) );
 
-// The wp-admin forms whose second press does harm and that carried no guard: the Emails tool's
-// Save form, whose second button, Send me a test, mails the presser again at a second press (the
-// sample invitations of Settings > Mail did, until 1.122.19 put Send me a test in their place), and
-// the Track Builder's Create the track and Make the copy, where two presses that overlap can make
-// two tracks. Each method draws one form, and it carries the attribute and its busy word, translated
-// and escaped for the attribute, with a `<button>` to show the word on: the guard swaps a button's
-// text, and an input's label is its value, which it leaves alone. The Save form has two buttons, and
-// its busy word, Working, holds for either.
-$emails_src  = (string) file_get_contents( $root . '/includes/tools/class-wpcpm-emails.php' );
+// The wp-admin forms whose second press does harm and that carried no guard: the Track Builder's Create the track and
+// Make the copy, where two presses that overlap can make two tracks. Each method draws one form, and it carries the
+// attribute and its busy word, translated and escaped for the attribute, with a `<button>` to show the word on: the guard
+// swaps a button's text, and an input's label is its value, which it leaves alone.
 $builder_src = (string) file_get_contents( $root . '/includes/tools/class-wpcpm-track-builder-screen.php' );
 $marked      = array();
 
 foreach ( array(
-	'the Emails editor\'s Save' => array( method_code( $emails_src, 'private function render_editor( $id )' ), 'Working' ),
 	'Create the track' => array( method_code( $builder_src, 'public static function render_new( array $args )' ), 'Creating' ),
 	'Make the copy'    => array( method_code( $builder_src, 'public static function render_duplicate( array $args )' ), 'Copying' ),
 ) as $form => $drawn ) {
@@ -309,27 +303,31 @@ foreach ( array(
 	);
 }
 
-ck( 'the Emails editor\'s Save form, Create the track and Make the copy each carry data-wpcpm-once and their busy word, Working, Creating and Copying, on a button: two on the Save form, Save and Send me a test',
+ck( 'Create the track and Make the copy each carry data-wpcpm-once and their busy word, Creating and Copying, on a button',
     $marked,
     array(
-        'the Emails editor\'s Save' => array( 1, true, 1, 2 ),
-        'Create the track'          => array( 1, true, 1, 1 ),
-        'Make the copy'             => array( 1, true, 1, 1 ),
+        'Create the track' => array( 1, true, 1, 1 ),
+        'Make the copy'    => array( 1, true, 1, 1 ),
     ) );
 
-// Restore the original is a form of its own, drawn by one method, which carries the attribute and the
-// busy word its caller hands it, Restoring, translated there, on a button; and the Mail tab draws no
-// form at all any more.
-$button = method_code( $emails_src, 'private function render_button( $id, $action, $label, $busy, $question )' );
-ck( 'and Restore the original is a form of its own, locked at the first press with the busy word its caller translates, on a button; the Mail tab draws none',
+// An email's page: Send me a test, which mails the presser again at a second press, and Restore the original are drawn by
+// one method with the busy word its caller translates, Working and Restoring; the boxes' form by another, with Saving. And
+// the Mail tab of Settings draws no form.
+$emails_src = (string) file_get_contents( $root . '/includes/modules/class-wpcpm-email-page-view.php' );
+$press      = method_code( $emails_src, 'private static function render_press( string $id, string $action, array $list, array $press ): void' );
+$boxes      = method_code( $emails_src, 'private static function render_boxes( string $id, array $ships, array $list, string $read ): void' );
+ck( 'Send me a test, Restore the original and an email\'s boxes are forms locked at the first press, each with its busy word, on a button; the Mail tab draws none',
     array(
-        substr_count( $button, '<form' ),
-        (bool) preg_match( '/<form [^>]*data-wpcpm-once data-wpcpm-busy="%2\$s"/', $button ),
-        substr_count( $button, '<button type="submit"' ),
-        substr_count( $emails_src, "__( 'Restoring', 'wpcredits-program-manager' )" ),
+        substr_count( $emails_src, '<form' ),
+        (bool) preg_match( '/<form [^>]*data-wpcpm-once data-wpcpm-busy="%2\$s"/', $press ),
+        1 === preg_match( "/esc_attr\( \\\$press\\['busy'\\] \)/", $press ),
+        substr_count( $emails_src, "'busy'  => __( 'Working', 'wpcredits-program-manager' )" ),
+        substr_count( $emails_src, "'busy'  => __( 'Restoring', 'wpcredits-program-manager' )" ),
+        (bool) preg_match( '/<form [^>]*data-wpcpm-once data-wpcpm-busy="%2\$s"/', $boxes ),
+        substr_count( $boxes, "esc_attr__( 'Saving', 'wpcredits-program-manager' )" ),
         substr_count( method_code( (string) file_get_contents( $root . '/includes/class-wpcpm-settings-screen.php' ), 'private function render_mail_card()' ), '<form' ),
     ),
-    array( 1, true, 1, 1, 0 ) );
+    array( 2, true, true, 1, 1, true, 1, 0 ) );
 
 // The enrollment card's "Change the details" is one form, drawn by one method: locked at the first press, with its busy
 // word, Saving, translated and escaped for the attribute, and the one button the guard shows it on.
@@ -812,11 +810,13 @@ $surfaces = array(
 	// Delete for good, on the Registrations view (1.123.140).
 	'includes/modules/class-wpcpm-student-registrations-view.php'        => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-mentor-applications-view.php'          => array( 'administrator-dashboard' ),
+	// Restore the original, on an email's page.
+	// In wp-admin too, on the tool's own screen, while the dashboard has no page.
+	'includes/modules/class-wpcpm-email-page-view.php'                   => array( 'administrator-dashboard', 'admin' ),
 	// Delete for good, on the Interest from students card (1.123.140).
 	'includes/modules/class-wpcpm-student-interests-card.php'            => array( 'administrator-dashboard' ),
 	// The Interests tab's Delete asks its question on the Students screen (1.123.64).
 	'includes/modules/class-wpcpm-student-interests-tab.php'             => array( 'admin' ),
-	'includes/tools/class-wpcpm-emails.php'                              => array( 'admin' ),
 	'includes/tools/class-wpcpm-track-builder-screen.php'                => array( 'admin' ),
 	'includes/tools/class-wpcpm-track-editor-screen.php'                 => array( 'admin' ),
 );

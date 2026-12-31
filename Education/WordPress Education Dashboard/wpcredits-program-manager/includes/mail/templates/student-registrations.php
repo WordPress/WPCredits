@@ -11,7 +11,7 @@
  *
  * The three are the design's words (design of 5 November 2026, section 5), with "an Administrator"
  * for its "a program manager" (the owner, 4 December 2026); the fourth ships the plan's starting words,
- * which the owner of the texts completes in Tools > Emails. The site's signature and footer end each.
+ * which the owner of the texts completes in Emails. The site's signature and footer end each.
  *
  * The student's name goes in a body alone, never in a subject, which the mail log keeps.
  *

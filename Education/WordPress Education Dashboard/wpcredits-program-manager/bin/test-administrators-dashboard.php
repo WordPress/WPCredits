@@ -1000,11 +1000,10 @@ class WPCPM_Mail_Log {
 	public static function failures_since( $since ) { $GLOBALS['mail_failed_since'][] = $since; return isset( $GLOBALS['mail_failed'] ) && self::exists() ? (int) $GLOBALS['mail_failed'] : 0; }
 	public static function status_label( $status ) { return 'sent' === $status ? 'Handed to the mail server' : ( 'failed' === $status ? 'Failed' : 'Not recorded' ); }
 }
-// The tool registry, with the Emails tool filtered out of it: the card links the Log at the address
-// the tool would have. A check registers a tool by putting one in `$emails`.
+require_once __DIR__ . '/stubs/email-log-address.php';
+// The tool registry, with no tool in it.
 class WPCPM_Tools {
-	public static $emails = null;
-	public static function get( $id ) { return 'emails' === $id ? self::$emails : null; }
+	public static function get( $id ) { return null; }
 }
 // The program's updates (1.123.71), standing in: the newest an Administrator may read, none unless a
 // check sets them.
@@ -2814,11 +2813,11 @@ ck( 'the error is printed verbatim and escaped', has( $health, 'HTTP 429 from Ai
 ck( 'the locked account is named', has( $health, 'Rep One' ), true );
 ck( 'the probe verdict and the invitation run are there', has( $health, 'blocked' ) && has( $health, '3 of 5' ), true );
 // The mail line reads the email log: the latest email by its name, its address masked, when, and its
-// status in a sentence of its own; then the last day's failures; each linked to the Emails tool's Log.
+// status in a sentence of its own; then the last day's failures; each linked to the Email log.
 // Some names hold a "to" of their own ("..., to Administrators"), so the address follows "sent to"
 // and the line never reads "to Administrators to m***@...".
 ck( 'the mail line names the latest email, masks its address, and gives its status in a sentence of its own',
-	array( has( $health, 'Last email: Semester report drafted, to Administrators, sent to m***@example.test on ' ), has( $health, '. Status: Handed to the mail server. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log">Open the email log</a>' ), has( $health, 'mia@example.test' ) ),
+	array( has( $health, 'Last email: Semester report drafted, to Administrators, sent to m***@example.test on ' ), has( $health, '. Status: Handed to the mail server. <a href="' . EMAIL_LOG . '">Open the email log</a>' ), has( $health, 'mia@example.test' ) ),
 	array( true, true, false ) );
 // The failures counted are the last day's: the data asks the log for those since a day ago. The line that says so,
 // linked to the Log's failed emails, is pinned on the parts with the card's other lines (Task 18c, below).
@@ -2839,17 +2838,6 @@ $health_ready_empty                  = $health_ready_data;
 $health_ready_empty['mail']['latest'] = array();
 $health_ready_empty['mail']['failed'] = 0;
 $health_ready_empty                  = capture( static function () use ( $health_ready_empty, $data ) { WPCPM_Administrators_Cards::render_health( $health_ready_empty, $data['locked'] ); } );
-
-// With the Emails tool registered the card asks it for its address, whatever that is, and keeps the
-// Log tab and the failed emails' status on it.
-WPCPM_Tools::$emails = new class() {
-	public function admin_url() { return 'https://example.test/wp-admin/admin.php?page=moved-emails'; }
-};
-$health_registered   = capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_health( $data['health'], $data['locked'] ); } );
-WPCPM_Tools::$emails = null;
-ck( 'with the Emails tool registered the card links the Log at the tool\'s own address, the Log tab and the failed emails kept',
-	array( has( $health_registered, '<a href="https://example.test/wp-admin/admin.php?page=moved-emails&tab=log">Open the email log</a>' ), has( $health_registered, '<a href="https://example.test/wp-admin/admin.php?page=moved-emails&tab=log&status=failed">Show the failed emails</a>' ), has( $health_registered, 'page=wpcpm-tool-emails' ) ),
-	array( true, true, false ) );
 
 // A sync that has not run, and one with no run booked, in the Last run and Next run cells: the
 // words the Overview's Syncs table says the same two facts in, a cell's sentence case. The probe's
@@ -4040,6 +4028,37 @@ WPCPM_Settings_View::$calls = array();
 $settings_member = WPCPM_Administrators_Dashboard::render( array() );
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
 ck( 'Settings: an account that is no Administrator gets nothing of the view, and the view is not asked', array( has( $settings_member, 'data-settings-view' ), WPCPM_Settings_View::$calls ), array( false, array() ) );
+// The Emails pages (bin/test-emails-view.php draws them); here the page's part.
+$GLOBALS['uid'] = 3;
+ck( 'is_view(): Emails is none while its class is not loaded, and the menu has no row for it', array( $drawn( 'emails' ), isset( menu_items( WPCPM_Administrators_Dashboard::render( array() ) )['Emails'] ) ), array( false, false ) );
+if ( ! class_exists( 'WPCPM_Emails_View' ) ) {
+	class WPCPM_Emails_View {
+		const ARG_SHOW = 'wpcpm_emails';
+		public static $calls = array();
+		public static function shown() { return ! empty( $GLOBALS['emails_shown'] ); }
+		public static function render( array $frame = array() ) {
+			self::$calls[] = array( array_keys( $frame ), is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-emails-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+	}
+}
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'emails';
+$emails_out              = WPCPM_Administrators_Dashboard::render( array() );
+$emails_out_calls        = WPCPM_Emails_View::$calls;
+$GLOBALS['emails_shown'] = true;
+$emails_page             = WPCPM_Administrators_Dashboard::render( array() );
+$emails_menu             = menu_items( $emails_page );
+$emails_names            = array_keys( $emails_menu );
+$emails_at               = (int) array_search( 'Emails', $emails_names, true );
+ck( 'Emails: on a site without the tool its address draws the Overview and asks the view for nothing', array( has( $emails_out, 'wpcpm-administrator--overview' ), $emails_out_calls ), array( true, array() ) );
+ck( 'Emails: a view of the page, with the frame the other views get, and the argument that names which of its pages is shown', array( $drawn( 'emails' ), has( $emails_page, 'wpcpm-administrator--emails' ), has( $emails_page, 'data-emails-view="1"' ), WPCPM_Emails_View::$calls, WPCPM_Administrators_Dashboard::show_arg( 'emails' ), WPCPM_Administrators_Dashboard::VIEW_EMAILS ), array( true, true, true, array( array( array( 'page_name', 'messages' ), true ) ), 'wpcpm_emails', 'emails' ) );
+ck( 'its row, with the envelope, stands right over Settings, which stays the last of the dashboard\'s own pages', array( $emails_menu['Emails'] ?? null, has( $emails_page, 'wpcpm_view=emails" aria-current="page">' . WPCPM_Icons::svg( 'email', 20 ) ), $emails_names[ $emails_at + 1 ] ?? null, $emails_menu[ $emails_names[ $emails_at + 2 ] ]['external'] ?? null ), array( array( 'url' => 'https://example.test/administrator-dashboard/?wpcpm_view=emails', 'marked' => true, 'current' => true, 'badge' => '', 'tone' => '', 'external' => false ), true, 'Settings', true ) );
+$GLOBALS['uid'] = 21;
+WPCPM_Emails_View::$calls = array();
+$emails_member = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ], $GLOBALS['emails_shown'] );
+ck( 'Emails: an account that is no Administrator gets nothing of the view, and the view is not asked', array( has( $emails_member, 'data-emails-view' ), WPCPM_Emails_View::$calls ), array( false, array() ) );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $students_kept;
 $GLOBALS['uid'] = 0;
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'students';
@@ -9251,8 +9270,8 @@ ck( 'the storage, email and invitation lines are one intro line each, holding to
 // left with the old list in Task 18b though the parts print the same words): the last day's failures linked to the
 // Log's failed emails; nothing sent yet; the log not ready yet, never "no email has been sent"; and a log that is
 // ready but empty, as the card's own data says it, drawn from `health()` with the table there and with it gone.
-$wh_log    = '<a href="https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log">Open the email log</a>';
-$wh_failed = '1 email failed in the last day. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=log&status=failed">Show the failed emails</a>';
+$wh_log    = '<a href="' . EMAIL_LOG . '">Open the email log</a>';
+$wh_failed = '1 email failed in the last day. <a href="' . EMAIL_LOG . '&wpcpm_log_status=failed">Show the failed emails</a>';
 $wh_data   = static function ( $mail ) use ( $health_ready_data ) {
 	$health         = $health_ready_data;
 	$health['mail'] = array_merge( $health['mail'], $mail );

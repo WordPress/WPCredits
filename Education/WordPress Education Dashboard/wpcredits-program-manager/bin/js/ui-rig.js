@@ -926,7 +926,7 @@ function scenario( name, want, got ) {
 		[ 'wpcpm-mentors', 'queue' ], [ 'wpcpm-mentors', 'accounts' ], [ 'wpcpm-mentors', 'engagement' ], [ 'wpcpm-mentors', 'sync' ],
 		[ 'wpcpm-students', 'accounts' ], [ 'wpcpm-students', 'registrations' ], [ 'wpcpm-students', 'interests' ], [ 'wpcpm-students', 'sync' ],
 		[ 'wpcpm-administrators', 'accounts' ], [ 'wpcpm-administrators', 'capabilities' ],
-		[ 'wpcpm-tools', '' ], [ 'wpcpm-tool-header-notices', '' ], [ 'wpcpm-tool-emails', 'templates' ], [ 'wpcpm-tool-emails', 'footer' ], [ 'wpcpm-tool-emails', 'log' ],
+		[ 'wpcpm-tools', '' ], [ 'wpcpm-tool-header-notices', '' ],
 		[ 'wpcpm-tool-duplicate-finder', '' ], [ 'wpcpm-tool-track-builder', '' ],
 		[ 'wpcpm-settings', 'connection' ], [ 'wpcpm-settings', 'security' ], [ 'wpcpm-settings', 'mail' ], [ 'wpcpm-settings', 'advanced' ],
 	];
@@ -938,8 +938,9 @@ function scenario( name, want, got ) {
 	const groups = [ '', 'emails', 'students', 'mentors', 'institutions', 'areas', 'sponsors', 'help', 'checks' ];
 	const paged = all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=settings' ) ).map( s => ( new URLSearchParams( s.path.split( '?' )[ 1 ] ).get( 'wpcpm_settings' ) || '' ) + ' ' + s.state );
 	scenario( 'every page of Settings is photographed as it opens and with everything open', groups.flatMap( g => [ g + ' closed', g + ' all-open' ] ), paged );
+	scenario( 'every page of Emails is photographed: the texts, one email read and edited, the log, and the signature and footer', [ '  ', ' invite-institution ', ' invite-institution edit', 'log  ', 'footer  ' ], all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=emails' ) ).map( s => { const q = new URLSearchParams( s.path.split( '?' )[ 1 ] ); return [ 'wpcpm_emails', 'wpcpm_emails_one', 'wpcpm_emails_do' ].map( a => q.get( a ) || '' ).join( ' ' ); } ) );
 	scenario( 'every page of Program updates is photographed: the updates, Notices and one notice', [ ' ', 'notices ', 'notices mentor' ], all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=updates' ) ).map( s => { const q = new URLSearchParams( s.path.split( '?' )[ 1 ] ); return ( q.get( 'wpcpm_updates' ) || '' ) + ' ' + ( q.get( 'wpcpm_notice_for' ) || '' ); } ) );
-	const release2 = [ 'wpcpm-sponsors queue', 'wpcpm-sponsors agreements', 'wpcpm-mentors queue', 'wpcpm-students interests', 'wpcpm-institutions queue', 'wpcpm-institutions pipeline', 'wpcpm-institutions accounts', 'wpcpm-institutions agreements', 'wpcpm-tool-emails log' ];
+	const release2 = [ 'wpcpm-sponsors queue', 'wpcpm-sponsors agreements', 'wpcpm-mentors queue', 'wpcpm-students interests', 'wpcpm-institutions queue', 'wpcpm-institutions pipeline', 'wpcpm-institutions accounts', 'wpcpm-institutions agreements' ];
 	const tablet = all.filter( s => s.area === 'wpadmin' && sc.takenAt( s, sc.SIZES[ 2 ], [ 1280, 390, 768 ] ) ).map( s => { const q = new URLSearchParams( s.path.split( '?' )[ 1 ] || '' ); return q.get( 'page' ) + ' ' + q.get( 'tab' ); } );
 	scenario( "release 2's tabs are the ones taken at 768", [ [], [] ], [ release2.filter( t => ! tablet.includes( t ) ), tablet.filter( t => ! release2.includes( t ) ) ] );
 	scenario( 'the Institutions Accounts tab is photographed in both its states', true, all.some( s => s.area === 'wpadmin' && s.path.includes( 'page=wpcpm-institutions' ) && s.path.includes( 'tab=accounts' ) && s.path.includes( 'wpcpm_institution=' ) ) );

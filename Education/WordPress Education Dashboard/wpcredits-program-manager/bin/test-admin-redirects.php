@@ -432,7 +432,7 @@ $GLOBALS['admin_page'] = '';
 $notices_to = array_merge( $notices_to, array( WPCPM_Admin_Redirects::notices_moved(), WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-header-notices' ) ) ) );
 $GLOBALS['admin_page'] = $page;
 ck( 'the Header notices tool is Notices, whichever records the site keeps; while the dashboard\'s page is missing its address leads nowhere', $notices_to, array( true, $notices_at, false, '' ) );
-ck( 'the other tools\' addresses are left alone', WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-emails' ) ), '' );
+ck( 'the other tools\' addresses are left alone', WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-track-builder' ) ), '' );
 $notices_named = array();
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 	if ( 'php' === $file->getExtension() && false !== strpos( (string) file_get_contents( $file->getPathname() ), 'wpcpm-tool-header-notices' ) ) { $notices_named[] = $file->getBasename(); }

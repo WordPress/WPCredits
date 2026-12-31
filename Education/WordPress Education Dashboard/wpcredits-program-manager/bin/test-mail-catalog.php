@@ -2,8 +2,8 @@
 /**
  * The mail catalog: every email the site can send has a name, an area and an audience.
  *
- * The catalog is what the Log tab shows in its Email and Area columns, so an email the code sends
- * under a context the catalog does not know would show as "Other email" for no reason. The source
+ * The catalog is what the Email log shows as an email's name, so an email the code sends under a
+ * context the catalog does not know would show as "Other email" for no reason. The source
  * scan below reads every context the plugin passes to the mail layer and fails on one the catalog
  * lacks.
  *

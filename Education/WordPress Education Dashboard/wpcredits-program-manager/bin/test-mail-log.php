@@ -243,6 +243,24 @@ $erase = WPCPM_Mail_Log::erase( 'ada@example.test' );
 ck( 'erase removes them and says so', array( $erase['items_removed'], $erase['done'], WPCPM_Mail_Log::find( array() )['total'] ), array( true, true, 0 ) );
 ck( 'and an address with nothing logged removes nothing', WPCPM_Mail_Log::erase( 'nobody@example.test' )['items_removed'], false );
 
+// "Other email", as the log's filter offers it: every row the log calls so.
+WPCPM_Mail_Log::add( row( array( 'template' => 'wp-password-reset', 'subject' => 'Named' ) ) );
+WPCPM_Mail_Log::add( row( array( 'template' => 'welcome-a-track-since-closed', 'subject' => 'Closed track' ) ) );
+WPCPM_Mail_Log::add( row( array( 'template' => 'other', 'subject' => 'Nothing named it' ) ) );
+$other = array_column( WPCPM_Mail_Log::find( array( 'template' => 'other' ) )['rows'], 'subject' );
+sort( $other );
+ck( 'by Other email: the rows stored so, and those under an id nothing names any more, such as a closed track\'s welcome', $other, array( 'Closed track', 'Nothing named it' ) );
+ck( 'and together with another filter', WPCPM_Mail_Log::find( array( 'template' => 'other', 'search' => 'closed' ) )['total'], 1 );
+
+// The area Other, in the same way: every row the log calls so.
+WPCPM_Mail_Log::erase( 'ada@example.test' );
+foreach ( array( 'calls' => 'Named', 'other' => 'Stored as Other', 'an-area-since-closed' => 'Closed area', '' => 'No area' ) as $area => $subject ) {
+	WPCPM_Mail_Log::add( row( array( 'module' => $area, 'subject' => $subject ) ) );
+}
+$other = array_column( WPCPM_Mail_Log::find( array( 'module' => 'other' ) )['rows'], 'subject' );
+sort( $other );
+ck( 'by the area Other: the rows stored so, those of an area nothing names any more, and those with none', array( $other, WPCPM_Mail_Log::find( array( 'module' => 'calls' ) )['total'], WPCPM_Mail_Log::find( array( 'module' => 'other', 'search' => 'closed' ) )['total'] ), array( array( 'Closed area', 'No area', 'Stored as Other' ), 1, 1 ) );
+
 // The statuses in words.
 ck( 'status_label()', array_map( array( 'WPCPM_Mail_Log', 'status_label' ), array( 'sent', 'failed', 'unconfirmed', '' ) ), array( 'Handed to the mail server', 'Failed', 'Not confirmed', 'Not recorded' ) );
 

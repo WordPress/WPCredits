@@ -36,6 +36,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-settings-screen
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-settings-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-emails-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-email-page-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-email-log-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-help-folds.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-help-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-notices-view.php';
@@ -648,8 +651,10 @@ delete_option( WPCPM_Tutor::OPT_PERSONA );
 delete_option( WPCPM_Tutor::OPT_COUNTS );
 // The Administrators' edits of the emails and of the signature and footer (1.122.19).
 delete_option( WPCPM_Mail_Templates::OPTION );
-// The time each email was last saved in Tools > Emails, the one trace a save with the shipped words leaves.
+// The time each email was last saved in Emails, the one trace a save with the shipped words leaves.
 delete_option( WPCPM_Mail_Templates::OPT_SAVED );
+// The lock the two are written under, which a request that dies holding it leaves behind.
+delete_option( WPCPM_Mail_Templates::LOCK );
 // Forced: an uninstall deletes the queue whether or not a request holds its lock, since nothing
 // of the plugin's may run after it (the fix wave of 1.123.58).
 WPCPM_Mail::clear_queue( true );

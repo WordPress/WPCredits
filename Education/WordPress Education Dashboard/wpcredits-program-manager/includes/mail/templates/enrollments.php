@@ -8,7 +8,7 @@
  * leaving notices, the certificate and the Administrators' notice of a new registration.
  *
  * These texts are the plugin's starting words, which their owner reads and completes in
- * Tools > Emails. Every welcome ships the same words: the file defines one welcome and copies it under
+ * Emails, on the Administrator Dashboard. Every welcome ships the same words: the file defines one welcome and copies it under
  * an id of its own for each live track, `enrollment-welcome-` and the track's key, as the catalog
  * names them. The tracks are read only when their class is loaded, so with none no welcome is defined
  * and the five others always are. `{private_links}` is a line of its own, empty as shipped, where the
@@ -64,7 +64,7 @@ $wpcpm_placeholders = static function () {
 			'body_only' => true,
 		),
 		'private_links'      => array(
-			'means'   => __( 'The private links an Administrator adds here in Tools > Emails. Empty as the plugin ships it.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The private links an Administrator adds here, under Emails on the Administrator Dashboard. Empty as the plugin ships it.', 'wpcredits-program-manager' ),
 			'example' => '',
 		),
 		// Whoever holds the link joins the course's group, and the mail log keeps every subject: in a body alone.

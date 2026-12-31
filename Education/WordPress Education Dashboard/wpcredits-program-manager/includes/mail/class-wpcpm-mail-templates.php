@@ -78,10 +78,19 @@ final class WPCPM_Mail_Templates {
 	const OPTION = 'wpcpm_mail_templates';
 
 	/**
-	 * The option holding, for each email saved in Tools > Emails, the time it was last saved: the time alone, no user,
+	 * The option holding, for each email saved in Emails, the time it was last saved: the time alone, no user,
 	 * not autoloaded. A save whose words read as the shipped ones stores no edit, so this is the one trace it leaves.
 	 */
 	const OPT_SAVED = 'wpcpm_mail_saved';
+
+	/** The lock a save and a restore run under, one at a time (`alone()`): the name of its row. */
+	const LOCK = 'wpcpm_mail_templates_lock';
+
+	/** How long that lock holds at most, in seconds: a change is a few reads and two writes. */
+	const LOCK_TTL = 15;
+
+	/** How many times a change asks for the lock, 50 milliseconds apart: three seconds in all. */
+	const LOCK_TRIES = 60;
 
 	/** The most characters a subject may have. */
 	const SUBJECT_MAX = 200;
@@ -208,6 +217,29 @@ final class WPCPM_Mail_Templates {
 		$all = self::all();
 
 		return isset( $all[ (string) $id ] ) ? $all[ (string) $id ] : null;
+	}
+
+	/**
+	 * An email, or the signature and footer, as the plugin ships it in the site's own language, whichever language the
+	 * reader of the page has.
+	 *
+	 * An edit is one text that everybody gets, so what it is written from, and what it is compared with, is the text the
+	 * site's own language has: boxes that opened in the reader's language would send everybody that language.
+	 *
+	 * @param string $id The email's id, or `FOOTER`.
+	 * @return array|null The entry, or null when the registry has none.
+	 */
+	public static function original( $id ) {
+		$site     = class_exists( 'WPCPM_Language' ) ? WPCPM_Language::site_locale() : ( function_exists( 'get_locale' ) ? (string) get_locale() : '' );
+		$switched = '' !== $site && function_exists( 'switch_to_locale' ) && switch_to_locale( $site );
+
+		try {
+			return self::entry_of( $id );
+		} finally {
+			if ( $switched ) {
+				restore_previous_locale();
+			}
+		}
 	}
 
 	/**
@@ -535,7 +567,7 @@ final class WPCPM_Mail_Templates {
 	 * shipped text otherwise. An edit fits while every placeholder it uses is one the email has,
 	 * every required one is in its body and none that goes in the body alone is in its subject; one
 	 * that no longer fits, because an update took a placeholder away or made one required or
-	 * body-only, is set aside and the shipped text sent, and the Templates tab says why (`state()`).
+	 * body-only, is set aside and the shipped text sent, and the email's page says why (`state()`).
 	 *
 	 * An edit is stored as WordPress's cleaner kept it, and read back here as the plain text it was
 	 * typed as (`WPCPM_Typed_Text::mail_text()`), as every typed text the plugin mails is. The
@@ -849,11 +881,71 @@ final class WPCPM_Mail_Templates {
 	}
 
 	/**
+	 * Run one change of the edits, and of the times of the saves, by itself: two people's changes wait for each other, and
+	 * each reads what the last one left, past what this request's cache holds. The caller's change does the reading, the
+	 * checking and the writing, so nobody's edit is written over unread.
+	 *
+	 * @param callable $change The change.
+	 * @param string   $busy   What to say when another change holds the lock for too long.
+	 * @return mixed What the change answers; `WP_Error` `wpcpm_edit_busy` when it did not run.
+	 */
+	private static function alone( callable $change, $busy ) {
+		$token = '';
+
+		for ( $try = 0; '' === $token && $try < self::LOCK_TRIES; $try++ ) {
+			if ( $try > 0 ) {
+				usleep( 50000 );
+			}
+
+			$token = (string) WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
+		}
+
+		if ( '' === $token ) {
+			return new WP_Error( 'wpcpm_edit_busy', $busy );
+		}
+
+		try {
+			self::forget_cached();
+
+			return $change();
+		} finally {
+			WPCPM_Lock::release( self::LOCK, $token );
+		}
+	}
+
+	/**
+	 * Drop every cached copy of the two options, so the next read is the table's: their own, and the two lists WordPress
+	 * asks first, the options loaded at the start and the names known absent, when they name one of them.
+	 */
+	private static function forget_cached() {
+		$names = array(
+			self::OPTION    => true,
+			self::OPT_SAVED => true,
+		);
+
+		foreach ( array_keys( $names ) as $name ) {
+			wp_cache_delete( $name, 'options' );
+		}
+
+		foreach ( array( 'notoptions', 'alloptions' ) as $list ) {
+			$cached = wp_cache_get( $list, 'options' );
+
+			if ( is_array( $cached ) && array() !== array_intersect_key( $cached, $names ) ) {
+				wp_cache_delete( $list, 'options' );
+			}
+		}
+	}
+
+	/**
 	 * Store an Administrator's edit of an email, when `refusal()` lets it be stored: its subject and
 	 * body as WordPress's cleaner keeps them, each line break one "\n", with who saved it, when, and
-	 * the fingerprint of the shipped text it was made from. A typing that reads as the shipped text
-	 * stores nothing, and drops any edit, so the email stays shipped text and goes on translating.
+	 * the fingerprint of the shipped text it was made from. A typing that reads as the shipped text, in the site's
+	 * own language, stores nothing, and drops any edit, so the email stays shipped text and goes on translating.
 	 * Either way the time of the save is recorded (`saved_at()`); a save refused records nothing.
+	 *
+	 * A box posted as it was drawn from the stored edit (`as_drawn()`) leaves the words as they are stored. When both are,
+	 * the edit stays the one it was, whoever saved it and when included, and is only marked as made from the shipped text
+	 * of today.
 	 *
 	 * @param string      $id      The email's id.
 	 * @param string|null $subject The subject as posted, unslashed and not cleaned; null for a text
@@ -865,23 +957,39 @@ final class WPCPM_Mail_Templates {
 	 *                             with a different `at` was made or dropped after the form was drawn.
 	 * @return true|WP_Error `wpcpm_mail_refused`, carrying the sentence that refuses it, when nothing
 	 *                       was stored; `wpcpm_edit_stale`, carrying who changed the email and when,
-	 *                       when the stored edit is not the one the form was drawn from.
+	 *                       when the stored edit is not the one the form was drawn from; `wpcpm_edit_busy`
+	 *                       when another change held the lock for too long.
 	 */
 	public static function save( $id, $subject, $body, $user_id, $base_at = null ) {
-		$id    = (string) $id;
-		$entry = self::entry_of( $id );
+		$id = (string) $id;
 
-		if ( null === $entry ) {
+		if ( null === self::entry_of( $id ) ) {
 			return new WP_Error( 'wpcpm_mail_refused', __( 'Nothing was saved: the site has no such email.', 'wpcredits-program-manager' ) );
 		}
 
-		if ( null !== $base_at ) {
-			$stored = self::edit( $id );
-			$now_at = null === $stored ? 0 : (int) $stored['at'];
+		return self::alone(
+			static function () use ( $id, $subject, $body, $user_id, $base_at ) {
+				return self::store( $id, $subject, $body, (int) $user_id, $base_at );
+			},
+			__( 'Nothing was saved: the site was busy saving another change to the emails. Your wording is still in the boxes: press Save again.', 'wpcredits-program-manager' )
+		);
+	}
 
-			if ( (int) $base_at !== $now_at ) {
-				return new WP_Error( 'wpcpm_edit_stale', self::stale_sentence( $stored ) );
-			}
+	/**
+	 * What `save()` does once it is alone.
+	 *
+	 * @param string      $id      The email's id, one the registry holds.
+	 * @param string|null $subject The subject as posted.
+	 * @param string      $body    The body as posted.
+	 * @param int         $user_id Who saved it.
+	 * @param int|null    $base_at The `at` of the edit the form was drawn from.
+	 * @return true|WP_Error As `save()`'s, but for the lock.
+	 */
+	private static function store( $id, $subject, $body, $user_id, $base_at ) {
+		$stored = self::edit( $id );
+
+		if ( null !== $base_at && self::is_stale( $stored, $base_at ) ) {
+			return new WP_Error( 'wpcpm_edit_stale', self::stale_sentence( $stored ) );
 		}
 
 		// Only the footer has no subject: for any other email a missing one is a subject left empty.
@@ -889,39 +997,76 @@ final class WPCPM_Mail_Templates {
 			$subject = '';
 		}
 
-		$refused = self::refusal( $entry['placeholders'], $subject, $body );
+		$refused = self::refusal( self::entry_of( $id )['placeholders'], $subject, $body );
 
 		if ( '' !== $refused ) {
 			return new WP_Error( 'wpcpm_mail_refused', $refused );
 		}
 
-		$subject = null === $subject ? '' : sanitize_text_field( (string) $subject );
-		$body    = str_replace( array( "\r\n", "\r" ), "\n", sanitize_textarea_field( (string) $body ) );
+		$original = self::original( $id );
+		$edit     = array(
+			'subject' => sanitize_text_field( (string) $subject ),
+			'body'    => str_replace( array( "\r\n", "\r" ), "\n", sanitize_textarea_field( (string) $body ) ),
+			'by'      => $user_id,
+			'at'      => time(),
+			'shipped' => self::fingerprint_of( $original ),
+		);
 
-		if ( self::reads_as( $subject, $entry['subject'] ) && self::reads_as( $body, $entry['body'] ) ) {
-			self::write_edit( $id, null );
-			self::note_saved( $id );
+		if ( null !== $stored ) {
+			$edit['subject'] = self::as_drawn( $subject, $stored['subject'] ) ? $stored['subject'] : $edit['subject'];
+			$edit['body']    = self::as_drawn( $body, $stored['body'] ) ? $stored['body'] : $edit['body'];
 
-			return true;
+			if ( $edit['subject'] === $stored['subject'] && $edit['body'] === $stored['body'] ) {
+				$edit['by'] = $stored['by'];
+				$edit['at'] = $stored['at'];
+			} else {
+				// Two saves in one second are told apart by it (`is_stale()`), so it always moves on.
+				$edit['at'] = max( $edit['at'], $stored['at'] + 1 );
+			}
 		}
 
-		self::write_edit(
-			$id,
-			array(
-				'subject' => $subject,
-				'body'    => $body,
-				'by'      => (int) $user_id,
-				'at'      => time(),
-				'shipped' => self::shipped_fingerprint( $id ),
-			)
-		);
+		if ( self::reads_as( $edit['subject'], $original['subject'] ) && self::reads_as( $edit['body'], $original['body'] ) ) {
+			$edit = null;
+		}
+
+		self::write_edit( $id, $edit );
 		self::note_saved( $id );
 
 		return true;
 	}
 
 	/**
-	 * When an email was last saved in Tools > Emails, whatever its words: with its shipped words a save stores no edit,
+	 * Whether a box was posted as it was drawn from a stored text (`WPCPM_Typed_Text::typed_text()`): each line break read
+	 * as one, and the white space at either end, which the cleaner lets go of, left out.
+	 *
+	 * Cleaned again, such a text could differ from the one it was drawn from: `&amp;lt;` is drawn as `&lt;`, and stored so it
+	 * would be sent as "<".
+	 *
+	 * @param string $posted The box as posted, unslashed and not cleaned.
+	 * @param string $stored The text as stored.
+	 * @return bool
+	 */
+	private static function as_drawn( $posted, $stored ) {
+		$breaks = array( "\r\n", "\r" );
+
+		return trim( str_replace( $breaks, "\n", (string) $posted ) ) === trim( str_replace( $breaks, "\n", WPCPM_Typed_Text::typed_text( $stored ) ) );
+	}
+
+	/**
+	 * Whether the stored edit is another one than a form was drawn from.
+	 *
+	 * @param array|null $stored  The edit as `edit()` answers it, or null for none.
+	 * @param int        $base_at The `at` of the edit the form was drawn from, 0 for none.
+	 * @return bool
+	 */
+	private static function is_stale( $stored, $base_at ) {
+		$at = null === $stored ? 0 : $stored['at'];
+
+		return $at !== (int) $base_at;
+	}
+
+	/**
+	 * When an email was last saved in Emails, whatever its words: with its shipped words a save stores no edit,
 	 * and this is how the switch's condition 10 (`WPCPM_People_Guard`) knows it was read and saved all the same.
 	 *
 	 * @param string $id The email's id.
@@ -960,13 +1105,25 @@ final class WPCPM_Mail_Templates {
 			return __( 'Nothing was saved: this email was restored to the shipped text after you opened it. Your wording is still in the boxes: check it against the email as it is now, and save again.', 'wpcredits-program-manager' );
 		}
 
-		$user = (int) $stored['by'] > 0 ? get_user_by( 'id', (int) $stored['by'] ) : false;
-
-		return sprintf(
+		return vsprintf(
 			/* translators: 1: the display name of the Administrator who changed the email, 2: the date and time of the change. */
 			__( 'Nothing was saved: %1$s changed this email at %2$s, after you opened it. Your wording is still in the boxes: check it against the email as it is now, and save again.', 'wpcredits-program-manager' ),
+			self::who_and_when( $stored )
+		);
+	}
+
+	/**
+	 * Who made an edit and when, for a sentence that says so, in the site's date and time formats.
+	 *
+	 * @param array $stored The edit as `edit()` answers it.
+	 * @return string[] The person's display name, and the date and time.
+	 */
+	private static function who_and_when( array $stored ) {
+		$user = $stored['by'] > 0 ? get_user_by( 'id', $stored['by'] ) : false;
+
+		return array(
 			$user ? $user->display_name : __( 'An Administrator', 'wpcredits-program-manager' ),
-			wp_date( get_option( 'date_format', 'F j, Y' ) . ' ' . get_option( 'time_format', 'g:i a' ), (int) $stored['at'] )
+			wp_date( get_option( 'date_format', 'F j, Y' ) . ' ' . get_option( 'time_format', 'g:i a' ), $stored['at'] ),
 		);
 	}
 
@@ -983,20 +1140,43 @@ final class WPCPM_Mail_Templates {
 	}
 
 	/**
-	 * Drop an email's edit: from now on it is sent as shipped.
+	 * Drop an email's edit: from now on it is sent as shipped. With the edit the page showed given, no other is dropped.
 	 *
-	 * @param string $id The email's id.
-	 * @return bool Whether there was an edit to drop.
+	 * @param string   $id      The email's id.
+	 * @param int|null $base_at The `at` of the edit the form was drawn from; null for a restore that checks nothing.
+	 * @return bool|WP_Error Whether there was an edit to drop; `wpcpm_edit_stale`, carrying who changed the email and when,
+	 *                       when the stored edit is not the one the form was drawn from, and `wpcpm_edit_busy` when another
+	 *                       change held the lock for too long: nothing is dropped then.
 	 */
-	public static function restore( $id ) {
-		if ( null === self::read_edit( (string) $id ) ) {
-			return false;
-		}
+	public static function restore( $id, $base_at = null ) {
+		$id = (string) $id;
 
-		self::write_edit( (string) $id, null );
-		self::forget_saved( (string) $id );
+		return self::alone(
+			static function () use ( $id, $base_at ) {
+				if ( null === self::read_edit( $id ) ) {
+					return false;
+				}
 
-		return true;
+				$stored = self::edit( $id );
+
+				if ( null !== $base_at && null !== $stored && self::is_stale( $stored, $base_at ) ) {
+					return new WP_Error(
+						'wpcpm_edit_stale',
+						vsprintf(
+							/* translators: 1: the display name of the Administrator who changed the email, 2: the date and time of the change. */
+							__( 'Nothing was restored: %1$s changed this email at %2$s, after you opened it. Read it as it is now, and press Restore the original again if you still want the original text.', 'wpcredits-program-manager' ),
+							self::who_and_when( $stored )
+						)
+					);
+				}
+
+				self::write_edit( $id, null );
+				self::forget_saved( $id );
+
+				return true;
+			},
+			__( 'Nothing was restored: the site was busy saving another change to the emails. Press Restore the original again.', 'wpcredits-program-manager' )
+		);
 	}
 
 	/**
@@ -1021,21 +1201,26 @@ final class WPCPM_Mail_Templates {
 	 * A fingerprint of a shipped text: how the site tells, later, that an update changed the text an
 	 * edit was made from.
 	 *
-	 * Built in the site's own language, whichever language the Administrator who saved reads, so two
+	 * Of the site's own language (`original()`), whichever language the Administrator who saved reads, so two
 	 * Administrators reading two languages are told the same thing.
 	 *
 	 * @param string $id The email's id.
 	 * @return string
 	 */
 	public static function shipped_fingerprint( $id ) {
-		$switched = function_exists( 'switch_to_locale' ) && function_exists( 'get_locale' ) ? switch_to_locale( get_locale() ) : false;
-		$entry    = self::entry_of( $id );
+		$entry = self::original( $id );
 
-		if ( $switched ) {
-			restore_previous_locale();
-		}
+		return null === $entry ? '' : self::fingerprint_of( $entry );
+	}
 
-		return null === $entry ? '' : md5( $entry['subject'] . "\n\n" . $entry['body'] );
+	/**
+	 * The fingerprint of an entry's text.
+	 *
+	 * @param array $entry What `original()` answered.
+	 * @return string
+	 */
+	private static function fingerprint_of( array $entry ) {
+		return md5( $entry['subject'] . "\n\n" . $entry['body'] );
 	}
 
 	/**
@@ -1106,7 +1291,7 @@ final class WPCPM_Mail_Templates {
 	}
 
 	/**
-	 * What a state is called on the Templates tab.
+	 * What a state is called on the Emails pages.
 	 *
 	 * @param array $state What `state()` answered.
 	 * @return string

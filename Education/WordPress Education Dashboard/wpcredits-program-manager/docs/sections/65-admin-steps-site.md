@@ -29,22 +29,26 @@ New applications from that place go to that Administrator. **Partnerships** name
 
 ### Edit an email
 
-1. Go to `WPCredits Program > Tools > Emails` and press **Edit** beside the email.
-2. Change the **Subject** or the **Body**. Keep the words in curly brackets, such as `{site_name}`: the site puts the real name or link there.
-3. Press **Save**, then **Send me a test**.
+1. On the Administrator Dashboard, choose **Emails**.
+2. Type part of its name under **Find an email**, press **Show**, and press the email's name.
+3. Press **Edit the text** and change the **Subject** or the **Body**. Keep the words in curly brackets, such as `{site_name}`: the site puts the real name or link there. **Placeholders**, beside the boxes, says what each one is.
+4. Press **Save**. Your words are sent from the next email on.
+5. Press **Send me a test**. The test goes to your own address and to nobody else.
 
-To go back to the first text, press **Restore the original**.
+To go back to the original, open **The original text** at the end of the email's page and press **Restore the original**. This deletes your text.
+
+**If it goes wrong:** If nothing was saved, the page says why, and what you typed is still in the boxes. If somebody else saved the email while you were writing, their text is under the boxes. Compare the two, then save again to send yours.
 
 ### Change the signature, footer or contact address
 
-1. Go to `WPCredits Program > Tools > Emails`, tab **Signature and footer**.
-2. For the mailbox, change **Contact address in emails** and press **Save settings**.
-3. For the words, change **Signature and footer** and press **Save**.
+1. On the Administrator Dashboard, choose **Emails**, then **Signature and footer**.
+2. For the words, press **Edit the text**, change them and press **Save**. Every email ends with them from the next one on.
+3. For the address, press **Change the contact address**. It opens **Settings**, where you type the address under **Contact address in emails** and press **Save**.
 
 ### See what the site sent to someone
 
-1. Go to `WPCredits Program > Tools > Emails`, tab **Log**.
-2. Type the person's address or name and press **Filter**.
+1. On the Administrator Dashboard, choose **Emails**, then **Email log**.
+2. Type the person's name or address under **Person or subject** and press **Show**.
 3. Read the **Status**:
 
 | Status | What to do |
@@ -118,7 +122,7 @@ Each level is for one group. For students and mentors together, choose **Student
 6. Press **Preview** and read the form as a student.
 7. Back on the list, press **Publish**, then **Publish this track**.
 
-Then read its welcome email in `WPCredits Program > Tools > Emails`.
+Then read its welcome email: on the Administrator Dashboard, choose **Emails** and find it by the track's name.
 
 **If it goes wrong:** If the page says an email does not print the link, press **Open the email's text** and add `{course_invite_link}` where the link should stand.
 

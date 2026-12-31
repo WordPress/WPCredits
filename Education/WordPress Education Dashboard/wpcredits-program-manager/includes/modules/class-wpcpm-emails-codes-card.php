@@ -411,7 +411,7 @@ final class WPCPM_Emails_Codes_Card {
 			__( 'Emails not recorded as sent', 'wpcredits-program-manager' ),
 			sprintf(
 				/* translators: 1: the opening link tag to the log of the emails, 2: the closing link tag. */
-				esc_html__( 'These students left or graduated, and the email that says so is not recorded as sent. Look in %1$sthe Log in Tools > Emails%2$s first. If it is not there, nothing on the site sends it again: write to the student yourself, with the words in Tools > Emails, and copy the people the email copies.', 'wpcredits-program-manager' ),
+				esc_html__( 'These students left or graduated, and the email that says so is not recorded as sent. Look in %1$sthe email log%2$s first. If it is not there, nothing on the site sends it again: write to the student yourself, with the words under Emails on the Administrator Dashboard, and copy the people the email copies.', 'wpcredits-program-manager' ),
 				'<a href="' . esc_url( WPCPM_Administrators_Cards::email_log_url() ) . '">',
 				'</a>'
 			),
@@ -516,7 +516,7 @@ final class WPCPM_Emails_Codes_Card {
 
 	/**
 	 * The emails' lists as rows: the student's name, the enrollment's key and, where the list says it, the email's name in
-	 * Tools > Emails.
+	 * Emails.
 	 *
 	 * @param array $entries Each enrollment's key with its `name`, and `email` where the list has one.
 	 * @return array[]

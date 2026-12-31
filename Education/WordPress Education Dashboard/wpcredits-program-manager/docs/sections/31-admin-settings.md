@@ -8,7 +8,7 @@ On the Administrator Dashboard, choose **Settings** in the side menu. The links 
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
 - A value the site cannot use is not saved. The old one stays, and the card says why.
 
-Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on. The other tools keep their settings on their own screens, under `WPCredits Program > Tools`.
+Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on.
 
 Below is only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
@@ -36,9 +36,15 @@ All five lists start as **Every Administrator**. A list with nobody on it is not
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
 | **Email each new student a link to set a password when their account is made** | Not ticked | A new mentor made from an application always gets the link |
-| **Email a mentor when a student is assigned to them** | Ticked | Its words are in `WPCredits Program > Tools > Emails` |
+| **Email a mentor when a student is assigned to them** | Ticked | Its words are under **Emails**, in the side menu |
 
-Step by step: [[Choose who is emailed]], [[See what the site sent to someone]].
+**Contact address in emails**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Contact address in emails** | Empty | The footer of every email names it. It also gets the replies to emails about enrollments, student registrations, student interests and mentor applications. Other replies go to the person who acted |
+
+Step by step: [[Choose who is emailed]], [[Change the signature, footer or contact address]].
 
 ### Settings: students
 
@@ -242,7 +248,7 @@ Step by step: [[Switch on two-factor sign-in for a role]], [[Give an Administrat
 
 ### The Mail tab
 
-You set nothing here. The tab shows the invitations that wait, and opens the email log.
+You set nothing here. The tab shows the invitations that wait, and opens the email texts and the email log.
 
 Step by step: [[See what the site sent to someone]], [[Edit an email]].
 

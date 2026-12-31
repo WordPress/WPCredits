@@ -346,6 +346,22 @@ KEY user_id (user_id)
 			$parts[] = $wpdb->prepare( 'to_email = %s', (string) $filters['exact_email'] );
 		}
 
+		// "Other email", and the area Other, are every row the log calls so: one stored under that name, and one under a name
+		// the catalog no longer holds, such as the welcome of a track that is not published any more.
+		$others = array(
+			'template' => WPCPM_Mail_Catalog::OTHER,
+			'module'   => WPCPM_Mail_Catalog::MODULE_OTHER,
+		);
+
+		foreach ( $others as $key => $other ) {
+			if ( isset( $filters[ $key ] ) && $other === (string) $filters[ $key ] ) {
+				$named   = 'module' === $key ? WPCPM_Mail_Catalog::modules() : WPCPM_Mail_Catalog::emails();
+				$named   = array_values( array_diff( array_map( 'strval', array_keys( $named ) ), array( $other ) ) );
+				$parts[] = $wpdb->prepare( $key . ' NOT IN ( ' . implode( ', ', array_fill( 0, count( $named ), '%s' ) ) . ' )', $named ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The column is one of two names written here, and there is one %s a name, counted here.
+				unset( $filters[ $key ] );
+			}
+		}
+
 		foreach ( array( 'module', 'recipient_type', 'template' ) as $key ) {
 			if ( isset( $filters[ $key ] ) && '' !== (string) $filters[ $key ] ) {
 				$parts[] = $wpdb->prepare( "{$key} = %s", (string) $filters[ $key ] ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The column is one of three names written here.

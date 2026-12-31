@@ -3491,7 +3491,7 @@ class WPCPM_Sponsor_Application {
 			/* translators: %s: the longest reason allowed, in characters. */
 			'sapp-reason-long'  => array( 'error', sprintf( __( 'Nothing was rejected. The reason is longer than %s characters: shorten it and reject the application again.', 'wpcredits-program-manager' ), number_format_i18n( self::MAX_NOTE ) ) ),
 			'sapp-no-email'     => array( 'error', __( 'That application holds no address WordPress can write to.', 'wpcredits-program-manager' ) ),
-			'sapp-not-sent'     => array( 'error', __( 'The message could not be handed off, so the application was left as it was. The Log tab of Tools > Emails says why.', 'wpcredits-program-manager' ) ),
+			'sapp-not-sent'     => array( 'error', __( 'The message could not be handed off, so the application was left as it was. The Email log, under Emails on the Administrator Dashboard, says why.', 'wpcredits-program-manager' ) ),
 			'sapp-busy'         => array( 'error', __( 'That application is being approved right now. Give it a minute, then look at it again.', 'wpcredits-program-manager' ) ),
 			'sapp-incomplete'   => array( 'error', __( 'That application holds no company name or no address, so there is nothing to create a record from.', 'wpcredits-program-manager' ) ),
 			'sapp-record'       => array( 'error', __( 'The sponsor record could not be saved just now. Press Approve again in a moment.', 'wpcredits-program-manager' ) ),

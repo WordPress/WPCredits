@@ -168,7 +168,7 @@ export function collect(W) {
   }
   const nextVisible = e => { let n = e.nextElementSibling; while (n && (!vis(n) || n.matches('input[type="hidden"]'))) n = n.nextElementSibling; return n; };
   for (const [form, list] of byForm) {
-    if (form.matches('.wpcpm-emails__filters, .wpcpm-roster__bar')) continue; // a filter bar is a grid, not a column (the roster's: class-wpcpm-institution-roster-view.php:458)
+    if (form.matches('.wpcpm-roster__bar')) continue; // a filter bar is a grid, not a column (the roster's: class-wpcpm-institution-roster-view.php:458)
     // The compact Viewing as is one row that wraps its Show under the box with the parts' tie (design 7, the parts' 2.4;
     // Gate B, 18 Dec): no form's last field over its action row.
     if (form.matches('.wpcpm-ui-viewing')) continue;
@@ -219,7 +219,7 @@ export function collect(W) {
     out.rowActions.push({ el: desc(b), border, bg: c.backgroundColor, h: box(b).h, padX: px(c.paddingLeft) + px(c.paddingRight), quiet: b.matches('.wpcpm-btn--quiet'), overview: !!b.closest('.wpcpm-institution__waiting, .wpcpm-institution__news, .wpcpm-report-card__waiting, .wpcpm-report-card__known'), secondary: b.matches('.wpcpm-btn--secondary'), alone: !!act && act.querySelectorAll('button, a').length === 1 });
   }
   out.filters = all('.subsubsub, .wpcpm-p-list__filters, .wpcpm-ui-filter').map(f => (f.matches('.subsubsub') ? 'wordpress-subsubsub' : 'chips'));
-  out.searches = all('.wpcpm-p-list__search, .wpcpm-ui-search, form.wpcpm-mapp-find, .wpcpm-inst-find .wpcpm-admin-combo, .wpcpm-emails__search').map(s => { const i = s.querySelector('input:not([type="hidden"])'); const l = s.querySelector('label'); if (!i || !l) return 'no-label'; const ib = box(i), lb = box(l); return `${lb.bottom <= ib.top + 1 ? 'label-above' : 'label-beside'} ${Math.round(ib.right - ib.left)}px`; });
+  out.searches = all('.wpcpm-p-list__search, .wpcpm-ui-search, form.wpcpm-mapp-find, .wpcpm-inst-find .wpcpm-admin-combo').map(s => { const i = s.querySelector('input:not([type="hidden"])'); const l = s.querySelector('label'); if (!i || !l) return 'no-label'; const ib = box(i), lb = box(l); return `${lb.bottom <= ib.top + 1 ? 'label-above' : 'label-beside'} ${Math.round(ib.right - ib.left)}px`; });
   out.itemHeads = all('.wpcpm-administrator__item-title, .wpcpm-queue-title, .wpcpm-ui-item__title').map(h => { const c = getComputedStyle(h); return `${px(c.fontSize)}/${c.fontWeight}`; });
   out.kvLabelColors = all('.wpcpm-app-answers tbody th, .wpcpm-mentee__table tbody th, .wpcpm-ui-table--keyvalue tbody th').map(e => getComputedStyle(e).color);
   out.overflow = { scrollWidth: document.documentElement.scrollWidth, viewport: W, cut: [...document.querySelectorAll('main *, #wpbody-content *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > W + 1 && !e.closest('.screen-reader-text, [hidden]') && getComputedStyle(e).position !== 'fixed'; }).slice(0, 12).map(desc) };
