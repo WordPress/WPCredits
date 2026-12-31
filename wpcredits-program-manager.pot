@@ -8,15 +8,15 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-31T06:11:27+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.150\n"
+"POT-Creation-Date: 2026-12-31T06:48:10+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.151\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
 
 #: includes/class-wpcpm-admin.php:56 includes/class-wpcpm-admin.php:57
 #: includes/class-wpcpm-overview.php:44
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1123
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1133
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1874
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1341
 #: includes/modules/class-wpcpm-sponsor-record-view.php:196
@@ -29,17 +29,17 @@ msgstr ""
 #: includes/class-wpcpm-admin.php:85 includes/class-wpcpm-admin.php:86
 #: includes/class-wpcpm-admin.php:142 includes/class-wpcpm-overview.php:285
 #: includes/class-wpcpm-resources.php:136
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1180
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1190
 #: includes/tools/class-wpcpm-handbook-assistant.php:1111
 msgid "Tools"
 msgstr ""
 
 #: includes/class-wpcpm-admin.php:113 includes/class-wpcpm-admin.php:114
 #: includes/class-wpcpm-overview.php:329
-#: includes/class-wpcpm-settings-screen.php:1195
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1162
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1181
-#: includes/modules/class-wpcpm-settings-cards.php:279
+#: includes/class-wpcpm-settings-screen.php:1221
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1172
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1191
+#: includes/modules/class-wpcpm-settings-cards.php:295
 #: includes/modules/class-wpcpm-settings-view.php:53
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:208
 #: includes/tools/class-wpcpm-handbook-assistant.php:1109
@@ -48,7 +48,7 @@ msgid "Settings"
 msgstr ""
 
 #: includes/class-wpcpm-bulk-screen.php:459
-#: includes/class-wpcpm-settings-screen.php:1364
+#: includes/class-wpcpm-settings-screen.php:1390
 #: includes/modules/class-wpcpm-enrollment-card.php:764
 #: includes/modules/class-wpcpm-enrollment-card.php:986
 #: includes/modules/class-wpcpm-enrollment-card.php:1357
@@ -98,7 +98,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-request.php:579
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:636
 #: includes/modules/class-wpcpm-people-move-card.php:570
-#: includes/modules/class-wpcpm-settings-cards.php:1773
+#: includes/modules/class-wpcpm-settings-cards.php:1791
 #: includes/modules/class-wpcpm-sponsor-offers.php:3004
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1194
 #: includes/modules/class-wpcpm-sponsors.php:1460
@@ -127,7 +127,7 @@ msgid "July to December %s"
 msgstr ""
 
 #: includes/class-wpcpm-content-access.php:701
-#: includes/modules/class-wpcpm-administrators-dashboard.php:404
+#: includes/modules/class-wpcpm-administrators-dashboard.php:409
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1564
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1215
 #: includes/modules/class-wpcpm-students-dashboard.php:967
@@ -192,7 +192,7 @@ msgstr ""
 #: includes/mail/class-wpcpm-mail-templates.php:1241
 #: includes/modules/class-wpcpm-institution-student-view.php:888
 #: includes/modules/class-wpcpm-settings-cards.php:87
-#: includes/modules/class-wpcpm-settings-cards.php:820
+#: includes/modules/class-wpcpm-settings-cards.php:838
 #: includes/modules/class-wpcpm-start-pages.php:256
 #: includes/modules/class-wpcpm-students-dashboard.php:146
 #: includes/modules/class-wpcpm-students-dashboard.php:733
@@ -209,7 +209,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-dashboard.php:287
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1168
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3519
-#: includes/modules/class-wpcpm-settings-cards.php:922
+#: includes/modules/class-wpcpm-settings-cards.php:940
 #: blocks/mentor-dashboard/editor.js:48
 msgid "Mentor Report Card"
 msgstr ""
@@ -219,14 +219,14 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions-dashboard.php:240
 #: includes/modules/class-wpcpm-institutions-dashboard.php:427
 #: includes/modules/class-wpcpm-institutions-dashboard.php:3348
-#: includes/modules/class-wpcpm-settings-cards.php:976
+#: includes/modules/class-wpcpm-settings-cards.php:994
 #: blocks/institution-dashboard/editor.js:48
 msgid "Institution Dashboard"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:104
 #: includes/mail/class-wpcpm-mail-templates.php:1244
-#: includes/modules/class-wpcpm-settings-cards.php:1044
+#: includes/modules/class-wpcpm-settings-cards.php:1062
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:172
 #: blocks/sponsor-dashboard/editor.js:48
 msgid "Sponsor Dashboard"
@@ -234,7 +234,7 @@ msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:119
 #: includes/mail/class-wpcpm-mail-templates.php:1245
-#: includes/modules/class-wpcpm-administrators-dashboard.php:237
+#: includes/modules/class-wpcpm-administrators-dashboard.php:242
 #: blocks/administrator-dashboard/editor.js:48
 msgid "Administrator Dashboard"
 msgstr ""
@@ -300,8 +300,8 @@ msgid "No sponsor has an account yet."
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:369 includes/class-wpcpm-ui.php:1591
-#: includes/class-wpcpm-ui.php:1795 includes/class-wpcpm-ui.php:2473
-#: includes/class-wpcpm-ui.php:2577
+#: includes/class-wpcpm-ui.php:1795 includes/class-wpcpm-ui.php:2488
+#: includes/class-wpcpm-ui.php:2592
 msgid "Show"
 msgstr ""
 
@@ -519,8 +519,8 @@ msgstr ""
 #: includes/class-wpcpm-notices.php:83
 #: includes/mail/class-wpcpm-mail-templates.php:1241
 #: includes/modules/class-wpcpm-administrators-cards.php:2947
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1135
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1167
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1145
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1177
 #: includes/modules/class-wpcpm-enrollment-card.php:417
 #: includes/modules/class-wpcpm-institution-roster-view.php:172
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1875
@@ -535,7 +535,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-people-move-card.php:694
 #: includes/modules/class-wpcpm-people-parity.php:2006
 #: includes/modules/class-wpcpm-resources-view.php:162
-#: includes/modules/class-wpcpm-settings-cards.php:110
+#: includes/modules/class-wpcpm-settings-cards.php:111
 #: includes/modules/class-wpcpm-sponsor-offers.php:2918
 #: includes/modules/class-wpcpm-sponsor-report-files.php:729
 #: includes/modules/class-wpcpm-students-sync.php:897
@@ -554,8 +554,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:2956
 #: includes/modules/class-wpcpm-administrators-cards.php:4296
 #: includes/modules/class-wpcpm-administrators-cards.php:4408
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1136
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1169
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1146
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1179
 #: includes/modules/class-wpcpm-mentor-card.php:1283
 #: includes/modules/class-wpcpm-mentor-impact-view.php:162
 #: includes/modules/class-wpcpm-mentor-impact-view.php:694
@@ -570,7 +570,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-people-move-card.php:697
 #: includes/modules/class-wpcpm-people-parity.php:2009
 #: includes/modules/class-wpcpm-resources-view.php:163
-#: includes/modules/class-wpcpm-settings-cards.php:111
+#: includes/modules/class-wpcpm-settings-cards.php:112
 #: includes/modules/class-wpcpm-sponsor-offers.php:3182
 msgid "Mentors"
 msgstr ""
@@ -578,13 +578,13 @@ msgstr ""
 #: includes/class-wpcpm-notices.php:85
 #: includes/mail/class-wpcpm-mail-catalog.php:76
 #: includes/modules/class-wpcpm-administrators-cards.php:2965
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1137
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1177
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1147
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1187
 #: includes/modules/class-wpcpm-cohort-timeline-view.php:797
 #: includes/modules/class-wpcpm-institutions.php:391
 #: includes/modules/class-wpcpm-resources-view.php:164
-#: includes/modules/class-wpcpm-settings-cards.php:112
-#: includes/modules/class-wpcpm-settings-cards.php:627
+#: includes/modules/class-wpcpm-settings-cards.php:113
+#: includes/modules/class-wpcpm-settings-cards.php:645
 msgid "Institutions"
 msgstr ""
 
@@ -592,10 +592,10 @@ msgstr ""
 #: includes/mail/class-wpcpm-mail-catalog.php:78
 #: includes/modules/class-wpcpm-administrators-cards.php:1486
 #: includes/modules/class-wpcpm-administrators-cards.php:1492
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1138
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1148
 #: includes/modules/class-wpcpm-resources-view.php:165
-#: includes/modules/class-wpcpm-settings-cards.php:114
-#: includes/modules/class-wpcpm-settings-cards.php:635
+#: includes/modules/class-wpcpm-settings-cards.php:115
+#: includes/modules/class-wpcpm-settings-cards.php:653
 #: includes/modules/class-wpcpm-sponsor-posts.php:848
 #: includes/modules/class-wpcpm-sponsors-view.php:919
 #: includes/modules/class-wpcpm-sponsors.php:231
@@ -606,12 +606,12 @@ msgstr ""
 
 #: includes/class-wpcpm-notices.php:87
 #: includes/class-wpcpm-settings-choices.php:682
-#: includes/class-wpcpm-settings-screen.php:1843
+#: includes/class-wpcpm-settings-screen.php:1867
 #: includes/mail/class-wpcpm-mail-templates.php:1245
 #: includes/modules/class-wpcpm-administrators.php:82
 #: includes/modules/class-wpcpm-mentor-engagement.php:372
 #: includes/modules/class-wpcpm-resources-view.php:166
-#: includes/modules/class-wpcpm-settings-cards.php:1589
+#: includes/modules/class-wpcpm-settings-cards.php:1607
 msgid "Administrators"
 msgstr ""
 
@@ -661,7 +661,7 @@ msgid "%1$s of %2$s"
 msgstr ""
 
 #: includes/class-wpcpm-program.php:437
-#: includes/class-wpcpm-settings-screen.php:328
+#: includes/class-wpcpm-settings-screen.php:330
 #: includes/modules/class-wpcpm-institution-export.php:175
 #: includes/modules/class-wpcpm-institution-import-form.php:341
 #: includes/modules/class-wpcpm-institution-import-form.php:556
@@ -672,7 +672,7 @@ msgstr ""
 
 #. translators: %s: how many things the reader has to act on, 1 or more. The same words stand for every number.
 #: includes/class-wpcpm-report-card-frame.php:47
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1129
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1139
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1871
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:711
 #, php-format
@@ -695,7 +695,7 @@ msgid "%1$s, step %2$d of %3$d"
 msgstr ""
 
 #: includes/class-wpcpm-report-card-frame.php:533
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1440
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1454
 #: includes/modules/class-wpcpm-institutions-dashboard.php:2300
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:1459
 msgid "Waiting for you"
@@ -723,8 +723,8 @@ msgid "Where to ask, what to read and what you can use."
 msgstr ""
 
 #: includes/class-wpcpm-resources.php:98
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1937
-#: includes/modules/class-wpcpm-settings-cards.php:95
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1951
+#: includes/modules/class-wpcpm-settings-cards.php:96
 #: includes/modules/class-wpcpm-sponsor-tools.php:433
 msgid "Tools from our sponsors"
 msgstr ""
@@ -737,7 +737,7 @@ msgid "Nothing to show here yet."
 msgstr ""
 
 #: includes/class-wpcpm-resources.php:116
-#: includes/class-wpcpm-settings-screen.php:1517
+#: includes/class-wpcpm-settings-screen.php:1543
 #: includes/help-center/class-wpcpm-help-center.php:404
 #: includes/modules/class-wpcpm-sponsor-application.php:1682
 #: includes/modules/class-wpcpm-students-dashboard.php:2879
@@ -772,7 +772,7 @@ msgid "How to do each of your tasks on this site."
 msgstr ""
 
 #: includes/class-wpcpm-resources.php:401
-#: includes/class-wpcpm-settings-screen.php:1564
+#: includes/class-wpcpm-settings-screen.php:1590
 #: includes/help-center/class-wpcpm-help-center-content.php:145
 #: includes/modules/class-wpcpm-administrator-guide-view.php:96
 msgid "Administrator guide"
@@ -797,7 +797,7 @@ msgstr ""
 
 #: includes/class-wpcpm-resources.php:433
 #: includes/modules/class-wpcpm-administrator-updates-view.php:329
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1149
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1159
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1911
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1373
 #: includes/modules/class-wpcpm-notices-view.php:112
@@ -846,7 +846,7 @@ msgstr ""
 msgid "Student"
 msgstr ""
 
-#: includes/class-wpcpm-settings-screen.php:2293
+#: includes/class-wpcpm-settings-screen.php:2317
 #: includes/class-wpcpm-ui.php:576
 #: includes/modules/class-wpcpm-institution-application.php:1698
 #: includes/modules/class-wpcpm-institution-application.php:1775
@@ -866,9 +866,9 @@ msgstr ""
 msgid "Required"
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1877
+#: includes/class-wpcpm-settings.php:1884
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2049
-#: includes/modules/class-wpcpm-settings-cards.php:702
+#: includes/modules/class-wpcpm-settings-cards.php:720
 msgid "Currently mentoring"
 msgstr ""
 
@@ -1094,27 +1094,27 @@ msgstr ""
 msgid "Clear all"
 msgstr ""
 
-#: includes/class-wpcpm-ui.php:2284
+#: includes/class-wpcpm-ui.php:2298
 msgid "To leave one out, clear the box; the others stay selected."
 msgstr ""
 
-#: includes/class-wpcpm-ui.php:2306
+#: includes/class-wpcpm-ui.php:2321
 msgid "Clear selection"
 msgstr ""
 
 #. translators: 1: how many rows of a list are selected, 2: how many of those are on other pages of the list, 1 or more.
-#: includes/class-wpcpm-ui.php:2352
+#: includes/class-wpcpm-ui.php:2367
 #, php-format
 msgid "%1$s selected, %2$s of them on other pages"
 msgstr ""
 
 #. translators: %s: a number of rows of a list, 0 or more: how many are selected. The same words stand for every number.
-#: includes/class-wpcpm-ui.php:2356 includes/class-wpcpm-ui.php:2402
+#: includes/class-wpcpm-ui.php:2371 includes/class-wpcpm-ui.php:2417
 #, php-format
 msgid "%s selected"
 msgstr ""
 
-#: includes/class-wpcpm-ui.php:2445
+#: includes/class-wpcpm-ui.php:2460
 #: includes/mail/class-wpcpm-mail-log-table.php:238
 #: includes/mail/class-wpcpm-mail-log-table.php:267
 #: includes/mail/class-wpcpm-mail-log.php:583
@@ -1140,6 +1140,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-applications-bulk-view.php:162
 #: includes/modules/class-wpcpm-mentor-card.php:1395
 #: includes/modules/class-wpcpm-mentor-card.php:1587
+#: includes/modules/class-wpcpm-mentor-checker-view.php:633
 #: includes/modules/class-wpcpm-mentors-view.php:1060
 #: includes/modules/class-wpcpm-mentors-view.php:1326
 #: includes/modules/class-wpcpm-mentors-view.php:1335
@@ -2642,7 +2643,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:1053
 #: includes/modules/class-wpcpm-administrators-cards.php:1059
 #: includes/modules/class-wpcpm-administrators-cards.php:1060
-#: includes/modules/class-wpcpm-administrators-dashboard.php:895
+#: includes/modules/class-wpcpm-administrators-dashboard.php:905
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1880
 #: includes/modules/class-wpcpm-institutions-dashboard.php:2501
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1345
@@ -2666,7 +2667,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:1855
 #: includes/modules/class-wpcpm-administrators-cards.php:5169
-#: includes/modules/class-wpcpm-administrators-dashboard.php:1767
+#: includes/modules/class-wpcpm-administrators-dashboard.php:1781
 #: includes/modules/class-wpcpm-institution-reports-view.php:998
 #: includes/modules/class-wpcpm-semester-report-screen.php:490
 #: includes/modules/class-wpcpm-sponsor-report-card.php:98
@@ -3053,7 +3054,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-group-sessions.php:2357
 #: includes/modules/class-wpcpm-group-sessions.php:3041
 #: includes/modules/class-wpcpm-institution-talks-view.php:1270
-#: includes/modules/class-wpcpm-mentor-application-queue.php:1371
+#: includes/modules/class-wpcpm-mentor-application-queue.php:1378
 #: includes/modules/class-wpcpm-mentor-applications-bulk-view.php:122
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1387
 #: includes/modules/class-wpcpm-mentor-card.php:1822
@@ -3526,8 +3527,9 @@ msgstr ""
 #. translators: who sent a Collaboration Agreement back or revoked it, when the Administrator's account holds no name: "... by an Administrator, with this note:".
 #: includes/modules/class-wpcpm-institution-agreement.php:4909
 #: includes/modules/class-wpcpm-institution-agreement.php:4959
-#: includes/modules/class-wpcpm-mentor-application-queue.php:2265
+#: includes/modules/class-wpcpm-mentor-application-queue.php:2272
 #: includes/modules/class-wpcpm-mentor-calls.php:2121
+#: includes/modules/class-wpcpm-mentor-checker-press.php:276
 msgid "an Administrator"
 msgstr ""
 
@@ -3743,10 +3745,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-export.php:180
 #: includes/modules/class-wpcpm-institution-roster-view.php:441
 #: includes/modules/class-wpcpm-institution-student-view.php:778
+#: includes/modules/class-wpcpm-mentor-checker-view.php:580
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2805
 #: includes/modules/class-wpcpm-students-dashboard.php:2487
 #: includes/modules/class-wpcpm-students-dashboard.php:2923
-#: includes/tools/class-wpcpm-mentor-checker.php:1109
 msgid "WordPress.org"
 msgstr ""
 
@@ -4179,7 +4181,7 @@ msgstr ""
 msgid "Choose the institution you teach at."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-application-queue.php:2203
+#: includes/modules/class-wpcpm-mentor-application-queue.php:2210
 #: includes/modules/class-wpcpm-student-registration-form.php:458
 #: includes/modules/class-wpcpm-student-registrations-tab.php:1045
 msgid "Agreed"
@@ -5122,7 +5124,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2091
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2106
-#: includes/modules/class-wpcpm-settings-cards.php:715
+#: includes/modules/class-wpcpm-settings-cards.php:733
 msgid "Past students"
 msgstr ""
 
