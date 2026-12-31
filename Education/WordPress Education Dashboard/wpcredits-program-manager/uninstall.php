@@ -36,6 +36,8 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-settings-screen
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-settings-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-help-folds.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-help-settings.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-notices-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-guide-jobs.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-settings-choices.php';

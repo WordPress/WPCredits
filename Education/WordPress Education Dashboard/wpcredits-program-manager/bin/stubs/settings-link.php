@@ -21,6 +21,10 @@ class WPCPM_Settings_View {
 		return self::url() . '#' . $set;
 	}
 
+	public static function group_url( $group ) {
+		return self::url() . '&group=' . $group;
+	}
+
 	public static function link( $set, $label ) {
 		return '<a href="' . esc_url( self::card_url( $set ) ) . '">' . esc_html( $label ) . '</a>';
 	}

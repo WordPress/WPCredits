@@ -1035,8 +1035,8 @@ $named_there = defined( 'WPCPM_Settings_Screen::TOOLS_WITH_SETTINGS' ) ? WPCPM_S
 sort( $keeping_own );
 sort( $named_there );
 
-ck( 'the tools the Connection tab names as keeping their settings on their own screens are the registry\'s tools that keep settings, all three of them',
-    array( $named_there, count( $keeping_own ) ), array( $keeping_own, 3 ) );
+ck( 'the tools the Connection tab names as keeping their settings on their own screens are the registry\'s tools that keep settings, both of them',
+    array( $named_there, count( $keeping_own ) ), array( $keeping_own, 2 ) );
 
 echo "\n=== The Student Duplicate Finder is out of sight once the site keeps the students' and mentors' record ===\n";
 

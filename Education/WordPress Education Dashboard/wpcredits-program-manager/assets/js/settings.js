@@ -2,15 +2,17 @@
  * A page of Settings: a few cards, each a form that saves only itself.
  *
  * So two changed cards need two Saves, and the first Save loads the page again without the other's change. This says on a
- * changed card that it is not saved yet, and asks before a Save, or a way off the page, the links to the other pages of
- * Settings among them, that would lose what was changed. With JavaScript off every card saves as before.
+ * changed card that it is not saved yet, and asks before a Save, a press of another button of the page that loads it again
+ * (Ask, Rebuild the index), or a way off the page, the links to the other pages of Settings among them, that would lose
+ * what was changed. With JavaScript off every card saves as before.
  *
  * An old link can name a card by an anchor alone, which the server never sees: when the card is on another page,
  * `data-wpcpm-elsewhere` has its address, and that page is opened.
  *
- * The words come from the page: `data-wpcpm-unsaved` for the card and `data-wpcpm-ask` for the question, whose `%s` is the
- * cards' names. The question is asked on the window, before the submit guard of forms.js on the document, which leaves a
- * submit alone that was stopped before it.
+ * The words come from the page: `data-wpcpm-unsaved` for the card, `data-wpcpm-ask` for the question before a Save and
+ * `data-wpcpm-leave` for the one before any other button, whose `%s` is the cards' names. The question is asked on the
+ * window, before the submit guard of forms.js on the document, which leaves a submit alone that was stopped before it.
+ * Asked by the browser afterward (`beforeunload`), a No would leave the button locked.
  */
 ( function () {
 	'use strict';
@@ -112,16 +114,17 @@
 		var mine = cards.some( function ( card ) {
 			return card.form === event.target;
 		} );
-		var others = mine ? changed( event.target ) : [];
-		var names = others.map( function ( card ) {
-			return '"' + card.title + '"';
-		} );
+		var names;
 
-		if ( ! mine ) {
+		if ( ! root.contains( event.target ) ) {
 			return;
 		}
 
-		if ( names.length && ! window.confirm( root.getAttribute( 'data-wpcpm-ask' ).replace( '%s', function () {
+		names = changed( mine ? event.target : null ).map( function ( card ) {
+			return '"' + card.title + '"';
+		} );
+
+		if ( names.length && ! window.confirm( root.getAttribute( mine ? 'data-wpcpm-ask' : 'data-wpcpm-leave' ).replace( '%s', function () {
 			return names.join( ', ' );
 		} ) ) ) {
 			event.preventDefault();

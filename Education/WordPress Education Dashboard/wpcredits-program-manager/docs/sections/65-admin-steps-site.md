@@ -147,13 +147,16 @@ The program's original tracks have no such button.
 
 With **On**, a student gets one reminder each time they go quiet, and the mentor gets a list.
 
-### Set up Need help?
+### Set up Need help? and the AI Mentor
 
-1. Go to `WPCredits Program > Tools > Need help?`.
-2. Tick **Switch it on**, choose who may ask, and press **Save settings**.
-3. Type a question under **Try a question** and press **Ask**.
+1. On the Administrator Dashboard, choose **Settings**, then **Need help? and AI Mentor**.
+2. On the card **Need help?**, tick **Need help? is on**, choose **Who can ask** and press **Save**.
+3. On the card **AI Mentor**, choose **Who can use the AI Mentor** and press **Save**.
+4. Open **Try a question**, type one and press **Ask**. Each press costs money.
 
-If an answer misses something that is in a guide, press **Rebuild the index**.
+The page opens again with the answer and the guides it comes from.
+
+**If it goes wrong:** The top of the page says what is wrong and where to put it right. If an answer misses something that is in a guide, open **How answers are made** and press **Rebuild the index**. If something could not be read, the page says what.
 
 ### Switch on two-factor sign-in for a role
 

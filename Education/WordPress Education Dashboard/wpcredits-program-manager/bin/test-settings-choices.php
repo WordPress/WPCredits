@@ -303,7 +303,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-search.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-sources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php';
-// The rows every settings form is drawn with, the Settings screen, and the three tools that draw their
+// The rows every settings form is drawn with, the Settings screen, and the tools that draw their
 // own settings on their own screens, as the plugin's loader requires them.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-rows.php';
@@ -320,6 +320,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
+require_once __DIR__ . '/stubs/help-quiet.php';
 
 /** The dashboards whose pages the landing-page rows link to. */
 class WPCPM_Mentors_Dashboard {
@@ -611,7 +612,6 @@ function draw_settings( $tab ) {
 function draw_tool( $scope ) {
 	$tools = array(
 		'tool:duplicate-finder'      => 'WPCPM_Duplicate_Finder',
-		'tool:handbook'              => 'WPCPM_Handbook',
 	);
 	$tool  = new $tools[ $scope ]();
 
@@ -1541,11 +1541,11 @@ ck( 'the Advanced tab draws the starting stage as a select, and the pipeline sta
         array( '' => array_combine( $stages, array_map( function ( $stage ) use ( $defaults ) { return array( $stage, in_array( $stage, $defaults['institution_active_stages'], true ), false ); }, $stages ) ) ),
     ) );
 
-// The card of Airtable's mentors chooses its two statuses, and the one tool with a choice among its settings draws it
-// in the Settings section of its own screen, from the same lists.
+// The card of Airtable's mentors chooses its two statuses, and the card How answers are made its models, from the same
+// lists as the tab's.
 $checker  = draw_settings( 'mentor-check-airtable' );
 $profiles = draw_settings( 'mentor-check-profiles' );
-$handbook = draw_tool( 'tool:handbook' );
+$handbook = draw_settings( 'answer-models' );
 
 ck( 'the card Mentors in Airtable draws its two statuses as selects of the Mentors table\'s statuses',
     array( select_options( $checker, 'checker_source_status' ), select_options( $checker, 'checker_target_status' ) ),
@@ -1553,8 +1553,8 @@ ck( 'the card Mentors in Airtable draws its two statuses as selects of the Mento
 
 // The provider lists no models, so the only list there could be is the default the plugin ships,
 // which offers no choice: the model stays the text input it always was.
-ck( 'and Need help?\'s Settings section draws the model as the text input it always was, holding the model saved, since the provider lists no models to choose from',
-    array( select_options( $handbook, 'handbook_model' ), false !== strpos( $handbook, '<input type="text" id="wpcpm-handbook_model" name="handbook_model" value="' . esc_attr( $defaults['handbook_model'] ) . '"' ) ),
+ck( 'and How answers are made draws the model as a box to type in, holding the model saved, since the provider lists no models to choose from',
+    array( select_options( $handbook, 'handbook_model' ), 1 === preg_match( '#<input [^>]*type="text"[^>]*name="handbook_model"[^>]* value="' . preg_quote( esc_attr( $defaults['handbook_model'] ), '#' ) . '"#', $handbook ) ),
     array( null, true ) );
 
 ck( 'and the course\'s title and address are typed, since learn.wordpress.org has no list to read',
@@ -1569,14 +1569,14 @@ ck( 'and the course\'s title and address are typed, since learn.wordpress.org ha
 $drawn_scopes = array();
 $want_scopes  = array();
 
-foreach ( array_merge( array( 'connection', 'advanced', 'tool:handbook' ), array_merge( ...array_values( WPCPM_Settings_Cards::GROUPS ) ) ) as $tab ) {
+foreach ( array_merge( array( 'connection', 'advanced' ), array_merge( ...array_values( WPCPM_Settings_Cards::GROUPS ) ) ) as $tab ) {
 	$own = WPCPM_Settings::scope_keys( 'advanced' === $tab ? 'advanced-options' : $tab );
 	sort( $own );
 
 	$drawn_scopes[ $tab ] = names_of( form_for( $tab ) );
 
-	// Need help?'s form also posts the AI Mentor persona, kept in its own option and no setting.
-	if ( 'tool:handbook' === $tab ) {
+	// The AI Mentor's form also posts its persona, kept in its own option and no setting.
+	if ( 'ai-mentor' === $tab ) {
 		$own[] = 'tutor_persona';
 		sort( $own );
 	}
@@ -1856,7 +1856,7 @@ ck( 'and a Save that changes no select leaves each as it was stored, a model the
 $stored_now['handbook_model'] = 'gemini-2.5-flash';
 store( $stored_now, $live );
 airtable_answers( true );
-$handbook_card = form_for( 'tool:handbook' );
+$handbook_card = form_for( 'answer-models' );
 press( browser_post( $handbook_card ) );
 $model_kept    = WPCPM_Settings::get()['handbook_model'];
 store( $stored_now, $live );

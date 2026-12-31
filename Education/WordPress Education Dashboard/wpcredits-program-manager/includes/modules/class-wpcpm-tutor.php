@@ -27,6 +27,9 @@ final class WPCPM_Tutor {
 	/** The option holding the persona: long text, so its own option, as the email templates are. */
 	const OPT_PERSONA = 'wpcpm_tutor_persona';
 
+	/** The persona's box on the card AI Mentor. */
+	const FIELD_PERSONA = 'tutor_persona';
+
 	/** The most characters the persona keeps. */
 	const PERSONA_MAX = 4000;
 
@@ -458,13 +461,33 @@ final class WPCPM_Tutor {
 	 *
 	 * A save that changes the text writes a row on the audit log (`WPCPM_Institution_Audit::record_tutor_persona()`):
 	 * who saved it and when, and the length and a short hash of the text before and after, never the text. The
-	 * Need help? tab sends the box with every Save settings, so a save that leaves the text as it was writes none.
+	 * card AI Mentor sends the box with every Save, so a save that leaves the text as it was writes none.
 	 *
-	 * @param string $text What was typed, unslashed.
+	 * Given the mark of the text the page was drawn with, a page opened earlier writes only what was changed on it, as
+	 * `WPCPM_Settings::save()` does for every setting: a text sent back as drawn is not written, and one changed on the
+	 * page and elsewhere since stays as stored.
+	 *
+	 * @param string $text  What was typed, unslashed.
+	 * @param string $drawn `persona_mark()` of the text the page was drawn with, or '' for none.
+	 * @return bool False when it was kept as stored because it changed elsewhere since the page was drawn.
 	 */
-	public static function save_persona( $text ) {
-		$text   = trim( mb_substr( sanitize_textarea_field( (string) $text ), 0, self::PERSONA_MAX, 'UTF-8' ) );
+	public static function save_persona( $text, $drawn = '' ) {
+		$text   = self::clean_persona( $text );
 		$before = trim( (string) get_option( self::OPT_PERSONA, '' ) );
+
+		// Anything but a mark is no mark, as `WPCPM_Settings::drawn_from()` has it.
+		if ( 1 === preg_match( '/^[a-f0-9]{32}$/', (string) $drawn ) ) {
+			$mine   = self::persona_mark( $text );
+			$stored = self::persona_mark( $before );
+
+			if ( $mine === $drawn ) {
+				return true;
+			}
+
+			if ( $stored !== $drawn && $stored !== $mine ) {
+				return false;
+			}
+		}
 
 		if ( '' === $text ) {
 			delete_option( self::OPT_PERSONA );
@@ -475,6 +498,29 @@ final class WPCPM_Tutor {
 		if ( $before !== $text && class_exists( 'WPCPM_Institution_Audit' ) ) {
 			WPCPM_Institution_Audit::record_tutor_persona( get_current_user_id(), self::persona_print( $before ), self::persona_print( $text ) );
 		}
+
+		return true;
+	}
+
+	/**
+	 * A persona as it is stored: plain text, cut to its most characters.
+	 *
+	 * @param string $text The text, unslashed.
+	 * @return string
+	 */
+	private static function clean_persona( $text ): string {
+		return trim( mb_substr( sanitize_textarea_field( (string) $text ), 0, self::PERSONA_MAX, 'UTF-8' ) );
+	}
+
+	/**
+	 * The mark of a persona, for the page that shows it and the save that comes from it (`WPCPM_Settings::fingerprint()`).
+	 * A browser sends every line break as two characters, whatever was stored, so they are read as one here.
+	 *
+	 * @param string $text The text.
+	 * @return string
+	 */
+	public static function persona_mark( $text ): string {
+		return WPCPM_Settings::fingerprint( str_replace( array( "\r\n", "\r" ), "\n", self::clean_persona( $text ) ) );
 	}
 
 	/**
@@ -667,8 +713,8 @@ final class WPCPM_Tutor {
 
 	/**
 	 * The counts of the last few UTC days, oldest first, today last: each day `Y-m-d` => every outcome of
-	 * OUTCOMES => how many turns ended so, 0 for none. The Need help? screen shows them under the AI
-	 * Mentor's settings.
+	 * OUTCOMES => how many turns ended so, 0 for none. The page Need help? and AI Mentor of Settings
+	 * shows them.
 	 *
 	 * @param int $days How many days, today included; at most COUNT_DAYS.
 	 * @return array<string, array<string, int>>

@@ -2,7 +2,7 @@
 /**
  * A student's question to their mentor, sent from Need help? (AI Mentor R2, 1.123.103).
  *
- * Behind one switch, **Send to mentors** on the Need help? screen, which ships off. This holds the switch's
+ * Behind one switch, **Let a student send a question to their mentor** on the card Need help? of Settings, which ships off. This holds the switch's
  * reader, the private post type a question is kept in, and the one decision every later caller asks first:
  * whether the signed-in account may send, and to whom (`mentor_of()`).
  *

@@ -1,6 +1,6 @@
 ## Tools you run on their own
 
-Every tool is under `WPCredits Program > Tools`. For a student with two records, see [[Handle two records for one person]].
+The tools are under `WPCredits Program > Tools`. The settings of **Need help?** are on the Administrator Dashboard, under **Settings**. For a student with two records, see [[Handle two records for one person]].
 
 ### Emails
 
@@ -193,22 +193,6 @@ It answers from the guides, the FAQ and the program's handbook. It sends the que
 
 A person can ask 60 questions a day, and the whole site 300. After that, people get the matching parts of the guides, without a written answer.
 
-See [[Set up Need help?]].
-
-#### Settings
-
-| Setting | At first | What to know |
-|---|---|---|
-| **Model** | `gemini-flash-latest` | Leave it as it is |
-| **Backup model** | `gemini-flash-lite-latest` | The AI Mentor and Need help? use it when the main model is busy or slow. It must be a model of the same AI provider as the main model. Empty turns it off |
-| **Who can ask** | **Mentors and administrators** | Nobody can ask without signing in |
-| **Questions per person per hour** | 20 | 0 means no hourly limit |
-| **Send to mentors** | Off | Lets students send a question to their mentor |
-| **Who can use the AI Mentor** | **Every student** | Or **Only the accounts listed below**. Students who are not on the list then lose the AI Mentor, and the next nightly run deletes their AI Mentor notes |
-| **AI Mentor for these accounts** | Empty | The list for **Only the accounts listed below**. Empty then means no student |
-| **AI Mentor persona** | Empty | How it speaks. Students can make it repeat this text |
-| **AI Mentor turns a day** | 30 | For each student |
-| **AI Mentor turns a day for all students together** | 300 | The most messages it answers in a day |
-| **Remember earlier sessions** | On | Off deletes nothing |
+See [[Set up Need help? and the AI Mentor]] and [[Settings: Need help? and AI Mentor]].
 
 The site deletes AI Mentor conversations and notes after 90 days.

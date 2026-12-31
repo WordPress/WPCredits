@@ -802,7 +802,7 @@ export function scenes({ graduation = false } = {}) {
     add('admin-dashboard', `cohort-timeline-${page}`, 'closed', DASH + `?wpcpm_view=cohort-timeline&wpcpm_page=${page}`);
   }
   // Settings: a page for each group of cards, as it opens and with every list and card open.
-  for (const [name, at] of [['forms', ''], ['emails', '&wpcpm_settings=emails'], ['students', '&wpcpm_settings=students'], ['mentors', '&wpcpm_settings=mentors'], ['institutions', '&wpcpm_settings=institutions'], ['areas', '&wpcpm_settings=areas'], ['sponsors', '&wpcpm_settings=sponsors'], ['checks', '&wpcpm_settings=checks']]) {
+  for (const [name, at] of [['forms', ''], ['emails', '&wpcpm_settings=emails'], ['students', '&wpcpm_settings=students'], ['mentors', '&wpcpm_settings=mentors'], ['institutions', '&wpcpm_settings=institutions'], ['areas', '&wpcpm_settings=areas'], ['sponsors', '&wpcpm_settings=sponsors'], ['help', '&wpcpm_settings=help'], ['checks', '&wpcpm_settings=checks']]) {
     add('admin-dashboard', `settings-${name}`, 'closed', DASH + '?wpcpm_view=settings' + at);
     add('admin-dashboard', `settings-${name}`, 'all-open', DASH + '?wpcpm_view=settings' + at, { act: { open: 'main' }, ...(name === 'checks' ? { widths: LIST_WIDTHS } : {}) });
   }
@@ -1008,7 +1008,6 @@ export function scenes({ graduation = false } = {}) {
   add('wpadmin', 'tools-emails-template-editor', 'invite-institution', ADMIN('wpcpm-tool-emails', 'templates') + '&edit=invite-institution');
   add('wpadmin', 'tools-emails-footer', 'default', ADMIN('wpcpm-tool-emails', 'footer'));
   add('wpadmin', 'tools-emails-log', 'default', ADMIN('wpcpm-tool-emails', 'log'));
-  add('wpadmin', 'tools-need-help', 'default', ADMIN('wpcpm-tool-handbook'));
   add('wpadmin', 'tools-duplicate-finder', 'default', ADMIN('wpcpm-tool-duplicate-finder'));
   add('wpadmin', 'tools-track-builder', 'default', ADMIN('wpcpm-tool-track-builder'));
   for (const t of ['connection', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings', t), { act: { openFirst: '#wpbody-content' }, note: 'the first Details fold open' });

@@ -927,7 +927,7 @@ function scenario( name, want, got ) {
 		[ 'wpcpm-students', 'accounts' ], [ 'wpcpm-students', 'registrations' ], [ 'wpcpm-students', 'interests' ], [ 'wpcpm-students', 'sync' ],
 		[ 'wpcpm-administrators', 'accounts' ], [ 'wpcpm-administrators', 'capabilities' ],
 		[ 'wpcpm-tools', '' ], [ 'wpcpm-tool-header-notices', '' ], [ 'wpcpm-tool-emails', 'templates' ], [ 'wpcpm-tool-emails', 'footer' ], [ 'wpcpm-tool-emails', 'log' ],
-		[ 'wpcpm-tool-handbook', '' ], [ 'wpcpm-tool-duplicate-finder', '' ], [ 'wpcpm-tool-track-builder', '' ],
+		[ 'wpcpm-tool-duplicate-finder', '' ], [ 'wpcpm-tool-track-builder', '' ],
 		[ 'wpcpm-settings', 'connection' ], [ 'wpcpm-settings', 'security' ], [ 'wpcpm-settings', 'mail' ], [ 'wpcpm-settings', 'advanced' ],
 	];
 	const wpadmin = all.filter( s => s.area === 'wpadmin' ).map( s => {
@@ -935,7 +935,7 @@ function scenario( name, want, got ) {
 		return [ q.get( 'page' ) || '', q.get( 'tab' ) || '' ];
 	} );
 	scenario( 'every wp-admin tab of every plugin screen is photographed', [], tabs.filter( ( [ p, t ] ) => ! wpadmin.some( ( [ a, b ] ) => a === p && b === t ) ).map( p => p.join( ' ' ) ) );
-	const groups = [ '', 'emails', 'students', 'mentors', 'institutions', 'areas', 'sponsors', 'checks' ];
+	const groups = [ '', 'emails', 'students', 'mentors', 'institutions', 'areas', 'sponsors', 'help', 'checks' ];
 	const paged = all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=settings' ) ).map( s => ( new URLSearchParams( s.path.split( '?' )[ 1 ] ).get( 'wpcpm_settings' ) || '' ) + ' ' + s.state );
 	scenario( 'every page of Settings is photographed as it opens and with everything open', groups.flatMap( g => [ g + ' closed', g + ' all-open' ] ), paged );
 	scenario( 'every page of Program updates is photographed: the updates, Notices and one notice', [ ' ', 'notices ', 'notices mentor' ], all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=updates' ) ).map( s => { const q = new URLSearchParams( s.path.split( '?' )[ 1 ] ); return ( q.get( 'wpcpm_updates' ) || '' ) + ' ' + ( q.get( 'wpcpm_notice_for' ) || '' ); } ) );

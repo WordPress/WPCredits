@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.151
+Stable tag: 1.123.152
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,7 +22,7 @@ The plugin is organized around five audiences:
 
 Students, Mentors, Institutions and Sponsors each get a custom role cloned from **Subscriber**, plus one marker capability that controls which content they can read. Administrators can read every level.
 
-Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tools are **Emails**, **Need help?** and the **Track Builder**.
+Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tools are **Emails** and the **Track Builder**.
 
 = Roles and capabilities =
 
@@ -211,6 +211,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.152 =
+
+**Need help?** and the **AI Mentor** have a page in **Settings** on the Administrator Dashboard, and no longer a screen in wp-admin.
+
+* **Need help? and AI Mentor** has a card for each, with who may use it, its limits and its own **Save**.
+* The top of the page says what is wrong, if something is, and links to where to put it right.
+* The questions and messages of the last 7 days show the total and the failures before you open them.
+* **How answers are made** has the model, the backup model, what the index holds and **Rebuild the index**, which says what it could not read.
+* **Try a question** asks once for each press. Loading the page again asks nothing.
+* On every page of **Settings**, the message after a **Save** has a green, amber or red bar.
+* The old address in wp-admin leads to the new page. The Administrator guide describes it, with the task **Set up Need help? and the AI Mentor**.
 
 = 1.123.151 =
 

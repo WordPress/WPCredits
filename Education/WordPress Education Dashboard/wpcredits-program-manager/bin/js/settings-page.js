@@ -37,9 +37,10 @@ function page( answer, withRoot = true, hash = '' ) {
 
 		return { form, says, querySelector: ( s ) => ( 'form' === s ? form : '.wpcpm-ui-fold__title' === s ? { textContent: title } : says ) };
 	} );
-	const words = { 'data-wpcpm-unsaved': 'Not saved.', 'data-wpcpm-ask': 'Lose %s?', 'data-wpcpm-elsewhere': '{"wpcpm-areas":"/settings/areas#wpcpm-areas"}' };
+	const other = {};
+	const words = { 'data-wpcpm-unsaved': 'Not saved.', 'data-wpcpm-ask': 'Lose %s?', 'data-wpcpm-leave': 'Go on without %s?', 'data-wpcpm-elsewhere': '{"wpcpm-areas":"/settings/areas#wpcpm-areas"}' };
 	const went = [];
-	const root = { querySelectorAll: () => cards, getAttribute: ( name ) => words[ name ], addEventListener: on( 'root' ) };
+	const root = { querySelectorAll: () => cards, contains: ( node ) => node === other || cards.some( ( card ) => card.form === node ), getAttribute: ( name ) => words[ name ], addEventListener: on( 'root' ) };
 	const window = { location: { hash, replace: ( to ) => went.push( to ) }, addEventListener: on( 'window' ), setTimeout: ( fn ) => fn(), confirm: ( text ) => { asked.push( text ); return answer; } };
 
 	vm.runInNewContext( source, {
@@ -62,7 +63,7 @@ function page( answer, withRoot = true, hash = '' ) {
 		went,
 		says: () => cards.map( ( card ) => card.says.textContent ),
 		change: ( n, value ) => { cards[ n ].form.values[ 0 ][ 1 ] = value; fire( 'root', 'input' ); },
-		press: ( n ) => fire( 'window', 'submit', { target: null === n ? {} : cards[ n ].form } ).prevented,
+		press: ( n ) => fire( 'window', 'submit', { target: 'outside' === n ? {} : 'other' === n ? other : cards[ n ].form } ).prevented,
 		leave: () => fire( 'window', 'beforeunload' ).prevented,
 		back: () => fire( 'window', 'pageshow' ),
 	};
@@ -94,9 +95,21 @@ ck( 'a Yes saves the one card', [ p.press( 0 ), p.asked.length, p.leave() ], [ f
 p.back();
 ck( 'and the page brought back by the Back button asks again', p.leave(), true );
 
+// Ask and Rebuild the index are forms of the page that save no card. forms.js locks their button on a submit nobody stopped,
+// so the question has to come before it: asked by the browser afterward, a No left the button locked.
 p = page( false );
 p.change( 1, '20' );
-ck( 'a form that is no card is not asked about', [ p.press( null ), p.asked ], [ false, [] ] );
+ck( 'a press that saves no card asks too, in its own words, and a No stops it before the button is locked', [ p.press( 'other' ), p.asked, p.leave() ], [ true, [ 'Go on without "Quiet students"?' ], true ] );
+p = page( true );
+p.change( 0, '20' );
+p.change( 1, '20' );
+ck( 'a Yes goes on, with no second question', [ p.press( 'other' ), p.asked, p.leave() ], [ false, [ 'Go on without "Public forms", "Quiet students"?' ], false ] );
+p = page( false );
+ck( 'and with nothing changed it asks nothing', [ p.press( 'other' ), p.asked ], [ false, [] ] );
+
+p = page( false );
+p.change( 1, '20' );
+ck( 'a form outside the page of Settings is left alone', [ p.press( 'outside' ), p.asked ], [ false, [] ] );
 
 p = page( true );
 ck( 'a page opened with no anchor stays', p.went, [] );

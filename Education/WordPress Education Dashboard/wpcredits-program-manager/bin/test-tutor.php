@@ -2392,7 +2392,7 @@ ck( 'and 1,200 characters padded with spaces to 8,192 bytes are answered, the sp
 echo "\n=== The daily counts of how turns ended (OWASP tutor review of 27 Nov 2026, small items) ===\n";
 
 // One option, not autoloaded, UTC day => outcome => a number: never any text. The last 14 days are kept and
-// older ones dropped on the next write. The Need help? screen shows the last seven.
+// older ones dropped on the next write. The Settings page shows the last seven.
 $GLOBALS['tutor_today'] = gmmktime( 10, 0, 0, 12, 3, 2026 );
 WPCPM_Tutor::for_tests( static function () { return $GLOBALS['tutor_today']; } );
 delete_option( WPCPM_Tutor::OPT_COUNTS );

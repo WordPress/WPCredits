@@ -374,7 +374,8 @@ KEY chunk_id (chunk_id)
 
 	/**
 	 * The index's state: `sources` (per key: `kind`, `audience`, `post_id`, `title`, `modified`,
-	 * `passages`, `indexed_at`) and, once a whole rebuild has run, `built_for`.
+	 * `passages`, `indexed_at`), once a whole rebuild has run `built_for`, and while the last one did not
+	 * read or write everything `failed` (`mark_failed()`).
 	 *
 	 * @return array
 	 */
@@ -406,6 +407,22 @@ KEY chunk_id (chunk_id)
 	public static function mark_built( string $version ): void {
 		$state              = self::state();
 		$state['built_for'] = $version;
+		unset( $state['failed'] );
+		update_option( self::OPT_STATE, $state, false );
+	}
+
+	/**
+	 * Record a rebuild that did not read or write everything: `failed`, with the version it ran under and when, so the
+	 * next one is not asked for at once (`WPCPM_Guide_Sources::maybe_schedule()`). `built_for` stays as it was.
+	 *
+	 * @param string $version The plugin's version.
+	 */
+	public static function mark_failed( string $version ): void {
+		$state           = self::state();
+		$state['failed'] = array(
+			'for' => $version,
+			'at'  => time(),
+		);
 		update_option( self::OPT_STATE, $state, false );
 	}
 

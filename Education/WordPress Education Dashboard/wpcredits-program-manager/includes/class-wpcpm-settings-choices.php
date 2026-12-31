@@ -204,7 +204,7 @@ final class WPCPM_Settings_Choices {
 	 * its name alone, so the one model this plugin knows to exist is the default it ships: an alias that always points at the current Gemini Flash and so cannot be retired out
 	 * from under a site. A list of that one model is no choice, since a select holding it and the
 	 * model saved would offer nothing to choose, so Need help?'s Model field is the text input it
-	 * always was until a provider lists more than the default (`WPCPM_Handbook::render_settings_rows()`).
+	 * always was until a provider lists more than the default (`WPCPM_Help_Settings::models()`).
 	 *
 	 * @return array<string, string> Model => the same model; the default alone.
 	 */

@@ -3471,7 +3471,9 @@ check( 'the settings save answers a failed nonce before the right, and a missing
 
 // A card posts to admin-post.php, where a form that lost its nonce field would end on an empty page.
 $_POST = array( 'action' => 'wpcpm_save_settings' );
+$_SERVER['REQUEST_METHOD'] = 'POST';
 run( 'handle_card_save (no settings form in the post)', array( new WPCPM_Settings_Screen(), 'handle_card_save' ) );
+unset( $_SERVER['REQUEST_METHOD'] );
 check( 'a card posted without its nonce field writes nothing, goes back to the settings and says the change was refused', flashed( 1, 'settings' ), 'refused' );
 $_POST = array();
 

@@ -103,7 +103,7 @@ class WPCPM_Institution_Audit {
 	const META_MENTOR_REC = '_wpcpm_log_mentor_rec';
 
 	/**
-	 * The mark of a row about a save that changed the AI Mentor's persona, the text the Need help? tab keeps
+	 * The mark of a row about a save that changed the AI Mentor's persona, the text the card AI Mentor keeps
 	 * for how the AI Mentor speaks: it holds `persona`, and none of the other keys is on such a row, so only
 	 * `tutor_persona_saves()` lists it. The row says who saved it and when, and the length and a short hash
 	 * of the text before and after, never the text: students can make the AI Mentor repeat it.

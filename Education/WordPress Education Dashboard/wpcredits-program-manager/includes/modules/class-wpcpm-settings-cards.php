@@ -1,6 +1,6 @@
 <?php
 /**
- * The cards of the Settings page: the program's own settings, nineteen cards with a Save each.
+ * The cards of the Settings page: the program's own settings, twenty-two cards with a Save each.
  *
  * @package WPCreditsProgramManager
  */
@@ -37,13 +37,20 @@ final class WPCPM_Settings_Cards {
 		'institutions' => array( 'school-accounts', 'agreements-reports' ),
 		'areas'        => array( 'areas' ),
 		'sponsors'     => array( 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page' ),
+		'help'         => array( 'need-help', 'ai-mentor', 'answer-models' ),
 	);
 
 	/**
 	 * The cards that start closed, each with its values in its head (`phrase()`): their pages are too long with every card
 	 * open. One opens by itself when its last Save has something to say.
 	 */
-	const FOLDED = array( 'quiet-students', 'mentor-check-profiles', 'sponsor-tools', 'sponsor-tiers' );
+	const FOLDED = array( 'quiet-students', 'mentor-check-profiles', 'sponsor-tools', 'sponsor-tiers', 'answer-models' );
+
+	/** The one setting of a card that may not be empty (`WPCPM_Settings::never_blank()`), by card: its default goes back in. */
+	const NEVER_BLANK = array(
+		'students-on-program' => 'student_statuses',
+		'answer-models'       => 'handbook_model',
+	);
 
 	/** The anchors old links name that are no card's own, and the card each means now. */
 	const OLD_ANCHORS = array( 'cohort-planning' => 'mentors-on-program' );
@@ -96,6 +103,9 @@ final class WPCPM_Settings_Cards {
 			'sponsor-tools'         => __( 'Tools from our sponsors', 'wpcredits-program-manager' ),
 			'sponsor-tiers'         => __( 'Sponsor tiers', 'wpcredits-program-manager' ),
 			'partners-page'         => __( 'Partners page', 'wpcredits-program-manager' ),
+			'need-help'             => __( 'Need help?', 'wpcredits-program-manager' ),
+			'ai-mentor'             => __( 'AI Mentor', 'wpcredits-program-manager' ),
+			'answer-models'         => __( 'How answers are made', 'wpcredits-program-manager' ),
 		);
 	}
 
@@ -113,6 +123,7 @@ final class WPCPM_Settings_Cards {
 			'institutions' => __( 'Institutions', 'wpcredits-program-manager' ),
 			'areas'        => __( 'Areas', 'wpcredits-program-manager' ),
 			'sponsors'     => __( 'Sponsors', 'wpcredits-program-manager' ),
+			'help'         => __( 'Need help? and AI Mentor', 'wpcredits-program-manager' ),
 		);
 	}
 
@@ -186,6 +197,9 @@ final class WPCPM_Settings_Cards {
 			'sponsor-tools'         => __( 'Where the sponsors\' live offers are shown, each with its claim button.', 'wpcredits-program-manager' ),
 			'sponsor-tiers'         => __( 'Whether the sponsor tiers count, and from which day.', 'wpcredits-program-manager' ),
 			'partners-page'         => __( 'The page on the site that lists the program\'s sponsors, and whether anybody can read it.', 'wpcredits-program-manager' ),
+			'need-help'             => __( 'The question box of the site. People ask in their own words and get an answer written from the guides.', 'wpcredits-program-manager' ),
+			'ai-mentor'             => __( 'The chat that helps students with their work on the program, from the same guides.', 'wpcredits-program-manager' ),
+			'answer-models'         => __( 'The site finds the matching passages of the guides, the FAQ and the handbook, and sends them with the question to the AI provider, which writes the answer.', 'wpcredits-program-manager' ),
 		) + WPCPM_Mentor_Checker_Cards::leads();
 
 		return isset( $leads[ $set ] ) ? $leads[ $set ] : '';
@@ -203,6 +217,8 @@ final class WPCPM_Settings_Cards {
 			'who-is-emailed'        => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
 			'student-mentor-emails' => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
 			'areas'                 => __( 'It counts for institutions that arrive from now on. The ones already assigned stay where they are.', 'wpcredits-program-manager' ),
+			'ai-mentor'             => __( 'It applies from the next message on. The next nightly run deletes the AI Mentor notes of students who can no longer use it.', 'wpcredits-program-manager' ),
+			'answer-models'         => __( 'It applies from the next question on. If the provider does not offer the model, students lose the AI Mentor until you save one that it offers.', 'wpcredits-program-manager' ),
 		);
 
 		return isset( $says[ $set ] ) ? $says[ $set ] : '';
@@ -228,6 +244,10 @@ final class WPCPM_Settings_Cards {
 	 * @return string
 	 */
 	private static function phrase( $set, array $settings ) {
+		if ( 'answer-models' === $set ) {
+			return WPCPM_Help_Folds::answers_said();
+		}
+
 		if ( 'quiet-students' === $set ) {
 			$modes = self::quiet_modes();
 			$mode  = isset( $modes[ $settings['student_flags_mode'] ] ) ? $settings['student_flags_mode'] : 'off';
@@ -310,20 +330,29 @@ final class WPCPM_Settings_Cards {
 		WPCPM_UI::register_assets();
 		wp_enqueue_style( self::STYLE, WPCPM_PLUGIN_URL . 'assets/css/settings.css', array( WPCPM_UI::STYLE ), WPCPM_VERSION );
 		wp_enqueue_script( self::STYLE, WPCPM_PLUGIN_URL . 'assets/js/settings.js', array(), WPCPM_VERSION, true );
+		// A link to a closed card opens it. The dashboard has the script already, wp-admin only from here.
+		WPCPM_Dashboard_Card::enqueue_opener();
 
 		printf(
-			'<div class="wpcpm-settings" data-wpcpm-settings data-wpcpm-unsaved="%1$s" data-wpcpm-ask="%2$s" data-wpcpm-elsewhere="%3$s">%4$s<h2 class="screen-reader-text">%5$s</h2>',
+			'<div class="wpcpm-settings" data-wpcpm-settings data-wpcpm-unsaved="%1$s" data-wpcpm-ask="%2$s" data-wpcpm-leave="%6$s" data-wpcpm-elsewhere="%3$s">%4$s<h2 class="screen-reader-text">%5$s</h2>',
 			esc_attr__( 'Changed, not saved yet.', 'wpcredits-program-manager' ),
 			/* translators: %s: the names of one or more cards of the Settings page, such as Quiet students. */
 			esc_attr__( 'You also changed %s and did not save it. If you save this card now, that change is lost. Save this card only?', 'wpcredits-program-manager' ),
 			esc_attr( (string) wp_json_encode( self::elsewhere( $group ) ) ),
 			self::links( $group ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::pages().
-			esc_html( self::group_titles()[ $group ] )
+			esc_html( self::group_titles()[ $group ] ),
+			/* translators: %s: the names of one or more cards of the Settings page, such as Quiet students. */
+			esc_attr__( 'You changed %s and did not save it. If you go on now, that change is lost. Go on?', 'wpcredits-program-manager' )
 		);
 		self::render_moved( $group );
 
-		foreach ( self::sets( $group ) as $set ) {
-			self::render( $set );
+		if ( 'help' === $group ) {
+			// The one page with more on it than cards: what is wrong, over them, and the folds beside them.
+			WPCPM_Help_Settings::render();
+		} else {
+			foreach ( self::sets( $group ) as $set ) {
+				self::render( $set );
+			}
 		}
 
 		echo '</div>';
@@ -416,7 +445,8 @@ final class WPCPM_Settings_Cards {
 		self::$drawn = array();
 		$title       = self::titles()[ $set ];
 		$folds       = in_array( $set, self::FOLDED, true );
-		$news        = array() !== self::$noted || WPCPM_Flash::peek( 'settings-scope' ) === $set;
+		$answers     = 'answer-models' === $set;
+		$news        = array() !== self::$noted || WPCPM_Flash::peek( 'settings-scope' ) === $set || ( $answers && WPCPM_Help_Folds::has_news() );
 
 		ob_start();
 		self::render_fields( $set, $settings );
@@ -435,6 +465,10 @@ final class WPCPM_Settings_Cards {
 		);
 		echo WPCPM_UI::intro( '', '', '', self::lead_html( $set ) );
 		self::render_messages( $set );
+
+		if ( $answers ) {
+			WPCPM_Help_Folds::render_answers();
+		}
 
 		if ( 'partners-page' === $set && ! self::can_publish( $settings ) ) {
 			// Nothing to press: the page is public, or cannot be.
@@ -456,6 +490,11 @@ final class WPCPM_Settings_Cards {
 			// Empty until the card is changed: the script writes the words in, and a screen reader hears them.
 			echo '<p class="wpcpm-settings__unsaved" role="status"></p>';
 			echo '</form>';
+		}
+
+		// After the card's own form: a form cannot hold another, and the script reads the first as the card's.
+		if ( $answers ) {
+			WPCPM_Help_Folds::render_index();
 		}
 
 		echo WPCPM_UI::card_close( $folds );
@@ -480,17 +519,30 @@ final class WPCPM_Settings_Cards {
 		$changed = WPCPM_Flash::peek( WPCPM_Settings_Screen::kept_channel( $set ) );
 		$noted   = array_merge( array_keys( self::$kept['problems'] ), is_array( $changed ) ? array_filter( $changed, 'is_string' ) : array() );
 
-		if ( 'students-on-program' === $set ) {
+		if ( isset( self::NEVER_BLANK[ $set ] ) ) {
 			$restored = WPCPM_Flash::peek( 'settings-defaults' );
-			$noted    = array_merge(
+			$noted    = array_merge( $noted, is_array( $restored ) ? array_intersect( array( self::NEVER_BLANK[ $set ] ), $restored ) : array() );
+		}
+
+		if ( 'students-on-program' === $set ) {
+			$noted = array_merge(
 				$noted,
-				is_array( $restored ) ? array_intersect( array( 'student_statuses' ), $restored ) : array(),
 				array() !== array_filter( (array) WPCPM_Flash::peek( 'settings-refused' ) ) ? array( 'student_statuses' ) : array(),
 				array() !== array_filter( (array) WPCPM_Flash::peek( 'settings-past-refused' ) ) ? array( 'past_statuses' ) : array()
 			);
 		}
 
 		return array_values( array_unique( $noted ) );
+	}
+
+	/**
+	 * Whether the last Save of the card being drawn has something to say about a setting, so the list it is in opens.
+	 *
+	 * @param string $name The setting.
+	 * @return bool
+	 */
+	public static function is_noted( $name ) {
+		return in_array( $name, self::$noted, true );
 	}
 
 	/**
@@ -555,6 +607,15 @@ final class WPCPM_Settings_Cards {
 				break;
 			case 'partners-page':
 				self::partners_page( $settings );
+				break;
+			case 'need-help':
+				WPCPM_Help_Settings::need_help( $settings );
+				break;
+			case 'ai-mentor':
+				WPCPM_Help_Settings::ai_mentor( $settings );
+				break;
+			case 'answer-models':
+				WPCPM_Help_Settings::models( $settings );
 				break;
 			default:
 				WPCPM_Mentor_Checker_Cards::render_fields( $set, $settings );
@@ -1248,7 +1309,7 @@ final class WPCPM_Settings_Cards {
 		return array();
 	}
 
-	/* ---- The controls, each noting what a message about it needs; the checker's cards draw theirs with them ---- */
+	/* ---- The controls, each noting what a message about it needs. `WPCPM_Help_Settings` and the checker's cards draw theirs with them too. ---- */
 
 	/**
 	 * A setting's control ID, noted with its name for the card's messages.
@@ -1439,6 +1500,64 @@ final class WPCPM_Settings_Cards {
 				'value'   => is_string( $typed ) ? $typed : $value,
 				'hint'    => $hint,
 				'attrs'   => array( 'placeholder' => $placeholder ),
+				'problem' => self::problem( $name ),
+			)
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * A setting that is several lines of text.
+	 *
+	 * @param string $name        The setting.
+	 * @param string $label       Its name.
+	 * @param string $hint        What it does.
+	 * @param string $value       What is stored.
+	 * @param string $placeholder What counts while it is empty, or ''.
+	 * @param int    $rows        How many lines the box shows.
+	 */
+	public static function area( $name, $label, $hint, $value, $placeholder = '', $rows = 4 ) {
+		$typed = self::typed( $name );
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field().
+		echo WPCPM_UI::field(
+			array(
+				'type'    => 'textarea',
+				'id'      => self::control( $name, $label ),
+				'name'    => $name,
+				'label'   => $label,
+				'value'   => is_string( $typed ) ? $typed : $value,
+				'rows'    => (int) $rows,
+				'hint'    => $hint,
+				'attrs'   => array( 'placeholder' => $placeholder ),
+				'problem' => self::problem( $name ),
+			)
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * A setting that is one of a list too long to show whole.
+	 *
+	 * @param string $name    The setting.
+	 * @param string $label   Its name.
+	 * @param string $hint    What it does.
+	 * @param array  $options Value => its words, the one stored among them.
+	 * @param string $value   What is stored.
+	 */
+	public static function pick( $name, $label, $hint, array $options, $value ) {
+		$typed = self::typed( $name );
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field().
+		echo WPCPM_UI::field(
+			array(
+				'type'    => 'select',
+				'id'      => self::control( $name, $label ),
+				'name'    => $name,
+				'label'   => $label,
+				'value'   => is_string( $typed ) ? $typed : $value,
+				'options' => $options,
+				'hint'    => $hint,
 				'problem' => self::problem( $name ),
 			)
 		);
@@ -1746,12 +1865,19 @@ final class WPCPM_Settings_Cards {
 			$said[] = array( 'warning', $sentence, isset( self::$drawn[ $name ] ) ? self::$drawn[ $name ]['id'] : '' );
 		}
 
-		if ( 'students-on-program' === $set && self::list_put_back() ) {
-			$said[] = array(
+		if ( self::was_put_back( $set ) ) {
+			$control = self::$drawn[ self::NEVER_BLANK[ $set ] ];
+			$said[]  = array(
 				'warning',
-				/* translators: %s: a list's name, such as Currently mentoring. */
-				sprintf( __( '%s cannot be empty, so the default list was put back.', 'wpcredits-program-manager' ), self::$drawn['student_statuses']['label'] ),
-				self::$drawn['student_statuses']['id'],
+				sprintf(
+					'answer-models' === $set
+						/* translators: %s: a setting's name, such as Model. */
+						? __( '%s cannot be empty, so the default was put back.', 'wpcredits-program-manager' )
+						/* translators: %s: a list's name, such as Currently mentoring. */
+						: __( '%s cannot be empty, so the default list was put back.', 'wpcredits-program-manager' ),
+					$control['label']
+				),
+				$control['id'],
 			);
 		}
 
@@ -1761,16 +1887,18 @@ final class WPCPM_Settings_Cards {
 	}
 
 	/**
-	 * Whether the last Save left Currently mentoring empty, so the default list went back in.
+	 * Whether the last Save left the card's setting that may not be empty so, and its default went back in.
 	 *
 	 * In wp-admin the plugin's own notice says so (`WPCPM_Settings::render_notices()`), which the dashboard never prints.
 	 *
+	 * @param string $set The card.
 	 * @return bool
 	 */
-	private static function list_put_back() {
-		$restored = is_admin() ? array() : WPCPM_Flash::peek( 'settings-defaults' );
+	private static function was_put_back( $set ) {
+		$name     = isset( self::NEVER_BLANK[ $set ] ) ? self::NEVER_BLANK[ $set ] : '';
+		$restored = is_admin() || '' === $name ? array() : WPCPM_Flash::peek( 'settings-defaults' );
 
-		if ( ! is_array( $restored ) || ! in_array( 'student_statuses', $restored, true ) ) {
+		if ( ! is_array( $restored ) || ! in_array( $name, $restored, true ) ) {
 			return false;
 		}
 

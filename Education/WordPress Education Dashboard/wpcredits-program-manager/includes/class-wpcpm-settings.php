@@ -62,6 +62,16 @@ class WPCPM_Settings {
 	private static $refused = array();
 
 	/**
+	 * Two settings that are one answer, each with its other half. Who can use the AI Mentor means the list while the
+	 * accounts are chosen: one person's choice and another's emptied list would take it from every student, and the next
+	 * nightly run would delete their notes (`write()`).
+	 */
+	const ONE_ANSWER = array(
+		'tutor_open'     => 'tutor_accounts',
+		'tutor_accounts' => 'tutor_open',
+	);
+
+	/**
 	 * The settings the last write kept as stored because they changed since the page was drawn and
 	 * the person changed them too (`write()`, 1.123.58). Read with `last_kept()`.
 	 *
@@ -508,6 +518,23 @@ class WPCPM_Settings {
 			),
 			// A card with no setting: its Save publishes the Partners page (`WPCPM_Settings_Screen::PUBLISH_PARTNERS`).
 			'partners-page'              => array(),
+			'need-help'                  => array(
+				'handbook_enabled',
+				'handbook_access',
+				'handbook_limit',
+				'handbook_to_mentors',
+			),
+			'ai-mentor'                  => array(
+				'tutor_open',
+				'tutor_accounts',
+				'tutor_turns',
+				'tutor_site_turns',
+				'tutor_memory',
+			),
+			'answer-models'              => array(
+				'handbook_model',
+				'handbook_backup_model',
+			),
 			'security'                   => array(
 				'two_factor_roles',
 				'mcp_enabled',
@@ -536,19 +563,6 @@ class WPCPM_Settings {
 			),
 			'tool:duplicate-finder'      => array(
 				'duplicate_delete_enabled',
-			),
-			'tool:handbook'              => array(
-				'handbook_enabled',
-				'handbook_model',
-				'handbook_backup_model',
-				'handbook_access',
-				'handbook_limit',
-				'handbook_to_mentors',
-				'tutor_open',
-				'tutor_accounts',
-				'tutor_turns',
-				'tutor_site_turns',
-				'tutor_memory',
 			),
 			'tool:emails'                => array(
 				'mail_contact',
@@ -670,10 +684,10 @@ class WPCPM_Settings {
 
 		$saved = self::write( $input, $keys, $drawn );
 
-		// Every save of the Need help? settings forgets which provider offers the model, the model moved or
-		// not: pressing Save settings there is how an Administrator who put the key right at the provider
-		// has it looked up again, with nothing else to clear.
-		if ( 'tool:handbook' === $scope && class_exists( 'WPCPM_Handbook_Answer' ) ) {
+		// Every save of How answers are made forgets which provider offers the model, the model moved or not:
+		// pressing Save there is how an Administrator who put the key right at the provider has it looked up
+		// again, with nothing else to clear.
+		if ( 'answer-models' === $scope && class_exists( 'WPCPM_Handbook_Answer' ) ) {
 			WPCPM_Handbook_Answer::forget_check();
 		}
 
@@ -1314,7 +1328,8 @@ class WPCPM_Settings {
 		// person changed is written, unless the stored value changed since the page was drawn too, to
 		// something else: then the stored value stays and the setting is named (`last_kept()`). A
 		// setting the form drew no fingerprint for is written as before; a refused one is already back
-		// to its stored value.
+		// to its stored value. Of two settings that are one answer (`ONE_ANSWER`), either one changed elsewhere holds the
+		// other too.
 		if ( is_array( $drawn ) ) {
 			foreach ( $keys as $key ) {
 				if ( ! isset( $drawn[ $key ] ) || array_key_exists( $key, self::last_refused() ) || ! array_key_exists( $key, $clean ) ) {
@@ -1330,15 +1345,17 @@ class WPCPM_Settings {
 				}
 
 				$stored = self::fingerprint( $current[ $key ] );
+				$half   = self::ONE_ANSWER[ $key ] ?? '';
+				$moved  = $stored !== $drawn[ $key ] || ( isset( $drawn[ $half ] ) && self::fingerprint( $current[ $half ] ) !== $drawn[ $half ] );
 
-				if ( $stored !== $drawn[ $key ] && $stored !== $mine ) {
+				if ( $moved && $stored !== $mine ) {
 					$clean[ $key ] = $current[ $key ];
 					self::$kept[]  = $key;
 				}
 			}
 		}
 
-		// Four fields that must never be blank. The mentor status and "Currently mentoring" are
+		// Five fields that must never be blank. The mentor status and "Currently mentoring" are
 		// what the mentors and students syncs filter the base by, and
 		// `WPCPM_Airtable::formula_in()` turns an empty list into no filter at all: a blank would
 		// make the next run read every row of the table, an account and a role for every SPAM and
@@ -1347,7 +1364,8 @@ class WPCPM_Settings {
 		// `start()`. The pipeline stages are how the institutions sync tells an institution that
 		// has left, so a blank list would count every institution as gone. The starting stage is
 		// what an approved application's institution is created at, and blank the approval would
-		// fall back to the same default without a word. The default goes back in and the screen
+		// fall back to the same default without a word. With no model Need help? writes no answer and
+		// no student has the AI Mentor. The default goes back in and the screen
 		// says so (`render_notices()`). Only a write that reads the field puts it back: a blank
 		// stored in a setting this save or patch does not read is its own tab's to put right, and
 		// a notice about it after another tab's Save would name a setting the manager never
@@ -1884,6 +1902,7 @@ class WPCPM_Settings {
 			'student_statuses'          => __( 'Currently mentoring', 'wpcredits-program-manager' ),
 			'institution_active_stages' => __( 'Institution pipeline stages', 'wpcredits-program-manager' ),
 			'institution_new_stage'     => __( 'Institution starting stage', 'wpcredits-program-manager' ),
+			'handbook_model'            => __( 'Model', 'wpcredits-program-manager' ),
 		);
 	}
 

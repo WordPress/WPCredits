@@ -187,7 +187,7 @@ class WPCPM_AI_Call {
 	 * A lookup's outcome is kept in MODEL_CHECK: that a provider offers the model, or that none does, for
 	 * twelve hours; that the provider refused the request, was busy, unreachable or failed with no status,
 	 * for MODEL_RETRY.
-	 * A key changed in Connectors forgets it (`watch_keys()`), so does a save of the Need help? settings
+	 * A key changed in Connectors forgets it (`watch_keys()`), so does a Save of How answers are made
 	 * (`WPCPM_Settings::save()`), and so does a check naming a provider no longer set up.
 	 *
 	 * @return string|WP_Error The provider's ID.

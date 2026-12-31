@@ -51,13 +51,15 @@ class WPCPM_Settings_Screen {
 	/**
 	 * The tabs, and the tools' sets, whose settings became cards, and the page of Settings that holds them now
 	 * (`WPCPM_Settings_Cards::GROUPS`): an address that names one opens that page, and a form of one, on a page
-	 * opened before the move, writes nothing and is sent there with why (`answer_moved_form()`). A tool that moves
-	 * with settings adds its set here.
+	 * opened before the move, writes nothing and is sent there with why (`answer_moved_form()`). And the sets of
+	 * tools' screens that became cards, which are no tabs: Need help? with the AI Mentor, and the Mentor Status
+	 * Checker. A tool that moves with settings adds its set here.
 	 */
 	const MOVED_TABS = array(
 		'people'                     => 'students',
 		'institutions'               => 'institutions',
 		'sponsors'                   => 'sponsors',
+		'tool:handbook'              => 'help',
 		'tool:mentor-status-checker' => 'mentors',
 	);
 
@@ -97,11 +99,11 @@ class WPCPM_Settings_Screen {
 	const MCP_LOG_ROWS = 100;
 
 	/**
-	 * The three tools that keep settings of their own, in the order the first line of the tab the screen
+	 * The two tools that keep settings of their own, in the order the first line of the tab the screen
 	 * opens on names them (`render_tools_lede()`): each keeps them in the Settings section of its own screen.
 	 * bin/test-admin-menu.php holds the list to the registry's tools that keep settings.
 	 */
-	const TOOLS_WITH_SETTINGS = array( 'duplicate-finder', 'handbook', 'emails' );
+	const TOOLS_WITH_SETTINGS = array( 'duplicate-finder', 'emails' );
 
 	/**
 	 * Boolean settings that no settings form draws yet, neither a tab of this screen nor a tool's
@@ -700,10 +702,14 @@ class WPCPM_Settings_Screen {
 			WPCPM_Flash::set( self::PUBLISH_PARTNERS, 'withdrawn' );
 		}
 
-		// The AI Mentor's persona is long text in its own option, drawn on the Need help? screen and saved by
-		// its form, after the nonce and the capability above. A save that does not carry the box leaves it.
-		if ( 'tool:handbook' === $scope && isset( $_POST['tutor_persona'] ) && class_exists( 'WPCPM_Tutor' ) ) {
-			WPCPM_Tutor::save_persona( wp_unslash( $_POST['tutor_persona'] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in WPCPM_Tutor::save_persona().
+		// The AI Mentor's persona is long text in its own option, drawn on the AI Mentor card and saved by its form,
+		// after the nonce and the capability above. A save that does not carry the box leaves it. It is no setting, so
+		// `WPCPM_Settings::save()` does not see its mark: the persona's own save reads it, by the settings' rule.
+		$persona_kept = false;
+
+		if ( 'ai-mentor' === $scope && class_exists( 'WPCPM_Tutor' ) && isset( $_POST[ WPCPM_Tutor::FIELD_PERSONA ] ) ) {
+			$mark         = isset( $_POST[ WPCPM_Settings::FIELD_DRAWN ][ WPCPM_Tutor::FIELD_PERSONA ] ) ? sanitize_text_field( wp_unslash( $_POST[ WPCPM_Settings::FIELD_DRAWN ][ WPCPM_Tutor::FIELD_PERSONA ] ) ) : '';
+			$persona_kept = ! WPCPM_Tutor::save_persona( wp_unslash( $_POST[ WPCPM_Tutor::FIELD_PERSONA ] ), $mark ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized in WPCPM_Tutor::save_persona().
 		}
 
 		// What the save did not write, for the page it goes back to (1.123.58): each refused setting's
@@ -733,6 +739,10 @@ class WPCPM_Settings_Screen {
 
 		if ( $people_left_on ) {
 			$kept_as_stored[] = 'people_on_site';
+		}
+
+		if ( $persona_kept ) {
+			$kept_as_stored[] = WPCPM_Tutor::FIELD_PERSONA;
 		}
 
 		if ( array() !== $kept_as_stored ) {
@@ -773,8 +783,21 @@ class WPCPM_Settings_Screen {
 	 * The Save of a card, which posts to admin-post.php. `handle_settings_save()` answers it on `admin_init`, before this
 	 * runs, and ends the request; a post that comes this far carried no nonce field, so it is refused with a page to
 	 * go back to rather than the empty one admin-post.php would leave.
+	 *
+	 * Anybody with an account reaches admin-post.php, by a link too, so the right and the method are asked first: nobody
+	 * but an Administrator who pressed Save is left a message.
 	 */
 	public function handle_card_save() {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : '';
+
+		if ( 'POST' !== $method ) {
+			wp_die( esc_html__( 'Press Save on the card, on the Settings page of the Administrator Dashboard.', 'wpcredits-program-manager' ), 405 );
+		}
+
 		$this->handle_settings_save();
 
 		self::flash_outcome( 'refused' );
@@ -992,7 +1015,7 @@ class WPCPM_Settings_Screen {
 	 * settings, the tool's own screen, whose Settings section is the form.
 	 *
 	 * A tool's scope names no tab: the address's `tab` is read through `sanitize_key()`, which would
-	 * take the colon out of `tool:handbook`, and the screen has no tab for a tool. The scope of a tool
+	 * take the colon out of `tool:emails`, and the screen has no tab for a tool. The scope of a tool
 	 * that is not registered, whose screen is therefore not there, goes back to this screen, and the
 	 * scope of one that is registered and not listed, which has no page either, to the Tools screen,
 	 * which draws its notice (`WPCPM_Tool::render_unlisted_notice()`).
@@ -1114,8 +1137,7 @@ class WPCPM_Settings_Screen {
 	 *
 	 * A save names what it saved, the tab or the tool, because Save on one tab leaves every other
 	 * tab as it was, and a bare "Settings saved." would read as though the whole screen had been.
-	 * A tab reads "Sponsors settings saved.", a tool "Settings saved for the Need help? tool.",
-	 * since a tool's name can end in a question mark. With no scope the sentence names nothing.
+	 * A tab reads "Security settings saved.", a tool "Settings saved for the Emails tool.". With no scope the sentence names nothing.
 	 *
 	 * @param string $scope The scope the save posted: a key of `WPCPM_Settings::scopes()`, or ''.
 	 * @return array<string, string[]> Outcome => array( notice type, sentence ).
@@ -1302,7 +1324,7 @@ class WPCPM_Settings_Screen {
 		if ( WPCPM_Settings_View::on_dashboard() ) {
 			printf(
 				'<p class="wpcpm-lede">%1$s <a href="%2$s">%3$s</a>.</p>',
-				esc_html__( 'The other settings of the program are on the Administrator Dashboard: public forms, who is emailed, students, mentors, institutions and sponsors.', 'wpcredits-program-manager' ),
+				esc_html__( 'The other settings of the program are on the Administrator Dashboard: public forms, who is emailed, students, mentors, institutions, sponsors, Need help? and the AI Mentor.', 'wpcredits-program-manager' ),
 				esc_url( WPCPM_Settings_View::url() ),
 				esc_html__( 'Open those settings', 'wpcredits-program-manager' )
 			);
@@ -1764,12 +1786,12 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * The first line of the tab the screen opens on: the three tools that keep settings of their own
+	 * The first line of the tab the screen opens on: the two tools that keep settings of their own
 	 * keep them on their own screens, each named with a link to its Settings section there, for the
 	 * manager who remembers them on this screen and opens it looking for them.
 	 *
 	 * Once the site keeps the students' and mentors' record, the Student Duplicate Finder has no
-	 * screen in the menu (`WPCPM_Duplicate_Finder::listed()`), so the line names the other two.
+	 * screen in the menu (`WPCPM_Duplicate_Finder::listed()`), so the line names the other one.
 	 *
 	 * Drawn only while the registry holds every tool it names: a tool a site's `wpcpm_tools` filter
 	 * took away has no screen to send anybody to, and the sentence names them all.
@@ -1794,18 +1816,16 @@ class WPCPM_Settings_Screen {
 
 		if ( $retired ) {
 			$sentence = sprintf(
-				/* translators: 1: Need help?, 2: Emails, each a tool's name as a link to the Settings section of its screen. */
-				esc_html__( '%1$s and %2$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
-				$links[0],
-				$links[1]
+				/* translators: %s: Emails, the tool's name as a link to the Settings section of its screen. */
+				esc_html__( 'The %s tool keeps its settings on its own screen, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
+				$links[0]
 			);
 		} else {
 			$sentence = sprintf(
-				/* translators: 1: Student Duplicate Finder, 2: Need help?, 3: Emails, each a tool's name as a link to the Settings section of its screen. */
-				esc_html__( 'The %1$s, %2$s and %3$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
+				/* translators: 1: Student Duplicate Finder, 2: Emails, each a tool's name as a link to the Settings section of its screen. */
+				esc_html__( 'The %1$s and %2$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
 				$links[0],
-				$links[1],
-				$links[2]
+				$links[1]
 			);
 		}
 

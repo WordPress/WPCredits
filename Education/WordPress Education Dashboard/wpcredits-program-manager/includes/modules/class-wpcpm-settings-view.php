@@ -127,6 +127,11 @@ final class WPCPM_Settings_View {
 	 * @return string
 	 */
 	public static function group_url( $group ) {
+		if ( 'help' === $group && ! self::on_dashboard() ) {
+			// In wp-admin the cards of Need help? and the AI Mentor stand on the tool's own screen.
+			return admin_url( 'admin.php?page=' . WPCPM_Admin_Redirects::PAGE_HELP );
+		}
+
 		$named = isset( WPCPM_Settings_Cards::GROUPS[ $group ] ) && array_key_first( WPCPM_Settings_Cards::GROUPS ) !== $group;
 
 		return $named ? (string) add_query_arg( array( self::ARG_PAGE => $group ), self::url() ) : self::url();

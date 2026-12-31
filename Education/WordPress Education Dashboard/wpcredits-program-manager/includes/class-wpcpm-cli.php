@@ -2153,13 +2153,24 @@ class WPCPM_CLI {
 		}
 
 		foreach ( $result as $key => $passages ) {
-			if ( 'lost' !== $key ) {
+			if ( ! in_array( $key, array( 'lost', 'problems' ), true ) ) {
 				WP_CLI::log( sprintf( '%1$s: %2$d passages', $key, (int) $passages ) );
 			}
 		}
 
 		if ( ! empty( $result['lost'] ) ) {
 			WP_CLI::error( 'The rebuild lost its lock before it finished. Run it again.' );
+		}
+
+		if ( ! empty( $result['problems'] ) ) {
+			$missed = array_filter(
+				array(
+					array() !== $result['problems']['pages'] ? sprintf( 'Not written: %s.', implode( ', ', $result['problems']['pages'] ) ) : '',
+					$result['problems']['handbook'],
+				)
+			);
+
+			WP_CLI::error( sprintf( 'The index is not complete. %s Run it again.', implode( ' ', $missed ) ) );
 		}
 
 		WP_CLI::success( 'Rebuilt the index.' );

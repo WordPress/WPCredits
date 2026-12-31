@@ -90,7 +90,7 @@
  *   skipped: nothing is removed, every whole entry is still written, and the sync stays ok.
  * - **A write the database refused fails the sync.** A handbook page whose write or removal failed is
  *   not counted as changed or removed, and the sync's result and stored state say how many failed, so
- *   the command line and the Need help? screen say it failed.
+ *   the command line and How answers are made say it failed.
  * - **The section titles of a guide** (`headings()`), for the search-words call: its own guide's
  *   distinct titles, in order, each cut to 80 characters, at most a limit.
  *
@@ -1358,6 +1358,33 @@ WPCPM_Guide_Sources::rebuild();
 ck( 'a rebuild while the handbook is down still rebuilds the pages and keeps every handbook passage', array( count( keys_like( 'handbook:' ) ), get_option( WPCPM_Guide_Sources::OPT_HANDBOOK )['ok'], count( chunk_ids() ) === count( $ids_before ) ), array( 12, false, true ) );
 $GLOBALS['remote'] = array( 'response' => array( 'code' => 200 ), 'body' => $hb_json );
 
+// A rebuild that did not read or write everything is not the one a release waits for: it says what failed, notes no
+// version, and is tried again an hour later rather than a minute, since every request asks whether one is due.
+world();
+$GLOBALS['remote'] = new WP_Error( 'x', 'down' );
+$r                 = WPCPM_Guide_Sources::rebuild();
+ck( 'with the handbook down a rebuild says why, and the version is not noted',
+    array( $r['problems'] ?? null, isset( WPCPM_Guide_Index::state()['built_for'] ) ),
+    array( array( 'pages' => array(), 'handbook' => 'The handbook could not be reached.', 'refused' => false ), false ) );
+$GLOBALS['cron'] = array();
+WPCPM_Guide_Sources::maybe_schedule();
+$soon  = scheduled_hooks();
+$state = WPCPM_Guide_Index::state();
+$state['failed']['at'] = time() - HOUR_IN_SECONDS;
+update_option( WPCPM_Guide_Index::OPT_STATE, $state, false );
+WPCPM_Guide_Sources::maybe_schedule();
+$later                  = scheduled_hooks();
+$GLOBALS['cron']        = array();
+$state['failed']['at']  = time();
+$state['failed']['for'] = '1.123.100';
+update_option( WPCPM_Guide_Index::OPT_STATE, $state, false );
+WPCPM_Guide_Sources::maybe_schedule();
+ck( 'the next one is due an hour after it, and at once after a release', array( $soon, $later, scheduled_hooks() ), array( array( 'wpcpm_guide_daily' ), array( 'wpcpm_guide_daily', 'wpcpm_guide_rebuild' ), array( 'wpcpm_guide_daily', 'wpcpm_guide_rebuild' ) ) );
+$GLOBALS['remote'] = array( 'response' => array( 'code' => 200 ), 'body' => $hb_json );
+$r                 = WPCPM_Guide_Sources::rebuild();
+$state             = WPCPM_Guide_Index::state();
+ck( 'and one that reads it all notes the version and forgets the failure', array( isset( $r['problems'] ), $state['built_for'] ?? '', isset( $state['failed'] ) ), array( false, '1.123.101', false ) );
+
 // A page that became a different one, a page deleted: a rebuild drops what is not at a listed path.
 unset( $GLOBALS['posts'][103] );
 WPCPM_Guide_Sources::rebuild( false );
@@ -1689,7 +1716,7 @@ $state                                = get_option( WPCPM_Guide_Sources::OPT_HAN
 ck( 'two pages moved and the database refuses one: only the one written counts as changed, and the sync fails, saying how many pages failed',
     array( $r['ok'], $r['changed'], $r['failed'], $r['error'], rows_of( 'handbook:90164' ), isset( WPCPM_Guide_Index::sources()['handbook:90164']['error'] ) ),
     array( false, 1, 1, $hb_failed( 1 ), 0, true ) );
-ck( 'and so does the stored state, which the Need help? screen and guides status read',
+ck( 'and so does the stored state, which How answers are made and guides status read',
     array( $state['ok'], $state['error'], isset( $state['failed'] ) ? $state['failed'] : null ), array( false, $hb_failed( 1 ), 1 ) );
 $GLOBALS['wpdb']->refuse = '';
 $r                       = WPCPM_Guide_Sources::sync_handbook( $temp );
@@ -1716,6 +1743,14 @@ $r                       = WPCPM_Guide_Sources::sync_handbook( $fixture_file );
 ck( 'a first sync with one page refused: eleven written, one failed, and the result is no success',
     array( $r['ok'], $r['changed'], $r['failed'], $r['error'] ), array( false, 11, 1, $hb_failed( 1 ) ) );
 WPCPM_Guide_Sources::daily();
+$GLOBALS['wpdb']->refuse = 'page:102';
+$GLOBALS['remote']       = array( 'response' => array( 'code' => 200 ), 'body' => $GLOBALS['hb_json'] );
+$page_refused            = WPCPM_Guide_Sources::rebuild()['problems'] ?? null;
+$GLOBALS['wpdb']->refuse = 'handbook:77962';
+$hb_refused              = WPCPM_Guide_Sources::rebuild()['problems'] ?? null;
+ck( 'a rebuild names each guide the database refused, tells a refused page of the handbook from a handbook not read, and notes no version',
+    array( $page_refused, $hb_refused, isset( WPCPM_Guide_Index::state()['built_for'] ) ),
+    array( array( 'pages' => array( get_post( 102 )->post_title ), 'handbook' => '', 'refused' => false ), array( 'pages' => array(), 'handbook' => $hb_failed( 1 ), 'refused' => true ), false ) );
 ck( 'the daily run records the same failure', array( get_option( WPCPM_Guide_Sources::OPT_HANDBOOK )['ok'], get_option( WPCPM_Guide_Sources::OPT_HANDBOOK )['failed'] ), array( false, 1 ) );
 $GLOBALS['wpdb']->refuse = '';
 

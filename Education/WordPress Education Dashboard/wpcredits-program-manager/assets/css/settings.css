@@ -49,6 +49,12 @@
 	grid-template-columns: minmax( 0, 1fr );
 }
 
+/* Short settings in a row stand on its last line, so their boxes are level when one name takes two lines. */
+
+.wpcpm-settings__row {
+	align-items: end;
+}
+
 /* Twice the class, to win over the space the shared parts put between two settings that follow each other. */
 
 .wpcpm-settings__forms.wpcpm-settings__forms > *,
@@ -159,6 +165,119 @@
 
 .wpcpm-settings__people .wpcpm-ui-choices__grid {
 	grid-template-columns: repeat( auto-fill, minmax( max( min( 100%, 220px ), calc( ( 100% - 3 * var( --wpcpm-f-apart ) ) / 4 ) ), 1fr ) );
+}
+
+/* ---------- Need help? and AI Mentor: what is wrong, over the cards; then the folds, 10px apart as a list's are ---------- */
+
+.wpcpm-settings__help,
+.wpcpm-settings__fold {
+	scroll-margin-top: var( --wpcpm-f-apart );
+}
+
+.wpcpm-wrap .wpcpm-settings__help,
+.wpcpm-wrap .wpcpm-settings__fold {
+	scroll-margin-top: calc( 32px + var( --wpcpm-f-apart ) );
+}
+
+.wpcpm-settings__problem + .wpcpm-settings__card {
+	margin-top: var( --wpcpm-f-block );
+}
+
+.wpcpm-settings__folds {
+	margin-top: var( --wpcpm-f-module );
+}
+
+/* What a card says of itself, then its facts: 16px, as between any two blocks of a card. */
+
+.wpcpm-settings__folds .wpcpm-ui-intro + .wpcpm-ui-facts,
+.wpcpm-settings__folds .wpcpm-ui-intro + .wpcpm-dashboard__message {
+	margin-top: var( --wpcpm-f-block );
+}
+
+/* A card's message in the color of what it says, as on the Sponsors and Talks pages (administrator.css). */
+
+.wpcpm-dashboard.wpcpm-administrator--settings.wpcpm-ui-on [data-wpcpm-card-message].is-success {
+	border-inline-start-color: var( --wpc-green, #1a7f37 );
+}
+
+.wpcpm-dashboard.wpcpm-administrator--settings.wpcpm-ui-on [data-wpcpm-card-message].is-warning {
+	border-inline-start-color: var( --wpcpm-f-amber );
+}
+
+.wpcpm-dashboard.wpcpm-administrator--settings.wpcpm-ui-on [data-wpcpm-card-message].is-error {
+	border-inline-start-color: var( --wpc-red, #b32d2e );
+}
+
+/* The button Rebuild the index is a form of its own, for both lists over it. The last list ends with a hairline; the
+   button stands 24px under it, not the 16px of what belongs to a list. */
+
+.wpcpm-settings .wpcpm-ui-fold--inner + .wpcpm-settings__rebuild {
+	margin-top: var( --wpcpm-f-apart );
+}
+
+.wpcpm-settings__rebuild > .wpcpm-ui-actions {
+	margin-top: 0;
+}
+
+/* What the index holds, an answer, and where the answer comes from. */
+
+.wpcpm-settings__sources,
+.wpcpm-settings__cited,
+.wpcpm-settings__answer {
+	color: var( --wpcpm-f-ink );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	overflow-wrap: break-word;
+}
+
+.wpcpm-settings__sources,
+.wpcpm-settings__cited,
+.wpcpm-settings__answer ul,
+.wpcpm-settings__answer ol {
+	margin-bottom: 0;
+	padding-inline-start: 20px;
+}
+
+.wpcpm-settings__sources {
+	list-style: disc;
+}
+
+.wpcpm-settings__sources > li,
+.wpcpm-settings__cited > li,
+.wpcpm-settings__answer li {
+	margin: 0;
+}
+
+.wpcpm-settings__sources > li + li {
+	margin-top: 4px;
+}
+
+.wpcpm-settings__answer > * {
+	margin-block: 0;
+}
+
+.wpcpm-settings__cited > li + li,
+.wpcpm-settings__answer > * + * {
+	margin-top: 8px;
+}
+
+/* The question box again, 24px under the answer to the last one: a block that is not the answer's. */
+
+.wpcpm-settings__answer + .wpcpm-ui-intro,
+.wpcpm-settings__cited + .wpcpm-ui-intro {
+	margin-top: var( --wpcpm-f-apart );
+}
+
+.wpcpm-settings__cited a,
+.wpcpm-settings__answer a,
+.wpcpm-settings__problem a {
+	color: var( --wpcpm-f-brand );
+}
+
+.wpcpm-wrap .wpcpm-settings__sources,
+.wpcpm-wrap .wpcpm-settings__cited,
+.wpcpm-wrap .wpcpm-settings__answer {
+	font-family: inherit;
+	font-size: 13px;
 }
 
 /* The link to the guide stands at the end of a sentence, so its line tells it from the words. */

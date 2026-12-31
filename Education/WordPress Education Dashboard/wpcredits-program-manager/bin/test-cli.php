@@ -2530,6 +2530,10 @@ ck( 'a rebuild that answers busy is the error', cli_lines( 'guides', array( 'rei
 WPCPM_Guide_Sources::$rebuild = array( 'page:5' => 40, 'lost' => true );
 ck( 'and one that lost its lock is an error too', array_slice( cli_lines( 'guides', array( 'reindex' ) ), -1 ), array( 'error: The rebuild lost its lock before it finished. Run it again.' ) );
 
+WPCPM_Guide_Sources::$rebuild = array( 'page:5' => 40, 'page:6' => 0, 'problems' => array( 'pages' => array( 'Mentor guide' ), 'handbook' => 'The handbook could not be reached.', 'refused' => false ) );
+ck( 'one that did not write or read everything ends in an error that names what it missed, after the sources it did write',
+    cli_lines( 'guides', array( 'reindex' ) ), array( 'log: page:5: 40 passages', 'log: page:6: 0 passages', 'error: The index is not complete. Not written: Mentor guide. The handbook could not be reached. Run it again.' ) );
+
 function guide_post( $id ) { $post = new WP_Post(); $post->ID = $id; return $post; }
 $GLOBALS['pages_by_path'] = array( 'student-guide' => guide_post( 5 ), 'faq' => guide_post( 9 ), 'other' => guide_post( 77 ) );
 WPCPM_Guide_Sources::$calls = array();

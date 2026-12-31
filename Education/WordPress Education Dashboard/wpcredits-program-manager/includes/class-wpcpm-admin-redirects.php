@@ -34,6 +34,8 @@ final class WPCPM_Admin_Redirects {
 	const PAGE_MENTORS = 'wpcpm-mentors';
 	/** The Sponsors screen's page, in the menu only until it has moved. */
 	const PAGE_SPONSORS = 'wpcpm-sponsors';
+	/** The screen of the tool Need help?, in the menu only while the dashboard has no page. */
+	const PAGE_HELP = 'wpcpm-tool-handbook';
 	/** The Mentor Status Checker's screen. */
 	const PAGE_CHECKER = 'wpcpm-tool-mentor-status-checker';
 	/** The Header notices tool's screen. An address may name one audience by its editor's id, which its row in the list has now. */
@@ -244,6 +246,15 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
+	 * Whether Need help? with the AI Mentor's settings has moved to the Settings page of the Administrator Dashboard.
+	 *
+	 * @return bool
+	 */
+	public static function help_moved(): bool {
+		return self::settings_moved() && class_exists( 'WPCPM_Help_Settings' );
+	}
+
+	/**
 	 * Whether the Mentor Status Checker has moved to the Administrator Dashboard: once the dashboard has a page, whoever
 	 * keeps the record. Until then wp-admin lists the tool and draws the same page.
 	 *
@@ -364,6 +375,7 @@ final class WPCPM_Admin_Redirects {
 			|| ( self::PAGE_STUDENTS === $asked && self::students_moved() )
 			|| ( self::PAGE_MENTORS === $asked && self::mentors_moved() )
 			|| ( self::PAGE_SPONSORS === $asked && self::sponsors_moved() )
+			|| ( self::PAGE_HELP === $asked && self::help_moved() )
 			|| ( self::PAGE_CHECKER === $asked && self::checker_moved() )
 			|| ( self::PAGE_NOTICES === $asked && self::notices_moved() );
 
@@ -410,6 +422,9 @@ final class WPCPM_Admin_Redirects {
 				return 'queue' === self::word( $query, 'tab' ) ? self::mentor_forms_target( $query ) : self::mentors_target( $query );
 			case self::PAGE_SPONSORS:
 				return self::sponsors_target( $query );
+			case self::PAGE_HELP:
+				// A question in the address opens the box to type it in. It is not carried over, and nothing is asked.
+				return (string) WPCPM_Help_Settings::url( '' !== self::text( $query, WPCPM_Handbook_Assistant::ARG ) ? WPCPM_Help_Settings::FOLD_TRY : '' );
 			case self::PAGE_CHECKER:
 				return self::checker_moved() ? (string) WPCPM_Administrators_Dashboard::view_url( 'mentor-status-checker' ) : '';
 			case self::PAGE_NOTICES:

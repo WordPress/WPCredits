@@ -870,13 +870,16 @@ The program's original tracks have no such button.
 
 With **On**, a student gets one reminder each time they go quiet, and the mentor gets a list.
 
-### Set up Need help?
+### Set up Need help? and the AI Mentor
 
-1. Go to `WPCredits Program > Tools > Need help?`.
-2. Tick **Switch it on**, choose who may ask, and press **Save settings**.
-3. Type a question under **Try a question** and press **Ask**.
+1. On the Administrator Dashboard, choose **Settings**, then **Need help? and AI Mentor**.
+2. On the card **Need help?**, tick **Need help? is on**, choose **Who can ask** and press **Save**.
+3. On the card **AI Mentor**, choose **Who can use the AI Mentor** and press **Save**.
+4. Open **Try a question**, type one and press **Ask**. Each press costs money.
 
-If an answer misses something that is in a guide, press **Rebuild the index**.
+The page opens again with the answer and the guides it comes from.
+
+**If it goes wrong:** The top of the page says what is wrong and where to put it right. If an answer misses something that is in a guide, open **How answers are made** and press **Rebuild the index**. If something could not be read, the page says what.
 
 ### Switch on two-factor sign-in for a role
 
@@ -1112,7 +1115,7 @@ Step by step: [Give a sponsor an account](#give-a-sponsor-an-account), [Review a
 
 ## Settings
 
-On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its seven pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**. The last link, **Site checks**, has nothing to set: it shows how the site's own tasks went. See [Read Scheduled tasks and health](#read-scheduled-tasks-and-health).
+On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its eight pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas**, **Sponsors** and **Need help? and AI Mentor**. The last link, **Site checks**, has nothing to set: it shows how the site's own tasks went. See [Read Scheduled tasks and health](#read-scheduled-tasks-and-health).
 
 - **Save** saves the card it is on and nothing else. If you change two cards, save each one.
 - If you leave a page with a change you did not save, your browser asks first.
@@ -1120,7 +1123,7 @@ On the Administrator Dashboard, choose **Settings** in the side menu. The links 
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
 - A value the site cannot use is not saved. The old one stays, and the card says why.
 
-Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
+Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on. The other tools keep their settings on their own screens, under `WPCredits Program > Tools`.
 
 Below is only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
@@ -1291,6 +1294,43 @@ The page starts as a draft. The site never publishes it by itself.
 
 Step by step: [Publish or hide the Partners page](#publish-or-hide-the-partners-page), [Set a sponsor's tier, term and mentors](#set-a-sponsor-s-tier-term-and-mentors), [Pause or stop a sponsorship](#pause-or-stop-a-sponsorship).
 
+### Settings: Need help? and AI Mentor
+
+If something is wrong, the top of the page says what it is and where to put it right.
+
+**Need help?**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Need help? is on** | Ticked | The AI Mentor works only while this is ticked |
+| **Who can ask** | **Mentors and Administrators** | Nobody can ask without signing in |
+| **Questions per person per hour** | 20 | 0 means no hourly limit |
+| **Let a student send a question to their mentor** | Not ticked | Tell mentors before you tick it |
+
+**AI Mentor**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Who can use the AI Mentor** | **Every student** | With **Only the accounts listed below**, the other students lose the AI Mentor, and the next nightly run deletes their AI Mentor notes |
+| **AI Mentor for these accounts** | Empty | While the list is used, empty means no student |
+| **Messages a day for each student** | 30 | From 1 to 200 |
+| **Messages a day for all students together** | 300 | From 1 to 10,000 |
+| **Remember what each student worked on between sessions** | Ticked | Taking the tick off deletes nothing |
+| **AI Mentor persona** | Empty | It is under **How the AI Mentor speaks**. Students can make the AI Mentor repeat this text |
+
+**How answers are made**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Model** | `gemini-flash-latest` | Leave it as it is. It cannot be empty. If the AI provider does not offer the model, students lose the AI Mentor |
+| **Backup model** | `gemini-flash-lite-latest` | Used when the model is busy or slow. It must be a model of the same AI provider. Empty turns it off |
+
+- The AI provider's key is in WordPress, under `Settings > Connectors`.
+- The site reads a guide or the FAQ again when it is saved, and the handbook once a day. **Rebuild the index** reads them all at once.
+- **Need help? questions in the last 7 days** and **AI Mentor messages in the last 7 days** show how each one ended. They hold no question, answer or message.
+
+Step by step: [Set up Need help? and the AI Mentor](#set-up-need-help-and-the-ai-mentor).
+
 ### The Security tab
 
 Claude can answer questions about:
@@ -1342,7 +1382,7 @@ Step by step: [Choose how long things are kept](#choose-how-long-things-are-kept
 
 ## Tools you run on their own
 
-Every tool is under `WPCredits Program > Tools`. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
+The tools are under `WPCredits Program > Tools`. The settings of **Need help?** are on the Administrator Dashboard, under **Settings**. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
 
 ### Emails
 
@@ -1535,23 +1575,7 @@ It answers from the guides, the FAQ and the program's handbook. It sends the que
 
 A person can ask 60 questions a day, and the whole site 300. After that, people get the matching parts of the guides, without a written answer.
 
-See [Set up Need help?](#set-up-need-help).
-
-#### Settings
-
-| Setting | At first | What to know |
-|---|---|---|
-| **Model** | `gemini-flash-latest` | Leave it as it is |
-| **Backup model** | `gemini-flash-lite-latest` | The AI Mentor and Need help? use it when the main model is busy or slow. It must be a model of the same AI provider as the main model. Empty turns it off |
-| **Who can ask** | **Mentors and administrators** | Nobody can ask without signing in |
-| **Questions per person per hour** | 20 | 0 means no hourly limit |
-| **Send to mentors** | Off | Lets students send a question to their mentor |
-| **Who can use the AI Mentor** | **Every student** | Or **Only the accounts listed below**. Students who are not on the list then lose the AI Mentor, and the next nightly run deletes their AI Mentor notes |
-| **AI Mentor for these accounts** | Empty | The list for **Only the accounts listed below**. Empty then means no student |
-| **AI Mentor persona** | Empty | How it speaks. Students can make it repeat this text |
-| **AI Mentor turns a day** | 30 | For each student |
-| **AI Mentor turns a day for all students together** | 300 | The most messages it answers in a day |
-| **Remember earlier sessions** | On | Off deletes nothing |
+See [Set up Need help? and the AI Mentor](#set-up-need-help-and-the-ai-mentor) and [Settings: Need help? and AI Mentor](#settings-need-help-and-ai-mentor).
 
 The site deletes AI Mentor conversations and notes after 90 days.
 

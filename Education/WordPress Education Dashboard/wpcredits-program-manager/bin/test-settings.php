@@ -293,7 +293,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-search.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-sources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php';
-// The AI Mentor's persona, which the Need help? screen draws and its Save keeps (AI Mentor R3).
+// The AI Mentor's persona, which the card AI Mentor draws and its Save keeps (AI Mentor R3).
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 // The rows every settings form is drawn with, and the settings screen with its own save handler,
 // pressed for real in the BUILDER-3 section below.
@@ -375,7 +375,7 @@ if ( ! class_exists( 'WPCPM_Lock' ) ) {
 // The track rules, whose comparison of a status with the past statuses the "Past students" section
 // below holds the save to: the real one, since a stand-in would only agree with itself.
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-definition.php';
-// The three tools that keep settings, whose own IDs and labels name the scopes their settings save
+// The two tools that keep settings, whose own IDs and labels name the scopes their settings save
 // under, and whose own screens draw those settings: the real classes, since a scope named from a
 // stand-in's ID would prove nothing.
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php';
@@ -383,6 +383,13 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
+// The Student Duplicate Finder's screen, drawn below for what every tool's screen with a Settings section does.
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicates-scan.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-rules.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-vault.php';
+function wp_next_scheduled( $hook ) { return false; }
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
 // And the Emails tool, which keeps no settings but is registered: the Mail tab links its Log through
 // the registry, so the real tool answers for its own address.
@@ -391,6 +398,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-emails.php';
 // Resources button opens and the screen's intros leave alone: the real list, since a stand-in's
 // address would only agree with itself.
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-assistant.php';
+require_once __DIR__ . '/stubs/help-quiet.php';
 // The enrollment ceilings the Institutions tab states: the real ones.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-import.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
@@ -608,11 +616,10 @@ function ck( $label, $actual, $expected ) {
 echo "=== Nothing the form renders is discarded ===\n";
 
 // Every form that saves settings: the Settings screen's tabs, the cards of the Settings page, and the Settings
-// section each of two tools draws on its own screen, all posting to the same handler.
+// section the Student Duplicate Finder draws on its own screen, all posting to the same handler.
 $screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php' );
 $tool_files    = array(
 	'duplicate-finder'      => 'includes/tools/class-wpcpm-duplicate-finder.php',
-	'handbook'              => 'includes/tools/class-wpcpm-handbook.php',
 );
 $tool_sources  = '';
 
@@ -850,9 +857,9 @@ ck( 'a boolean can be switched off', array( $saved['handbook_enabled'] ), array(
 $saved = WPCPM_Settings::save( array( 'handbook_enabled' => '1' ) );
 ck( 'and on again', array( $saved['handbook_enabled'] ), array( true ) );
 
-// Send to mentors (AI Mentor R2): off by default, on the Need help? screen's scope, read as `handbook_enabled` is.
+// Send to mentors (AI Mentor R2): off by default, on the Need help? card, read as `handbook_enabled` is.
 ck( 'Send to mentors ships off', array( WPCPM_Settings::defaults()['handbook_to_mentors'] ?? null ), array( false ) );
-ck( 'and belongs to the Need help? screen\'s scope', array( in_array( 'handbook_to_mentors', WPCPM_Settings::scope_keys( 'tool:handbook' ), true ) ), array( true ) );
+ck( 'and belongs to the Need help? card', array( in_array( 'handbook_to_mentors', WPCPM_Settings::scope_keys( 'need-help' ), true ) ), array( true ) );
 $saved = WPCPM_Settings::save( array( 'handbook_to_mentors' => '1' ) );
 ck( 'it can be switched on', array( $saved['handbook_to_mentors'] ), array( true ) );
 $saved = WPCPM_Settings::save( array( 'handbook_limit' => '35' ) );
@@ -860,11 +867,11 @@ ck( 'a save that does not name it leaves it as it was', array( $saved['handbook_
 $saved = WPCPM_Settings::save( array( 'handbook_to_mentors' => '' ) );
 ck( 'and it can be switched off again', array( $saved['handbook_to_mentors'] ), array( false ) );
 
-// The AI Mentor's settings (AI Mentor R3): the accounts it is open to and the messages a day, under Need help?'s scope.
+// The AI Mentor's settings (AI Mentor R3): the accounts it is open to and the messages a day, on the card of its own.
 ck( 'the AI Mentor is open to nobody and allows 30 messages a day by default',
     array( WPCPM_Settings::defaults()['tutor_accounts'] ?? null, WPCPM_Settings::defaults()['tutor_turns'] ?? null ), array( '', 30 ) );
-ck( 'both belong to the Need help? screen\'s scope',
-    array( in_array( 'tutor_accounts', WPCPM_Settings::scope_keys( 'tool:handbook' ), true ), in_array( 'tutor_turns', WPCPM_Settings::scope_keys( 'tool:handbook' ), true ) ), array( true, true ) );
+ck( 'both belong to the AI Mentor card',
+    array( in_array( 'tutor_accounts', WPCPM_Settings::scope_keys( 'ai-mentor' ), true ), in_array( 'tutor_turns', WPCPM_Settings::scope_keys( 'ai-mentor' ), true ) ), array( true, true ) );
 $saved = WPCPM_Settings::save( array( 'tutor_accounts' => "  student-a \n\nStudent-B\r\n", 'tutor_turns' => '45' ) );
 ck( 'the accounts are saved one a line, trimmed, blank lines gone, and the turns as a number',
     array( $saved['tutor_accounts'], $saved['tutor_turns'] ), array( "student-a\nStudent-B", 45 ) );
@@ -880,8 +887,8 @@ WPCPM_Settings::save( array( 'tutor_turns' => '30' ) );
 // decisions of 14 Dec 2026: every student by default, and the site's cap a setting, 300 as the code had it).
 ck( 'the AI Mentor is open to every student by default, and answers 300 messages a day for all students together',
     array( WPCPM_Settings::defaults()['tutor_open'] ?? null, WPCPM_Settings::defaults()['tutor_site_turns'] ?? null ), array( 'students', 300 ) );
-ck( 'both belong to the Need help? screen\'s scope',
-    array( in_array( 'tutor_open', WPCPM_Settings::scope_keys( 'tool:handbook' ), true ), in_array( 'tutor_site_turns', WPCPM_Settings::scope_keys( 'tool:handbook' ), true ) ), array( true, true ) );
+ck( 'both belong to the AI Mentor card',
+    array( in_array( 'tutor_open', WPCPM_Settings::scope_keys( 'ai-mentor' ), true ), in_array( 'tutor_site_turns', WPCPM_Settings::scope_keys( 'ai-mentor' ), true ) ), array( true, true ) );
 $saved = WPCPM_Settings::save( array( 'tutor_open' => 'listed' ) );
 ck( 'the list can be chosen', $saved['tutor_open'], 'listed' );
 $saved = WPCPM_Settings::save( array( 'tutor_open' => 'students' ) );
@@ -1409,7 +1416,7 @@ ck( 'and the notice reads that channel', false !== strpos( $settings_src, "WPCPM
 // And the stage an approved application's institution starts at, which a manager can reach on the
 // Advanced tab: blank, the approval would fall back to the same default without a word, so the
 // default goes back in and the notice names it as it names the other three.
-ck( 'the labels the notice prints are the four fields\' own', WPCPM_Settings::never_blank(), array( 'mentor_status' => 'Mentor status to sync', 'student_statuses' => 'Currently mentoring', 'institution_active_stages' => 'Institution pipeline stages', 'institution_new_stage' => 'Institution starting stage' ) );
+ck( 'the labels the notice prints are the five fields\' own', WPCPM_Settings::never_blank(), array( 'mentor_status' => 'Mentor status to sync', 'student_statuses' => 'Currently mentoring', 'institution_active_stages' => 'Institution pipeline stages', 'institution_new_stage' => 'Institution starting stage', 'handbook_model' => 'Model' ) );
 $filled = WPCPM_Settings::save( array( 'mentor_status' => 'Active' ) );
 ck( 'a filled field is saved as given', WPCPM_Settings::get()['mentor_status'], 'Active' );
 
@@ -2023,7 +2030,7 @@ $GLOBALS['umeta'] = array();
 
 echo "\n=== A save writes only the settings of the tab that posted it ===\n";
 
-// The screen is tabs, each its own form with its own Save, and three tools keep their settings on
+// The screen is tabs, each its own form with its own Save, and two tools keep their settings on
 // their own screens (the Settings design of 28 September 2026). A save that went on
 // writing every setting its input lacked would switch off every box and reset every leaving rule
 // the posting form does not draw, the first time one tab saved alone. So each form names its scope,
@@ -2079,8 +2086,7 @@ class Moved_Emails_Tool extends WPCPM_Emails {
 }
 
 /**
- * The tool registry, over the three real tools that keep settings and the Emails tool the Mail tab
- * links, less any a check takes out of it, as a site's `wpcpm_tools` filter may, or in place of
+ * The tool registry, over the real tools, the Emails tool the Mail tab links among them, less any a check takes out of it, as a site's `wpcpm_tools` filter may, or in place of
  * which it registers another by the same ID.
  */
 class WPCPM_Tools {
@@ -2234,20 +2240,20 @@ foreach ( array_keys( $defaults ) as $key ) {
 
 ck( 'every setting is in exactly one scope, so a setting added without one, or put in two, fails here', $not_once, array() );
 ck( 'and no scope names a setting that does not exist', array_values( array_diff( $in_scope, array_keys( $defaults ) ) ), array() );
-$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page' );
+$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page', 'need-help', 'ai-mentor', 'answer-models' );
 // The Partners page's card holds no setting, and a form only while its box can publish: bin/test-settings-view.php has it.
 $with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) ) );
 
-ck( 'the scopes are Connection, the nineteen cards of the Settings page in their order, Security and Advanced, then the three tools that keep settings; Mail saves nothing of its own',
+ck( 'the scopes are Connection, the twenty-two cards of the Settings page in their order, Security and Advanced, then the two tools that keep settings; Mail saves nothing of its own',
     array_keys( $scopes ),
-    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-options', 'tool:duplicate-finder', 'tool:handbook', 'tool:emails' ) ) );
-ck( 'the nineteen cards hold the 59 settings that moved, and no card has the name of a tab that saved another set, so a page opened before the move saves nothing',
-    array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced' ), array_keys( $scopes ) ) ) ),
-    array( 59, array() ) );
+    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-options', 'tool:duplicate-finder', 'tool:emails' ) ) );
+ck( 'the twenty-two cards hold the 70 settings that moved, and no card has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
+    array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced', 'tool:handbook' ), array_keys( $scopes ) ) ) ),
+    array( 70, array() ) );
 
 $tool_scopes = array();
 
-foreach ( array( new WPCPM_Duplicate_Finder(), new WPCPM_Handbook(), new WPCPM_Emails() ) as $tool ) {
+foreach ( array( new WPCPM_Duplicate_Finder(), new WPCPM_Emails() ) as $tool ) {
 	$tool_scopes[] = 'tool:' . $tool->id();
 }
 
@@ -2278,10 +2284,12 @@ $by_design = array(
 	'sponsor-tools'              => array( 'tools_students', 'tools_mentors' ),
 	'sponsor-tiers'              => array( 'sponsor_tiers_live', 'sponsor_tier_grace_until' ),
 	'partners-page'              => array(),
+	'need-help'                  => array( 'handbook_enabled', 'handbook_access', 'handbook_limit', 'handbook_to_mentors' ),
+	'ai-mentor'                  => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'tutor_' ); } ) ),
+	'answer-models'              => array( 'handbook_model', 'handbook_backup_model' ),
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
 	'advanced-options'           => array( 'institutions_on_site', 'people_shadow', 'people_on_site', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
 	'tool:duplicate-finder'      => array( 'duplicate_delete_enabled' ),
-	'tool:handbook'              => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'handbook_' ) || 0 === strpos( $key, 'tutor_' ); } ) ),
 	'tool:emails'                => array( 'mail_contact' ),
 );
 
@@ -2294,8 +2302,8 @@ $sorted = static function ( array $map ) {
 	return $map;
 };
 
-ck( 'each scope holds the settings the design gives its tab or tool, fifteen on the Mentor Status Checker\'s four cards and eleven for Need help? (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
-    array( $sorted( $scopes ), count( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ), count( $by_design['tool:handbook'] ) ),
+ck( 'each scope holds the settings the design gives its tab or tool, fifteen on the Mentor Status Checker\'s four cards and eleven for the cards of Need help? and the AI Mentor (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
+    array( $sorted( $scopes ), count( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ), count( array_merge( $by_design['need-help'], $by_design['ai-mentor'], $by_design['answer-models'] ) ) ),
     array( $sorted( $by_design ), 15, 11 ) );
 
 // Every setting stored at its default with every switch on, and a save handed the round-trip probe
@@ -2401,10 +2409,10 @@ ck( 'and naming no scope is the same as naming the empty one, from the same stor
 store_settings( $switched_on );
 WPCPM_Settings::save( array( 'tools_mentors' => '1' ), 'sponsor-tools' );
 $tools_after = WPCPM_Settings::get();
-WPCPM_Settings::save( array( 'handbook_model' => 'gemini-2.5-flash' ), 'tool:handbook' );
+WPCPM_Settings::save( array(), 'tool:duplicate-finder' );
 
 ck( 'a box of the card being saved that the input lacks is off, as an unticked box posts nothing, the boxes of the other cards stay on, and the same for a tool\'s switch',
-    array( $tools_after['tools_students'], $tools_after['tools_mentors'], $tools_after['sponsor_applications_enabled'], $tools_after['sponsor_home'], WPCPM_Settings::get()['handbook_enabled'] ),
+    array( $tools_after['tools_students'], $tools_after['tools_mentors'], $tools_after['sponsor_applications_enabled'], $tools_after['sponsor_home'], WPCPM_Settings::get()['duplicate_delete_enabled'] ),
     array( false, true, true, true, false ) );
 
 // The case the design names: a save of a sponsors' card handed the mentors' settings leaves them as stored.
@@ -2504,14 +2512,14 @@ ck( 'and says so naming the card, and goes back to it, with nothing compiled or 
     array( 'redirect', 'saved', 'sponsor-accounts', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=program&wpcpm_settings=sponsors#wpcpm-settings-sponsor-accounts', 0, 0 ) );
 
 store_settings( $switched_on );
-$ended  = press_tab( 'tool:handbook', array( 'handbook_model' => 'gemini-2.5-flash', 'auto_sync' => '' ) );
+$ended  = press_tab( 'tool:emails', array( 'mail_contact' => 'desk@example.org', 'auto_sync' => '' ) );
 $queued = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
 
 // Back to the tool's own screen, whose Settings section holds the tool's settings: the Settings
 // screen has no tab for them.
 ck( 'a tool\'s settings save under the tool\'s scope the same way, and go back to the tool\'s own screen, where its Settings section is',
     array( settings_changed_since( $switched_on ), $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'] ),
-    array( array( 'handbook_enabled', 'handbook_model', 'handbook_to_mentors', 'tutor_memory' ), 'tool:handbook', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook' ) );
+    array( array( 'mail_contact' ), 'tool:emails', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=footer' ) );
 
 // A tab this version does not have is refused whole: the save does not guess which settings the
 // form held, and writes none of them.
@@ -2706,10 +2714,12 @@ ck( 'the notice names the card, the tab or the tool that was saved',
         'sponsor-tools'              => array( 'success', '"Tools from our sponsors" is saved. It counts from now on.' ),
         'sponsor-tiers'              => array( 'success', '"Sponsor tiers" is saved. It counts from now on.' ),
         'partners-page'              => array( 'success', '"Partners page" is saved. It counts from now on.' ),
+        'need-help'                  => array( 'success', '"Need help?" is saved. It counts from now on.' ),
+        'ai-mentor'                  => array( 'success', '"AI Mentor" is saved. It counts from now on.' ),
+        'answer-models'              => array( 'success', '"How answers are made" is saved. It counts from now on.' ),
         'security'                   => array( 'success', 'Security settings saved.' ),
         'advanced-options'           => array( 'success', 'Advanced settings saved.' ),
         'tool:duplicate-finder'      => array( 'success', 'Settings saved for the Student Duplicate Finder tool.' ),
-        'tool:handbook'              => array( 'success', 'Settings saved for the Need help? tool.' ),
         'tool:emails'                => array( 'success', 'Settings saved for the Emails tool.' ),
     ) );
 
@@ -2726,8 +2736,8 @@ $GLOBALS['umeta']   = array();
 // drift: the scope's own, every setting for none, and nothing at all for a scope this version does
 // not have, which both refuse rather than read as every scope.
 ck( 'one answer says which settings a scope saves: every setting for none, the scope\'s own for a scope, and none at all for a scope this version does not have',
-    array( WPCPM_Settings::scope_keys( '' ), WPCPM_Settings::scope_keys( 'sponsor-tiers' ), WPCPM_Settings::scope_keys( 'tool:handbook' ), WPCPM_Settings::scope_keys( 'no-such-tab' ) ),
-    array( array_keys( $defaults ), $scopes['sponsor-tiers'], $scopes['tool:handbook'], null ) );
+    array( WPCPM_Settings::scope_keys( '' ), WPCPM_Settings::scope_keys( 'sponsor-tiers' ), WPCPM_Settings::scope_keys( 'tool:emails' ), WPCPM_Settings::scope_keys( 'no-such-tab' ) ),
+    array( array_keys( $defaults ), $scopes['sponsor-tiers'], $scopes['tool:emails'], null ) );
 
 $settings_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php' );
 
@@ -2843,6 +2853,20 @@ press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_
 ck( 'a refused setting is refused, not named as changed elsewhere, and its typing and sentence wait for the card',
     array( WPCPM_Settings::get()['mentor_course_link'], WPCPM_Settings::last_kept(), next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'mentor-applications' ) ); } ), $GLOBALS['umeta'][ $GLOBALS['signed_in'] ][ WPCPM_Flash::META ]['settings'] ?? null ),
     array( 'https://learn.example.test/course/two/', array(), array( 'values' => array( 'mentor_course_link' => 'http://learn.example.test/plain/' ), 'problems' => array( 'mentor_course_link' => 'Give a link that starts with https://. The link saved before was kept.' ) ), 'saved-except' ) );
+
+// Who can use the AI Mentor, and the list used while the accounts are chosen, are one answer in two settings.
+$ai_page = array_merge( $defaults, array( 'tutor_open' => 'students', 'tutor_accounts' => 'student-one', 'tutor_turns' => 30 ) );
+store_settings( $ai_page );
+$ai_drawn = array( 'tutor_open' => 'students', 'tutor_accounts' => 'student-one', 'tutor_turns' => '40', WPCPM_Settings::FIELD_DRAWN => drawn_post( 'ai-mentor' ) );
+$ai_saved = static function ( array $elsewhere, array $mine ) use ( $ai_page, $ai_drawn ) {
+	store_settings( array_merge( $ai_page, $elsewhere ) );
+	press_tab( 'ai-mentor', array_merge( $ai_drawn, $mine ) );
+	return array( WPCPM_Settings::get()['tutor_open'], WPCPM_Settings::get()['tutor_accounts'], WPCPM_Settings::get()['tutor_turns'], WPCPM_Settings::last_kept() );
+};
+ck( 'a list emptied on a page that said Every student is not the list of somebody who chose the accounts meanwhile: it stays, and is named', $ai_saved( array( 'tutor_open' => 'listed' ), array( 'tutor_accounts' => '' ) ), array( 'listed', 'student-one', 40, array( 'tutor_accounts' ) ) );
+ck( 'nor is a choice of the accounts one of a list emptied meanwhile', $ai_saved( array( 'tutor_accounts' => '' ), array( 'tutor_open' => 'listed' ) ), array( 'students', '', 40, array( 'tutor_open' ) ) );
+ck( 'with neither changed elsewhere, both are written', $ai_saved( array(), array( 'tutor_open' => 'listed', 'tutor_accounts' => 'student-two' ) ), array( 'listed', 'student-two', 40, array() ) );
+ck( 'and so is the message limit alone, whatever changed elsewhere', $ai_saved( array( 'tutor_open' => 'listed', 'tutor_accounts' => 'student-two' ), array() ), array( 'listed', 'student-two', 40, array() ) );
 
 ck( 'the fingerprint reads a value as text: an integer and its numeral, true and "1", false, null and "" are alike',
     array( WPCPM_Settings::fingerprint( 90 ) === WPCPM_Settings::fingerprint( '90' ), WPCPM_Settings::fingerprint( true ) === WPCPM_Settings::fingerprint( '1' ), WPCPM_Settings::fingerprint( false ) === WPCPM_Settings::fingerprint( null ), WPCPM_Settings::fingerprint( array( 'a' ) ) === WPCPM_Settings::fingerprint( array( 'b' ) ) ),
@@ -2964,7 +2988,7 @@ $noted       = array_keys( array_filter( $cards_apart, static function ( $card )
 
 ck( 'over all the pages, what a Save did stands on its own card and on no other, nor over a page',
     array( count( $cards_apart ) - 1, count( $noted ), false !== strpos( $cards_apart[ $noted[0] ], 'id="wpcpm-settings-mentor-applications"' ), substr_count( $whole_page, $kept_note ), substr_count( $whole_page, $rest_beside ) ),
-    array( 19, 1, true, 1, 1 ) );
+    array( 22, 1, true, 1, 1 ) );
 
 // And a Save of another card before the page is drawn leaves this one's warning waiting.
 $GLOBALS['signed_in'] = 86;
@@ -3269,7 +3293,7 @@ echo "\n=== The screen is tabs in WordPress's own bar, each tab its own form ===
 
 // The Settings design of 28 September 2026: seven tabs in core's own tab bar, each a form of its own
 // with its own Save posting the tab it is, so a save writes that tab's settings and leaves the rest
-// as they are; and each of the three tools that keep settings draws them in a Settings section on its
+// as they are; and each of the two tools that keep settings draws them in a Settings section on its
 // own screen, one form posting the tool's scope to the same handler. Drawn through the real screen
 // and the real tools, and read back the way a browser would post each form.
 
@@ -3472,12 +3496,11 @@ $want_tabs = array(
 $saving        = array( 'connection' => 'connection', 'security' => 'security', 'advanced' => 'advanced-options' );
 $settings_home = 'https://example.test/wp-admin/admin.php?page=wpcpm-settings';
 
-// The three tools that keep settings, each by its ID, its scope and the address of its Settings
+// The two tools that keep settings, each by its ID, its scope and the address of its Settings
 // section: its screen, or for the Emails tool the Signature and footer tab, where the footer that
 // names its contact address is.
 $keeping = array(
 	'duplicate-finder'      => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder',
-	'handbook'              => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook',
 	'emails'                => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=footer',
 );
 
@@ -3522,7 +3545,7 @@ $settings_of = static function ( array $tabs ) {
 
 	foreach ( $tabs as $slug ) {
 		foreach ( forms_of( 'program' === $slug ? draw_program() : draw_settings( $slug ) ) as $form ) {
-			$names = array_merge( $names, array_diff( $form['fields'], array( 'action', '_wpnonce', WPCPM_Settings_Screen::PUBLISH_PARTNERS ) ) );
+			$names = array_merge( $names, array_diff( $form['fields'], array( 'action', '_wpnonce', WPCPM_Settings_Screen::PUBLISH_PARTNERS, 'tutor_persona', WPCPM_Help_Settings::FIELD_QUESTION ) ) );
 		}
 	}
 
@@ -3546,7 +3569,7 @@ ck( 'with no page of the dashboard, every setting but the tools\' own is on this
 $GLOBALS['dashboard_page'] = 'https://example.test/administrator-dashboard/';
 $moved_tabs                = array( 'connection', 'security', 'mail', 'advanced' );
 $moved_first               = draw_settings( null );
-$moved_line                = 'The other settings of the program are on the Administrator Dashboard: public forms, who is emailed, students, mentors, institutions and sponsors. Open those settings.';
+$moved_line                = 'The other settings of the program are on the Administrator Dashboard: public forms, who is emailed, students, mentors, institutions, sponsors, Need help? and the AI Mentor. Open those settings.';
 
 ck( 'with one, the bar has no tab for the program\'s settings, and the tabs hold every other setting and none of theirs',
     array( array_column( tab_bar_of( $moved_first ), 1 ), $settings_of( $moved_tabs ) ),
@@ -3593,7 +3616,7 @@ ck( 'a tab with no sections to draw draws no form, no field and no Save, and say
 
 $fallbacks = array();
 
-foreach ( array( 'none' => null, 'empty' => '', 'unknown' => 'no-such-tab', 'a tool\'s scope' => 'tool:handbook', 'the Tools tab, which is gone' => 'tools' ) as $case => $asked ) {
+foreach ( array( 'none' => null, 'empty' => '', 'unknown' => 'no-such-tab', 'a tool\'s scope' => 'tool:emails', 'the Tools tab, which is gone' => 'tools' ) as $case => $asked ) {
 	$html  = draw_settings( $asked );
 	$shown = array();
 
@@ -3646,20 +3669,30 @@ $program_forms = forms_of( draw_program() );
 $cards_drawn   = array();
 $cards_want    = array();
 
+// Two forms of the page save no setting: Rebuild the index and Try a question, each with its own press.
+$other_forms = array();
+
 foreach ( $program_forms as $form ) {
+	if ( null === $form['tab'] ) {
+		$other_forms[] = $form['fields'];
+		continue;
+	}
+
 	$cards_drawn[] = array( $form['tab'], $form['nonce'], $form['saves'], $form['fields'], false !== strpos( $form['open'], 'action="https://example.test/wp-admin/admin-post.php"' ), preg_match( '#<button type="submit"[^>]*>Save<span class="screen-reader-text"> ([^<]+)</span></button>#', $form['body'], $save_of ) ? html_entity_decode( $save_of[1], ENT_QUOTES ) : null );
 	$on_a_form     = array_merge( $on_a_form, array_diff( $form['fields'], array( 'action' ) ) );
 }
 
 foreach ( array_intersect_key( WPCPM_Settings_Cards::titles(), array_flip( $with_settings ) ) as $set => $title ) {
-	$own = array_merge( array( 'action' ), WPCPM_Settings::scope_keys( $set ) );
+	// The AI Mentor's form also posts its persona, which is no setting: it is kept in its own option.
+	$own = array_merge( array( 'action' ), WPCPM_Settings::scope_keys( $set ), 'ai-mentor' === $set ? array( 'tutor_persona' ) : array() );
 	sort( $own );
 	$cards_want[] = array( $set, true, 1, $own, true, $title );
 }
 
-ck( 'the fourteen cards with settings are a form each, in the design\'s order, with the nonce and one Save that names its card, each holding exactly the settings a save of it writes',
+ck( 'the twenty-one cards with settings are a form each, in the design\'s order, with the nonce and one Save that names its card, each holding exactly the settings a save of it writes',
     array( array_column( $cards_drawn, 0 ), $cards_drawn ),
     array( $with_settings, $cards_want ) );
+ck( 'and the page has two forms more, which hold no setting: Rebuild the index and Try a question', $other_forms, array( array( '_wpnonce', 'action' ), array( '_wpnonce', 'action', WPCPM_Help_Settings::FIELD_QUESTION ) ) );
 
 // Point 1 of the review: the Save of one card leaves every other setting exactly as it is stored. Every setting off
 // its default, the form drawn and posted as a browser would post it, untouched first: nothing at all may change, with
@@ -3727,7 +3760,7 @@ foreach ( $with_settings as $set ) {
 
 $GLOBALS['users'] = array();
 
-ck( 'the Save of each of the eighteen cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
+ck( 'the Save of each of the twenty-one cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
     $cards_kept, array_fill_keys( $with_settings, array( 'untouched' => true, 'without fingerprints' => true, 'every setting changed' => true ) ) );
 ck( 'and a Save with nothing changed writes nothing on its own card either, with the fingerprints and without them, while one with changes does',
     $cards_wrote, array_fill_keys( $with_settings, array( 0, 0, true ) ) );
@@ -3782,10 +3815,7 @@ foreach ( array_keys( $keeping ) as $id ) {
 		$forms,
 		$button_ids[1],
 	);
-	// Need help?'s form also posts the AI Mentor persona, which is no setting: it is kept in its own option.
-	$fields       = 'handbook' === $id ? array_merge( $own, array( 'tutor_persona' ) ) : $own;
-	sort( $fields );
-	$want[ $id ]  = array( 1, 'tool:' . $id, $own, array( array( ' method="post" action=""', 'tool:' . $id, true, 1, $fields ) ), array( 'wpcpm-save-' . $id ) );
+	$want[ $id ]  = array( 1, 'tool:' . $id, $own, array( array( ' method="post" action=""', 'tool:' . $id, true, 1, $own ) ), array( 'wpcpm-save-' . $id ) );
 }
 
 ck( 'each tool that keeps settings draws them in a Settings section: one form, with the nonce and a Save of its own, posting the tool\'s scope and holding exactly the settings it says it keeps, which a save of that scope writes',
@@ -3914,7 +3944,7 @@ $built_guide = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/build/admini
 // not list that tab, so its id is not among them either.
 ck( 'the built guide is its parts, heading for heading, in the build\'s order, so the ids of guide 31\'s own part can be read from it, a page\'s and a tab\'s among them, and neither a tab\'s that moved, the Connection tab\'s nor another part\'s id is',
     array( $lined_up, count( $part_31 ), in_array( 'settings-students', $part_31, true ), in_array( 'the-security-tab', $part_31, true ), in_array( 'the-students-and-mentors-tab', $part_31, true ), in_array( 'the-connection-tab', $part_31, true ), 1 === substr_count( $built_guide, ' id="need-help"' ), in_array( 'need-help', $part_31, true ) ),
-    array( true, 11, true, true, false, false, true, false ) );
+    array( true, 12, true, true, false, false, true, false ) );
 
 $GLOBALS['pages'] = array( 'administrator-guide' => guide_page( 'publish' ) );
 $guide_home       = 'https://example.test/administrator-guide/';
@@ -5474,7 +5504,8 @@ foreach ( array_keys( $scopes ) as $scope ) {
 		$want[ $scope ] = $keeping[ substr( $scope, strlen( 'tool:' ) ) ];
 	} elseif ( in_array( $scope, $the_cards, true ) ) {
 		$on             = WPCPM_Settings_Cards::group_of( $scope );
-		$want[ $scope ] = $settings_home . '&tab=program' . ( 'forms' === $on ? '' : '&wpcpm_settings=' . $on ) . '#' . ( 'areas' === $scope ? 'wpcpm-areas' : 'wpcpm-settings-' . $scope );
+		// Need help? and the AI Mentor are on the tool's own screen while the dashboard has no page.
+		$want[ $scope ] = ( 'help' === $on ? 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook' : $settings_home . '&tab=program' . ( 'forms' === $on ? '' : '&wpcpm_settings=' . $on ) ) . '#' . ( 'areas' === $scope ? 'wpcpm-areas' : 'wpcpm-settings-' . $scope );
 	} else {
 		$want[ $scope ] = $settings_home . '&tab=' . ( 'advanced-options' === $scope ? 'advanced' : $scope );
 	}
@@ -5486,13 +5517,13 @@ ck( 'Save on each tab goes back to that tab, on a card to that card, and in a to
 // Save, from a page drawn before, is saved as ever and goes back to the Settings screen, whose notice
 // names no tool it cannot find.
 store_settings( $defaults );
-WPCPM_Tools::$removed = array( 'handbook' );
-press_tab( 'tool:handbook', array( 'handbook_limit' => '35' ) );
-$unregistered         = array( WPCPM_Settings::get()['handbook_limit'], $GLOBALS['redirected_to'], WPCPM_Settings_Screen::settings_messages( 'tool:handbook' )['saved'] );
+WPCPM_Tools::$removed = array( 'emails' );
+press_tab( 'tool:emails', array( 'mail_contact' => 'desk@example.org' ) );
+$unregistered         = array( WPCPM_Settings::get()['mail_contact'], $GLOBALS['redirected_to'], WPCPM_Settings_Screen::settings_messages( 'tool:emails' )['saved'] );
 WPCPM_Tools::$removed = array();
 
 ck( 'the Save of a tool that is not registered is saved, goes back to the Settings screen, and names no tool',
-    $unregistered, array( 35, $settings_home, array( 'success', 'Settings saved.' ) ) );
+    $unregistered, array( 'desk@example.org', $settings_home, array( 'success', 'Settings saved.' ) ) );
 
 // And the notice it leaves is read there: on the tool's screen, above its Settings section, naming the
 // tool. A flash is read once a request, so each tool's is read by a person of its own.
@@ -5514,7 +5545,6 @@ ck( 'and the notice a tool\'s Save leaves is printed on the tool\'s screen, abov
     $notices,
     array(
         'duplicate-finder'      => 'Settings saved for the Student Duplicate Finder tool.',
-        'handbook'              => 'Settings saved for the Need help? tool.',
         'emails'                => 'Settings saved for the Emails tool.',
     ) );
 
@@ -5538,22 +5568,20 @@ foreach ( array( 'text_row', 'select_row', 'checklist_row' ) as $helper ) {
 }
 
 $chosen = array( 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'teams_table', 'tutors_table', 'feedback_table', 'countries_table', 'institutions_name_field', 'teams_name_field', 'countries_name_field', 'mentor_status', 'institution_new_stage' );
-$offered_by_select = array_merge( $chosen, array( 'handbook_model', 'handbook_backup_model' ) );
 sort( $chosen );
-sort( $offered_by_select );
 
-ck( 'the base, the eight tables, the three name columns, the status and the starting stage are each one choice of a select, and the model too once the provider lists models to choose from',
-    $drawn_by['select_row'], $offered_by_select );
+ck( 'the base, the eight tables, the three name columns, the status and the starting stage are each one choice of a select',
+    $drawn_by['select_row'], $chosen );
 
 // The provider lists no models, so the only list there could be is the default beside the model
 // saved, which looks like a choice and offers none. The field is the text input it always was,
 // holding the model saved.
 store_settings( array_merge( $defaults, array( 'handbook_model' => 'gemini-2.5-flash' ) ) );
-$model_row = draw_tool_settings( 'handbook' );
+$model_row = draw_card( 'answer-models' );
 store_settings( $defaults );
 
 ck( 'the model is typed while the provider lists no models, the field holding the model saved, with no select',
-    array( false !== strpos( $model_row, '<input type="text" id="wpcpm-handbook_model" name="handbook_model" value="gemini-2.5-flash" class="regular-text" autocomplete="off" />' ), preg_match( '#<select\b[^>]*name="handbook_model"#', $model_row ) ),
+    array( 1 === preg_match( '#<input type="text"[^>]* name="handbook_model"[^>]* value="gemini-2\.5-flash"#', $model_row ), preg_match( '#<select\b[^>]*name="handbook_model"#', $model_row ) ),
     array( true, 0 ) );
 ck( 'the pipeline stages are a checkbox list',
     $drawn_by['checklist_row'], array( 'institution_active_stages' ) );
@@ -5745,96 +5773,58 @@ foreach ( array_keys( $keeping ) as $id ) {
 	$states[ 'tool: ' . $id ] = draw_tool_settings( $id );
 }
 
-// Send to mentors (AI Mentor R2): the row follows Questions per person per hour, its box named for the
-// setting, its help one sentence outside the fold and the second inside it.
-$row = $states['tool: handbook'];
-ck( 'Need help? draws Send to mentors after Questions per person per hour, its box named handbook_to_mentors',
-    array( false !== strpos( $row, 'Send to mentors' ), strpos( $row, 'Questions per person per hour' ) < strpos( $row, 'Send to mentors' ), false !== strpos( $row, 'name="handbook_to_mentors" value="1"' ), false !== strpos( $row, 'Let a student send a question to their mentor' ) ),
-    array( true, true, true, true ) );
-ck( 'with its first sentence outside the row\'s fold and Leave it off until mentors are told inside it',
-    array(
-        false !== strpos( $row, 'A student with a mentor can send a question Need help? could not answer to their mentor, who gets an email and sees it on the Mentor Report Card.</p>' ),
-        false !== strpos( $row, 'Leave it off until mentors are told.' ),
-        false !== strpos( $row, 'Mentor Report Card. Leave it off' ),
-    ),
-    array( true, true, false ) );
+// Need help? and the AI Mentor (1.123.149): two cards. Their page, its folds and what each says at the top are held by
+// bin/test-help-settings.php; here, that each control is named for its setting and says what a person needs before a Save.
+$help_says = card_says( draw_card( 'need-help' ) );
+ck( 'the card Need help? is its switch, who can ask, the limit and the letting a question through to the mentor, in this order',
+    array_map( static function ( $control ) { return $control['name']; }, $help_says ),
+    array( 'handbook_enabled' => 'Need help? is on', 'handbook_access' => 'Who can ask', 'handbook_limit' => 'Questions per person per hour', 'handbook_to_mentors' => 'Let a student send a question to their mentor' ) );
+ck( 'letting a question through to the mentor says who hears of it, and to leave it off until mentors are told',
+    $help_says['handbook_to_mentors']['hint'], 'For a question Need help? could not answer. The mentor gets an email and sees it on the Mentor Report Card. Leave it off until mentors are told.' );
 
-// The AI Mentor section (AI Mentor R3): after Send to mentors, the accounts, the persona and the turns a day.
-ck( 'Need help? draws an AI Mentor section after Send to mentors, with its three rows in order',
-    array(
-        false !== strpos( $row, '<h3>AI Mentor</h3>' ),
-        strpos( $row, 'Send to mentors' ) < strpos( $row, '<h3>AI Mentor</h3>' ),
-        strpos( $row, '<h3>AI Mentor</h3>' ) < strpos( $row, 'AI Mentor for these accounts' ),
-        strpos( $row, 'AI Mentor for these accounts' ) < strpos( $row, 'AI Mentor persona' ),
-        strpos( $row, 'AI Mentor persona' ) < strpos( $row, 'AI Mentor turns a day' ),
-    ),
-    array( true, true, true, true, true ) );
-ck( 'Who can use the AI Mentor comes first in the section, two choices named tutor_open, Every student chosen by default',
-    array(
-        strpos( $row, '<h3>AI Mentor</h3>' ) < strpos( $row, 'Who can use the AI Mentor' ),
-        strpos( $row, 'Who can use the AI Mentor' ) < strpos( $row, 'AI Mentor for these accounts' ),
-        false !== strpos( $row, '<input type="radio" name="tutor_open" value="students" checked=\'checked\'> Every student</label>' ),
-        false !== strpos( $row, '<input type="radio" name="tutor_open" value="listed"> Only the accounts listed below</label>' ),
-        false !== strpos( $row, 'Administrators use the AI Mentor as themselves either way. A student also needs a record on this site.</p></details>' ),
-        true,
-    ),
-    array( true, true, true, true, true, true ) );
-ck( 'F2: its hint says what choosing the list does: students not on it lose the AI Mentor, and the next nightly run deletes their AI Mentor notes',
-    false !== strpos( $row, '<p class="description">If you choose Only the accounts listed below, students not on the list lose the AI Mentor, and the next nightly run deletes their AI Mentor notes.</p>' ),
-    true );
-ck( 'the accounts are a box named tutor_accounts, its help saying the list is used only when chosen',
-    array( false !== strpos( $row, 'name="tutor_accounts"' ), false !== strpos( $row, 'Used when the list is chosen above: logins of the student accounts that see the AI Mentor card, one a line.</p>' ), false !== strpos( $row, 'Empty: nobody.' ), false !== strpos( $row, 'While the list is used, taking an account off it deletes its AI Mentor notes at the next nightly run.' ), false !== strpos( $row, 'AI Mentor card, one a line. Empty' ) ), array( true, true, true, true, false ) );
-ck( 'the persona is a box named tutor_persona, its help the plan\'s',
-    array( false !== strpos( $row, 'name="tutor_persona"' ), false !== strpos( $row, 'How the AI Mentor speaks.</p>' ), false !== strpos( $row, 'The program\'s rules are fixed and added after it.' ), false !== strpos( $row, 'speaks. The program' ) ), array( true, true, true, false ) );
-ck( 'and under its help, outside the fold, the warning that students can make the AI Mentor repeat it (finding 4 of the OWASP review of 27 Nov 2026)',
-    array( false !== strpos( $row, 'How the AI Mentor speaks.</p><p class="description wpcpm-warning">Students can make the AI Mentor repeat this text, so keep anything private out of it.</p>' ) ), array( true ) );
-ck( 'the turns are a number from 1 to 200 named tutor_turns, holding 30, its help the plan\'s',
-    array( false !== strpos( $row, 'name="tutor_turns" value="30" min="1" max="200"' ), false !== strpos( $row, 'How many messages one student may send a day.' ) ), array( true, true ) );
-ck( 'the turns for all students together are a number from 1 to 10,000 named tutor_site_turns, holding 300, after the turns a day',
-    array(
-        false !== strpos( $row, 'AI Mentor turns a day for all students together' ),
-        false !== strpos( $row, 'name="tutor_site_turns" value="300" min="1" max="10000"' ),
-        false !== strpos( $row, 'The most messages the AI Mentor answers in a day for every student together.' ),
-        strpos( $row, 'name="tutor_turns"' ) < strpos( $row, 'name="tutor_site_turns"' ),
-        strpos( $row, 'name="tutor_site_turns"' ) < strpos( $row, 'name="tutor_memory"' ),
-    ),
-    array( true, true, true, true, true ) );
-ck( 'Remember earlier sessions is a checkbox named tutor_memory, on by default, noting nothing stored is deleted when off',
-    array( false !== strpos( $row, 'Remember earlier sessions' ), false !== strpos( $row, 'name="tutor_memory" value="1"' ), false !== strpos( $row, 'nothing already stored is deleted.' ) ), array( true, true, true ) );
+$row         = draw_card( 'ai-mentor' );
+$mentor_says = card_says( $row );
+ck( 'the card AI Mentor is who can use it, the accounts, the two limits, what it remembers and its persona, in this order',
+    array_map( static function ( $control ) { return $control['name']; }, $mentor_says ),
+    array( 'tutor_open' => 'Who can use the AI Mentor', 'tutor_accounts' => 'AI Mentor for these accounts', 'tutor_turns' => 'Messages a day for each student', 'tutor_site_turns' => 'Messages a day for all students together', 'tutor_memory' => 'Remember what each student worked on between sessions', 'tutor_persona' => 'AI Mentor persona' ) );
+ck( 'F2: the list says what choosing it does: students not on it lose the AI Mentor, and the next nightly run deletes their AI Mentor notes',
+    1 === substr_count( $row, '>Students who are not on the list lose the AI Mentor, and the next nightly run deletes their AI Mentor notes.</span>' ), true );
+ck( 'the persona says that students can make the AI Mentor repeat it (finding 4 of the OWASP review of 27 Nov 2026)',
+    1 === substr_count( $mentor_says['tutor_persona']['hint'], 'Students can make the AI Mentor repeat this, so keep anything private out of it.' ), true );
+ck( 'each limit is a number between its bounds, holding what is stored',
+    array( preg_match( '#<input type="number"[^>]* name="tutor_turns"[^>]* min="1" max="200"[^>]* value="30"#', $row ), preg_match( '#<input type="number"[^>]* name="tutor_site_turns"[^>]* min="1" max="10000"[^>]* value="300"#', $row ) ), array( 1, 1 ) );
 $GLOBALS['opts']['wpcpm_tutor_persona'] = 'Speak like a coach.';
 ck( 'the persona box holds what is saved, and is empty when nothing is',
-    array( false !== strpos( draw_tool_settings( 'handbook' ), '>Speak like a coach.</textarea>' ), false !== strpos( $row, '></textarea>' ) ), array( true, true ) );
+    array( false !== strpos( draw_card( 'ai-mentor' ), "\nSpeak like a coach.</textarea>" ), 1 === preg_match( '#name="tutor_persona"[^>]*>\s*</textarea>#', $row ) ), array( true, true ) );
 unset( $GLOBALS['opts']['wpcpm_tutor_persona'] );
 $default_persona = WPCPM_Tutor::default_persona();
-ck( 'while no persona is saved the box shows the default as its placeholder, never as its value, so saving the form never stores it',
-    array( false !== strpos( $row, ' placeholder="' . esc_attr( $default_persona ) . '"' ), false !== strpos( $row, '></textarea>' ), false !== strpos( $row, '>' . $default_persona . '</textarea>' ) ),
-    array( true, true, false ) );
-ck( 'and the other textarea rows draw no placeholder',
-    array( false !== strpos( $row, 'name="tutor_accounts"' ), 1 === substr_count( $row, ' placeholder="' ) ), array( true, true ) );
+ck( 'while no persona is saved the box shows the default as its placeholder, never as its value, so saving the form never stores it, and no other box has one',
+    array( substr_count( $row, ' placeholder="' . esc_attr( $default_persona ) . '"' ), substr_count( $row, ' placeholder="' ), strpos( $row, '>' . $default_persona . '</textarea>' ) ),
+    array( 1, 1, false ) );
 
 // Saved by the same form post as the others, behind the same nonce and capability checks.
-press_tab( 'tool:handbook', array( 'tutor_persona' => 'Be kind and brief.', 'tutor_turns' => '40' ) );
-ck( 'Save on the Need help? screen keeps the persona in its own option, with the other settings',
+press_tab( 'ai-mentor', array( 'tutor_persona' => 'Be kind and brief.', 'tutor_turns' => '40' ) );
+ck( 'Save on the AI Mentor card keeps the persona in its own option, with the other settings',
     array( $GLOBALS['opts']['wpcpm_tutor_persona'] ?? null, WPCPM_Settings::get()['tutor_turns'] ), array( 'Be kind and brief.', 40 ) );
-press_tab( 'tool:handbook', array( 'tutor_turns' => '30' ) );
+press_tab( 'ai-mentor', array( 'tutor_turns' => '30' ) );
 ck( 'a save that does not carry the persona leaves it as it was',
     $GLOBALS['opts']['wpcpm_tutor_persona'] ?? null, 'Be kind and brief.' );
-press_tab( 'sponsor-accounts', array( 'tutor_persona' => 'Not for this form.' ) );
+press_tab( 'need-help', array( 'tutor_persona' => 'Not for this form.' ) );
 ck( 'and another form\'s save cannot change it',
     $GLOBALS['opts']['wpcpm_tutor_persona'] ?? null, 'Be kind and brief.' );
-press_tab( 'tool:handbook', array( 'tutor_persona' => '' ) );
+press_tab( 'ai-mentor', array( 'tutor_persona' => '' ) );
 ck( 'an empty box removes it, so the default speaks', array_key_exists( 'wpcpm_tutor_persona', $GLOBALS['opts'] ), false );
+store_settings( $defaults );
 
-// And Need help?'s Who can ask names them so too, beside the mentors or alone.
-preg_match_all( '#<label><input type="radio" name="handbook_access" value="([^"]*)"[^>]*> ([^<]*)</label>#', $states['tool: handbook'], $asking, PREG_SET_ORDER );
-
-ck( 'and Need help?\'s Who can ask names them Administrators too, beside the mentors or alone',
-    array_column( $asking, 2, 1 ),
+// And Need help?'s Who can ask names them so too. Each answer names everybody it lets in, from the fewest to the most:
+// a past student keeps the Student Report Card, which is what "program" asks (bin/test-people-gates.php, S3 and M3).
+ck( 'and each answer of Need help?\'s Who can ask names everybody it lets in, the Administrators among them, from the fewest to the most',
+    array_map( static function ( $answer ) { return array_slice( $answer, 0, 2 ); }, array_values( $help_says['handbook_access']['answers'] ) ),
     array(
-		'mentor'  => 'Mentors and administrators',
-		'program' => 'Students, institutions and sponsors as well',
-		'any'     => 'Anybody logged in to this site',
-		'manage'  => 'Administrators only',
+		array( 'manage', 'Administrators only' ),
+		array( 'mentor', 'Mentors and Administrators' ),
+		array( 'program', 'Everybody in the program: students and past students, mentors, institutions, sponsors and Administrators' ),
+		array( 'any', 'Anybody logged in to this site' ),
 	) );
 
 $too_long    = array();
@@ -5931,7 +5921,7 @@ ck( 'no line of help any tab or tool\'s Settings section prints outside a fold i
 ck( 'and each row\'s help outside its fold is one sentence, in one paragraph but for the two rows that print a second by design',
     $two_or_more, array() );
 ck( 'and every fold is one closed Details fold, its summary "Details" to the eye and to a screen reader "Details about" its row\'s label, last under its row\'s control, holding what the row\'s help leaves out',
-    array( $folds > 20, $bad_folds ), array( true, array() ) );
+    array( $folds > 10, $bad_folds ), array( true, array() ) );
 
 // One pattern, one helper: a guide link and a fold's summary each add, for a screen reader alone, what
 // they belong to, so no two of a screen's links, and no two of its folds, read alike.
@@ -5958,17 +5948,6 @@ $GLOBALS['pages'] = array();
 ck( 'the guide links and the folds say what they belong to through one helper, and no two links or folds of one screen read alike to a screen reader',
     array( substr_count( method_source( $screen_source, 'section_heading' ), 'WPCPM_Settings_Rows::screen_reader_about( ' ), substr_count( method_source( $rows_file_source, 'open_details' ), 'self::screen_reader_about( ' ), $read_alike ),
     array( 1, 1, array() ) );
-
-// The Need help? section's intro, 275 characters on the Settings screen's card: one sentence on the
-// tool's own screen, and the rest in the fold under it, every word of it kept.
-preg_match( '#<h2 id="settings">Settings</h2><p class="description">([^<]*)</p>(<details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Settings</span></summary>.*?</details>)<form\b#s', $states['tool: handbook'], $handbook_intro );
-
-ck( 'the Need help? section\'s intro, once 275 characters, is one sentence, and the rest is in the fold under it',
-    isset( $handbook_intro[1] ) ? array( html_entity_decode( $handbook_intro[1], ENT_QUOTES ), array_column( notes_of( $handbook_intro[2] ), 1 ) ) : null,
-    array(
-        'A question box for people on the program, answered from this site\'s guides and the WordPress Credits handbook.',
-        array( 'The site keeps an index of its guides, the FAQ and the handbook, finds the passages a question needs, and the AI provider set up in Settings > Connectors writes the answer from them. Each question, and the passages found for it, go to that company.' ),
-    ) );
 
 // The texts that ran past 300 characters: each is one sentence now, and the rest is in its fold,
 // every word of it kept.
@@ -6432,25 +6411,6 @@ function section_ids_shared( $html ) {
 	return $shared;
 }
 
-// Need help?, switched off and with no provider, as a manager finds it who has just turned it off.
-store_settings( array_merge( $defaults, array( 'handbook_enabled' => false ) ) );
-$GLOBALS['signed_in'] = 30;
-$handbook_screen      = draw_tool_screen( 'handbook' );
-
-ck( 'Need help?\'s screen opens on its Settings section: after its title, its lede and its notice, and before how answers are produced and the question box',
-    in_order( offsets_of( $handbook_screen, array( '<h1>Need help?</h1>', '<p class="wpcpm-lede">', 'Need help? is switched off, so it is not answering anybody.', '<h2 id="settings">Settings</h2>', '<h2>How answers are produced</h2>', '<h2>Try a question</h2>' ) ) ),
-    true );
-
-// The provider is Settings > Connectors' since AI Mentor R1, so its row links there, not up to this section.
-ck( 'and the link that sent a manager to the Settings section opens it on this screen, the provider row\'s going to Connectors and no link to the Settings screen at all',
-    array(
-        substr_count( $handbook_screen, '<a href="#settings">Turn it on in Settings</a>' ),
-        substr_count( $handbook_screen, '<a href="https://example.test/wp-admin/options-connectors.php">Set one up in Settings &gt; Connectors</a>' ),
-        preg_match_all( '#href="[^"]*page=wpcpm-settings\b#', $handbook_screen ),
-        substr_count( $handbook_screen, 'id="settings"' ),
-    ),
-    array( 1, 1, 0, 1 ) );
-
 // The Mentor Status Checker's page and its cards are bin/test-mentor-checker-view.php's; its three settings about the
 // mentors in Airtable are held here, where every setting is.
 store_settings( $defaults );
@@ -6504,11 +6464,15 @@ unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );
 
 // A tool is called by its name, as the menu and the Overview call it, and its section by what it is.
+$GLOBALS['signed_in'] = 33;
+$finder_screen         = draw_tool_screen( 'duplicate-finder' );
+unset( $GLOBALS['signed_in'] );
+
 ck( 'on a tool\'s screen the title is the tool\'s name, the section is called Settings, with no "Tool:" and no "Tool" pill, and none of the section\'s ids is another element\'s',
     array(
-        substr_count( $handbook_screen, '<h1>Need help?</h1>' ),
-        array( substr_count( $handbook_screen, 'Tool:' ), substr_count( $handbook_screen, 'wpcpm-count' ) ),
-        section_ids_shared( $handbook_screen ),
+        substr_count( $finder_screen, '<h1>Student Duplicate Finder</h1>' ),
+        array( substr_count( $finder_screen, 'Tool:' ), substr_count( $finder_screen, 'wpcpm-count' ) ),
+        section_ids_shared( $finder_screen ),
     ),
     array( 1, array( 0, 0 ), array() ) );
 
@@ -6532,7 +6496,7 @@ $GLOBALS['umeta'] = array();
 echo "\n=== The Connection tab says where the tools' own settings are ===\n";
 
 // A manager who remembers the tools' settings on this screen opens it looking for them, and it
-// opens on Connection: the tab's first line, under the tab bar and above Airtable, names the three
+// opens on Connection: the tab's first line, under the tab bar and above Airtable, names the two
 // and links each to the Settings section of its own screen. No other tab says it again.
 $connection_lede = preg_match( '#</nav>\s*<form\b[^>]*>.*?<p class="wpcpm-lede">(.*?)</p>\s*<h2>Airtable</h2>#s', draw_settings( 'connection' ), $found ) ? $found[1] : '';
 
@@ -6558,13 +6522,12 @@ foreach ( array_keys( $want_tabs ) as $slug ) {
 	}
 }
 
-ck( 'the Connection tab opens on one sentence naming the three tools that keep their settings on their own screens, each a link to its Settings section there, and no other tab says it',
+ck( 'the Connection tab opens on one sentence naming the two tools that keep their settings on their own screens, each a link to its Settings section there, and no other tab says it',
     array( html_entity_decode( strip_tags( $connection_lede ), ENT_QUOTES ), $linked, $keeps, $ledes_elsewhere ),
     array(
-        'The Student Duplicate Finder, Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.',
+        'The Student Duplicate Finder and Emails keep their settings on their own screens, under WPCredits Program > Tools.',
         array(
             array( 'Student Duplicate Finder', $keeping['duplicate-finder'] . '#settings' ),
-            array( 'Need help?', $keeping['handbook'] . '#settings' ),
             array( 'Emails', $keeping['emails'] . '#settings' ),
         ),
         array_fill_keys( array_keys( $keeping ), true ),
@@ -6572,12 +6535,12 @@ ck( 'the Connection tab opens on one sentence naming the three tools that keep t
     ) );
 
 // A tool a site's filter took out of the registry has no screen to send anybody to, so the sentence,
-// which names all three, is not drawn rather than drawn with a hole in it.
-WPCPM_Tools::$removed = array( 'handbook' );
+// which names both, is not drawn rather than drawn with a hole in it.
+WPCPM_Tools::$removed = array( 'emails' );
 $without_one          = draw_settings( 'connection' );
 WPCPM_Tools::$removed = array();
 
-ck( 'and with one of the three taken out of the registry, the sentence is not drawn',
+ck( 'and with one of the two taken out of the registry, the sentence is not drawn',
     false !== strpos( $without_one, 'wpcpm-lede' ), false );
 
 echo "\n=== The guides say where each tool's settings are ===\n";
@@ -6589,14 +6552,14 @@ $guide_32 = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/32-adm
 
 $tool_parts = array();
 
-foreach ( array( 'Need help?', 'Emails' ) as $tool_name ) {
+foreach ( array( 'Emails' ) as $tool_name ) {
 	$part                     = preg_match( '/^### ' . preg_quote( $tool_name, '/' ) . '\n(.*?)(?=^### |\z)/ms', $guide_32, $found ) ? $found[1] : '';
 	$tool_parts[ $tool_name ] = 1 === preg_match( '/^#### Settings$/m', $part );
 }
 
 ck( 'guide 31 has no Tools tab and says the tools keep their settings on their own screens, and guide 32 gives each tool with settings a Settings section',
-    array( 1 === preg_match( '/^### The Tools tab$/m', $guide_31 ), false !== strpos( $guide_31, 'eighth' ), false !== strpos( $guide_31, 'The tools keep their own settings on their screens' ), $tool_parts ),
-    array( false, false, true, array_fill_keys( array( 'Need help?', 'Emails' ), true ) ) );
+    array( 1 === preg_match( '/^### The Tools tab$/m', $guide_31 ), false !== strpos( $guide_31, 'eighth' ), false !== strpos( $guide_31, 'The other tools keep their settings on their own screens' ), $tool_parts ),
+    array( false, false, true, array_fill_keys( array( 'Emails' ), true ) ) );
 
 echo "\n=== The Sponsor tiers card holds the switch and the grace date, and saves them alone ===\n";
 
@@ -7277,19 +7240,19 @@ WPCPM_Settings::patch( array( 'people_shadow' => false ) );
 echo "\n=== The AI Mentor persona's last change ===\n";
 
 $persona_line = static function () {
-	$method = new ReflectionMethod( 'WPCPM_Handbook', 'persona_last_change' );
+	$method = new ReflectionMethod( 'WPCPM_Help_Settings', 'persona_said' );
 	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
 	return $method->invoke( null );
 };
 WPCPM_Institution_Audit::$persona_saves = array();
-ck( 'with no save recorded, the persona field says nothing more', $persona_line(), '' );
+ck( 'with no save recorded, the head of the persona\'s fold says the default speaks', $persona_line(), 'In the default way' );
 $GLOBALS['users'][77] = new WP_User( 77 );
 $GLOBALS['users'][77]->display_name = 'Persona Saver';
 $GLOBALS['opts']['date_format'] = 'Y-m-d';
 WPCPM_Institution_Audit::$persona_saves = array( array( 'time' => gmmktime( 9, 0, 0, 12, 3, 2026 ), 'actor' => 77 ), array( 'time' => 1, 'actor' => 1 ) );
-ck( 'with saves recorded, the newest one is named: its day and the account that saved it', $persona_line(), ' Last changed on 2026-12-03 by Persona Saver.' );
+ck( 'with saves recorded, the newest one is named: its day and the account that saved it', $persona_line(), 'Last changed on 2026-12-03 by Persona Saver' );
 WPCPM_Institution_Audit::$persona_saves = array( array( 'time' => gmmktime( 9, 0, 0, 12, 3, 2026 ), 'actor' => 999 ) );
-ck( 'an account no longer on the site is said so, never left blank', $persona_line(), ' Last changed on 2026-12-03 by an account no longer on the site.' );
+ck( 'an account no longer on the site is said so, never left blank', $persona_line(), 'Last changed on 2026-12-03 by an account no longer on the site' );
 WPCPM_Institution_Audit::$persona_saves = array();
 unset( $GLOBALS['users'][77] );
 
@@ -7605,8 +7568,8 @@ ck( 'an address that names no tab, or one the screen does not have, opens Connec
 		'both'        => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Program' ), array( 'public-forms' ) ) ),
 	) );
 
-$sight_three = 'The Student Duplicate Finder, Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
-$sight_two   = 'Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
+$sight_three = 'The Student Duplicate Finder and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
+$sight_two   = 'The Emails tool keeps its settings on its own screen, under WPCredits Program > Tools.';
 
 ck( 'the line on the tools\' settings opens the first tab of the bar, once, and names the Student Duplicate Finder only while the site does not keep the students\' and mentors\' record',
 	array( $sight_ledes, $sight_first ),
@@ -7623,12 +7586,12 @@ ck( 'the line on the tools\' settings opens the first tab of the bar, once, and 
 		),
 	) );
 
-$sight_two_links = array( $keeping['handbook'] . '#settings', $keeping['emails'] . '#settings' );
+$sight_two_links = array( $keeping['emails'] . '#settings' );
 
 ck( 'and each tool it names is a link to the Settings section of its screen, the Student Duplicate Finder\'s among them only while it is named',
 	$sight_links,
 	array(
-		'neither'     => array( 'connection' => array( $keeping['duplicate-finder'] . '#settings', $keeping['handbook'] . '#settings', $keeping['emails'] . '#settings' ) ),
+		'neither'     => array( 'connection' => array( $keeping['duplicate-finder'] . '#settings', $keeping['emails'] . '#settings' ) ),
 		'people only' => array( 'connection' => $sight_two_links ),
 		'both'        => array( 'connection' => $sight_two_links, 'program' => $sight_two_links ),
 	) );
@@ -7845,13 +7808,13 @@ echo "\n=== Backup model settings ===\n";
 $backup_before = WPCPM_Settings::get();
 store_settings( $defaults );
 ck( 'backup setting defaults to Gemini Flash Lite', WPCPM_Settings::defaults()['handbook_backup_model'] ?? null, 'gemini-flash-lite-latest' );
-ck( 'backup setting belongs only to Need help scope and its tool',
-	array( array_keys( array_filter( WPCPM_Settings::scopes(), static function ( $keys ) { return in_array( 'handbook_backup_model', $keys, true ); } ) ), in_array( 'handbook_backup_model', WPCPM_Tools::get( 'handbook' )->settings_keys(), true ) ),
-	array( array( 'tool:handbook' ), true ) );
+ck( 'backup setting belongs only to How answers are made',
+	array_keys( array_filter( WPCPM_Settings::scopes(), static function ( $keys ) { return in_array( 'handbook_backup_model', $keys, true ); } ) ),
+	array( 'answer-models' ) );
 $backup_saved = WPCPM_Settings::patch( array( 'handbook_model' => " <b>main</b>\n model ", 'handbook_backup_model' => " <b>lite</b>\n model " ) );
 ck( 'backup setting sanitizes exactly like Model', array( $backup_saved['handbook_model'], $backup_saved['handbook_backup_model'] ?? null ), array( 'main model', 'lite model' ) );
-$backup_saved = WPCPM_Settings::save( array( 'handbook_backup_model' => 'scope-backup' ), 'tool:handbook' );
-ck( 'backup setting saves through Need help scope', $backup_saved['handbook_backup_model'] ?? null, 'scope-backup' );
+$backup_saved = WPCPM_Settings::save( array( 'handbook_backup_model' => 'scope-backup' ), 'answer-models' );
+ck( 'backup setting saves through How answers are made', $backup_saved['handbook_backup_model'] ?? null, 'scope-backup' );
 WPCPM_Settings::save( array( 'handbook_backup_model' => 'wrong-scope' ), 'people' );
 ck( 'another scope cannot change backup setting', WPCPM_Settings::get_value( 'handbook_backup_model' ), 'scope-backup' );
 $backup_saved = WPCPM_Settings::patch( array( 'handbook_backup_model' => '' ) );
@@ -7866,22 +7829,17 @@ WPCPM_Settings::patch( array( 'handbook_backup_model' => 'changed-save' ) );
 WPCPM_Settings::patch( array( 'handbook_backup_model' => 'dry-backup' ), true );
 ck( 'unchanged and dry backup patches keep model check', array( WPCPM_Settings::get_value( 'handbook_backup_model' ), get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( 'changed-save', array( 'kept' => true ) ) );
 store_settings( $defaults );
-$backup_html = draw_tool_settings( 'handbook' );
-$backup_rows = rows_of( $backup_html );
-$backup_labels = array_column( $backup_rows, 'label' );
-$backup_index = array_search( 'Backup model', $backup_labels, true );
-ck( 'Backup model label is drawn immediately after Model', false === $backup_index ? null : array_slice( $backup_labels, $backup_index - 1, 2 ), array( 'Model', 'Backup model' ) );
-ck( 'Backup model uses the same text field kind as Model',
-	array( false !== strpos( $backup_html, '<input type="text" id="wpcpm-handbook_backup_model" name="handbook_backup_model" value="gemini-flash-lite-latest" class="regular-text" autocomplete="off" />' ), false !== strpos( $forms_source, "WPCPM_Settings_Rows::select_row(\n\t\t\t'handbook_backup_model'" ) ), array( true, true ) );
-$backup_help = 'If the model above is busy or does not answer in time, the AI Mentor and Need help? ask this one instead.';
-ck( 'Backup model help is the specified text within 160 characters', array( help_of( $backup_html, 'Backup model' ), strlen( $backup_help ) <= 160 ), array( array( array( $backup_help ), array() ), true ) );
+$backup_html = draw_card( 'answer-models' );
+$backup_says = card_says( $backup_html );
+ck( 'Backup model is drawn after Model, the same kind of field', array( array_map( static function ( $control ) { return $control['name']; }, $backup_says ), preg_match( '#<input type="text"[^>]* name="handbook_backup_model"[^>]* value="gemini-flash-lite-latest"#', $backup_html ) ), array( array( 'handbook_model' => 'Model', 'handbook_backup_model' => 'Backup model' ), 1 ) );
+ck( 'and says when it is asked, and that it is of the same provider', $backup_says['handbook_backup_model']['hint'], 'Need help? and the AI Mentor ask this one when the model is busy or does not answer in time. It has to be a model of the same provider. Empty: none.' );
 store_settings( array_merge( $defaults, array( 'handbook_backup_model' => '"><b>backup</b>' ) ) );
-$backup_html = draw_tool_settings( 'handbook' );
+$backup_html = draw_card( 'answer-models' );
 ck( 'Backup model value is escaped', array( false !== strpos( $backup_html, 'value="&quot;&gt;&lt;b&gt;backup&lt;/b&gt;"' ), false !== strpos( $backup_html, 'value=""><b>backup</b>' ) ), array( true, false ) );
 // models() currently lists only the main default. Exercise the list branch with a fixture
-// of the real Handbook class, changing only that list source and the class's name.
-$choice_source = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php' );
-$choice_source = str_replace( 'class WPCPM_Handbook extends', 'class WPCPM_Handbook_List_Fixture extends', $choice_source );
+// of the real class, changing only that list source and the class's name.
+$choice_source = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-settings.php' );
+$choice_source = str_replace( 'class WPCPM_Help_Settings', 'class WPCPM_Help_List_Fixture', $choice_source );
 $choice_source = str_replace( 'WPCPM_Settings_Choices::models()', '$GLOBALS[\'backup_list_fixture\']', $choice_source );
 eval( '?>' . $choice_source );
 store_settings( $defaults );
@@ -7890,11 +7848,8 @@ foreach ( array(
 	array( 'gemini-flash-lite-latest' => 'Lite', 'gemini-flash-latest' => 'Main' ),
 ) as $fixture_index => $listed ) {
 	$GLOBALS['backup_list_fixture'] = $listed;
-	$fixture = new WPCPM_Handbook_List_Fixture();
-	$draw = new ReflectionMethod( $fixture, 'render_settings_rows' );
-	$draw->setAccessible( true );
 	ob_start();
-	$draw->invoke( $fixture );
+	WPCPM_Help_List_Fixture::models( $defaults );
 	$listed_html = ob_get_clean();
 	$lists = array();
 	foreach ( array( 'handbook_model', 'handbook_backup_model' ) as $name ) {

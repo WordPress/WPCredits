@@ -156,6 +156,7 @@ function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ (int) $id ][ $k ] 
 class WPCPM_Flash {
 	public static function set( $channel, $value, $user = 0 ) { $GLOBALS['flash'][ $channel ] = $value; }
 	public static function take( $channel, $user = 0 ) { $v = $GLOBALS['flash'][ $channel ] ?? null; unset( $GLOBALS['flash'][ $channel ] ); return $v; }
+	public static function peek( $channel, $user = 0 ) { return $GLOBALS['flash'][ $channel ] ?? null; }
 }
 function get_post_meta( $id, $k, $single = false ) { return $GLOBALS['pmeta'][ (int) $id ][ $k ] ?? ''; }
 function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ (int) $id ][ $k ] = $v; return true; }
@@ -295,6 +296,13 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
 // links the screens the menu registers, each address through the admin_url() stand-in above.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
+// Need help?'s page of Settings, for its folds and its presses; bin/test-help-settings.php has the page itself.
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-folds.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-settings.php';
 
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = WPCPM_Settings::defaults();
 
@@ -1290,7 +1298,7 @@ foreach ( array(
 
 echo "\n=== Why it is not ready ===\n";
 
-// `provider_state()` (the controller's ruling T4-6), which the Need help? screen reads, so a refused key or
+// `provider_state()` (the controller's ruling T4-6), which How answers are made reads, so a refused key or
 // a passing outage is never called "not set up". Read from the check, with no request while it lasts.
 $states = array();
 
@@ -1810,8 +1818,8 @@ ck( 'with no provider, the question box says so to an Administrator before anyth
     array( false !== strpos( $empty_box, 'No AI provider' ), false !== strpos( $empty_manager, 'No AI provider is set up in Settings > Connectors' ) ),
     array( false, true ) );
 
-// "The plugin settings" is the Settings screen, and the provider, the key and the model are on the
-// Need help? screen: no sentence of the question box sends a manager to the wrong one.
+// "The plugin settings" is no place on the site: the key is in WordPress's Settings > Connectors, the model on the
+// Settings page of the Administrator Dashboard: no sentence of the question box sends a manager to the wrong one.
 $sends_there = 0;
 
 foreach ( array( 'class-wpcpm-handbook.php', 'class-wpcpm-handbook-assistant.php', 'class-wpcpm-handbook-answer.php' ) as $handbook_file ) {
@@ -1846,10 +1854,8 @@ ck( 'switched off, nobody may ask - not even a manager',
 ck( 'the tool reports itself off rather than unsynced',
     array( $tool->status_line(), $tool->is_ready() ), array( 'Switched off.', false ) );
 
-// Its settings are drawn and saved on its own screen, in its Settings section, under its own scope.
-ck( 'it keeps eleven settings of its own, the switch among them, saved under its own scope: the provider and its key are Settings > Connectors\'',
-    array( method_exists( $tool, 'settings_keys' ) ? $tool->settings_keys() : null, method_exists( $tool, 'settings_scope' ) ? $tool->settings_scope() : null ),
-    array( array( 'handbook_enabled', 'handbook_model', 'handbook_backup_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_open', 'tutor_accounts', 'tutor_turns', 'tutor_site_turns', 'tutor_memory' ), 'tool:handbook' ) );
+// Its settings are three cards of the Settings page of the Administrator Dashboard (bin/test-help-settings.php).
+ck( 'it keeps no setting of its own on its wp-admin screen', $tool->settings_keys(), array() );
 
 // A page announcing a switched-off feature is worse than a blank one; a manager still needs
 // to know why the page they are looking at is empty.
@@ -3027,9 +3033,11 @@ echo "\n=== The copy describes what the module actually does ===\n";
 // Every one of these sentences was true of the version that kept a local copy, and false the
 // moment that copy was deleted - and a settings screen that describes a design the plugin no
 // longer has is worse than no description, because somebody will rely on it. Two of them
-// survived three releases and were spotted by a reader, not by a test. The tool's settings and the
-// words under them are on its own screen, drawn by its own class, so its three files are the copy.
+// survived three releases and were spotted by a reader, not by a test. The settings and the
+// words under them are on the Settings page, so its two files are the copy with the tool's three.
 $copy = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php' )
+	. file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-settings.php' )
+	. file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-folds.php' )
 	. file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-assistant.php' )
 	. file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php' );
 
@@ -3060,25 +3068,23 @@ foreach ( array(
 }
 
 foreach ( array(
-	'the Who can ask fold'      => 'Each person is answered only from the guides their own access level lets them read, and from the FAQ and the WordPress Credits handbook.',
-	'the hourly limit\'s help'  => 'How many questions one person may have answered in an hour; 0 removes this limit.',
-	'the hourly limit\'s fold'  => 'Past the limit they get the parts of the guides that match their question, without a written answer. Whatever this says, at most %1$d questions a day from one person, and %2$d from everybody, go to the AI provider.',
+	'the hint of Who can ask'  => 'Each person is answered only from the guides they may read, the FAQ and the WordPress Credits handbook.',
+	'the hint of the hourly limit' => '0: no hourly limit. Past it a person gets only the matching parts of the guides. The AI provider gets at most %1$d questions a day from a person, %2$d in all.',
 ) as $what => $sentence ) {
 	ck( $what . ' says: ' . $sentence, array( false !== strpos( $copy, $sentence ) ), array( true ) );
 }
 
 $try_card = ( function () {
-	$tool   = new WPCPM_Handbook();
-	$method = new ReflectionMethod( $tool, 'render_try' );
+	$method = new ReflectionMethod( 'WPCPM_Help_Settings', 'render_try' );
 	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
 	ob_start();
-	$method->invoke( $tool );
+	$method->invoke( null );
 	return (string) ob_get_clean();
 } )();
 
-ck( 'the Try a question card says it asks as you, an Administrator, from every guide with the Administrator guide first',
-    array( false !== strpos( $try_card, '<p class="description">' . esc_html( 'Asked as you: an Administrator\'s answer can come from every guide, and the Administrator guide comes first.' ) . '</p>' ) ),
-    array( true ) );
+ck( 'Try a question says, under its box, whose answer this is and that a student\'s comes from fewer guides',
+    array( false !== strpos( $try_card, '-hint">You are answered as an Administrator, from every guide. A student is answered only from what students may read.</p>' ), false !== strpos( $try_card, 'Asked as you' ) ),
+    array( true, false ) );
 
 echo "\n=== Removing the module ===\n";
 
@@ -3454,21 +3460,22 @@ ck( 'the shipped default is not a retired model',
     array( in_array( WPCPM_Settings::get_value( 'handbook_model', 'gemini-flash-latest' ), array( 'gemini-2.5-flash', 'gemini-1.5-flash' ), true ) ),
     array( false ) );
 
-echo "\n=== The tool's screen reads the index and Connectors ===\n";
+echo "\n=== How answers are made reads the index and Connectors ===\n";
 
-// AI Mentor R1, Task 6: the Tools card's status line, the How answers are produced card and the button
+// AI Mentor R1, Task 6: the Tools card's status line, the fold How answers are made and the button
 // that reads the guides again. What this block pins, and why:
 //
 // - **The status line**, in the order of what stops an answer: switched off, an index with nothing in it,
 //   and then who writes the answer, read from the model check (no request while its twelve hours last):
 //   the provider and its model, or passages only with the reason in a sentence of its own. A site with no
 //   provider is ready all the same: its answers are the passages.
-// - **The How card's rows**: the provider (its name, or that none is set up with the link to Connectors),
-//   the model with whether the provider offers it, each source with its passages and when it was indexed
+// - **The fold's lines**: the provider (its name, or none, with the link to Connectors), whether it
+//   answers and with which model, each source with its passages and when it was indexed
 //   (a source that failed says why), and the handbook's own line.
-// - **The Rebuild button**: the capability first, then the nonce, then the rebuild; the screen is told
+// - **The Rebuild button**: the capability first, then the nonce, then the rebuild; the fold is told
 //   what it did, once. The model's name saved forgets the model check.
-// - **No key anywhere**: the screen prints none, and the plugin has none to print.
+// - **No key anywhere**: the fold prints none, and the plugin has none to print.
+function sanitize_html_class( $class, $fallback = '' ) { return preg_replace( '/[^A-Za-z0-9_-]/', '', $class ); }
 function wp_date( $format, $timestamp = null ) { return gmdate( $format, (int) $timestamp ); }
 function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $display = true ) { echo '<input type="hidden" name="' . $name . '" value="' . wp_create_nonce( $action ) . '" />'; }
 function submit_button( $text = '', $type = 'primary', $name = 'submit', $wrap = true, $other = '' ) { echo '<button class="button button-' . $type . '">' . $text . '</button>'; }
@@ -3494,6 +3501,7 @@ class WPCPM_Lock {
 		$GLOBALS['locks'][ $name ] = 'tok' . mt_rand();
 		return $GLOBALS['locks'][ $name ];
 	}
+	public static function until( $name ) { return isset( $GLOBALS['locks'][ $name ] ) ? time() + 300 : 0; }
 	public static function extend( $name, $token, $ttl ) { return ( isset( $GLOBALS['locks'][ $name ] ) && $GLOBALS['locks'][ $name ] === $token ) ? $token : ''; }
 	public static function release( $name, $token ) {
 		if ( isset( $GLOBALS['locks'][ $name ] ) && $GLOBALS['locks'][ $name ] === $token ) { unset( $GLOBALS['locks'][ $name ] ); return true; }
@@ -3501,13 +3509,11 @@ class WPCPM_Lock {
 	}
 }
 
-/** The How answers are produced card as a manager sees it. */
+/** What How answers are made says round its form, as a manager sees it. */
 function how_card() {
-	$tool   = new WPCPM_Handbook();
-	$method = new ReflectionMethod( $tool, 'render_how' );
-	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
 	ob_start();
-	$method->invoke( $tool );
+	WPCPM_Help_Folds::render_answers();
+	WPCPM_Help_Folds::render_index();
 	return (string) ob_get_clean();
 }
 
@@ -3582,7 +3588,7 @@ $tool->status_line();
 $asked_first = count( $GLOBALS['ai_lookups'] );
 $tool->status_line();
 how_card();
-ck( 'and reading the line, or the card, again inside the check\'s twelve hours makes no request',
+ck( 'and reading the line, or the fold, again inside the check\'s twelve hours makes no request',
     array( $asked_first > 0, count( $GLOBALS['ai_lookups'] ) ), array( true, $asked_first ) );
 
 $card = array();
@@ -3597,37 +3603,29 @@ foreach ( array(
 	set_providers( $providers );
 	$html          = how_card();
 	$card[ $name ] = array(
-		false !== strpos( $html, '<tr><th scope="row">Model</th><td><code>' . $model . '</code> - ' . array(
-			'ready'       => 'Offered',
-			'none'        => 'No provider is set up',
-			'not offered' => 'Not offered by the provider',
-			'refused'     => 'Refused by the provider',
-			'unreachable' => 'The provider is not answering right now',
-		)[ $name ] . '</td></tr>' ),
-		false !== strpos( $html, '<th scope="row">Provider</th><td>Google</td>' ),
-		false !== strpos( $html, 'None set up: answers are passages only.' ) && false !== strpos( $html, 'href="https://example.test/wp-admin/options-connectors.php"' ),
+		false !== strpos( trim( preg_replace( '/\s+/', ' ', strip_tags( str_replace( '<', ' <', $html ) ) ) ), array(
+			'ready'       => 'AI provider Google, its key is in Settings &gt; Connectors Does it answer? Yes with ' . $model . ' Passages in the index 3',
+			'none'        => 'AI provider None, set one up in Settings &gt; Connectors Does it answer? No none is set up Passages in the index 3',
+			'not offered' => 'AI provider Google, its key is in Settings &gt; Connectors Does it answer? No it does not offer ' . $model . ' Passages in the index 3',
+			'refused'     => 'AI provider Google, its key is in Settings &gt; Connectors Does it answer? No it refused this site Passages in the index 3',
+			'unreachable' => 'AI provider Google, its key is in Settings &gt; Connectors Does it answer? Not right now Passages in the index 3',
+		)[ $name ] ),
+		false !== strpos( $html, 'href="https://example.test/wp-admin/options-connectors.php"' ),
 	);
 }
 
-ck( 'the card\'s Model row says whether the provider offers the model, in the five words of its state; its Provider row names the provider, or says none is set up with the link to Settings > Connectors',
-    $card,
-    array(
-        'ready'       => array( true, true, false ),
-        'none'        => array( true, false, true ),
-        'not offered' => array( true, true, false ),
-        'refused'     => array( true, true, false ),
-        'unreachable' => array( true, true, false ),
-    ) );
+ck( 'the fold names the provider, or says there is none, with the link to Settings > Connectors, says whether it answers, in the five states, and how many passages the index holds',
+    $card, array_fill_keys( array( 'ready', 'none', 'not offered', 'refused', 'unreachable' ), array( true, true ) ) );
 
 set_providers( $google );
 $GLOBALS['opts'][ WPCPM_Guide_Sources::OPT_HANDBOOK ] = array( 'synced_at' => 1700000000, 'ok' => true, 'error' => '', 'pages' => 12 );
 $html = how_card();
 $when = gmdate( 'j F Y H:i', 1700000000 );
 
-ck( 'the Sources row lists each source with its passages and when it was indexed, the singular for one, and the handbook\'s line with when it synced and its pages',
+ck( 'the lists have each source with its passages, the singular for one, over each list when they were indexed, and the handbook\'s line with when it synced and its pages',
     array(
-        false !== strpos( $html, '<li>Mentor guide: 2 passages, indexed ' . gmdate( 'j F Y H:i', (int) WPCPM_Guide_Index::sources()['page:3001']['indexed_at'] ) . '</li>' ),
-        false !== strpos( $html, '<li>Frequently asked questions: 1 passage, indexed ' ),
+        false !== strpos( $html, '<li>Mentor guide: 2 passages</li>' ) && 2 === substr_count( $html, 'Indexed on ' . gmdate( 'j F Y H:i', max( array_column( WPCPM_Guide_Index::sources(), 'indexed_at' ) ) ) . '.' ),
+        false !== strpos( $html, '<li>Frequently asked questions: 1 passage</li>' ),
         false !== strpos( $html, 'The handbook last synced ' . $when . ': 12 pages.' ),
     ),
     array( true, true, true ) );
@@ -3649,17 +3647,17 @@ delete_option( WPCPM_Guide_Sources::OPT_HANDBOOK );
 ck( 'and a handbook never read says so',
     array( false !== strpos( how_card(), 'The handbook has not been read yet.' ) ), array( true ) );
 
-ck( 'the card has the Rebuild the index button, posting to admin-post.php with the action and the nonce',
+ck( 'the fold has the Rebuild the index button, posting to admin-post.php with the action and the nonce',
     array(
-        false !== strpos( $html, '<form method="post" action="https://example.test/wp-admin/admin-post.php">' ),
-        false !== strpos( $html, '<input type="hidden" name="action" value="wpcpm_guide_rebuild" />' ),
-        false !== strpos( $html, '<input type="hidden" name="_wpnonce" value="nonce" />' ),
-        false !== strpos( $html, '>Rebuild the index</button>' ),
+        1 === preg_match( '#<form [^>]*method="post" action="https://example.test/wp-admin/admin-post.php"#', $html ),
+        1 === preg_match( '#<input type="hidden" name="action" value="wpcpm_guide_rebuild">#', $html ),
+        1 === preg_match( '#<input type="hidden" name="_wpnonce" value="nonce"#', $html ),
+        1 === preg_match( '#>Rebuild the index</button>#', $html ),
     ),
     array( true, true, true, true ) );
 
-ck( 'no key is printed anywhere on the card, and the word does not appear in its settings: the plugin holds none',
-    array( false !== stripos( $html, 'api key' ), false !== stripos( $html, 'test-key-value' ), false !== strpos( file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php' ), 'handbook_key' ) ),
+ck( 'no key is printed anywhere in the fold, and the word does not appear in its settings: the plugin holds none',
+    array( false !== stripos( $html, 'api key' ), false !== stripos( $html, 'test-key-value' ), false !== strpos( file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php' ) . file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-settings.php' ), 'handbook_key' ) ),
     array( false, false, false ) );
 
 // The button: the capability first, then the nonce, then the rebuild.
@@ -3675,7 +3673,7 @@ $get_was = $GLOBALS['died_status'];
 $by_head = press_rebuild( true, 'nonce', 'HEAD' );
 ck( 'a request that is not a POST is refused with a 405, after the capability and before the nonce is looked at, and rebuilds nothing',
     array( $by_get, $get_was, $by_head[0], $by_head[2], press_rebuild( false, 'nonce', 'GET' )[1], WPCPM_Guide_Index::count() ),
-    array( array( 'die', 'Rebuild the index from its button on the Need help? screen.', array() ), 405, 'die', array(), 'You do not have permission to manage the program.', $before ) );
+    array( array( 'die', 'Rebuild the index from its button under How answers are made, on the Settings page of the Administrator Dashboard.', array() ), 405, 'die', array(), 'You do not have permission to manage the program.', $before ) );
 
 // With a lock held the rebuild answers busy and reads nothing.
 $held = WPCPM_Lock::take( WPCPM_Guide_Sources::LOCK, 300 );
@@ -3683,28 +3681,24 @@ $busy = press_rebuild( true, 'nonce' );
 $read = array_key_exists( WPCPM_Guide_Sources::OPT_HANDBOOK, $GLOBALS['opts'] );
 WPCPM_Lock::release( WPCPM_Guide_Sources::LOCK, $held );
 
-ck( 'while another rebuild holds the lock, the handler goes back to the screen and says so',
+ck( 'while another rebuild holds the lock, the handler goes back to the fold and says so',
     array( $busy, $read, WPCPM_Guide_Index::count(), WPCPM_Flash::take( WPCPM_Handbook::FLASH ) ),
-    array( array( 'redirect', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook', array( 'wpcpm_guide_rebuild' ) ), false, $before, array( 'busy' => true, 'message' => 'A rebuild is already running.' ) ) );
+    array( array( 'redirect', WPCPM_Settings_View::card_url( 'answer-models' ), array( 'wpcpm_guide_rebuild' ) ), false, $before, array( 'tone' => 'warning', 'message' => 'A rebuild is already running.' ) ) );
 
-$done  = press_rebuild( true, 'nonce' );
-$flash = WPCPM_Flash::take( WPCPM_Handbook::FLASH );
+// The handbook answers with one page, so all of it is read.
+$GLOBALS['http_replies'] = array( array( 'body' => json_encode( array( array( 'id' => 9, 'link' => 'https://make.wordpress.org/community/handbook/education/credits/faq/', 'title' => array( 'rendered' => 'Program FAQ' ), 'modified_gmt' => '2026-11-01 00:00:00', 'content' => array( 'rendered' => '<h2 id="a">Weeks</h2><p>The program is twelve weeks long.</p>' ) ) ) ) ) );
+$done                    = press_rebuild( true, 'nonce' );
+$flash                   = WPCPM_Flash::take( WPCPM_Handbook::FLASH );
 
-ck( 'otherwise it rebuilds (the handbook was read again), goes back to the screen, and says how many passages the index holds',
-    array( $done[0], $done[1], $flash['busy'], $flash['message'] === 'The index was rebuilt: ' . WPCPM_Guide_Index::count() . ' passages.', array_key_exists( WPCPM_Guide_Sources::OPT_HANDBOOK, $GLOBALS['opts'] ) ),
-    array( 'redirect', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook', false, true, true ) );
+ck( 'otherwise it rebuilds (the handbook was read again), goes back to the fold, and says how many passages the index holds',
+    array( $done[0], $done[1], $flash['tone'], $flash['message'] === 'The index was rebuilt: ' . WPCPM_Guide_Index::count() . ' passages.', array_key_exists( WPCPM_Guide_Sources::OPT_HANDBOOK, $GLOBALS['opts'] ) ),
+    array( 'redirect', WPCPM_Settings_View::card_url( 'answer-models' ), 'success', true, true ) );
+WPCPM_Guide_Index::remove( 'handbook:9' );
 
-ck( 'and the screen shows what it said once, as a notice, and not again',
-    array( ( function () {
-        WPCPM_Flash::set( WPCPM_Handbook::FLASH, array( 'busy' => false, 'message' => 'The index was rebuilt: 3 passages.' ) );
-        $tool   = new WPCPM_Handbook();
-        $method = new ReflectionMethod( $tool, 'render_rebuilt' );
-        if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
-        ob_start(); $method->invoke( $tool ); $first = ob_get_clean();
-        ob_start(); $method->invoke( $tool ); $second = ob_get_clean();
-        return array( $first, $second );
-    } )() ),
-    array( array( '<div class="notice notice-success"><p>The index was rebuilt: 3 passages.</p></div>', '' ) ) );
+WPCPM_Flash::set( WPCPM_Handbook::FLASH, array( 'tone' => 'success', 'message' => 'The index was rebuilt: 3 passages.' ) );
+ck( 'and the fold shows what it said once, and not again',
+    array( WPCPM_Help_Folds::has_news(), substr_count( how_card(), 'The index was rebuilt: 3 passages.' ), WPCPM_Help_Folds::has_news(), substr_count( how_card(), 'The index was rebuilt: 3 passages.' ) ),
+    array( true, 1, false, 0 ) );
 
 ck( 'the handler is hooked on admin-post under the button\'s action, whether Need help? is on or off',
     array( ( function () {
@@ -3733,20 +3727,8 @@ ck( 'the AI Mentor boots with Need help? and only then: its Ceiling sweep is hoo
     } )() ),
     array( array( array( false, null ), array( true, 'daily' ) ) ) );
 
-ck( 'the Tools card describes where answers come from, and the Settings section\'s sentence and its fold say what the box is and where each question goes',
-    array( ( function () {
-        $tool   = new WPCPM_Handbook();
-        $method = new ReflectionMethod( $tool, 'settings_intro' );
-        if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
-        return array( $tool->description(), $method->invoke( $tool ) );
-    } )() ),
-    array( array(
-        'Answers questions from this site\'s guides and the WordPress Credits handbook, for the logged-in people its Who can ask setting names.',
-        array(
-            'sentence' => 'A question box for people on the program, answered from this site\'s guides and the WordPress Credits handbook.',
-            'details'  => 'The site keeps an index of its guides, the FAQ and the handbook, finds the passages a question needs, and the AI provider set up in Settings > Connectors writes the answer from them. Each question, and the passages found for it, go to that company.',
-        ),
-    ) ) );
+ck( 'the Tools card describes where answers come from', $tool->description(),
+    'Answers questions from this site\'s guides and the WordPress Credits handbook, for the logged-in people its Who can ask setting names.' );
 
 // Saving the model's name forgets the model check, through the Settings form's save and through patch().
 set_providers( $google );
@@ -3756,8 +3738,8 @@ ck( 'the model check is kept once the provider has been asked',
 WPCPM_Settings::save( array( 'handbook_model' => $model, 'handbook_limit' => '20' ) );
 ck( 'saving the settings with the same model leaves the check',
     array( false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( true ) );
-WPCPM_Settings::save( array( 'handbook_model' => 'another-model' ), 'tool:handbook' );
-ck( 'saving another model through the screen\'s form deletes it',
+WPCPM_Settings::save( array( 'handbook_model' => 'another-model' ), 'answer-models' );
+ck( 'saving another model through its card deletes it',
     array( false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( false ) );
 WPCPM_Handbook_Answer::provider_state();
 WPCPM_Settings::patch( array( 'handbook_model' => $model ), true );
@@ -3767,23 +3749,23 @@ WPCPM_Settings::patch( array( 'handbook_model' => $model ) );
 ck( 'and a patch that moves the model deletes it',
     array( WPCPM_Settings::get_value( 'handbook_model' ), false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( $model, false ) );
 
-// Every save of the Need help? settings forgets it, the model moved or not: pressing Save settings is how an
+// Every Save of How answers are made forgets it, the model moved or not: pressing it is how an
 // Administrator who has fixed the key at the provider asks again.
 WPCPM_Handbook_Answer::provider_state();
 $kept_before_save = false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
-WPCPM_Settings::save( array( 'handbook_model' => $model, 'handbook_limit' => '20' ), 'tool:handbook' );
-ck( 'saving the Need help? settings with the same model forgets the check',
+WPCPM_Settings::save( array( 'handbook_model' => $model ), 'answer-models' );
+ck( 'a Save of How answers are made with the same model forgets the check',
     array( $kept_before_save, WPCPM_Settings::get_value( 'handbook_model' ), false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( true, $model, false ) );
 
 set_transient( WPCPM_Handbook_Answer::MODEL_CHECK, array( 'model' => $model, 'provider' => '', 'state' => 'refused', 'status' => 401 ), WPCPM_Handbook_Answer::MODEL_RETRY );
-WPCPM_Settings::save( array( 'handbook_limit' => '25' ), 'tool:handbook' );
-ck( 'and so does one that changes only the hourly limit, a refusal kept included',
-    array( WPCPM_Settings::get_value( 'handbook_limit' ), false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( 25, false ) );
+WPCPM_Settings::save( array( 'handbook_model' => $model ), 'answer-models' );
+ck( 'a refusal kept included', false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ), false );
 
 WPCPM_Handbook_Answer::provider_state();
 WPCPM_Settings::save( array( 'mail_contact' => '' ), 'tool:emails' );
-ck( 'while a save of another tool\'s settings leaves it',
-    array( false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( true ) );
+WPCPM_Settings::save( array( 'handbook_enabled' => '1', 'handbook_limit' => '25' ), 'need-help' );
+ck( 'while a Save of a tool\'s settings, or of the card Need help?, which holds no model, leaves it',
+    array( WPCPM_Settings::get_value( 'handbook_limit' ), false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( 25, true ) );
 
 /* ---- a public page, checked at the question ------------------------------------------------ */
 
@@ -4941,39 +4923,47 @@ ck( 'the example questions\' links carry the page\'s nonce, so following one ask
     array( count( $example_links[1] ), count( array_filter( $example_links[1], static function ( $link ) { return false !== strpos( $link, '&wpcpm_ask_nonce=nonce' ); } ) ) ),
     array( 3, 3 ) );
 
-// The Try a question box on the Tools screen, also a GET form with the question in the address.
+// Try a question, on the Settings page: a form that posts, so an address asks nothing at all.
 $try_box = static function () {
-	$tool   = new WPCPM_Handbook();
-	$method = new ReflectionMethod( $tool, 'render_try' );
+	$method = new ReflectionMethod( 'WPCPM_Help_Settings', 'render_try' );
 	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
 	ob_start();
-	$method->invoke( $tool );
+	$method->invoke( null );
 	return (string) ob_get_clean();
 };
-$GLOBALS['uid'] = 4;
-$_GET           = array( 'page' => 'wpcpm-handbook', 'wpcpm_ask' => $weekly_q );
+$try_press = static function ( $question ) use ( $try_box ) {
+	$_POST                     = array( WPCPM_Help_Settings::FIELD_QUESTION => $question );
+	$_REQUEST                  = array( '_wpnonce' => 'nonce' );
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	try { WPCPM_Help_Settings::handle_try(); } catch ( HbRedirect $e ) { $_POST = array(); }
+	return $try_box();
+};
+$managing          = $GLOBALS['manage'];
+$GLOBALS['manage'] = array( 4 );
+$GLOBALS['uid']    = 4;
+$_GET              = array( 'wpcpm_ask' => $weekly_q, 'wpcpm_ask_nonce' => 'nonce' );
 script( $weekly_words, $friday );
 $try_linked = $try_box();
 // Scan release 2 (BRW-04): the question box has a label bound to it, not its placeholder alone.
 ck( 'the Try a question box is named by a label bound to it, and its placeholder stays an example', array(
-	1 === preg_match( '#<label for="wpcpm-try-ask">Your question</label> <input type="search" id="wpcpm-try-ask" name="wpcpm_ask" value="[^"]*" class="regular-text" placeholder="How does a student get their certificate\?" />#', $try_linked ),
-	substr_count( $try_linked, 'id="wpcpm-try-ask"' ),
-), array( true, 1 ) );
-ck( 'the Try a question box is held the same way: a link without the nonce fills the box and asks nothing',
-    array( $GLOBALS['model_calls'], false !== strpos( $try_linked, esc_html( $press_ask ) ), false !== strpos( $try_linked, $nonce_field ), false !== strpos( $try_linked, 'Every Friday.' ) ),
-    array( array(), true, true, false ) );
-$_GET['wpcpm_ask_nonce'] = 'nonce';
+	1 === preg_match( '#<label [^>]*for="wpcpm_help_question">Your question</label>#', $try_linked ),
+	1 === preg_match( '#<input [^>]*id="wpcpm_help_question"[^>]* placeholder="How does a student get their certificate\?"#', $try_linked ),
+	substr_count( $try_linked, 'id="wpcpm_help_question"' ),
+), array( true, true, 1 ) );
+ck( 'an address with a question in it asks nothing there, whatever its nonce',
+    array( $GLOBALS['model_calls'], false !== strpos( $try_linked, 'Every Friday.' ) ), array( array(), false ) );
 script( $weekly_words, $friday );
-$try_asked = $try_box();
+$try_asked = $try_press( $weekly_q );
 ck( 'and its own Ask asks',
     array( count( $GLOBALS['model_calls'] ), false !== strpos( $try_asked, 'Every Friday.' ) ), array( 2, true ) );
 // The Try box never shows a kept answer: an Administrator tries a question again after changing the model
 // or the guides, and must see what the change does. A second press at once asks again.
 $GLOBALS['model_calls']  = array();
 $GLOBALS['model_script'] = array( $weekly_words, $friday );
-$try_again               = $try_box();
+$try_again               = $try_press( $weekly_q );
 ck( 'the Try box asks afresh on a second press at once, never the kept answer',
     array( count( $GLOBALS['model_calls'] ), false !== strpos( $try_again, 'Every Friday.' ) ), array( 2, true ) );
+$GLOBALS['manage'] = $managing;
 
 // A reload: the kept answer, with no call, for ten minutes.
 $GLOBALS['uid'] = 2;
@@ -5050,7 +5040,7 @@ $_GET = array();
 echo "\n=== The daily counts of how questions ended ===\n";
 
 // One option, not autoloaded, UTC day => outcome => a number: never any text. The last 14 days are kept
-// and older ones dropped on the next write. The Tools screen shows the last seven.
+// and older ones dropped on the next write. The Settings page shows the last seven.
 delete_option( WPCPM_Handbook_Answer::OPT_COUNTS );
 // The engine's asker again: a block since has set the users afresh.
 $GLOBALS['users'][11]                        = new WP_User( 11, 'Asker', array( 'subscriber' ) );
@@ -5140,32 +5130,24 @@ ck( 'counts() gives the last seven UTC days, oldest first, every outcome of each
     array( array_keys( $week ), $week['2026-11-30'], $week['2026-12-01'] === array_fill_keys( WPCPM_Handbook_Answer::OUTCOMES, 0 ) ),
     array( array( '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03' ), array_merge( array_fill_keys( WPCPM_Handbook_Answer::OUTCOMES, 0 ), array( 'busy' => 2 ) ), true ) );
 
+$counts_row  = static function ( $html, $name ) {
+	return 1 === preg_match( '#<th [^>]*scope="row"[^>]*>' . preg_quote( $name, '#' ) . '</th>(.*?)</tr>#s', $html, $row ) && preg_match_all( '#<td[^>]*>([^<]*)</td>#', $row[1], $cells ) ? array_map( 'intval', $cells[1] ) : null;
+};
 $counts_card = ( static function () {
-	$tool   = new WPCPM_Handbook();
-	$method = new ReflectionMethod( $tool, 'render_counts' );
-	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
 	ob_start();
-	$method->invoke( $tool );
+	WPCPM_Help_Folds::render_questions( 'questions' );
 	return (string) ob_get_clean();
 } )();
-preg_match_all( '#<th scope="col">([^<]*)</th>#', $counts_card, $count_heads );
-preg_match_all( '#<th scope="row">([^<]*)</th>#', $counts_card, $count_rows );
-ck( 'the Tools screen shows the last seven days as a table: a column a day, oldest first, a row an outcome',
-    array( false !== strpos( $counts_card, '<h2>Questions in the last 7 days</h2>' ), false !== strpos( $counts_card, '<table class="widefat striped wpcpm-handbook-counts">' ), $count_heads[1], count( $count_rows[1] ) ),
-    array( true, true, array( 'How it ended', '27 Nov', '28 Nov', '29 Nov', '30 Nov', '1 Dec', '2 Dec', '3 Dec' ), count( WPCPM_Handbook_Answer::OUTCOMES ) ) );
+preg_match_all( '#<th [^>]*scope="col"[^>]*>([^<]*)</th>#', $counts_card, $count_heads );
+ck( 'the fold shows the last seven days as a table: a column a day, oldest first, and the seven days together',
+    array( 1 === substr_count( $counts_card, '>Need help? questions in the last 7 days</h3>' ), $count_heads[1] ),
+    array( true, array( 'How it ended', '27 Nov', '28 Nov', '29 Nov', '30 Nov', '1 Dec', '2 Dec', '3 Dec', '7 days' ) ) );
 ck( 'with each day\'s numbers in its row: answered twice today, busy twice on 30 Nov',
-    array(
-        1 === preg_match( '#<th scope="row">Answered</th><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>2</td></tr>#', $counts_card ),
-        1 === preg_match( '#<th scope="row">Asked while another was being answered</th><td>0</td><td>0</td><td>0</td><td>2</td><td>0</td><td>0</td><td>0</td></tr>#', $counts_card ),
-    ),
-    array( true, true ) );
-
-$screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php' );
-ck( 'and it sits under the settings, then the AI Mentor\'s counts, above how answers are produced',
-    array( 1 === preg_match( '/render_settings\(\);\s*\$this->render_counts\(\);\s*\$this->render_tutor_counts\(\);\s*\$this->render_how\(\);/', $screen_source ) ), array( true ) );
+    array( $counts_row( $counts_card, 'Answered' ), $counts_row( $counts_card, 'Asked while another was being answered' ) ),
+    array( array( 0, 0, 0, 0, 0, 0, 2, 2 ), array( 0, 0, 0, 2, 0, 0, 0, 2 ) ) );
 delete_option( WPCPM_Handbook_Answer::OPT_COUNTS );
 
-// The AI Mentor's own counts (OWASP tutor review of 27 Nov 2026, small items), on the same screen as its
+// The AI Mentor's own counts (OWASP tutor review of 27 Nov 2026, small items), on the same page as its
 // settings, drawn as Need help?'s are; the tutor's suite pins what is counted.
 WPCPM_Tutor::for_tests( static function () { return $GLOBALS['hb_now']; } );
 $GLOBALS['opts'][ WPCPM_Tutor::OPT_COUNTS ] = array(
@@ -5173,26 +5155,22 @@ $GLOBALS['opts'][ WPCPM_Tutor::OPT_COUNTS ] = array(
 	'2026-12-03' => array( 'answered' => 3, 'busy' => 1 ),
 );
 $tutor_card = ( static function () {
-	$tool   = new WPCPM_Handbook();
-	$method = new ReflectionMethod( $tool, 'render_tutor_counts' );
-	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
 	ob_start();
-	$method->invoke( $tool );
+	WPCPM_Help_Folds::render_messages( 'messages' );
 	return (string) ob_get_clean();
 } )();
-preg_match_all( '#<th scope="col">([^<]*)</th>#', $tutor_card, $tutor_heads );
-preg_match_all( '#<th scope="row">([^<]*)</th>#', $tutor_card, $tutor_rows );
-ck( 'the AI Mentor\'s counts: the last seven days as a table, a column a day, oldest first, a row an outcome in the tutor\'s order',
-    array( false !== strpos( $tutor_card, '<h2>AI Mentor messages in the last 7 days</h2>' ), false !== strpos( $tutor_card, '<table class="widefat striped wpcpm-handbook-counts wpcpm-tutor-counts">' ), $tutor_heads[1], $tutor_rows[1] ),
-    array( true, true, array( 'How it ended', '27 Nov', '28 Nov', '29 Nov', '30 Nov', '1 Dec', '2 Dec', '3 Dec' ), array( 'Answered', 'Answered without a source', 'Ran out of time or calls', 'A model call failed', 'Sent while another was being answered', 'Past a student&#039;s daily limit', 'Past the site&#039;s daily limit', 'Place given back' ) ) );
-ck( 'with each day\'s numbers in its row, and no word of a message',
+preg_match_all( '#<th [^>]*scope="col"[^>]*>([^<]*)</th>#', $tutor_card, $tutor_heads );
+ck( 'the AI Mentor\'s counts: the last seven days as a table, a column a day, oldest first',
+    array( 1 === substr_count( $tutor_card, '>AI Mentor messages in the last 7 days</h3>' ), $tutor_heads[1] ),
+    array( true, array( 'How it ended', '27 Nov', '28 Nov', '29 Nov', '30 Nov', '1 Dec', '2 Dec', '3 Dec', '7 days' ) ) );
+ck( 'with each day\'s numbers in its row, and every way that did not happen named under the table',
     array(
-        1 === preg_match( '#<th scope="row">Answered</th><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>3</td></tr>#', $tutor_card ),
-        1 === preg_match( '#<th scope="row">A model call failed</th><td>0</td><td>0</td><td>0</td><td>2</td><td>0</td><td>0</td><td>0</td></tr>#', $tutor_card ),
-        1 === preg_match( '#<th scope="row">Place given back</th><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td></tr>#', $tutor_card ),
-        count( $tutor_rows[1] ) === count( WPCPM_Tutor::OUTCOMES ),
+        $counts_row( $tutor_card, 'Answered' ),
+        $counts_row( $tutor_card, 'A model call failed' ),
+        false !== strpos( $tutor_card, 'None ended these ways: Answered without a source, Ran out of time or calls, Past a student&#039;s daily limit, Past the site&#039;s daily limit.' ),
+        count( WPCPM_Help_Folds::message_ends() ) === count( WPCPM_Tutor::OUTCOMES ),
     ),
-    array( true, true, true, true ) );
+    array( array( 0, 0, 0, 0, 0, 0, 3, 3 ), array( 0, 0, 0, 2, 0, 0, 0, 2 ), true, true ) );
 delete_option( WPCPM_Tutor::OPT_COUNTS );
 WPCPM_Tutor::for_tests();
 
@@ -5201,8 +5179,8 @@ WPCPM_Tutor::for_tests();
 echo "\n=== The handbook's answer is read up to a size ===\n";
 
 // The request asks the transport to stop at HANDBOOK_BYTES. An answer that reaches it was cut short, so it
-// is refused whole, as a failed sync: nothing written, nothing taken out, and the state and the Tools
-// screen say why. One byte under it, the same answer is read.
+// is refused whole, as a failed sync: nothing written, nothing taken out, and the state and How answers
+// are made say why. One byte under it, the same answer is read.
 $cap_entry  = array(
 	'id'           => 96222,
 	'link'         => $hb . 'size-check/',
@@ -5230,7 +5208,7 @@ ck( 'the request asks the transport to stop reading at 4 MB',
 ck( 'an answer that reaches the limit is refused whole, though it would decode: not ok, the reason, nothing written or taken out',
     array( $capped['ok'], $capped['error'], $capped['changed'], $capped['removed'], in_array( 'handbook:96222', $handbook_of(), true ), $handbook_of() ),
     array( false, $too_big, 0, 0, false, $held_hb ) );
-ck( 'and the sync reports it like its other failures: in the state, and on the Tools screen\'s line',
+ck( 'and the sync reports it like its other failures: in the state, and in the fold How answers are made',
     array( $capped_state['ok'], $capped_state['error'], false !== strpos( how_card(), 'and failed: ' . esc_html( $too_big ) ) ),
     array( false, $too_big, true ) );
 

@@ -35,6 +35,9 @@ final class WPCPM_Guide_Sources {
 	const LOCK         = 'wpcpm_guide_index_lock';
 	const LOCK_TTL     = 300;
 
+	/** How long after a rebuild that failed the next one is asked for, in seconds. */
+	const RETRY_AFTER = 3600;
+
 	/** The handbook's REST route, and the one request the sync makes of it. */
 	const HANDBOOK_ROUTE = 'https://make.wordpress.org/community/wp-json/wp/v2/education-handbook';
 
@@ -410,11 +413,13 @@ final class WPCPM_Guide_Sources {
 	 * Every listed page, then the handbook, then the version noted. One run under the lock.
 	 *
 	 * A rebuild writes the handbook's pages again whether or not they moved: it is the run that follows
-	 * a release, which may have changed how a page is read.
+	 * a release, which may have changed how a page is read. The version is noted only when all of it was
+	 * read and written: a run with `problems` is noted as failed, and another is due later.
 	 *
 	 * @param bool $handbook Whether to read the handbook too.
 	 * @return array<string, mixed> Per source, the passages written; `busy` => true when the lock is held;
-	 *                              `lost` => true when the lock ran out and another run took it.
+	 *                              `lost` => true when the lock ran out and another run took it; `problems` when
+	 *                              something was not read or written, as `problems()` gives it.
 	 */
 	public static function rebuild( bool $handbook = true ): array {
 		$token = WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
@@ -448,8 +453,10 @@ final class WPCPM_Guide_Sources {
 
 			self::remove_gone_pages( $keep );
 
+			$read = null;
+
 			if ( $handbook ) {
-				self::run_handbook( '', true );
+				$read = self::run_handbook( '', true );
 
 				foreach ( WPCPM_Guide_Index::sources() as $source => $entry ) {
 					if ( 0 === strpos( (string) $source, 'handbook:' ) ) {
@@ -458,12 +465,50 @@ final class WPCPM_Guide_Sources {
 				}
 			}
 
-			WPCPM_Guide_Index::mark_built( WPCPM_VERSION );
+			$problems = self::problems( $read );
+
+			if ( array() === $problems ) {
+				WPCPM_Guide_Index::mark_built( WPCPM_VERSION );
+			} else {
+				WPCPM_Guide_Index::mark_failed( WPCPM_VERSION );
+				$out['problems'] = $problems;
+			}
 		} finally {
 			WPCPM_Lock::release( self::LOCK, $token );
 		}
 
 		return $out;
+	}
+
+	/**
+	 * What a rebuild could not read or write.
+	 *
+	 * @param array|null $read `run_handbook()`'s answer, or null when the handbook was left alone.
+	 * @return array{pages?: string[], handbook?: string, refused?: bool} `pages`: the titles of the guides whose write or
+	 *                              removal the database refused; `handbook`: why the handbook's reading failed, or '';
+	 *                              `refused`: whether it was read and some of its pages could not be written. Empty
+	 *                              when all went well.
+	 */
+	private static function problems( ?array $read ): array {
+		$pages = array();
+
+		foreach ( WPCPM_Guide_Index::sources() as $source => $entry ) {
+			if ( 0 === strpos( (string) $source, 'page:' ) && ! empty( $entry['error'] ) ) {
+				$pages[] = ! empty( $entry['title'] ) ? (string) $entry['title'] : (string) $source;
+			}
+		}
+
+		$failed = null !== $read && empty( $read['ok'] );
+
+		if ( array() === $pages && ! $failed ) {
+			return array();
+		}
+
+		return array(
+			'pages'    => $pages,
+			'handbook' => $failed ? (string) $read['error'] : '',
+			'refused'  => $failed && ! empty( $read['failed'] ),
+		);
 	}
 
 	/**
@@ -519,6 +564,9 @@ final class WPCPM_Guide_Sources {
 	/**
 	 * Schedule the daily event when it is missing, and one rebuild when the plugin's version is not the
 	 * one the index was last built under. Runs on `init`, after the tables are made.
+	 *
+	 * After a rebuild that failed under this version the next waits `RETRY_AFTER`: this runs on every request, and a
+	 * handbook that does not answer would otherwise be asked again, and every guide written again, each minute.
 	 */
 	public static function maybe_schedule(): void {
 		self::schedule_daily();
@@ -526,7 +574,14 @@ final class WPCPM_Guide_Sources {
 		$state = WPCPM_Guide_Index::state();
 		$built = isset( $state['built_for'] ) ? (string) $state['built_for'] : '';
 
-		if ( WPCPM_VERSION !== $built ) {
+		if ( WPCPM_VERSION === $built ) {
+			return;
+		}
+
+		$failed = isset( $state['failed'] ) && is_array( $state['failed'] ) ? $state['failed'] : array();
+		$waits  = isset( $failed['for'], $failed['at'] ) && WPCPM_VERSION === $failed['for'] && time() - (int) $failed['at'] < self::RETRY_AFTER;
+
+		if ( ! $waits ) {
 			self::schedule_rebuild();
 		}
 	}

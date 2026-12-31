@@ -1,11 +1,11 @@
 <?php
 /**
- * The Settings page of the Administrator Dashboard (1.123.144): the head, the links to its groups, the nineteen cards and
+ * The Settings page of the Administrator Dashboard (1.123.144): the head, the links to its groups, the twenty-two cards and
  * what a Save says on its own card.
  *
  * What is pinned here and why:
  *
- * - **The page is whole.** Each of the nineteen cards is drawn once, open, with one Save of its own, under its group's
+ * - **The page is whole.** Each of the twenty-two cards is drawn once, open, with one Save of its own, under its group's
  *   heading, and each link at the top leads to a group that is there.
  * - **One address for each card.** `card_url()` and `group_url()` lead to the dashboard while its page is published and to
  *   the same cards in wp-admin while it is not, and a Save comes back to the card it was pressed on.
@@ -206,6 +206,8 @@ foreach ( array(
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $file;
 }
 
+require_once __DIR__ . '/stubs/help-quiet.php';
+
 WPCPM_Sponsors_Page::init();
 WPCPM_UI::set_live( array( 'administrator' ) );
 WPCPM_UI::enter( 'administrator' );
@@ -277,10 +279,12 @@ function said( $card ) {
 
 /** Press a card's Save as it is drawn, with some answers changed; null leaves one out. */
 function press( $set, array $changes = array(), $html = null ) {
-	$flat = array_filter( array_merge( browser_post( card( null === $html ? page_of( $set ) : $html, $set ) ), $changes ), static function ( $value ) { return null !== $value; } );
+	// The card's own form is its first: How answers are made has another after it, which rebuilds the index.
+	$flat = array_filter( array_merge( browser_post( (string) strstr( card( null === $html ? page_of( $set ) : $html, $set ), '</form>', true ) ), $changes ), static function ( $value ) { return null !== $value; } );
 
 	// PHP reads a name such as wpcpm_drawn[mentor_home] into a list of lists; the reader above gives it as it is written.
 	parse_str( http_build_query( $flat ), $_POST );
+	$_SERVER['REQUEST_METHOD'] = 'POST';
 
 	try {
 		( new WPCPM_Settings_Screen() )->handle_card_save();
@@ -372,13 +376,13 @@ ck( 'the row names every page, each at its own address, Site checks last, and ma
 	array_map(
 		static function ( $shown ) use ( $at ) {
 			$row = array();
-			foreach ( array( 'Public forms' => 'forms', 'Who is emailed' => 'emails', 'Students' => 'students', 'Mentors' => 'mentors', 'Institutions' => 'institutions', 'Areas' => 'areas', 'Sponsors' => 'sponsors' ) as $name => $group ) { $row[ $name ] = array( $at( $group ), $group === $shown ); }
+			foreach ( array( 'Public forms' => 'forms', 'Who is emailed' => 'emails', 'Students' => 'students', 'Mentors' => 'mentors', 'Institutions' => 'institutions', 'Areas' => 'areas', 'Sponsors' => 'sponsors', 'Need help? and AI Mentor' => 'help' ) as $name => $group ) { $row[ $name ] = array( $at( $group ), $group === $shown ); }
 			$row['Site checks'] = array( $at( 'checks' ), false );
 			return $row;
 		},
 		array_combine( array_keys( $groups ), array_keys( $groups ) )
 	) );
-ck( 'each page has a heading of its own for a screen reader, over its cards\'', array_map( static function ( $page ) { return preg_match_all( '#<h2 class="screen-reader-text">([^<]+)</h2>#', $page, $found ) === 1 ? $found[1][0] : ''; }, array_values( $pages ) ), array( 'Public forms', 'Who is emailed', 'Students', 'Mentors', 'Institutions', 'Areas', 'Sponsors' ) );
+ck( 'each page has a heading of its own for a screen reader, over its cards\'', array_map( static function ( $page ) { return preg_match_all( '#<h2 class="screen-reader-text">([^<]+)</h2>#', $page, $found ) === 1 ? $found[1][0] : ''; }, array_values( $pages ) ), array( 'Public forms', 'Who is emailed', 'Students', 'Mentors', 'Institutions', 'Areas', 'Sponsors', 'Need help? and AI Mentor' ) );
 
 // Site checks holds no setting: the dashboard hands it its cards (1.123.148), and it is there only on the dashboard.
 $checks = page( 'checks', array( 'messages' => static function () { echo '[the page\'s outcomes]'; }, 'checks' => static function () { echo '<div>[the cards]</div>'; } ) );
@@ -394,9 +398,9 @@ $GLOBALS['dashboard'] = '';
 ck( 'and while the dashboard has no page there is no such page: no address, no name in the row', array( WPCPM_Settings_View::checks_url(), array_key_exists( 'Site checks', links_of( page( 'areas' ) ) ), WPCPM_Settings_View::is_checks() ), array( '', false, false ) );
 $GLOBALS['dashboard'] = $kept_dashboard;
 // The Partners page's card has a form only while there is something to press: here the tiers are off, so nothing can publish it.
-ck( 'each card has one form, one Save and the set it saves',
+ck( 'each card has one form, one Save and the set it saves; How answers are made has Rebuild the index besides',
 	array_map( static function ( $set ) use ( $pages ) { $card = card( $pages[ WPCPM_Settings_Cards::group_of( $set ) ], $set ); return array( substr_count( $card, '<form ' ), substr_count( $card, 'type="submit"' ), substr_count( $card, 'name="wpcpm_tab" value="' . $set . '"' ) ); }, array_combine( $sets, $sets ) ),
-	array_merge( array_fill_keys( $sets, array( 1, 1, 1 ) ), array( 'partners-page' => array( 0, 0, 0 ) ) ) );
+	array_merge( array_fill_keys( $sets, array( 1, 1, 1 ) ), array( 'partners-page' => array( 0, 0, 0 ), 'answer-models' => array( 2, 2, 1 ) ) ) );
 ck( 'no two parts of a page share an ID', array_filter( array_map( static function ( $page ) { preg_match_all( '# id="([^"]+)"#', $page, $ids ); return array_keys( array_filter( array_count_values( $ids[1] ), static function ( $n ) { return $n > 1; } ) ); }, $pages ) ), array() );
 ck( 'it brings its own style and script', array( in_array( WPCPM_Settings_Cards::STYLE, $GLOBALS['styles'], true ), in_array( WPCPM_Settings_Cards::STYLE, $GLOBALS['scripts'], true ) ), array( true, true ) );
 ck( 'no em or en dash, and Airtable is not named', array( preg_match( '/\x{2013}|\x{2014}/u', implode( '', $pages ) ), substr_count( implode( '', $pages ), 'Airtable' ) ), array( 0, 0 ) );
@@ -418,9 +422,9 @@ function lists_of( $card ) {
 	return array_combine( array_column( $found, 2 ), array_map( static function ( $list ) { return array( ' open' === $list[1], html_entity_decode( $list[3] ?? '', ENT_QUOTES ) ); }, $found ) );
 }
 
-ck( 'four cards are closed, on the three pages that are long with them open, and each says its values in its head',
+ck( 'five cards are closed, on the four pages that are long with them open, and each says its values in its head',
 	array_filter( array_combine( $sets, array_map( static function ( $set ) use ( $pages ) { $state = closed( card( $pages[ WPCPM_Settings_Cards::group_of( $set ) ], $set ) ); return $state[0] ? $state : null; }, $sets ) ) ),
-	array( 'quiet-students' => array( true, false, 'Daily list: Off' ), 'mentor-check-profiles' => array( true, false, 'Course: ' . WPCPM_Settings::defaults()['checker_course_title'] ), 'sponsor-tools' => array( true, false, 'Shown on the Student Report Card' ), 'sponsor-tiers' => array( true, false, 'Not in use' ) ) );
+	array( 'quiet-students' => array( true, false, 'Daily list: Off' ), 'mentor-check-profiles' => array( true, false, 'Course: ' . WPCPM_Settings::defaults()['checker_course_title'] ), 'sponsor-tools' => array( true, false, 'Shown on the Student Report Card' ), 'sponsor-tiers' => array( true, false, 'Not in use' ), 'answer-models' => array( true, false, 'Google, 2 passages' ) ) );
 
 $heads = array();
 foreach ( array( array( 'student_flags_mode' => 'preview', 'student_quiet_days' => 21, 'tools_students' => true, 'tools_mentors' => true, 'sponsor_tiers_live' => true, 'sponsor_tier_grace_until' => '2027-01-31' ), array( 'student_flags_mode' => 'on', 'student_quiet_days' => 7, 'tools_students' => false, 'tools_mentors' => true ), array( 'tools_students' => false, 'tools_mentors' => false ) ) as $kept ) {
@@ -466,7 +470,7 @@ preg_match( '#data-wpcpm-elsewhere="([^"]*)"#', $pages['institutions'], $elsewhe
 $elsewhere = json_decode( html_entity_decode( $elsewhere[1] ?? '', ENT_QUOTES ), true );
 ck( 'a page knows where the cards it does not draw are, by the anchors old links name, and says nothing of its own',
 	array( $elsewhere['wpcpm-areas'] ?? '', $elsewhere['cohort-planning'] ?? '', count( (array) $elsewhere ), array_key_exists( 'wpcpm-settings-school-accounts', (array) $elsewhere ) ),
-	array( WPCPM_Settings_View::card_url( 'areas' ), WPCPM_Settings_View::card_url( 'mentors-on-program' ), 17, false ) );
+	array( WPCPM_Settings_View::card_url( 'areas' ), WPCPM_Settings_View::card_url( 'mentors-on-program' ), 20, false ) );
 
 echo "=== A Save, and what its card says ===\n";
 store( array( 'students_per_mentor' => 3 ) );
@@ -566,7 +570,7 @@ foreach ( $sets as $set ) {
 
 	if ( WPCPM_Settings::get() !== $before || WPCPM_Settings_View::card_url( $set ) !== $back ) { $moved[ $set ] = $back; }
 }
-ck( 'each of the eighteen leaves every setting as it was, and comes back to its card', array( count( $sets ), $moved ), array( 18, array() ) );
+ck( 'each of the twenty-one leaves every setting as it was, and comes back to its card', array( count( $sets ), $moved ), array( 21, array() ) );
 
 echo "=== The Mentor Status Checker's cards ===\n";
 store();
@@ -653,7 +657,7 @@ foreach ( preg_grep( '#^tool:#', array_keys( WPCPM_Settings_Screen::MOVED_TABS )
 }
 unset( $GLOBALS['plugin_page'] );
 $why = array( 'error', 'Nothing was saved: that page was opened before its settings moved here. Make your change in the card below and press its Save.' );
-ck( '  and so it is when it is posted to the old address, for every tool whose settings moved', array( $answers, WPCPM_Settings::get()['checker_course_title'] ), array( array( 'tool:mentor-status-checker' => array( SUBPAGE . '&wpcpm_settings=mentors', $why ) ), WPCPM_Settings::defaults()['checker_course_title'] ) );
+ck( '  and so it is when it is posted to the old address, for every tool whose settings moved', array( $answers, WPCPM_Settings::get()['checker_course_title'] ), array( array( 'tool:handbook' => array( SUBPAGE . '&wpcpm_settings=help', $why ), 'tool:mentor-status-checker' => array( SUBPAGE . '&wpcpm_settings=mentors', $why ) ), WPCPM_Settings::defaults()['checker_course_title'] ) );
 ck( 'the first of the four leads to the checker\'s own page', substr_count( card( page( 'mentors' ), 'mentor-check' ), '<a href="' . esc_url( WPCPM_Mentor_Checker_Cards::page_url() ) . '">' ), 1 );
 $way = preg_match( '#href="([^"]+)"#', WPCPM_Settings_View::link( WPCPM_Mentor_Checker_Cards::DAILY, 'Settings of the check' ), $m ) ? wp_parse_url( html_entity_decode( $m[1] ) ) : array();
 parse_str( (string) ( $way['query'] ?? '' ), $asked );

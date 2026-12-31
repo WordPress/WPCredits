@@ -1,6 +1,6 @@
 ## Settings
 
-On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its seven pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas** and **Sponsors**. The last link, **Site checks**, has nothing to set: it shows how the site's own tasks went. See [[Read Scheduled tasks and health]].
+On the Administrator Dashboard, choose **Settings** in the side menu. The links under the title open its eight pages: **Public forms**, **Who is emailed**, **Students**, **Mentors**, **Institutions**, **Areas**, **Sponsors** and **Need help? and AI Mentor**. The last link, **Site checks**, has nothing to set: it shows how the site's own tasks went. See [[Read Scheduled tasks and health]].
 
 - **Save** saves the card it is on and nothing else. If you change two cards, save each one.
 - If you leave a page with a change you did not save, your browser asks first.
@@ -8,7 +8,7 @@ On the Administrator Dashboard, choose **Settings** in the side menu. The links 
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
 - A value the site cannot use is not saved. The old one stays, and the card says why.
 
-Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
+Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on. The other tools keep their settings on their own screens, under `WPCredits Program > Tools`.
 
 Below is only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
@@ -178,6 +178,43 @@ Step by step: [[Give a country or a region to an Administrator]].
 The page starts as a draft. The site never publishes it by itself.
 
 Step by step: [[Publish or hide the Partners page]], [[Set a sponsor's tier, term and mentors]], [[Pause or stop a sponsorship]].
+
+### Settings: Need help? and AI Mentor
+
+If something is wrong, the top of the page says what it is and where to put it right.
+
+**Need help?**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Need help? is on** | Ticked | The AI Mentor works only while this is ticked |
+| **Who can ask** | **Mentors and Administrators** | Nobody can ask without signing in |
+| **Questions per person per hour** | 20 | 0 means no hourly limit |
+| **Let a student send a question to their mentor** | Not ticked | Tell mentors before you tick it |
+
+**AI Mentor**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Who can use the AI Mentor** | **Every student** | With **Only the accounts listed below**, the other students lose the AI Mentor, and the next nightly run deletes their AI Mentor notes |
+| **AI Mentor for these accounts** | Empty | While the list is used, empty means no student |
+| **Messages a day for each student** | 30 | From 1 to 200 |
+| **Messages a day for all students together** | 300 | From 1 to 10,000 |
+| **Remember what each student worked on between sessions** | Ticked | Taking the tick off deletes nothing |
+| **AI Mentor persona** | Empty | It is under **How the AI Mentor speaks**. Students can make the AI Mentor repeat this text |
+
+**How answers are made**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Model** | `gemini-flash-latest` | Leave it as it is. It cannot be empty. If the AI provider does not offer the model, students lose the AI Mentor |
+| **Backup model** | `gemini-flash-lite-latest` | Used when the model is busy or slow. It must be a model of the same AI provider. Empty turns it off |
+
+- The AI provider's key is in WordPress, under `Settings > Connectors`.
+- The site reads a guide or the FAQ again when it is saved, and the handbook once a day. **Rebuild the index** reads them all at once.
+- **Need help? questions in the last 7 days** and **AI Mentor messages in the last 7 days** show how each one ended. They hold no question, answer or message.
+
+Step by step: [[Set up Need help? and the AI Mentor]].
 
 ### The Security tab
 

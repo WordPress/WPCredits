@@ -1,5 +1,8 @@
 {
 	"administrators": {
+		"set-up-need-help": "set-up-need-help-and-the-ai-mentor",
+		"settings-3": "settings-mentors",
+		"settings-4": "settings-need-help-and-ai-mentor",
 		"a-school-applied": "review-a-school-s-application",
 		"deciding-an-application": "review-a-school-s-application",
 		"finish-an-approval-that-stopped-halfway": "review-a-school-s-application",
@@ -26,7 +29,6 @@
 		"the-students-and-mentors-tab": "settings-students",
 		"the-institutions-tab": "settings-institutions",
 		"the-sponsors-tab": "settings-sponsors",
-		"settings-4": "need-help",
 		"write-or-end-a-header-notice": "write-or-end-a-notice",
 		"header-notices": "write-or-end-a-notice"
 	},

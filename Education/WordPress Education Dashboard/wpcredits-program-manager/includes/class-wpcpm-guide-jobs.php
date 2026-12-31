@@ -146,6 +146,10 @@ class WPCPM_Guide_Jobs {
 			'anchor' => 'settings-sponsors',
 			'title'  => 'Settings: sponsors',
 		),
+		'settings-help'           => array(
+			'anchor' => 'settings-need-help-and-ai-mentor',
+			'title'  => 'Settings: Need help? and AI Mentor',
+		),
 	);
 
 	/**

@@ -801,7 +801,7 @@ ck( 'table_open: "wide" prints the modifier after the table\'s other classes; fa
 	// 1.123.93: Students waiting to graduate (true, 880), five columns, about 560px least width as measured with sixty rows.
 	// The Mentor impact view: its table of mentors, ten columns (true).
 	// Offers and codes: its list of offers, an offer's state and dates with four numbers (true).
-	array( 'class-wpcpm-administrators-cards.php 5', 'class-wpcpm-cohort-timeline-view.php 1', 'class-wpcpm-mentor-impact-view.php 2', 'class-wpcpm-quiet-students-view.php 1', 'class-wpcpm-sponsor-offers-view.php 1' ),
+	array( 'class-wpcpm-administrators-cards.php 5', 'class-wpcpm-cohort-timeline-view.php 1', 'class-wpcpm-help-folds.php 1', 'class-wpcpm-mentor-impact-view.php 2', 'class-wpcpm-quiet-students-view.php 1', 'class-wpcpm-sponsor-offers-view.php 1' ),
 	str_replace( '<table class="wpcpm-ui-table ', '<table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--wide-936 ', $t ),
 	true,
 ) );
