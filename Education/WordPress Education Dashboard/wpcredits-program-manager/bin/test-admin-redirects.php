@@ -1,7 +1,7 @@
 <?php
 /**
  * Where an address of a retired wp-admin screen leads now (1.123.139; the Students screen since 1.123.140, the Mentors
- * screen since 1.123.141, the Sponsors screen since 1.123.143).
+ * screen since 1.123.141, the Sponsors screen since 1.123.143; the Track Builder too).
  *
  * What this pins: every form of the Institutions, the Students, the Mentors and the Sponsors screen's address, from its tabs, its
  * emails and its links, has one new place on the Administrator Dashboard; a value in the address that is no record and
@@ -28,12 +28,13 @@ function add_query_arg( array $args, $url ) {
 function admin_url( $path = '' ) { return 'https://example.test/wp-admin/' . $path; }
 function wp_unslash( $v ) { return $v; }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
-function current_user_can( $cap ) { return 'manage_wpcredits' === $cap && $GLOBALS['manages']; }
+function current_user_can( $cap ) { return ( 'manage_wpcredits' === $cap && $GLOBALS['manages'] ) || ( 'list_users' === $cap && $GLOBALS['lists_users'] ); }
+$GLOBALS['lists_users'] = true;
 function add_action( $hook, $callback, $priority = 10 ) { $GLOBALS['hooked'][ $hook ][] = $callback; }
 class Went extends Exception {}
 function wp_safe_redirect( $url, $status = 302 ) { throw new Went( $status . ' ' . $url ); }
 
-class WPCPM_Roles { const CAP_MANAGE = 'manage_wpcredits'; }
+class WPCPM_Roles { const CAP_MANAGE = 'manage_wpcredits'; const ROLE_ADMIN = 'administrator'; }
 class WPCPM_Program { const STATUS_PENDING = 'Pending Graduation'; public static function track( $status ) { return 'Example Track' === $status ? 'example' : ''; } }
 class WPCPM_People { public static function on_site() { return $GLOBALS['people']; } }
 class WPCPM_Administrators_Cards { public static function site_keeps_all() { return $GLOBALS['on_site']; } }
@@ -88,6 +89,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-notices-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-definition.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tracks-view.php';
 
 $fail  = 0;
 $total = 0;
@@ -199,7 +202,7 @@ $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 $GLOBALS['manages'] = true;
 $_POST              = array();
-ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-tools', array( 'page' => 'wpcpm-tools' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
+ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-tool-nope', array( 'page' => 'wpcpm-tool-nope' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
 $GLOBALS['on_site'] = false;
 ck( 'and the screen itself while it has not moved', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 
@@ -387,6 +390,85 @@ $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-sponsors', array( 'page' => 'wpcpm-sponsors' ) ), 'left to WordPress' );
 $GLOBALS['manages'] = true;
 
+// The Track Builder's screen: each of its addresses has one page of the dashboard's view, and a question's column goes over letter for letter.
+$ib     = 'wpcpm-tool-track-builder';
+$tracks = $page . '?wpcpm_view=tracks';
+$built  = static function ( array $query ) use ( $open, $ib ) { return $open( $ib, array( 'page' => $ib ) + $query ); };
+ck( 'each address of the Track Builder\'s old screen leads to its page on the dashboard', array_map( $built, array(
+	'the list'  => array(),
+	'new'       => array( 'wpcpm_new' => '1' ),
+	'a copy'    => array( 'wpcpm_duplicate' => '13' ),
+	'a track'   => array( 'wpcpm_track' => '13' ),
+	'a lesson'  => array( 'wpcpm_track' => '13', 'wpcpm_lesson' => '77' ),
+	'a column'  => array( 'wpcpm_track' => '13', 'wpcpm_question' => 'Your blog' ),
+	'preview'   => array( 'wpcpm_preview' => '13' ),
+	'publish'   => array( 'wpcpm_publish' => '13' ),
+	'history'   => array( 'wpcpm_history' => '13' ),
+	'no number' => array( 'wpcpm_track' => 'x"y', 'wpcpm_question' => array( 'a list' ) ),
+) ), array(
+	'the list'  => '302 ' . $tracks,
+	'new'       => '302 ' . $tracks . '&wpcpm_new=1',
+	'a copy'    => '302 ' . $tracks . '&wpcpm_duplicate=13',
+	'a track'   => '302 ' . $tracks . '&wpcpm_track=13',
+	'a lesson'  => '302 ' . $tracks . '&wpcpm_track=13&wpcpm_track_page=questions&wpcpm_group=onboarding&wpcpm_lesson=77',
+	'a column'  => '302 ' . $tracks . '&wpcpm_track=13&wpcpm_question=Your%20blog',
+	'preview'   => '302 ' . $tracks . '&wpcpm_track=13&wpcpm_track_page=preview',
+	'publish'   => '302 ' . $tracks . '&wpcpm_track=13&wpcpm_track_page=publish',
+	'history'   => '302 ' . $tracks . '&wpcpm_track=13&wpcpm_track_page=history',
+	'no number' => '302 ' . $tracks,
+) );
+$odd = array( 'Company ', 'Ads & posts', 'A+B tests', 'Talk #2', '100% done', '50%20 off', 'Slack/GitHub notes', 'Café notes', 'CAPITALS and small', 'It\'s "quoted"', 'back\\slash' );
+ck( 'a question\'s column arrives letter for letter, whatever it holds', array_map( static function ( $column ) use ( $built ) {
+	parse_str( (string) parse_url( $built( array( 'wpcpm_track' => '13', 'wpcpm_question' => $column ) ), PHP_URL_QUERY ), $read );
+	return $read['wpcpm_question'] ?? null;
+}, $odd ), $odd );
+$GLOBALS['manages'] = false;
+ck( 'anybody but an Administrator gets WordPress\'s refusal', $built( array( 'wpcpm_track' => '13' ) ), 'left to WordPress' );
+$GLOBALS['manages'] = true;
+$GLOBALS['people']  = false;
+$ib_airtable        = $built( array( 'wpcpm_track' => '13' ) );
+$GLOBALS['people']     = true;
+$GLOBALS['admin_page'] = '';
+ck( 'and the old screen is left alone while Airtable keeps the record, and while the dashboard\'s page is missing', array( $ib_airtable, $built( array( 'wpcpm_track' => '13' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
+$GLOBALS['admin_page'] = $page;
+
+// The plugin's own three: the old Overview, Administrators and Tools (the owner, 31 December 2026).
+$program = static function ( array $get ) {
+	$_GET = $get;
+	try {
+		WPCPM_Admin_Redirects::handle_program_page();
+	} catch ( Went $went ) {
+		return $went->getMessage();
+	} finally {
+		$_GET = array();
+	}
+	return 'left to WordPress';
+};
+$users      = '302 https://example.test/wp-admin/users.php?role=administrator';
+$admins     = 'wpcpm-administrators';
+$there      = array( $program( array( 'page' => 'wpcpm' ) ), $open( 'wpcpm-tools', array( 'page' => 'wpcpm-tools' ) ), $open( $admins, array( 'page' => $admins ) ), $open( $admins, array( 'page' => $admins, 'tab' => 'capabilities' ) ) );
+$GLOBALS['admin_page'] = '';
+$not_there  = array( $program( array( 'page' => 'wpcpm' ) ), $open( 'wpcpm-tools', array( 'page' => 'wpcpm-tools' ) ), $open( $admins, array( 'page' => $admins ) ) );
+$GLOBALS['admin_page'] = $page;
+$GLOBALS['manages']    = false;
+$no_right   = array( $program( array( 'page' => 'wpcpm' ) ), $open( 'wpcpm-tools', array( 'page' => 'wpcpm-tools' ) ), $open( $admins, array( 'page' => $admins ) ) );
+$GLOBALS['manages']    = true;
+ck( 'the plugin\'s own address and Tools open the dashboard\'s Overview, and Administrators WordPress\'s own list of them, both its tabs', $there, array( '302 ' . $page, '302 ' . $page, $users, $users ) );
+ck( 'while the dashboard\'s page is missing the plugin\'s own address opens Settings, which says so, Administrators still opens that list, and Tools is a page of the menu', $not_there, array( '302 https://example.test/wp-admin/admin.php?page=wpcpm-settings', 'left to WordPress', $users ) );
+ck( 'and somebody who cannot manage the program is taken nowhere', $no_right, array_fill( 0, 3, 'left to WordPress' ) );
+$GLOBALS['lists_users'] = false;
+$no_list = array( $open( $admins, array( 'page' => $admins ) ), $open( $admins, array( 'page' => $admins, 's' => 'ana' ) ) );
+$GLOBALS['admin_page'] = '';
+$no_list[] = $open( $admins, array( 'page' => $admins ) );
+$GLOBALS['admin_page']  = $page;
+$GLOBALS['lists_users'] = true;
+ck( 'somebody who manages the program and may not open the list of accounts is taken to the dashboard\'s Overview, or to Settings while its page is missing, never to a refusal', $no_list, array( '302 ' . $page, '302 ' . $page, '302 https://example.test/wp-admin/admin.php?page=wpcpm-settings' ) );
+ck( 'the search on Administrators goes along, cleaned and encoded, and nothing else of the address does', array(
+	$open( $admins, array( 'page' => $admins, 's' => 'ana+b&c@example.org', 'orderby' => 'login', 'paged' => '3' ) ),
+	$open( $admins, array( 'page' => $admins, 's' => '<b>Ana</b> Example' ) ),
+	$open( $admins, array( 'page' => $admins, 's' => array( 'x' ) ) ),
+), array( $users . '&s=ana%2Bb%26c%40example.org', $users . '&s=Ana%20Example', $users ) );
+
 // No other file of the plugin writes one of the four screens' addresses, so none can be left behind; and no text sends
 // anybody to one of them but those the site says only while the screen is still there: an Airtable sync's, by its words,
 // and the ones named below.
@@ -395,6 +477,7 @@ $named   = array();
 $sent    = array();
 $mentored = array();
 $sponsored = array();
+$own     = array();
 $read    = 0;
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 	if ( 'php' !== $file->getExtension() ) { continue; }
@@ -402,6 +485,7 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_P
 	foreach ( token_get_all( (string) file_get_contents( $file->getPathname() ) ) as $token ) {
 		if ( ! is_array( $token ) || ! in_array( $token[0], array( T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML ), true ) ) { continue; }
 		if ( 1 === preg_match( '/wpcpm-(?:institutions|students|mentors)(?![\w-])|^[\'"]wpcpm-sponsors[\'"]$|page=wpcpm-sponsors(?![\w-])/', $token[1] ) ) { $written[] = $file->getBasename(); }
+		if ( 1 === preg_match( '/wpcpm-administrators(?![\w-])|page=wpcpm(?:-tools)?(?![\w-])/', $token[1] ) ) { $own[] = $file->getBasename(); }
 		if ( 1 === preg_match( '/Students (?:and \w+ )?screen|and Students screens|Students > |(?:Interests|Registrations) tab/', $token[1] ) && 1 !== preg_match( '/Airtable|\bsync|mentors run/', $token[1] ) ) { $sent[] = $token[1]; }
 		if ( 1 === preg_match( '/Mentors (?:and \w+ )?screen|and Mentors screens|Mentors > |Engagement tab/', $token[1] ) && 1 !== preg_match( '/Airtable|\bsync|\bA run\b/', $token[1] ) ) { $mentored[] = $token[1]; }
 		if ( 1 === preg_match( '/Sponsors (?:and \w+ )?screen|Sponsors > |Tier box|Handbook listing tab/', $token[1] ) ) { $sponsored[] = $file->getBasename() . ': ' . $token[1]; }
@@ -410,6 +494,7 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_P
 }
 ck( 'the whole plugin is read', $read > 200, true );
 ck( 'no other file writes one of the four screens\' addresses', array_values( array_unique( $written ) ), array( 'class-wpcpm-admin-redirects.php' ) );
+ck( 'nor one of the plugin\'s own three', array_values( array_unique( $own ) ), array( 'class-wpcpm-admin-redirects.php' ) );
 ck( 'and the one text that names the screen is its own link, drawn only until it has moved', $named, array( "'Open on the Institutions screen'" ) );
 ck( 'and so is the Students screen, but in the texts that speak of the sync or the base, said only while they are in use', $sent, array( "'Open on the Students screen'" ) );
 ck( 'and the Mentors screen: the row that opens it and the way to its engagement, both drawn only until it has moved', $mentored, array( "'on the Mentors screen'", "'Open the Mentors screen\\'s Engagement tab'" ) );
@@ -432,7 +517,7 @@ $GLOBALS['admin_page'] = '';
 $notices_to = array_merge( $notices_to, array( WPCPM_Admin_Redirects::notices_moved(), WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-header-notices' ) ) ) );
 $GLOBALS['admin_page'] = $page;
 ck( 'the Header notices tool is Notices, whichever records the site keeps; while the dashboard\'s page is missing its address leads nowhere', $notices_to, array( true, $notices_at, false, '' ) );
-ck( 'the other tools\' addresses are left alone', WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-track-builder' ) ), '' );
+ck( 'the address of a tool that is still in wp-admin is left alone, and so is the Track Builder\'s until it has moved', array( WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-duplicate-finder' ) ), WPCPM_Admin_Redirects::tracks_moved(), WPCPM_Admin_Redirects::target( array( 'page' => $ib ) ) ), array( '', false, '' ) );
 $notices_named = array();
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 	if ( 'php' === $file->getExtension() && false !== strpos( (string) file_get_contents( $file->getPathname() ), 'wpcpm-tool-header-notices' ) ) { $notices_named[] = $file->getBasename(); }

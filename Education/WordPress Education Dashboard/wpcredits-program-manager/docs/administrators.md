@@ -10,7 +10,7 @@ Sign in with your own account and open the Administrator Dashboard at /administr
 
 A red number in the side menu counts decisions that wait for you. The amber number beside **Partnerships** counts your own follow-ups that are due.
 
-The side menu has sections. Press **Students**, **Mentors**, **Institutions**, **Sponsors** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
+The side menu has sections. Press **Students**, **Mentors**, **Institutions** or **Sponsors** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
 
 | Section | Page | What you do there |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Students** | **Students gone quiet** | Follow up students nobody has heard from. |
 | **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
 | **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
+| **Mentors** | **Mentor Status Checker** | See who completed the mentors' course, and make them mentors. |
 | **Mentors** | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
 | **Mentors** | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
 | **Institutions** | **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
@@ -29,11 +30,12 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
+| None | **Track Builder** | Build a track, change its questions, and put it on the live site. |
+| None | **Program updates** | Read the program's news, and write a notice for one group. |
 | None | **Tools and resources** | Find the program's links, and choose who gets which. |
 | None | **Emails** | Read and change what the site's emails say, and see what it sent to someone. |
 | None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
-
-The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
+| None | **Security, mail, advanced** | Opens the three groups of settings that are in wp-admin. |
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
@@ -391,6 +393,8 @@ The email goes to the student, with the institution's contacts and the tutor in 
 3. Check the track, the mentor and the dates.
 
 The student's access returns at once. No **Reopen** button means the student has another current enrollment.
+
+**If it goes wrong:** If the student's track is not on the live site, nothing is reopened. Publish the track first, then press **Reopen** again.
 
 ### Graduate a student
 
@@ -839,33 +843,84 @@ Each level is for one group. For students and mentors together, choose **Student
 
 ### Build and publish a new track
 
-1. Go to `WPCredits Program > Tools > Track Builder` and press **New track**, or **Duplicate** on a track that is close to what you need.
-2. Fill in **Name**, **Status** and **Key**. Press **Create the track**, or **Make the copy**. You cannot change **Status** and **Key** after you publish.
-3. Under **Questions**, add each question and press **Save the question**.
-4. Set the **Hours target** and press **Save the track**.
-5. Under **Course invitation link**, paste the join link of the track's course group on Learn WordPress and press **Save the invitation link**. New students on the track get it in their welcome email.
-6. Press **Preview** and read the form as a student.
-7. Back on the list, press **Publish**, then **Publish this track**.
+1. On the Administrator Dashboard, choose **Track Builder** and press **New track**. To start from a track you have, open it and press **Duplicate this track**.
+2. Fill in **Name** and press **Create the track**, or **Make the copy**.
+3. Press **Change the details**, set the **Hours target** and press **Save the track**.
+4. Open **Questions**. For the box where students write their hours, choose **Total hours** and press **Add the hours box**.
+5. For every other question, choose its group and press **Add a question**. Write the question, choose **Kind of answer** and **Its place in the form**, and press **Add the question**.
+6. The question's own page opens. Set the rest there and press **Save the question**, or **Save and add another**.
+7. Open **Track**. Under **Course invitation link**, paste the join link of the track's course group on Learn WordPress and press **Save the link**. New students on the track get it in their welcome email.
+8. Open **Preview**. It shows the rows a student sees, closed. Open each one and read it.
+9. Open **Publish**, read what the page says and press **Publish this track**.
 
-Then read its welcome email: on the Administrator Dashboard, choose **Emails** and find it by the track's name.
+You can put students on the track at once. Then look at **What this track still needs** on **Publish**. Each row says whether it is done. A row that says **To do** has a link to where you do it, the welcome email included. If the track gives a certificate, see [Set a track's certificate](#set-a-track-s-certificate).
 
-**If it goes wrong:** If the page says an email does not print the link, press **Open the email's text** and add `{course_invite_link}` where the link should stand.
+**If it goes wrong:** If the track cannot be published yet, **Publish** says what is missing. If the page says an email does not print the link, press **Open the email's text** and add `{course_invite_link}` where the link should stand.
 
 ### Change a track that is live
 
-1. Go to `WPCredits Program > Tools > Track Builder` and press **Edit** on the track.
-2. Make the change and save it.
-3. Back on the list, press **Publishing**, then **Publish the changes**. Students see the change after this step.
+1. On the Administrator Dashboard, choose **Track Builder** and open the track.
+2. Press **Change the details**, or open **Questions** and press **Edit** on a question. Make the change and save it.
+3. Open **Publish**. It names each question by its words, and shows the old text and the new one. Read it and press **Publish the changes**.
 
-You can change a question's words, but not its **Column**, its **Control** or its choices. For that, remove the question and add a new one. Answers students gave stay on their records.
+Students and their mentors see the change after step 3. The answers students gave stay on their records.
+
+To compare the two forms before you publish, open **Preview** and choose **The draft** or **What students see now**.
+
+You can change a question's words, but not its **Kind of answer**, its choices or the name its **Answers are kept under**. For that, remove the question and add a new one. Leave the name empty for it: the site makes a new one. Earlier answers do not show in the new question.
+
+If you removed a question by mistake and have not published since, add it again. Choose the same **Kind of answer** and, under **More settings**, type its old name in **Answers are kept under**. It comes back to its old place, with its heading, choices and settings.
+
+A question marked **Shared** is on other tracks too. A change here changes this track only.
+
+A heading goes with the first question under it. If you move or remove that question, **Publish** names the questions that would stand under another heading.
+
+**If it goes wrong:** If nothing was saved, published or removed, the page says why. Somebody else may have changed the track, or removed the question, while you had it open. What you typed is still in the form. Read what the page shows now, then press the button again.
+
+### Replace or remove a track's course invitation link
+
+1. On the Administrator Dashboard, choose **Track Builder** and open the track.
+2. Under **Course invitation link**, open **Replace the link**, paste the new one and press **Save the new link**. To have no link, press **Remove the link**.
+
+It counts at once, and you do not need to publish. New students get the new link in their welcome email, or none. An email already sent keeps the old link.
+
+The site does not show a saved link. **Set** means that there is one.
+
+A link counts for the course the track had when you saved it. If you give the track another course, **Track** and **Publish** show *To do* beside the link until you replace it.
+
+### Set a track's certificate
+
+A student who has done what the certificate asks sees a code on their Student Report Card. The track has to be live first.
+
+1. On the Administrator Dashboard, choose **Track Builder**, open the track and go to **Certificate**.
+2. Open **Choose what a student has to do**. Type the hours, choose the questions and press **Save what a student has to do**.
+3. Open **Set the code**, type the code and press **Set the code**. The page does not show it again.
+4. If the page says that the form or the draft has no place for the code, press **Add the question to the form**. Then open **Publish** and press **Publish the changes**.
+5. If the page names students who have done it already, press **Show them the code** and confirm.
+
+**If it goes wrong:** If nothing was changed, the page says why. The hours and the questions you chose are still in the form. The code is not, so type it again.
+
+### Change or remove a track's certificate
+
+1. On the Administrator Dashboard, choose **Track Builder**, open the track and go to **Certificate**.
+2. Find what you want to do in the table, and do it.
+
+| To | Do this | Students who see the code |
+|---|---|---|
+| Change what a student has to do | Open **Change what a student has to do**, make the change and press **Save what a student has to do** | Keep it |
+| Replace the code | Open **Replace the code**, type the new one, tick **Replace the code that is set** and press **Replace the code** | See the new one |
+| Take the code from every student | Press **Remove the code** and confirm | No longer see it |
+| Give the code to no more students | Press **Remove the certificate** and confirm | Keep it |
 
 ### Take a track off the live site
 
-1. Move any student on the track to another one, on the student's card.
-2. Go to `WPCredits Program > Tools > Track Builder` and press **Publishing** on the track.
-3. Press **Take it off the live site**.
+1. Move every student on the track to another one, on the student's card.
+2. On the Administrator Dashboard, choose **Track Builder**, open the track, then open **Publish**.
+3. Open **Take it off the live site** and press the button with the same name.
 
-The program's original tracks have no such button.
+You cannot put anybody on the track until you publish it again. Its questions and history stay.
+
+**If it goes wrong:** The page says how many students keep the track on the site. Past students count too, because their answers are read with its questions. The program's four original tracks always stay. If somebody published the track after you opened the page, nothing changes. Read what is live now, then press the button again.
 
 ### Switch quiet-student reminders on or off
 
@@ -910,17 +965,6 @@ Claude can read the program's figures and change nothing. To take access away, u
 
 The site deletes what is older, for good. It never deletes an accepted agreement.
 
-### Set a track's certificate rule and code
-
-Only the person who maintains the site can do steps 2 to 4.
-
-1. On the track, add a question whose **Column** starts with `Certificate code (`. Tick **Filled in by the program: students see it but cannot change it**, save it and publish.
-2. Write the rule in a file, `rule.json`: the columns a student must answer, and the hours. For example: `{"questions": ["Project report"], "hours": 150}`.
-3. Run `wp wpcredits track_certificate KEY --dry-run < rule.json`, with the track's key for `KEY`. Read the answer, then run it without `--dry-run`.
-4. Put the code in a file, run `wp wpcredits certificate_code KEY < code.txt`, and delete the file.
-
-A student who meets the rule sees the code on their Student Report Card.
-
 ### Read Scheduled tasks and health
 
 When something here needs a look, a line under **Keep an eye on** on **Overview** says so.
@@ -931,6 +975,15 @@ When something here needs a look, a line under **Keep an eye on** on **Overview*
 4. If emails failed, press **Show the failed emails** and read the reason.
 
 An account under **Locked accounts** opens again by itself the next day.
+
+Two of the tasks, and what they do:
+
+| Task | What it does |
+| --- | --- |
+| **Institutions check** | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
+| **Outcome figures** | Every Monday: counts the three figures on the homepage |
+
+The homepage leaves out a figure with fewer than 30 answers. If the count is older than 29 days, it shows none.
 
 ### Check emails and certificate codes
 
@@ -962,7 +1015,7 @@ Deactivating the plugin deletes nothing. Deleting it deletes the record of stude
 
 ## The plugin in wp-admin
 
-You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for the accounts of Administrators, the tools, and three groups of settings: **Security**, **Mail** and **Advanced**. Only Administrators see them.
+You decide things on the Administrator Dashboard. In wp-admin, `WPCredits Program` holds three groups of settings: **Security**, **Mail** and **Advanced**. Only Administrators see them.
 
 ### The words the screens use
 
@@ -977,26 +1030,7 @@ You decide things on the Administrator Dashboard. The screens under `WPCredits P
 | Test | Made for trying things out, and left out of every count |
 | Landing page | The page an account sees after signing in |
 
-### Overview
-
-You decide nothing here. The **Scheduled tasks** card lists what the site runs by itself:
-
-| Run | What it does |
-| --- | --- |
-| Institutions check | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
-| Outcome figures | Every Monday: counts the three figures on the homepage |
-
-The homepage leaves out a figure with fewer than 30 answers. If the count is older than 29 days, it shows none.
-
-Step by step: [Read Scheduled tasks and health](#read-scheduled-tasks-and-health).
-
-### The audience screens
-
-**Administrators** has a list of accounts.
-
-- A search looks at the name, the username and the email address.
-- A list shows 20 rows. Change that under **Screen Options**.
-- The site sends 10 invitations every two minutes, and never two to one person within 15 minutes.
+### Registrations, mentors and public forms
 
 On the Administrator Dashboard, **Registrations** says what happened to each registration:
 
@@ -1032,6 +1066,8 @@ The public forms have limits, to stop spam:
 | From one connection | 5 forms an hour. For student registrations, 30 |
 | On the whole site | 40 of each form a day. Later ones are held, and the screen says why. Student registrations after 40 go through within the hour |
 | Emails to one address | 3 a day, from all forms together |
+
+Invitations go out 10 every two minutes, and never two to one person within 15 minutes.
 
 Step by step: [Invite students](#invite-students), [Review a registration](#review-a-registration), [Answer a student whose institution is not in the program](#answer-a-student-whose-institution-is-not-in-the-program), [Find mentors students cannot book](#find-mentors-students-cannot-book).
 
@@ -1129,7 +1165,7 @@ On the Administrator Dashboard, choose **Settings** in the side menu. The links 
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
 - A value the site cannot use is not saved. The old one stays, and the card says why.
 
-Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on.
+Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. **Security, mail, advanced** in the side menu opens them. There, **Save settings** saves the tab you are on.
 
 Below is only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
@@ -1394,9 +1430,19 @@ Step by step: [Choose how long things are kept](#choose-how-long-things-are-kept
 
 ## Tools you run on their own
 
-The **Track Builder** is in wp-admin, under `WPCredits Program > Tools`. The settings of **Need help?** are on the Administrator Dashboard, under **Settings**. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
+The **Track Builder** is in the side menu of the Administrator Dashboard. The settings of **Need help?** are there too, under **Settings**. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
 
 ### Track Builder
+
+The list has every track. Press a track's name to open it. A track has five pages:
+
+| Page | What you do there |
+|---|---|
+| **Track** | Read and change its details, save its course invitation link, set its certificate, and copy it |
+| **Questions** | Add, change, move and remove questions |
+| **Preview** | Read the form as a student does: the draft, or what students see now |
+| **Publish** | See what would change and what the track still needs, put it on the live site, or take the track off it |
+| **History** | See who saved it, and when it was published |
 
 | State | What students see |
 |---|---|
@@ -1406,19 +1452,23 @@ The **Track Builder** is in wp-admin, under `WPCredits Program > Tools`. The set
 
 | Field | Rule |
 |---|---|
-| **Name**, **Status**, **Key** | No two tracks can share one |
+| **Name**, **Student status**, **Key** | No two tracks can share one. If **Student status** or **Key** is empty, the site makes it from the name. Both are fixed once the track is published |
 | **Key** | 2 to 20 small letters, digits and hyphens |
-| **Marked required** | Shows *Required*. A student can still save without an answer |
-| **The student may leave it empty** | An empty answer does not hold the student's step back. Not together with **Marked required** |
+| **Its place in the form** | The group, and the question it comes after. The arrows in the list move a question one step |
+| **Heading above it** | Starts a new row of the student's form. The questions under it are in that row |
+| **Does the student have to answer it?** | A student can always save without an answer. The row stays *To do* until the question is answered, unless you choose **No, it may stay empty** |
 | **One answer is enough for the questions under this heading** | For a heading such as *Complete one of the following courses*. Tick it on the first question under the heading |
+| **Hidden from institutions** | A new question needs it under a name whose earlier answers were kept from institutions |
+| **Answers are kept under** | The name of the question on students' records. If it is empty, the site makes it from the question's words. It is fixed once the question is published |
 | **Partners** | At most 10 sponsors, all at the Partner tier |
 | **Invitation link** | An https address on learn.wordpress.org. It is saved apart from the track, at once, and is not in **History** |
+| **Code**, under **Certificate** | **Set** means that there is one. The page does not show it. **History** says who changed it and when |
 
-A copy made with **Duplicate** has the questions, but no course, hours target or partners.
+A copy made with **Duplicate this track** has the same questions and a color of its own. The other details, the course invitation link, the certificate and the students do not come along.
 
 **History** keeps the last 20 saves. You can delete a track only if it was never published.
 
-See [Build and publish a new track](#build-and-publish-a-new-track) and [Change a track that is live](#change-a-track-that-is-live).
+Step by step: [Build and publish a new track](#build-and-publish-a-new-track), [Change a track that is live](#change-a-track-that-is-live), [Replace or remove a track's course invitation link](#replace-or-remove-a-track-s-course-invitation-link), [Set a track's certificate](#set-a-track-s-certificate), [Change or remove a track's certificate](#change-or-remove-a-track-s-certificate), [Take a track off the live site](#take-a-track-off-the-live-site).
 
 ### Help Center
 
@@ -1467,6 +1517,17 @@ Every post and page has a **Program access** box in the editor. **Who can read t
 - Anything that is not public is left out of lists, feeds and search.
 
 Step by step: [Make a post or a page readable by one group](#make-a-post-or-a-page-readable-by-one-group).
+
+### What an Administrator may do
+
+Every account with the role **Administrator** in WordPress is an Administrator of the program. They can:
+
+- open the Administrator Dashboard and decide what waits
+- open the page of any student, mentor, institution or sponsor
+- read every level
+- change every setting
+
+The site never invites an Administrator. To find, add or remove one, open `Users` in wp-admin and choose **Administrator** over the list.
 
 ### Program updates and announcements
 

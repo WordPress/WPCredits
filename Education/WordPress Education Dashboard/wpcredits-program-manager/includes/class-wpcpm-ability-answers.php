@@ -433,7 +433,7 @@ class WPCPM_Ability_Answers {
 	 * `wpcpm/waiting-for-decision`: what the Administrator Dashboard's attention strip lists, and when each
 	 * sync last ran and runs next.
 	 *
-	 * The tiles are `counts( collect() )`, the call the Overview screen makes, so Claude's number and the
+	 * The tiles are `counts( collect() )`, the call the Administrator Dashboard makes, so Claude's number and the
 	 * strip's cannot differ. A tile's `open` is the address its tile opens: its own, or the dashboard page at
 	 * the card the tile points to, and empty when there is no published page to open it on. A sync is its key,
 	 * its label, its two times and whether it needs a look, and nothing of its progress: the words of an

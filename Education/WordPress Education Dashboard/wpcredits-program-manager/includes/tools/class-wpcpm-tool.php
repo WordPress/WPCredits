@@ -62,8 +62,8 @@ abstract class WPCPM_Tool {
 	public function uninstall() {}
 
 	/**
-	 * Whether the tool is in sight: an entry in the menu, a card on the Tools screen and a row on the
-	 * Overview (`WPCPM_Tools::listed()`). A tool that answers no has no page at its address either,
+	 * Whether the tool is in sight: an entry in the menu and a card on the Tools screen
+	 * (`WPCPM_Tools::listed()`). A tool that answers no has no page at its address either,
 	 * and is booted, activated and uninstalled with the rest, so its hooks and schedules stay.
 	 *
 	 * @return bool
@@ -71,12 +71,6 @@ abstract class WPCPM_Tool {
 	public function listed() {
 		return true;
 	}
-
-	/**
-	 * The notice the Tools screen draws for the tool while it is not listed: what its handlers left for
-	 * the person who pressed, since there is no page of its own to say it on. Nothing by default.
-	 */
-	public function render_unlisted_notice() {}
 
 	/**
 	 * Whether the tool has everything it needs to run: the Airtable connection, or nothing at all once
@@ -90,8 +84,8 @@ abstract class WPCPM_Tool {
 	}
 
 	/**
-	 * A short status line for the Tools screen and the Overview; for a tool that cannot run, why not,
-	 * which both screens print as a warning.
+	 * A short status line for the Tools screen; for a tool that cannot run, why not, which the screen
+	 * prints as a warning.
 	 *
 	 * The reason here goes with the readiness here, the Airtable connection. A tool that is ready by
 	 * another test says, in its own status line, what that test found missing.

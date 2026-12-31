@@ -373,7 +373,7 @@ final class WPCPM_Track_Definition {
 		}
 
 		if ( ! isset( $definition['hue'] ) || ! WPCPM_Track_Palette::is_hue( $definition['hue'] ) ) {
-			$errors[] = self::error( 'hue', '', __( 'Type one of the chip colors: blue, cyan, teal, green, red, pink or purple.', 'wpcredits-program-manager' ) );
+			$errors[] = self::error( 'hue', '', __( 'Its tag has one of these colors: blue, cyan, teal, green, red, pink or purple.', 'wpcredits-program-manager' ) );
 		}
 
 		if ( isset( $definition['sponsors'] ) ) {
@@ -482,6 +482,34 @@ final class WPCPM_Track_Definition {
 				)
 			),
 		);
+	}
+
+	/**
+	 * The certificate's rule and who answers: a question the rule asks is one students answer among the others. Nobody
+	 * would meet a rule that asks for one the program fills in, or for Hours, which are kept apart from the answers and
+	 * which a rule asks for with its `hours`: named by the rule or, when it names none, marked required.
+	 *
+	 * **Not one of `validate()`'s rules, on purpose,** as `check_hours()` is not: a live track that holds such a rule already
+	 * stays on the site. `WPCPM_Track_Store::check()` asks this one, and so does the store when it writes a rule.
+	 *
+	 * @param array $definition Track definition.
+	 * @return array[] As `validate()` answers them, each `where` the question's column; none for a rule it cannot read.
+	 */
+	public static function check_certificate( array $definition ) {
+		$errors    = array();
+		$questions = isset( $definition['questions'] ) && is_array( $definition['questions'] ) ? $definition['questions'] : array();
+
+		foreach ( isset( $definition['certificate'] ) && is_array( $definition['certificate'] ) ? self::certificate_questions( $definition ) : array() as $column ) {
+			if ( self::HOURS_COLUMN === $column ) {
+				/* translators: %s: a column name, "Hours". */
+				$errors[] = self::error( 'certificate_hours_question', $column, sprintf( __( 'The certificate has a box of its own for the hours, so it cannot ask for the question "%s" as well.', 'wpcredits-program-manager' ), $column ) );
+			} elseif ( ! empty( $questions[ $column ]['read_only'] ) ) {
+				/* translators: %s: a column name. */
+				$errors[] = self::error( 'certificate_filled', $column, sprintf( __( 'The certificate asks for this question, so a student has to be able to answer it: %s.', 'wpcredits-program-manager' ), $column ) );
+			}
+		}
+
+		return $errors;
 	}
 
 	/**
@@ -609,7 +637,7 @@ final class WPCPM_Track_Definition {
 		$pair   = self::original_key( $definition );
 
 		if ( $key !== $own && in_array( $key, self::RESERVED_KEYS, true ) ) {
-			$errors[] = self::error( 'key_reserved', '', __( 'This key belongs to one of the program\'s original tracks or to a chip the site already paints.', 'wpcredits-program-manager' ) );
+			$errors[] = self::error( 'key_reserved', '', __( 'This key belongs to one of the program\'s original tracks or to a tag the site already colors.', 'wpcredits-program-manager' ) );
 		} elseif ( in_array( $key, array_map( 'strval', array_values( (array) $context['tracks'] ) ), true ) ) {
 			$errors[] = self::error( 'key_taken', '', __( 'Another track already has this key.', 'wpcredits-program-manager' ) );
 		}
@@ -800,9 +828,9 @@ final class WPCPM_Track_Definition {
 		$column  = (string) $column;
 
 		if ( '' === trim( $column ) || self::length( $column ) > self::MAX_COLUMN ) {
-			$errors[] = self::error( 'column_shape', $column, sprintf( /* translators: %d: a number of characters. */ __( 'A column name must hold more than spaces, and at most %d characters.', 'wpcredits-program-manager' ), self::MAX_COLUMN ) );
+			$errors[] = self::error( 'column_shape', $column, sprintf( /* translators: %d: a number of characters. */ __( 'The name a question is saved under must hold more than spaces, and at most %d characters.', 'wpcredits-program-manager' ), self::MAX_COLUMN ) );
 		} elseif ( $numeric ) {
-			$errors[] = self::error( 'column_numeric', $column, __( 'A column name cannot be a number alone: the form keys each question by its column name, and a number there changes meaning.', 'wpcredits-program-manager' ) );
+			$errors[] = self::error( 'column_numeric', $column, __( 'The name a question is saved under cannot be a number alone: the form finds the question by it, and a number changes meaning there.', 'wpcredits-program-manager' ) );
 		}
 
 		$folded_column = self::fold_column( $column );
@@ -810,7 +838,7 @@ final class WPCPM_Track_Definition {
 		foreach ( (array) $context['reserved_columns'] as $reserved ) {
 			if ( self::fold_column( (string) $reserved ) === $folded_column ) {
 				$sentence = self::site_mode()
-					? __( 'This column holds data the program keeps itself. A question writing it would let a student change it.', 'wpcredits-program-manager' )
+					? __( 'The program keeps data of its own under this name. A question saved under it would let a student change that data.', 'wpcredits-program-manager' )
 					: __( 'This column belongs to the syncs. A question writing it would let a student change it.', 'wpcredits-program-manager' );
 
 				$errors[] = self::error( 'column_reserved', $column, $sentence );
@@ -833,7 +861,7 @@ final class WPCPM_Track_Definition {
 		$type = isset( $spec['type'] ) ? $spec['type'] : '';
 
 		if ( ! in_array( $type, self::TYPES, true ) ) {
-			$errors[] = self::error( 'type_unknown', $column, __( 'The question needs one of the ten controls.', 'wpcredits-program-manager' ) );
+			$errors[] = self::error( 'type_unknown', $column, __( 'The question needs one of the ten kinds of answer.', 'wpcredits-program-manager' ) );
 		}
 
 		if ( ! isset( $spec['label'] ) || ! is_string( $spec['label'] ) || '' === trim( $spec['label'] ) ) {
@@ -938,13 +966,13 @@ final class WPCPM_Track_Definition {
 		}
 
 		if ( 'team' === $type && self::TEAM_COLUMN !== $column ) {
-			$errors[] = self::error( 'team_column', $column, sprintf( /* translators: %s: the contribution team column's name. */ __( 'The contribution team question writes %s and no other column.', 'wpcredits-program-manager' ), self::TEAM_COLUMN ) );
+			$errors[] = self::error( 'team_column', $column, sprintf( /* translators: %s: the contribution team column's name. */ __( 'The contribution team question is saved under %s and no other name.', 'wpcredits-program-manager' ), self::TEAM_COLUMN ) );
 		}
 
 		// One of `validate()`'s rules, unlike the hours rule (`check_hours()`): no published track
 		// held the flag before it existed, so refusing it here leaves no track out of a compile.
 		if ( ! empty( $spec['read_only'] ) && ( ! in_array( $type, self::READ_ONLY_TYPES, true ) || self::HOURS_COLUMN === $column ) ) {
-			$errors[] = self::error( 'read_only_control', $column, __( 'A screenshot, the contribution team and the Hours box cannot be filled in by the program: each is a control of its own on the Student Report Card.', 'wpcredits-program-manager' ) );
+			$errors[] = self::error( 'read_only_control', $column, __( 'A screenshot, the contribution team and the Hours box cannot be filled in by the program: each has a box of its own on the Student Report Card.', 'wpcredits-program-manager' ) );
 		}
 
 		return $errors;

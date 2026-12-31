@@ -63,7 +63,7 @@
  *   plumbing holds no branch for any one audience's action; an action no table owns still does
  *   nothing. The page the press comes back to prints that outcome from its map, in the table's own
  *   words for it (`action_sentence()`) or the map's, never the invitations'. And the tab a screen
- *   opens on is its first: Accounts on the Students, Mentors and Administrators screens, and the
+ *   opens on is its first: Accounts on the Students and Mentors screens, and the
  *   queue on a screen whose first tab is its queue. All of it is read on a stand-in module drawn in
  *   tabs, on the plumbing itself.
  * - The per-page screen option: its name, its default of 20, the choice core may save (1 to 999)
@@ -77,8 +77,7 @@
  *   shown twice while the other is on no page. The search is `WP_User_Query`'s contains search,
  *   over name, username and email, and the list asks for its total to be counted.
  * - The plugin declares no list table as it loads: its loader `wpcpm_load_accounts_tables()` loads
- *   the base, the Students table, the Mentors table, the Administrators table, the Institutions table
- *   and the Sponsors table when a screen first needs one, so the front end, REST and cron never load
+ *   the base, the Students table, the Mentors table, the Institutions table and the Sponsors table when a screen first needs one, so the front end, REST and cron never load
  *   core's list table for them. The
  *   base loads core's list table itself when it is not there yet: core loads it for wp-admin
  *   requests, after plugins have loaded.
@@ -130,7 +129,7 @@ function wpcpm_accounts_table_plugin_child( $abspath ) {
 	require dirname( __DIR__ ) . '/wpcredits-program-manager.php';
 
 	$declared = function () {
-		return array( class_exists( 'WP_List_Table', false ), class_exists( 'WPCPM_Accounts_Table', false ), class_exists( 'WPCPM_Students_Table', false ), class_exists( 'WPCPM_Mentors_Table', false ), class_exists( 'WPCPM_Administrators_Table', false ), class_exists( 'WPCPM_Institutions_Table', false ), class_exists( 'WPCPM_Sponsors_Table', false ) );
+		return array( class_exists( 'WP_List_Table', false ), class_exists( 'WPCPM_Accounts_Table', false ), class_exists( 'WPCPM_Students_Table', false ), class_exists( 'WPCPM_Mentors_Table', false ), class_exists( 'WPCPM_Institutions_Table', false ), class_exists( 'WPCPM_Sponsors_Table', false ) );
 	};
 
 	$as_loaded = $declared();
@@ -715,7 +714,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators.php';
 
 // How many applications to mentor wait (1.122.31), which the Mentors screen's choice of tab reads:
 // none, so the screen opens on its Accounts tab as the other two do. Declared inside a condition, which
@@ -3320,7 +3318,7 @@ ck( 'a screen whose first tab is its queue, as the Institutions screen\'s is, op
 	) );
 
 $still = array();
-foreach ( array( 'WPCPM_Students', 'WPCPM_Mentors', 'WPCPM_Administrators' ) as $module ) {
+foreach ( array( 'WPCPM_Students', 'WPCPM_Mentors' ) as $module ) {
 	foreach ( array(
 		'none'    => null,
 		'unknown' => 'nope',
@@ -3330,10 +3328,10 @@ foreach ( array( 'WPCPM_Students', 'WPCPM_Mentors', 'WPCPM_Administrators' ) as 
 	}
 }
 
-ck( 'and the Students and Administrators screens, whose first tab is Accounts, still open on Accounts, and so does the Mentors screen while no application to mentor waits',
+ck( 'and the Students screen, whose first tab is Accounts, still opens on Accounts, and so does the Mentors screen while no application to mentor waits',
 	$still,
 	array_fill_keys(
-		array( 'WPCPM_Students', 'WPCPM_Mentors', 'WPCPM_Administrators' ),
+		array( 'WPCPM_Students', 'WPCPM_Mentors' ),
 		array(
 			'none'    => 'accounts',
 			'unknown' => 'accounts',
@@ -3744,12 +3742,12 @@ exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' child-
 
 $plugin = (array) json_decode( implode( "\n", $plugin_out ), true );
 
-ck( 'the plugin loads as a site loads it, declaring no list table: not core\'s, not the base, not the Students table, not the Mentors table, not the Administrators table, not the Institutions table, not the Sponsors table',
+ck( 'the plugin loads as a site loads it, declaring no list table: not core\'s, not the base, not the Students table, not the Mentors table, not the Institutions table, not the Sponsors table',
 	array( $plugin_status, isset( $plugin['loaded'] ) ? $plugin['loaded'] : implode( "\n", $plugin_out ) ),
-	array( 0, array( false, false, false, false, false, false, false ) ) );
-ck( 'its lazy loader brings core\'s list table from the WordPress root, then the base, the Students table, the Mentors table, the Administrators table, the Institutions table and the Sponsors table',
+	array( 0, array( false, false, false, false, false, false ) ) );
+ck( 'its lazy loader brings core\'s list table from the WordPress root, then the base, the Students table, the Mentors table, the Institutions table and the Sponsors table',
 	array( isset( $plugin['lazy'] ) ? $plugin['lazy'] : null, isset( $plugin['after'] ) ? $plugin['after'] : null, isset( $plugin['from'] ) ? realpath( $plugin['from'] ) : null ),
-	array( true, array( true, true, true, true, true, true, true ), realpath( $root . 'wp-admin/includes/class-wp-list-table.php' ) ) );
+	array( true, array( true, true, true, true, true, true ), realpath( $root . 'wp-admin/includes/class-wp-list-table.php' ) ) );
 
 ck( 'and nothing asked a stand-in for anything it does not model', $GLOBALS['unmodeled'], array() );
 

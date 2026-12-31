@@ -1,0 +1,238 @@
+/* The Track Builder's view on the Administrator Dashboard: only what the shared parts (parts.css) do not have. */
+
+.wpcpm-tracks-warning {
+	color: var( --wpcpm-f-amber );
+}
+
+/* The cards of a track's page stand a module apart, out of the view's 28px. */
+.wpcpm-administrator--tracks > .wpcpm-ui-card + .wpcpm-ui-card {
+	margin-top: calc( var( --wpcpm-f-module ) - 28px );
+}
+
+/* A sentence between the cards takes no room of its own beside the view's 28px; two in a row are one block's. */
+.wpcpm-administrator--tracks > .wpcpm-ui-intro {
+	margin: 0;
+}
+
+.wpcpm-administrator--tracks > .wpcpm-ui-intro + .wpcpm-ui-intro {
+	margin-top: calc( var( --wpcpm-f-tie ) - 28px );
+}
+
+/* A sentence under a row of buttons is about the next thing to press, not the last. */
+.wpcpm-administrator--tracks .wpcpm-ui-actions + .wpcpm-ui-intro {
+	margin-top: var( --wpcpm-f-apart );
+}
+
+/* The sentences of the certificate's part stand as far from its other blocks as those do from one another. */
+#wpcpm-track-certificate .wpcpm-ui-intro + .wpcpm-ui-facts,
+#wpcpm-track-certificate .wpcpm-ui-facts + .wpcpm-ui-intro,
+#wpcpm-track-certificate .wpcpm-ui-field + .wpcpm-ui-intro,
+#wpcpm-track-certificate .wpcpm-ui-intro + form {
+	margin-top: var( --wpcpm-f-block );
+}
+
+/* Its questions, side by side under their headings: the first line of each row on one height. */
+#wpcpm-certificate-rule .wpcpm-ui-cols {
+	row-gap: var( --wpcpm-f-block );
+}
+
+#wpcpm-certificate-rule .wpcpm-ui-cols > .wpcpm-ui-choices {
+	margin-top: 0;
+}
+
+/* Two heads have something at their end and no arrow, the invitation link its tag and Publish its link to Preview: on a
+   phone it stays beside the title. */
+@media ( max-width: 600px ) {
+	#wpcpm-track-invite > .wpcpm-ui-fold > .wpcpm-ui-fold__head,
+	#wpcpm-track-pending > .wpcpm-ui-fold > .wpcpm-ui-fold__head {
+		grid-template-columns: minmax( 0, 1fr ) auto;
+	}
+
+	#wpcpm-track-invite > .wpcpm-ui-fold > .wpcpm-ui-fold__head > .wpcpm-ui-fold__title,
+	#wpcpm-track-pending > .wpcpm-ui-fold > .wpcpm-ui-fold__head > .wpcpm-ui-fold__title {
+		grid-column: 1;
+	}
+}
+
+/* The same in a main area under 800px, where the shared head takes its phone form too (parts.css). */
+@container wpcpm-main ( max-width: 799.98px ) {
+	#wpcpm-track-invite > .wpcpm-ui-fold > .wpcpm-ui-fold__head,
+	#wpcpm-track-pending > .wpcpm-ui-fold > .wpcpm-ui-fold__head {
+		grid-template-columns: minmax( 0, 1fr ) auto;
+	}
+
+	#wpcpm-track-invite > .wpcpm-ui-fold > .wpcpm-ui-fold__head > .wpcpm-ui-fold__title,
+	#wpcpm-track-pending > .wpcpm-ui-fold > .wpcpm-ui-fold__head > .wpcpm-ui-fold__title {
+		grid-column: 1;
+	}
+}
+
+/* Under a track's name: its state and the way back, on one line. */
+.wpcpm-tracks-head .wpcpm-head__facts {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+}
+
+/* What a refused save left to mend, over its form: the view's own room under it, and the error message's red edge. */
+.wpcpm-administrator--tracks .wpcpm-errors {
+	border-color: var( --wpcpm-f-line );
+	border-inline-start-color: var( --wpcpm-f-red );
+	border-radius: 2px;
+	margin: 0;
+}
+
+/* A form's facts are a block of its card, and its first heading stands as near the card's top as the card's own. */
+.wpcpm-administrator--tracks form > .wpcpm-ui-facts {
+	margin-top: var( --wpcpm-f-block );
+}
+
+/* A box, a tick and a row of boxes are fields: under a sentence they stand as they do under another field, and so does the
+   box under the sponsors, whose group has a wrapper of its own. */
+.wpcpm-administrator--tracks form > .wpcpm-ui-intro + .wpcpm-ui-field,
+.wpcpm-administrator--tracks form > .wpcpm-ui-intro + .wpcpm-ui-choices,
+.wpcpm-administrator--tracks form > .wpcpm-ui-intro + .wpcpm-ui-cols,
+.wpcpm-administrator--tracks form > #wpcpm-sponsors-group + .wpcpm-ui-field {
+	margin-top: var( --wpcpm-f-field );
+}
+
+.wpcpm-administrator--tracks form > .wpcpm-ui-h:first-of-type {
+	margin-top: 0;
+}
+
+/* The script finds the list and its rows by the names a student's questions have; the box around those is not for here. */
+.wpcpm-administrator--tracks .wpcpm-questions {
+	display: block;
+	margin: 0;
+}
+
+.wpcpm-administrator--tracks .wpcpm-question {
+	border-color: var( --wpcpm-f-line-soft );
+	border-radius: 0;
+	border-width: 0 0 1px;
+}
+
+/* A heading of the list: one row of the student's form, on a line of its own over its questions. */
+.wpcpm-ui-table .wpcpm-questions__heading {
+	background: var( --wpcpm-f-neutral );
+}
+
+.wpcpm-ui-table .wpcpm-questions__heading .wpcpm-ui-cell--text {
+	color: var( --wpcpm-f-muted );
+	white-space: nowrap;
+}
+
+.wpcpm-ui-table .wpcpm-questions__heading .wpcpm-ui-cell--rowhead {
+	color: var( --wpcpm-f-ink );
+	font-weight: 600;
+	white-space: normal;
+}
+
+/* A row of Questions: its words, its control and marks, and its two arrows with Edit. */
+.wpcpm-question__marks,
+.wpcpm-question__acts,
+.wpcpm-question__mover {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+}
+
+.wpcpm-question__acts {
+	flex-wrap: nowrap;
+	justify-content: flex-end;
+}
+
+.wpcpm-question__mover {
+	flex-wrap: nowrap;
+	gap: 0;
+}
+
+.wpcpm-question__move {
+	justify-content: center;
+	min-width: 40px;
+}
+
+/* On a phone a quiet button in a row is as high as its words: an arrow is one letter, so it keeps its 40px to press. */
+.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td.wpcpm-ui-cell--action .wpcpm-btn.wpcpm-question__move {
+	min-height: 40px;
+}
+
+/* The first question cannot go up and the last cannot go down: no arrow there, and the other one stays where it is. */
+.wpcpm-question__move:disabled {
+	visibility: hidden;
+}
+
+/* The group shown has the line that the page shown has over it, in the 32px of every item. */
+.wpcpm-administrator--tracks .wpcpm-ui-filter__item--current {
+	background: none;
+	border-color: transparent;
+	border-bottom: 2px solid var( --wpcpm-f-ink );
+	border-radius: 0;
+	padding-bottom: 4px;
+}
+
+.wpcpm-questions__refused p {
+	margin: 0;
+}
+
+/* What stops a track from being published, and what is only worth knowing: the words before the list carry the color. */
+.wpcpm-tracks-stop .wpcpm-ui-intro {
+	color: var( --wpcpm-f-red );
+}
+
+.wpcpm-tracks-know .wpcpm-ui-intro {
+	color: var( --wpcpm-f-amber );
+}
+
+/* What a save changed, inside its row: on the row's own line. */
+.wpcpm-ui-table .wpcpm-ui-checklist {
+	margin: 0;
+}
+
+/* What would change of one question, under its name: a long address or word wraps, and the old and the new text have a line each. */
+.wpcpm-administrator--tracks .wpcpm-ui-checklist__item {
+	overflow-wrap: anywhere;
+}
+
+.wpcpm-administrator--tracks .wpcpm-ui-checklist .wpcpm-ui-checklist {
+	margin: var( --wpcpm-f-tie ) 0 var( --wpcpm-f-field );
+}
+
+.wpcpm-tracks-change__text {
+	display: block;
+}
+
+.wpcpm-tracks-change__text--was {
+	color: var( --wpcpm-f-muted );
+}
+
+/* What a track still needs: the state stands a little off the name. */
+#wpcpm-track-needs .wpcpm-ui-list__name > .wpcpm-status {
+	margin-inline-start: 8px;
+}
+
+/* Preview: the student's rows start where the card's words end, as they do under their heading on the student's page. */
+.wpcpm-tracks-preview .wpcpm-report__body {
+	margin-top: 0;
+}
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-question__words {
+		-webkit-box-orient: vertical;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+	}
+
+	.wpcpm-question__acts {
+		justify-content: flex-start;
+	}
+
+	/* The rows are blocks here, flush with the page's text: the heading's ground stands 8px out, so its words do not touch it. */
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) tr.wpcpm-questions__heading {
+		margin: 0 -8px;
+		padding: 8px;
+	}
+}

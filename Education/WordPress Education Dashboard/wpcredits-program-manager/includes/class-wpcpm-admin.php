@@ -10,9 +10,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Builds the top-level "WPCredits Program" menu, whose every screen is titled with its own name:
- * the Overview, whose screen is `WPCPM_Overview`'s, a screen per audience, the Tools screen and a
- * screen per tool, and Settings, whose screen is `WPCPM_Settings_Screen`'s.
+ * Builds the top-level "WPCredits Program" menu, which opens Settings (`WPCPM_Settings_Screen`), its one entry once every
+ * screen is on the Administrator Dashboard. A screen per audience, and the Tools screen with a screen per tool, are listed
+ * above it only until each has moved. Every screen is titled with its own name.
  */
 class WPCPM_Admin {
 
@@ -37,27 +37,19 @@ class WPCPM_Admin {
 	}
 
 	/**
-	 * Register the menu: the Overview, a page per audience, the Tools screen and a page per tool,
-	 * then Settings.
+	 * Register the menu: a page per audience, the Tools screen and a page per tool, each only until it has moved to the
+	 * Administrator Dashboard, then Settings.
 	 */
 	public function register_menu() {
-		add_menu_page(
+		$program = add_menu_page(
 			__( 'WPCredits Program', 'wpcredits-program-manager' ),
 			__( 'WPCredits Program', 'wpcredits-program-manager' ),
 			WPCPM_Roles::CAP_MANAGE,
 			self::MENU_SLUG,
-			array( $this, 'render_overview' ),
+			// Never drawn: the address leads on as the page loads (`WPCPM_Admin_Redirects::handle_program_page()`).
+			array( $this->settings, 'render_settings' ),
 			'dashicons-groups',
 			30
-		);
-
-		add_submenu_page(
-			self::MENU_SLUG,
-			__( 'Overview', 'wpcredits-program-manager' ),
-			__( 'Overview', 'wpcredits-program-manager' ),
-			WPCPM_Roles::CAP_MANAGE,
-			self::MENU_SLUG,
-			array( $this, 'render_overview' )
 		);
 
 		foreach ( WPCPM_Modules::all() as $module ) {
@@ -77,20 +69,23 @@ class WPCPM_Admin {
 			);
 		}
 
-		// Listed after the audience screens, and called what the Overview and the program manager
-		// guide call the parts of the program run on their own: Tools. The slug is the one it always
-		// had, so a bookmark still opens it.
-		add_submenu_page(
-			self::MENU_SLUG,
-			__( 'Tools', 'wpcredits-program-manager' ),
-			__( 'Tools', 'wpcredits-program-manager' ),
-			WPCPM_Roles::CAP_MANAGE,
-			self::TOOLS_SLUG,
-			array( $this, 'render_tools' )
-		);
+		// The tools in sight: one that is not listed has no entry and no page (`WPCPM_Tool::listed()`), and with none there is
+		// no Tools screen.
+		$tools = WPCPM_Tools::listed();
 
-		// The tools in sight: one that is not listed has no entry and no page (`WPCPM_Tool::listed()`).
-		foreach ( WPCPM_Tools::listed() as $tool ) {
+		// Listed after the audience screens. The slug is the one it always had, so a bookmark still opens it.
+		if ( array() !== $tools ) {
+			add_submenu_page(
+				self::MENU_SLUG,
+				__( 'Tools', 'wpcredits-program-manager' ),
+				__( 'Tools', 'wpcredits-program-manager' ),
+				WPCPM_Roles::CAP_MANAGE,
+				self::TOOLS_SLUG,
+				array( $this, 'render_tools' )
+			);
+		}
+
+		foreach ( $tools as $tool ) {
 			add_submenu_page(
 				self::MENU_SLUG,
 				$tool->label(),
@@ -119,19 +114,16 @@ class WPCPM_Admin {
 
 		// The address of a tab whose settings moved to the Administrator Dashboard leads there, before anything is printed.
 		add_action( 'load-' . $settings, array( 'WPCPM_Admin_Redirects', 'handle_settings_page' ) );
+
+		// WordPress lists the plugin's own page first under it, and the plugin's line opens the first page listed. Without it
+		// the line opens the first screen there is, Settings once the others have moved. The page itself still answers its
+		// address, which held the old Overview, and leads on.
+		remove_submenu_page( self::MENU_SLUG, self::MENU_SLUG );
+		add_action( 'load-' . $program, array( 'WPCPM_Admin_Redirects', 'handle_program_page' ) );
 	}
 
 	/**
-	 * The Tools screen's address.
-	 *
-	 * @return string
-	 */
-	public static function tools_url() {
-		return admin_url( 'admin.php?page=' . self::TOOLS_SLUG );
-	}
-
-	/**
-	 * The Tools screen: what a tool out of sight has to say, then one card per tool.
+	 * The Tools screen: one card per tool.
 	 */
 	public function render_tools() {
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
@@ -141,27 +133,11 @@ class WPCPM_Admin {
 		echo '<div class="wrap wpcpm-wrap">';
 		echo '<h1>' . esc_html__( 'Tools', 'wpcredits-program-manager' ) . '</h1>';
 
-		// A tool out of sight has no page, so what a press on a form of its own left is said here.
-		foreach ( WPCPM_Tools::all() as $tool ) {
-			if ( ! $tool->listed() ) {
-				$tool->render_unlisted_notice();
-			}
-		}
-
 		echo '<p class="wpcpm-lede">' . esc_html__( 'Parts of the program that can be switched on, run and configured on their own.', 'wpcredits-program-manager' ) . '</p>';
-
-		$tools = WPCPM_Tools::listed();
-
-		if ( empty( $tools ) ) {
-			echo '<div class="wpcpm-card"><p>' . esc_html__( 'No tools are registered.', 'wpcredits-program-manager' ) . '</p></div>';
-			echo '</div>';
-
-			return;
-		}
 
 		echo '<div class="wpcpm-modules">';
 
-		foreach ( $tools as $tool ) {
+		foreach ( WPCPM_Tools::listed() as $tool ) {
 			echo '<div class="wpcpm-module-card">';
 			printf(
 				'<h2><a href="%1$s">%2$s</a></h2>',
@@ -170,13 +146,12 @@ class WPCPM_Admin {
 			);
 			echo '<p>' . esc_html( $tool->description() ) . '</p>';
 
-			// The card's status line, with its rule above it, when the tool has something to say.
+			// The card's status line, with its rule above it, when the tool has something to say: for a tool that cannot run
+			// it is a warning, since the reason is the tool's to give.
 			$status = $tool->status_line();
 
 			if ( '' !== $status ) {
-				echo '<p class="wpcpm-tool-status">';
-				self::render_tool_status( $tool, $status );
-				echo '</p>';
+				printf( '<p class="wpcpm-tool-status">%s</p>', $tool->is_ready() ? esc_html( $status ) : '<span class="wpcpm-warning">' . esc_html( $status ) . '</span>' );
 			}
 
 			printf(
@@ -190,28 +165,6 @@ class WPCPM_Admin {
 
 		echo '</div>';
 		echo '</div>';
-	}
-
-	/**
-	 * A tool's status line, printed the one way on the Tools screen and the Overview: its words, and
-	 * for a tool that cannot run the warning they are, since the reason is the tool's to give (the
-	 * Airtable connection for most, and for Need help? its switch or its provider).
-	 *
-	 * The words alone, since each screen puts them in its own place: a line of the tool's card on the
-	 * Tools screen, with its rule above it, and a table cell on the Overview. Each screen reads the
-	 * line once, and says what it says for a tool with nothing to report.
-	 *
-	 * @param WPCPM_Tool $tool   The tool.
-	 * @param string     $status Its status line (`WPCPM_Tool::status_line()`), not empty.
-	 */
-	public static function render_tool_status( WPCPM_Tool $tool, $status ) {
-		if ( $tool->is_ready() ) {
-			echo esc_html( $status );
-
-			return;
-		}
-
-		printf( '<span class="wpcpm-warning">%s</span>', esc_html( $status ) );
 	}
 
 	/**
@@ -259,17 +212,5 @@ class WPCPM_Admin {
 		// other form alone, so the list tables, their search and Screen Options work as before.
 		// The call calendar registers the handle on `init`, which runs in wp-admin too.
 		wp_enqueue_script( 'wpcpm-forms' );
-	}
-
-	/**
-	 * The Overview, the screen the menu's top entry opens, for a program manager alone: the
-	 * capability is checked here, as the Tools screen checks it, and `WPCPM_Overview` draws the rest.
-	 */
-	public function render_overview() {
-		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
-			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
-		}
-
-		WPCPM_Overview::render();
 	}
 }

@@ -817,6 +817,8 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-student-interests-card.php'            => array( 'administrator-dashboard' ),
 	// The Interests tab's Delete asks its question on the Students screen (1.123.64).
 	'includes/modules/class-wpcpm-student-interests-tab.php'             => array( 'admin' ),
+	// Remove the code and Remove the certificate, on a track's page of the Track Builder.
+	'includes/modules/class-wpcpm-track-certificate-view.php'            => array( 'administrator-dashboard' ),
 	'includes/tools/class-wpcpm-track-builder-screen.php'                => array( 'admin' ),
 	'includes/tools/class-wpcpm-track-editor-screen.php'                 => array( 'admin' ),
 );

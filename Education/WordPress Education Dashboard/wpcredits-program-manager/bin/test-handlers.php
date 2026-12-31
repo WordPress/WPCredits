@@ -263,7 +263,9 @@ function add_option( $k, $v, $x = '', $a = null ) {
 	if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; }
 	$GLOBALS['opts'][ $k ] = $v; return true;
 }
-// The table the sponsor events' and the sponsor reports' locks read their held value from.
+// The table the sponsor events' and the sponsor reports' locks read their held value from, and WPCPM_Lock, which makes one
+// track at a time, takes and lets go of its row in.
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
 require_once __DIR__ . '/stubs/options-table.php';
 function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
 function get_transient( $k ) { return $GLOBALS['trans'][ $k ] ?? false; }
@@ -3530,7 +3532,7 @@ if ( null === $settings_before ) {
 	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings_before;
 }
 
-echo "\n=== The Track Builder's fifteen handlers (BUILDER-8, TESTS-DOCS-2) ===\n";
+echo "\n=== The Track Builder's handlers (BUILDER-8, TESTS-DOCS-2) ===\n";
 
 // This file says it smoke-runs every admin-post handler in the plugin, and until the deep check of
 // 1.109.1 it pressed none of the Track Builder's (BUILDER-8, TESTS-DOCS-2). Each is found by name,
@@ -3539,10 +3541,11 @@ echo "\n=== The Track Builder's fifteen handlers (BUILDER-8, TESTS-DOCS-2) ===\n
 // real WPCPM_Flash writes; and by a student, who holds `read` and not the program's capability,
 // with the nonce failing too, who must meet the capability sentence and not the nonce's.
 $track_builder  = new WPCPM_Track_Builder();
-$track_editor   = new WPCPM_Track_Editor( $track_builder );
+$track_editor   = new WPCPM_Track_Editor();
+$certificate    = new WPCPM_Track_Certificate_Press();
 $track_handlers = array();
 
-foreach ( array( $track_builder, $track_editor ) as $owner ) {
+foreach ( array( $track_builder, $track_editor, $certificate ) as $owner ) {
 	foreach ( get_class_methods( $owner ) as $method ) {
 		if ( 0 === strpos( $method, 'handle_' ) ) {
 			$track_handlers[ get_class( $owner ) . '::' . $method ] = array( $owner, $method );
@@ -3566,9 +3569,9 @@ foreach ( $track_handlers as $name => $handler ) {
 	$track_targets[ $name ] = $GLOBALS['redirected_to'];
 }
 
-check( 'all fifteen reach their redirect with an error queued in the raw flash meta, the real WPCPM_Flash\'s',
+check( 'each reaches its redirect with an error queued in the raw flash meta, the real WPCPM_Flash\'s',
     array( count( $track_handlers ), array_unique( array_values( $track_flashes ) ) ),
-    array( 15, array( 'error' ) ) );
+    array( 21, array( 'error' ) ) );
 
 // Where each is sent, read right (the fix round of TESTS-DOCS-2): the builder's handlers name their
 // screen with add_query_arg( key, value, url ), which this harness's stand-in did not know, so the
@@ -3594,6 +3597,12 @@ check( 'and each is sent to the screen it names: the list, the new track form, o
         'WPCPM_Track_Editor::handle_move'       => $list_screen,
         'WPCPM_Track_Editor::handle_remove'     => $list_screen,
         'WPCPM_Track_Editor::handle_delete'     => $list_screen,
+        'WPCPM_Track_Certificate_Press::handle_rule' => $list_screen,
+        'WPCPM_Track_Certificate_Press::handle_remove' => $list_screen,
+        'WPCPM_Track_Certificate_Press::handle_code' => $list_screen,
+        'WPCPM_Track_Certificate_Press::handle_code_remove' => $list_screen,
+        'WPCPM_Track_Certificate_Press::handle_place' => $list_screen,
+        'WPCPM_Track_Certificate_Press::handle_show' => $list_screen,
     ) );
 
 $GLOBALS['uid']         = 30;

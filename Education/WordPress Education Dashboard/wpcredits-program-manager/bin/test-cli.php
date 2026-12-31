@@ -209,6 +209,17 @@ class WPCPM_Track_Store {
 	public static function compile() { ++self::$compiled; }
 }
 
+/** The lock of what is live, stood in: a rebuild compiles, or waits while a check says that somebody else holds it (the real one: bin/test-track-live.php). */
+class WPCPM_Track_Live {
+	public static $held_by_other = false;
+	public static function rebuild() {
+		if ( self::$held_by_other ) { return false; }
+		WPCPM_Track_Store::compile();
+		return true;
+	}
+	public static function waits() { return self::$held_by_other; }
+}
+
 /**
  * The Mentor Status Checker, for `wp wpcredits check_mentors`: one mentor promoted, and a sentence about the Slack message.
  * `$configured` is the Airtable connection and `$skip` Stop checking mentors in Airtable, each set by a check.
@@ -2060,6 +2071,11 @@ ck( 'a switch is taken as 1, 0, on, off, true or false, and printed on or off; a
         array( 'success: Changed past_statuses from Graduate to Graduate, Withdrawn.' ),
         array( 'Graduate', 'Withdrawn' ),
     ) );
+WPCPM_Track_Live::$held_by_other = true;
+ck( 'a change the live tracks follow while somebody else holds their lock says that they follow later, and is made',
+    array( cli_lines( 'setting', array( 'set', 'past_statuses', 'Graduate' ) ), WPCPM_Settings::get()['past_statuses'] ),
+    array( array( 'log: Somebody else was changing the tracks on the live site at that moment, so the tracks follow this change in a minute or two, on their own.', 'success: Changed past_statuses from Graduate, Withdrawn to Graduate.' ), array( 'Graduate' ) ) );
+WPCPM_Track_Live::$held_by_other = false;
 ck( 'a secret is changed and printed masked on both sides, never as typed',
     cli_lines( 'setting', array( 'set', 'api_token', 'patEXAMPLE0000000000002' ) ),
     array( 'success: Changed api_token from ' . str_repeat( '•', 12 ) . '0001 to ' . str_repeat( '•', 12 ) . '0002.' ) );

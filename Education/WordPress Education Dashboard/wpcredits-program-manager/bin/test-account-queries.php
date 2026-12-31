@@ -5,15 +5,12 @@
  * What this pins: each of these asks WordPress for every matching account, however many the
  * site has. Until 1.117.3 each carried a cap the way the Students and Mentors screens did until
  * 1.117.1 and 1.117.2 (where the first hid 13 of 513 accounts once the site passed 500
- * students): the Administrators screen's list (200), `WPCPM_Institutions::managers()` (200, the
+ * students): `WPCPM_Institutions::managers()` (200, the
  * accounts a notification reaches and the reviewer choices on Settings), the mentor switcher and
  * the call calendar's fallback through `WPCPM_Mentors_Dashboard::all_mentors()` (500 twice, the
  * role and the linked accounts), and the student switcher through
  * `WPCPM_Students_Dashboard::all_students()` (1000). None was near its cap on 28 Sep 2026 (12,
- * 12, 98 and 683); they are lifted before one can bite, with the same check the two screens have.
- * The Administrators screen's list is a paged list table now, as the Students and Mentors lists
- * are, and bin/test-administrators-screen.php pins that it reaches every administrator; the other
- * three are pinned here.
+ * 98 and 683); they are lifted before one can bite, with the same check the two screens have.
  *
  * `get_users()` is stubbed the way WordPress behaves for the arguments these pass: `role` and
  * `capability` narrow, a `meta_query` with `EXISTS` narrows to accounts carrying the key,

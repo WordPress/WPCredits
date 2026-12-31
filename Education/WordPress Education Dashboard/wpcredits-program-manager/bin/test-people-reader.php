@@ -205,7 +205,7 @@ function posts_changed() { ++$GLOBALS['last_changed']; }
 function register_post_type( $type, $args = array() ) {}
 function register_post_status( $status, $args = array() ) { $GLOBALS['post_statuses'][ $status ] = $args; }
 function update_meta_cache( $type, $ids ) {}
-function _prime_post_caches( $ids, $update_term_cache = true, $update_meta_cache = true ) {}
+function _prime_post_caches( $ids, $terms = true, $meta = true ) { $GLOBALS['meta_primed'][] = array( $ids, $meta ); }
 function get_transient( $name ) { return false; }
 function get_post( $id ) {
 	if ( is_object( $id ) ) {
@@ -904,7 +904,43 @@ $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] = array(
 );
 post_queries_since();
 ck( 'and both read the stored list view when one is stored, with no query of the record', array( WPCPM_People::counts_by_state( 'record' ), WPCPM_People::counts_by_status( 'record' ), post_queries_since() ), array( array( 'paused' => 1 ), array( 'Paused' => 1 ), 0 ) );
-unset( $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] );
+
+// counts_by_track(): who is on a track now, and who was on it once: their answers are read with its questions.
+$on = static function ( $state, $track, $account = 0, $post = 0 ) {
+	return array( 'state' => $state, 'track' => $track, 'user_id' => $account, 'post_id' => $post );
+};
+$declined = rec_enrollment( 0, array( 'key' => 'recREPORTDECLIN01', 'track' => 'example', 'state' => 'not_moving_forward', 'closed_from' => 'registered' ) );
+$began    = rec_enrollment( 0, array( 'key' => 'recREPORTBEGAN001', 'track' => 'example', 'state' => 'not_moving_forward', 'closed_from' => 'enrolled' ) );
+$GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ]['enrollments'] = array(
+	$on( 'registered', 'example' ), $on( 'enrolled', 'example', 41 ), $on( 'paused', 'example' ), $on( 'pending', 'example', 42 ),
+	$on( 'graduated', 'example', 43 ), $on( 'dropped_out', 'example', 44 ), $on( 'not_moving_forward', 'example', 45 ), $on( 'failed', 'example', 46 ),
+	$on( 'graduated', 'example' ), $on( 'spam', 'example', 47 ), $on( 'pending', 'waiting', 48 ), $on( 'graduated', 'finished' ),
+	$on( 'not_moving_forward', 'example', 0, $declined ), $on( 'not_moving_forward', 'example', 52, $declined ), $on( 'not_moving_forward', 'example', 0, $began ),
+	$on( 'enrolled', '', 50 ), $on( 'nonsense', 'example', 51 ), array( 'state' => 'enrolled' ),
+);
+ck(
+	'counts_by_track(): on a track now is every state whose program is not over, Pending graduation and Waiting for a decision among them; past is every closed one that entered the program, with an account or without, so neither spam nor one declined while it waited for a decision; no track counts for none',
+	WPCPM_People::counts_by_track(),
+	array(
+		'example'  => array( 'now' => 4, 'past' => 6 ),
+		'waiting'  => array( 'now' => 1, 'past' => 0 ),
+		'finished' => array( 'now' => 0, 'past' => 1 ),
+	)
+);
+$GLOBALS['meta_primed'] = array();
+WPCPM_People::counts_by_track();
+ck( 'and what those declined were closed from is loaded for all of them at once, not one by one', $GLOBALS['meta_primed'], array( array( array( $declined, $began ), true ) ) );
+
+// count_on_track(): the same rule, read from the enrollments, whatever the list holds: what decides that a track goes.
+$GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ]['enrollments'] = array();
+$behind = array();
+foreach ( array( 'registered', 'paused', 'graduated', 'spam' ) as $at => $state ) {
+	$behind[] = rec_enrollment( 0, array( 'key' => 'recREPORTBEHIND0' . $at, 'track' => 'example', 'state' => $state ) );
+}
+ck( 'count_on_track(): the list says that nobody was ever on the track, and the enrollments say who is and who was', array( WPCPM_People::counts_by_track(), WPCPM_People::count_on_track( 'example' ), WPCPM_People::count_on_track( 'nobody' ) ), array( array(), array( 'now' => 2, 'past' => 2 ), array( 'now' => 0, 'past' => 0 ) ) );
+foreach ( $behind as $one ) { unset( $GLOBALS['posts'][ $one ], $GLOBALS['pmeta'][ $one ] ); }
+unset( $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ], $GLOBALS['posts'][ $declined ], $GLOBALS['pmeta'][ $declined ], $GLOBALS['posts'][ $began ], $GLOBALS['pmeta'][ $began ] );
+posts_changed();
 
 echo "\n=== The record's queries: one person at a time, or one scan for a list ===\n";
 
@@ -1182,6 +1218,8 @@ ck(
 		'static mentors( $state = \'\', $source = \'\' ): array',
 		'static counts_by_state( $source = \'\' ): array',
 		'static counts_by_status( $source = \'\' ): array',
+		'static counts_by_track(  ): array',
+		'static count_on_track( $track ): array',
 		'static has_card( $user, $source = \'\' ): bool',
 		'static access_of( $key, $viewer = NULL ): string',
 		'static may_turn_on( $options = array (
@@ -1284,7 +1322,7 @@ sort( $calls );
 ck(
 	'the reader calls the copy readers and the copies\' own readers, the record\'s readers and the views\' builders, never a door or a writer',
 	$calls,
-	array( 'WPCPM_Enrollment_States::airtable_words', 'WPCPM_Enrollment_States::from_airtable', 'WPCPM_Enrollment_States::is_current', 'WPCPM_Enrollment_States::states', 'WPCPM_Enrollments::by_person', 'WPCPM_Enrollments::find_by_key', 'WPCPM_Enrollments::get', 'WPCPM_Mentor_Records::find_by_key', 'WPCPM_Mentor_Records::for_user', 'WPCPM_Mentor_Records::get', 'WPCPM_Mentors_Dashboard::all_mentors', 'WPCPM_Mentors_Dashboard::is_mentor', 'WPCPM_Mentors_Dashboard::mentees_copy', 'WPCPM_People_Guard::facts', 'WPCPM_People_Guard::judge', 'WPCPM_People_Views::account_keys_for', 'WPCPM_People_Views::build_list', 'WPCPM_People_Views::list_view', 'WPCPM_People_Views::mentees_for', 'WPCPM_People_Views::roster_rows_for', 'WPCPM_Roles::resolve_user', 'WPCPM_Roster_Index::rows', 'WPCPM_Settings::get_value', 'WPCPM_Students_Dashboard::is_student', 'WPCPM_Students_Sync::counts_copy', 'WPCPM_Students_Sync::mentor_copy', 'WPCPM_Students_Sync::program_copy', 'WPCPM_Students_Sync::record_copy_user', 'WPCPM_Tracks::live' )
+	array( 'WPCPM_Enrollment_States::airtable_words', 'WPCPM_Enrollment_States::closed_states', 'WPCPM_Enrollment_States::current_states', 'WPCPM_Enrollment_States::from_airtable', 'WPCPM_Enrollment_States::is_current', 'WPCPM_Enrollment_States::states', 'WPCPM_Enrollments::by_person', 'WPCPM_Enrollments::find_by_key', 'WPCPM_Enrollments::get', 'WPCPM_Enrollments::on_track', 'WPCPM_Mentor_Records::find_by_key', 'WPCPM_Mentor_Records::for_user', 'WPCPM_Mentor_Records::get', 'WPCPM_Mentors_Dashboard::all_mentors', 'WPCPM_Mentors_Dashboard::is_mentor', 'WPCPM_Mentors_Dashboard::mentees_copy', 'WPCPM_People_Guard::facts', 'WPCPM_People_Guard::judge', 'WPCPM_People_Views::account_keys_for', 'WPCPM_People_Views::build_list', 'WPCPM_People_Views::list_view', 'WPCPM_People_Views::mentees_for', 'WPCPM_People_Views::roster_rows_for', 'WPCPM_Roles::resolve_user', 'WPCPM_Roster_Index::rows', 'WPCPM_Settings::get_value', 'WPCPM_Students_Dashboard::is_student', 'WPCPM_Students_Sync::counts_copy', 'WPCPM_Students_Sync::mentor_copy', 'WPCPM_Students_Sync::program_copy', 'WPCPM_Students_Sync::record_copy_user', 'WPCPM_Tracks::live' )
 );
 ck( 'and none of those is a door, a view\'s writer, the stored list\'s writer, or a lookup by address', (bool) preg_match( '/::(get_program|get_mentor|user_for_record|counts_by_status|get_mentees|write_[a-z_]+|by_email|current_of)\s*\(/', $people_code ), false );
 ck( 'and it writes nothing: no update, add or delete call, no mail, no Airtable request', (bool) preg_match( '/\b(update_|add_|delete_|wp_mail|wp_insert|wp_update|WPCPM_Airtable)/', $people_code ), false );

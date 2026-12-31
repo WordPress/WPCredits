@@ -1075,6 +1075,46 @@ final class WPCPM_Enrollments {
 	}
 
 	/**
+	 * The enrollments that name a track, whatever their state, in the order they were made; a removed one, and a post
+	 * whose key was never written, is in no answer. Always read from the database itself (`listed()`), since a track is
+	 * taken off the live site by it (`WPCPM_People::count_on_track()`).
+	 *
+	 * @param string $track A track's key.
+	 * @return int[] Post IDs.
+	 */
+	public static function on_track( $track ): array {
+		$track = (string) $track;
+
+		if ( '' === $track ) {
+			return array();
+		}
+
+		$ids = self::listed(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => self::READ_STATUSES,
+				'meta_key'         => self::META_TRACK,
+				'meta_value'       => $track,
+				'fields'           => 'ids',
+				'numberposts'      => -1,
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'suppress_filters' => true,
+			),
+			true
+		);
+
+		return array_values(
+			array_filter(
+				$ids,
+				static function ( int $id ) use ( $track ): bool {
+					return get_post_meta( $id, self::META_TRACK, true ) === $track && self::has_key( $id );
+				}
+			)
+		);
+	}
+
+	/**
 	 * The IDs a lookup's query answers, their posts and meta read into the caches in one go (`prime()`).
 	 *
 	 * Fresh, for the writers' one-current test: the query is asked with `cache_results` false, since WordPress answers

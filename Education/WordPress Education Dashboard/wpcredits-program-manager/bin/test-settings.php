@@ -494,6 +494,7 @@ class WPCPM_Institutions_Dashboard {
 class WPCPM_Administrators_Dashboard {
 	public static function page_url() { return (string) ( $GLOBALS['dashboard_page'] ?? '' ); }
 	public static function view_url( $view = 'overview' ) { return self::page_url() . '?wpcpm_view=' . $view; }
+	public static function page_missing() { return 'The Administrator Dashboard page is missing. Re-activate the plugin to recreate it.'; }
 }
 
 /** As above, for sponsors. */
@@ -1719,6 +1720,17 @@ class WPCPM_Track_Store {
 	}
 }
 
+/** The lock of what is live, stood in: a rebuild compiles, or waits while a check says that somebody else holds it (the real one: bin/test-track-live.php). */
+class WPCPM_Track_Live {
+	public static $held_by_other = false;
+	public static function rebuild() {
+		if ( self::$held_by_other ) { return false; }
+		WPCPM_Track_Store::compile();
+		return true;
+	}
+	public static function waits() { return self::$held_by_other; }
+}
+
 $compiled_before = WPCPM_Track_Store::$compiled;
 WPCPM_Settings::save( array( 'student_statuses' => array( 'In Sensei' ) ) );
 
@@ -1733,17 +1745,17 @@ $settings_source = (string) file_get_contents( __DIR__ . '/../includes/class-wpc
 
 ck( 'and the sanitizer carries no compile at all: neither save() nor the writer it shares holds one, and the class\'s only one is patch()\'s',
     array(
-        substr_count( method_source( $settings_source, 'save' ) . method_source( $settings_source, 'write' ), 'WPCPM_Track_Store::compile()' ),
-        substr_count( method_source( $settings_source, 'patch' ), 'WPCPM_Track_Store::compile()' ),
-        substr_count( $settings_source, 'WPCPM_Track_Store::compile()' ),
+        substr_count( method_source( $settings_source, 'save' ) . method_source( $settings_source, 'write' ), 'WPCPM_Track_Live::rebuild()' ),
+        substr_count( method_source( $settings_source, 'patch' ), 'WPCPM_Track_Live::rebuild()' ),
+        substr_count( $settings_source, 'WPCPM_Track_Live::rebuild()' ),
     ),
     array( 0, 1, 1 ) );
 
 ck( 'the settings screen handler compiles after it saves the scope its form named, which is what decision 14 asks for',
     array(
         false !== strpos( $screen_source, '$saved = WPCPM_Settings::save( $input, $scope );' ),
-        false !== strpos( $screen_source, 'WPCPM_Track_Store::compile();' ),
-        strpos( $screen_source, '$saved = WPCPM_Settings::save( $input, $scope );' ) < strpos( $screen_source, 'WPCPM_Track_Store::compile();' ),
+        false !== strpos( $screen_source, 'WPCPM_Track_Live::rebuild();' ),
+        strpos( $screen_source, '$saved = WPCPM_Settings::save( $input, $scope );' ) < strpos( $screen_source, 'WPCPM_Track_Live::rebuild();' ),
     ),
     array( true, true, true ) );
 
@@ -2970,7 +2982,8 @@ ck( 'a Save with no conflict leaves no settings-kept warning for the next form, 
 $GLOBALS['signed_in'] = 85;
 store_settings( array_merge( $mentor_page, array( 'mentor_course_link' => 'https://learn.example.test/course/two/' ) ) );
 press_tab( 'mentor-applications', array_merge( $as_drawn, array( 'mentor_course_link' => 'https://learn.example.test/course/three/' ) ) );
-$whole_page  = next_request( 'draw_program' );
+// Without what the screen says of the whole site, above the tabs: no Save said it.
+$whole_page  = preg_replace( '#<div class="notice notice-warning inline"><p>(?:The Administrator Dashboard page is missing|Airtable is not connected yet)\..*?</div>#s', '', next_request( 'draw_program' ) );
 $cards_apart = explode( '<section class="wpcpm-ui-fold-card wpcpm-ui-card wpcpm-settings__card"', $whole_page );
 $noted       = array_keys( array_filter( $cards_apart, static function ( $card ) { return false !== strpos( $card, 'class="notice ' ); } ) );
 
@@ -3575,6 +3588,40 @@ ck( 'on a site that keeps its own records the screen opens on Security, which th
     array( 'Security', true, array( 'security' ), 1 ) );
 store_settings( $defaults );
 $GLOBALS['dashboard_page'] = '';
+
+// What the plugin's old Overview said for the whole site, on the one screen left in the menu: the dashboard has no page,
+// and Airtable is not connected while the site still works from it.
+$GLOBALS['dashboard_page'] = '';
+$standing                  = static function ( array $settings, $tab = null ) {
+	store_settings( array_merge( WPCPM_Settings::defaults(), $settings ) );
+	preg_match_all( '#<div class="notice notice-warning inline"><p>(.*?)</p></div>#s', draw_settings( $tab ), $found );
+
+	return $found[1];
+};
+$standing_page  = 'The Administrator Dashboard page is missing. Re-activate the plugin to recreate it.';
+$standing_token = 'Airtable is not connected yet.';
+$standing_site  = array( 'people_on_site' => true, 'institutions_on_site' => true );
+$standing_said  = array(
+	'no page, not connected'       => $standing( array() ),
+	'and on another tab'           => $standing( array(), 'security' ),
+	'no page, connected'           => $standing( array( 'api_token' => 'patEXAMPLE', 'base_id' => 'appEXAMPLE' ) ),
+	'no page, the site\'s records' => $standing( $standing_site ),
+);
+$GLOBALS['dashboard_page']                = 'https://example.test/administrator-dashboard/';
+$standing_said['a page, not connected']   = $standing( array() );
+$standing_said['a page, the site\'s own'] = $standing( $standing_site );
+$GLOBALS['dashboard_page']                = '';
+store_settings( $defaults );
+ck( 'the screen says that the dashboard has no page, on every tab, and that Airtable is not connected while the site works from it',
+    $standing_said,
+    array(
+        'no page, not connected'       => array( $standing_page, $standing_token ),
+        'and on another tab'           => array( $standing_page, $standing_token . ' <a href="https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=connection">Add a Personal Access Token</a>' ),
+        'no page, connected'           => array( $standing_page ),
+        'no page, the site\'s records' => array( $standing_page ),
+        'a page, not connected'        => array( $standing_token ),
+        'a page, the site\'s own'      => array(),
+    ) );
 
 // A tab the bar holds but the screen draws no sections for, which only a tab added to the bar and to
 // the scopes without its sections here could be, draws no form: its Save would post the tab's scope
@@ -4501,6 +4548,8 @@ function tab_without_sync_row( $html ) {
 	$html = preg_replace( '#<input type="hidden" name="wpcpm_drawn\[auto_sync\]" value="[a-f0-9]{32}" />#', '', $html, 1 );
 
 	$html = preg_replace( '#<nav\b.*?</nav>#s', '', $html, 1 );
+	// And what the screen says of the whole site above its tabs, which is another check's too.
+	$html = preg_replace( '#<div class="notice notice-warning inline">.*?</div>#s', '', $html );
 
 	return str_replace( 'value="advanced-options"', 'value="advanced"', $html );
 }
@@ -7556,32 +7605,30 @@ ck( 'the Connection tab\'s two sections link their part of the Administrator gui
 
 /* ---- a Save of the Student Duplicate Finder's setting while the finder has no page ----------- */
 
-echo "\n=== A Save of a tool that is not listed goes back to the Tools screen ===\n";
+echo "\n=== A Save of a tool that is not listed goes back to Settings ===\n";
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
 
 /**
- * The notices the Tools screen draws, as its next opening by the person signed in now would.
+ * The notices of an outcome that Settings draws, as its next opening by the person signed in now would.
  *
  * @return string[] Each notice's whole markup.
  */
-function tools_screen_notices() {
-	ob_start();
-	( new WPCPM_Admin() )->render_tools();
-	preg_match_all( '#<div class="notice .*?</div>#s', (string) ob_get_clean(), $found );
+function settings_screen_notices() {
+	preg_match_all( '#<div class="notice [^"]*is-dismissible.*?</div>#s', draw_settings( null ), $found );
 
 	return $found[0];
 }
 
 /**
- * Save one tool's setting, then open the Tools screen twice: where the Save went back to, and what each opening said.
+ * Save one tool's setting, then open Settings twice: where the Save went back to, and what each opening said.
  *
  * @param bool   $on    Whether the site keeps the students' and mentors' record.
  * @param string $scope The scope saved.
  * @return array
  */
-function save_then_tools( $on, $scope ) {
+function save_then_settings( $on, $scope ) {
 	static $person = 9500;
 
 	store_settings( array_merge( WPCPM_Settings::defaults(), array( 'people_on_site' => $on ) ) );
@@ -7595,8 +7642,8 @@ function save_then_tools( $on, $scope ) {
 	// The second opening holds what the first left, as the next request of the same person does.
 	next_request(
 		static function () use ( &$said ) {
-			$said[] = tools_screen_notices();
-			$said[] = next_request( 'tools_screen_notices' );
+			$said[] = settings_screen_notices();
+			$said[] = next_request( 'settings_screen_notices' );
 		}
 	);
 
@@ -7610,12 +7657,12 @@ WPCPM_Tools::$removed = array( 'handbook', 'emails' );
 
 $finder_saved = '<div class="notice notice-success is-dismissible"><p>Settings saved for the Student Duplicate Finder tool.</p></div>';
 
-ck( 'the finder\'s Save, the setting on: back to the Tools screen, which says it was saved once and not a second time',
-	save_then_tools( true, 'tool:duplicate-finder' ),
-	array( 'redirect', 'https://example.test/wp-admin/admin.php?page=wpcpm-tools', array( array( $finder_saved ), array() ), true ) );
-ck( 'the finder\'s Save, the setting off: back to the finder\'s own screen, and the Tools screen says nothing of it',
-	save_then_tools( false, 'tool:duplicate-finder' ),
-	array( 'redirect', $keeping['duplicate-finder'], array( array(), array() ), true ) );
+ck( 'the finder\'s Save, the setting on: back to Settings, which says it was saved once and not a second time',
+	save_then_settings( true, 'tool:duplicate-finder' ),
+	array( 'redirect', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings', array( array( $finder_saved ), array() ), true ) );
+ck( 'the finder\'s Save, the setting off: back to the finder\'s own screen',
+	array_slice( save_then_settings( false, 'tool:duplicate-finder' ), 0, 2 ),
+	array( 'redirect', $keeping['duplicate-finder'] ) );
 WPCPM_Tools::$removed = array();
 
 store_settings( $defaults );

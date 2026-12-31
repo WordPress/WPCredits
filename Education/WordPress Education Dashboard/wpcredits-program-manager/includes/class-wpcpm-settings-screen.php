@@ -17,8 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * A class of its own rather than more of `WPCPM_Admin`, which registers the menu and draws the
  * Tools screen, so the screen that holds the settings and the handler that saves them read as one
- * thing; the Overview is a class of its own too (`WPCPM_Overview`). The rows each form is drawn
- * with are `WPCPM_Settings_Rows`'s.
+ * thing. The rows each form is drawn with are `WPCPM_Settings_Rows`'s.
  */
 class WPCPM_Settings_Screen {
 
@@ -760,8 +759,8 @@ class WPCPM_Settings_Screen {
 		// the track post type is registered at 10, where a compile was wasted work on an unrelated
 		// path (the T2b whole-branch review). That migration writes through
 		// `WPCPM_Settings::patch()` now, which asks this same question for itself.
-		if ( class_exists( 'WPCPM_Track_Store' ) && WPCPM_Settings::changed( $current, $saved, array( 'student_statuses', 'past_statuses' ) ) ) {
-			WPCPM_Track_Store::compile();
+		if ( class_exists( 'WPCPM_Track_Live' ) && WPCPM_Settings::changed( $current, $saved, array( 'student_statuses', 'past_statuses' ) ) ) {
+			WPCPM_Track_Live::rebuild();
 		}
 
 		// The Connection tab holds the token and the base every Airtable list is read with, so its
@@ -1016,9 +1015,7 @@ class WPCPM_Settings_Screen {
 	 *
 	 * A tool's scope names no tab: the address's `tab` is read through `sanitize_key()`, which would
 	 * take the colon out of `tool:duplicate-finder`, and the screen has no tab for a tool. The scope of a tool
-	 * that is not registered, whose screen is therefore not there, goes back to this screen, and the
-	 * scope of one that is registered and not listed, which has no page either, to the Tools screen,
-	 * which draws its notice (`WPCPM_Tool::render_unlisted_notice()`).
+	 * that is not registered or not listed, and so has no page, goes back to this screen.
 	 *
 	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
 	 * @return string
@@ -1026,8 +1023,8 @@ class WPCPM_Settings_Screen {
 	private static function return_url( $scope ) {
 		$tool = self::tool_of( $scope );
 
-		if ( null !== $tool ) {
-			return $tool->listed() ? $tool->settings_url() : WPCPM_Admin::tools_url();
+		if ( null !== $tool && $tool->listed() ) {
+			return $tool->settings_url();
 		}
 
 		if ( WPCPM_Settings_Cards::is_card( $scope ) ) {
@@ -1224,6 +1221,33 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
+	 * What is wrong with the whole site, on every tab, as this is the screen the plugin's menu opens: the Administrator
+	 * Dashboard has no page, and Airtable is not connected while the site still works from it.
+	 *
+	 * @param string $tab      The tab shown.
+	 * @param array  $settings Current settings.
+	 */
+	private static function render_standing_notices( $tab, array $settings ) {
+		$said = array();
+
+		if ( ! WPCPM_Settings_View::on_dashboard() && class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
+			$said[] = esc_html( WPCPM_Administrators_Dashboard::page_missing() );
+		}
+
+		if ( ! self::site_keeps_all( $settings ) && ! WPCPM_Settings::is_connected() ) {
+			$said[] = esc_html__( 'Airtable is not connected yet.', 'wpcredits-program-manager' ) . ( 'connection' === $tab ? '' : sprintf(
+				' <a href="%1$s">%2$s</a>',
+				esc_url( self::settings_url( 'connection' ) ),
+				esc_html__( 'Add a Personal Access Token', 'wpcredits-program-manager' )
+			) );
+		}
+
+		foreach ( $said as $words ) {
+			echo '<div class="notice notice-warning inline"><p>' . $words . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each sentence and link is escaped above.
+		}
+	}
+
+	/**
 	 * The settings screen: its notices, the tab bar, and the tab being shown.
 	 *
 	 * One tab at a time, each tab that saves one form posting its own name, so a save writes that
@@ -1243,6 +1267,7 @@ class WPCPM_Settings_Screen {
 		echo '<h1>' . esc_html__( 'Settings', 'wpcredits-program-manager' ) . '</h1>';
 
 		self::render_outcome_notice();
+		self::render_standing_notices( $tab, $settings );
 
 		$this->render_tab_bar( $tab );
 

@@ -319,7 +319,11 @@ function get_user_by( $field, $value ) {
 	}
 	return false;
 }
-function get_users( $args = array() ) { $GLOBALS['users_asked'][] = $args; return array_values( $GLOBALS['users'] ); }
+function get_users( $args = array() ) {
+	$GLOBALS['users_asked'][] = $args;
+	// The accounts by their role, which one line of Scheduled tasks and health asks for alone.
+	return array_values( 'administrator' === ( $args['role'] ?? '' ) ? array_filter( $GLOBALS['users'], static function ( $user ) { return in_array( 'administrator', $user->roles, true ); } ) : $GLOBALS['users'] );
+}
 function user_can( $u, $c ) {
 	$id = is_object( $u ) ? $u->ID : (int) $u;
 	if ( 'edit_posts' === $c ) { return in_array( $id, $GLOBALS['editors'], true ); }
@@ -1001,9 +1005,10 @@ class WPCPM_Mail_Log {
 	public static function status_label( $status ) { return 'sent' === $status ? 'Handed to the mail server' : ( 'failed' === $status ? 'Failed' : 'Not recorded' ); }
 }
 require_once __DIR__ . '/stubs/email-log-address.php';
-// The tool registry, with no tool in it.
+// The tool registry, with no tool in it to fetch, and one the Tools screen lists unless a check empties the list.
 class WPCPM_Tools {
 	public static function get( $id ) { return null; }
+	public static function listed() { return $GLOBALS['tools_listed'] ?? array( 'example-tool' => true ); }
 }
 // The program's updates (1.123.71), standing in: the newest an Administrator may read, none unless a
 // check sets them.
@@ -5331,7 +5336,7 @@ ck( 'a manager\'s toolbar lists the Administrator Dashboard', in_array( 'wpcpm-a
 $GLOBALS['manage'] = array();
 ck( 'and a member\'s does not', in_array( 'wpcpm-administrator-dashboard', array_column( WPCPM_Dashboards::links(), 'id' ), true ), false );
 ck( 'the refusal names the audience, not the Mentor role', WPCPM_Dashboards::nothing_to_show( 'administrators', false ), 'This page is for the Administrators. Your account cannot manage the program.' );
-ck( 'and a manager with nothing is pointed at the Administrators screen', has( WPCPM_Dashboards::nothing_to_show( 'administrators', true ), 'page=wpcpm-administrators' ), true );
+ck( 'and a manager with nothing is pointed at the dashboard itself', has( WPCPM_Dashboards::nothing_to_show( 'administrators', true ), '<a href="' . esc_url( $admin_page_url ) . '">Open that screen</a>' ), true );
 
 echo "\n=== The wiring ===\n";
 
@@ -5896,8 +5901,9 @@ array_pop( $GLOBALS['claims'][943] );
 // display computed the wrong way read the same as one computed the right way.
 $GLOBALS['tz'] = 'Pacific/Auckland';
 $east          = WPCPM_Administrators_Cards::sponsors();
-$east_from     = (int) ( new DateTimeImmutable( $semester_since . ' 00:00:00', new DateTimeZone( $GLOBALS['tz'] ) ) )->format( 'U' );
-$east_day      = gmdate( 'j F Y', (int) strtotime( $semester_since . ' 00:00:00 UTC' ) );
+$east_since    = WPCPM_Cohort::range( WPCPM_Cohort::current() )['from'];
+$east_from     = (int) ( new DateTimeImmutable( $east_since . ' 00:00:00', new DateTimeZone( $GLOBALS['tz'] ) ) )->format( 'U' );
+$east_day      = gmdate( 'j F Y', (int) strtotime( $east_since . ' 00:00:00 UTC' ) );
 
 ck( 'the day in the sentence is written on the site\'s clock and not on Greenwich\'s', array( $east['since_display'], $east_day === gmdate( 'j F Y', $east_from ) ), array( $east_day, false ) );
 
@@ -10722,7 +10728,43 @@ foreach ( WPCPM_Administrators_Dashboard::menu_args( WPCPM_Administrators_Dashbo
 		}
 	}
 }
-ck( 'and the menu\'s wp-admin list has no Institutions, no Students and no Mentors', $mv_groups['In wp-admin'] ?? null, array( 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced' ) );
+ck( 'and the menu\'s wp-admin list has no Institutions, no Students, no Mentors and no Tracks', $mv_groups['In wp-admin'] ?? null, array( 'Sponsors and offers', 'Tools', 'Security, mail, advanced' ) );
+// The Track Builder (its own suite: bin/test-tracks-view.php); here the page's part.
+$mv_tracks_before = array( WPCPM_Administrators_Dashboard::is_view( 'tracks' ), menu_shape( WPCPM_Administrators_Dashboard::render( array() ) ) );
+if ( ! class_exists( 'WPCPM_Tracks_View' ) ) {
+	class WPCPM_Tracks_View {
+		public static $calls = array();
+		public static function shown(): bool { return WPCPM_People::on_site(); }
+		public static function render( array $frame = array() ): void {
+			self::$calls[] = array( array_keys( $frame ), is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-tracks-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+	}
+}
+$mv_tracks_get = $_GET;
+$_GET          = array( WPCPM_Administrators_Dashboard::VIEW_ARG => 'tracks' );
+$mv_tracks     = WPCPM_Administrators_Dashboard::render( array() );
+$_GET          = $mv_tracks_get;
+$mv_after      = array_values( array_filter( menu_shape( $mv_tracks ), 'is_string' ) );
+ck( 'Track Builder: a row of the menu right after The program, its icon the route, at the page\'s address with the view, marked while it is drawn', array( array_slice( $mv_after, (int) array_search( 'The program', $mv_after, true ), 2 ), menu_items( $mv_tracks )['Track Builder']['url'] ?? null, menu_items( $mv_tracks )['Track Builder']['current'] ?? null, has( $mv_tracks, 'wpcpm_view=tracks" aria-current="page">' . WPCPM_Icons::svg( 'route', 20 ) ) ), array( array( 'The program', 'Track Builder' ), $admin_page_url . '?wpcpm_view=tracks', true, true ) );
+ck( 'the view is drawn in the page\'s root with the frame the other views get', array( has( $mv_tracks, 'wpcpm-administrator--tracks' ), has( $mv_tracks, 'data-tracks-view="1"' ), WPCPM_Tracks_View::$calls ), array( true, true, array( array( array( 'page_name', 'messages' ), true ) ) ) );
+$GLOBALS['people_on_site'] = false;
+$mv_airtable               = menu_shape( WPCPM_Administrators_Dashboard::render( array() ) );
+$GLOBALS['people_on_site'] = true;
+ck( 'without its class, and while Airtable keeps the record, there is no such row and no such view, and in Airtable\'s time wp-admin\'s list names Tracks', array( $mv_tracks_before[0], in_array( 'Track Builder', $mv_tracks_before[1], true ), in_array( 'Track Builder', $mv_airtable, true ), in_array( 'Tracks', array_column( $mv_airtable, 1, 0 )['In wp-admin'] ?? end( $mv_airtable )[1], true ) ), array( false, false, false, true ) );
+// Everything has moved: what wp-admin still holds is one row, under Settings, and a section only while a tool is listed there.
+$mv_wp_admin                = static function ( array $tools, $sponsors ) {
+	$GLOBALS['tools_listed'] = $tools;
+	$GLOBALS['sponsors_on']  = $sponsors;
+	$html                    = WPCPM_Administrators_Dashboard::render( array() );
+	unset( $GLOBALS['tools_listed'], $GLOBALS['sponsors_on'] );
+	return array( array_slice( menu_shape( $html ), -2 ), $html );
+};
+list( $mv_last, $mv_done )  = $mv_wp_admin( array(), true );
+$mv_row                     = menu_items( $mv_done )['Security, mail, advanced'] ?? array();
+ck( 'once every screen has moved the menu has no section In wp-admin: the security, mail and advanced settings are a row under Settings, marked as leaving the dashboard', array( $mv_last, $mv_row['external'] ?? null, $mv_row['url'] ?? null, has( $mv_done, 'In wp-admin' ) ), array( array( 'Settings', 'Security, mail, advanced' ), true, 'https://example.test/wp-admin/admin.php?page=wpcpm-settings', false ) );
+ck( 'a tool still listed there brings the section back, with Tools before that row, and so does a screen that has not moved', array( $mv_wp_admin( array( 'example-tool' => true ), true )[0], $mv_wp_admin( array(), false )[0] ), array( array( 'Settings', array( 'In wp-admin', array( 'Tools', 'Security, mail, advanced' ) ) ), array( 'Settings', array( 'In wp-admin', array( 'Sponsors and offers', 'Security, mail, advanced' ) ) ) ) );
 $mv_engaged = capture( static function () use ( $me_summary ) { WPCPM_Administrators_Cards::render_mentor_engagement( $me_summary ); } );
 ck( 'the Mentor engagement card leads to the Mentors view, and names no screen of wp-admin', array( ends_with( $mv_engaged, card_foot( $admin_page_url . '?wpcpm_view=mentors', 'Open the Mentors view' ) ), has( $mv_engaged, 'wp-admin' ), has( $mv_engaged, 'Engagement tab' ) ), array( true, false, false ) );
 $mv_cards = array(
@@ -11073,6 +11115,34 @@ ck( 'a failed storage test is said wherever the test is run: where the row is no
 	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'probe' => array( 'runs' => false, 'time' => 0, 'verdict' => 'served' ) ) )['storage'],
 ), array( true, 1, false, false, true, false ) );
 ck( 'and the old storage line stays only where the row is not drawn', array( has( $hr_idle, 'Private storage:' ), has( $hr_draw( array(), $hr_blocked, false ), 'Private storage: blocked' ), isset( $hr_rows( $hr_draw( array(), $hr_blocked, false ) )['Storage test'] ) ), array( false, true, false ) );
+
+// An Administrator who cannot open the dashboard: the accounts are read when the card is drawn, never with health(),
+// which every page of the dashboard reads.
+$hr_users  = array( $GLOBALS['users'], $GLOBALS['manage'] );
+$hr_admins = static function ( array $names, array $manage ) use ( $hr_draw, $hr_blocked ) {
+	$GLOBALS['users'] = array( 90 => new WP_User( 90, 'Rep Example', '', array( 'wpcpm_institution' ) ) );
+	foreach ( $names as $n => $name ) {
+		$GLOBALS['users'][ 91 + $n ] = new WP_User( 91 + $n, $name, '', array( 'administrator' ) );
+	}
+	$GLOBALS['manage'] = $manage;
+	$html              = $hr_draw( array(), $hr_blocked );
+	return preg_match( '#<p class="wpcpm-ui-intro">([^<]*cannot manage the program[^<]*)</p>#', $html, $said ) ? $said[1] : '';
+};
+$GLOBALS['users_asked'] = array();
+WPCPM_Administrators_Cards::health();
+$hr_asked = $GLOBALS['users_asked'];
+ck( 'the card names each Administrator who cannot manage the program and says what to do; nobody else is named, and with none it says nothing', array(
+	$hr_admins( array( 'Ana <b>Example</b>', 'Bo Example', 'Cy Example' ), array( 92 ) ),
+	$hr_admins( array( 'Ana Example', 'Bo Example' ), array( 92 ) ),
+	$hr_admins( array( 'Ana Example', 'Bo Example' ), array( 91, 92 ) ),
+	array_filter( $hr_asked, static function ( $args ) { return 'administrator' === ( $args['role'] ?? '' ); } ),
+), array(
+	'Ana &lt;b&gt;Example&lt;/b&gt; and Cy Example are Administrators but cannot manage the program. Re-activate the plugin to give them the permission.',
+	'Ana Example is an Administrator but cannot manage the program. Re-activate the plugin to give them the permission.',
+	'',
+	array(),
+) );
+list( $GLOBALS['users'], $GLOBALS['manage'] ) = $hr_users;
 
 $check_card_before = array( 'title' => 'Syncs and health', 'phrase' => '1 sync needs a look', 'column' => 'Sync', 'row' => array( 'Institutions' ), 'open' => 'Institutions', 'run' => null, 'label' => 'Institutions', 'tile' => 'Sync needs a look' );
 

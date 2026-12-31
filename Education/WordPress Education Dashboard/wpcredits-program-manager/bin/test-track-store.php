@@ -168,7 +168,7 @@ function get_posts( $args = array() ) {
 function get_post_meta( $id, $key = '', $single = false ) { return $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? ''; }
 // With a value to replace, WordPress writes only over that value (`WHERE meta_value = …`) and says whether it did. What
 // somebody else saves meanwhile is `$GLOBALS['meanwhile']`, called once before such a write.
-function update_post_meta( $id, $key, $value, $prev = '' ) { if ( '' !== $prev && ! empty( $GLOBALS['meanwhile'] ) ) { $other = $GLOBALS['meanwhile']; $GLOBALS['meanwhile'] = null; $other( (int) $id, $key ); } if ( '' !== $prev && ( ! empty( $GLOBALS['meta_refuses'] ) || ( $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? '' ) !== $prev ) ) { return false; } $GLOBALS['meta_writes'][] = array( (int) $id, $key ); $GLOBALS['pmeta'][ (int) $id ][ $key ] = wp_unslash( $value ); return true; } // Unslashed, as WordPress does.
+function update_post_meta( $id, $key, $value, $prev = '' ) { if ( $key === ( $GLOBALS['key_refused'] ?? '' ) ) { return false; } if ( '' !== $prev && ! empty( $GLOBALS['meanwhile'] ) ) { $other = $GLOBALS['meanwhile']; $GLOBALS['meanwhile'] = null; $other( (int) $id, $key ); } if ( '' !== $prev && ( ! empty( $GLOBALS['meta_refuses'] ) || ( $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? '' ) !== $prev ) ) { return false; } $GLOBALS['meta_writes'][] = array( (int) $id, $key ); $GLOBALS['pmeta'][ (int) $id ][ $key ] = wp_unslash( $value ); return true; } // Unslashed, as WordPress does.
 // Nothing hooked: the program map holds no rows of its own, so each of its five maps answers empty
 // here, as it does on a site with nothing compiled.
 function apply_filters( $tag, $value ) { return $value; }
@@ -190,8 +190,10 @@ function sanitize_key( $key ) { return preg_replace( '/[^a-z0-9_\-]/', '', strto
 
 /** The settings: the list the status rule reads, and the one write publishing makes. */
 class WPCPM_Settings {
+	const OPT_NAME = 'wpcpm_settings';
 	public static $added = array();
-	public static function get() { return array( 'past_statuses' => array( 'Graduate', 'Dropped out' ) ); }
+	public static $past = array( 'Graduate', 'Dropped out' );
+	public static function get() { return array( 'past_statuses' => self::$past ); }
 	public static function add_student_status( $status ) { self::$added[] = $status; return true; }
 }
 
@@ -205,6 +207,10 @@ class WPCPM_Mentors_Sync {
 function wp_delete_post( $id, $force = false ) { unset( $GLOBALS['posts'][ (int) $id ], $GLOBALS['pmeta'][ (int) $id ], $GLOBALS['revisions'][ (int) $id ] ); return true; }
 
 require_once __DIR__ . '/stubs/read-pipes.php';
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+require_once __DIR__ . '/../includes/class-wpcpm-lock.php';
+require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-live.php';
+require_once __DIR__ . '/../includes/tools/class-wpcpm-track-turn.php';
 require_once __DIR__ . '/../includes/class-wpcpm-program.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-palette.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-definition.php';
@@ -453,6 +459,17 @@ function certificate_snapshot( array $ids ) {
 	}
 
 	return $site;
+}
+
+/** A snapshot without the save stamps. */
+function without_stamps( array $site ) {
+	foreach ( array_keys( $site['tracks'] ) as $key ) { unset( $site['tracks'][ $key ]['stamp'] ); }
+	return $site;
+}
+
+/** The tracks whose stamp is another one in the second snapshot. */
+function stamps_moved( array $before, array $after ) {
+	return array_values( array_filter( array_keys( $before['tracks'] ), static function ( $key ) use ( $before, $after ) { return $before['tracks'][ $key ]['stamp'] !== $after['tracks'][ $key ]['stamp']; } ) );
 }
 
 // The command, run in a process of its own with the rule piped on standard input, as an operator
@@ -844,6 +861,55 @@ $result              = WPCPM_Track_Store::unpublish( $shown );
 ck( 'an unpublish WordPress refuses hands back its error', $result instanceof WP_Error ? $result->get_error_code() : $result, 'db_update_error' );
 ck( 'and leaves the track published and on the live site, with nothing compiled or logged', array( get_post( $shown )->post_status, isset( WPCPM_Tracks::rows()['Zeta Track'] ), get_option( WPCPM_Track_Store::OPT_SKIPPED ), WPCPM_Track_Store::log_entries( $shown ) ), array( 'publish', true, 'no compile since', $log ) );
 
+// A copy the database does not keep, and a track the compile leaves out after Publish checked it: neither is a track
+// that is live, and Publish says so.
+$copy   = WPCPM_Track_Store::published( $shown );
+$log    = WPCPM_Track_Store::log_entries( $shown );
+$unkept = WPCPM_Track_Store::create( track( 'Eta Track', 'eta' ) );
+$GLOBALS['key_refused'] = WPCPM_Track_Store::META_PUBLISHED;
+$first                  = WPCPM_Track_Store::publish( $unkept );
+$again                  = WPCPM_Track_Store::publish( $shown );
+$GLOBALS['key_refused'] = '';
+ck( 'a published copy the database does not keep is no publish: the track stays as it was, with nothing logged, and the answer says so',
+	array( answered( $first )[0], WPCPM_Track_Store::state( $unkept ), WPCPM_Track_Store::log_entries( $unkept ), answered( $again )[0], WPCPM_Track_Store::published( $shown ), WPCPM_Track_Store::log_entries( $shown ) ),
+	array( 'wpcpm_track_not_kept', 'draft', array(), 'wpcpm_track_not_kept', $copy, $log ) );
+
+// Somebody makes the track's status one of the past ones between the check and the compile.
+$GLOBALS['db_refuses'] = static function ( $postarr ) use ( $unkept ) {
+	if ( $unkept === (int) $postarr['ID'] && 'publish' === ( $postarr['post_status'] ?? '' ) ) { WPCPM_Settings::$past[] = 'Eta Track'; }
+	return false;
+};
+$left  = WPCPM_Track_Store::publish( $unkept );
+$there = array( isset( WPCPM_Tracks::rows()['Eta Track'] ), WPCPM_Track_Store::left_out( $unkept ), WPCPM_Track_Store::left_out( $shown ), WPCPM_Track_Store::ever_published( $unkept ) );
+unset( $GLOBALS['db_refuses'] );
+WPCPM_Settings::$past = array( 'Graduate', 'Dropped out' );
+ck( 'a track the compile left out is not said to be live', array( answered( $left ), $there ), array( array( 'wpcpm_track_left_out', 'The track is not live: something in it, or in Settings, stops it. Read what stops it on Publish, then publish it again.' ), array( false, true, false, true ) ) );
+ck( 'and publishing it again, with nothing changed in it, puts it live', array( WPCPM_Track_Store::publish( $unkept ), isset( WPCPM_Tracks::rows()['Eta Track'] ), WPCPM_Track_Store::left_out( $unkept ) ), array( $unkept, true, false ) );
+
+// A question taken off a published track leaves its answers behind, so its name and its control stay known.
+$answered_once = track( 'Theta Track', 'theta' );
+$answered_once['questions']['It\'s a "quoted" \\ name'] = array( 'label' => 'One line', 'type' => 'text', 'group' => 'project' );
+$theta = WPCPM_Track_Store::create( $answered_once );
+ck( 'on a track never published no name has held an answer', WPCPM_Track_Store::once_published( $theta ), array() );
+WPCPM_Track_Store::publish( $theta );
+$all    = array( 'Hours' => 'number', 'theta notes' => 'textarea', 'It\'s a "quoted" \\ name' => 'text' );
+$fewer  = $answered_once;
+unset( $fewer['questions']['It\'s a "quoted" \\ name'] );
+$writes = count( $GLOBALS['meta_writes'] );
+WPCPM_Track_Store::save( $theta, $fewer );
+$fewer['questions']['Only a draft'] = array( 'label' => 'Never published', 'type' => 'url', 'group' => 'project' );
+WPCPM_Track_Store::save( $theta, $fewer );
+$draft_only = WPCPM_Track_Store::once_published( $theta );
+unset( $fewer['questions']['Only a draft'] );
+WPCPM_Track_Store::save( $theta, $fewer );
+WPCPM_Track_Store::publish( $theta );
+$without = WPCPM_Track_Store::once_published( $theta );
+WPCPM_Track_Store::publish( $theta );
+WPCPM_Track_Store::unpublish( $theta );
+ksort( $all );
+$sorted = static function ( $map ) { ksort( $map ); return $map; };
+ck( 'each question a published copy held is known by its name and its control, also once it is off the track, published again without it, and the track off the live site; one only a draft held is not', array( $sorted( $draft_only ), $sorted( $without ), $sorted( WPCPM_Track_Store::once_published( $theta ) ) ), array( $all, $all, $all ) );
+
 echo "\n=== The four original tracks, seeded published ===\n";
 
 // A fresh site runs its four tracks at once, as it ran their hand-written forms before those were
@@ -1190,6 +1256,12 @@ WPCPM_Track_Store::unpublish( $shared_b );
 ck( 'and unpublishing does not take that back: the log is the record',
     array( WPCPM_Track_Store::state( $shared_b ), WPCPM_Track_Store::ever_published( $shared_b ) ),
     array( 'draft', true ) );
+
+// A publish cut short after the copy was written leaves no line in the log, and students had the track all the same.
+$kept_log = WPCPM_Track_Store::log_entries( $shared_b );
+delete_post_meta( $shared_b, WPCPM_Track_Store::META_LOG );
+ck( 'nor does a log that lost its line: the published copy says it as well', array( WPCPM_Track_Store::state( $shared_b ), WPCPM_Track_Store::ever_published( $shared_b ), answered( WPCPM_Track_Store::delete( $shared_b ) )[0] ), array( 'draft', true, 'wpcpm_track_was_published' ) );
+update_post_meta( $shared_b, WPCPM_Track_Store::META_LOG, wp_slash( $kept_log ) );
 
 $refused = WPCPM_Track_Store::delete( $shared_b );
 
@@ -1992,13 +2064,13 @@ ck( 'a dry run answers what it would do and writes nothing',
 
 $written_a = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Track_Store::write_certificate( 'track-a', $rule_a ) : null;
 ck( 'a rule given to a track with none is written, and the answer names the track', $written_a, array( 'outcome' => 'written', 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ) );
-ck( 'into both its saved definition and its published copy, written through post meta alone',
+ck( 'into both its saved definition and its published copy, with a new stamp, written through post meta alone',
 	array(
 		WPCPM_Track_Store::get( $cert['track-a'] )['certificate'] ?? null,
 		WPCPM_Track_Store::published( $cert['track-a'] )['certificate'] ?? null,
 		$GLOBALS['meta_writes'],
 	),
-	array( $rule_a, $rule_a, array( array( $cert['track-a'], WPCPM_Track_Store::META_DEFINITION ), array( $cert['track-a'], WPCPM_Track_Store::META_PUBLISHED ) ) ) );
+	array( $rule_a, $rule_a, array( array( $cert['track-a'], WPCPM_Track_Store::META_DEFINITION ), array( $cert['track-a'], WPCPM_Track_Store::META_PUBLISHED ), array( $cert['track-a'], WPCPM_Track_Store::META_STAMP ) ) ) );
 $rest_a = WPCPM_Track_Store::get( $cert['track-a'] );
 unset( $rest_a['certificate'] );
 ck( 'and nothing else of the definition moves', $rest_a, $kept_a );
@@ -2020,7 +2092,9 @@ ck( 'another rule replaces it, in both copies',
 	array( ( is_array( $replaced_a ) ? $replaced_a['outcome'] : $replaced_a ), WPCPM_Track_Store::get( $cert['track-a'] )['certificate'] ?? null, WPCPM_Track_Store::published( $cert['track-a'] )['certificate'] ?? null ),
 	array( 'replaced', $rule_a2, $rule_a2 ) );
 
-ck( 'after all of it, every track post, its dates, its save stamp, its log and its state, and every compiled option are as they were', certificate_snapshot( $cert ), $before );
+$now = certificate_snapshot( $cert );
+ck( 'after all of it, every track post, its dates, its log and its state, and every compiled option are as they were', without_stamps( $now ), without_stamps( $before ) );
+ck( 'and the stamp moved on for the two tracks the rules were written to, and for no other', stamps_moved( $before, $now ), array( 'track-a', 'track-b' ) );
 ck( 'with no post updated, no compile run, and no option written', array( $GLOBALS['post_updates'], $GLOBALS['written'] ), array( array(), array() ) );
 
 $GLOBALS['meta_writes'] = array();
@@ -2033,6 +2107,24 @@ $stranger = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Tr
 ck( 'as is a question the track does not have',
 	array( $stranger instanceof WP_Error ? array( $stranger->get_error_code(), $stranger->get_error_message() ) : $stranger, $GLOBALS['meta_writes'] ),
 	array( array( 'certificate_question', 'The certificate asks for a question this track does not have: Not a column.' ), array() ) );
+
+$filled_c                                          = WPCPM_Track_Store::get( $cert['track-c'] );
+$held_c                                            = array( $GLOBALS['pmeta'][ $cert['track-c'] ][ WPCPM_Track_Store::META_DEFINITION ], $GLOBALS['pmeta'][ $cert['track-c'] ][ WPCPM_Track_Store::META_PUBLISHED ] );
+$filled_c['questions']['Second answer']['read_only'] = true;
+$GLOBALS['pmeta'][ $cert['track-c'] ][ WPCPM_Track_Store::META_DEFINITION ] = WPCPM_Track_Definition::encode( $filled_c );
+$filled_rule = WPCPM_Track_Store::write_certificate( 'track-c', array( 'questions' => array( 'Second answer' ) ) );
+ck( 'as is one the program fills in, in the draft alone too',
+	array( $filled_rule instanceof WP_Error ? array( $filled_rule->get_error_code(), $filled_rule->get_error_message() ) : $filled_rule, $GLOBALS['meta_writes'] ),
+	array( array( 'certificate_filled', 'The certificate asks for this question, so a student has to be able to answer it: Second answer.' ), array() ) );
+$hours_rule = WPCPM_Track_Store::write_certificate( 'track-c', array( 'questions' => array( 'Hours', 'First answer' ) ) );
+ck( 'and so is Hours as a question', array( $hours_rule instanceof WP_Error ? $hours_rule->get_error_code() : $hours_rule, $GLOBALS['meta_writes'] ), array( 'certificate_hours_question', array() ) );
+$filled_c['certificate'] = array( 'questions' => array( 'Second answer' ) );
+ck( 'and check(), which a question\'s form and Publish ask, refuses a draft that makes it so', array_column( WPCPM_Track_Store::check( $cert['track-c'], $filled_c ), 'code' ), array( 'certificate_filled' ) );
+$GLOBALS['pmeta'][ $cert['track-c'] ][ WPCPM_Track_Store::META_PUBLISHED ] = WPCPM_Track_Definition::encode( $filled_c );
+ck( 'while a live track that holds such a rule already stays on the site', in_array( 'track-c', array_column( WPCPM_Track_Store::compile(), 'key' ), true ), true );
+list( $GLOBALS['pmeta'][ $cert['track-c'] ][ WPCPM_Track_Store::META_DEFINITION ], $GLOBALS['pmeta'][ $cert['track-c'] ][ WPCPM_Track_Store::META_PUBLISHED ] ) = $held_c;
+WPCPM_Track_Store::compile();
+$GLOBALS['meta_writes'] = array();
 
 $unknown = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? array( WPCPM_Track_Store::write_certificate( 'track-x', $rule_a ), WPCPM_Track_Store::write_certificate( ' track-a', $rule_a ), WPCPM_Track_Store::write_certificate( 'TRACK-A', $rule_a ) ) : array();
 ck( 'a key no live track has is refused with certificate_code\'s sentence, compared exactly, and nothing is written',
@@ -2069,7 +2161,7 @@ $rest_a   = $kept_a;
 unset( $rest_a[0]['certificate'], $rest_a[1]['certificate'] );
 ck( 'a rule removed leaves both copies without the property and with nothing else moved, through post meta alone',
 	array( $remove_a, array( WPCPM_Track_Store::get( $cert['track-a'] ), WPCPM_Track_Store::published( $cert['track-a'] ) ), $GLOBALS['meta_writes'] ),
-	array( array( 'outcome' => 'removed', 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), $rest_a, array( array( $cert['track-a'], WPCPM_Track_Store::META_DEFINITION ), array( $cert['track-a'], WPCPM_Track_Store::META_PUBLISHED ) ) ) );
+	array( array( 'outcome' => 'removed', 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), $rest_a, array( array( $cert['track-a'], WPCPM_Track_Store::META_DEFINITION ), array( $cert['track-a'], WPCPM_Track_Store::META_PUBLISHED ), array( $cert['track-a'], WPCPM_Track_Store::META_STAMP ) ) ) );
 
 $GLOBALS['meta_writes'] = array();
 $remove_none            = method_exists( 'WPCPM_Track_Store', 'remove_certificate' ) ? array( WPCPM_Track_Store::remove_certificate( 'track-a' ), WPCPM_Track_Store::remove_certificate( 'track-c' ) ) : 'no remove_certificate()';
@@ -2080,9 +2172,10 @@ $remove_x = method_exists( 'WPCPM_Track_Store', 'remove_certificate' ) ? WPCPM_T
 ck( 'and a key no live track has is refused', $remove_x instanceof WP_Error ? $remove_x->get_error_code() : $remove_x, 'wpcpm_code_track' );
 
 $after_removal = certificate_snapshot( $cert );
-ck( 'after it, every track post, its dates, stamp, log and state, and every compiled option are as they were, with no post updated and no option written',
-	array( $after_removal, $GLOBALS['post_updates'], $GLOBALS['written'] ),
-	array( $before, array(), array() ) );
+ck( 'after it, every track post, its dates, log and state, and every compiled option are as they were, with no post updated and no option written',
+	array( without_stamps( $after_removal ), $GLOBALS['post_updates'], $GLOBALS['written'] ),
+	array( without_stamps( $before ), array(), array() ) );
+ck( 'and only the track the rule was taken from has a new stamp', stamps_moved( $before, $after_removal ), array( 'track-a' ) );
 
 // The published copy is checked as well as the draft: a rule naming a column that only the newer
 // draft has would leave the track out of the next compile, which reads the published copy.

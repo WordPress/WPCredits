@@ -103,6 +103,8 @@ The email goes to the student, with the institution's contacts and the tutor in 
 
 The student's access returns at once. No **Reopen** button means the student has another current enrollment.
 
+**If it goes wrong:** If the student's track is not on the live site, nothing is reopened. Publish the track first, then press **Reopen** again.
+
 ### Graduate a student
 
 **Students waiting to graduate** on **Overview** lists the 20 who have waited longest. **Show all** opens the whole list.

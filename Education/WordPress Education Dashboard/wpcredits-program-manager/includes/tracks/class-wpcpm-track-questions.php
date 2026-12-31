@@ -37,6 +37,9 @@ final class WPCPM_Track_Questions {
 	 */
 	const FORK_JOIN = ' - ';
 
+	/** The two properties that hold a heading. */
+	const HEADINGS = array( 'lead', 'subgroup' );
+
 	/**
 	 * Add a question, after the last question of its group or after a named column.
 	 *
@@ -297,6 +300,49 @@ final class WPCPM_Track_Questions {
 		unset( $questions[ (string) $column ] );
 
 		return $questions;
+	}
+
+	/**
+	 * A question of the live copy, for a draft it was taken off and comes back to.
+	 *
+	 * Taking a question out takes its heading out with it, and "one answer is enough" for those under the heading; the
+	 * questions after it stand under the heading before until it is back. So both come back too, unless somebody has given
+	 * the heading to another question of the group meanwhile: it is not there twice then.
+	 *
+	 * @param array  $live   The live copy's questions, column => spec.
+	 * @param string $column The question.
+	 * @param array  $draft  The draft's.
+	 * @param string $group  The group it goes in.
+	 * @return array Its properties.
+	 */
+	public static function again( array $live, $column, array $draft, $group ) {
+		$question = (array) $live[ $column ];
+
+		foreach ( self::HEADINGS as $property ) {
+			$words = self::fold( $question[ $property ] ?? '' );
+
+			foreach ( '' === $words ? array() : $draft as $name => $spec ) {
+				if ( ( $spec['group'] ?? '' ) === $group && in_array( $words, self::heads( $spec ), true ) && ! in_array( $words, self::heads( $live[ $name ] ?? array() ), true ) ) {
+					unset( $question[ $property ] );
+				}
+			}
+		}
+
+		if ( array() === self::heads( $question ) ) {
+			unset( $question['one_answer'] );
+		}
+
+		return $question;
+	}
+
+	/**
+	 * The headings a question carries, folded.
+	 *
+	 * @param array $spec The question.
+	 * @return string[]
+	 */
+	private static function heads( array $spec ) {
+		return array_values( array_filter( array_map( array( self::class, 'fold' ), array_intersect_key( $spec, array_flip( self::HEADINGS ) ) ) ) );
 	}
 
 	/**

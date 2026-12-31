@@ -258,14 +258,14 @@ $GLOBALS['opts'][ WPCPM_Track_Invites::OPTION ] = array( 11 => $base_link );
 $GLOBALS['taken']                               = array();
 $GLOBALS['released']                            = array();
 $GLOBALS['cache_dropped']                       = array();
-$GLOBALS['cache']['options']['notoptions']      = array( WPCPM_Track_Invites::OPTION => true, 'another_option' => true );
+$GLOBALS['cache']['options']['notoptions']      = array( WPCPM_Track_Invites::OPTION => true, WPCPM_Track_Invites::OPTION_COURSES => true, 'another_option' => true );
 // Another Administrator's save, for another track, lands after this request read the option and before it holds the lock.
 $GLOBALS['on_take'] = static function () use ( $dev_link ) { $GLOBALS['opts'][ WPCPM_Track_Invites::OPTION ][12] = $dev_link; };
 check( 'a save reads the links again inside its lock: another track\'s link saved meanwhile stays', array( WPCPM_Track_Invites::save( 11, '' ), get_option( WPCPM_Track_Invites::OPTION ) ), array( true, array( 12 => $dev_link ) ) );
 check(
-	'the lock is taken once and let go, and what this request\'s cache held of the option is dropped before the read',
+	'the lock is taken once and let go, and what this request\'s cache held of the two options is dropped before the read',
 	array( $GLOBALS['taken'], $GLOBALS['released'], $GLOBALS['cache_dropped'], $GLOBALS['cache']['options']['notoptions'] ),
-	array( array( WPCPM_Track_Invites::LOCK ), array( WPCPM_Track_Invites::LOCK ), array( WPCPM_Track_Invites::OPTION ), array( 'another_option' => true ) )
+	array( array( WPCPM_Track_Invites::LOCK ), array( WPCPM_Track_Invites::LOCK ), array( WPCPM_Track_Invites::OPTION, WPCPM_Track_Invites::OPTION_COURSES ), array( 'another_option' => true ) )
 );
 
 $GLOBALS['held']     = true;
@@ -368,6 +368,30 @@ check( 'a welcome whose edited text holds the saved address itself prints it, an
 check( 'while it holds another address than the one saved, it is named', WPCPM_Track_Invites::not_printed_by( 'dev', 'https://learn.wordpress.org/?invite=newer' ), array( 'welcome' ) );
 check( 'and with no link saved for the track, it is named', WPCPM_Track_Invites::not_printed_by( 'dev' ), array( 'welcome' ) );
 check( 'the sentence for the Administrator follows the same rule', array( array_keys( WPCPM_Track_Invites::not_printed_notes( 'dev', $typed ) ), array_keys( WPCPM_Track_Invites::not_printed_notes( 'dev', '' ) ) ), array( array(), array( 'enrollment-welcome-dev' ) ) );
+
+echo "\n=== The course a link was saved for ===\n";
+
+function wp_hash( $text ) { return hash_hmac( 'md5', $text, 'example-salt' ); }
+
+$GLOBALS['opts'] = array();
+$one   = array( 'course_url' => 'https://learn.wordpress.org/course/example-one/', 'learn_course_id' => 900 );
+$two   = array( 'course_url' => 'https://learn.wordpress.org/course/example-two/', 'learn_course_id' => 910 );
+$other = static function ( array $track, $id = 11 ) { return WPCPM_Track_Invites::for_other_course( $id, $track ); };
+WPCPM_Track_Invites::save( 11, $base_link, null, $one );
+check( 'the option with the links keeps its shape, and the course stands in one of its own without the link', array( get_option( WPCPM_Track_Invites::OPTION ), array_keys( get_option( WPCPM_Track_Invites::OPTION_COURSES ) ), false === strpos( serialize( get_option( WPCPM_Track_Invites::OPTION_COURSES ) ), 'invite=' ), $GLOBALS['autoload'] ), array( array( 11 => $base_link ), array( 11 ), true, false ) );
+check( 'it is another course by its address and its number both, and none is no other', array( $other( $one ), $other( array( 'course_url' => 'https://learn.wordpress.org/course/example-one' ) ), $other( array( 'course_url' => 'https://learn.wordpress.org/course/renamed/' ) + $one ), $other( $two ), $other( array() ) ), array( false, false, false, true, false ) );
+WPCPM_Track_Invites::save( 11, $dev_link );
+check( 'a link that was saved without its course counts as right, whatever is kept of the one before', $other( $two ), false );
+update_option( WPCPM_Track_Invites::OPTION, array( 11 => $dev_link, 12 => $base_link ) );
+WPCPM_Track_Invites::stood_for( 12, $one );
+WPCPM_Track_Invites::stood_for( 12, $two );
+WPCPM_Track_Invites::stood_for( 13, $one );
+check( 'one of which no course is known takes the course its track had, once, and a track without a link takes none', array( $other( $one, 12 ), $other( $two, 12 ), array_keys( get_option( WPCPM_Track_Invites::OPTION_COURSES ) ) ), array( false, true, array( 12 ) ) );
+WPCPM_Track_Invites::save( 12, '' );
+check( 'removed, it takes its course along', get_option( WPCPM_Track_Invites::OPTION_COURSES, 'gone' ), 'gone' );
+$GLOBALS['write_fails'] = true;
+check( 'and a link the database refused keeps no course', array( $code_of( WPCPM_Track_Invites::save( 12, $base_link, null, $one ) ), get_option( WPCPM_Track_Invites::OPTION_COURSES, 'gone' ) ), array( 'wpcpm_invite_not_saved', 'gone' ) );
+$GLOBALS['write_fails'] = false;
 
 echo "\n" . ( 0 === $failures ? 'All passed.' : "{$failures} failed." ) . "\n";
 exit( 0 === $failures ? 0 : 1 );

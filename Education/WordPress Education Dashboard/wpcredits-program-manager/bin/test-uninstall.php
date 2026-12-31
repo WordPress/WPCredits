@@ -714,6 +714,7 @@ $named_options = array(
 	'wpcpm_notices_plain',                 // WPCPM_Notices::OPT_PLAIN.
 	'wpcpm_tracks',                        // WPCPM_Tracks::OPT_TRACKS, through WPCPM_Track_Store::delete_all().
 	'wpcpm_tracks_skipped',                // WPCPM_Track_Store::OPT_SKIPPED.
+	'wpcpm_track_invite_courses',          // WPCPM_Track_Invites::OPTION_COURSES.
 	'wpcpm_tracks_seeded',                 // WPCPM_Track_Store::OPT_SEEDED.
 	'wpcpm_tracks_upgrade_lock',           // WPCPM_Track_Store::OPT_UPGRADE_LOCK, through delete_all().
 	'wpcpm_track_fields_growth',           // The form of the track post below.
@@ -823,6 +824,9 @@ $GLOBALS['opts']['wpcpm_checker_slack_last']                     = array( 'time'
 // the base's schema the track editor reads, fifteen minutes; and the copies of a Learn course and of
 // a course's structure, a day each, named after the course.
 $GLOBALS['opts']['wpcpm_track_publish_lock']  = time() - DAY_IN_SECONDS;
+$GLOBALS['opts']['wpcpm_certificate_codes_lock'] = (string) ( time() + 10 ); // Held while a track's certificate code is kept or taken away.
+$GLOBALS['opts']['wpcpm_tracks_live_lock']    = (string) ( time() - DAY_IN_SECONDS ); // Held while what is live changes.
+$GLOBALS['opts']['wpcpm_track_turn_4711']     = (string) ( time() - DAY_IN_SECONDS ); // One per track, held while its draft is written.
 $GLOBALS['opts']['wpcpm_tracks_upgrade_lock'] = time() - HOUR_IN_SECONDS;
 set_transient( 'wpcpm_airtable_schema', array( 'read' => time() ), 15 * MINUTE_IN_SECONDS );
 set_transient( 'wpcpm_learn_course_example-course', array( 'id' => 1 ), DAY_IN_SECONDS );
@@ -1099,6 +1103,11 @@ $GLOBALS['cron'][] = array(
 	'hook' => 'wpcpm_institutions_sync_daily',
 	'args' => array( 'again' ),
 );
+// The rebuild of the live tracks that waited for its lock.
+$GLOBALS['cron'][] = array(
+	'hook' => 'wpcpm_tracks_rebuild',
+	'args' => array(),
+);
 
 // The two single events scheduled with an ID: a semester report's ask queue, named after the
 // report, and an import's next slice, named after its batch.
@@ -1331,6 +1340,7 @@ ck( 'and the event that tries one person\'s account again, whatever key it carri
 ck( 'and the one that has a record follow a changed address again', in_array( 'wpcpm_people_address_retry', scheduled(), true ), false );
 ck( 'and the event that tells the mentors set on the site a minute on (People release 2)', in_array( 'wpcpm_people_mentees_tell', scheduled(), true ), false );
 ck( 'and the daily event that deletes the saved comparison 30 days after the switch', in_array( 'wpcpm_people_parity_delete', scheduled(), true ), false );
+ck( 'and the rebuild of the live tracks that waited for its lock', in_array( 'wpcpm_tracks_rebuild', scheduled(), true ), false );
 ck( 'a hook of core\'s is left alone', scheduled(), array( 'wp_version_check' ) );
 
 echo "\n=== The meta ===\n";
@@ -1371,7 +1381,10 @@ ck( 'and the lock the queue is written under, left by a request that died holdin
 
 echo "\n=== What the Track Builder keeps outside its posts (SURFACES-7) ===\n";
 
+ck( 'so does the lock of the tracks\' certificate codes', get_option( 'wpcpm_certificate_codes_lock', 'gone' ), 'gone' );
 ck( 'the publish lock a killed run left behind goes', get_option( 'wpcpm_track_publish_lock', 'gone' ), 'gone' );
+ck( 'and the lock of what is live, the same way', get_option( 'wpcpm_tracks_live_lock', 'gone' ), 'gone' );
+ck( 'and the turn of a track that a killed press left behind', get_option( 'wpcpm_track_turn_4711', 'gone' ), 'gone' );
 ck( 'and so does the claim on the upgrade of the seeding a killed request left behind', get_option( 'wpcpm_tracks_upgrade_lock', 'gone' ), 'gone' );
 ck( 'the copy of the base\'s schema goes, with its timeout', array_values( preg_grep( '/wpcpm_airtable_schema/', array_map( 'strval', array_keys( $GLOBALS['opts'] ) ) ) ), array() );
 ck( 'the linked names the Mentors row was written with go, with their timeout', array_values( preg_grep( '/wpcpm_mapp_link_names/', array_map( 'strval', array_keys( $GLOBALS['opts'] ) ) ) ), array() );
@@ -1441,6 +1454,10 @@ $names = array(
 	'WPCPM_Mail_Templates::LOCK'                    => 'wpcpm_mail_templates_lock',
 	'WPCPM_Private_Files::OPT_KEY'                  => 'wpcpm_private_key',
 	'WPCPM_Track_Publish::OPT_LOCK'                 => 'wpcpm_track_publish_lock',
+	'WPCPM_Track_Live::LOCK'                        => 'wpcpm_tracks_live_lock',
+	'WPCPM_Certificate_Codes::LOCK'                 => 'wpcpm_certificate_codes_lock',
+	'WPCPM_Track_Live::REBUILD'                     => 'wpcpm_tracks_rebuild',
+	'WPCPM_Track_Turn::PREFIX'                      => 'wpcpm_track_turn_',
 	'WPCPM_Airtable::SCHEMA_TRANSIENT'              => 'wpcpm_airtable_schema',
 	'WPCPM_Notices::POST_TYPE'                      => 'wpcpm_notice',
 	'WPCPM_Duplicate_Vault::POST_TYPE'              => 'wpcpm_dup_copy',

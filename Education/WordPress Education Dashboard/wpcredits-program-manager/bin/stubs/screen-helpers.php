@@ -2,8 +2,7 @@
 /**
  * How the suites that draw an audience's accounts screen run a step and read what it drew.
  *
- * bin/test-students-screen.php, bin/test-mentors-screen.php and bin/test-administrators-screen.php
- * each carried a copy of these, the same to the byte, so a change in how core draws a list (a cell's
+ * bin/test-students-screen.php, bin/test-mentors-screen.php and a third suite each carried a copy of these, the same to the byte, so a change in how core draws a list (a cell's
  * markup, a view's count, a sort link) that broke one reading would have had to be mended in three
  * places, and bin/test-institutions-accounts.php carried a fourth of some. What they are: running a
  * step and keeping what came of it, and the request it runs for (`run()`, `got()`, `request()`,

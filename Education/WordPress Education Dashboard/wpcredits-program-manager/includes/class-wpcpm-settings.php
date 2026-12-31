@@ -866,8 +866,8 @@ class WPCPM_Settings {
 		$current = self::get();
 		$saved   = self::write( $changes, array_keys( array_intersect_key( $changes, self::defaults() ) ), null, (bool) $dry );
 
-		if ( ! $dry && class_exists( 'WPCPM_Track_Store' ) && self::changed( $current, $saved, array( 'student_statuses', 'past_statuses' ) ) ) {
-			WPCPM_Track_Store::compile();
+		if ( ! $dry && class_exists( 'WPCPM_Track_Live' ) && self::changed( $current, $saved, array( 'student_statuses', 'past_statuses' ) ) ) {
+			WPCPM_Track_Live::rebuild();
 		}
 
 		return $saved;

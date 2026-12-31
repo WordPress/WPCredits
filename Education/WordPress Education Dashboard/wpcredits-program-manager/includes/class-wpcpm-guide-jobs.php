@@ -129,6 +129,30 @@ class WPCPM_Guide_Jobs {
 			'anchor' => 'answer-a-student-whose-institution-is-not-in-the-program',
 			'title'  => 'Answer a student whose institution is not in the program',
 		),
+		'track-new'               => array(
+			'anchor' => 'build-and-publish-a-new-track',
+			'title'  => 'Build and publish a new track',
+		),
+		'track-change'            => array(
+			'anchor' => 'change-a-track-that-is-live',
+			'title'  => 'Change a track that is live',
+		),
+		'track-invite'            => array(
+			'anchor' => 'replace-or-remove-a-track-s-course-invitation-link',
+			'title'  => "Replace or remove a track's course invitation link",
+		),
+		'track-certificate'       => array(
+			'anchor' => 'set-a-track-s-certificate',
+			'title'  => "Set a track's certificate",
+		),
+		'track-certificate-change' => array(
+			'anchor' => 'change-or-remove-a-track-s-certificate',
+			'title'  => "Change or remove a track's certificate",
+		),
+		'track-off'               => array(
+			'anchor' => 'take-a-track-off-the-live-site',
+			'title'  => 'Take a track off the live site',
+		),
 		// The pages of Settings, by their key in `WPCPM_Settings_Cards::GROUPS`. Each has a part that says what the page itself does not.
 		'settings-forms'          => array(
 			'anchor' => 'settings-public-forms',

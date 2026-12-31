@@ -1647,7 +1647,7 @@ class WPCPM_Mail {
 		$url = wp_get_referer();
 
 		if ( ! $url ) {
-			$url = admin_url( 'admin.php?page=wpcpm' );
+			$url = WPCPM_Admin_Redirects::home();
 		}
 
 		wp_safe_redirect( remove_query_arg( 'wpcpm_status', $url ) );

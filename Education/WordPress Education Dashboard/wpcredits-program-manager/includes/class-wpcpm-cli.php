@@ -1496,6 +1496,10 @@ class WPCPM_CLI {
 			return;
 		}
 
+		if ( WPCPM_Track_Live::waits() ) {
+			WP_CLI::log( 'Somebody else was changing the tracks on the live site at that moment, so the tracks follow this change in a minute or two, on their own.' );
+		}
+
 		WP_CLI::success( sprintf( 'Changed %1$s from %2$s to %3$s.', $key, $was, $this->setting_shown( $key, $after ) ) );
 	}
 

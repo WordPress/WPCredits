@@ -218,9 +218,9 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	}
 
 	/**
-	 * A status line for the Tools screen and the Overview: what is not checked, while Airtable is not
-	 * connected, and otherwise the last run. The tool is ready all the same (`is_ready()`), so both
-	 * screens print the line as the words it is, not as a warning.
+	 * A status line for the Tools screen: what is not checked, while Airtable is not connected, and
+	 * otherwise the last run. The tool is ready all the same (`is_ready()`), so the screen prints the
+	 * line as the words it is, not as a warning.
 	 *
 	 * @return string
 	 */

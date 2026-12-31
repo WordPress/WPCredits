@@ -69,7 +69,8 @@ class WPCPM_Enrollment_Card {
 	public static function for_state( $state ) { return self::OFFERED[ $state ] ?? array( 'reopen' ); }
 	public static function offers( array $record ) { return array_values( array_diff( self::for_state( $record['state'] ), empty( $record['mailed']['welcome'] ) ? array() : array( 'welcome' ) ) ); }
 	public static function after( $action, array $record ) { return array( 'enroll' => 'enrolled', 'graduate' => 'graduated', 'pause' => 'paused', 'resume' => 'enrolled', 'back' => 'enrolled', 'pending' => 'pending', 'drop_out' => 'dropped_out', 'reopen' => $record['closed_from'] )[ $action ] ?? $record['state']; }
-	public static function track_ready( array $record ) { return '' !== $record['track']; }
+	public static function track_ready( array $record ) { return '' !== $record['track'] && ! in_array( $record['track'], $GLOBALS['tracks_off'] ?? array(), true ); }
+	public static function track_gone( array $record ) { return '' !== $record['track'] && ! self::track_ready( $record ); }
 	public static function takes_mentor( $key ) { return 'mentor-one' === $key; }
 	public static function mentors() { return array( '' => 'No mentor', 'mentor-one' => 'Mentor One' ); }
 	public static function reason_words() { return 'What the email says of the reason.'; }

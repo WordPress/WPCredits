@@ -521,8 +521,8 @@ final class WPCPM_Outcome_Figures {
 	}
 
 	/**
-	 * The figures' row in the syncs `WPCPM_Administrators_Cards::health()` returns, so the Overview and
-	 * the Administrator Dashboard both show it, in the shape every sync's row has.
+	 * The figures' row in the syncs `WPCPM_Administrators_Cards::health()` returns, which the
+	 * Administrator Dashboard shows, in the shape every sync's row has.
 	 *
 	 * While Airtable keeps the record its name opens the Connection tab of Settings, where the token and
 	 * the base a failure names are fixed. Once the figures are counted from the site's record that tab
@@ -533,8 +533,8 @@ final class WPCPM_Outcome_Figures {
 	 * that ends the wait is booked; that the site is not connected; that the stored set is older than
 	 * the maximum age, so the page shows nothing, after the attempt's own sentence when there is one;
 	 * or, for a set stored with a figure under the minimum sample, which figure the page leaves out and
-	 * its n. The Overview prints the note under the last run, and the dashboard's card prints it as the
-	 * row's last error, which is where it reads `progress`. An attempt recorded before the Monday and
+	 * its n. The dashboard's card prints the note as the row's last error, which is where it reads
+	 * `progress`. An attempt recorded before the Monday and
 	 * its tries were kept is told the same: the row reads only its result and its sentence, and an
 	 * attempt held or failed with no sentence, or one that is not a string, is told in a sentence of
 	 * the row's own.

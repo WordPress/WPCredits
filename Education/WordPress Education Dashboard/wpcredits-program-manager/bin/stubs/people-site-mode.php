@@ -97,6 +97,7 @@ function add_menu_page( $title, $label, $cap, $slug, $callback, $icon = '', $pos
 	$GLOBALS['site_screens'][ $slug ] = $callback;
 	return 'toplevel_page_' . $slug;
 }
+function remove_submenu_page( $parent, $slug ) { return false; }
 function add_submenu_page( $parent, $title, $label, $cap, $slug, $callback = '' ) {
 	$GLOBALS['site_screens'][ $slug ] = $callback;
 	return 'wpcpm_page_' . $slug;

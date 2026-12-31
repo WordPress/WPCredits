@@ -624,6 +624,28 @@ ck( 'a question the track does not have is named, in the sentence and as where',
 	array( codes( $stranger ), $stranger[0]['message'] ?? null, $stranger[0]['where'] ?? null ),
 	array( array( 'certificate_question' ), 'The certificate asks for a question this track does not have: Not a column.', 'Not a column' ) );
 
+// A question the program fills in is answered by no student, so nobody would meet a rule that asks for it.
+$filled_in                                      = array_merge( valid(), array( 'certificate' => array( 'questions' => array( 'Company ' ), 'hours' => 10 ) ) );
+$filled_in['questions']['Company ']['read_only'] = true;
+unset( $filled_in['questions']['Company ']['required'] );
+ck( 'a question the rule names and the program fills in is refused, by its name; one no rule names is not, nor one students answer',
+	array(
+		WPCPM_Track_Definition::check_certificate( $filled_in ),
+		WPCPM_Track_Definition::check_certificate( array_merge( $filled_in, array( 'certificate' => array( 'hours' => 10, 'questions' => array() ) ) ) ),
+		WPCPM_Track_Definition::check_certificate( array_diff_key( $filled_in, array( 'certificate' => 1 ) ) ),
+		WPCPM_Track_Definition::check_certificate( array_merge( valid(), array( 'certificate' => array( 'questions' => array( 'Company ' ) ) ) ) ),
+	),
+	array( array( array( 'code' => 'certificate_filled', 'where' => 'Company ', 'message' => 'The certificate asks for this question, so a student has to be able to answer it: Company .' ) ), array(), array(), array() ) );
+$by_default                                       = array_merge( valid(), array( 'certificate' => array() ) );
+$by_default['questions']['Company ']['read_only'] = true;
+ck( 'and so is one that a rule naming none asks because it is marked required', codes( WPCPM_Track_Definition::check_certificate( $by_default ) ), array( 'certificate_filled' ) );
+$names_hours = array_merge( valid(), array( 'certificate' => array( 'questions' => array( 'Hours', 'Company ' ) ) ) );
+ck( 'Hours named as a question is refused too, since a rule reads the hours from their own place; hours to reach are not',
+	array( WPCPM_Track_Definition::check_certificate( $names_hours ), WPCPM_Track_Definition::check_certificate( array_merge( valid(), array( 'certificate' => array( 'questions' => array( 'Company ' ), 'hours' => 10 ) ) ) ) ),
+	array( array( array( 'code' => 'certificate_hours_question', 'where' => 'Hours', 'message' => 'The certificate has a box of its own for the hours, so it cannot ask for the question "Hours" as well.' ) ), array() ) );
+ck( 'but not by validate(), which every compile asks: a track that is live stays live', array( codes( WPCPM_Track_Definition::validate( $filled_in, $context ) ), codes( WPCPM_Track_Definition::validate( $names_hours, $context ) ) ), array( array(), array() ) );
+ck( 'a rule and questions that cannot be read are left to validate()', array( WPCPM_Track_Definition::check_certificate( array( 'certificate' => 'yes' ) ), WPCPM_Track_Definition::check_certificate( array( 'certificate' => array( 'questions' => array( 'A' ) ), 'questions' => 'none' ) ) ), array( array(), array() ) );
+
 $fraction = WPCPM_Track_Definition::validate( array_merge( valid(), array( 'certificate' => array( 'hours' => 12.5 ) ) ), $context );
 ck( 'hours that are not a whole number are refused',
 	array(
@@ -765,7 +787,7 @@ ck( 'in site mode the same two are refused with no word of Airtable',
 ck( 'with the setting off a reserved column is refused as the syncs\' own',
 	$said_off[2], 'This column belongs to the syncs. A question writing it would let a student change it.' );
 ck( 'in site mode a reserved column is refused as data the program keeps itself, with no word of the syncs',
-	$said()[2], 'This column holds data the program keeps itself. A question writing it would let a student change it.' );
+	$said()[2], 'The program keeps data of its own under this name. A question saved under it would let a student change that data.' );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

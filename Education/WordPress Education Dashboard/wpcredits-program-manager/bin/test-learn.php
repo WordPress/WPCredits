@@ -225,6 +225,20 @@ ck( "a module's title names the form's group it is, once case and punctuation ar
     array( WPCPM_Learn::group_of( 'Onboarding' ), WPCPM_Learn::group_of( 'Project' ), WPCPM_Learn::group_of( 'Wrap-up' ), WPCPM_Learn::group_of( 'wrap up' ), WPCPM_Learn::group_of( 'Extras' ), WPCPM_Learn::group_of( '' ) ),
     array( 'onboarding', 'project', 'wrapup', 'wrapup', '', '' ) );
 
+$named = array( 'Onboarding and practice' => 'onboarding', '1. Onboarding' => 'onboarding', 'Nonprofit project' => 'project', 'Projects' => 'project', 'Project 2' => 'project', 'Project wrap-up' => 'wrapup', 'Wrap up and share' => 'wrapup', 'Projection basics' => '', 'My project plan' => '', 'Wrapping up' => '', 'Contribution hours' => '' );
+ck( 'so does one that ends or begins with the group\'s name, the end first, by whole words; Total hours has no lessons',
+    array_map( array( 'WPCPM_Learn', 'group_of' ), array_keys( $named ) ), array_values( $named ) );
+
+$social = array(
+	array( 'title' => 'Onboarding and practice', 'lessons' => array( array( 'id' => 1, 'title' => 'One' ) ) ),
+	array( 'title' => 'Hours', 'lessons' => array( array( 'id' => 2, 'title' => 'Two' ) ) ),
+	array( 'title' => 'Extras', 'lessons' => array( array( 'id' => 3, 'title' => 'Three' ) ) ),
+	array( 'title' => '', 'lessons' => array( array( 'id' => 4, 'title' => 'Four' ) ) ),
+	array( 'title' => 'Broken' ),
+);
+ck( 'the lessons of every other module are the other lessons of the course, so that each is in one list',
+    array( array_column( WPCPM_Learn::others( $social ), 'id' ), array_column( WPCPM_Learn::by_group( $social )['onboarding'], 'id' ) ), array( array( 2, 3, 4 ), array( 1 ) ) );
+
 $by_group = WPCPM_Learn::by_group( $modules );
 
 ck( 'the lessons by group leave out a module that is no group, and the hours group has none',

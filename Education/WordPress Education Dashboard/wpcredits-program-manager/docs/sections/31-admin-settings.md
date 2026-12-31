@@ -8,7 +8,7 @@ On the Administrator Dashboard, choose **Settings** in the side menu. The links 
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
 - A value the site cannot use is not saved. The old one stays, and the card says why.
 
-Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. There, **Save settings** saves the tab you are on.
+Three more groups are in wp-admin, at `WPCredits Program > Settings`: **Security**, **Mail** and **Advanced**. **Security, mail, advanced** in the side menu opens them. There, **Save settings** saves the tab you are on.
 
 Below is only what the screen does not tell you. The column *Starts as* is the value on a new site.
 

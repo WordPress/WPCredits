@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.154
+Stable tag: 1.123.155
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,7 +22,7 @@ The plugin is organized around five audiences:
 
 Students, Mentors, Institutions and Sponsors each get a custom role cloned from **Subscriber**, plus one marker capability that controls which content they can read. Administrators can read every level.
 
-Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tool there now is the **Track Builder**.
+The tools for running the program are pages of the Administrator Dashboard too: the **Track Builder**, the Mentor Status Checker, the emails the site sends, the notices, and the settings. In wp-admin, only the settings **Security**, **Mail** and **Advanced** are left.
 
 = Roles and capabilities =
 
@@ -211,6 +211,46 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.155 =
+
+The **Track Builder** is part of the Administrator Dashboard now, and it is easier to use. A track's certificate has a form of its own. With this, the last of the plugin's tools has left wp-admin.
+
+**Make and change a track**
+
+* A new track, or a copy, needs only a name. The site makes the student status and the key from it.
+* The hours box has a button of its own, and a question no longer needs a name typed for its answers.
+* Choose where a question goes in one list, when you add it or later. **Save and add another** adds several in a row.
+* The list of questions shows the rows a student gets, each with its heading.
+* One choice says whether a student has to answer a question.
+* A question that other tracks ask too says that a change is for this track only.
+* A question you removed by mistake comes back as it is on the live site, with its heading and in its place, until you publish without it.
+* Every lesson of a course on Learn WordPress is offered, also when the course names its modules differently.
+
+**Before you publish**
+
+* **Preview** shows the same rows as the student's page. For a live track you can choose between the draft and what students see now.
+* **Publish** names each question by its own words, shows the old text and the new one, and asks once more when students are on the track.
+* **What this track still needs** says for each thing whether it is done, and links to where you do it.
+
+**The certificate**
+
+* Under **Certificate** on a track's page, choose the hours and the questions a student has to answer, and type the code. You no longer need the command line.
+* The page does not show the code again after you save it. You can replace it or remove it, and the page first says how many students can see it.
+* If the form has no place for the code, one button adds the question. You publish it yourself.
+* The page names the students who have done what the certificate asks and do not see the code yet. **Show them the code** gives it to them.
+* On the student's **Report form**, the row of the certificate says **Done** once the student has the code. It said **To do** for good before.
+
+**Safer for everybody**
+
+* Two people can work on one track. Nobody's Save writes over what the other just saved, and what you typed comes back when somebody changed the question meanwhile.
+* The number of students on a track counts everybody whose program is not over. A track that past students were on stays on the live site, because their answers are read with its questions.
+* The course invitation link is not shown any more. The page says whether it is set, and whether it was saved for another course.
+
+**In wp-admin**
+
+* The plugin's screens **Overview** and **Administrators** are gone. Their addresses open the Administrator Dashboard and the list of users. Old links to the Track Builder open the new pages.
+* Only the settings **Security**, **Mail** and **Advanced** are left there. **Security, mail, advanced** in the side menu opens them.
 
 = 1.123.154 =
 

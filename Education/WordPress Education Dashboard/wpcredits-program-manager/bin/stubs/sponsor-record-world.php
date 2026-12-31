@@ -364,7 +364,7 @@ function next_request() {
 
 /** The accounts lists' classes, as the plugin's main file loads them on demand. */
 function wpcpm_load_accounts_tables() {
-	foreach ( array( 'class-wpcpm-accounts-table.php', 'modules/class-wpcpm-students-table.php', 'modules/class-wpcpm-mentors-table.php', 'modules/class-wpcpm-administrators-table.php', 'modules/class-wpcpm-institutions-table.php', 'modules/class-wpcpm-sponsors-table.php' ) as $file ) {
+	foreach ( array( 'class-wpcpm-accounts-table.php', 'modules/class-wpcpm-students-table.php', 'modules/class-wpcpm-mentors-table.php', 'modules/class-wpcpm-institutions-table.php', 'modules/class-wpcpm-sponsors-table.php' ) as $file ) {
 		require_once WPCPM_PLUGIN_DIR . 'includes/' . $file;
 	}
 }

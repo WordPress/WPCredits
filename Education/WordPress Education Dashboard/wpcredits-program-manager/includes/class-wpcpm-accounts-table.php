@@ -27,9 +27,7 @@ if ( ! class_exists( 'WP_List_Table' ) ) {
  * checkbox per row for the bulk actions, the views by invitation state (All, Invited, Never
  * invited), the search, the sortable columns, the pagination and its rows-per-page screen option,
  * and a row's invitation as a row action. An audience's list draws all of it unless the audience
- * leaves a part out, as the Administrators list leaves out the checkbox, the bulk actions, the
- * invitation views and a row's invitation, because nothing is pressed on administrators
- * (`WPCPM_Administrators_Table`). An audience gives it four things: its name, its role, its columns
+ * leaves a part out. An audience gives it four things: its name, its role, its columns
  * and its query. The cells every audience's list draws alike are the base's too, for an audience
  * with those columns: the name, linked to the account's editor, and the username (`column_name()`,
  * `column_login()`), and a row's Edit, which an audience puts among its row's actions

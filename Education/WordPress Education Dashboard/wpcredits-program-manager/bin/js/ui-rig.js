@@ -920,14 +920,10 @@ function scenario( name, want, got ) {
 
 	// Every wp-admin tab: release 2's (design 4.2) and the rest (design 10).
 	const tabs = [
-		[ 'wpcpm', '' ],
 		[ 'wpcpm-institutions', 'queue' ], [ 'wpcpm-institutions', 'pipeline' ], [ 'wpcpm-institutions', 'accounts' ], [ 'wpcpm-institutions', 'reports' ], [ 'wpcpm-institutions', 'agreements' ], [ 'wpcpm-institutions', 'sync' ],
 		[ 'wpcpm-sponsors', 'queue' ], [ 'wpcpm-sponsors', 'sponsors' ], [ 'wpcpm-sponsors', 'accounts' ], [ 'wpcpm-sponsors', 'offers' ], [ 'wpcpm-sponsors', 'interests' ], [ 'wpcpm-sponsors', 'reports' ], [ 'wpcpm-sponsors', 'agreements' ], [ 'wpcpm-sponsors', 'listing' ],
 		[ 'wpcpm-mentors', 'queue' ], [ 'wpcpm-mentors', 'accounts' ], [ 'wpcpm-mentors', 'engagement' ], [ 'wpcpm-mentors', 'sync' ],
 		[ 'wpcpm-students', 'accounts' ], [ 'wpcpm-students', 'registrations' ], [ 'wpcpm-students', 'interests' ], [ 'wpcpm-students', 'sync' ],
-		[ 'wpcpm-administrators', 'accounts' ], [ 'wpcpm-administrators', 'capabilities' ],
-		[ 'wpcpm-tools', '' ], [ 'wpcpm-tool-header-notices', '' ],
-		[ 'wpcpm-tool-duplicate-finder', '' ], [ 'wpcpm-tool-track-builder', '' ],
 		[ 'wpcpm-settings', 'connection' ], [ 'wpcpm-settings', 'security' ], [ 'wpcpm-settings', 'mail' ], [ 'wpcpm-settings', 'advanced' ],
 	];
 	const wpadmin = all.filter( s => s.area === 'wpadmin' ).map( s => {
@@ -940,6 +936,8 @@ function scenario( name, want, got ) {
 	scenario( 'every page of Settings is photographed as it opens and with everything open', groups.flatMap( g => [ g + ' closed', g + ' all-open' ] ), paged );
 	scenario( 'every page of Emails is photographed: the texts, one email read and edited, the log, and the signature and footer', [ '  ', ' invite-institution ', ' invite-institution edit', 'log  ', 'footer  ' ], all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=emails' ) ).map( s => { const q = new URLSearchParams( s.path.split( '?' )[ 1 ] ); return [ 'wpcpm_emails', 'wpcpm_emails_one', 'wpcpm_emails_do' ].map( a => q.get( a ) || '' ).join( ' ' ); } ) );
 	scenario( 'every page of Program updates is photographed: the updates, Notices and one notice', [ ' ', 'notices ', 'notices mentor' ], all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=updates' ) ).map( s => { const q = new URLSearchParams( s.path.split( '?' )[ 1 ] ); return ( q.get( 'wpcpm_updates' ) || '' ) + ' ' + ( q.get( 'wpcpm_notice_for' ) || '' ); } ) );
+	scenario( 'every page of the Track Builder is photographed: the list, New track, a track, its details, its questions, one question, the preview, Publish, History and a copy', [ '  ', 'new  ', 'track  ', 'track details ', 'track questions ', 'track questions one', 'track preview ', 'track publish ', 'track history ', 'copy  ' ], all.filter( s => 'admin-dashboard' === s.area && s.path.includes( 'wpcpm_view=tracks' ) ).map( s => { const q = new URLSearchParams( s.path.split( '?' )[ 1 ] ); return [ q.get( 'wpcpm_new' ) ? 'new' : q.get( 'wpcpm_duplicate' ) ? 'copy' : q.get( 'wpcpm_track' ) ? 'track' : '', q.get( 'wpcpm_track_page' ) || '', q.get( 'wpcpm_question' ) ? 'one' : '' ].join( ' ' ); } ) );
+	scenario( 'no tool is photographed at its old address in wp-admin, which leads to the dashboard', [], all.filter( s => 'wpadmin' === s.area && /page=wpcpm-tool/.test( s.path ) ).map( s => s.screen ) );
 	const release2 = [ 'wpcpm-sponsors queue', 'wpcpm-sponsors agreements', 'wpcpm-mentors queue', 'wpcpm-students interests', 'wpcpm-institutions queue', 'wpcpm-institutions pipeline', 'wpcpm-institutions accounts', 'wpcpm-institutions agreements' ];
 	const tablet = all.filter( s => s.area === 'wpadmin' && sc.takenAt( s, sc.SIZES[ 2 ], [ 1280, 390, 768 ] ) ).map( s => { const q = new URLSearchParams( s.path.split( '?' )[ 1 ] || '' ); return q.get( 'page' ) + ' ' + q.get( 'tab' ); } );
 	scenario( "release 2's tabs are the ones taken at 768", [ [], [] ], [ release2.filter( t => ! tablet.includes( t ) ), tablet.filter( t => ! release2.includes( t ) ) ] );

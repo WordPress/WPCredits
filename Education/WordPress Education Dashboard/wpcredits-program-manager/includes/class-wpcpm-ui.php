@@ -530,7 +530,15 @@ final class WPCPM_UI {
 		} elseif ( 'select' === $type ) {
 			$control = '<select class="' . $class . '"' . $common . '>';
 			foreach ( ( isset( $args['options'] ) && is_array( $args['options'] ) ? $args['options'] : array() ) as $option => $words ) {
-				$control .= '<option value="' . esc_attr( (string) $option ) . '"' . ( (string) $option === $value ? ' selected' : '' ) . '>' . esc_html( (string) $words ) . '</option>';
+				// Options under a heading of their own: the lessons of a course's module.
+				$under = is_array( $words );
+				$some  = $under ? (array) ( $words['options'] ?? array() ) : array( $option => $words );
+
+				$control .= $under ? '<optgroup label="' . esc_attr( (string) ( $words['label'] ?? '' ) ) . '">' : '';
+				foreach ( $some as $one => $said ) {
+					$control .= '<option value="' . esc_attr( (string) $one ) . '"' . ( (string) $one === $value ? ' selected' : '' ) . '>' . esc_html( (string) $said ) . '</option>';
+				}
+				$control .= $under ? '</optgroup>' : '';
 			}
 			$control .= '</select>';
 		} else {
@@ -2055,13 +2063,13 @@ final class WPCPM_UI {
 	/**
 	 * Open a table row, with the role that keeps it a row when the phone layout sets display: block.
 	 *
-	 * @param array $args id, class (both optional).
+	 * @param array $args id, class, data (all optional; data as button() takes it, for a script that works on the row).
 	 * @return string Escaped markup; row_close() ends it.
 	 */
 	public static function row_open( array $args = array() ): string {
 		$id    = (string) ( $args['id'] ?? '' );
 		$class = (string) ( $args['class'] ?? '' );
-		return '<tr role="row"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . '>';
+		return '<tr role="row"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . ( '' !== $class ? ' class="' . esc_attr( $class ) . '"' : '' ) . self::data_attrs( $args['data'] ?? array() ) . '>';
 	}
 
 	/**

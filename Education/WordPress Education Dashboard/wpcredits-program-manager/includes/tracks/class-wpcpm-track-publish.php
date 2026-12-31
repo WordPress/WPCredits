@@ -46,25 +46,20 @@ final class WPCPM_Track_Publish {
 	const STATUS_COLUMN = 'Status';
 
 	/**
-	 * The option one run claims while it is going, so two cannot create the same column twice.
+	 * The option a run claimed before `WPCPM_Track_Live`, the lock every change of what is live takes now. Nothing
+	 * takes it any more; uninstall deletes one a killed run left behind.
 	 *
 	 * @var string
 	 */
 	const OPT_LOCK = 'wpcpm_track_publish_lock';
 
 	/**
-	 * How long a lock is honored before a run that never let it go is treated as dead.
-	 *
-	 * `add_option()` is what makes claiming the lock atomic: it returns false when the option is
-	 * already there, whatever value is stored. That is unrelated to T2a's final review, which
-	 * found that changing an option's value while still holding the lock is not atomic - this
-	 * value is written once when the lock is claimed and never touched again while it is held, so
-	 * storing the claim time here does not reopen that finding.
+	 * How long a run that creates columns holds the lock of what is live (`WPCPM_Track_Live`) at most.
 	 *
 	 * The time is what lets a lock a live run still holds be told apart from one a run left
 	 * behind after being killed - a PHP execution timeout, a php-fpm request_terminate_timeout, a
-	 * gateway cutting the request off, a fatal - none of which reach the `delete_option()` on the
-	 * normal paths out of `run()`. This is the longest-running foreground request the plugin
+	 * gateway cutting the request off, a fatal - none of which let go of it. This is the
+	 * longest-running foreground request the plugin
 	 * makes: one HTTP POST per column, in series, each with its own 20-second timeout. Twenty
 	 * minutes is not a 29-column track's run with a little room (that run took about 580 seconds, so
 	 * ten minutes would leave it roughly twenty seconds of margin - too thin for a track with more
@@ -72,7 +67,7 @@ final class WPCPM_Track_Publish {
 	 * to spare, while still freeing a lock a killed run wedged well within one working session.
 	 * Long enough that a run genuinely still going is never overtaken by a second press creating
 	 * the same columns twice; short enough that a killed run does not wedge every track's Publish
-	 * button until somebody deletes the option over SSH.
+	 * button until somebody deletes the row over SSH.
 	 *
 	 * @var int
 	 */
@@ -154,6 +149,11 @@ final class WPCPM_Track_Publish {
 				isset( $error['where'] ) ? (string) $error['where'] : '',
 				isset( $error['message'] ) ? (string) $error['message'] : ''
 			);
+		}
+
+		// Asked here and not of the definition: the compile checks that too, and a track that is live stays live.
+		if ( array() === (array) ( $definition['questions'] ?? array() ) ) {
+			$refusals[] = self::finding( 'no_questions', '', __( 'This track has no question yet. Add one first.', 'wpcredits-program-manager' ) );
 		}
 
 		// The site keeps the record: no client is made and no schema read. Every question is ready as it stands.
@@ -322,7 +322,7 @@ final class WPCPM_Track_Publish {
 				'',
 				sprintf(
 					/* translators: %s: why the link did not resolve. */
-					__( 'The Learn course link did not resolve to a course: %s The link still publishes: it is shown to students, and a course that is private or moved is worth checking.', 'wpcredits-program-manager' ),
+					__( 'The course page could not be read: %s The link still publishes: it is shown to students, and a course that is private or moved is worth checking.', 'wpcredits-program-manager' ),
 					$course->get_error_message()
 				)
 			),
@@ -442,15 +442,31 @@ final class WPCPM_Track_Publish {
 			);
 		}
 
-		if ( ! self::acquire_lock() ) {
-			return new WP_Error( 'wpcpm_track_publish_running', __( 'Another track is being published right now. Wait for that to finish and try again.', 'wpcredits-program-manager' ) );
-		}
+		return WPCPM_Track_Live::under(
+			static function () use ( $post_id, $user_id, $flight, $pending, $landed ) {
+				return self::make_and_publish( $post_id, $user_id, $flight, $pending, $landed );
+			},
+			self::LOCK_TIMEOUT
+		);
+	}
 
-		// The draft as the preflight read and judged it, not a fresh read. Nothing an editor saves
-		// looks at the lock, so a draft saved in another tab while the columns are being made went
-		// live naming a column nobody judged or created (PUBLISH-LEARN-1). Saves are not refused
-		// meanwhile, since the lock is one option for every track and a killed run holds it for
-		// LOCK_TIMEOUT; nor is the draft compared at the end and refused, which would leave the
+	/**
+	 * Make the columns that are missing and publish, once the lock of what is live is held (`WPCPM_Track_Live`): for
+	 * `LOCK_TIMEOUT` at most, since each column is a request to Airtable.
+	 *
+	 * @param int      $post_id The track.
+	 * @param int      $user_id Who pressed Publish, for the log; 0 for the current user.
+	 * @param array    $flight  The preflight the run was judged on.
+	 * @param string[] $pending The columns to make.
+	 * @param string[] $landed  The columns an earlier run of this track made.
+	 * @return array|WP_Error As `run()` answers.
+	 */
+	private static function make_and_publish( int $post_id, $user_id, array $flight, array $pending, array $landed ) {
+		// The draft as the preflight read and judged it, not a fresh read: a draft saved in another
+		// tab while the columns were being made went live naming a column nobody judged or created
+		// (PUBLISH-LEARN-1). The lock is one for every track, so no save looks at it: the press that
+		// publishes holds its own track's turn (`WPCPM_Track_Turn`), and a save that outlasts it is
+		// not refused here; nor is the draft compared at the end and refused, which would leave the
 		// columns already made behind a failed press. A save made meanwhile stays a change not yet
 		// published, for the next preflight to judge.
 		$settings   = WPCPM_Settings::get();
@@ -470,8 +486,6 @@ final class WPCPM_Track_Publish {
 
 			if ( is_wp_error( $made ) ) {
 				if ( 'wpcpm_airtable_field_exists' !== $made->get_error_code() ) {
-					delete_option( self::OPT_LOCK );
-
 					return $made;
 				}
 
@@ -481,8 +495,6 @@ final class WPCPM_Track_Publish {
 				$again = $client->fetch_schema();
 
 				if ( is_wp_error( $again ) ) {
-					delete_option( self::OPT_LOCK );
-
 					return $again;
 				}
 
@@ -490,8 +502,6 @@ final class WPCPM_Track_Publish {
 				$verdict = WPCPM_Track_Columns::judge( $column, (array) ( $questions[ $column ] ?? array() ), $there );
 
 				if ( 'ok' !== $verdict ) {
-					delete_option( self::OPT_LOCK );
-
 					return new WP_Error(
 						'wpcpm_track_column_conflict',
 						sprintf(
@@ -517,8 +527,6 @@ final class WPCPM_Track_Publish {
 		$published = WPCPM_Track_Store::publish( $post_id, $user_id, $definition );
 
 		if ( is_wp_error( $published ) ) {
-			delete_option( self::OPT_LOCK );
-
 			return $published;
 		}
 
@@ -527,7 +535,6 @@ final class WPCPM_Track_Publish {
 		}
 
 		delete_post_meta( $post_id, self::META_RUN );
-		delete_option( self::OPT_LOCK );
 
 		return array(
 			'created'   => $landed,
@@ -536,8 +543,8 @@ final class WPCPM_Track_Publish {
 	}
 
 	/**
-	 * Put a track live once the site keeps the record: the judged draft handed to the store under the publish lock,
-	 * and no column. The record of columns an earlier run made (`META_RUN`) is left as it is, for a run after the way
+	 * Put a track live once the site keeps the record: the judged draft handed to the store, which takes the lock of what
+	 * is live, and no column. The record of columns an earlier run made (`META_RUN`) is left as it is, for a run after the way
 	 * back to carry into its log.
 	 *
 	 * @param int   $post_id The track.
@@ -546,17 +553,8 @@ final class WPCPM_Track_Publish {
 	 * @return array|WP_Error `created` (none) and `published`, or why nothing was published.
 	 */
 	private static function publish_on_site( $post_id, $user_id, array $flight ) {
-		if ( ! self::acquire_lock() ) {
-			return new WP_Error( 'wpcpm_track_publish_running', __( 'Another track is being published right now. Wait for that to finish and try again.', 'wpcredits-program-manager' ) );
-		}
-
 		$definition = isset( $flight['definition'] ) && is_array( $flight['definition'] ) ? $flight['definition'] : null;
-
-		try {
-			$published = WPCPM_Track_Store::publish( $post_id, $user_id, $definition );
-		} finally {
-			delete_option( self::OPT_LOCK );
-		}
+		$published  = WPCPM_Track_Store::publish( $post_id, $user_id, $definition );
 
 		if ( is_wp_error( $published ) ) {
 			return $published;
@@ -566,31 +564,6 @@ final class WPCPM_Track_Publish {
 			'created'   => array(),
 			'published' => true,
 		);
-	}
-
-	/**
-	 * Claim the right to run a publish: `add_option()`'s test-and-set, with a stale takeover.
-	 *
-	 * The house pattern (`WPCPM_Duplicates_Scan::acquire_lock()` and the three syncs): a fresh
-	 * claim wins outright, a held claim younger than `LOCK_TIMEOUT` refuses, and one older than
-	 * that is taken over rather than left to block every track forever.
-	 *
-	 * @return bool Whether this request now holds the lock.
-	 */
-	private static function acquire_lock() {
-		if ( add_option( self::OPT_LOCK, time(), '', false ) ) {
-			return true;
-		}
-
-		$held = (int) get_option( self::OPT_LOCK );
-
-		if ( $held && ( time() - $held ) < self::LOCK_TIMEOUT ) {
-			return false;
-		}
-
-		update_option( self::OPT_LOCK, time(), false );
-
-		return true;
 	}
 
 	/**
@@ -681,25 +654,101 @@ final class WPCPM_Track_Publish {
 	}
 
 	/**
-	 * Take a track off the live site, once nobody is on it.
+	 * How many students a track has: `now`, everybody on it whose program is not over, and `past`, those who finished or
+	 * left it, with an account or without. The Track Builder's list, its question before Publish and
+	 * `take_down()` all ask here, so they say the same number.
 	 *
-	 * Refused while any synced student holds the status, with the count, because unpublishing
-	 * compiles the track out and those students would open a page with no form on it. Airtable is
-	 * not touched and the status stays in "Currently mentoring": taking it out is a manager's
-	 * decision in Settings, since `revoke_departed()` would take the Student role from everybody
-	 * on the track (7.5).
+	 * The pages read the list of people. `take_down()` reads the enrollments themselves (`WPCPM_People::count_on_track()`):
+	 * the list is written after them, so somebody just registered may not be on it yet.
+	 *
+	 * Counted by the track each enrollment names (`WPCPM_People::counts_by_track()`). While Airtable keeps the record a
+	 * student is on a track by their status alone, as before, and no copy says which track a past student was on.
+	 *
+	 * @param array $definition The track's definition.
+	 * @param bool  $decides    Whether a track goes by the answer.
+	 * @return array{now:int,past:int}
+	 */
+	public static function students( array $definition, bool $decides = false ): array {
+		$none = array(
+			'now'  => 0,
+			'past' => 0,
+		);
+
+		if ( self::site_mode() ) {
+			$key = (string) ( $definition['key'] ?? '' );
+
+			return $decides ? WPCPM_People::count_on_track( $key ) : ( WPCPM_People::counts_by_track()[ $key ] ?? $none );
+		}
+
+		return array( 'now' => (int) WPCPM_Students_Sync::count_on_status( (string) ( $definition['status'] ?? '' ) ) ) + $none;
+	}
+
+	/**
+	 * Why a track stays on the live site while students need it: how many are on it now, and how many finished or left
+	 * it. Off the site, their answers would be shown with the 150-hour track's questions
+	 * (`WPCPM_Student_Report_Form::fields()`), on a Student Report Card and to whoever else reads them, and none of the
+	 * answers to its own.
+	 *
+	 * @param array{now:int,past:int} $students `students()`.
+	 * @return string '' when nobody does.
+	 */
+	public static function needed_by( array $students ): string {
+		list( 'now' => $now, 'past' => $past ) = $students;
+
+		$says = array();
+
+		if ( $now > 0 ) {
+			/* translators: %s: how many students. */
+			$says[] = sprintf( _n( '%s student is on this track now.', '%s students are on this track now.', $now, 'wpcredits-program-manager' ), number_format_i18n( $now ) );
+		}
+
+		if ( $past > 0 ) {
+			/* translators: %s: how many past students. */
+			$says[] = sprintf( _n( '%s past student finished or left this track.', '%s past students finished or left this track.', $past, 'wpcredits-program-manager' ), number_format_i18n( $past ) );
+			$says[] = __( 'Their answers are read with its questions, so it stays on the live site.', 'wpcredits-program-manager' );
+		} elseif ( $now > 0 ) {
+			$says[] = __( 'Move them to another track first.', 'wpcredits-program-manager' );
+		}
+
+		return implode( ' ', $says );
+	}
+
+	/**
+	 * Take a track off the live site, once no student needs it.
+	 *
+	 * Refused while anybody is on it or was on it once (`students()`), with both counts, because
+	 * unpublishing compiles the track out and their answers would be shown with another track's
+	 * questions. Airtable is not touched and the status stays in
+	 * "Currently mentoring": taking it out is a manager's decision in Settings, since
+	 * `revoke_departed()` would take the Student role from everybody on the track (7.5).
 	 *
 	 * One of the four original tracks is refused before anybody is counted, with nobody on it as
 	 * well, as the store refuses it (the design's decision 38): the 150-hour track's form is the one
 	 * every student on no track reads (decision 34), whom no count of its status finds, and the
 	 * other three are the program's base statuses.
 	 *
+	 * The count and the taking off run under the lock of what is live (`WPCPM_Track_Live`).
+	 *
 	 * @param int $post_id The track.
 	 * @param int $user_id Who pressed it, for the log; 0 for the current user.
 	 * @return int|WP_Error The post ID, or why nothing was done.
 	 */
 	public static function take_down( $post_id, $user_id = 0 ) {
-		$post_id    = (int) $post_id;
+		return WPCPM_Track_Live::under(
+			static function () use ( $post_id, $user_id ) {
+				return self::count_and_take_off( (int) $post_id, $user_id );
+			}
+		);
+	}
+
+	/**
+	 * `take_down()`, once the lock is held.
+	 *
+	 * @param int $post_id The track.
+	 * @param int $user_id Who pressed it, for the log; 0 for the current user.
+	 * @return int|WP_Error The post ID, or why nothing was done.
+	 */
+	private static function count_and_take_off( int $post_id, $user_id ) {
 		$definition = WPCPM_Track_Store::get( $post_id );
 
 		if ( ! is_array( $definition ) ) {
@@ -712,27 +761,33 @@ final class WPCPM_Track_Publish {
 			return new WP_Error( 'wpcpm_track_reserved', __( 'The program\'s original tracks always run: edit the track and publish the change instead.', 'wpcredits-program-manager' ) );
 		}
 
-		$held = WPCPM_Students_Sync::count_on_status( $status );
+		$students = self::students( $definition, true );
+		$needed   = self::needed_by( $students );
 
-		if ( $held > 0 ) {
+		if ( '' !== $needed ) {
+			$held = $students['now'];
+
 			// Once the site keeps the record the students are on the track on the site, not in Airtable.
-			$sentence = self::site_mode()
+			$message = self::site_mode() ? $needed : sprintf(
 				/* translators: 1: how many students, 2: the track's status. */
-				? _n(
-					'%1$d student is on this track, and unpublishing it would leave their Student Report Card with no form on it. Move them off "%2$s" first.',
-					'%1$d students are on this track, and unpublishing it would leave their Student Report Cards with no form on them. Move them off "%2$s" first.',
-					$held,
-					'wpcredits-program-manager'
-				)
-				/* translators: 1: how many students, 2: the track's status. */
-				: _n(
+				_n(
 					'%1$d student is on this track in Airtable, and unpublishing it would leave their Student Report Card with no form on it. Move them off "%2$s" first.',
 					'%1$d students are on this track in Airtable, and unpublishing it would leave their Student Report Cards with no form on them. Move them off "%2$s" first.',
 					$held,
 					'wpcredits-program-manager'
-				);
+				),
+				$held,
+				$status
+			);
 
-			return new WP_Error( 'wpcpm_track_in_use', sprintf( $sentence, $held, $status ), array( 'students' => $held ) );
+			return new WP_Error(
+				'wpcpm_track_in_use',
+				$message,
+				array(
+					'students' => $held,
+					'past'     => $students['past'],
+				)
+			);
 		}
 
 		return WPCPM_Track_Store::unpublish( $post_id, $user_id );
@@ -812,7 +867,8 @@ final class WPCPM_Track_Publish {
 	}
 
 	/**
-	 * Record or clear one tick.
+	 * Record or clear one tick: the automation's under the lock of what is live (`WPCPM_Track_Live`), since it is the one
+	 * the compiled row carries.
 	 *
 	 * @param int    $post_id The track.
 	 * @param string $item    One of `CHECKLIST`.
@@ -821,6 +877,23 @@ final class WPCPM_Track_Publish {
 	 * @return true|WP_Error
 	 */
 	private static function set_tick( $post_id, $item, $user_id, $on ) {
+		$write = static function () use ( $post_id, $item, $user_id, $on ) {
+			return self::write_tick( $post_id, $item, $user_id, $on );
+		};
+
+		return 'automation' === (string) $item ? WPCPM_Track_Live::under( $write ) : $write();
+	}
+
+	/**
+	 * `set_tick()`, once the lock is held where it needs one.
+	 *
+	 * @param int    $post_id The track.
+	 * @param string $item    One of `CHECKLIST`.
+	 * @param int    $user_id Who did it; 0 for the current user.
+	 * @param bool   $on      Whether it is now ticked.
+	 * @return true|WP_Error
+	 */
+	private static function write_tick( $post_id, $item, $user_id, $on ) {
 		$post_id = (int) $post_id;
 		$item    = (string) $item;
 
@@ -858,7 +931,7 @@ final class WPCPM_Track_Publish {
 				delete_post_meta( $post_id, WPCPM_Track_Store::META_AUTOMATION );
 			}
 
-			WPCPM_Track_Store::compile();
+			WPCPM_Track_Live::rebuild();
 		}
 
 		WPCPM_Track_Store::log( $post_id, ( $on ? 'tick-' : 'untick-' ) . $item, $user_id );

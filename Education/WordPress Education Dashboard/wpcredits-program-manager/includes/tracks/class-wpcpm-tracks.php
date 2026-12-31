@@ -451,6 +451,21 @@ final class WPCPM_Tracks {
 	}
 
 	/**
+	 * The statuses an enrollment reads as something else than Enrolled, whatever tracks the site runs
+	 * (`WPCPM_Enrollment_States::from_airtable()`): "Interested" is a registration, "Duplicated" no enrollment at all. The
+	 * students of a track with one of them would count as waiting or finished.
+	 *
+	 * @return string[]
+	 */
+	private static function not_enrolled(): array {
+		if ( ! class_exists( 'WPCPM_Enrollment_States' ) || ! class_exists( 'WPCPM_Cohort' ) ) {
+			return array();
+		}
+
+		return array_diff( array_merge( WPCPM_Cohort::NOT_SIGNED_UP, array_column( WPCPM_Enrollment_States::states(), 'airtable' ) ), array( '' ) );
+	}
+
+	/**
 	 * What `WPCPM_Track_Definition::validate()` needs to know about the site.
 	 *
 	 * **The four original tracks come from `RESERVED_PAIRS`, not from the program map** (the
@@ -496,7 +511,8 @@ final class WPCPM_Tracks {
 		$settings = WPCPM_Settings::get();
 		$refused  = array_merge(
 			isset( $settings['past_statuses'] ) ? (array) $settings['past_statuses'] : array(),
-			array_keys( WPCPM_Program::states() )
+			array_keys( WPCPM_Program::states() ),
+			self::not_enrolled()
 		);
 
 		return array(

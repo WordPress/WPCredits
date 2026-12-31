@@ -1990,6 +1990,10 @@ final class WPCPM_Enrollment_Card {
 					return self::needs( array( 'why' => __( 'Write why.', 'wpcredits-program-manager' ) ) );
 				}
 
+				if ( self::track_gone( $record ) ) {
+					return self::refused( new WP_Error( 'wpcpm_track_not_live', '' ) );
+				}
+
 				$answer = WPCPM_Enrollment_States::move( $key, self::text( $record['closed_from'] ), array_merge( $args, array( 'note' => $why ) ) );
 				break;
 
@@ -2142,6 +2146,18 @@ final class WPCPM_Enrollment_Card {
 	 */
 	public static function track_ready( array $record ): bool {
 		return isset( self::tracks()[ self::text( $record['track'] ) ] );
+	}
+
+	/**
+	 * Whether an enrollment names a track that is not on the live site. It is not reopened then: the form of its track is
+	 * not there, and the student would get the 150-hour one. One that names no track is reopened as before, and told to
+	 * choose one: the track of a closed enrollment cannot be changed, so a refusal would leave no way back.
+	 *
+	 * @param array $record The enrollment.
+	 * @return bool
+	 */
+	public static function track_gone( array $record ): bool {
+		return '' !== self::text( $record['track'] ) && ! self::track_ready( $record );
 	}
 
 	/**
@@ -3037,6 +3053,9 @@ final class WPCPM_Enrollment_Card {
 			case 'wpcpm_enr_current':
 			case 'wpcpm_move_reopen':
 				return array( 'error', __( 'Nothing was changed: this student already has another current enrollment, under their account or their email address. Close that one first, or change its track.', 'wpcredits-program-manager' ) );
+
+			case 'wpcpm_track_not_live':
+				return array( 'error', __( 'Nothing was changed: this student\'s track has to be on the live site first. Publish it in the Track Builder, then reopen the enrollment.', 'wpcredits-program-manager' ) );
 
 			case 'wpcpm_move_refused':
 			case 'wpcpm_move_ground':

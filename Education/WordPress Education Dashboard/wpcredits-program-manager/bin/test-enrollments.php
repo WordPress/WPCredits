@@ -1017,6 +1017,7 @@ ck(
 		'is_erased'            => 'static ($record)',
 		'lock_name'            => 'static ($user_id, $email = \'\')',
 		'old_records_words'    => 'static ($text)',
+		'on_track'             => 'static ($track)',
 		'patch'                => 'static ($post_id, $changes, $actor, $ground, $expect = array (' . "\n" . '))',
 		'patch_entries'        => 'static ($post_id, $field, $set, $unset, $actor, $ground)',
 		'register_post_status' => 'static ()',
@@ -4526,6 +4527,23 @@ foreach ( array( 0, 9904 ) as $target ) {
 		$GLOBALS['pcopies'] = $GLOBALS['mcopies'] = $GLOBALS['qcopies'] = array();
 	}
 }
+
+echo "\n=== Who is on a track, asked of the record itself before the track is taken off ===\n";
+
+wpcpm_test_new_request( true );
+$ot_ids = array();
+foreach ( array( 'A' => 'ot-track', 'B' => 'ot-track', 'C' => 'OT-Track', 'D' => 'ot-track', 'E' => '' ) as $ot_at => $ot_track ) {
+	$ot_ids[ $ot_at ] = WPCPM_Enrollments::insert( enrollment_fields( 'enrONTRACK000000' . $ot_at, 0, 'A' === $ot_at ? 'enrolled' : 'graduated', array( 'track' => $ot_track, 'email' => 'on.track.' . strtolower( $ot_at ) . '@example.org', 'airtable' => array() ) ) );
+}
+WPCPM_Enrollments::remove( 'enrONTRACK000000D', 7 );
+$ot_first = WPCPM_Enrollments::on_track( 'ot-track' );
+$ot_more  = wpcpm_test_other_request( static function () { return WPCPM_Enrollments::insert( enrollment_fields( 'enrONTRACK000000F', 0, 'registered', array( 'track' => 'ot-track', 'email' => 'on.track.f@example.org', 'airtable' => array() ) ) ); } );
+wpcpm_test_other_request( static function () use ( $ot_ids ) { return WPCPM_Enrollments::patch( $ot_ids['A'], array( 'track' => 'designer' ), 7, 'manager' ); } );
+ck( 'on_track(): every enrollment that names the track, in the order they were made; not a removed one, nor one whose track is written another way, and nobody for no track',
+	array( $ot_first, WPCPM_Enrollments::on_track( '' ), WPCPM_Enrollments::on_track( 'no-such-track' ) ),
+	array( array( $ot_ids['A'], $ot_ids['B'] ), array(), array() ) );
+ck( 'and asked again in the same request it knows what another request changed since: one put on the track, one moved off it', WPCPM_Enrollments::on_track( 'ot-track' ), array( $ot_ids['B'], $ot_more ) );
+wpcpm_test_new_request( false );
 
 echo "\n=== The import's fixed sentences, in the words of each mode ===\n";
 

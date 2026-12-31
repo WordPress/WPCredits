@@ -155,6 +155,13 @@ ck( 'the three that end an enrollment say whom each is for, so a wrong choice is
 ck( 'to enroll: a mentor for all or each student\'s own, a start date or each student\'s own, and the welcome email', array( title_in( $in = opened( 'enroll', array( 'fay' ) ) ), has( $in, 'name="mentor"' ), has( plain( $in ), 'Each student\'s own, if they have one' ), has( $in, 'name="start"' ), has( $in, 'name="welcome"' ) ), array( 'Enroll 1 student', true, true, true, true ) );
 $nobody = opened( 'enroll', array( 'ada', 'cid' ) );
 ck( 'nobody it fits: it says so and why, with nothing to press but Go back', array( title_in( $nobody ), out_in( $nobody ), has( $nobody, 'type="submit"' ), has( plain( $nobody ), 'Go back' ) ), array( 'Nothing to do for the students you selected', array( 'Why', 'Enrolled now, so this does not fit: Example Ada, Example Cid.' ), false, true ) );
+here();
+$GLOBALS['enrollments'][7]['state'] = 'dropped_out';
+$GLOBALS['enrollments'][8]['track'] = 'taken-off';
+$GLOBALS['tracks_off']              = array( 'taken-off' );
+ck( 'nobody is reopened on a track that is not on the live site: they are left out, and it says what has to be done first', array( array_column( array_slice( $GLOBALS['enrollments'], 7, 2 ), 'key' ), title_in( $page = opened( 'reopen', array( 'gus', 'hal' ) ) ), out_in( $page ) ), array( array( 'gus', 'hal' ), 'Reopen 1 enrollment', array( '1 of the 2 you selected is left out', 'Their track has to be on the live site first. Publish it in the Track Builder, then reopen them: Example Hal.' ) ) );
+unset( $GLOBALS['tracks_off'] );
+here();
 $many = array();
 foreach ( range( 1, 12 ) as $n ) { $GLOBALS['enrollments'][] = enrollment( 'more' . $n, 0, 'Example More ' . $n ); $many[] = 'more' . $n; }
 ck( 'a long list has its two buttons over it too', substr_count( opened( 'pause', $many ), '>Pause 12 enrollments</button>' ), 2 );

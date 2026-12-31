@@ -73,6 +73,19 @@ final class WPCPM_Semester_Report {
 	const POST_TYPE = 'wpcpm_inst_report';
 
 	/**
+	 * The questions whose links the document prints, in its order: the site first, then the posts as the term went, then the
+	 * closing post. The label each one is printed under comes from the student's own form (`link_labels()`), so the school
+	 * reads the same words the student answered.
+	 */
+	const LINK_FIELDS = array(
+		'Post Reflection: Building Your Personal Website',
+		'Post Reflection: Choosing Your Team and Project',
+		'Post Reflection: Your First Contribution',
+		'Post Reflection: Halfway Check-In',
+		'Closing post URL',
+	);
+
+	/**
 	 * The institution the report is about. The policy's input, and the queryable key.
 	 *
 	 * Read from here for the whole life of the report and never from a form, so a save posted
@@ -1848,17 +1861,6 @@ final class WPCPM_Semester_Report {
 		$institution = trim( (string) $institution );
 		$out         = array();
 
-		// In the order the document prints them: the site first, then the posts as the term
-		// went, then the closing post. The label each one is printed under comes from the
-		// student's own form, so the school reads the same words the student answered.
-		$link_fields = array(
-			'Post Reflection: Building Your Personal Website',
-			'Post Reflection: Choosing Your Team and Project',
-			'Post Reflection: Your First Contribution',
-			'Post Reflection: Halfway Check-In',
-			'Closing post URL',
-		);
-
 		foreach ( $records as $record ) {
 			$cells = ( is_array( $record ) && isset( $record['fields'] ) && is_array( $record['fields'] ) ) ? $record['fields'] : array();
 			$key   = strtolower( trim( WPCPM_Airtable::flatten( isset( $cells['Email'] ) ? $cells['Email'] : '' ) ) );
@@ -1875,7 +1877,7 @@ final class WPCPM_Semester_Report {
 
 			$links = array();
 
-			foreach ( $link_fields as $field ) {
+			foreach ( self::LINK_FIELDS as $field ) {
 				foreach ( self::urls_in( isset( $cells[ $field ] ) ? $cells[ $field ] : '' ) as $url ) {
 					$links[] = array(
 						'field' => $field,

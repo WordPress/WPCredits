@@ -31,7 +31,10 @@
 		"the-institutions-tab": "settings-institutions",
 		"the-sponsors-tab": "settings-sponsors",
 		"write-or-end-a-header-notice": "write-or-end-a-notice",
-		"header-notices": "write-or-end-a-notice"
+		"header-notices": "write-or-end-a-notice",
+		"overview": "read-scheduled-tasks-and-health",
+		"set-a-track-s-certificate-rule-and-code": "set-a-track-s-certificate",
+		"the-audience-screens": "registrations-mentors-and-public-forms"
 	},
 	"institutions": {
 		"enrolling-students": "enroll-students",

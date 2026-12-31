@@ -306,17 +306,10 @@ ck( 'and an unknown module ID still lands on the mentor wording it always did',
     array( 'This page is for program mentors. Your account does not hold the Mentor role.' ) );
 
 // The fourth audience. A non-manager is told whose page this is and never about the Mentor
-// role; a manager with nothing waiting is pointed at the Administrators screen.
+// role; where a manager with nothing waiting is pointed is held below, once the page is there.
 ck( 'a non-manager is told the Administrator Dashboard is for the Administrators',
     WPCPM_Dashboards::nothing_to_show( 'administrators', false ),
     'This page is for the Administrators. Your account cannot manage the program.' );
-$manager_admin_sees = WPCPM_Dashboards::nothing_to_show( 'administrators', true );
-ck( 'a manager with nothing waiting is sent to the Administrators screen',
-    array(
-        false !== strpos( $manager_admin_sees, 'Nothing is waiting for an Administrator right now.' ),
-        false !== strpos( $manager_admin_sees, 'admin.php?page=wpcpm-administrators' ),
-    ),
-    array( true, true ) );
 
 // The fifth audience. A non-member is told whose page this is and never about the Mentor role;
 // a manager with no sponsor account yet is pointed at the Sponsors screen's Accounts tab, where
@@ -392,10 +385,15 @@ if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
 }
 $GLOBALS['sponsors_here'] = true;
 $sponsors_moved_sees      = WPCPM_Dashboards::nothing_to_show( 'sponsors', true );
+$manager_admin_sees       = WPCPM_Dashboards::nothing_to_show( 'administrators', true );
 $GLOBALS['sponsors_here'] = false;
 ck( 'and once the Sponsors screen has moved, a manager with no sponsor account yet is sent to All sponsors, in the same words',
     $sponsors_moved_sees,
     'No sponsor has an account yet. <a href="https://example.test/administrator-dashboard/?wpcpm_view=sponsors">Open that screen</a>' );
+
+ck( 'and a manager with nothing waiting is sent to the dashboard itself',
+    $manager_admin_sees,
+    'Nothing is waiting for an Administrator right now. <a href="https://example.test/administrator-dashboard/">Open that screen</a>' );
 
 // The sentence before each link: once the site keeps the record no sync makes an account, so neither sentence may say to
 // run one. It says where an account comes from then, and names the screen the link opens.
@@ -446,7 +444,7 @@ $loader_src    = file_get_contents( dirname( __DIR__ ) . '/wpcredits-program-man
 $uninstall_src = file_get_contents( dirname( __DIR__ ) . '/uninstall.php' );
 preg_match_all( "/^require_once WPCPM_PLUGIN_DIR \. '([^']+)';/m", $loader_src, $in_loader );
 preg_match_all( "/^require_once plugin_dir_path\( __FILE__ \) \. '([^']+)';/m", $uninstall_src, $in_uninstall );
-$loader_only = array_values( array_diff( $in_loader[1], $in_uninstall[1], array( 'includes/class-wpcpm-admin.php', 'includes/class-wpcpm-settings-screen.php', 'includes/class-wpcpm-overview.php', 'includes/class-wpcpm-dashboards.php', 'includes/class-wpcpm-cli.php' ) ) );
+$loader_only = array_values( array_diff( $in_loader[1], $in_uninstall[1], array( 'includes/class-wpcpm-admin.php', 'includes/class-wpcpm-settings-screen.php', 'includes/class-wpcpm-dashboards.php', 'includes/class-wpcpm-cli.php' ) ) );
 ck( 'every class the loader requires is required by uninstall.php too (the admin screens, dashboards and CLI excepted)', $loader_only, array() );
 ck( 'and uninstall.php requires nothing the loader does not', array_values( array_diff( $in_uninstall[1], $in_loader[1] ) ), array() );
 foreach ( $in_uninstall[1] as $rel ) {

@@ -121,6 +121,8 @@ final class WPCPM_Administrators_Dashboard {
 	 * nobody has heard from, only while the site looks for them (1.123.148).
 	 */
 	const VIEW_STUDENTS_QUIET = 'students-quiet';
+	/** The Track Builder, at `?wpcpm_view=tracks`, drawn by `WPCPM_Tracks_View` once the site keeps the record. */
+	const VIEW_TRACKS = 'tracks';
 	/**
 	 * The Mentor Status Checker, at `?wpcpm_view=mentor-status-checker`, drawn by `WPCPM_Mentor_Checker_View`: who has
 	 * completed the mentor course, and the press that makes them mentors.
@@ -356,9 +358,9 @@ final class WPCPM_Administrators_Dashboard {
 	/**
 	 * What a screen says in place of the page's address while `page_url()` has none.
 	 *
-	 * Here, beside the page it is about, because several screens print it, the Administrators screen,
-	 * the Overview and the Institutions and Sponsors screens, where a link to the page would stand,
-	 * and a sentence written out on each would be several sentences the day one of them is reworded.
+	 * Here, beside the page it is about, because several screens print it, Settings and the Institutions and Sponsors screens
+	 * in wp-admin, where a link to the page would stand, and a sentence written out on each would be
+	 * several sentences the day one of them is reworded.
 	 *
 	 * @return string The sentence, translated and not escaped.
 	 */
@@ -496,6 +498,8 @@ final class WPCPM_Administrators_Dashboard {
 				);
 			} elseif ( self::VIEW_SPONSOR_OFFERS === $view ) {
 				WPCPM_Sponsor_Offers_View::render( self::people_frame() );
+			} elseif ( self::VIEW_TRACKS === $view ) {
+				WPCPM_Tracks_View::render( self::people_frame() );
 			} elseif ( self::VIEW_EMAILS === $view ) {
 				WPCPM_Emails_View::render( self::people_frame() );
 			} else {
@@ -615,6 +619,8 @@ final class WPCPM_Administrators_Dashboard {
 				return class_exists( 'WPCPM_Sponsors_View' ) && WPCPM_Sponsors_View::shown();
 			case self::VIEW_SPONSOR_OFFERS:
 				return class_exists( 'WPCPM_Sponsor_Offers_View' ) && WPCPM_Sponsor_Offers_View::shown();
+			case self::VIEW_TRACKS:
+				return class_exists( 'WPCPM_Tracks_View' ) && WPCPM_Tracks_View::shown();
 			case self::VIEW_EMAILS:
 				return class_exists( 'WPCPM_Emails_View' ) && WPCPM_Emails_View::shown();
 		}
@@ -1124,9 +1130,56 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
+	 * The screens still in wp-admin, each until it has moved to the menu above them: Institutions (1.123.139), Students
+	 * (1.123.140), Mentors (1.123.141), Sponsors (1.123.143), the Track Builder; and Tools, while a tool is listed there.
+	 *
+	 * @param array $counts What `WPCPM_Administrators_Cards::counts()` returned.
+	 * @return array[] Items, none once every one has moved.
+	 */
+	private static function wp_admin_items( array $counts ): array {
+		$mentors = isset( $counts['mentor_applications']['n'] ) ? (int) $counts['mentor_applications']['n'] : 0;
+		$items   = array();
+
+		if ( ! WPCPM_Admin_Redirects::students_moved() ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Students', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::students(), 'users', array( 'external' => true ) );
+		}
+
+		if ( ! WPCPM_Admin_Redirects::mentors_moved() ) {
+			$items[] = WPCPM_Dashboard_Frame::item(
+				__( 'Mentors', 'wpcredits-program-manager' ),
+				WPCPM_Admin_Redirects::mentors(),
+				'profile',
+				array(
+					'external' => true,
+					'badge'    => $mentors > 0 ? number_format_i18n( $mentors ) : '',
+				)
+			);
+		}
+
+		if ( ! WPCPM_Admin_Redirects::institutions_moved() ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Institutions', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::institutions(), 'building', array( 'external' => true ) );
+		}
+
+		if ( ! WPCPM_Admin_Redirects::sponsors_moved() ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Sponsors and offers', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::sponsors(), 'tag', array( 'external' => true ) );
+		}
+
+		if ( ! WPCPM_Admin_Redirects::tracks_moved() ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Tracks', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=' . WPCPM_Admin_Redirects::PAGE_TRACKS ), 'route', array( 'external' => true ) );
+		}
+
+		if ( array() !== WPCPM_Tools::listed() ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Tools', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=' . WPCPM_Admin_Redirects::PAGE_TOOLS ), 'file', array( 'external' => true ) );
+		}
+
+		return $items;
+	}
+
+	/**
 	 * The menu: the Overview with the decisions that wait; a section each for the pages about students, mentors and
-	 * institutions (1.123.141), and about sponsors (1.123.143); The program and Program updates; a section for the screens in wp-admin; and
-	 * the help for Administrators.
+	 * institutions (1.123.141), and about sponsors (1.123.143); The program and the dashboard's other pages, Settings the last;
+	 * what is in wp-admin, a section of its own while more than the security, mail and advanced settings are there; and the
+	 * help for Administrators.
 	 *
 	 * @param string $view   The view drawn, or `VIEW_GUIDE` on the Administrator guide.
 	 * @param array  $wait   What `waiting()` returned.
@@ -1154,6 +1207,10 @@ final class WPCPM_Administrators_Dashboard {
 		$items[] = WPCPM_Dashboard_Frame::section( 'institutions', __( 'Institutions', 'wpcredits-program-manager' ), 'building', self::institution_items( (string) $view ) );
 		$items[] = WPCPM_Dashboard_Frame::section( 'sponsors', __( 'Sponsors', 'wpcredits-program-manager' ), 'tag', self::sponsor_items( (string) $view ) );
 		$items[] = WPCPM_Dashboard_Frame::item( __( 'The program', 'wpcredits-program-manager' ), self::view_url( self::VIEW_REFERENCE ), 'chart', array( 'current' => self::VIEW_REFERENCE === $view ) );
+
+		if ( self::is_view( self::VIEW_TRACKS ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Track Builder', 'wpcredits-program-manager' ), self::view_url( self::VIEW_TRACKS ), 'route', array( 'current' => self::VIEW_TRACKS === $view ) );
+		}
 
 		// The program's updates (1.123.71), after The program: the newest an Administrator may read, which opens in the frame
 		// with the others listed beside it (the owner, 11 November 2026: "Move to sidebar, posts should open
@@ -1183,44 +1240,11 @@ final class WPCPM_Administrators_Dashboard {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Settings', 'wpcredits-program-manager' ), self::view_url( self::VIEW_SETTINGS ), 'sliders', array( 'current' => self::VIEW_SETTINGS === $view ) );
 		}
 
-		$mentors = isset( $counts['mentor_applications']['n'] ) ? (int) $counts['mentor_applications']['n'] : 0;
-		$admin   = array(
-			WPCPM_Dashboard_Frame::item( __( 'Students', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::students(), 'users', array( 'external' => true ) ),
-			WPCPM_Dashboard_Frame::item(
-				__( 'Mentors', 'wpcredits-program-manager' ),
-				WPCPM_Admin_Redirects::mentors(),
-				'profile',
-				array(
-					'external' => true,
-					'badge'    => $mentors > 0 ? number_format_i18n( $mentors ) : '',
-				)
-			),
-			WPCPM_Dashboard_Frame::item( __( 'Institutions', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::institutions(), 'building', array( 'external' => true ) ),
-			WPCPM_Dashboard_Frame::item( __( 'Sponsors and offers', 'wpcredits-program-manager' ), WPCPM_Admin_Redirects::sponsors(), 'tag', array( 'external' => true ) ),
-			WPCPM_Dashboard_Frame::item( __( 'Tracks', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-tool-track-builder' ), 'route', array( 'external' => true ) ),
-			WPCPM_Dashboard_Frame::item( __( 'Tools', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-tools' ), 'file', array( 'external' => true ) ),
-			WPCPM_Dashboard_Frame::item( $settings ? __( 'Security, mail, advanced', 'wpcredits-program-manager' ) : __( 'Settings', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-settings' ), 'sliders', array( 'external' => true ) ),
-		);
+		$advanced = WPCPM_Dashboard_Frame::item( $settings ? __( 'Security, mail, advanced', 'wpcredits-program-manager' ) : __( 'Settings', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=wpcpm-settings' ), 'sliders', array( 'external' => true ) );
+		$admin    = self::wp_admin_items( $counts );
 
-		// A screen leaves the list once it has moved to the menu above it: Institutions (1.123.139), Students (1.123.140),
-		// Mentors (1.123.141), Sponsors (1.123.143). The later one first, so that the earlier one's place still holds.
-		if ( WPCPM_Admin_Redirects::sponsors_moved() ) {
-			array_splice( $admin, 3, 1 );
-		}
-
-		if ( WPCPM_Admin_Redirects::institutions_moved() ) {
-			array_splice( $admin, 2, 1 );
-		}
-
-		if ( WPCPM_Admin_Redirects::mentors_moved() ) {
-			array_splice( $admin, 1, 1 );
-		}
-
-		if ( WPCPM_Admin_Redirects::students_moved() ) {
-			array_splice( $admin, 0, 1 );
-		}
-
-		$items[] = WPCPM_Dashboard_Frame::section( 'wp-admin', __( 'In wp-admin', 'wpcredits-program-manager' ), 'website', $admin );
+		// Nothing else is left in wp-admin: its one row stands under Settings, not alone in a section.
+		$items[] = array() === $admin ? $advanced : WPCPM_Dashboard_Frame::section( 'wp-admin', __( 'In wp-admin', 'wpcredits-program-manager' ), 'website', array_merge( $admin, array( $advanced ) ) );
 
 		// What the page is for, at length, is in the Administrator guide, which bin/build-docs.php builds from
 		// docs/sections/ and which is published as the site's own /administrator-guide/ page: the menu's help

@@ -1,71 +1,17 @@
 <?php
 /**
- * What the Overview reads of the program, stood in, for the suites that draw it.
+ * What the menu's lines and the tools' status lines read of the program, stood in, for bin/test-admin-menu.php.
  *
- * The Overview reads what waits for a decision and when each sync ran through the Administrator
- * Dashboard's cards (`WPCPM_Administrators_Cards::collect()`, which reads `health()` with the rest),
- * and the cards read through the classes that own the data. bin/test-overview.php draws the screen
- * in the worlds its checks need, and bin/test-admin-menu.php draws it through the real admin class
- * with the real tools, for its title and its words. Both stand the same owners in, here, so a class
- * the cards come to read fails both suites in one place rather than in two copies of it.
+ * The Institutions and Sponsors entries count what waits for their bubbles, the Mentor Status Checker describes itself
+ * with the mentors sync's column names, and the Student Duplicate Finder says when it last scanned. Every stand-in
+ * answers from `$GLOBALS['program_reads']`, and a key a suite leaves out answers what a new site holds: nothing waiting,
+ * no sync running, no scan yet. The keys are the words each stand-in asks `wpcpm_program_holds()` for.
  *
- * Every stand-in answers from `$GLOBALS['overview_reads']`, and a key a suite leaves out answers what
- * a new site holds: nothing waiting, no sync running, no scan yet. Named for this file rather than for
- * the screen, since a suite's own `$overview` at the top of its script is that same global. The keys:
- *
- * - `applications`: how many institution applications wait, all of them open;
- * - `agreements`: the Collaboration Agreements waiting for review, as post IDs, each a post the suite
- *   seeds, since the cards read how long each has waited;
- * - `drafts` and `due`: the semester reports to review and the semesters due for drafting, as rows;
- * - `requests`: the open mentor requests, ID => facts, `overdue` among them;
- * - `locked`: the accounts locked today;
- * - `sponsor_posts` and `sponsor_applications`: the rows waiting, and `sponsor_agreements`, ID =>
- *   the facts of a document waiting for review;
- * - `events_shown`: whether the Events card is in use, Sponsor tiers switched on, which a new site
- *   does not have; and `sponsor_events`: the events waiting for the program's OK, as rows, counted
- *   only while the card is in use;
- * - `sponsor_drafts`: the sponsors' reports drafted and not finished, ID => the report's `sponsor`
- *   and `until`, each a post the suite seeds; and `sponsor_due`: the terms owed a report, as rows,
- *   both read by the reports' stand-ins, which bin/test-overview.php keeps for itself (below);
- * - `offers`, ID => offer, and `codes`, ID => the offer's code counts;
- * - `mentor_applications`: how many mentor applications wait in the Mentors screen's queue;
- * - `duplicates`: the Student Duplicate Finder's last report, or none before its first scan;
- * - `progress`: audience => where its sync is (`running`, `label`, `error`);
- * - `institutions`, record ID => the pipeline index's row; `roster`, record ID => that institution's roster rows; and
- *   `unlinked`: the roster rows that name no institution (1.123.93, the students waiting to graduate).
- *
- * When each sync last ran is the option it keeps (`OPT_LAST`) and when it runs next is the cron, both
- * the suite's own, since the cards read those through WordPress. The rest of WordPress is each
- * suite's too, and so are the other classes the cards read, which each suite loads or stands in: the
- * settings, the semesters and the Institutions module's open states. The sponsors' records, their
- * dashboards and what they said lately are read through classes left out here, which the cards
- * guard: the Overview shows none of them.
- *
- * Of the sponsors' events and reports, the three classes the cards read for the Events card and the
- * Sponsor reports card, one is stood in here. The Events card's queue (`WPCPM_Sponsor_Event_Queue`)
- * is read by the cards and by two other readers: the Administrator Dashboard's notices (`messages()`)
- * and the Sponsors screen, whose menu bubble counts the waiting events (`count_waiting()`) and whose
- * Waiting for review tab lists them (`waiting_rows()`, `time_fact()`). Its stand-in has every member
- * the cards call and none of the others': the notices and the bubble ask only where the class has
- * the member, and the tab draws its list only while `shown()` says the events are in use, which
- * bin/test-admin-menu.php, the one suite here that loads the Sponsors module, never switches on.
- * The reports' store and
- * their screen (`WPCPM_Sponsor_Report`, `WPCPM_Sponsor_Report_Screen`) are stood in by
- * bin/test-overview.php alone: bin/test-admin-menu.php loads the real Sponsors module, which, wherever
- * the two classes exist, calls members of both that no stand-in here has, so that suite leaves them
- * out, and the cards' guard, both or neither, leaves the Sponsor reports tile out with them, as a new
- * site has no report to count. A suite that loads the Sponsors module must not stand those two in.
- *
- * Beside what the cards read, the members the two suites' other readers ask of the same classes: the
- * Institutions and Sponsors entries count their menu bubbles with `pending_count()` and
- * `awaiting_review()`, the Mentor Status Checker describes itself with the mentors sync's column
- * names, and the Events card, which bin/test-overview.php draws empty for the address its row
- * action carries, draws its body through the queue's `render()`.
- *
- * Loaded with `require_once __DIR__ . '/stubs/overview-reads.php';` from a suite's header.
+ * The sponsors' reports (`WPCPM_Sponsor_Report`, `WPCPM_Sponsor_Report_Screen`) are not stood in: the real Sponsors
+ * module calls members of both that no stand-in here has, wherever the two classes exist.
  */
 
-$GLOBALS['overview_reads'] = array(); // What the program holds, by the keys above.
+$GLOBALS['program_reads'] = array(); // What the program holds, by the keys above.
 
 /**
  * What the program holds under a key, or what a new site holds.
@@ -74,8 +20,8 @@ $GLOBALS['overview_reads'] = array(); // What the program holds, by the keys abo
  * @param mixed  $none What a new site holds.
  * @return mixed
  */
-function wpcpm_overview_holds( $key, $none ) {
-	return array_key_exists( $key, $GLOBALS['overview_reads'] ) ? $GLOBALS['overview_reads'][ $key ] : $none;
+function wpcpm_program_holds( $key, $none ) {
+	return array_key_exists( $key, $GLOBALS['program_reads'] ) ? $GLOBALS['program_reads'][ $key ] : $none;
 }
 
 /**
@@ -84,8 +30,8 @@ function wpcpm_overview_holds( $key, $none ) {
  * @param string $audience `students`, `mentors` or `institutions`.
  * @return array
  */
-function wpcpm_overview_progress( $audience ) {
-	$progress = (array) wpcpm_overview_holds( 'progress', array() );
+function wpcpm_program_progress( $audience ) {
+	$progress = (array) wpcpm_program_holds( 'progress', array() );
 
 	return isset( $progress[ $audience ] ) ? (array) $progress[ $audience ] : array(
 		'running' => false,
@@ -110,9 +56,9 @@ if ( ! class_exists( 'WPCPM_Test_Institutions' ) ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-test-institutions.php';
 }
 
-if ( ! class_exists( 'WPCPM_Overview_Wpdb' ) ) {
+if ( ! class_exists( 'WPCPM_Program_Reads_Wpdb' ) ) {
 	/** A `$wpdb` whose one prepared read of titles finds no post. */
-	class WPCPM_Overview_Wpdb {
+	class WPCPM_Program_Reads_Wpdb {
 		public $posts = 'wp_posts';
 
 		public function prepare( $query, ...$args ) {
@@ -126,7 +72,7 @@ if ( ! class_exists( 'WPCPM_Overview_Wpdb' ) ) {
 }
 
 if ( ! isset( $GLOBALS['wpdb'] ) ) {
-	$GLOBALS['wpdb'] = new WPCPM_Overview_Wpdb();
+	$GLOBALS['wpdb'] = new WPCPM_Program_Reads_Wpdb();
 }
 
 if ( ! class_exists( 'WPCPM_Institution_Members' ) ) {
@@ -168,21 +114,21 @@ class WPCPM_Institution_Application {
 	const QUERY_QUEUE    = 'wpcpm_app_id';
 	const POST_TYPE      = 'wpcpm_inst_app';
 
-	/** The rows the dashboard's card draws, which the Overview never does, so none is built. */
+	/** The rows the dashboard's card draws: none is built here. */
 	public static function applications( $states, $limit = 0 ) {
 		return array();
 	}
 
 	/** The IDs a total is counted from: as many open ones as wait, and no closed one. */
 	public static function application_ids( $states ) {
-		$open = (int) wpcpm_overview_holds( 'applications', 0 );
+		$open = (int) wpcpm_program_holds( 'applications', 0 );
 
 		return in_array( self::STATE_REJECTED, (array) $states, true ) || $open < 1 ? array() : range( 1, $open );
 	}
 
 	/** The Institutions entry's bubble: the applications that wait. */
 	public static function pending_ids( $limit = 0 ) {
-		$open = (int) wpcpm_overview_holds( 'applications', 0 );
+		$open = (int) wpcpm_program_holds( 'applications', 0 );
 
 		return $open < 1 ? array() : range( 1, $open );
 	}
@@ -217,7 +163,7 @@ class WPCPM_Institution_Agreement {
 	const META_NOTE        = '_wpcpm_agr_note';
 
 	public static function awaiting_review( $limit = 200 ) {
-		return (array) wpcpm_overview_holds( 'agreements', array() );
+		return (array) wpcpm_program_holds( 'agreements', array() );
 	}
 
 	public static function in_state( $state, $limit = 50 ) {
@@ -230,7 +176,7 @@ class WPCPM_Institution_Request {
 	const META_INSTITUTION = '_wpcpm_req_institution';
 
 	public static function open_requests( $limit = 20 ) {
-		return array_keys( (array) wpcpm_overview_holds( 'requests', array() ) );
+		return array_keys( (array) wpcpm_program_holds( 'requests', array() ) );
 	}
 
 	public static function closed_requests( $limit = 20 ) {
@@ -238,7 +184,7 @@ class WPCPM_Institution_Request {
 	}
 
 	public static function facts( $id ) {
-		$requests = (array) wpcpm_overview_holds( 'requests', array() );
+		$requests = (array) wpcpm_program_holds( 'requests', array() );
 
 		return isset( $requests[ $id ] ) ? (array) $requests[ $id ] : array();
 	}
@@ -247,11 +193,11 @@ class WPCPM_Institution_Request {
 /** Semester reports: those to review and the semesters due, and none approved. */
 class WPCPM_Semester_Report {
 	public static function queue() {
-		return (array) wpcpm_overview_holds( 'drafts', array() );
+		return (array) wpcpm_program_holds( 'drafts', array() );
 	}
 
 	public static function due( $today ) {
-		return (array) wpcpm_overview_holds( 'due', array() );
+		return (array) wpcpm_program_holds( 'due', array() );
 	}
 
 	public static function approved_since( $from ) {
@@ -262,12 +208,12 @@ class WPCPM_Semester_Report {
 /** The accounts the roster's refusal ceiling locked today. */
 class WPCPM_Institution_Roster {
 	public static function locked_today() {
-		return (array) wpcpm_overview_holds( 'locked', array() );
+		return (array) wpcpm_program_holds( 'locked', array() );
 	}
 }
 
 /**
- * The pipeline index, read for the programs' figures, which the Overview does not show, and for the students waiting
+ * The pipeline index, read for the students waiting
  * to graduate (1.123.93): the institutions under `institutions`, none on a new site.
  */
 class WPCPM_Institutions_Index {
@@ -280,7 +226,7 @@ class WPCPM_Institutions_Index {
 	}
 
 	public static function rows() {
-		return (array) wpcpm_overview_holds( 'institutions', array() );
+		return (array) wpcpm_program_holds( 'institutions', array() );
 	}
 
 	public static function row( $record_id ) {
@@ -294,7 +240,7 @@ class WPCPM_Institutions_Index {
  */
 class WPCPM_Roster_Index {
 	public static function rows( $record_id ) {
-		$roster = (array) wpcpm_overview_holds( 'roster', array() );
+		$roster = (array) wpcpm_program_holds( 'roster', array() );
 
 		return isset( $roster[ (string) $record_id ] ) ? (array) $roster[ (string) $record_id ] : array();
 	}
@@ -308,14 +254,14 @@ class WPCPM_Roster_Index {
 	}
 
 	public static function unlinked() {
-		return (array) wpcpm_overview_holds( 'unlinked', array() );
+		return (array) wpcpm_program_holds( 'unlinked', array() );
 	}
 
 	public static function counts() {
 		return array(
 			'v'            => 4,
 			'read'         => 0,
-			'institutions' => array_fill_keys( array_keys( (array) wpcpm_overview_holds( 'roster', array() ) ), array() ),
+			'institutions' => array_fill_keys( array_keys( (array) wpcpm_program_holds( 'roster', array() ) ), array() ),
 		);
 	}
 }
@@ -343,21 +289,21 @@ class WPCPM_Program {
 /** Sponsor posts waiting for review. */
 class WPCPM_Sponsor_Posts {
 	public static function pending_all( $limit = 50 ) {
-		return array_slice( (array) wpcpm_overview_holds( 'sponsor_posts', array() ), 0, max( 1, (int) $limit ) );
+		return array_slice( (array) wpcpm_program_holds( 'sponsor_posts', array() ), 0, max( 1, (int) $limit ) );
 	}
 }
 
 /** Sponsor offers, and changes to live ones, waiting for review (1.123.18). */
 class WPCPM_Sponsor_Offer_Review {
 	public static function waiting_all( $limit = 50 ) {
-		return array_slice( (array) wpcpm_overview_holds( 'sponsor_offers', array() ), 0, max( 1, (int) $limit ) );
+		return array_slice( (array) wpcpm_program_holds( 'sponsor_offers', array() ), 0, max( 1, (int) $limit ) );
 	}
 }
 
 /** Sponsor Collaboration Agreements: the documents waiting for review, and none out of force. */
 class WPCPM_Sponsor_Agreement {
 	public static function awaiting_review( $limit = 50 ) {
-		return array_slice( array_keys( (array) wpcpm_overview_holds( 'sponsor_agreements', array() ) ), 0, max( 1, (int) $limit ) );
+		return array_slice( array_keys( (array) wpcpm_program_holds( 'sponsor_agreements', array() ) ), 0, max( 1, (int) $limit ) );
 	}
 
 	public static function revoked_all( $limit = 50 ) {
@@ -365,7 +311,7 @@ class WPCPM_Sponsor_Agreement {
 	}
 
 	public static function review_facts( $id ) {
-		$documents = (array) wpcpm_overview_holds( 'sponsor_agreements', array() );
+		$documents = (array) wpcpm_program_holds( 'sponsor_agreements', array() );
 
 		return isset( $documents[ $id ] ) ? (array) $documents[ $id ] : array();
 	}
@@ -376,17 +322,17 @@ class WPCPM_Sponsor_Application {
 	const QUERY_QUEUE = 'wpcpm_sapp_id';
 
 	public static function queue_facts( $limit = 50 ) {
-		return array_slice( (array) wpcpm_overview_holds( 'sponsor_applications', array() ), 0, max( 1, (int) $limit ) );
+		return array_slice( (array) wpcpm_program_holds( 'sponsor_applications', array() ), 0, max( 1, (int) $limit ) );
 	}
 
 	/** The Sponsors entry's bubble and the cards' count: the applications that wait, at most `$limit`, or every one for 0. */
 	public static function pending_count( $limit = 0 ) {
-		$waiting = (array) wpcpm_overview_holds( 'sponsor_applications', array() );
+		$waiting = (array) wpcpm_program_holds( 'sponsor_applications', array() );
 
 		return count( (int) $limit > 0 ? array_slice( $waiting, 0, (int) $limit ) : $waiting );
 	}
 
-	/** What the Administrator Dashboard's card asks of it for its lists, which the Overview draws nothing of. */
+	/** What the Administrator Dashboard's card asks of it for its lists. */
 	public static function open_states() {
 		return array( 'new', 'held', 'info' );
 	}
@@ -408,7 +354,7 @@ class WPCPM_Sponsor_Offers {
 	const KIND_CODES = 'codes';
 
 	public static function all() {
-		return (array) wpcpm_overview_holds( 'offers', array() );
+		return (array) wpcpm_program_holds( 'offers', array() );
 	}
 
 	public static function live() {
@@ -430,7 +376,7 @@ class WPCPM_Sponsor_Offers {
 /** An offer's codes: how many are left, and no claim. */
 class WPCPM_Sponsor_Codes {
 	public static function counts( $offer_id ) {
-		$codes = (array) wpcpm_overview_holds( 'codes', array() );
+		$codes = (array) wpcpm_program_holds( 'codes', array() );
 
 		return isset( $codes[ $offer_id ] ) ? (array) $codes[ $offer_id ] : array(
 			'available' => 0,
@@ -454,12 +400,12 @@ class WPCPM_Sponsor_Codes {
  */
 class WPCPM_Sponsor_Event_Queue {
 	public static function shown() {
-		return (bool) wpcpm_overview_holds( 'events_shown', false );
+		return (bool) wpcpm_program_holds( 'events_shown', false );
 	}
 
 	public static function data() {
 		return array(
-			'waiting'  => self::shown() ? array_values( (array) wpcpm_overview_holds( 'sponsor_events', array() ) ) : array(),
+			'waiting'  => self::shown() ? array_values( (array) wpcpm_program_holds( 'sponsor_events', array() ) ) : array(),
 			'upcoming' => array(),
 		);
 	}
@@ -478,7 +424,7 @@ class WPCPM_Sponsor_Event_Queue {
 /** Mentor applications waiting for a decision (1.122.31): the number, all the cards read of them. */
 class WPCPM_Mentor_Application {
 	public static function waiting_count() {
-		return (int) wpcpm_overview_holds( 'mentor_applications', 0 );
+		return (int) wpcpm_program_holds( 'mentor_applications', 0 );
 	}
 }
 
@@ -489,7 +435,7 @@ class WPCPM_Students_Sync {
 	const CRON_AUTO = 'wpcpm_students_daily';
 
 	public static function progress() {
-		return wpcpm_overview_progress( 'students' );
+		return wpcpm_program_progress( 'students' );
 	}
 }
 
@@ -503,10 +449,10 @@ class WPCPM_Mentors_Sync {
 	}
 
 	public static function progress() {
-		return wpcpm_overview_progress( 'mentors' );
+		return wpcpm_program_progress( 'mentors' );
 	}
 
-	/** The statuses the programs' figures count, which the Overview does not show: none. */
+	/** The statuses the programs' figures count: none. */
 	public static function tracked_statuses() {
 		return array(
 			'active' => array(),
@@ -529,7 +475,7 @@ class WPCPM_Institutions_Sync {
 	const CRON_DAILY = 'wpcpm_institutions_sync_daily';
 
 	public static function progress() {
-		return wpcpm_overview_progress( 'institutions' );
+		return wpcpm_program_progress( 'institutions' );
 	}
 
 	/** As the real one reads it: the option the run stamps when it finishes. */
@@ -541,7 +487,7 @@ class WPCPM_Institutions_Sync {
 /** The Student Duplicate Finder's last scan: its report, or none before the first scan. */
 class WPCPM_Duplicates_Scan {
 	public static function report() {
-		return wpcpm_overview_holds( 'duplicates', null );
+		return wpcpm_program_holds( 'duplicates', null );
 	}
 }
 

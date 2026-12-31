@@ -141,6 +141,11 @@ final class WPCPM_Students_Bulk extends WPCPM_Bulk {
 		$state = (string) $record['state'];
 
 		if ( in_array( $action, WPCPM_Enrollment_Card::offers( $record ), true ) ) {
+			if ( 'reopen' === $action && WPCPM_Enrollment_Card::track_gone( $record ) ) {
+				/* translators: %s: students' names, with commas. */
+				return __( 'Their track has to be on the live site first. Publish it in the Track Builder, then reopen them: %s.', 'wpcredits-program-manager' );
+			}
+
 			return 'enroll' === $action && ! WPCPM_Enrollment_Card::track_ready( $record )
 				/* translators: %s: students' names, with commas. */
 				? __( 'No track yet. Press the name in the list to choose one and enroll them there: %s.', 'wpcredits-program-manager' )

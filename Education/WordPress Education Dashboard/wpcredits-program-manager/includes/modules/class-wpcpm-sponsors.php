@@ -3638,7 +3638,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * with (`WPCPM_Sponsor_Event_Queue::time_fact()`), so the two read one event's time alike. A row
 	 * carries its planner's ID and no name, since the dashboard prints none, so the planners' accounts
 	 * are read here, warmed in one query first. The card's id is the one the dashboard's Events card
-	 * and the Overview link to.
+	 * links to.
 	 */
 	private function render_queue_events() {
 		if ( ! class_exists( 'WPCPM_Sponsor_Event_Queue' ) || ! WPCPM_Sponsor_Event_Queue::shown() ) {
@@ -3779,8 +3779,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * for one more than `COUNT_MAX`, returns more, the menu bubble's form, `COUNT_MAX` and a plus
 	 * sign. The posts, events and signed agreements cards on the Waiting for review tab print it in
 	 * their headings, and the posts' and the agreements' in their window lines; so do the
-	 * Administrator Dashboard's tiles and cards for the posts and the agreements, and the Overview's
-	 * counts of those two. The applications are counted in full and print their number as it stands,
+	 * Administrator Dashboard's tiles and cards for the posts and the agreements. The applications are counted in full and print their number as it stands,
 	 * on the applications card here and on those pages alike.
 	 *
 	 * Less the rows a list draws, it is the number a line under that list gives for the rest: past

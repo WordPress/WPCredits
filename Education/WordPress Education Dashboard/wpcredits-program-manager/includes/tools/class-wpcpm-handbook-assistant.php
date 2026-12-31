@@ -1072,10 +1072,8 @@ class WPCPM_Handbook_Assistant {
 			);
 		}
 
-		// On the Administrator Dashboard the page decides, and wp-admin is where the program is set
-		// up and its tools run, so the resources end with the way to its Settings, Overview and
-		// Tools screens. Only for the capability those screens ask for: a link to a screen that
-		// refuses its reader is a dead end.
+		// An Administrator's resources end with the way to Settings. Only for the capability it asks
+		// for: a link to a page that refuses its reader is a dead end.
 		if ( 'administrator' === $audience && current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			$out .= self::render_manager_links();
 		}
@@ -1097,32 +1095,19 @@ class WPCPM_Handbook_Assistant {
 	}
 
 	/**
-	 * A program manager's ways: Settings, and wp-admin's Overview and Tools screens, under a
-	 * heading of the Resources column's own kind and in the Updates column's list, so every piece
-	 * of it is one the section already wears on every dashboard and a theme that dresses the
-	 * section has dressed this too. The addresses are the ones the plugin's menu registers.
+	 * An Administrator's way to Settings, under a heading of the Resources column's own kind and in
+	 * the Updates column's list, so every piece of it is one the section already wears on every
+	 * dashboard and a theme that dresses the section has dressed this too.
 	 *
 	 * @return string
 	 */
 	private static function render_manager_links() {
-		$links = array(
-			array( __( 'Settings', 'wpcredits-program-manager' ), WPCPM_Settings_View::url() ),
-			array( __( 'Overview', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=' . WPCPM_Admin::MENU_SLUG ) ),
-			array( __( 'Tools', 'wpcredits-program-manager' ), admin_url( 'admin.php?page=' . WPCPM_Admin::TOOLS_SLUG ) ),
-		);
-
-		$out  = sprintf( '<h3 class="wpcpm-student__heading">%s</h3>', esc_html__( 'For administrators', 'wpcredits-program-manager' ) );
-		$out .= '<ul class="wpcpm-updates">';
-
-		foreach ( $links as $link ) {
-			$out .= sprintf(
-				'<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="%1$s">%2$s</a></li>',
-				esc_url( $link[1] ),
-				esc_html( $link[0] )
+		return sprintf( '<h3 class="wpcpm-student__heading">%s</h3>', esc_html__( 'For administrators', 'wpcredits-program-manager' ) )
+			. sprintf(
+				'<ul class="wpcpm-updates"><li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="%1$s">%2$s</a></li></ul>',
+				esc_url( WPCPM_Settings_View::url() ),
+				esc_html__( 'Settings', 'wpcredits-program-manager' )
 			);
-		}
-
-		return $out . '</ul>';
 	}
 
 	/**

@@ -3136,17 +3136,15 @@ ck( 'while they are on it draws the Events card, titled as the Administrator Das
 	array( 'wpcpm-sponsor-events', 'Events', '3' ),
 	array( 'wpcpm-sponsor-agreements', 'Signed agreements', '0' ),
 ) );
-// The Administrator Dashboard's Events card links here at this id, and so does the Overview's count of
-// the events waiting: the card has to carry exactly the id both name, read where each names it. The
+// The Administrator Dashboard's Events card links here at this id: the card has to carry exactly the id
+// it names, read where it names it. The
 // dashboard names the tab and the id first, then the card's title, which its links carry for a screen
 // reader.
-$events_cards_src    = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-administrators-cards.php' );
-$events_overview_src = (string) file_get_contents( __DIR__ . '/../includes/class-wpcpm-overview.php' );
-ck( 'the card carries exactly the id the Administrator Dashboard\'s Events card links to on this tab and the Overview\'s count of the events waiting opens', array(
+$events_cards_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-administrators-cards.php' );
+ck( 'the card carries exactly the id the Administrator Dashboard\'s Events card links to on this tab', array(
 	preg_match( "#self::sponsors_screen\\(\\s*'([a-z]+)',\\s*'([a-z-]+)'\\s*,#", method_body( $events_cards_src, 'render_sponsor_events' ), $dashboard_link ) ? array( $dashboard_link[1], $dashboard_link[2] ) : array(),
-	preg_match( "#'sponsor_events'\\s*=>\\s*WPCPM_Admin_Redirects::sponsors\\( 'queue', array\\(\\), 'sponsor-events', '([a-z-]+)' \\)#", $events_overview_src, $overview_link ) ? $overview_link[1] : '',
 	preg_match( '#<div class="wpcpm-card" id="([^"]*)"><h2>Events <span class="wpcpm-count">#', $events_tab, $drawn_card ) ? $drawn_card[1] : '',
-), array( array( 'queue', 'wpcpm-sponsor-events' ), 'wpcpm-sponsor-events', 'wpcpm-sponsor-events' ) );
+), array( array( 'queue', 'wpcpm-sponsor-events' ), 'wpcpm-sponsor-events' ) );
 ck( 'the card says what it lists and where each event is decided', false !== strpos( $events_card, '<p class="description">Events that sponsors planned and that wait for the program&#039;s OK, oldest first. An event is approved or returned on the Administrator Dashboard.</p>' ), true );
 ck( 'an event\'s row: its title, its sponsor and who planned it, how long ago it was planned, when it takes place, and the way to its own item on the Administrator Dashboard', false !== strpos( $events_card, '<ol class="wpcpm-queue"><li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Office hours</h3><p>From TEST Sponsor, by Rep One. ' . $event_said . '</p><p><a href="' . $dashboard . '#wpcpm-sponsor-event-701">Open on the Administrator Dashboard<span class="screen-reader-text"> Office hours</span></a></p></li>' ), true );
 ck( 'its title, its sponsor\'s name and its planner\'s are escaped, and a planner whose account is gone is said to be one', array(

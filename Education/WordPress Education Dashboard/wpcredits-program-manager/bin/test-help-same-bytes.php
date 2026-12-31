@@ -6,7 +6,8 @@
  *
  * The real classes draw every part for each of the three, over stand-ins of WordPress, the SQLite database and the
  * AI Client; no network. Each drawing's md5 is compared with the one recorded at 447a37c6, the commit the move was
- * cut from. To see what differs, name a folder and compare it with the same run at that commit:
+ * cut from, but for an Administrator's Resources, recorded again when they stopped leading to wp-admin's Overview and
+ * Tools. To see what differs, name a folder and compare it with the same run at that commit:
  *
  *   WPCPM_BYTES_DIR=/a/folder php bin/test-help-same-bytes.php
  *

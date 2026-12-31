@@ -586,11 +586,12 @@ class WPCPM_Student_Report_Form {
 
 	/**
 	 * The questions whose answers the record keeps for after the program, in the enrollment's `alumni` and never in
-	 * `answers`, as the fill puts them there. One home each, so an address a student clears is gone.
+	 * `answers`, as the fill puts them there. One home each, so an address a student clears is gone. A track's certificate
+	 * reads `answers` alone, so its form offers none of them (`WPCPM_Track_Certificate::offered()`).
 	 *
 	 * @return string[] Column names.
 	 */
-	private static function after_columns() {
+	public static function after_columns() {
 		if ( ! class_exists( 'WPCPM_People_Fill' ) ) {
 			return array();
 		}
@@ -1354,6 +1355,9 @@ class WPCPM_Student_Report_Form {
 		$stacked  = false;
 
 		foreach ( $slice as $name => $spec ) {
+			$mark = $headings && ! empty( $context['rows'][ $name ] ) ? self::optional_mark() : '';
+			$lead = $headings && ! empty( $spec['lead'] );
+
 			if ( $headings && ! empty( $spec['subgroup'] ) && $spec['subgroup'] !== $subgroup ) {
 				$subgroup = $spec['subgroup'];
 
@@ -1371,9 +1375,11 @@ class WPCPM_Student_Report_Form {
 				// A heading element, not a styled paragraph: a screen reader moving by headings
 				// lands on the lesson, as a sighted reader's eye does (1.94.3).
 				printf(
-					'<h4 class="wpcpm-report__sub">%s</h4>',
-					esc_html( $subgroup )
+					'<h4 class="wpcpm-report__sub">%1$s%2$s</h4>',
+					esc_html( $subgroup ),
+					$lead ? '' : $mark // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built in optional_mark() from esc_html__().
 				);
+				$mark = $lead ? $mark : '';
 			}
 
 			// A run's opening sentence and a lesson's name are the same kind of heading: both
@@ -1382,7 +1388,7 @@ class WPCPM_Student_Report_Form {
 			// rule above - for both, so this prints the same class `subgroup` does above (the
 			// consistency pass of 6 September 2026; this heading had a class of its own from
 			// 1.94.3 until here).
-			if ( $headings && ! empty( $spec['lead'] ) ) {
+			if ( $lead ) {
 				if ( '' !== $row ) {
 					if ( $stacked ) {
 						echo '</div>';
@@ -1393,7 +1399,8 @@ class WPCPM_Student_Report_Form {
 					$row = '';
 				}
 
-				printf( '<h4 class="wpcpm-report__sub">%s</h4>', esc_html( $spec['lead'] ) );
+				printf( '<h4 class="wpcpm-report__sub">%1$s%2$s</h4>', esc_html( $spec['lead'] ), $mark ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- As above.
+				$mark = '';
 			}
 
 			$wants = isset( $spec['row'] ) ? (string) $spec['row'] : '';
@@ -1425,7 +1432,12 @@ class WPCPM_Student_Report_Form {
 				$stacked = true;
 			}
 
-			self::render_field( $name, $spec, isset( $values[ $name ] ) ? $values[ $name ] : '', $can, $context );
+			// The personal email says it at its own label on the student's page, whatever its row says.
+			if ( isset( $context['rows'] ) && self::ALUMNI_EMAIL === $name ) {
+				$mark = self::optional_mark();
+			}
+
+			self::render_field( $name, $spec, isset( $values[ $name ] ) ? $values[ $name ] : '', $can, array( 'mark' => $mark ) + $context );
 
 			// A note under the run rather than a heading over it: "complete one of the
 			// following" is a condition on the answers above, not a name for them.
@@ -1479,8 +1491,10 @@ class WPCPM_Student_Report_Form {
 		$owed     = 0;
 
 		// Done and to do are what is saved: typing a refused save kept is drawn in its field, and counts only once saved.
+		$given = self::with_code_state( $fields, $saved, isset( $context['enrollment'] ) && is_string( $context['enrollment'] ) ? $context['enrollment'] : '' );
+
 		foreach ( $runs as $index => $run ) {
-			$state            = self::proof_state( $run['names'], $fields, $saved, $images, $files );
+			$state            = self::proof_state( $run['names'], $fields, $given, $images, $files );
 			$states[ $index ] = $state;
 
 			// A row the student may leave out is counted only once answered, so an empty one never keeps the count short.
@@ -2304,8 +2318,17 @@ class WPCPM_Student_Report_Form {
 			'student' => 0,
 			'images'  => array(),
 			'files'   => array(),
+			'rows'    => array(),
 		);
 		$course  = (string) $course;
+
+		// The rows that read optional on the student's page, by the question each starts with. Preview draws no rows, so
+		// the word stands at the row's heading, or at the label of a question that is a row by itself.
+		foreach ( self::proof_runs( $fields, false ) as $run ) {
+			if ( 'optional' === self::proof_state( $run['names'], $fields, array(), array() ) ) {
+				$context['rows'][ $run['names'][0] ] = true;
+			}
+		}
 
 		echo '<div class="wpcpm-report__body wpcpm-report__body--preview">';
 
@@ -2333,13 +2356,77 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
+	 * The rows of the Report form for a student who has answered nothing: the Track Builder's Preview on the Administrator
+	 * Dashboard.
+	 *
+	 * The student's page draws its rows by the same call and on the same surface (`render_body()`), so the two are the same
+	 * markup. What is around them there is not here: no form, no key of one, no Save.
+	 *
+	 * @param array $fields The fields, column name => spec, as `compile_fields()` gives them.
+	 */
+	public static function render_rows_preview( array $fields ): void {
+		$context = array(
+			'student' => 0,
+			'images'  => array(),
+			'files'   => array(),
+		);
+
+		WPCPM_UI::enter( 'report-cards' );
+		echo '<div class="wpcpm-report__body"><div class="wpcpm-report">';
+		self::render_proofs( $fields, array(), true, $context, false );
+		echo '</div></div>';
+		WPCPM_UI::leave();
+	}
+
+	/**
+	 * What My programs has of a track for a student: the way to its course, the hours box with nothing in it and no Save,
+	 * and its partners, in the order `WPCPM_Students_Dashboard::render_links()` draws them. For Preview, as the rows are.
+	 *
+	 * @param array  $fields   The fields, column name => spec, as `compile_fields()` gives them.
+	 * @param string $course   The track's Learn course link; empty for a track with none.
+	 * @param string $partners The partnership line, as `WPCPM_Track_Partners::render_line()` builds it; empty for none.
+	 */
+	public static function render_program_preview( array $fields, string $course, string $partners ): void {
+		$open = array(
+			'label'  => __( 'Open your course', 'wpcredits-program-manager' ),
+			'href'   => $course,
+			'target' => '_blank',
+			'rel'    => 'noopener noreferrer',
+			'side'   => 'front',
+		);
+
+		WPCPM_UI::enter( 'report-cards' );
+		echo '' === $course ? '' : '<div class="wpcpm-student__course-cols">' . WPCPM_UI::actions( array( WPCPM_UI::button( $open ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+
+		if ( isset( $fields['Hours'] ) && is_array( $fields['Hours'] ) ) {
+			echo '<div class="wpcpm-hours">';
+			self::render_hours_field( $fields['Hours'], '', true, false );
+			echo '</div>';
+		}
+
+		echo '' === $course ? '' : '</div>';
+		echo $partners; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Track_Partners::render_line(), which escapes every value it prints.
+		WPCPM_UI::leave();
+	}
+
+	/**
+	 * The word Optional as Preview draws it, beside a heading or a label, in the look of Required.
+	 *
+	 * @return string Escaped markup.
+	 */
+	private static function optional_mark(): string {
+		return ' <span class="wpcpm-field__required">' . esc_html__( 'Optional', 'wpcredits-program-manager' ) . '</span>';
+	}
+
+	/**
 	 * One field.
 	 *
 	 * @param string $name    Airtable field name.
 	 * @param array  $spec    Field spec.
 	 * @param mixed  $value   Its current value.
 	 * @param bool   $can     Whether it may be edited.
-	 * @param array  $context What the screenshot control needs: `student`, `images`, `files`.
+	 * @param array  $context What the screenshot control needs: `student`, `images`, `files`; and `mark`, the word a
+	 *                        question that is not required carries at its label in Preview, escaped.
 	 */
 	private static function render_field( $name, array $spec, $value, $can, array $context = array() ) {
 		$key  = self::key( $name );
@@ -2357,7 +2444,7 @@ class WPCPM_Student_Report_Form {
 		// again while the term runs, and `required` on the box would refuse every save until the
 		// course they have not finished yet is graded.
 		$required = empty( $spec['required'] )
-			? ''
+			? ( $context['mark'] ?? '' )
 			: ' <span class="wpcpm-field__required">' . esc_html__( 'Required', 'wpcredits-program-manager' ) . '</span>';
 
 		// A hint is a description of its control, for a screen reader as for the eye: the span
@@ -2678,8 +2765,32 @@ class WPCPM_Student_Report_Form {
 	 * @param string $name A column name.
 	 * @return bool
 	 */
-	private static function is_code_column( $name ) {
+	public static function is_code_column( $name ) {
 		return class_exists( 'WPCPM_People_Fill' ) && 0 === stripos( ltrim( (string) $name ), WPCPM_People_Fill::CODE_PREFIX );
+	}
+
+	/**
+	 * The saved answers as the states of the rows read them: a certificate code's question says only whether its row shows
+	 * a code to the account drawing the card. The code is in no answer, so read from the answers its row said to do for
+	 * good. The code itself is not put here, and an old answer under its column, which is never drawn, does not count.
+	 *
+	 * @param array  $fields     The form's fields, column name => spec.
+	 * @param array  $saved      Saved answers, column name => value.
+	 * @param string $enrollment The key of the enrollment drawn, '' while the site does not keep the record.
+	 * @return array Column name => value.
+	 */
+	private static function with_code_state( array $fields, array $saved, string $enrollment ): array {
+		if ( ! self::on_site() ) {
+			return $saved;
+		}
+
+		foreach ( $fields as $name => $spec ) {
+			if ( ! empty( $spec['read_only'] ) && self::is_code_column( $name ) ) {
+				$saved[ $name ] = '' === self::code_for( $enrollment ) ? '' : '1';
+			}
+		}
+
+		return $saved;
 	}
 
 	/**

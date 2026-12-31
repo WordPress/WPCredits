@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.154
+ * Version:           1.123.155
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.154' );
+define( 'WPCPM_VERSION', '1.123.155' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -63,6 +63,10 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-palette.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-columns.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-questions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-diff.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-headings.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-place.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-changes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-live.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-publish.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-definition.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-tracks.php';
@@ -332,7 +336,18 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-builder-screen
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-builder.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-editor-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-history-screen.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-drawn.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-turn.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-names.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-editor.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-certificate.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-certificate-press.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tracks-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-track-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-track-question-form.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-track-questions-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-track-publish-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-track-certificate-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
@@ -346,7 +361,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-folds.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-notices-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-overview.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
 
 /**
@@ -354,11 +368,10 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
  *
  * Not with the rest: the lists extend core's list table, which core loads for wp-admin requests,
  * after plugins have loaded, so declaring them as the plugin loads would load core's class on the
- * front end, in REST and on cron as well. The Students, Mentors, Institutions, Sponsors and
- * Administrators screens call this, in the plumbing they share (`WPCPM_Accounts_Screen`), on their
- * load hooks, when their rows-per-page choices are saved and when they draw their lists without that
- * hook; the Students, Mentors, Institutions and Sponsors screens also wherever they read their
- * accounts table's role and invitation stamp (their invitations cards, and the cards' buttons, which
+ * front end, in REST and on cron as well. The Students, Mentors, Institutions and Sponsors screens
+ * call this, in the plumbing they share (`WPCPM_Accounts_Screen`), on their load hooks, when their
+ * rows-per-page choices are saved and when they draw their lists without that hook, and wherever
+ * they read their accounts table's role and invitation stamp (their invitations cards, and the cards' buttons, which
  * admin-post.php runs), and where they print what a press on the ticked rows did in the table's
  * words. The base still loads core's class itself when it is missing.
  */
@@ -366,7 +379,6 @@ function wpcpm_load_accounts_tables() {
 	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-accounts-table.php';
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-table.php';
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-table.php';
-	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-table.php';
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-table.php';
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-table.php';
 }
@@ -517,6 +529,7 @@ function wpcpm_bootstrap() {
 	// The Track Builder's tracks reach the program map through its filters (1.100.0), hooked
 	// before any module asks the map anything.
 	WPCPM_Track_Store::init();
+	WPCPM_Track_Live::init();
 	WPCPM_Tracks::init();
 	WPCPM_Modules::boot();
 	WPCPM_Tools::boot();
@@ -588,6 +601,8 @@ function wpcpm_deactivate() {
 	wp_unschedule_hook( 'wpcpm_people_mentees_tell' );
 	// The daily event that deletes the saved comparison 30 days after the switch (`WPCPM_People_Parity_Retention::CRON`).
 	wp_unschedule_hook( 'wpcpm_people_parity_delete' );
+	// The rebuild of the live tracks that waits for its lock (`WPCPM_Track_Live::REBUILD`).
+	wp_unschedule_hook( 'wpcpm_tracks_rebuild' );
 
 	// The sponsor badge's rule, added by this request's init, leaves the rules before they are
 	// written: flushed with it, the stored rules would keep it once the plugin is gone, its query

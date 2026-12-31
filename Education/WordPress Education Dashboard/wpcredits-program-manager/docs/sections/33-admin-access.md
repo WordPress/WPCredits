@@ -21,6 +21,17 @@ Every post and page has a **Program access** box in the editor. **Who can read t
 
 Step by step: [[Make a post or a page readable by one group]].
 
+### What an Administrator may do
+
+Every account with the role **Administrator** in WordPress is an Administrator of the program. They can:
+
+- open the Administrator Dashboard and decide what waits
+- open the page of any student, mentor, institution or sponsor
+- read every level
+- change every setting
+
+The site never invites an Administrator. To find, add or remove one, open `Users` in wp-admin and choose **Administrator** over the list.
+
 ### Program updates and announcements
 
 An update is a post in the **Updates** category. Its level decides where it shows:

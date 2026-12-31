@@ -55,6 +55,8 @@ class WPCPM_Track_Store {
 	public static $compiles  = 0;
 
 	const META_AUTOMATION = '_wpcpm_track_automation';
+	const OPT_SKIPPED     = 'wpcpm_tracks_skipped';
+	public static function all_ids() { return array_keys( self::$definitions ); }
 
 	public static function compile() { ++self::$compiles; return array(); }
 
@@ -75,9 +77,13 @@ class WPCPM_Track_Store {
 
 	/**
 	 * Publish, as the real store does it: the copy that goes live is the definition handed over,
-	 * or, with none, the draft as it stands at that moment (PUBLISH-LEARN-1).
+	 * or, with none, the draft as it stands at that moment (PUBLISH-LEARN-1). Under the lock of what is live, as the
+	 * real one.
 	 */
 	public static function publish( $post_id, $user_id = 0, $definition = null ) {
+		return WPCPM_Track_Live::under( static function () use ( $post_id, $user_id, $definition ) { return self::put_live( $post_id, $user_id, $definition ); } );
+	}
+	private static function put_live( $post_id, $user_id, $definition ) {
 		if ( self::$refuse instanceof WP_Error ) { return self::$refuse; }
 		self::$published[] = array( (int) $post_id, (int) $user_id );
 		self::$handed[]    = $definition;
@@ -98,6 +104,7 @@ class WPCPM_Track_Store {
 
 /** The settings, stood in: the two tables the `Status` choice has to exist on. */
 class WPCPM_Settings {
+	const OPT_NAME = 'wpcpm_settings';
 	public static $values = array( 'reports_table' => 'tblReports', 'students_table' => 'tblStudents' );
 	public static function get() { return self::$values; }
 	public static function get_value( $key, $default = '' ) { return self::$values[ $key ] ?? $default; }
@@ -209,6 +216,7 @@ function set_transient( $k, $v, $ttl ) { $GLOBALS['transients'][ $k ] = $v; retu
 function add_option( $k, $v, $deprecated = '', $autoload = 'yes' ) { if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
 function update_option( $k, $v, $autoload = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
 function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
+function wp_cache_delete( $key, $group = '' ) { return true; }
 function get_post_meta( $post_id, $key, $single = false ) { return $GLOBALS['meta'][ $post_id ][ $key ] ?? ( $single ? '' : array() ); }
 // As core's: what is written is unslashed first, at any depth, so words reach it as slashed copies.
 function update_post_meta( $post_id, $key, $value ) { $GLOBALS['meta'][ $post_id ][ $key ] = stripslashes_deep( $value ); return true; }
@@ -218,6 +226,7 @@ function stripslashes_deep( $v ) { return is_array( $v ) ? array_map( 'stripslas
 function wp_unslash( $v ) { return $v; }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 function get_current_user_id() { return 5; }
+function number_format_i18n( $n ) { return number_format( (float) $n ); }
 function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
 
 /** The students sync, stood in: how many people hold a status, and which statuses were counted. */
@@ -227,11 +236,15 @@ class WPCPM_Students_Sync {
 	public static function count_on_status( $status ) { self::$asked[] = $status; return (int) ( self::$counts[ $status ] ?? 0 ); }
 }
 
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+require_once __DIR__ . '/../includes/class-wpcpm-lock.php';
+require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-live.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-columns.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-publish.php';
 // The reader, whose `on_site()` a publish asks: the setting `people_on_site` of the settings stood in above, absent
 // (off) in every case before the section of the site's own record.
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-enrollment-states.php';
 // For the four original tracks' pairs, which `take_down()` refuses by status.
 require_once __DIR__ . '/../includes/class-wpcpm-program.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-tracks.php';
@@ -640,7 +653,7 @@ ck( 'the run says what it created', $ran, array( 'created' => array( 'Brand new'
 ck( 'the log carries the columns, so the record survives the screen',
     WPCPM_Track_Store::$logged, array( array( 7, 'columns', 5, array( 'columns' => array( 'Brand new' ) ) ) ) );
 
-ck( 'and the lock is let go', array_key_exists( WPCPM_Track_Publish::OPT_LOCK, $GLOBALS['opts'] ), false );
+ck( 'and the lock is let go', array_key_exists( WPCPM_Track_Live::LOCK, $GLOBALS['opts'] ), false );
 
 echo "\n=== One run at a time, and a killed run does not wedge it forever ===\n";
 
@@ -648,22 +661,20 @@ fresh_run();
 $fresh = WPCPM_Track_Publish::run( 7, 5 );
 
 ck( 'a fresh claim succeeds: nothing was holding the lock',
-    array( is_wp_error( $fresh ), array_key_exists( WPCPM_Track_Publish::OPT_LOCK, $GLOBALS['opts'] ) ),
+    array( is_wp_error( $fresh ), array_key_exists( WPCPM_Track_Live::LOCK, $GLOBALS['opts'] ) ),
     array( false, false ) );
 
 fresh_run();
-$GLOBALS['opts'][ WPCPM_Track_Publish::OPT_LOCK ] = time();
+$GLOBALS['opts'][ WPCPM_Track_Live::LOCK ] = (string) ( time() + 600 );
 $busy = WPCPM_Track_Publish::run( 7, 5 );
 
 ck( 'a second claim while the first is still fresh is refused, and creates nothing',
     array( $busy->get_error_code(), WPCPM_Airtable::$created ), array( 'wpcpm_track_publish_running', array() ) );
 
-// `add_option()` is what makes the claim atomic, whatever value it writes: T2a's final review
-// was about changing the value while the lock is held, not about storing the time it was
-// claimed. Storing the time is what lets a lock this old be told apart from one a live run
-// still holds.
+// The row holds the time the lock runs to, which is what lets one a killed run left behind be told apart from one a live
+// run still holds.
 fresh_run();
-$GLOBALS['opts'][ WPCPM_Track_Publish::OPT_LOCK ] = time() - WPCPM_Track_Publish::LOCK_TIMEOUT - 5;
+$GLOBALS['opts'][ WPCPM_Track_Live::LOCK ] = (string) ( time() - 5 );
 $stale = WPCPM_Track_Publish::run( 7, 5 );
 
 ck( 'a claim over a lock older than the timeout succeeds, so a run a host killed does not wedge every track\'s Publish button until somebody deletes the option by hand',
@@ -702,7 +713,7 @@ ck( 'the column that did land is recorded on the post',
     get_post_meta( 7, WPCPM_Track_Publish::META_RUN, true ), array( 'columns' => array( 'One' ) ) );
 
 ck( 'and the lock is let go, so the next press is not refused',
-    array_key_exists( WPCPM_Track_Publish::OPT_LOCK, $GLOBALS['opts'] ), false );
+    array_key_exists( WPCPM_Track_Live::LOCK, $GLOBALS['opts'] ), false );
 
 WPCPM_Airtable::$created = array();
 WPCPM_Airtable::$answers = array();
@@ -779,7 +790,7 @@ ck( 'a run killed on its third column has already recorded the two that landed',
 
 // The kill left the lock behind. Once it is stale the next press finishes the job, and its answer
 // and the log name every column the site made, not only the two this press made.
-$GLOBALS['opts'][ WPCPM_Track_Publish::OPT_LOCK ] = time() - WPCPM_Track_Publish::LOCK_TIMEOUT - 5;
+$GLOBALS['opts'][ WPCPM_Track_Live::LOCK ] = (string) ( time() - 5 );
 WPCPM_Airtable::$created = array();
 $finished = WPCPM_Track_Publish::run( 7, 5 );
 
@@ -1178,7 +1189,7 @@ $refused_down = WPCPM_Track_Publish::take_down( 7, 5 );
 
 ck( 'a track students are on is not taken down, and the message counts them',
     array( $refused_down->get_error_code(), $refused_down->get_error_data(), WPCPM_Track_Store::$unpublished ),
-    array( 'wpcpm_track_in_use', array( 'students' => 3 ), array() ) );
+    array( 'wpcpm_track_in_use', array( 'students' => 3, 'past' => 0 ), array() ) );
 
 ck( 'and the count is in the sentence a person reads',
     false !== strpos( $refused_down->get_error_message(), '3 students are on this track' ), true );
@@ -1292,7 +1303,7 @@ $site_done              = WPCPM_Track_Publish::run( 7, 5 );
 ck( 'run() in site mode publishes the judged definition and creates nothing: no client, no create_field(), no schema read',
     array( $site_done, WPCPM_Airtable::$made, WPCPM_Airtable::$calls, WPCPM_Airtable::$created, WPCPM_Track_Store::$published, WPCPM_Track_Store::$handed ),
     array( array( 'created' => array(), 'published' => true ), 0, array(), array(), array( array( 7, 5 ) ), array( track() ) ) );
-ck( 'and logs no columns, and lets the publish lock go', array( WPCPM_Track_Store::$logged, array_key_exists( WPCPM_Track_Publish::OPT_LOCK, $GLOBALS['opts'] ) ), array( array(), false ) );
+ck( 'and logs no columns, and lets the publish lock go', array( WPCPM_Track_Store::$logged, array_key_exists( WPCPM_Track_Live::LOCK, $GLOBALS['opts'] ) ), array( array(), false ) );
 
 // A preflight read while the setting was off, handed over after it turned on: its columns are not created.
 fresh_run();
@@ -1304,7 +1315,7 @@ ck( 'a preflight read before the site kept the record, handed to run() after, cr
     array( array( 'Brand new' ), array( 'created' => array(), 'published' => true ), 0, array(), 1 ) );
 
 fresh_site_run();
-$GLOBALS['opts'][ WPCPM_Track_Publish::OPT_LOCK ] = time();
+$GLOBALS['opts'][ WPCPM_Track_Live::LOCK ] = (string) ( time() + 600 );
 $site_locked                                      = WPCPM_Track_Publish::run( 7, 5 );
 ck( 'the publish lock stays in site mode: a run while another holds it is refused, and nothing is published',
     array( $site_locked instanceof WP_Error ? $site_locked->get_error_code() : $site_locked, WPCPM_Track_Store::$published ),
@@ -1314,7 +1325,7 @@ fresh_site_run();
 WPCPM_Track_Store::$refuse = new WP_Error( 'wpcpm_track_invalid', 'The store refused it.' );
 $site_store                = WPCPM_Track_Publish::run( 7, 5 );
 ck( 'a publish the store refuses in site mode answers the refusal and lets the lock go',
-    array( $site_store instanceof WP_Error ? $site_store->get_error_code() : $site_store, array_key_exists( WPCPM_Track_Publish::OPT_LOCK, $GLOBALS['opts'] ) ),
+    array( $site_store instanceof WP_Error ? $site_store->get_error_code() : $site_store, array_key_exists( WPCPM_Track_Live::LOCK, $GLOBALS['opts'] ) ),
     array( 'wpcpm_track_invalid', false ) );
 
 fresh_site_run();
@@ -1352,20 +1363,71 @@ WPCPM_Track_Publish::run( 7, 5 );
 ck( 'a site-mode publish leaves the record of columns an earlier run made as it is',
     array( get_post_meta( 7, WPCPM_Track_Publish::META_RUN, true ), count( WPCPM_Track_Store::$published ) ), array( array( 'columns' => array( 'Made before' ) ), 1 ) );
 
-// Taking a track down in site mode: the students are counted as before, and the sentence does not say Airtable.
-fresh_site_run();
-WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 3 );
-$site_down_many              = WPCPM_Track_Publish::take_down( 7, 5 );
-WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 1 );
-$site_down_one               = WPCPM_Track_Publish::take_down( 7, 5 );
-ck( 'in site mode the take-down\'s refusal counts the students without "in Airtable", in both forms',
-    array( $site_down_many->get_error_code(), $site_down_many->get_error_message(), $site_down_one->get_error_message(), WPCPM_Track_Store::$unpublished ),
+// Taking a track down in site mode: the record's enrollments on it are counted by the track they name, whatever their
+// state is called in Airtable, and the status words are not asked. A student waiting for graduation has "Pending
+// graduation" for a status, and a past one "Graduate": counted by the words, the track came off under both.
+/** The record's list view, as a check sets it. */
+class WPCPM_People_Views {
+	public static $rows = array();
+	public static function list_view() { return array( 'enrollments' => self::$rows, 'mentors' => array() ); }
+}
+/** The enrollments themselves: those of `$rows`, each a post whose meta holds its state. */
+class WPCPM_Enrollments {
+	const META_STATE       = '_wpcpm_enr_state';
+	const META_CLOSED_FROM = '_wpcpm_enr_closed_from';
+	public static $rows    = array();
+	public static function on_track( $track ) {
+		$ids = array();
+		foreach ( self::$rows as $at => $row ) {
+			if ( $track === $row['track'] ) {
+				$ids[]                      = 9000 + $at;
+				$GLOBALS['meta'][ 9000 + $at ] = array( self::META_STATE => $row['state'], self::META_CLOSED_FROM => $row['closed_from'] ?? '' );
+			}
+		}
+		return $ids;
+	}
+}
+function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+$site_downs = array();
+foreach ( array(
+	'three waiting for graduation' => array( array( 'pending', 41 ), array( 'pending', 42 ), array( 'pending', 0 ) ),
+	'one waiting for a decision'   => array( array( 'registered', 41 ) ),
+	'one now, two before'          => array( array( 'enrolled', 41 ), array( 'graduated', 42 ), array( 'dropped_out', 43 ) ),
+	'one before'                   => array( array( 'failed', 41 ) ),
+	'one before, no account'       => array( array( 'graduated', 0 ), array( 'spam', 44 ) ),
+	'nobody who entered'           => array( array( 'spam', 44 ) ),
+) as $case => $people ) {
+	fresh_site_run();
+	WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 9 );
+	WPCPM_Enrollments::$rows     = array( array( 'state' => 'enrolled', 'track' => 'other', 'user_id' => 45 ) );
+	foreach ( $people as list( $state, $account ) ) {
+		WPCPM_Enrollments::$rows[] = array( 'state' => $state, 'track' => 'marketing', 'user_id' => $account );
+	}
+	$down                = WPCPM_Track_Publish::take_down( 7, 5 );
+	$site_downs[ $case ] = array( $down instanceof WP_Error ? array( $down->get_error_code(), $down->get_error_message(), $down->get_error_data() ) : $down, count( WPCPM_Track_Store::$unpublished ), WPCPM_Students_Sync::$asked );
+}
+ck( 'in site mode a track stays while anybody is on it or was on it once, since their answers are read with its questions, and the refusal says how many of each',
+    $site_downs,
     array(
-        'wpcpm_track_in_use',
-        '3 students are on this track, and unpublishing it would leave their Student Report Cards with no form on them. Move them off "Marketing Track" first.',
-        '1 student is on this track, and unpublishing it would leave their Student Report Card with no form on it. Move them off "Marketing Track" first.',
-        array(),
+        'three waiting for graduation' => array( array( 'wpcpm_track_in_use', '3 students are on this track now. Move them to another track first.', array( 'students' => 3, 'past' => 0 ) ), 0, array() ),
+        'one waiting for a decision'   => array( array( 'wpcpm_track_in_use', '1 student is on this track now. Move them to another track first.', array( 'students' => 1, 'past' => 0 ) ), 0, array() ),
+        'one now, two before'          => array( array( 'wpcpm_track_in_use', '1 student is on this track now. 2 past students finished or left this track. Their answers are read with its questions, so it stays on the live site.', array( 'students' => 1, 'past' => 2 ) ), 0, array() ),
+        'one before'                   => array( array( 'wpcpm_track_in_use', '1 past student finished or left this track. Their answers are read with its questions, so it stays on the live site.', array( 'students' => 0, 'past' => 1 ) ), 0, array() ),
+        'one before, no account'       => array( array( 'wpcpm_track_in_use', '1 past student finished or left this track. Their answers are read with its questions, so it stays on the live site.', array( 'students' => 0, 'past' => 1 ) ), 0, array() ),
+        'nobody who entered'           => array( 7, 1, array() ),
     ) );
+
+// The list of people is a copy, written after the enrollment: the decision does not rest on it. The pages may.
+fresh_site_run();
+WPCPM_Enrollments::$rows  = array( array( 'state' => 'registered', 'track' => 'marketing' ) );
+WPCPM_People_Views::$rows = array();
+$behind                   = WPCPM_Track_Publish::take_down( 7, 5 );
+$page_says                = WPCPM_Track_Publish::students( WPCPM_Track_Store::$definitions[7] );
+WPCPM_Enrollments::$rows  = array( array( 'state' => 'not_moving_forward', 'track' => 'marketing', 'closed_from' => 'registered' ) );
+WPCPM_People_Views::$rows = array( array( 'state' => 'enrolled', 'track' => 'marketing' ) );
+ck( 'taking off counts from the enrollments: one the list does not hold yet keeps the track, and one the list still holds, long gone, does not',
+    array( $behind instanceof WP_Error ? $behind->get_error_message() : $behind, $page_says, WPCPM_Track_Publish::take_down( 7, 5 ), count( WPCPM_Track_Store::$unpublished ) ),
+    array( '1 student is on this track now. Move them to another track first.', array( 'now' => 0, 'past' => 0 ), 7, 1 ) );
 
 fresh_run();
 WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 3 );

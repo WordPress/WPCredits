@@ -2233,19 +2233,15 @@ ck( 'and three columns asked for with no contact to put in the third are the two
     ),
     array( true, false, false ) );
 
-// A program manager's Resources, on the Administrator Dashboard, end with the ways on: the
-// settings, and in wp-admin the program's overview and the tools, under a heading of the column's own kind and
-// in the Updates column's list, so every piece is one the section already wears, after the note
-// under Need help?. Only there, and only for somebody who holds the capability every one of the
-// three screens asks for.
+// An Administrator's Resources end with the way to Settings, under a heading of the column's own
+// kind and in the Updates column's list, so every piece is one the section already wears, after the
+// note under Need help?. Only there, and only for somebody who holds the capability Settings asks for.
 $GLOBALS['uid']        = 4;
 $administrator_section = WPCPM_Handbook_Assistant::render_resources( 'administrator' );
 $manager_links         = '<h3 class="wpcpm-student__heading">For administrators</h3><ul class="wpcpm-updates">'
 	. '<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="https://example.test/administrator-dashboard/?view=settings">Settings</a></li>'
-	. '<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="https://example.test/wp-admin/admin.php?page=wpcpm">Overview</a></li>'
-	. '<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="https://example.test/wp-admin/admin.php?page=wpcpm-tools">Tools</a></li>'
 	. '</ul>';
-ck( 'an Administrator\'s Resources end with Settings, and wp-admin\'s Overview and Tools, under their own heading, in the Updates column\'s list, after the note under Need help?',
+ck( 'an Administrator\'s Resources end with Settings, under a heading of its own, in the Updates column\'s list, after the note under Need help?',
     array(
         substr( $administrator_section, -strlen( $manager_links . '</div></section>' ) ) === $manager_links . '</div></section>',
         false !== strpos( $administrator_section, 'handbook.</p>' . $manager_links ),

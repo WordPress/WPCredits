@@ -221,11 +221,7 @@ class WPCPM_Dashboards {
 		// Mentor applications view, which the sentence then names; the Institutions screen at its Accounts tab,
 		// where the accounts the sentence asks for are made, rather than the queue it opens on; the
 		// Sponsors screen at its Accounts tab, where the accounts the sentence asks for are made, or once it has moved
-		// All sponsors, where they are made then; every other screen at its own address.
-		$screens = array(
-			'administrators' => 'admin.php?page=wpcpm-administrators',
-		);
-
+		// All sponsors, where they are made then; an Administrator where their own work starts.
 		$site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 
 		if ( 'students' === $module ) {
@@ -237,7 +233,7 @@ class WPCPM_Dashboards {
 		} elseif ( 'sponsors' === $module ) {
 			$screen = WPCPM_Admin_Redirects::sponsors( 'accounts' );
 		} else {
-			$screen = admin_url( $screens[ $module ] );
+			$screen = WPCPM_Admin_Redirects::home();
 		}
 
 		return esc_html( self::empty_sentence( $module ) ) . ' <a href="' . esc_url( $screen ) . '">'
@@ -248,8 +244,7 @@ class WPCPM_Dashboards {
 	 * What a program manager is told when an audience's dashboard has nothing to show, before the
 	 * link `nothing_to_show()` adds to the screen that fixes it.
 	 *
-	 * Public, because the Overview says the administrators' sentence when nothing waits for a
-	 * decision, and a sentence written out twice is two sentences the day one of them is reworded.
+	 * Public, so that a page that says one of these sentences never writes it out a second time.
 	 *
 	 * @param string $module Module ID, `students`, `mentors`, `institutions`, `administrators` or `sponsors`.
 	 * @return string The sentence, translated and not escaped; '' for an ID no audience has.

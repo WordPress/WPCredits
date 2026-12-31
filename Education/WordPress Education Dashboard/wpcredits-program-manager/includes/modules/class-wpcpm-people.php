@@ -566,6 +566,111 @@ final class WPCPM_People {
 	}
 
 	/**
+	 * How many students each track has, from the record, by the track an enrollment names and never by the words of its
+	 * state: a student waiting for graduation is on their track, and "Pending graduation" names none.
+	 *
+	 * - `now`: every live enrollment whose program is not over (`WPCPM_Enrollment_States::current_states()`).
+	 * - `past`: every closed one that entered the program, with an account or without: an Administrator, a mentor and a
+	 *   school read its answers with the track's questions. Left out: Spam, and one declined while it waited for a decision
+	 *   (`never_entered()`).
+	 *
+	 * The record's alone, with no `$source`: a copy's status does not say which track a finished student was on.
+	 *
+	 * @return array<string,array{now:int,past:int}> Track key => counts; a track nobody was on is not in it.
+	 */
+	public static function counts_by_track(): array {
+		return self::tally( self::listed_enrollments() );
+	}
+
+	/**
+	 * How many students one track has, by the rule of `counts_by_track()`, read from the enrollments themselves and not
+	 * from the list view, whose row of a student may be behind: what decides whether a track is taken off the live site.
+	 *
+	 * @param string $track A track's key.
+	 * @return array{now:int,past:int}
+	 */
+	public static function count_on_track( $track ): array {
+		$rows = array();
+
+		foreach ( WPCPM_Enrollments::on_track( $track ) as $post_id ) {
+			$rows[] = array(
+				'post_id' => $post_id,
+				'track'   => (string) $track,
+				'state'   => get_post_meta( $post_id, WPCPM_Enrollments::META_STATE, true ),
+			);
+		}
+
+		return self::tally( $rows )[ (string) $track ] ?? array(
+			'now'  => 0,
+			'past' => 0,
+		);
+	}
+
+	/**
+	 * Rows counted by their track, as `counts_by_track()` tells it.
+	 *
+	 * @param array[] $rows Each with its `track`, its `state` and its `post_id`.
+	 * @return array<string,array{now:int,past:int}>
+	 */
+	private static function tally( array $rows ): array {
+		$now    = WPCPM_Enrollment_States::current_states();
+		$past   = array_diff( WPCPM_Enrollment_States::closed_states(), array( WPCPM_Enrollment_States::SPAM ) );
+		$counts = array();
+		$never  = self::never_entered( $rows );
+
+		foreach ( $rows as $at => $row ) {
+			$track = isset( $row['track'] ) && is_scalar( $row['track'] ) ? (string) $row['track'] : '';
+			$state = isset( $row['state'] ) && is_string( $row['state'] ) ? $row['state'] : '';
+			$group = in_array( $state, $now, true ) ? 'now' : ( in_array( $state, $past, true ) ? 'past' : '' );
+
+			if ( '' === $track || '' === $group || isset( $never[ $at ] ) ) {
+				continue;
+			}
+
+			if ( ! isset( $counts[ $track ] ) ) {
+				$counts[ $track ] = array(
+					'now'  => 0,
+					'past' => 0,
+				);
+			}
+
+			++$counts[ $track ][ $group ];
+		}
+
+		return $counts;
+	}
+
+	/**
+	 * The rows that are of somebody declined while they waited for a decision: Not continuing, closed
+	 * straight from the registration, as "My programs" leaves it out (`WPCPM_Student_Report_Form::tracks_of()`). The list
+	 * does not hold what a row was closed from, so it is read from the enrollments, for these rows alone and all at once.
+	 * The record of before the move cannot tell such a one from a student who began, and says it began.
+	 *
+	 * @param array[] $rows The rows.
+	 * @return array<int|string,int> The row's key => its enrollment.
+	 */
+	private static function never_entered( array $rows ): array {
+		$declined = array();
+
+		foreach ( $rows as $at => $row ) {
+			if ( WPCPM_Enrollment_States::NOT_MOVING_FORWARD === ( $row['state'] ?? '' ) && is_scalar( $row['post_id'] ?? null ) && (int) $row['post_id'] > 0 ) {
+				$declined[ $at ] = (int) $row['post_id'];
+			}
+		}
+
+		if ( array() !== $declined ) {
+			_prime_post_caches( array_values( array_unique( $declined ) ), false, true );
+		}
+
+		return array_filter(
+			$declined,
+			static function ( $post_id ) {
+				return WPCPM_Enrollment_States::REGISTERED === get_post_meta( $post_id, WPCPM_Enrollments::META_CLOSED_FROM, true );
+			}
+		);
+	}
+
+	/**
 	 * Whether an account has a Student Report Card.
 	 *
 	 * The copies: `WPCPM_Students_Dashboard::is_student()`, the Student role or a student record ID on the account. From

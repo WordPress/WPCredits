@@ -21,7 +21,7 @@
  *   same ticks.
  * - The notice after a delete says what went, what was refused and why, and when to try again,
  *   and a press refused as a whole says why nothing was deleted.
- * - **While the finder is not listed, every press comes back to the Tools screen, which says what happened once**: the
+ * - **While the finder is not listed, every press goes on to Settings, at Site checks, and nothing is left to say**: the
  *   finder has no page then, and its own address would answer with WordPress's permission error.
  * - The log holds no name and no address, and offers View copy behind a nonce keyed to the copy;
  *   a copy opens whole for a manager, and not at all once it is erased.
@@ -100,7 +100,8 @@ function number_format_i18n( $n ) { return (string) $n; }
 function wp_date( $f, $t = null ) { return gmdate( $f, null === $t ? time() : (int) $t ); }
 function human_time_diff( $a, $b = null ) { return '2 hours'; }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
-function add_query_arg( $key, $value, $url ) { return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . $key . '=' . rawurlencode( (string) $value ); }
+/** One argument and its value, or a list of them as the Settings view gives it, then the address. */
+function add_query_arg( $key, $value, $url = null ) { return is_array( $key ) ? $value . ( false === strpos( $value, '?' ) ? '?' : '&' ) . http_build_query( $key ) : $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . $key . '=' . rawurlencode( (string) $value ); }
 function wp_create_nonce( $action ) { return 'n-' . $action; }
 function wp_nonce_url( $url, $action ) { return $url . '&_wpnonce=' . wp_create_nonce( $action ); }
 // Core's fields, as it prints them, ids included, so a screen that gives two elements one id shows it.
@@ -281,7 +282,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-vault.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-delete.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
-// The Tools screen, which the finder's presses come back to while it has no page of its own.
+// The Tools screen, which lists the finder while it has a page.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
 // The reader, the freeze and the UTC form the freeze's line writes its time in: the setting off and nothing frozen in
 // every block but the one about them.
@@ -289,12 +290,19 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
 
-/** The registry, holding the finder alone: what the Tools screen draws its cards and its notices from. */
+/** The registry, holding the finder alone: what the Tools screen draws its cards from. */
 class WPCPM_Tools {
 	public static function all() { return array( 'duplicate-finder' => $GLOBALS['finder'] ); }
 	public static function listed() { return array_filter( self::all(), static function ( $tool ) { return $tool->listed(); } ); }
 	public static function get( $id ) { return 'duplicate-finder' === $id ? $GLOBALS['finder'] : null; }
 }
+
+/** The Administrator Dashboard, whose Settings view holds Site checks; '' while it has no page. */
+class WPCPM_Administrators_Dashboard {
+	public static function page_url() { return $GLOBALS['dashboard_page']; }
+	public static function view_url( $view = '' ) { return $GLOBALS['dashboard_page'] . '?wpcpm_view=' . $view; }
+}
+$GLOBALS['dashboard_page'] = 'https://example.test/administrator-dashboard/';
 
 $fails = 0;
 $total = 0;
@@ -392,23 +400,6 @@ function page( array $get = array(), array $post = array() ) {
 }
 
 /**
- * The notices the Tools screen draws for the next request of the person who pressed: somebody of an id of their own who
- * holds the same user meta, since a flash is remembered for its reader for the length of a request.
- *
- * @return string[] Each notice's whole markup.
- */
-function tools_notices() {
-	$from             = $GLOBALS['uid'];
-	$GLOBALS['uid']   = 1000 + $from;
-	$GLOBALS['umeta'][ $GLOBALS['uid'] ] = isset( $GLOBALS['umeta'][ $from ] ) ? $GLOBALS['umeta'][ $from ] : array();
-
-	door( array( new WPCPM_Admin(), 'render_tools' ) );
-	preg_match_all( '#<div class="notice .*?</div>#s', $GLOBALS['html'], $found );
-
-	return $found[0];
-}
-
-/**
  * Whether the markup holds this text.
  *
  * @param string $html   Markup.
@@ -483,7 +474,7 @@ $GLOBALS['usermeta'] = array( array( 'user_id' => 9, 'meta_key' => 'wpcpm_studen
 $finder = new WPCPM_Duplicate_Finder();
 $ada    = WPCPM_Duplicate_Rules::key( 'ada@example.test' );
 $url    = 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder';
-$tools  = 'https://example.test/wp-admin/admin.php?page=wpcpm-tools';
+$checks = 'https://example.test/administrator-dashboard/?wpcpm_view=settings&wpcpm_settings=checks';
 
 /* ---- the tool ------------------------------------------------------------ */
 
@@ -789,15 +780,15 @@ $out                                         = door( array( $finder, 'handle_del
 $_POST                                       = array();
 unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
 $html = page();
-ck( 'a Delete pressed in site mode, frozen or not, deletes nothing and comes back to the Tools screen, and the finder\'s own page would still say the retired sentence once and nothing else',
+ck( 'a Delete pressed in site mode, frozen or not, deletes nothing and goes on to Site checks, and the finder\'s own page would still say the retired sentence once and nothing else',
 	array( $out, $html, WPCPM_Duplicates_Scan::report()['counts']['addresses'] ),
-	array( 'redirect ' . $tools, $site_list, 3 ) );
+	array( 'redirect ' . $checks, $site_list, 3 ) );
 
 $GLOBALS['uid'] = 35;
 $out            = door( array( $finder, 'handle_scan' ) );
 $scan_flash     = WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH );
-ck( 'Scan now pressed in site mode starts nothing, leaves the outcome retired and not an error, and comes back to the Tools screen',
-	array( $out, $scan_flash, WPCPM_Duplicates_Scan::is_running(), page() ), array( 'redirect ' . $tools, array( 'status' => 'retired' ), false, $site_list ) );
+ck( 'Scan now pressed in site mode starts nothing, leaves no outcome, and goes on to Site checks',
+	array( $out, $scan_flash, WPCPM_Duplicates_Scan::is_running(), page() ), array( 'redirect ' . $checks, '', false, $site_list ) );
 
 ck( 'the Tools screen\'s line for the tool says it is retired, before it asks whether Airtable is connected',
 	array( $finder->status_line(), ( static function () { $GLOBALS['connected'] = false; $line = $GLOBALS['finder']->status_line(); $GLOBALS['connected'] = true; return $line; } )() ),
@@ -855,19 +846,17 @@ $GLOBALS['uid'] = 1;
 
 /* ---- a form left open from before the switch ------------------------------------------------ */
 
-echo "\n=== A form left open from before the switch comes back to the Tools screen ===\n";
+echo "\n=== A form left open from before the switch goes on to Site checks ===\n";
 
-$retired_notice = '<div class="notice notice-warning is-dismissible"><p>' . esc_html( $retired ) . '</p></div>';
-$cancel_notice  = '<div class="notice notice-info is-dismissible"><p>Scan canceled. The last list stays.</p></div>';
-$running_state  = array( 'phase' => 'students', 'started' => 1, 'touched' => 1 );
-$presses        = array(
-	'Scan now'                                     => array( 'handle_scan', null, $retired_notice ),
-	'Scan now, a scan still going from before'     => array( 'handle_scan', $running_state, $retired_notice ),
-	'Cancel'                                       => array( 'handle_cancel', $running_state, $cancel_notice ),
-	'Delete'                                       => array( 'handle_delete', null, $retired_notice ),
+$running_state = array( 'phase' => 'students', 'started' => 1, 'touched' => 1 );
+$presses       = array(
+	'Scan now'                                 => array( 'handle_scan', null ),
+	'Scan now, a scan still going from before' => array( 'handle_scan', $running_state ),
+	'Cancel'                                   => array( 'handle_cancel', $running_state ),
+	'Delete'                                   => array( 'handle_delete', null ),
 );
-$press_uid      = 40;
-$switch_was     = $GLOBALS['switch'];
+$press_uid     = 40;
+$switch_was    = $GLOBALS['switch'];
 
 // Deleting switched off, so a Delete with the setting off is refused before Airtable is asked.
 $GLOBALS['switch'] = false;
@@ -888,14 +877,13 @@ foreach ( $presses as $pressed => $press ) {
 		$left  = WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH );
 
 		if ( $press_on ) {
-			$said = array( tools_notices(), tools_notices() );
-			ck( $pressed . ', the setting on: back to the Tools screen, which says what happened once and not a second time',
-				array( $out, $said ),
-				array( 'redirect ' . $tools, array( array( $press[2] ), array() ) ) );
+			ck( $pressed . ', the setting on: on to Site checks, with no message left for a page that would say it later',
+				array( $out, $left ),
+				array( 'redirect ' . $checks, '' ) );
 		} else {
-			ck( $pressed . ', the setting off: back to the finder\'s own screen, and the Tools screen neither says it nor uses it up',
-				array( $out, tools_notices(), is_array( $left ), WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH ) === $left ),
-				array( 'redirect ' . $url, array(), true, true ) );
+			ck( $pressed . ', the setting off: back to the finder\'s own screen, with what happened',
+				array( $out, is_array( $left ) ),
+				array( 'redirect ' . $url, true ) );
 		}
 	}
 }
@@ -911,7 +899,7 @@ foreach ( array( 'on' => true, 'off' => false ) as $press_state => $press_on ) {
 	}
 
 	$out = door( array( $finder, 'handle_tick' ) );
-	ck( 'the progress tick, the setting ' . $press_state . ': JSON and no redirect, no scan left going, and no message for the Tools screen',
+	ck( 'the progress tick, the setting ' . $press_state . ': JSON and no redirect, no scan left going, and no message left',
 		array( is_array( $out ) && true === $out['success'], WPCPM_Duplicates_Scan::is_running(), WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH ) ),
 		array( true, false, '' ) );
 }
@@ -982,9 +970,9 @@ foreach ( $denied_posts as $asked_how => $denied_post ) {
 	$before = $GLOBALS['opts'];
 	$ended  = denied( true, $finder_page, $denied_post );
 	$kept   = $GLOBALS['opts'] === $before;
-	ck( 'the finder\'s address ' . $asked_how . ', the setting on: a manager is sent to the Tools screen, which says the retired sentence once and not a second time, and nothing is saved',
-		array( $ended[0], $kept, tools_notices(), tools_notices() ),
-		array( 'redirect ' . $tools, true, array( $retired_notice ), array() ) );
+	ck( 'the finder\'s address ' . $asked_how . ', the setting on: an Administrator is sent to Site checks, no message is left, and nothing is saved',
+		array( $ended, $kept ),
+		array( array( 'redirect ' . $checks, '' ), true ) );
 }
 
 ck( 'a person who cannot manage the program is not redirected from the finder\'s address, and no message is left', array( denied( true, $finder_page, array(), false ), denied( true, $finder_page, $denied_posts['posted to by Review selection (POST)'], false ) ), array( array( 'returned', '' ), array( 'returned', '' ) ) );
@@ -1005,21 +993,16 @@ ck( 'a page whose name differs from the finder\'s by a capital, a space, a sign 
 $denied_slashed = array();
 foreach ( array( 'wpcpm-tool-duplicate-finder/', '/wpcpm-tool-duplicate-finder', '\\wpcpm-tool-duplicate-finder\\' ) as $slashed ) {
 	$denied_slashed[ $slashed ] = denied( true, $slashed );
-	$denied_slashed[ $slashed ] = array( $denied_slashed[ $slashed ][0], tools_notices() );
 }
-ck( 'the finder\'s name with a slash round it is the finder\'s page to WordPress, and is sent to the Tools screen like it',
+ck( 'the finder\'s name with a slash round it is the finder\'s page to WordPress, and is sent to Site checks like it',
 	array_unique( $denied_slashed, SORT_REGULAR ),
-	array( 'wpcpm-tool-duplicate-finder/' => array( 'redirect ' . $tools, array( $retired_notice ) ) ) );
+	array( 'wpcpm-tool-duplicate-finder/' => array( 'redirect ' . $checks, '' ) ) );
+
+$GLOBALS['dashboard_page'] = '';
+ck( 'and while the Administrator Dashboard has no page, to the Settings screen of wp-admin', denied( true, $finder_page ), array( 'redirect https://example.test/wp-admin/admin.php?page=wpcpm-settings', '' ) );
+$GLOBALS['dashboard_page'] = 'https://example.test/administrator-dashboard/';
 ck( 'the finder\'s name in the address alone, with no page named by WordPress, is not redirected', denied( true, $finder_page, array(), true, false ), array( 'returned', '' ) );
 ck( 'with the setting off the finder\'s address is not redirected, opened or posted to, and no message is left', array( denied( false, $finder_page ), denied( false, $finder_page, $denied_posts['posted to by Review selection (POST)'] ) ), array( array( 'returned', '' ), array( 'returned', '' ) ) );
-
-// A delete the switch overtook says on the Tools screen what it says on the finder's own.
-$GLOBALS['uid']     = ++$press_uid;
-$GLOBALS['on_site'] = true;
-WPCPM_Flash::set( WPCPM_Duplicate_Finder::FLASH, array( 'status' => 'deleted', 'deleted' => array( 'students' => 1 ), 'until' => 1798423200 ) );
-ck( 'a delete that went through before the switch says what it deleted, in its own words',
-	tools_notices(),
-	array( '<div class="notice notice-success is-dismissible"><p>Deleted 1 row: Students 1, Students Reports 0, Feedback 0. A sealed copy of each is kept until 28 December 2026.</p></div>' ) );
 
 delete_option( WPCPM_Duplicates_Scan::OPT_STATE );
 $GLOBALS['switch']  = $switch_was;
@@ -1229,8 +1212,8 @@ ck( 'and with the setting off again both are today\'s', $dl_draw( false ), array
 
 echo "\n=== Out of the menu once the site keeps the record, the daily erase still running ===\n";
 
-// The Tools registry lists a tool in the menu, on the Tools screen and on the Overview only while the tool says it is
-// listed (bin/test-admin-menu.php holds the three), and boots every tool it holds, listed or not. So the finder, out of
+// The Tools registry lists a tool in the menu and on the Tools screen only while the tool says it is listed
+// (bin/test-admin-menu.php holds the two), and boots every tool it holds, listed or not. So the finder, out of
 // sight, is still booted, and its boot still puts the daily erase of the sealed copies on its hook and on the clock:
 // a copy past its thirty days is erased by the hook as it is with the tool in the menu.
 $listed_by_state = array();

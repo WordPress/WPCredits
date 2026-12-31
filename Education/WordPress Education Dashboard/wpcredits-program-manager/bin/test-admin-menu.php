@@ -1,18 +1,14 @@
 <?php
 /**
- * The WPCredits Program menu, and what the two screens the plugin draws of its own parts say.
+ * The WPCredits Program menu, and what the screen the plugin draws of its own tools says.
  *
- * One top-level entry, WPCredits Program, and under it every screen titled with its own name:
- * Overview, a screen per audience, Tools and a screen per tool, then Settings. The Overview and the
- * Tools screen call the program's parts what the Settings screen and the Administrator guide call
- * them, audiences and tools. Never modules: the word named the audiences on the Overview and the
- * tools in the menu, one word for two things a screen apart. Never "program manager" either: the
+ * One top-level entry, WPCredits Program, and under it Settings, once every screen is on the Administrator Dashboard:
+ * each audience's screen, and Tools with a screen per tool, are listed above it only until they have moved, each titled
+ * with its own name. The Tools screen calls the program's parts what the Settings screen and the Administrator guide
+ * call them, audiences and tools. Never modules: one word for two things. Never "program manager" either: the
  * people who run the program are the Administrators in every string, guide and block description a
  * person reads. Drawn through the real admin class, the real audiences and the real tools, so the
  * words checked are the ones an Administrator reads.
- * What the Overview shows and how it lays it out is bin/test-overview.php's; here it is drawn on a
- * new site, through the menu's own entry, for its title and its words, and for what its Tools card
- * says beside the Tools screen.
  *
  * The same words beyond the screens: the plugin's description, its readme and the blocks that draw
  * the two Report Cards; a menu path written one way, with ">"; and the tools the Settings screen
@@ -39,7 +35,7 @@ $GLOBALS['opts']    = array();
 $GLOBALS['filters'] = array();
 $GLOBALS['menu']    = array();
 $GLOBALS['submenu'] = array();
-$GLOBALS['caps']    = true; // The menu and both screens are a manager's.
+$GLOBALS['caps']    = true; // The menu and the screen are a manager's.
 
 class WP_Error {
 	private $code, $data;
@@ -77,7 +73,6 @@ function absint( $v ) { return abs( (int) $v ); }
 function esc_url_raw( $u ) { return (string) $u; }
 function current_time( $type, $gmt = 0 ) { return 'mysql' === $type ? gmdate( 'Y-m-d H:i:s' ) : time(); }
 function wp_date( $format, $timestamp = null ) { return gmdate( $format, (int) $timestamp ); }
-// The Overview's syncs on a new site: at Greenwich, with nothing scheduled.
 function wp_timezone() { return new DateTimeZone( 'UTC' ); }
 function wp_next_scheduled( $hook ) { return false; }
 function wp_die( $m = '' ) { throw new Exception( 'wp_die: ' . $m ); }
@@ -98,22 +93,30 @@ function add_menu_page( $page_title, $menu_title, $capability, $slug, $callback 
 	return 'toplevel_page_' . $slug;
 }
 
+// As WordPress does, the first entry under a parent brings the parent's own row with it, unless it is that row.
 function add_submenu_page( $parent, $page_title, $menu_title, $capability, $slug, $callback = '' ) {
+	if ( array() === $GLOBALS['submenu'] && $slug !== $parent ) {
+		$own                  = end( $GLOBALS['menu'] );
+		$GLOBALS['submenu'][] = array( $own[0], $own[1], $parent, $own[3], $parent );
+	}
+
 	$GLOBALS['submenu'][] = array( $page_title, $menu_title, $slug, $capability, $parent );
 
 	return $parent . '_page_' . $slug;
 }
 
+function remove_submenu_page( $parent, $slug ) {
+	$GLOBALS['submenu'] = array_values( array_filter( $GLOBALS['submenu'], static function ( $entry ) use ( $parent, $slug ) { return $parent !== $entry[4] || $slug !== $entry[2]; } ) );
+}
+
 /*
  * What the tools' own lines read, stood in for the one answer each gives here: the checker's last
  * run, the tracks and the notices. Each answers "nothing yet", so every line is the one a new site
- * shows. What the Overview reads of the program, through the Administrator Dashboard's cards, is
- * bin/stubs/overview-reads.php's, which the Overview's own suite shares, and there too a new site
- * holds nothing: its stand-ins also give the mentors sync's column names beside the Mentor Status
+ * shows. What the menu's lines count of the program is bin/stubs/program-reads.php's, and there too a new site
+ * holds nothing: its stand-ins give the mentors sync's column names beside the Mentor Status
  * Checker's settings, the last duplicates scan, and the queues the Institutions and Sponsors
  * entries count for their bubbles. The sponsors' reports are not stood in: the real Sponsors module
- * loaded below calls into the report classes wherever they exist, so they are left out, and the
- * cards leave the Sponsor reports tile out with them, as a new site has no report to count.
+ * loaded below calls into the report classes wherever they exist.
  */
 
 class WPCPM_Mentor_Checker_Runner {
@@ -134,7 +137,7 @@ class WPCPM_Notices {
 	}
 }
 
-require_once __DIR__ . '/stubs/overview-reads.php';
+require_once __DIR__ . '/stubs/program-reads.php';
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 /** The schools' own page, as far as `WPCPM_Admin_Redirects::institutions_moved()` asks: published. */
@@ -144,9 +147,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
 // The Settings screen the menu's last entry opens, which the admin class holds.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
-// The Overview the menu's first entry opens, and what it reads: the Administrator Dashboard's cards,
-// its page, the semesters the cards count in, and the dashboards' sentence for nothing waiting.
-require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-overview.php';
+// The Administrator Dashboard's page, which decides what is still in the menu.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-presence.php';
@@ -199,7 +200,7 @@ function ck( $label, $actual, $expected ) {
 /**
  * One of the admin class's screens, as a manager opening it sees it.
  *
- * @param string $screen `render_overview` or `render_tools`.
+ * @param string $screen `render_tools`.
  * @return string The screen's markup.
  */
 function draw( $screen ) {
@@ -274,7 +275,7 @@ foreach ( $GLOBALS['menu'] as $entry ) {
 	$top[] = array( $entry[0], $entry[1], $entry[2] );
 }
 
-ck( 'the one top-level entry is the plugin, called WPCredits Program, and it opens the Overview',
+ck( 'the one top-level entry is the plugin, called WPCredits Program',
     $top,
     array( array( 'WPCredits Program', 'WPCredits Program', 'wpcpm' ) ) );
 
@@ -286,15 +287,13 @@ foreach ( $GLOBALS['submenu'] as $entry ) {
 
 // Each page's title, then the menu's line for it, then its address. A page's title is what the
 // browser's tab and the screen's heading say, so it is the screen's own name and nothing else.
-ck( 'under it, in order: the Overview, the five audiences, Tools with each tool indented under it, then Settings, each page titled with its own name',
+ck( 'while nothing has moved, under it, in order: the four audiences, Tools with each tool indented under it, then Settings, each page titled with its own name, and no row of the plugin\'s own',
     $under,
     array(
-        array( 'Overview', 'Overview', 'wpcpm' ),
         array( 'Students', 'Students', 'wpcpm-students' ),
         array( 'Mentors', 'Mentors', 'wpcpm-mentors' ),
         array( 'Institutions', 'Institutions', 'wpcpm-institutions' ),
         array( 'Sponsors', 'Sponsors', 'wpcpm-sponsors' ),
-        array( 'Administrators', 'Administrators', 'wpcpm-administrators' ),
         array( 'Tools', 'Tools', 'wpcpm-tools' ),
         array( 'Header notices', "-\u{2009}Header notices", 'wpcpm-tool-header-notices' ),
         array( 'Emails', "-\u{2009}Emails", 'wpcpm-tool-emails' ),
@@ -309,6 +308,10 @@ ck( 'under it, in order: the Overview, the five audiences, Tools with each tool 
 ck( 'the Settings page asks, as it loads, whether its address has a new place',
     $GLOBALS['hooked']['load-wpcpm_page_wpcpm-settings'] ?? null,
     array( array( 'WPCPM_Admin_Redirects', 'handle_settings_page' ) ) );
+// The address the old Overview had is still a page, for a bookmark, and is met the same way.
+ck( 'so does the plugin\'s own address, which held the old Overview',
+    $GLOBALS['hooked']['load-toplevel_page_wpcpm'] ?? null,
+    array( array( 'WPCPM_Admin_Redirects', 'handle_program_page' ) ) );
 
 // Core passes a menu title through wptexturize(), which turns a hyphen with a space or an edge on
 // both sides into an en dash; the house rule is plain hyphens, so no title may hold one. The
@@ -331,25 +334,7 @@ ck( 'and every entry is a program manager\'s, under the plugin\'s own entry',
     array_values( array_unique( array_merge( array_column( $GLOBALS['menu'], 3 ), array_column( $GLOBALS['submenu'], 3 ), array_column( $GLOBALS['submenu'], 4 ) ) ) ),
     array( 'wpcpm_manage_program', 'wpcpm' ) );
 
-echo "\n=== The Overview ===\n";
-
-$overview = draw( 'render_overview' );
-$titles   = array();
-
-foreach ( $GLOBALS['submenu'] as $entry ) {
-	$titles[ $entry[2] ] = $entry[0];
-}
-
-preg_match_all( '#<h1>(.*?)</h1>#s', $overview, $h1 );
-
-ck( 'the Overview\'s heading is its name, as the menu titles the page',
-    array( array_map( 'words_of', $h1[1] ), $titles['wpcpm'] ),
-    array( array( 'Overview' ), 'Overview' ) );
-
-// Every word on the page: the Overview's own, the audiences' syncs, and each tool's name and line.
-ck( 'and nothing on the Overview says module, the audiences\' syncs and the tools\' names and status lines included',
-    modules_in( words_of( $overview ) ),
-    array() );
+$titles = array_column( $GLOBALS['submenu'], 0, 2 );
 
 echo "\n=== The Tools screen ===\n";
 
@@ -400,27 +385,6 @@ function card_lines( $html ) {
 	return $lines;
 }
 
-/**
- * What the Overview's Tools card says of each tool, in the card's table: whether its words are the
- * warning a tool that cannot run gives, and the words.
- *
- * @param string $html The Overview.
- * @return array<string, array> The tool's name => whether it warns, and its words.
- */
-function overview_lines( $html ) {
-	$card = preg_match( '#<div class="wpcpm-card"><h2>Tools</h2>(.*?)</div>#s', $html, $found ) ? $found[1] : '';
-
-	preg_match_all( '#<tr><th scope="row"><a href="[^"]*">(.*?)</a></th><td>(.*?)</td></tr>#s', $card, $rows, PREG_SET_ORDER );
-
-	$lines = array();
-
-	foreach ( $rows as $row ) {
-		$lines[ words_of( $row[1] ) ] = array( 1 === preg_match( '#^<span class="wpcpm-warning">[^<]*</span>$#', $row[2] ), words_of( $row[2] ) );
-	}
-
-	return $lines;
-}
-
 // A tool that cannot run says why on its card, as a warning, in its own words: the Student Duplicate
 // Finder needs Airtable, and Need help? needs its switch and a provider and no Airtable at all. The
 // Mentor Status Checker needs no Airtable since 1.122.33 (the applications selected on this site are
@@ -428,8 +392,6 @@ function overview_lines( $html ) {
 // warning. Emails needs nothing, and counts what its log holds, which on a new site is nothing. On a
 // new site nothing is connected and no provider is set. The line is the card's status line either way,
 // with its rule above it, and its words the warning for a tool that cannot run.
-// The Overview's Tools card says the same of each tool, the same warning included, in a row of its
-// own: both screens print a tool's line the one way (`WPCPM_Admin::render_tool_status()`).
 $airtable_missing = 'Airtable is not connected yet, so this tool cannot run.';
 $new_site_lines   = array(
 	'Header notices'           => array( array( 'wpcpm-tool-status', false, 'No notices are showing.' ) ),
@@ -439,15 +401,10 @@ $new_site_lines   = array(
 	'Student Duplicate Finder' => array( array( 'wpcpm-tool-status', true, $airtable_missing ) ),
 	'Track Builder'            => array( array( 'wpcpm-tool-status', false, '0 tracks, 0 published.' ) ),
 );
-$new_site_rows    = array();
 
-foreach ( $new_site_lines as $tool_name => $tool_lines ) {
-	$new_site_rows[ $tool_name ] = array( $tool_lines[0][1], $tool_lines[0][2] );
-}
-
-ck( 'on a new site, a tool that cannot run says why on its card, its status line holding the warning in its own words, and a tool that can run its status line; and the Overview\'s Tools card says the same of every tool, row for row',
-    array( card_lines( $tools_screen ), overview_lines( $overview ) ),
-    array( $new_site_lines, $new_site_rows ) );
+ck( 'on a new site, a tool that cannot run says why on its card, its status line holding the warning in its own words, and a tool that can run its status line',
+    card_lines( $tools_screen ),
+    $new_site_lines );
 
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array( 'handbook_enabled' => false );
 $switched_off                                = card_lines( draw( 'render_tools' ) );
@@ -487,21 +444,6 @@ ck( 'Need help? switched off says so as its warning, and with Airtable connected
             'Track Builder'            => array( array( 'wpcpm-tool-status', false, '0 tracks, 0 published.' ) ),
         ),
     ) );
-
-// A site whose filter takes every tool away still gets a screen that says so, in the screen's word.
-$GLOBALS['filters']['wpcpm_tools'] = function () {
-	return array();
-};
-forget_tools();
-
-$no_tools = draw( 'render_tools' );
-
-unset( $GLOBALS['filters']['wpcpm_tools'] );
-forget_tools();
-
-ck( 'with no tool registered, the Tools screen says there are none, in its own word',
-    array( words_of( preg_match( '#<div class="wpcpm-card"><p>(.*?)</p></div>#s', $no_tools, $none ) ? $none[1] : '' ), modules_in( words_of( $no_tools ) ) ),
-    array( 'No tools are registered.', array() ) );
 
 echo "\n=== The plugin's screens say audiences and tools ===\n";
 
@@ -1055,7 +997,7 @@ class WPCPM_People_Views {
 	}
 }
 
-/** The Administrator Dashboard's page, which the Overview's map asks for once the setting is on: this site has none. */
+/** The Administrator Dashboard's page: this site has none until a check publishes it. */
 function get_permalink( $post = 0 ) {
 	return ! empty( $GLOBALS['moved_page'] ) && (int) $post === (int) $GLOBALS['moved_page'] ? 'https://example.test/administrator-dashboard/' : false;
 }
@@ -1082,18 +1024,16 @@ foreach ( array( 'off' => false, 'on' => true ) as $state => $on ) {
 
 	$pages     = array_column( $GLOBALS['submenu'], 2 );
 	$tools_now = draw( 'render_tools' );
-	$over_now  = draw( 'render_overview' );
 
 	$tools_there[ $state ] = array(
-		'menu'     => array_values( array_filter( $pages, static function ( $page ) { return 0 === strpos( $page, 'wpcpm-tool-' ); } ) ),
-		'cards'    => array_keys( card_lines( $tools_now ) ),
-		'overview' => array_keys( overview_lines( $over_now ) ),
+		'menu'  => array_values( array_filter( $pages, static function ( $page ) { return 0 === strpos( $page, 'wpcpm-tool-' ); } ) ),
+		'cards' => array_keys( card_lines( $tools_now ) ),
 	);
-	// The finder's name and its address anywhere on the two screens, and whether the menu holds a page at its address,
+	// The finder's name and its address anywhere on the screen, and whether the menu holds a page at its address,
 	// beside an address no tool has.
 	$named_there[ $state ] = array(
-		false !== strpos( $tools_now . $over_now, 'Student Duplicate Finder' ),
-		false !== strpos( $tools_now . $over_now, $finder_slug ),
+		false !== strpos( $tools_now, 'Student Duplicate Finder' ),
+		false !== strpos( $tools_now, $finder_slug ),
 		in_array( $finder_slug, $pages, true ),
 		in_array( 'wpcpm-tool-nope', $pages, true ),
 	);
@@ -1120,7 +1060,7 @@ $checker_was               = $moved_pages();
 $GLOBALS['moved_page']     = 77;
 $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = 77;
 $checker_now               = $moved_pages();
-$checker_screens           = array( draw( 'render_tools' ), draw( 'render_overview' ), array_key_exists( 'mentor-status-checker', WPCPM_Tools::all() ) );
+$checker_screens           = array( draw( 'render_tools' ), array_key_exists( 'mentor-status-checker', WPCPM_Tools::all() ) );
 $GLOBALS['moved_page']     = 0;
 unset( $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] );
 $GLOBALS['people_on_site'] = true;
@@ -1139,29 +1079,26 @@ $GLOBALS['sponsors_here'] = false;
 $GLOBALS['moved_page'] = 0;
 $moved_no_page = $moved_pages();
 list( $GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['opts'], $GLOBALS['people_on_site'] ) = $moved_kept;
-$moved_three = array( 'wpcpm-institutions', 'wpcpm-students', 'wpcpm-mentors' );
+$moved_three  = array( 'wpcpm-institutions', 'wpcpm-students', 'wpcpm-mentors', 'wpcpm-tool-track-builder' );
 $checker_page = 'wpcpm-tool-mentor-status-checker';
-ck( 'the Mentor Status Checker\'s line is there while the dashboard has no page and is gone once it has one, no other line moving; the Tools screen and the Overview name it no more, and it stays registered', array( in_array( $checker_page, $checker_was, true ), $checker_now, array_map( static function ( $html ) { return false !== strpos( $html, 'Mentor Status Checker' ); }, array_slice( $checker_screens, 0, 2 ) ), $checker_screens[2] ), array( true, array_values( array_diff( $checker_was, array( $checker_page ) ) ), array( false, false ), true ) );
+ck( 'the Mentor Status Checker\'s line is there while the dashboard has no page and is gone once it has one, no other line moving; the Tools screen names it no more, and it stays registered', array( in_array( $checker_page, $checker_was, true ), $checker_now, false !== strpos( $checker_screens[0], 'Mentor Status Checker' ), $checker_screens[1] ), array( true, array_values( array_diff( $checker_was, array( $checker_page ) ) ), false, true ) );
 ck( 'the Sponsors screen\'s line stays while its record is not wholly on the site, and is gone once it is, no other line moving', array( in_array( 'wpcpm-sponsors', $moved_now, true ), $moved_sponsors ), array( true, array_values( array_diff( $moved_now, array( 'wpcpm-sponsors' ) ) ) ) );
-ck( 'once the Institutions, the Students and the Mentors screens have moved their lines are gone, with the Mentor Status Checker\'s, and the others stay as they were; while the dashboard has no page all of them are there', array( array_values( array_diff( $moved_three, $moved_was ) ), $moved_now, $moved_no_page ), array( array(), array_values( array_diff( $moved_was, $moved_three, array( $checker_page ) ) ), $moved_was ) );
+ck( 'once the Institutions, the Students and the Mentors screens and the Track Builder have moved their lines are gone, with the Mentor Status Checker\'s, and the others stay as they were; while the dashboard has no page all of them are there', array( array_values( array_diff( $moved_three, $moved_was ) ), $moved_now, $moved_no_page ), array( array(), array_values( array_diff( $moved_was, $moved_three, array( $checker_page ) ) ), $moved_was ) );
 
 $six_tools  = array( 'wpcpm-tool-header-notices', 'wpcpm-tool-emails', 'wpcpm-tool-handbook', 'wpcpm-tool-mentor-status-checker', $finder_slug, 'wpcpm-tool-track-builder' );
 $six_names  = array( 'Header notices', 'Emails', 'Need help?', 'Mentor Status Checker', 'Student Duplicate Finder', 'Track Builder' );
 $five_tools = array_values( array_diff( $six_tools, array( $finder_slug ) ) );
 $five_names = array_values( array_diff( $six_names, array( 'Student Duplicate Finder' ) ) );
 
-ck( 'the menu, the Tools screen and the Overview\'s Tools card list the six tools until the site keeps the record, and the five others then, in the same order',
+ck( 'the menu and the Tools screen list the six tools until the site keeps the record, and the five others then, in the same order',
     $tools_there,
     array(
-        'off' => array( 'menu' => $six_tools, 'cards' => $six_names, 'overview' => $six_names ),
-        'on'  => array( 'menu' => $five_tools, 'cards' => $five_names, 'overview' => $five_names ),
+        'off' => array( 'menu' => $six_tools, 'cards' => $six_names ),
+        'on'  => array( 'menu' => $five_tools, 'cards' => $five_names ),
     ) );
-ck( 'then neither screen names the finder or holds its address, and the menu has no page at its address, as it has none at an address no tool has; before, both name it and the menu holds its page',
+ck( 'then the screen does not name the finder or hold its address, and the menu has no page at its address, as it has none at an address no tool has; before, it names it and the menu holds its page',
     $named_there,
     array( 'off' => array( true, true, true, false ), 'on' => array( false, false, false, false ) ) );
-ck( 'the address the finder\'s presses go back to then is the Tools screen\'s, a page the menu holds, under Tools',
-    array( WPCPM_Admin::tools_url(), array_values( array_filter( $GLOBALS['submenu'], static function ( $entry ) { return WPCPM_Admin::tools_url() === admin_url( 'admin.php?page=' . $entry[2] ); } ) )[0][0] ),
-    array( 'https://example.test/wp-admin/admin.php?page=wpcpm-tools', 'Tools' ) );
 ck( 'and the registry holds the finder in either state, so its boot, its schedules and its stored copies are as they were',
     $held_there,
     array(
@@ -1198,19 +1135,14 @@ WPCPM_Tools::boot();
 
 $probe_pages = array_values( array_filter( array_column( $GLOBALS['submenu'], 2 ), static function ( $page ) { return 0 === strpos( $page, 'wpcpm-tool-' ); } ) );
 $probe_cards = array_keys( card_lines( draw( 'render_tools' ) ) );
-$probe_rows  = array_keys( overview_lines( draw( 'render_overview' ) ) );
 $probe_held  = array( array_keys( WPCPM_Tools::all() ), method_exists( 'WPCPM_Tools', 'listed' ) ? array_keys( WPCPM_Tools::listed() ) : 'no such method' );
 
-// And with every tool the registry holds out of sight, the Tools screen and the Overview's card say what they say of an empty registry.
+// And with every tool the registry holds out of sight there is no Tools screen: nothing would be on it.
 $GLOBALS['filters']['wpcpm_tools'] = function () {
 	return array( new WPCPM_Test_Unlisted_Tool() );
 };
 forget_tools();
-
-$none_listed = array(
-	words_of( preg_match( '#<div class="wpcpm-card"><p>(.*?)</p></div>#s', draw( 'render_tools' ), $none ) ? $none[1] : '' ),
-	words_of( preg_match( '#<div class="wpcpm-card"><h2>Tools</h2><p>(.*?)</p></div>#s', draw( 'render_overview' ), $none ) ? $none[1] : '' ),
-);
+$none_listed = $moved_pages();
 
 unset( $GLOBALS['filters']['wpcpm_tools'] );
 forget_tools();
@@ -1218,12 +1150,10 @@ $GLOBALS['menu']    = array();
 $GLOBALS['submenu'] = array();
 ( new WPCPM_Admin() )->register_menu();
 
-ck( 'a tool that says it is not listed is booted with the rest and held by the registry, and has no page in the menu, no card on the Tools screen and no row on the Overview',
-    array( WPCPM_Test_Listed_Tool::$booted, $probe_held, $probe_pages, $probe_cards, $probe_rows ),
-    array( array( 'probe-listed', 'probe-unlisted' ), array( array( 'probe-listed', 'probe-unlisted' ), array( 'probe-listed' ) ), array( 'wpcpm-tool-probe-listed' ), array( 'Listed probe' ), array( 'Listed probe' ) ) );
-ck( 'with no tool listed, the Tools screen and the Overview\'s card say there are none, as with none registered',
-    $none_listed,
-    array( 'No tools are registered.', 'No tools are registered.' ) );
+ck( 'a tool that says it is not listed is booted with the rest and held by the registry, and has no page in the menu, no card on the Tools screen',
+    array( WPCPM_Test_Listed_Tool::$booted, $probe_held, $probe_pages, $probe_cards ),
+    array( array( 'probe-listed', 'probe-unlisted' ), array( array( 'probe-listed', 'probe-unlisted' ), array( 'probe-listed' ) ), array( 'wpcpm-tool-probe-listed' ), array( 'Listed probe' ) ) );
+ck( 'with no tool listed the menu has no Tools', $none_listed, array( 'wpcpm-students', 'wpcpm-mentors', 'wpcpm-institutions', 'wpcpm-sponsors', 'wpcpm-settings' ) );
 
 // Header notices is written on the Administrator Dashboard (`WPCPM_Notices_View`): its line, its card and its row go once the
 // dashboard's page is there, no other tool's moves, and all three are back while the page is missing.
@@ -1234,7 +1164,6 @@ $notices_lists = static function () {
 	return array(
 		array_values( array_filter( array_column( $GLOBALS['submenu'], 2 ), static function ( $slug ) { return 0 === strpos( $slug, 'wpcpm-tool-' ); } ) ),
 		array_keys( card_lines( draw( 'render_tools' ) ) ),
-		array_keys( overview_lines( draw( 'render_overview' ) ) ),
 	);
 };
 $notices_out = $notices_lists();
@@ -1244,9 +1173,24 @@ $notices_moved = $notices_lists();
 $GLOBALS['moved_page'] = 0;
 // The Mentor Status Checker's line goes with the same page.
 $without = static function ( array $list, array $gone ) { return array_values( array_diff( $list, $gone ) ); };
-ck( 'Header notices and the Mentor Status Checker leave the menu, the Tools screen and the Overview once the dashboard\'s page holds them, and no other tool does; while the page is missing both are in all three',
+ck( 'Header notices and the Mentor Status Checker leave the menu and the Tools screen once the dashboard\'s page holds them, and no other tool does; while the page is missing both are in the two',
     array( $notices_out, $notices_moved, array_key_exists( 'header-notices', WPCPM_Tools::all() ) ),
-    array( array( $six_tools, $six_names, $six_names ), array( $without( $six_tools, array( 'wpcpm-tool-header-notices', $checker_page ) ), $without( $six_names, array( 'Header notices', 'Mentor Status Checker' ) ), $without( $six_names, array( 'Header notices', 'Mentor Status Checker' ) ) ), true ) );
+    array( array( $six_tools, $six_names ), array( $without( $six_tools, array( 'wpcpm-tool-header-notices', $checker_page ) ), $without( $six_names, array( 'Header notices', 'Mentor Status Checker' ) ) ), true ) );
+
+// The site as it is: it keeps every record, the dashboard has its page, and each tool's pages are on it.
+foreach ( array( 'WPCPM_Emails_View', 'WPCPM_Help_Settings', 'WPCPM_Tracks_View' ) as $class ) {
+	if ( ! class_exists( $class ) ) {
+		eval( 'class ' . $class . ' {}' );
+	}
+}
+$GLOBALS['moved_page']                                       = 77;
+$GLOBALS['people_on_site']                                   = true;
+$GLOBALS['sponsors_here']                                    = true;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = 1;
+ck( 'once every screen and tool is on the Administrator Dashboard the menu has one entry, Settings, which the plugin\'s own line opens',
+    array( $moved_pages(), array_keys( WPCPM_Tools::listed() ) ),
+    array( array( 'wpcpm-settings' ), array() ) );
+$GLOBALS['moved_page'] = 0;
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 

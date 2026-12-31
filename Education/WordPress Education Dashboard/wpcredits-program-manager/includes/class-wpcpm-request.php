@@ -431,12 +431,13 @@ class WPCPM_Request {
 	}
 
 	/**
-	 * Valid UTF-8 with control characters dropped, and nothing else touched.
+	 * Valid UTF-8 with control characters dropped, and nothing else touched: how `exact()` and `posted_exact()` read a
+	 * name, so a name the site makes is cleaned the same way, or no address could lead to it.
 	 *
 	 * @param mixed $value An unslashed scalar.
 	 * @return string
 	 */
-	private static function clean( $value ) {
+	public static function clean( $value ) {
 		$value = wp_check_invalid_utf8( (string) $value );
 
 		return (string) preg_replace( '/[^\P{C}\n\r\t]+/u', '', (string) $value );

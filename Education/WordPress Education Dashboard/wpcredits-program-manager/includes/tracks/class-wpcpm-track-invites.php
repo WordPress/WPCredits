@@ -27,6 +27,12 @@ class WPCPM_Track_Invites {
 	const OPTION = 'wpcpm_track_invite_links';
 
 	/**
+	 * The course each link was saved for: track post ID => `url`, `id` and `link`, the mark of the link it is said of
+	 * (`mark()`), never the link. One that is said of another link by now says nothing.
+	 */
+	const OPTION_COURSES = 'wpcpm_track_invite_courses';
+
+	/**
 	 * The host every link must be on: the group belongs to the track's course on Learn WordPress.
 	 */
 	const HOST = 'learn.wordpress.org';
@@ -35,6 +41,16 @@ class WPCPM_Track_Invites {
 	 * The box on the track's page.
 	 */
 	const FIELD = 'wpcpm_course_invite';
+
+	/**
+	 * What the forms post beside it: that the box was drawn empty, so an empty one means no change; and, from
+	 * the form that has no box, that the link is to be removed.
+	 */
+	const FIELD_FRONT  = 'wpcpm_invite_front';
+	const FIELD_REMOVE = 'wpcpm_invite_remove';
+
+	/** And, from every form of the dashboard, the mark of the link that was there when the page was drawn (`mark()`). */
+	const FIELD_MARK = 'wpcpm_invite_mark';
 
 	/** The placeholder an email's text holds where the link is printed. */
 	const PLACEHOLDER = '{course_invite_link}';
@@ -85,6 +101,108 @@ class WPCPM_Track_Invites {
 		$all = self::all();
 
 		return isset( $all[ (int) $post_id ] ) ? $all[ (int) $post_id ] : '';
+	}
+
+	/**
+	 * Whether a track's link was saved for another course than the one the track has now. The link then lets a student into a
+	 * course that is not the track's. A link of which no course is known counts as right, and so does any on a track without
+	 * a course.
+	 *
+	 * @param int   $post_id    A track's post ID.
+	 * @param array $definition The track, whose course is asked about.
+	 * @return bool
+	 */
+	public static function for_other_course( $post_id, array $definition ): bool {
+		$link = self::for_post( $post_id );
+		$kept = self::courses()[ (int) $post_id ] ?? array();
+
+		return '' !== $link && '' !== self::course_of( $definition )['url']
+			&& isset( $kept['link'] ) && self::mark( $post_id, $link ) === $kept['link']
+			&& ! self::same_course( $kept + self::course_of( array() ), self::course_of( $definition ) );
+	}
+
+	/**
+	 * Keep with a track's link the course the track has had until now, when none is known for it: a link from before courses
+	 * were kept was right for that one, and is not for the next.
+	 *
+	 * @param int   $post_id    A track's post ID.
+	 * @param array $definition The track as it was.
+	 */
+	public static function stood_for( $post_id, array $definition ): void {
+		$link  = self::for_post( $post_id );
+		$token = '' === $link || '' === self::course_of( $definition )['url'] ? '' : self::turn();
+
+		if ( '' === $token ) {
+			return;
+		}
+
+		self::forget( self::OPTION_COURSES );
+
+		if ( self::mark( $post_id, $link ) !== ( self::courses()[ (int) $post_id ]['link'] ?? '' ) ) {
+			self::keep_course( (int) $post_id, $link, $definition );
+		}
+
+		WPCPM_Lock::release( self::LOCK, $token );
+	}
+
+	/**
+	 * Whether two tracks, or a track before and after a save, have one course.
+	 *
+	 * @param array $one   A course as `course_of()` gives it.
+	 * @param array $other Another.
+	 * @return bool
+	 */
+	private static function same_course( array $one, array $other ): bool {
+		return $one['url'] === $other['url'] || ( $one['id'] > 0 && $one['id'] === $other['id'] );
+	}
+
+	/**
+	 * A track's course: its address, however its end is written, and its number on Learn WordPress.
+	 *
+	 * @param array $definition The track.
+	 * @return array{url: string, id: int}
+	 */
+	private static function course_of( array $definition ): array {
+		return array(
+			'url' => rtrim( trim( (string) ( $definition['course_url'] ?? '' ) ), '/' ),
+			'id'  => (int) ( $definition['learn_course_id'] ?? 0 ),
+		);
+	}
+
+	/**
+	 * What is kept of each link's course.
+	 *
+	 * @return array[] Track post ID => as `OPTION_COURSES` says.
+	 */
+	private static function courses(): array {
+		$stored = get_option( self::OPTION_COURSES, array() );
+
+		return is_array( $stored ) ? array_filter( $stored, 'is_array' ) : array();
+	}
+
+	/**
+	 * Write which course a link was saved for, inside the lock.
+	 *
+	 * @param int    $post_id    A track's post ID.
+	 * @param string $link       Its link, '' for none.
+	 * @param array  $definition The track; empty when its course is not known.
+	 */
+	private static function keep_course( int $post_id, string $link, array $definition ): void {
+		$before = self::courses();
+		$all    = $before;
+		$course = self::course_of( $definition );
+
+		unset( $all[ $post_id ] );
+
+		if ( '' !== $link && '' !== $course['url'] ) {
+			$all[ $post_id ] = $course + array( 'link' => self::mark( $post_id, $link ) );
+		}
+
+		if ( array() === $all && array() !== $before ) {
+			delete_option( self::OPTION_COURSES );
+		} elseif ( $all !== $before ) {
+			update_option( self::OPTION_COURSES, $all, false );
+		}
 	}
 
 	/**
@@ -236,15 +354,52 @@ class WPCPM_Track_Invites {
 	}
 
 	/**
-	 * Set or clear one track's link.
+	 * Which link a form was drawn from, without the link or a part of it: a hash keyed by the site's own salt, and by the
+	 * track, so that two tracks with one link do not show that they have.
 	 *
 	 * @param int    $post_id A track's post ID.
-	 * @param string $link    The link as typed; '' clears it.
-	 * @return true|WP_Error True when stored or cleared; an error, with nothing written, for a link
-	 *                       that is not on Learn WordPress, while another save holds the lock, and
-	 *                       when the database refuses the write.
+	 * @param string $link    Its link, '' for none.
+	 * @return string
 	 */
-	public static function save( $post_id, $link ) {
+	public static function mark( $post_id, $link ) {
+		return wp_hash( 'wpcpm-track-invite|' . (int) $post_id . '|' . $link );
+	}
+
+	/**
+	 * What a press from an older page is told: the track has another link by now, or none.
+	 *
+	 * @param int         $post_id A track's post ID.
+	 * @param string|null $drawn   The mark the form was drawn with; null when nothing is to be compared.
+	 * @return WP_Error|null Null when the link is the one the form was drawn from.
+	 */
+	public static function changed_since( $post_id, $drawn ) {
+		$link = self::for_post( $post_id );
+
+		if ( null === $drawn || hash_equals( self::mark( $post_id, $link ), (string) $drawn ) ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'wpcpm_invite_changed',
+			'' === $link
+				? __( 'Nothing was changed: this track\'s course invitation link was removed after you opened the page. Paste the link again if the track needs one.', 'wpcredits-program-manager' )
+				: __( 'Nothing was changed: another course invitation link was saved for this track after you opened the page. That one is kept.', 'wpcredits-program-manager' )
+		);
+	}
+
+	/**
+	 * Set or clear one track's link.
+	 *
+	 * @param int         $post_id A track's post ID.
+	 * @param string      $link    The link as typed; '' clears it.
+	 * @param string|null $drawn   The mark of the link the form was drawn from (`mark()`): with another link there now,
+	 *                             nothing is written. Null compares nothing.
+	 * @param array       $track   The track, for the course the link is saved for; empty when that is not known.
+	 * @return true|WP_Error True when stored or cleared; an error, with nothing written, for a link
+	 *                       that is not on Learn WordPress, while another save holds the lock, for a
+	 *                       form drawn from another link, and when the database refuses the write.
+	 */
+	public static function save( $post_id, $link, $drawn = null, array $track = array() ) {
 		$post_id = (int) $post_id;
 		$link    = trim( (string) $link );
 
@@ -259,34 +414,21 @@ class WPCPM_Track_Invites {
 			);
 		}
 
-		$token = '';
-
-		for ( $try = 0; $try < self::LOCK_TRIES; $try++ ) {
-			if ( $try > 0 ) {
-				usleep( 50000 );
-			}
-
-			$token = (string) WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
-
-			if ( '' !== $token ) {
-				break;
-			}
-		}
+		$token = self::turn();
 
 		if ( '' === $token ) {
 			return new WP_Error( 'wpcpm_invite_busy', __( 'Another Administrator is saving a course invitation link right now. Try again in a moment.', 'wpcredits-program-manager' ) );
 		}
 
 		try {
-			// Read again inside the lock, past what this request's cache holds of the option and its note that
-			// the option is not there, so the change is made to what the last save left.
-			wp_cache_delete( self::OPTION, 'options' );
+			// Read again inside the lock, so the change is made to what the last save left.
+			self::forget( self::OPTION );
+			self::forget( self::OPTION_COURSES );
 
-			$absent = wp_cache_get( 'notoptions', 'options' );
+			$changed = self::changed_since( $post_id, $drawn );
 
-			if ( is_array( $absent ) && isset( $absent[ self::OPTION ] ) ) {
-				unset( $absent[ self::OPTION ] );
-				wp_cache_set( 'notoptions', $absent, 'options' );
+			if ( null !== $changed ) {
+				return $changed;
 			}
 
 			$before = self::all();
@@ -299,16 +441,75 @@ class WPCPM_Track_Invites {
 			}
 
 			// Nothing to change: the write would answer no for a value that is already there.
-			if ( $all === $before ) {
-				return true;
+			$written = $all === $before || ( array() === $all ? delete_option( self::OPTION ) : update_option( self::OPTION, $all, false ) );
+
+			if ( ! $written ) {
+				return self::not_saved();
 			}
 
-			$written = array() === $all ? delete_option( self::OPTION ) : update_option( self::OPTION, $all, false );
+			// The same link pasted again is right for the course the track has now.
+			self::keep_course( $post_id, $link, $track );
 
-			return $written ? true : self::not_saved();
+			return true;
 		} finally {
 			WPCPM_Lock::release( self::LOCK, $token );
 		}
+	}
+
+	/**
+	 * Take the lock a save holds, trying for it as often as `LOCK_TRIES` says.
+	 *
+	 * @return string What releases it; '' when somebody else held it all the while.
+	 */
+	private static function turn(): string {
+		for ( $try = 0; $try < self::LOCK_TRIES; $try++ ) {
+			if ( $try > 0 ) {
+				usleep( 50000 );
+			}
+
+			$token = (string) WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
+
+			if ( '' !== $token ) {
+				return $token;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Drop what this request's cache holds of an option, and its note that the option is not there, so that the next read is
+	 * of what is stored.
+	 *
+	 * @param string $option The option.
+	 */
+	private static function forget( string $option ): void {
+		wp_cache_delete( $option, 'options' );
+
+		$absent = wp_cache_get( 'notoptions', 'options' );
+
+		if ( is_array( $absent ) && isset( $absent[ $option ] ) ) {
+			unset( $absent[ $option ] );
+			wp_cache_set( 'notoptions', $absent, 'options' );
+		}
+	}
+
+	/**
+	 * What Track and Publish say of a link that was saved for another course (`for_other_course()`).
+	 *
+	 * @return string
+	 */
+	public static function other_sentence(): string {
+		return __( 'The link was saved for another course. Replace it.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What is asked before a track's link is removed.
+	 *
+	 * @return string
+	 */
+	public static function remove_question(): string {
+		return __( 'Remove the course invitation link? New students on this track get no join link in their emails. You can paste it again later; the site does not keep a copy.', 'wpcredits-program-manager' );
 	}
 
 	/**

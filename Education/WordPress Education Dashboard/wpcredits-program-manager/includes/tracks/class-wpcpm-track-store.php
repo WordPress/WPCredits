@@ -66,6 +66,18 @@ final class WPCPM_Track_Store {
 	 */
 	const META_PUBLISHED = '_wpcpm_track_published';
 
+	/**
+	 * The questions a published copy held and the one after it did not: column => control, as `publish()` adds them. What
+	 * students answered stays under a column when its question goes, so the name stays known (`once_published()`).
+	 */
+	const META_LEFT = '_wpcpm_track_columns_left';
+
+	/**
+	 * Those columns of `META_LEFT` whose question institutions could read when it went, each as a key. One that is not among
+	 * them was kept from institutions, or nobody knows, which counts the same (`once_hidden()`).
+	 */
+	const META_LEFT_READ = '_wpcpm_track_columns_left_read';
+
 	/** What happened to the track and who did it, oldest first: `log()` writes it. */
 	const META_LOG = '_wpcpm_track_log';
 
@@ -309,6 +321,17 @@ final class WPCPM_Track_Store {
 			return $updated;
 		}
 
+		self::put_stamp( $post_id );
+
+		return $post_id;
+	}
+
+	/**
+	 * Write a new stamp, so that a page drawn before this write is refused.
+	 *
+	 * @param int $post_id The track.
+	 */
+	private static function put_stamp( $post_id ): void {
 		update_post_meta(
 			$post_id,
 			self::META_STAMP,
@@ -318,14 +341,13 @@ final class WPCPM_Track_Store {
 				'by' => get_current_user_id(),
 			)
 		);
-
-		return $post_id;
 	}
 
 	/**
 	 * A track's revision: the opaque value of its last save's stamp. The Track Builder's property
 	 * form is drawn with it and a Save compares it, so a track saved by anybody in between is not
-	 * overwritten by a form drawn before. Publish and Take off do not change it.
+	 * overwritten by a form drawn before. A certificate rule written or taken away changes it too
+	 * (`write_certificate()`); Publish and Take off do not.
 	 *
 	 * @param int $post_id The track.
 	 * @return string The stamp's value; empty for a track never saved since stamps began, and for a
@@ -495,8 +517,15 @@ final class WPCPM_Track_Store {
 	 * save made meanwhile stays a change not yet published, for the next publish to judge. With
 	 * none, the draft is read as it stands.
 	 *
-	 * When WordPress refuses the status change, its error comes back and the track is left as it
-	 * was: the copy it was published with before, or none, and nothing compiled, added or logged.
+	 * When the database does not keep the copy, or WordPress refuses the status change, the error
+	 * comes back and the track is left as it was: the copy it was published with before, or none,
+	 * and nothing compiled, added or logged.
+	 *
+	 * A track the compile leaves out all the same, because what it is judged against changed since
+	 * the check, is published and logged and not live: the answer says so (`left_out()`), and
+	 * publishing it again puts it live once nothing stops it.
+	 *
+	 * All of it under the lock of what is live (`WPCPM_Track_Live`), taken before any track is read.
 	 *
 	 * @param int        $post_id    The track.
 	 * @param int        $user_id    Who published it, for the log; 0 for the current user.
@@ -505,7 +534,22 @@ final class WPCPM_Track_Store {
 	 * @return int|WP_Error The post ID, or why the track was not published.
 	 */
 	public static function publish( $post_id, $user_id = 0, $definition = null ) {
-		$post_id    = (int) $post_id;
+		return WPCPM_Track_Live::under(
+			static function () use ( $post_id, $user_id, $definition ) {
+				return self::put_live( (int) $post_id, $user_id, $definition );
+			}
+		);
+	}
+
+	/**
+	 * `publish()`, once the lock is held.
+	 *
+	 * @param int        $post_id    The track.
+	 * @param int        $user_id    Who published it, for the log; 0 for the current user.
+	 * @param array|null $definition The definition to put live; null for the saved draft as it stands.
+	 * @return int|WP_Error The post ID, or why the track was not published.
+	 */
+	private static function put_live( int $post_id, $user_id, $definition ) {
 		$post       = self::track_post( $post_id );
 		$definition = ( null !== $post && is_array( $definition ) ) ? $definition : self::get( $post_id );
 
@@ -526,9 +570,23 @@ final class WPCPM_Track_Store {
 			return new WP_Error( 'wpcpm_track_invalid', $errors[0]['message'], array( 'errors' => $errors ) );
 		}
 
-		$previous = (string) get_post_meta( $post_id, self::META_PUBLISHED, true );
+		// What this copy leaves out is noted first, while the copy before it still says it.
+		$left = array_diff_key( self::once_published( $post_id ), (array) $definition['questions'] );
 
-		update_post_meta( $post_id, self::META_PUBLISHED, wp_slash( WPCPM_Track_Definition::encode( $definition ) ) );
+		if ( array() !== $left ) {
+			update_post_meta( $post_id, self::META_LEFT_READ, array_intersect_key( self::once_read( $post_id ), $left ) );
+			update_post_meta( $post_id, self::META_LEFT, wp_slash( $left ) );
+		}
+
+		$previous = (string) get_post_meta( $post_id, self::META_PUBLISHED, true );
+		$copy     = WPCPM_Track_Definition::encode( $definition );
+
+		update_post_meta( $post_id, self::META_PUBLISHED, wp_slash( $copy ) );
+
+		// Read back, since the write answers false for a copy it holds already as well as for one refused.
+		if ( (string) get_post_meta( $post_id, self::META_PUBLISHED, true ) !== $copy ) {
+			return new WP_Error( 'wpcpm_track_not_kept', __( 'Nothing was published: the database did not keep the copy. Try again.', 'wpcredits-program-manager' ) );
+		}
 
 		$updated = wp_update_post(
 			array(
@@ -561,7 +619,24 @@ final class WPCPM_Track_Store {
 
 		self::log( $post_id, 'publish', $user_id );
 
+		if ( self::left_out( $post_id ) ) {
+			return new WP_Error( 'wpcpm_track_left_out', __( 'The track is not live: something in it, or in Settings, stops it. Read what stops it on Publish, then publish it again.', 'wpcredits-program-manager' ) );
+		}
+
 		return $post_id;
+	}
+
+	/**
+	 * Whether a published track is not on the live site, because the last compile left it out (`OPT_SKIPPED`).
+	 *
+	 * @param int $post_id The track.
+	 * @return bool
+	 */
+	public static function left_out( $post_id ): bool {
+		$skipped = get_option( self::OPT_SKIPPED, array() );
+		$post    = self::track_post( $post_id );
+
+		return null !== $post && 'publish' === $post->post_status && is_array( $skipped ) && isset( $skipped[ (int) $post_id ] );
 	}
 
 	/**
@@ -578,13 +653,28 @@ final class WPCPM_Track_Store {
 	 * to one of them is published instead.
 	 *
 	 * When WordPress refuses the status change, its error comes back and nothing is compiled or
-	 * logged.
+	 * logged. All of it under the lock of what is live (`WPCPM_Track_Live`).
 	 *
 	 * @param int $post_id The track.
 	 * @param int $user_id Who unpublished it, for the log; 0 for the current user.
 	 * @return int|WP_Error The post ID, or why nothing was done.
 	 */
 	public static function unpublish( $post_id, $user_id = 0 ) {
+		return WPCPM_Track_Live::under(
+			static function () use ( $post_id, $user_id ) {
+				return self::take_off( (int) $post_id, $user_id );
+			}
+		);
+	}
+
+	/**
+	 * `unpublish()`, once the lock is held.
+	 *
+	 * @param int $post_id The track.
+	 * @param int $user_id Who unpublished it, for the log; 0 for the current user.
+	 * @return int|WP_Error The post ID, or why nothing was done.
+	 */
+	private static function take_off( int $post_id, $user_id ) {
 		if ( self::is_original( $post_id ) ) {
 			return new WP_Error( 'wpcpm_track_reserved', __( 'The program\'s original tracks always run: edit the track and publish the change instead.', 'wpcredits-program-manager' ) );
 		}
@@ -597,7 +687,7 @@ final class WPCPM_Track_Store {
 
 		$updated = wp_update_post(
 			array(
-				'ID'          => (int) $post_id,
+				'ID'          => $post_id,
 				'post_status' => 'draft',
 			),
 			true
@@ -610,7 +700,7 @@ final class WPCPM_Track_Store {
 		self::compile();
 		self::log( $post_id, 'unpublish', $user_id );
 
-		return (int) $post_id;
+		return $post_id;
 	}
 
 	/**
@@ -638,7 +728,7 @@ final class WPCPM_Track_Store {
 	 * asks the partners' narrative's rule, `check_narrative()`, which `compile()` does not ask
 	 * either: the narrative is nothing the live site draws, so no text a published copy holds leaves
 	 * the track out of a compile, while no longer one can be published or saved from a track's own
-	 * screen.
+	 * screen. And it asks `check_certificate()`, kept out of the compile the same way.
 	 *
 	 * @param int   $post_id    The track the definition belongs to.
 	 * @param array $definition The definition to check.
@@ -666,7 +756,7 @@ final class WPCPM_Track_Store {
 
 		$errors = WPCPM_Track_Definition::validate( $definition, self::context( $post_id, $definition, $others, true ) );
 
-		return array_merge( $errors, WPCPM_Track_Definition::check_hours( $definition ), WPCPM_Track_Definition::check_narrative( $definition ) );
+		return array_merge( $errors, WPCPM_Track_Definition::check_hours( $definition ), WPCPM_Track_Definition::check_narrative( $definition ), WPCPM_Track_Definition::check_certificate( $definition ) );
 	}
 
 	/**
@@ -713,6 +803,20 @@ final class WPCPM_Track_Store {
 	}
 
 	/**
+	 * What is live of a track, as a mark that a publish or a taking off changes and a save of the draft does not: a page
+	 * keeps it, so that a press on it can tell that the track was published or taken off since.
+	 *
+	 * @param int $post_id The track.
+	 * @return string
+	 */
+	public static function live_mark( $post_id ): string {
+		$post    = self::track_post( $post_id );
+		$changes = array_intersect( array_column( self::log_entries( $post_id ), 'did' ), array( 'publish', 'unpublish' ) );
+
+		return md5( ( null === $post ? '' : $post->post_status ) . '|' . count( $changes ) . '|' . get_post_meta( (int) $post_id, self::META_PUBLISHED, true ) );
+	}
+
+	/**
 	 * Whether a track was switched from its hand-written form to its definition, before the forms
 	 * were removed: the migration's record (`META_SWITCHED`).
 	 *
@@ -727,15 +831,19 @@ final class WPCPM_Track_Store {
 	 * Write a certificate rule into a live track: into its saved definition and its published copy
 	 * alike, and nothing else.
 	 *
-	 * **Nothing is published, compiled or saved.** The rule reaches no compiled form and no index row
+	 * **Nothing is published or compiled.** The rule reaches no compiled form and no index row
 	 * (`WPCPM_Track_Definition::compile_fields()` and `row()` leave it out), so the site runs as it did,
-	 * and the track's published time and save stamp stay as they were: no `save()`, `publish()`,
-	 * `compile()` or `wp_update_post()`, no stamp and no log line. Both copies are given the same rule,
-	 * so a track whose saved definition was its published copy stays `published` and one with a draft
-	 * saved since stays `changed` (`state()`). The two copies are written through `update_post_meta()`
-	 * alone, and no revision is taken: the next Save of the track takes one holding the rule. Nothing
-	 * the site caches of its tracks reads either copy (`WPCPM_Tracks::flush()` forgets the compiled
-	 * options only), so nothing is flushed.
+	 * and the track's published time stays as it was: no `save()`, `publish()`, `compile()` or
+	 * `wp_update_post()`, and no log line. Both copies are given the same rule, so a track whose saved
+	 * definition was its published copy stays `published` and one with a draft saved since stays
+	 * `changed` (`state()`). The two copies are written through `update_post_meta()` alone, and History
+	 * keeps no version of its own: the next Save of the track takes one holding the rule. Nothing the
+	 * site caches of its tracks reads either copy (`WPCPM_Tracks::flush()` forgets the compiled options
+	 * only), so nothing is flushed.
+	 *
+	 * **Nobody writes over it.** The copies are read and written in the track's turn
+	 * (`WPCPM_Track_Turn`), and the track's stamp moves on with them, so a Save or a Publish whose page
+	 * was drawn before is refused rather than writing its older rule back.
 	 *
 	 * The track is found by its key among the tracks the site runs (`WPCPM_Tracks::live()`), compared
 	 * exactly. Each copy is checked by `validate()`, the rule every compile asks, with the rule in it
@@ -754,7 +862,46 @@ final class WPCPM_Track_Store {
 	 *                        the track's name; or why nothing was written.
 	 */
 	public static function write_certificate( $track_key, array $rule, $dry = false ) {
-		$post_id   = self::live_post( $track_key );
+		return self::in_turn(
+			self::live_post( $track_key ),
+			$dry,
+			static function ( $post_id ) use ( $rule, $dry ) {
+				return self::put_rule( $post_id, $rule, $dry );
+			}
+		);
+	}
+
+	/**
+	 * What a command does to a track, in the track's turn. A dry run writes nothing, and takes none.
+	 *
+	 * @param int      $post_id The track; 0 when there is none.
+	 * @param bool     $dry     Whether nothing will be written.
+	 * @param callable $work    The work, given the track.
+	 * @return array|WP_Error What the work answered, or why it was not begun.
+	 */
+	private static function in_turn( $post_id, $dry, callable $work ) {
+		if ( ! $dry && $post_id > 0 && ! WPCPM_Track_Turn::take( $post_id ) ) {
+			return new WP_Error( 'wpcpm_track_busy', __( 'Nothing was changed: somebody else is saving this track right now. Run the command again.', 'wpcredits-program-manager' ) );
+		}
+
+		try {
+			return $work( $post_id );
+		} finally {
+			if ( ! $dry ) {
+				WPCPM_Track_Turn::end();
+			}
+		}
+	}
+
+	/**
+	 * `write_certificate()`, once the track is this request's.
+	 *
+	 * @param int   $post_id The track; 0 when no live track has the key.
+	 * @param array $rule    The rule.
+	 * @param bool  $dry     True to check and answer, writing nothing.
+	 * @return array|WP_Error
+	 */
+	private static function put_rule( $post_id, array $rule, $dry ) {
 		$saved     = $post_id ? self::get( $post_id ) : null;
 		$published = $post_id ? self::published( $post_id ) : null;
 
@@ -783,7 +930,7 @@ final class WPCPM_Track_Store {
 				$already[] = $error['code'] . "\n" . $error['where'];
 			}
 
-			foreach ( WPCPM_Track_Definition::validate( $copy ) as $error ) {
+			foreach ( array_merge( WPCPM_Track_Definition::validate( $copy ), WPCPM_Track_Definition::check_certificate( $copy ) ) as $error ) {
 				if ( ! in_array( $error['code'] . "\n" . $error['where'], $already, true ) ) {
 					return new WP_Error( $error['code'], $error['message'], array( 'where' => $error['where'] ) );
 				}
@@ -808,9 +955,7 @@ final class WPCPM_Track_Store {
 		}
 
 		if ( ! $dry ) {
-			foreach ( $changed as $meta => $json ) {
-				update_post_meta( $post_id, $meta, wp_slash( $json ) );
-			}
+			self::put_copies( $post_id, $changed );
 		}
 
 		return array(
@@ -820,10 +965,27 @@ final class WPCPM_Track_Store {
 	}
 
 	/**
+	 * Write the copies a command changed, and move the track's stamp on.
+	 *
+	 * @param int      $post_id The track.
+	 * @param string[] $changed Meta key => the copy, as JSON.
+	 */
+	private static function put_copies( $post_id, array $changed ): void {
+		foreach ( $changed as $meta => $json ) {
+			update_post_meta( $post_id, $meta, wp_slash( $json ) );
+		}
+
+		if ( array() !== $changed ) {
+			self::put_stamp( $post_id );
+		}
+	}
+
+	/**
 	 * Take a live track's certificate rule away: out of its saved definition and its published copy
-	 * alike, by `write_certificate()`'s means and with its promises: nothing published, compiled or
-	 * saved, no stamp and no log line. Until the Track Builder has a field for the rule, this is how a
-	 * rule naming a question or an hours target that is to change is taken off first.
+	 * alike, by `write_certificate()`'s means and with its promises: in the track's turn, nothing
+	 * published or compiled, no log line, and older pages refused. The form on the track's page asks for this too
+	 * (`WPCPM_Track_Certificate_Press`), and writes the line itself. A rule that names a question or an hours target that is
+	 * to change is changed or taken off first.
 	 *
 	 * Safe to repeat: a track with no rule in either copy writes nothing.
 	 *
@@ -833,7 +995,23 @@ final class WPCPM_Track_Store {
 	 *                        the track's name; or why nothing was done.
 	 */
 	public static function remove_certificate( $track_key, $dry = false ) {
-		$post_id   = self::live_post( $track_key );
+		return self::in_turn(
+			self::live_post( $track_key ),
+			$dry,
+			static function ( $post_id ) use ( $dry ) {
+				return self::take_rule( $post_id, $dry );
+			}
+		);
+	}
+
+	/**
+	 * `remove_certificate()`, once the track is this request's.
+	 *
+	 * @param int  $post_id The track; 0 when no live track has the key.
+	 * @param bool $dry     True to answer, writing nothing.
+	 * @return array|WP_Error
+	 */
+	private static function take_rule( $post_id, $dry ) {
 		$saved     = $post_id ? self::get( $post_id ) : null;
 		$published = $post_id ? self::published( $post_id ) : null;
 
@@ -855,9 +1033,7 @@ final class WPCPM_Track_Store {
 		}
 
 		if ( ! $dry ) {
-			foreach ( $changed as $meta => $json ) {
-				update_post_meta( $post_id, $meta, wp_slash( $json ) );
-			}
+			self::put_copies( $post_id, $changed );
 		}
 
 		return array(
@@ -1034,7 +1210,8 @@ final class WPCPM_Track_Store {
 	 * Add a line to a track's log.
 	 *
 	 * The codes written now are `publish`, `unpublish`, `columns` (with the columns a publish made)
-	 * and `tick-<item>` and `untick-<item>` (the checklist). A `publish` the plugin made itself, at
+	 * and `tick-<item>` and `untick-<item>` (the checklist), and those of `WPCPM_Track_Certificate_Press`, which say that
+	 * the track's certificate changed and nothing more. A `publish` the plugin made itself, at
 	 * seeding or at the upgrade, and the `tick-<item>` lines after it name nobody and carry the
 	 * detail `plugin`, `seed` or `upgrade` (`publish_seed()`). A site's logs also hold
 	 * `switch_definition` and `switch_builtin`, written by the switch between a track's hand-written
@@ -1211,8 +1388,33 @@ final class WPCPM_Track_Store {
 	 * let two requests a second apart both seed. A request that read the old stamp before another
 	 * finished runs the upgrade again once the claim is let go, and publishes nothing: the marks are
 	 * the upgrade's list of what to publish, and they are cleared before the claim goes.
+	 *
+	 * Both run under the lock of what is live (`WPCPM_Track_Live`), taken before either claim. This hangs on every
+	 * visit, so it asks for the lock once and waits for nobody: a visit that does not get it has claimed nothing, and
+	 * a later one does the work.
 	 */
 	public static function maybe_seed() {
+		$seeded = get_option( self::OPT_SEEDED, null );
+
+		if ( null !== $seeded && (int) $seeded >= self::SEED_VERSION ) {
+			return;
+		}
+
+		if ( ! WPCPM_Track_Live::take( self::UPGRADE_LOCK_TIMEOUT, 1 ) ) {
+			return;
+		}
+
+		try {
+			self::seed_or_upgrade();
+		} finally {
+			WPCPM_Track_Live::let_go();
+		}
+	}
+
+	/**
+	 * `maybe_seed()`, once the lock is held: the stamp is read again, since another visit may have done the work.
+	 */
+	private static function seed_or_upgrade(): void {
 		$seeded = get_option( self::OPT_SEEDED, null );
 
 		if ( null !== $seeded ) {
@@ -1397,10 +1599,28 @@ final class WPCPM_Track_Store {
 	 * short leaves no post (`create()`). The compile runs whatever was created, so the index is
 	 * written even when nothing is published.
 	 *
+	 * All of it under the lock of what is live (`WPCPM_Track_Live`); while somebody else holds it nothing is created, and
+	 * each track's answer says so.
+	 *
 	 * @return array Track key => the new post's ID, 0 when a track already holds its status or key,
 	 *               or a WP_Error when WordPress refused to create or publish it.
 	 */
 	public static function seed() {
+		$done = WPCPM_Track_Live::under(
+			static function () {
+				return self::plant();
+			}
+		);
+
+		return $done instanceof WP_Error ? array_fill_keys( array_keys( self::seeds() ), $done ) : $done;
+	}
+
+	/**
+	 * `seed()`, once the lock is held.
+	 *
+	 * @return array As `seed()` answers.
+	 */
+	private static function plant(): array {
 		$statuses = array();
 		$keys     = array();
 
@@ -1638,15 +1858,95 @@ final class WPCPM_Track_Store {
 	}
 
 	/**
-	 * Whether a track has ever been published, from its log.
+	 * Every column a published copy of the track held, with the control its question had: the copy there is, and what
+	 * `publish()` noted of the ones before it. Students may have answers under each of them.
 	 *
-	 * The log rather than the published copy or the post status: unpublishing sets the status
-	 * back to draft and the log is the one record that survives it (the design's decision 25).
+	 * @param int $post_id The track.
+	 * @return array<string, string> Column => control; '' for a control nobody can tell, in a copy that cannot be read.
+	 */
+	public static function once_published( $post_id ): array {
+		$published = self::published( $post_id );
+		$left      = get_post_meta( (int) $post_id, self::META_LEFT, true );
+		$columns   = null === $published ? self::names_in_unread( (int) $post_id ) : array();
+
+		foreach ( (array) ( $published['questions'] ?? array() ) as $column => $spec ) {
+			$columns[ $column ] = (string) ( $spec['type'] ?? '' );
+		}
+
+		return $columns + ( is_array( $left ) ? $left : array() );
+	}
+
+	/**
+	 * Whether the answers kept under a column are ones institutions were not to read: the last published question on it was
+	 * kept from them, or nobody can tell whether it was.
+	 *
+	 * @param int    $post_id The track.
+	 * @param string $column  The column.
+	 * @return bool False for a column no published copy held.
+	 */
+	public static function once_hidden( $post_id, $column ): bool {
+		return isset( self::once_published( $post_id )[ $column ] ) && ! isset( self::once_read( (int) $post_id )[ $column ] );
+	}
+
+	/**
+	 * The columns of `once_published()` whose last question institutions could read, by the rule of
+	 * `WPCPM_Student_Report_Form::for_institution()`.
+	 *
+	 * @param int $post_id The track.
+	 * @return array<string, bool> Column => true.
+	 */
+	private static function once_read( int $post_id ): array {
+		$questions = (array) ( self::published( $post_id )['questions'] ?? array() );
+		$left      = get_post_meta( $post_id, self::META_LEFT_READ, true );
+		$read      = array();
+
+		foreach ( $questions as $column => $spec ) {
+			if ( 'email' !== ( $spec['type'] ?? '' ) && empty( $spec['hide_from_institution'] ) ) {
+				$read[ $column ] = true;
+			}
+		}
+
+		return $read + array_diff_key( is_array( $left ) ? $left : array(), $questions );
+	}
+
+	/**
+	 * The names that stand in a live copy that cannot be read, found in its text: whatever is written as the name of a group
+	 * of properties, as each question's column is.
+	 *
+	 * @param int $post_id The track.
+	 * @return array<string, string> Column => '', since its control cannot be told.
+	 */
+	private static function names_in_unread( int $post_id ): array {
+		$names = array();
+
+		preg_match_all( '/"((?:[^"\\\\]|\\\\.)+)"\s*:\s*\{/', (string) get_post_meta( $post_id, self::META_PUBLISHED, true ), $found );
+
+		foreach ( $found[1] as $written ) {
+			$name = json_decode( '"' . $written . '"' );
+
+			if ( is_string( $name ) && ! in_array( $name, array( 'questions', 'certificate' ), true ) ) {
+				$names[ $name ] = '';
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * Whether a track has ever been published, from its published copy or its log.
+	 *
+	 * Never from the post status: unpublishing sets it back to draft, and both the copy and the log
+	 * survive that (the design's decision 25). Either is enough: a publish cut short after the copy
+	 * was written leaves no line in the log, and students had the track all the same.
 	 *
 	 * @param int $post_id The track.
 	 * @return bool
 	 */
 	public static function ever_published( $post_id ) {
+		if ( is_array( self::published( $post_id ) ) ) {
+			return true;
+		}
+
 		foreach ( self::log_entries( $post_id ) as $entry ) {
 			if ( is_array( $entry ) && isset( $entry['did'] ) && 'publish' === $entry['did'] ) {
 				return true;

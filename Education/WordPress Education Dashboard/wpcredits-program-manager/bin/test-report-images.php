@@ -2010,6 +2010,31 @@ ck( 'with no day recorded, the student\'s card draws the row as an unanswered qu
 	array( 1, false ) );
 WPCPM_Enrollments::patch( $PC_POST, array( 'graduation' => array( 'code_date' => '2026-12-30', 'track' => '150h' ) ), 0, 'system' );
 
+// The row of the code follows what it draws: done for the reader who sees the code there, to do while it is empty. Its own
+// row only: the code is in no answer, so a state read from the answers left it to do for good, and the count one short.
+$img_state = static function () use ( $CODE_KEY, $PC ) {
+	img_new_request();
+	$GLOBALS['uid'] = $PC;
+	ob_start();
+	WPCPM_Student_Report_Form::render( new WP_User( $PC ), WPCPM_Students_Sync::get_program( $PC ), '', true );
+	$html = (string) ob_get_clean();
+	$row  = '';
+	foreach ( explode( '<details class="wpcpm-proof ', $html ) as $part ) {
+		$row = false !== strpos( $part, 'id="wpcpm-report-' . $CODE_KEY . '"' ) ? $part : $row;
+	}
+
+	return array( (string) strtok( $row, ' "' ), preg_match( '/(\d+) of (\d+) done/', $html, $m ) ? (int) $m[1] : -1 );
+};
+$img_with = $img_state();
+WPCPM_Enrollments::patch( $PC_POST, array( 'graduation' => array( 'code_date' => '', 'track' => '150h' ) ), 0, 'system' );
+$img_none = $img_state();
+WPCPM_Enrollments::patch( $PC_POST, array( 'answers' => array( 'Slack Name' => 'zdzblo', $CODE => 'TYPED-1234' ) ), 0, 'system' );
+$img_old = $img_state();
+WPCPM_Enrollments::patch( $PC_POST, array( 'graduation' => array( 'code_date' => '2026-12-30', 'track' => '150h' ) ), 0, 'system' );
+ck( 'the row of the code reads done once the student sees the code, to do before, and to do over an old answer nobody sees; the count follows',
+	array( $img_with[0], $img_none[0], $img_old[0], $img_with[1] - $img_none[1] ),
+	array( 'wpcpm-proof--done', 'wpcpm-proof--todo', 'wpcpm-proof--todo', 1 ) );
+
 // A stored answer under the code's column, which the fill never writes, is not drawn in its place.
 WPCPM_Enrollments::patch( $PC_POST, array( 'answers' => array( 'Slack Name' => 'zdzblo', $CODE => 'TYPED-1234' ) ), 0, 'system' );
 ck( 'an answer stored under the code\'s column is never drawn: the row is the code\'s, or empty',

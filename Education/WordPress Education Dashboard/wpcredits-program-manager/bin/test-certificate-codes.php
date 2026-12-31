@@ -170,6 +170,7 @@ function do_action( $hook, ...$args ) {
 	}
 }
 function apply_filters( $tag, $value ) { return $value; }
+function wp_hash( $data, $scheme = 'auth' ) { return hash_hmac( 'md5', $data, 'the salts of this suite' ); }
 /** An option, every read kept; from the request's own copy while a check keeps copies. */
 function get_option( $key, $fallback = false ) {
 	$GLOBALS['opt_reads'][] = $key;
@@ -438,7 +439,13 @@ require_once __DIR__ . '/stubs/options-lock-wpdb.php';
  * where the store has read the enrollment and is about to read it again under the lock and write it.
  */
 class WPCPM_Test_Codes_Wpdb extends WPCPM_Test_Options_Wpdb {
+	/** @var callable|null What happens where the lock of the codes is asked for. */
+	public $before_code = null;
+
 	public function query( $sql ) {
+		if ( null !== $this->before_code && false !== strpos( (string) $sql, "VALUES ('wpcpm_certificate_codes_lock'" ) ) {
+			call_user_func( $this->before_code );
+		}
 		if ( isset( $GLOBALS['at_person_lock'] ) && is_callable( $GLOBALS['at_person_lock'] ) && 0 === strpos( (string) $sql, 'INSERT IGNORE' ) && false !== strpos( (string) $sql, "VALUES ('wpcpm_person_" ) ) {
 			$door = $GLOBALS['at_person_lock'];
 			unset( $GLOBALS['at_person_lock'] );
@@ -1045,7 +1052,7 @@ foreach ( ( new ReflectionClass( 'WPCPM_Certificate_Codes' ) )->getMethods( Refl
 	$public[] = $method->getName();
 }
 sort( $public );
-ck( 'its public face, every public method: the hook and its listener, a track\'s code kept, asked and found missing or with no rule, the rule, the reader of a code, the imported codes\' reader and their writer, the command and the uninstaller\'s', $public,array( 'command', 'compare_imported', 'delete_all', 'for_enrollment', 'has', 'init', 'missing', 'on_changed', 'rule_met', 'set', 'settle_imported', 'unruled' ) );
+ck( 'its public face, every public method: the hook and its listener, a track\'s code kept, taken away, asked and found missing or with no rule, the mark that tells one kept code from the next, how many students read it, who has met the rule and has no day yet and the writer of that day, the rule, the reader of a code, the imported codes\' reader and their writer, the command and the uninstaller\'s', $public,array( 'command', 'compare_imported', 'delete_all', 'for_enrollment', 'has', 'init', 'mark', 'missing', 'on_changed', 'readers', 'remove', 'rule_met', 'set', 'settle_imported', 'show', 'unruled', 'waiting' ) );
 
 echo "=== set() ===\n";
 
@@ -2101,6 +2108,190 @@ ck( 'and each drop\'s action hands over the word sealed where the code was, none
 no_enrollments();
 set_on_site( false );
 
+echo "=== What a track's page of the Track Builder asks and writes ===\n";
+
+$codes_before = $GLOBALS['opts'][ WPCPM_Certificate_Codes::OPT ];
+$code_a       = static function () { return WPCPM_Secret::unseal_from_option( $GLOBALS['opts'][ WPCPM_Certificate_Codes::OPT ]['track-a'] ?? '' ); };
+WPCPM_Certificate_Codes::delete_all();
+$none = WPCPM_Certificate_Codes::mark( 'track-a' );
+WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-A' );
+WPCPM_Certificate_Codes::set( 'track-b', 'CODE-MARKER-B' );
+$one = WPCPM_Certificate_Codes::mark( 'track-a' );
+WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-A' );
+$two = WPCPM_Certificate_Codes::mark( 'track-a' );
+ck( 'the mark of a track\'s code is another one after every set(), the same code again among them, and stays while nobody sets one', array( count( array_unique( array( $none, $one, $two, WPCPM_Certificate_Codes::mark( 'track-b' ) ) ) ), WPCPM_Certificate_Codes::mark( 'track-a' ) === $two ), array( 4, true ) );
+
+new_request();
+ck( 'set() from a page drawn before the code was changed is refused, and writes nothing', array( refusal( WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-N', $one ) ), $GLOBALS['opt_writes'], $code_a() ), array( array( 'wpcpm_code_changed', 'The code was changed or removed in the meantime.' ), array(), 'CODE-MARKER-A' ) );
+ck( 'and remove() the same', array( refusal( WPCPM_Certificate_Codes::remove( 'track-a', $one ) ), $GLOBALS['opt_writes'], $code_a() ), array( array( 'wpcpm_code_changed', 'The code was changed or removed in the meantime.' ), array(), 'CODE-MARKER-A' ) );
+ck( 'set() from a page drawn from this code keeps the new one', array( WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-N', $two ), $code_a() ), array( true, 'CODE-MARKER-N' ) );
+
+// Each write is made to what the option holds inside the lock, not to what this request read before.
+new_request( true );
+WPCPM_Certificate_Codes::has( 'track-a' );
+other_request( static function () { WPCPM_Certificate_Codes::set( 'track-b', 'CODE-MARKER-O' ); } );
+WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-A' );
+ck( 'a code another request kept for another track since this one read the option is not lost', array( $code_a(), WPCPM_Secret::unseal_from_option( $GLOBALS['opts'][ WPCPM_Certificate_Codes::OPT ]['track-b'] ) ), array( 'CODE-MARKER-A', 'CODE-MARKER-O' ) );
+ck( 'and the lock is given back', array_key_exists( 'wpcpm_certificate_codes_lock', $GLOBALS['opts'] ), false );
+
+new_request();
+$GLOBALS['opts']['wpcpm_certificate_codes_lock'] = ( time() + 600 ) . ' somebody';
+ck( 'while somebody else is saving a code, set() and remove() write nothing and say so', array( refusal( WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-N' ) ), refusal( WPCPM_Certificate_Codes::remove( 'track-a' ) ), $GLOBALS['opt_writes'] ), array( array( 'wpcpm_code_busy', 'Nothing was changed: another code is being saved right now. Try again in a moment.' ), array( 'wpcpm_code_busy', 'Nothing was changed: another code is being saved right now. Try again in a moment.' ), array() ) );
+unset( $GLOBALS['opts']['wpcpm_certificate_codes_lock'] );
+
+ck( 'remove() takes away the code of that track alone', array( WPCPM_Certificate_Codes::remove( 'track-a', WPCPM_Certificate_Codes::mark( 'track-a' ) ), WPCPM_Certificate_Codes::has( 'track-a' ), WPCPM_Certificate_Codes::has( 'track-b' ), $GLOBALS['autoload'][ WPCPM_Certificate_Codes::OPT ] ), array( true, false, true, false ) );
+WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-A' );
+$GLOBALS['refuse_option'] = WPCPM_Certificate_Codes::OPT;
+ck( 'a removal the database refuses says so, and the code stays', array( refusal( WPCPM_Certificate_Codes::remove( 'track-b' ) ), WPCPM_Certificate_Codes::has( 'track-b' ) ), array( array( 'wpcpm_code_removal', 'The code was not removed: the site could not write it down.' ), true ) );
+unset( $GLOBALS['refuse_option'] );
+WPCPM_Certificate_Codes::remove( 'track-a' );
+WPCPM_Certificate_Codes::remove( 'track-b' );
+ck( 'the last code taken away takes the option with it', array_key_exists( WPCPM_Certificate_Codes::OPT, $GLOBALS['opts'] ), false );
+WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-A' );
+WPCPM_Certificate_Codes::set( 'track-b', 'CODE-MARKER-B' );
+
+// A fault on the way out of set() names no code: PHP writes the arguments of every call into the trace it logs.
+$args_kept = ini_set( 'zend.exception_ignore_args', '0' );
+$GLOBALS['wpdb']->before_code = static function () { throw new RuntimeException( 'the database went away' ); };
+$trace = 'nothing was thrown';
+try { WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-T' ); } catch ( RuntimeException $fault ) { $trace = $fault->getTraceAsString() . serialize( array_map( static function ( $call ) { return array( $call['function'], array_filter( $call['args'] ?? array(), 'is_scalar' ) ); }, $fault->getTrace() ) ); }
+$GLOBALS['wpdb']->before_code = null;
+ini_set( 'zend.exception_ignore_args', (string) $args_kept );
+ck( 'a fault in the middle of set() leaves a trace that names the call and not the code', array( false !== strpos( $trace, "'track-a'" ), false !== strpos( $trace, 'CODE-MARKER' ) ), array( true, false ) );
+
+// Who reads the kept code of track-a: judged beside the reader itself, for every enrollment.
+set_on_site( true );
+new_request();
+$day = array( 'code_date' => '2026-06-01' );
+put_enrollment( 7301, 'enrSITE0000000Z01', 331, 'track-a', array(), '', $day );
+put_enrollment( 7302, 'enrSITE0000000Z02', 332, 'track-b', array(), '', $day + array( 'track' => 'track-a' ) );
+put_enrollment( 7303, 'enrSITE0000000Z03', 333, 'track-a', array(), '', $day + array( 'track' => 'track-b' ) );
+put_enrollment( 7304, 'enrSITE0000000Z04', 334, 'track-a', array(), '', $day + array( 'code' => sealed( 'CODE-MARKER-E' ) ) );
+put_enrollment( 7305, 'enrSITE0000000Z05', 335, 'track-a', array(), '', array( 'date' => '2026-06-01' ) );
+put_enrollment( 7306, 'enrSITE0000000Z06', 0, 'track-a', array(), '', $day );
+put_enrollment( 7307, 'enrSITE0000000Z07', 337, 'track-a', array(), '', $day, WPCPM_People_Keys::STATUS_REMOVED );
+put_enrollment( 7308, 'enrSITE0000000Z08', 338, 'track-a' );
+$reads = static function () {
+	$read = array();
+	foreach ( range( 7301, 7308 ) as $id ) { $read[ $id ] = WPCPM_Certificate_Codes::for_enrollment( WPCPM_Enrollments::get( $id ), (int) $GLOBALS['posts'][ $id ]->post_author ); }
+	return $read;
+};
+$old = $reads();
+WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-N' );
+$new = $reads();
+new_request();
+$count = WPCPM_Certificate_Codes::readers( 'track-a' );
+ck( 'readers() is as many as read another code once it is replaced: not one with a code of their own, of another track, with no day, no account or an enrollment that was removed', array( array_keys( array_diff_assoc( $new, $old ) ), $count, WPCPM_Certificate_Codes::readers( 'track-b' ) ), array( array( 7301, 7302 ), 2, 1 ) );
+ck( 'counted in one query of the enrollments, with nothing written', array( enrollment_queries(), $GLOBALS['opt_writes'], $GLOBALS['meta_writes'] ), array( 2, array(), array() ) );
+WPCPM_Certificate_Codes::remove( 'track-a' );
+ck( 'with no code kept it is as many as read one as soon as it is set', WPCPM_Certificate_Codes::readers( 'track-a' ), 2 );
+set_on_site( false );
+new_request();
+ck( 'with the setting off no student reads a code on the site, and no enrollment is read', array( WPCPM_Certificate_Codes::readers( 'track-a' ), enrollment_queries() ), array( 0, 0 ) );
+no_enrollments();
+
+// Who has met the rule of track-a and has no code day: the students a rule saved after their last change finds.
+$put_waiting = static function () use ( $both, $day ) {
+	no_enrollments();
+	put_enrollment( 7401, 'enrSITE0000000W01', 341, 'track-a', $both, '120' );
+	put_enrollment( 7402, 'enrSITE0000000W02', 342, 'track-a', $both, '120', $day );
+	put_enrollment( 7403, 'enrSITE0000000W03', 343, 'track-a', array( 'First answer' => 'Yes' ), '120' );
+	put_enrollment( 7404, 'enrSITE0000000W04', 344, 'track-a', $both, '119' );
+	put_enrollment( 7405, 'enrSITE0000000W05', 345, 'track-a', $both, '120', array(), WPCPM_People_Keys::STATUS_REMOVED );
+	put_enrollment( 7406, 'enrSITE0000000W06', 346, 'track-a', $both, '130', array( 'date' => '2026-06-30' ) );
+	put_enrollment( 7407, 'enrSITE0000000W07', 347, 'track-b', array( 'Only answer' => 'Yes' ), '' );
+	put_enrollment( 7408, 'enrSITE0000000W08', 348, 'track-a', $both, '120' );
+	new_request( true );
+	$GLOBALS['fired'] = array();
+};
+WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-A' );
+$days = static function () { return array_map( static function ( $id ) { return graduation_of( $id )['code_date'] ?? ''; }, array( 7401, 7402, 7406, 7408 ) ); };
+set_on_site( true );
+$put_waiting();
+ck( 'waiting() names the students of the track who have met its rule and have no code day, in one query, with nothing written', array( WPCPM_Certificate_Codes::waiting( 'track-a' ), enrollment_queries(), $GLOBALS['meta_writes'], $GLOBALS['opt_writes'] ), array( array( 7401, 7406, 7408 ), 1, array(), array() ) );
+ck( 'and none of a track with no rule, or of no track', array( WPCPM_Certificate_Codes::waiting( 'track-c' ), WPCPM_Certificate_Codes::waiting( 'nowhere' ), WPCPM_Certificate_Codes::waiting( '' ) ), array( array(), array(), array() ) );
+$depths = array();
+$put_waiting();
+$GLOBALS['on_action'] = static function ( $hook ) use ( &$depths ) { if ( 'wpcpm_enrollment_changed' === $hook ) { $depths[] = batch_depth(); } };
+$shown                = WPCPM_Certificate_Codes::show( 'track-a', 7 );
+$GLOBALS['on_action'] = null;
+ck( 'show() records the day of each of them, one by one, in one batch of the views, and leaves the day that was there', array( $shown, $days(), $depths ), array( array( 'shown' => 3, 'left' => 0 ), array( $today, '2026-06-01', $today, $today ), array( 1, 1, 1 ) ) );
+ck( 'beside what the graduation held, with the track, as a change of an answer does', array( graduation_of( 7401 ), graduation_of( 7406 ) ), array( $day_set, array( 'code_date' => $today, 'date' => '2026-06-30', 'track' => 'track-a' ) ) );
+ck( 'the student\'s own history says who did it, and on what ground', array_map( static function ( $row ) { return array( $row[1], $row[2] ); }, history_of( 'enrSITE0000000W01' ) ), array( array( 7, 'manager' ) ) );
+ck( 'then they read the code, and nobody waits', array( WPCPM_Certificate_Codes::for_enrollment( as_read( 7401 ), 341 ) === $code_a(), '' !== $code_a(), WPCPM_Certificate_Codes::waiting( 'track-a' ), WPCPM_Certificate_Codes::show( 'track-a', 7 ) ), array( true, true, array(), array( 'shown' => 0, 'left' => 0 ) ) );
+
+// Who has met the rule and is left out all the same: nobody reads a code there.
+$put_states = static function () use ( $both ) {
+	no_enrollments();
+	foreach ( array( 'enrolled', 'paused', 'pending', 'graduated', 'registered', 'dropped_out', 'not_moving_forward', 'failed', 'spam', 'archived', '' ) as $n => $state ) {
+		put_enrollment( 7421 + $n, 'enrSITE00000000S' . $n, 361 + $n, 'track-a', $both, '120' );
+		$GLOBALS['pmeta'][ 7421 + $n ][ WPCPM_Enrollments::META_STATE ] = array( $state );
+		$GLOBALS['pmeta'][ 7421 + $n ][ WPCPM_Enrollments::META_EMAIL ] = array( 'student' . $n . '@example.org' );
+	}
+	put_enrollment( 7441, 'enrSITE0000000N0A', 0, 'track-a', $both, '120' );
+	put_enrollment( 7442, 'enrSITE0000000E0A', 382, 'track-a', $both, '120' );
+	$GLOBALS['pmeta'][7442][ WPCPM_Enrollments::META_NAME ] = array( 'Erased' );
+	new_request( true );
+};
+$dated = static function () { return array_values( array_filter( array_merge( range( 7421, 7431 ), array( 7441, 7442 ) ), static function ( $id ) { return '' !== ( graduation_of( $id )['code_date'] ?? '' ); } ) ); };
+$put_states();
+ck( 'the erased one of these is one the store knows as erased', array( WPCPM_Enrollments::is_erased( WPCPM_Enrollments::get( 7442 ) ), WPCPM_Enrollments::is_erased( WPCPM_Enrollments::get( 7421 ) ) ), array( true, false ) );
+ck( 'waiting() names those on the track, paused, waiting for graduation and graduated; not one that ended without graduating, one with no account or an erased one', WPCPM_Certificate_Codes::waiting( 'track-a' ), array( 7421, 7422, 7423, 7424 ) );
+ck( 'and show() records no day for the others', array( WPCPM_Certificate_Codes::show( 'track-a', 7 ), $dated() ), array( array( 'shown' => 4, 'left' => 0 ), array( 7421, 7422, 7423, 7424 ) ) );
+$put_states();
+$moved                    = null;
+$GLOBALS['at_fresh_read'] = static function ( $nth ) use ( &$moved ) {
+	if ( 3 === $nth ) {
+		other_request( static function () use ( &$moved ) { $moved = WPCPM_Enrollment_States::move( 'enrSITE00000000S1', 'dropped_out', array( 'ground' => 'system', 'reason' => 'Withdrew' ) ); } );
+	}
+};
+$shown                    = WPCPM_Certificate_Codes::show( 'track-a', 7 );
+$GLOBALS['at_fresh_read'] = null;
+new_request();
+ck( 'nor for one who drops out while it runs', array( $moved, $shown, $dated() ), array( true, array( 'shown' => 3, 'left' => 0 ), array( 7421, 7423, 7424 ) ) );
+
+$put_waiting();
+set_frozen( true );
+ck( 'show() while the record is frozen writes nothing and says so', array( refusal( WPCPM_Certificate_Codes::show( 'track-a', 7 ) ), $GLOBALS['meta_writes'], $days() ), array( array( 'wpcpm_code_frozen', 'Nothing was changed: the students\' records cannot be changed right now.' ), array(), array( '', '2026-06-01', '', '' ) ) );
+set_frozen( false );
+
+$put_waiting();
+$GLOBALS['at_fresh_read'] = static function ( $nth ) { if ( 3 === $nth ) { set_frozen( true ); } };
+$shown                    = WPCPM_Certificate_Codes::show( 'track-a', 7 );
+$GLOBALS['at_fresh_read'] = null;
+set_frozen( false );
+ck( 'a freeze that begins on the way stops it there: one is shown the code, and two are left', array( $shown, $days() ), array( array( 'shown' => 1, 'left' => 2 ), array( $today, '2026-06-01', '', '' ) ) );
+new_request( true );
+ck( 'and pressed again it does the rest', array( WPCPM_Certificate_Codes::show( 'track-a', 7 ), $days() ), array( array( 'shown' => 2, 'left' => 0 ), array( $today, '2026-06-01', $today, $today ) ) );
+
+$put_waiting();
+$GLOBALS['opts'][ WPCPM_Enrollments::LOCK_PREFIX . '346' ] = ( time() + 600 ) . ' somebody';
+$shown = WPCPM_Certificate_Codes::show( 'track-a', 7 );
+unset( $GLOBALS['opts'][ WPCPM_Enrollments::LOCK_PREFIX . '346' ] );
+ck( 'a student whose record somebody else is saving is left, and the others are not', array( $shown, $days() ), array( array( 'shown' => 2, 'left' => 1 ), array( $today, '2026-06-01', '', $today ) ) );
+
+// Another request, between this run's first read of a student and its write.
+$put_waiting();
+$GLOBALS['at_fresh_read'] = static function ( $nth ) {
+	if ( 3 === $nth ) {
+		other_request( static function () {
+			WPCPM_Enrollments::patch_entries( 7406, 'graduation', array( 'code_date' => '2026-05-05', 'track' => 'track-a' ), array(), 0, 'system' );
+			WPCPM_Enrollments::patch( 7408, array( 'answers' => array( 'First answer' => 'Yes' ) ), 348, 'student' );
+		} );
+	}
+};
+$shown                    = WPCPM_Certificate_Codes::show( 'track-a', 7 );
+$GLOBALS['at_fresh_read'] = null;
+new_request();
+ck( 'a day recorded by another request in the meantime stays, and a student who no longer meets the rule gets none', array( $shown, $days() ), array( array( 'shown' => 1, 'left' => 0 ), array( $today, '2026-06-01', '2026-05-05', '' ) ) );
+
+$put_waiting();
+set_on_site( false );
+new_request();
+ck( 'with the setting off nobody waits, nothing is written and no enrollment is read', array( WPCPM_Certificate_Codes::waiting( 'track-a' ), WPCPM_Certificate_Codes::show( 'track-a', 7 ), enrollment_queries(), $GLOBALS['meta_writes'] ), array( array(), array( 'shown' => 0, 'left' => 0 ), 0, array() ) );
+no_enrollments();
+$GLOBALS['opts'][ WPCPM_Certificate_Codes::OPT ] = $codes_before;
+
 echo "=== No code in the clear ===\n";
 
 // Read off the source with its comments removed: the class hands a code to no line it prints, logs or throws.
@@ -2120,8 +2311,10 @@ ck( 'the class logs nothing, throws nothing and writes no history', preg_match( 
 $every_option = serialize( $GLOBALS['opts'] );
 $every_meta   = serialize( $GLOBALS['pmeta'] );
 ck( 'no option and no meta row holds a code in the clear', array( false !== strpos( $every_option, 'CODE-MARKER' ), false !== strpos( $every_meta, 'CODE-MARKER' ) ), array( false, false ) );
-ck( 'the class hashes nothing and measures nothing: two codes are compared by hash_equals(), once, and nowhere else',
-	array( preg_match( '/\b(?:md5|sha1|crc32|hash|hash_hmac|wp_hash|fingerprint|strlen|mb_strlen|similar_text|levenshtein|soundex|metaphone)\s*\(/', $source ), substr_count( $source, 'hash_equals(' ) ),
+ck( 'the class hashes one thing, the seal a mark is made of, which is another one every time, and never a code',
+	preg_match_all( '/wp_hash\s*\(([^;]*);/', $source, $hashed ) ? $hashed[1] : array(), array( " 'wpcpm-certificate-code|' . \$track_key . '|' . ( is_string( \$sealed ) ? \$sealed : '' ) )" ) );
+ck( 'beside that it hashes nothing and measures nothing: two codes are compared by hash_equals(), once, and nowhere else',
+	array( preg_match( '/\b(?:md5|sha1|crc32|hash|hash_hmac|fingerprint|strlen|mb_strlen|similar_text|levenshtein|soundex|metaphone)\s*\(/', $source ), substr_count( $source, 'hash_equals(' ) ),
 	array( 0, 1 ) );
 
 // What the two functions answered, and every history row written above: none holds a code, a part of one, a seal, or
@@ -2178,7 +2371,10 @@ echo "=== Off ===\n";
 // certificate_code wrapper calls command() alone, the Student Report Card, which calls for_enrollment() alone, in
 // site mode, and the daily run of the enrollments, which calls settle_imported() alone, behind is_callable(), in site
 // mode only, and the card Emails and codes to check, which calls compare_imported() alone, behind is_callable(), in site mode once the
-// record is filled. The listener that writes the code's day is the class's own, hooked by its init(), and returns at
+// record is filled, and the certificate on a track's own page, in three files: what it says, there and on Publish, asks has(),
+// readers() and waiting(), whether a code is set, how many students read it and how many wait for it; its presses keep a code with
+// set(), take one away with remove() and record the day of those who wait with show(), and tell one code from the next with mark(),
+// as its forms do. None of them asks for the code. The listener that writes the code's day is the class's own, hooked by its init(), and returns at
 // once with the setting off. The enrollment card adds itself here, by name, with what it calls, when it comes.
 $named = array();
 $it    = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) );
@@ -2192,7 +2388,7 @@ foreach ( $it as $file ) {
 	}
 }
 sort( $named );
-ck( 'no file under includes/ names WPCPM_Certificate_Codes but the class, the guard, the command line, the daily run, the card Emails and codes to check, the Student Report Card and the certificate email that names the card only when it shows a code', $named, array( 'includes/class-wpcpm-cli.php', 'includes/modules/class-wpcpm-certificate-codes.php', 'includes/modules/class-wpcpm-emails-codes-card.php', 'includes/modules/class-wpcpm-enrollment-emails.php', 'includes/modules/class-wpcpm-people-guard.php', 'includes/modules/class-wpcpm-student-graduation.php', 'includes/modules/class-wpcpm-student-report-form.php' ) );
+ck( 'no file under includes/ names WPCPM_Certificate_Codes but the class, the guard, the command line, the daily run, the card Emails and codes to check, the Student Report Card, the certificate email that names the card only when it shows a code, and the certificate on a track\'s own page', $named, array( 'includes/class-wpcpm-cli.php', 'includes/modules/class-wpcpm-certificate-codes.php', 'includes/modules/class-wpcpm-emails-codes-card.php', 'includes/modules/class-wpcpm-enrollment-emails.php', 'includes/modules/class-wpcpm-people-guard.php', 'includes/modules/class-wpcpm-student-graduation.php', 'includes/modules/class-wpcpm-student-report-form.php', 'includes/modules/class-wpcpm-track-certificate-view.php', 'includes/tools/class-wpcpm-track-certificate-press.php', 'includes/tools/class-wpcpm-track-certificate.php' ) );
 $card_file = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php' );
 preg_match_all( "/WPCPM_Certificate_Codes(?:::(\\w+)|')/", $card_file, $card_calls );
 ck( 'the Student Report Card asks whether the class is loaded, then for_enrollment() for the account drawing it, and nothing else',
@@ -2209,6 +2405,23 @@ $daily = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-
 preg_match_all( "/'WPCPM_Certificate_Codes'(?:\s*,\s*'(\w+)')?/", $daily, $daily_calls );
 ck( 'the daily run names it only to ask whether settle_imported() is callable, then to call it', $daily_calls[1], array( 'settle_imported', 'settle_imported' ) );
 ck( 'through is_callable() and call_user_func(), and never by a WPCPM_Certificate_Codes:: call of its own', array( substr_count( $daily, "is_callable( array( 'WPCPM_Certificate_Codes', 'settle_imported' ) )" ), substr_count( $daily, "call_user_func( array( 'WPCPM_Certificate_Codes', 'settle_imported' ) )" ), preg_match( '/WPCPM_Certificate_Codes::/', $daily ) ), array( 1, 1, 0 ) );
+
+$publish = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-track-publish-view.php' );
+ck( 'a track\'s page Publish does not name it: it asks the certificate of the track\'s own page, whose has() is told yes or no', array( substr_count( $publish, 'Certificate_Codes' ), substr_count( $publish, 'WPCPM_Track_Certificate::of( $track )' ), (string) ( new ReflectionMethod( 'WPCPM_Certificate_Codes', 'has' ) )->getReturnType() ), array( 0, 1, 'bool' ) );
+
+// Their comments removed, which name the class to say whose rule they follow.
+$page_calls = array();
+foreach ( array( 'includes/tools/class-wpcpm-track-certificate.php', 'includes/tools/class-wpcpm-track-certificate-press.php', 'includes/modules/class-wpcpm-track-certificate-view.php' ) as $file ) {
+	$code = '';
+	foreach ( token_get_all( (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ) ) as $token ) {
+		$code .= is_array( $token ) ? ( in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $token[1] ) : $token;
+	}
+	preg_match_all( "/WPCPM_Certificate_Codes(?:::(\\w+)|')/", $code, $called );
+	sort( $called[1] );
+	$page_calls[] = array_values( array_unique( $called[1] ) );
+}
+ck( 'the certificate on a track\'s own page asks whether there is a code, how many read it and who waits for it, its presses set, remove and show one, and its forms hold the mark: none names the reader of a code, in no other way either',
+	$page_calls, array( array( 'has', 'readers', 'waiting' ), array( 'mark', 'remove', 'set', 'show' ), array( 'mark' ) ) );
 
 $checked = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-emails-codes-card.php' );
 preg_match_all( "/WPCPM_Certificate_Codes(?:::(\\w+)|'\\s*,\\s*'(\\w+)')/", $checked, $checked_calls );

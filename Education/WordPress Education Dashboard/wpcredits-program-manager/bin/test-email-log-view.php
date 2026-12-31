@@ -260,9 +260,9 @@ $editor = 'https://example.test/wp-admin/user-edit.php?user_id=';
 $people = array(
 	110 => array( 'Eli Example', 'eli.new@example.test', array( WPCPM_Roles::ROLE_MENTOR ), array(), 'student', 'a student who is a mentor now: the mentors\' accounts, by the address the account has now', accounts_url( 'mentors', 'eli.new@example.test' ) ),
 	111 => array( 'Fay Example', 'fay@example.test', array(), array( WPCPM_Roles::CAP_MANAGE ), 'other', 'the program\'s capability and no role: the user editor', $editor . 111 ),
-	112 => array( 'Gus Example', 'gus@example.test', array( 'administrator' ), array(), 'administrator', 'an Administrator: the Administrators\' accounts', accounts_url( 'administrators', 'gus@example.test' ) ),
+	112 => array( 'Gus Example', 'gus@example.test', array( 'administrator' ), array(), 'administrator', 'an Administrator: the user editor', $editor . 112 ),
 	113 => array( 'Hal Example', 'hal+lms@example.test', array( WPCPM_Roles::ROLE_STUDENT, WPCPM_Roles::ROLE_MENTOR ), array(), 'mentor', 'two roles: the one the email went to, the plus in the address encoded', accounts_url( 'mentors', 'hal+lms@example.test' ) ),
-	114 => array( 'Ivy Example', 'ivy@example.test', array( WPCPM_Roles::ROLE_MENTOR, 'administrator' ), array( WPCPM_Roles::CAP_MANAGE ), 'administrator', 'a mentor written to as an Administrator: the Administrators\' accounts', accounts_url( 'administrators', 'ivy@example.test' ) ),
+	114 => array( 'Ivy Example', 'ivy@example.test', array( WPCPM_Roles::ROLE_MENTOR, 'administrator' ), array( WPCPM_Roles::CAP_MANAGE ), 'administrator', 'a mentor written to as an Administrator: the user editor', $editor . 114 ),
 	115 => array( 'Jan Example', 'jan@example.test', array( 'subscriber' ), array(), 'other', 'no part in the program: the user editor', $editor . 115 ),
 	116 => array( 'Una Example', 'una@example.test', array( WPCPM_Roles::ROLE_STUDENT ), array(), 'student', 'a student: the students\' accounts', accounts_url( 'students', 'una@example.test' ) ),
 	117 => array( 'Sol Example', 'sol@example.test', array( WPCPM_Roles::ROLE_SPONSOR ), array(), 'sponsor', 'a sponsor: the sponsors\' accounts', accounts_url( 'sponsors', 'sol@example.test' ) ),

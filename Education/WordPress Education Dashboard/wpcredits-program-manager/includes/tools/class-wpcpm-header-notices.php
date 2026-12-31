@@ -64,7 +64,7 @@ class WPCPM_Header_Notices extends WPCPM_Tool {
 	}
 
 	/**
-	 * Out of the menu, of the Tools screen and of the Overview once notices are written on the Administrator Dashboard. It
+	 * Out of the menu and of the Tools screen once notices are written on the Administrator Dashboard. It
 	 * is still booted, so the dashboard's form posts to it.
 	 *
 	 * @return bool

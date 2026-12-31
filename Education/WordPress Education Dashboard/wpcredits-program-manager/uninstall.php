@@ -103,6 +103,10 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-pa
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-columns.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-questions.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-diff.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-headings.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-place.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-changes.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-live.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-publish.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-definition.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-tracks.php';
@@ -358,7 +362,18 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-bui
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-builder.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-editor-screen.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-history-screen.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-drawn.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-turn.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-names.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-editor.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-certificate.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-certificate-press.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-tracks-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-track-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-track-question-form.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-track-questions-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-track-publish-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-track-certificate-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-tools.php';
 
 WPCPM_Modules::uninstall();
@@ -417,8 +432,11 @@ delete_option( WPCPM_Settings_Screen::OPT_GUIDE_MOVED );
 // The one-time flip of the plugin's private records to `private` status has run; the rows it
 // flipped go with their modules above.
 delete_option( WPCPM_Privacy_Guard::OPT_VERSION );
-// Each track's private course invitation link (#298).
+// Each track's private course invitation link (#298), and the course each was saved for.
 delete_option( WPCPM_Track_Invites::OPTION );
+delete_option( WPCPM_Track_Invites::OPTION_COURSES );
+// The turn a press that makes a track takes, which a request that dies while making one leaves behind.
+delete_option( WPCPM_Track_Builder::LOCK );
 // What Administrators added to Tools and resources and hid there (1.123.149).
 delete_option( WPCPM_Resources_Store::OPTION );
 delete_option( WPCPM_Resources_Store::LOCK );
@@ -538,8 +556,9 @@ WPCPM_People_Files::delete_all();
 // named `wpcpm_people_` (the list view, the fill's staging pages, its runs and its lock, the parity report, the file
 // progress, the import's last read), and the person's lock, one row per account or address. And a mentor record's lock
 // (People release 2), one row per mentor key, which the fill takes around each mentor record it writes. And the locks a
-// change for several students, mentors, applicants or sponsors is taken under, one row per Administrator.
-foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_Tracks::OPT_FIELDS_PREFIX, '_transient_wpcpm_learn_', '_transient_timeout_wpcpm_learn_', WPCPM_Mail::INVITE_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Institution_Request::LOCK_PREFIX, WPCPM_Sponsor_Mentors::INTEREST_LOCK, 'wpcpm_institution_copy_lock', WPCPM_Institution_Leads::LOCK_PREFIX, 'wpcpm_people_', WPCPM_Enrollments::LOCK_PREFIX, 'wpcpm_mrec_', 'wpcpm_account_delete_', WPCPM_Students_Bulk::LOCK, WPCPM_Mentors_Bulk::LOCK, WPCPM_Mentor_Applications_Bulk::LOCK, WPCPM_Sponsors_Bulk::LOCK ) as $wpcpm_prefix ) {
+// change for several students, mentors, applicants or sponsors is taken under, one row per Administrator. And the turn
+// a press of the Track Builder takes while it writes a track, one row per track.
+foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_Tracks::OPT_FIELDS_PREFIX, '_transient_wpcpm_learn_', '_transient_timeout_wpcpm_learn_', WPCPM_Mail::INVITE_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Institution_Request::LOCK_PREFIX, WPCPM_Sponsor_Mentors::INTEREST_LOCK, 'wpcpm_institution_copy_lock', WPCPM_Institution_Leads::LOCK_PREFIX, 'wpcpm_people_', WPCPM_Enrollments::LOCK_PREFIX, 'wpcpm_mrec_', 'wpcpm_account_delete_', WPCPM_Students_Bulk::LOCK, WPCPM_Mentors_Bulk::LOCK, WPCPM_Mentor_Applications_Bulk::LOCK, WPCPM_Sponsors_Bulk::LOCK, WPCPM_Track_Turn::PREFIX ) as $wpcpm_prefix ) {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Sweep stored lock rows and options past the cache during uninstall.
 	foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $wpcpm_prefix ) . '%' ) ) as $wpcpm_swept_option ) {
 		delete_option( $wpcpm_swept_option );
@@ -551,9 +570,10 @@ foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_T
 WPCPM_Track_Store::delete_all();
 
 // And what else the Track Builder keeps outside its posts and options (the deep check of 1.109.1,
-// SURFACES-7): the lock a publish run holds while it creates columns (1.104.0), which a run killed
-// halfway leaves behind for good, and the copy of the base's schema the track editor reads
-// (1.105.0). The Learn copies went with the sweep above.
+// SURFACES-7): the lock of what is live, which a request killed while it holds it leaves behind; the
+// lock a publish run held before that one (1.104.0), left behind the same way; and the copy of the
+// base's schema the track editor reads (1.105.0). The Learn copies went with the sweep above.
+delete_option( WPCPM_Track_Live::LOCK );
 delete_option( WPCPM_Track_Publish::OPT_LOCK );
 delete_transient( WPCPM_Airtable::SCHEMA_TRANSIENT );
 
@@ -623,6 +643,8 @@ wp_unschedule_hook( 'wpcpm_people_mentees_tell' );
 // The daily event that deletes the saved comparison 30 days after the switch, which deactivation clears too. Named as
 // a literal, as the three above.
 wp_unschedule_hook( 'wpcpm_people_parity_delete' );
+// The rebuild of the live tracks tried again a minute after its lock was somebody else's, which deactivation clears too.
+wp_unschedule_hook( WPCPM_Track_Live::REBUILD );
 // The enrollments' daily run and the whole rebuild it books (People release 2), which deactivation clears too.
 wp_clear_scheduled_hook( WPCPM_Student_Graduation::CRON_DAILY );
 wp_clear_scheduled_hook( WPCPM_Student_Graduation::CRON_REBUILD );

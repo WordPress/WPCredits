@@ -31,8 +31,7 @@
  * table is bin/stubs/class-wp-list-table.php, which each suite's own `wpcpm_load_accounts_tables()`
  * loads, as the plugin's loader loads core's.
  *
- * bin/test-administrators-screen.php, bin/test-institutions-accounts.php and
- * bin/test-sponsors-accounts.php require this file too, and the suites read what a screen drew with
+ * bin/test-institutions-accounts.php and bin/test-sponsors-accounts.php require this file too, and the suites read what a screen drew with
  * the helpers they share beside it (bin/stubs/screen-helpers.php).
  *
  * Loaded with `require_once __DIR__ . '/stubs/accounts-screen.php';` from a suite's header.

@@ -197,7 +197,6 @@ $named_in = array(
 	'includes/modules/class-wpcpm-sponsors.php'                 => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
 	'includes/modules/class-wpcpm-mentors.php'                  => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
 	'includes/modules/class-wpcpm-students.php'                 => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
-	'includes/modules/class-wpcpm-administrators.php'           => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
 	'includes/modules/trait-wpcpm-accounts-screen.php'          => "WPCPM_UI::enter( \$this->page_slug() . '/' . \$tab );",
 	// The dashboard's own pages, drawn in wp-admin while the dashboard has no page.
 	'includes/tools/class-wpcpm-emails.php'                     => "WPCPM_UI::enter( 'administrator' );",

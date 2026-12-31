@@ -30,6 +30,7 @@ function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_textarea( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_url( $s ) { return (string) $s; }
+function wp_specialchars_decode( $s, $q = ENT_NOQUOTES ) { return htmlspecialchars_decode( (string) $s, $q ); }
 function esc_url_raw( $s ) { return (string) $s; }
 
 // Learn, as the real client reads it (T3c): a table of HTTP answers by address, and transients.
@@ -166,6 +167,8 @@ class WPCPM_Request {
 	// And, as the real one, the fallback for a field the post does not hold or holds as a list.
 	public static function posted_verbatim( $key, $fallback = '' ) { return isset( $_POST[ $key ] ) && is_scalar( $_POST[ $key ] ) ? trim( (string) $_POST[ $key ] ) : $fallback; }
 	public static function posted_exact( $key ) { return isset( $_POST[ $key ] ) ? (string) $_POST[ $key ] : ''; }
+	// As the real one: letter for letter, not even trimmed, and the fallback for what is no text.
+	public static function posted_raw( $key, $fallback = '' ) { return isset( $_POST[ $key ] ) && is_scalar( $_POST[ $key ] ) ? (string) $_POST[ $key ] : $fallback; }
 	public static function exact( $key ) { return isset( $_GET[ $key ] ) ? (string) $_GET[ $key ] : ''; }
 	public static function posted_verbatim_lines( $key ) { return isset( $_POST[ $key ] ) ? implode( "\n", array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', (string) $_POST[ $key ] ) ), 'strlen' ) ) : ''; }
 	// As the real one: tags stripped, the text trimmed and its line breaks kept, and the fallback for
@@ -261,6 +264,10 @@ class WPCPM_Track_Publish {
 		}
 
 		return array( 'created' => array( 'Brand new' ), 'published' => true );
+	}
+
+	public static function students( array $definition ): array {
+		return array( 'now' => WPCPM_Students_Sync::count_on_status( $definition['status'] ), 'past' => 0 );
 	}
 
 	public static function take_down( $post_id, $user_id = 0 ) {
@@ -366,6 +373,16 @@ class WPCPM_Track_Store {
 	// hand-written forms were removed. The screen asks it nothing, which a switched fixture shows.
 	public static function switched( $post_id ) {
 		return ! empty( self::$tracks[ $post_id ]['switched'] );
+	}
+
+	/** No question of these tracks left a published copy. */
+	public static function once_published( $post_id ) {
+		return array_map( static function ( $spec ) { return (string) ( $spec['type'] ?? '' ); }, self::published( $post_id )['questions'] ?? array() );
+	}
+
+	/** Nor were institutions kept from one: bin/test-track-once-live.php has those that were. */
+	public static function once_hidden( $post_id, $column ) {
+		return false;
 	}
 
 	public static function published( $post_id ) {
@@ -673,11 +690,21 @@ require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-columns.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-questions.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-invites.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-tool.php';
+require_once __DIR__ . '/stubs/cleaners.php';
+require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
+require_once __DIR__ . '/../includes/tools/class-wpcpm-track-drawn.php';
+require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-live.php';
+require_once __DIR__ . '/../includes/tools/class-wpcpm-track-turn.php';
+require_once __DIR__ . '/../includes/tools/class-wpcpm-track-names.php';
+require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-place.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-editor.php';
+require_once __DIR__ . '/../includes/tools/class-wpcpm-track-certificate.php';
+require_once __DIR__ . '/../includes/tools/class-wpcpm-track-certificate-press.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-editor-screen.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-builder-screen.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-history-screen.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-builder.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-tracks-view.php';
 // The reader the editor's line asks whether the site keeps the record: the setting off in every block but its own.
 // Run again by its own check with the reader not loaded: the screen then draws the setting's off words, whatever the
 // setting holds, and that run prints the drawing and nothing else.
@@ -839,7 +866,7 @@ echo "\n=== The properties form ===\n";
 // read. Every track is edited here, the four original tracks included.
 ck( 'the form offers the track properties, then its questions and every other track\'s columns',
     array_keys( WPCPM_Track_Builder::form( 13 ) ),
-    array( 'id', 'revision', 'label', 'status', 'key', 'course_url', 'learn_course_id', 'hours_target', 'hue', 'sponsors', 'partner_choices', 'partners_narrative', 'questions', 'others', 'schema', 'locked', 'course', 'lessons', 'learn' ) );
+    array( 'id', 'revision', 'label', 'status', 'key', 'course_url', 'learn_course_id', 'hours_target', 'hue', 'sponsors', 'partner_choices', 'partners_narrative', 'questions', 'others', 'schema', 'locked', 'course', 'lessons', 'other_lessons', 'learn' ) );
 ck( 'filled from the definition', array( WPCPM_Track_Builder::form( 13 )['label'], WPCPM_Track_Builder::form( 13 )['status'] ), array( 'Marketing Track', 'Marketing Track' ) );
 
 ob_start();
@@ -1389,7 +1416,7 @@ $_POST                       = array();
 
 echo "\n=== The question editor: its handlers ===\n";
 
-$editor = new WPCPM_Track_Editor( $tool );
+$editor = new WPCPM_Track_Editor();
 $GLOBALS['hooks'] = array();
 $editor->boot();
 
@@ -3189,7 +3216,7 @@ $GLOBALS['transients']    = array();
 $GLOBALS['http']          = array();
 
 ck( 'the same link while Learn is down keeps the last resolved id, and the notice carries the warning',
-    array( outcome( array( $tool, 'handle_save' ) ), WPCPM_Track_Store::$saved[13]['learn_course_id'], WPCPM_Flash::$set[ WPCPM_Track_Builder::FLASH ]['status'], false !== strpos( WPCPM_Flash::$set[ WPCPM_Track_Builder::FLASH ]['message'], 'did not resolve' ) ),
+    array( outcome( array( $tool, 'handle_save' ) ), WPCPM_Track_Store::$saved[13]['learn_course_id'], WPCPM_Flash::$set[ WPCPM_Track_Builder::FLASH ]['status'], false !== strpos( WPCPM_Flash::$set[ WPCPM_Track_Builder::FLASH ]['message'], 'The course page could not be read' ) ),
     array( 'redirect', 500001, 'warning', true ) );
 
 // The deep check of 1.109.1, BUILDER-5: a link to another course while Learn does not answer was
@@ -3216,7 +3243,7 @@ ck( 'a new link while Learn does not answer is not taken: the track keeps its li
         500001,
         4242,
         'warning',
-        'The track was saved. The new Learn course link was not taken: Learn WordPress did not answer (cURL error 28: Connection timed out). The link is taken once Learn answers for it, so save it again then. Nothing reaches students until it is published.',
+        'The track was saved. The new course page was not taken: Learn WordPress did not answer (cURL error 28: Connection timed out). It is taken once Learn answers for it, so save it again then. Nothing reaches students until it is published.',
     ) );
 
 unset( WPCPM_Track_Store::$tracks[13]['definition']['questions']['Your blog']['learn_lesson_id'] );
@@ -3227,7 +3254,7 @@ WPCPM_Track_Store::$saved = array();
 $GLOBALS['http']['https://learn.wordpress.org/wp-json/wp/v2/courses?slug=another&_fields=id,slug,status,link,title'] = array( 'response' => array( 'code' => 200 ), 'body' => '[]' );
 
 ck( 'a new link Learn answers has no course saves with no course id, since the last one was another course\'s',
-    array( outcome( array( $tool, 'handle_save' ) ), array_key_exists( 'learn_course_id', WPCPM_Track_Store::$saved[13] ), WPCPM_Track_Store::$saved[13]['course_url'], false !== strpos( WPCPM_Flash::$set[ WPCPM_Track_Builder::FLASH ]['message'], 'did not resolve: Learn has no course at that address.' ) ),
+    array( outcome( array( $tool, 'handle_save' ) ), array_key_exists( 'learn_course_id', WPCPM_Track_Store::$saved[13] ), WPCPM_Track_Store::$saved[13]['course_url'], false !== strpos( WPCPM_Flash::$set[ WPCPM_Track_Builder::FLASH ]['message'], 'The course page could not be read: Learn has no course at that address.' ) ),
     array( 'redirect', false, 'https://learn.wordpress.org/course/another/', true ) );
 
 $GLOBALS['http'] = array();
@@ -3550,7 +3577,7 @@ $GLOBALS['http']            = array();
 $unresolved = press_new( array( 'wpcpm_label' => 'Blank Track', 'wpcpm_status' => 'Blank Track', 'wpcpm_key' => 'blank', 'wpcpm_course_url' => 'https://learn.wordpress.org/course/nowhere/' ) );
 
 ck( 'a link that does not resolve is kept, with no course id, and the notice says so',
-    array( $unresolved[0], $unresolved[2]['status'], false !== strpos( $unresolved[2]['message'], 'did not resolve' ), WPCPM_Track_Store::$created[0]['course_url'], array_key_exists( 'learn_course_id', WPCPM_Track_Store::$created[0] ) ),
+    array( $unresolved[0], $unresolved[2]['status'], false !== strpos( $unresolved[2]['message'], 'The course page could not be read' ), WPCPM_Track_Store::$created[0]['course_url'], array_key_exists( 'learn_course_id', WPCPM_Track_Store::$created[0] ) ),
     array( 'redirect', 'warning', true, 'https://learn.wordpress.org/course/nowhere/', false ) );
 
 WPCPM_Track_Store::$created = array();
@@ -4506,7 +4533,7 @@ echo "\n=== Every handler, and the screen, refuse somebody without the capabilit
 // pressed too, by somebody who holds `read` and not the program's capability, with a nonce that
 // would fail as well: each must die on the capability, and do and flash nothing.
 $caps_tool   = new WPCPM_Track_Builder();
-$caps_editor = new WPCPM_Track_Editor( $caps_tool );
+$caps_editor = new WPCPM_Track_Editor();
 
 $GLOBALS['hooks'] = array();
 $caps_tool->boot();
@@ -4544,7 +4571,7 @@ $_POST                         = array(
 
 $pressed = array();
 
-foreach ( array( $caps_tool, $caps_editor ) as $owner ) {
+foreach ( array( $caps_tool, $caps_editor, new WPCPM_Track_Certificate_Press() ) as $owner ) {
 	foreach ( get_class_methods( $owner ) as $method ) {
 		if ( 0 === strpos( $method, 'handle_' ) ) {
 			$pressed[ get_class( $owner ) . '::' . $method ] = outcome( array( $owner, $method ) );
@@ -4552,9 +4579,9 @@ foreach ( array( $caps_tool, $caps_editor ) as $owner ) {
 	}
 }
 
-ck( 'every handler of both classes, as many as are hooked on admin-post, dies on the capability for somebody who holds only read, before the nonce',
+ck( 'every handler of the three classes, as many as are hooked on admin-post, dies on the capability for somebody who holds only read, before the nonce',
     array( count( $pressed ), $hooked, array_unique( array_values( $pressed ) ) ),
-    array( 15, 15, array( 'die: You do not have permission to manage the program.' ) ) );
+    array( 21, 21, array( 'die: You do not have permission to manage the program.' ) ) );
 
 ck( 'and not one of them saved, created, copied, deleted, published, ticked, checked, read the base or flashed anything',
     array(
@@ -5067,14 +5094,15 @@ function save_narrative( $stored, $posted ) {
 	return array_key_exists( 'partners_narrative', WPCPM_Track_Store::$saved[13] ) ? WPCPM_Track_Store::$saved[13]['partners_narrative'] : 'none';
 }
 
-ck( 'a save stores the box\'s words, line breaks kept and tags gone; an emptied box takes the narrative away; a form that drew no box leaves it as it was',
+ck( 'a save stores the box\'s words, line breaks kept; words WordPress would take a part of are refused; an emptied box takes the narrative away; a form that drew no box leaves it as it was',
     array(
-        save_narrative( null, "  Twelve students joined this year.\n\nTheir mentors met <b>weekly</b>.  " ),
+        save_narrative( null, "  Twelve students joined this year.\n\nTheir mentors met weekly.  " ),
+        save_narrative( null, 'Their mentors met <b>weekly</b>.' ),
         save_narrative( 'The words the track held.', "Fourteen students joined.\nMore next term." ),
         save_narrative( 'The words the track held.', '' ),
         save_narrative( 'The words the track held.', null ),
     ),
-    array( "Twelve students joined this year.\n\nTheir mentors met weekly.", "Fourteen students joined.\nMore next term.", 'none', 'The words the track held.' ) );
+    array( "Twelve students joined this year.\n\nTheir mentors met weekly.", 'redirect', "Fourteen students joined.\nMore next term.", 'none', 'The words the track held.' ) );
 
 // Refused, the box comes back as the person left it, never the track's own words, so nothing typed
 // is lost.
@@ -6216,8 +6244,9 @@ ck( 'off: the list of four tracks, the track\'s page, a published question, a se
 	$ea_md5( $ea_off ),
 	array(
 		'list'      => '271864bcdb69e1833b0e29ed2c64bb3d',
-		// The track's page gained the Course invitation link's form, under the course (WordPress/WPCredits#315, #298).
-		'track'     => '87b546038f81938a131b5e14077f82f7',
+		// The track's page gained the Course invitation link's form, under the course (WordPress/WPCredits#315, #298),
+		// whose box is drawn empty whatever is saved: the form posts that it was.
+		'track'     => 'ba0ce1014b9a30227fef0e5be60cb9a5',
 		'published' => 'fc440b70e2e822d5081eaff64436fe5e',
 		'select'    => '4c3fae232f2661e5b1bf0d6053d5fc21',
 		'number'    => '877b1094b436dc40e96fe998b9104454',
@@ -6237,18 +6266,18 @@ ck( 'off, the editor says "Airtable column" on the published question, on each u
 		substr_count( $ea_off['track'], '>Airtable status</label>' ),
 	),
 	array( 1, 1, 1, 3, 1 ) );
-ck( 'site mode: no drawing of the editor holds "Airtable column", and each of its labels reads "Column"',
+ck( 'site mode: no drawing of the editor holds "Airtable column", and each of its labels reads "Saved under"',
 	array(
 		substr_count( $ea_editor, 'Airtable column' ),
-		substr_count( $ea_site['published'], '<strong>Column</strong> <code>Slack name</code>' ),
-		substr_count( $ea_site['select'], '<label for="wpcpm_column">Column</label>' ),
-		substr_count( $ea_site['number'], '<label for="wpcpm_column">Column</label>' ),
-		substr_count( $ea_site['track'], '>Column</label>' ),
+		substr_count( $ea_site['published'], '<strong>Saved under</strong> <code>Slack name</code>' ),
+		substr_count( $ea_site['select'], '<label for="wpcpm_column">Saved under</label>' ),
+		substr_count( $ea_site['number'], '<label for="wpcpm_column">Saved under</label>' ),
+		substr_count( $ea_site['track'], '>Saved under</label>' ),
 	),
 	array( 0, 1, 1, 1, 3 ) );
 ck( 'site mode: the published question\'s notice, an unlocked select\'s help, the step\'s help and Remove\'s confirmation, letter for letter',
 	array(
-		substr_count( $ea_site['published'], '<p class="wpcpm-question__locked">This question has been published, so its column, its control and its choices are fixed: the answers students saved are kept under it, in that shape. To ask it differently, remove it and add a new question with a column of its own.</p>' ),
+		substr_count( $ea_site['published'], '<p class="wpcpm-question__locked">You can change the words at any time. Its kind of answer, its choices and the name it is saved under are fixed, because students&#039; answers are kept that way. To change those, remove the question and add a new one.</p>' ),
 		substr_count( $ea_site['select'], '<p class="description">Students choose one of these.</p>' ),
 		substr_count( $ea_site['number'], 'The step also sets how many decimal places an answer keeps: 1 for whole numbers, 0.01 for a grade.' ),
 		substr_count( $ea_site['track'], 'data-wpcpm-confirm="Remove this question from the track? What students wrote in it stays on their enrollments."' ),
@@ -6256,7 +6285,7 @@ ck( 'site mode: the published question\'s notice, an unlocked select\'s help, th
 	array( 1, 1, 1, 5 ) );
 ck( 'and none of those four, nor a word of a base, is drawn in the editor with the setting off',
 	array(
-		substr_count( $ea_off['published'], 'the answers students saved' ),
+		substr_count( $ea_off['published'], 'You can change the words at any time' ),
 		substr_count( $ea_off['select'], 'Students choose one of these.' ),
 		substr_count( $ea_off['number'], 'an answer keeps' ),
 		substr_count( $ea_off['track'], 'stays on their enrollments' ),
@@ -6312,7 +6341,7 @@ ck( 'site mode: the same four in the site\'s words, letter for letter, and no "A
 	array( $ea_answers['site'], substr_count( implode( ' ', $ea_answers['site'] ), 'Airtable' ) ),
 	array(
 		array(
-			'This question has been published, so its control and its choices are fixed: the answers students saved are kept in that shape. To ask it differently, remove it and add a new question with a column of its own.',
+			'This question has been published, so its kind of answer and its choices are fixed: students\' answers are kept that way. To change those, remove the question and add a new one.',
 			'The question was removed from the track. What students wrote in it stays on their enrollments.',
 			'Marketing Track was deleted. It was never published, so nothing on the live site referred to it.',
 			'Created the columns: Slack name, Hours',
@@ -6326,16 +6355,16 @@ $ea_new_off  = 'A track from nothing: its name, its Airtable status and its key,
 ck( 'off: New track and the copy\'s form say "Airtable status", and New track says it in its sentence',
 	array( substr_count( $ea_off['new'], '>Airtable status</label>' ), substr_count( $ea_off['duplicate'], '>Airtable status</label>' ), substr_count( $ea_off['new'], '<p>' . $ea_new_off . '</p>' ) ),
 	array( 1, 1, 1 ) );
-ck( 'site mode: New track and the copy\'s form say "Status" and never "Airtable status", and New track\'s sentence is the site\'s, letter for letter',
+ck( 'site mode: New track and the copy\'s form say "Student status" and never "Airtable status", and New track\'s sentence is the site\'s, letter for letter',
 	array(
-		substr_count( $ea_site['new'], '<label for="wpcpm_status">Status</label>' ),
-		substr_count( $ea_site['duplicate'], '<label for="wpcpm_status">Status</label>' ),
+		substr_count( $ea_site['new'], '<label for="wpcpm_status">Student status</label>' ),
+		substr_count( $ea_site['duplicate'], '<label for="wpcpm_status">Student status</label>' ),
 		substr_count( $ea_site['new'] . $ea_site['duplicate'], 'Airtable' ) + substr_count( $ea_site['track'], 'Airtable status' ),
 		substr_count( $ea_site['new'], '<p>' . $ea_new_site . '</p>' ),
 		$ea_labels_site['status'],
 		$ea_labels_off['status'],
 	),
-	array( 1, 1, 0, 1, 'Status', 'Airtable status' ) );
+	array( 1, 1, 0, 1, 'Student status', 'Airtable status' ) );
 
 $ea_unlisted_off  = '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the next students sync treats everybody on this track as having left the program. Add it back there. <a href="https://example.test/administrator-dashboard/?view=settings#students-on-program">Open Students on the program</a></span>';
 $ea_unlisted_site = '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the site treats everybody on this track as not current: they are on no mentor\'s list. Add it back there. <a href="https://example.test/administrator-dashboard/?view=settings#students-on-program">Open Students on the program</a></span>';

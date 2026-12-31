@@ -59,10 +59,20 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	/**
 	 * The property form's hidden field: the track's save stamp (`WPCPM_Track_Store::revision()`) as the form was drawn.
 	 * A Save posts it back, and a track saved by anybody since (Publish and Take off do not count) (the question list's own moves
-	 * excepted, which hand the page the new one) is refused as stale. Its element id is
-	 * `wpcpm-track-revision`, which assets/js/track-editor.js writes a move's answer into.
+	 * excepted, which hand the page the new one) is refused as stale. assets/js/track-editor.js writes a move's answer into
+	 * every field of this name on its page.
 	 */
 	const FIELD_REVISION = 'wpcpm_track_revision';
+
+	/**
+	 * The hidden field of Publish, of Take it off the live site and of Remove a question: what was live when the page was
+	 * drawn (`WPCPM_Track_Store::live_mark()`).
+	 */
+	const FIELD_LIVE = 'wpcpm_track_live';
+
+	/** The turn a press that makes a track takes, and how long it holds at most, in seconds. */
+	const LOCK     = 'wpcpm_track_create';
+	const LOCK_TTL = 15;
 
 	/** The box a publish that creates columns asks the track's name in (PUBLISH-LEARN-3). */
 	const FIELD_CONFIRM = 'wpcpm_confirm';
@@ -122,8 +132,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 *
 	 * Reads the store directly rather than through `self::rows()`: a row also asks the students
 	 * sync for a count per track, which scans every provisioned student, and this runs for every
-	 * registered tool on both the Tools screen and the Overview, on every load. The state is all a
-	 * status line needs.
+	 * listed tool on every load of the Tools screen. The state is all a status line needs.
 	 *
 	 * @return string
 	 */
@@ -149,8 +158,8 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	}
 
 	/**
-	 * A track's edit screen on this tool, by its post ID: the same address `render_actions()`
-	 * links each row's own Edit button to. A public static so another screen naming a track -
+	 * A track's own page, by its post ID, on the dashboard or in wp-admin, whichever the tool is in
+	 * (`WPCPM_Tracks_View::url()`). A public static so another screen naming a track -
 	 * the Sponsors screen's Tier box, for the track a Partner sponsors - can send a program
 	 * manager to the one place that names it, rather than build a second address to keep in
 	 * step with this one.
@@ -159,9 +168,16 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 * @return string
 	 */
 	public static function track_url( $post_id ) {
-		$tool = new self();
+		return WPCPM_Tracks_View::url( array( WPCPM_Tracks_View::ARG_TRACK => (int) $post_id ) );
+	}
 
-		return add_query_arg( 'wpcpm_track', (int) $post_id, $tool->admin_url() );
+	/**
+	 * In wp-admin's menu and on the Tools screen only until the tool has moved to the Administrator Dashboard.
+	 *
+	 * @return bool
+	 */
+	public function listed() {
+		return ! class_exists( 'WPCPM_Admin_Redirects' ) || ! WPCPM_Admin_Redirects::tracks_moved();
 	}
 
 	/**
@@ -182,7 +198,10 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 
 		// The question editor's five handlers live in a class of their own, so this one stays the
 		// track's and the editor stays the questions' (the design's decision 22).
-		( new WPCPM_Track_Editor( $this ) )->boot();
+		( new WPCPM_Track_Editor() )->boot();
+
+		// The certificate's presses, in a class of their own too.
+		( new WPCPM_Track_Certificate_Press() )->boot();
 	}
 
 	/**
@@ -259,7 +278,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 				'course'         => isset( $definition['course_url'] ) ? (string) $definition['course_url'] : '',
 				'partners'       => self::partners_of( $definition ),
 				'state'          => WPCPM_Track_Store::state( $post_id ),
-				'students'       => WPCPM_Students_Sync::count_on_status( $status ),
+				'students'       => WPCPM_Track_Publish::students( $definition )['now'],
 				'published_by'   => (int) $last['by'],
 				'published_at'   => (int) $last['at'],
 				'skipped'        => isset( $skipped[ $post_id ] ) ? (array) $skipped[ $post_id ] : array(),
@@ -333,6 +352,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			// The course's lessons by the form's group, and one sentence when they could not be
 			// read (decision 32).
 			'lessons'            => $lessons['by_group'],
+			'other_lessons'      => $lessons['others'],
 			'learn'              => $lessons['error'],
 		);
 	}
@@ -351,13 +371,14 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 * partner ticked in a draft shows here before the track is published, and one unticked goes.
 	 * No line appears while the tiers' switch is off, as none appears to students.
 	 *
-	 * @param int $post_id The track.
+	 * @param int  $post_id The track.
+	 * @param bool $live    Whether to draw the copy students have in place of the draft.
 	 * @return array `track`, `label`, `fields` (column => spec), `state`, `course`, the Learn
 	 *               course link or empty, and `partners`, the partnership line's HTML or empty.
 	 */
-	public static function preview( $post_id ) {
+	public static function preview( $post_id, $live = false ) {
 		$post_id    = (int) $post_id;
-		$definition = WPCPM_Track_Store::get( $post_id );
+		$definition = $live ? WPCPM_Track_Store::published( $post_id ) : WPCPM_Track_Store::get( $post_id );
 		$definition = is_array( $definition ) ? $definition : array();
 
 		return array(
@@ -380,8 +401,8 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 *
 	 * @param int $post_id The track.
 	 * @return array `track`, `label`, `pending` (the published copy against the draft, or null when
-	 *               nothing was published), `revisions` (each `at`, `by`, a `diff` or a `created`
-	 *               count, and `pruned`), `more` (whether older saves exist than are shown), `cap`
+	 *               nothing was published), `revisions` (each `at`, `by`, a `diff` with the two copies
+	 *               it compared, `was` and `is`, or a `created` count, and `pruned`), `more` (whether older saves exist than are shown), `cap`
 	 *               (how many saves this site keeps, -1 for no cap), `pruned` (whether the oldest
 	 *               shown may be a survivor of the site's pruning rather than the creation), `log`
 	 *               (newest first) and `items` (checklist item => its label, for the log's ticks).
@@ -413,6 +434,8 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 				'at'      => isset( $revision['at'] ) ? (int) $revision['at'] : 0,
 				'by'      => isset( $revision['by'] ) ? (int) $revision['by'] : 0,
 				'diff'    => null,
+				'was'     => array(),
+				'is'      => array(),
 				'created' => null,
 				'pruned'  => false,
 			);
@@ -421,6 +444,8 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 				if ( isset( $kept[ $i + 1 ] ) ) {
 					$previous      = isset( $kept[ $i + 1 ]['definition'] ) && is_array( $kept[ $i + 1 ]['definition'] ) ? $kept[ $i + 1 ]['definition'] : array();
 					$entry['diff'] = WPCPM_Track_Diff::between( $previous, $revision['definition'] );
+					$entry['was']  = $previous;
+					$entry['is']   = $revision['definition'];
 				} else {
 					$entry['created'] = isset( $revision['definition']['questions'] ) && is_array( $revision['definition']['questions'] ) ? count( $revision['definition']['questions'] ) : 0;
 					$entry['pruned']  = $pruned;
@@ -546,6 +571,37 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			return null;
 		}
 
+		return self::about_question( $post_id, $definition, $column, $questions[ $column ] );
+	}
+
+	/**
+	 * What the same boxes need for a question that is not on the track: one that was being changed when somebody removed or
+	 * renamed it, for Add a question to be drawn with what was typed. Nothing of it is fixed, and nothing is said of the
+	 * other tracks that ask it: the name of its own that the sentence promises is given by a Save, not by an Add.
+	 *
+	 * @param int    $post_id The track.
+	 * @param string $column  The column it would be kept under.
+	 * @return array As `question_form()`, with no question and `again` set.
+	 */
+	public static function question_again( $post_id, $column ) {
+		return array(
+			'again'       => true,
+			'locked'      => false,
+			'owners'      => array(),
+			'forked_from' => '',
+		) + self::about_question( (int) $post_id, (array) WPCPM_Track_Store::get( $post_id ), (string) $column, array() );
+	}
+
+	/**
+	 * Everything a question's boxes and sentences are drawn from.
+	 *
+	 * @param int    $post_id    The track.
+	 * @param array  $definition Its definition.
+	 * @param string $column     The question's column.
+	 * @param array  $question   The question as it is stored.
+	 * @return array
+	 */
+	private static function about_question( $post_id, array $definition, $column, array $question ) {
 		$key       = isset( $definition['key'] ) ? (string) $definition['key'] : '';
 		$published = WPCPM_Track_Store::published( $post_id );
 		$others    = WPCPM_Track_Store::others( $post_id );
@@ -557,10 +613,13 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			'label'       => isset( $definition['label'] ) ? (string) $definition['label'] : '',
 			'key'         => $key,
 			'column'      => $column,
-			'question'    => $questions[ $column ],
+			'question'    => $question,
+			'questions'   => isset( $definition['questions'] ) && is_array( $definition['questions'] ) ? $definition['questions'] : array(),
 			'owners'      => WPCPM_Track_Questions::owners( $column, $others ),
 			'forked_from' => WPCPM_Track_Questions::forked_from( $column, $key, $others ),
 			'locked'      => WPCPM_Track_Questions::locked( $column, is_array( $published ) && isset( $published['questions'] ) && is_array( $published['questions'] ) ? $published['questions'] : array() ),
+			// Whether an earlier question of the track was published on this column and taken off since.
+			'answered'    => ! isset( $published['questions'][ $column ] ) && isset( WPCPM_Track_Store::once_published( $post_id )[ $column ] ),
 			// The course's modules with their lessons for the lesson row, why they could not be
 			// read when they could not, and whether there is a course at all (decision 32).
 			'lessons'     => is_wp_error( $modules ) ? array() : $modules,
@@ -719,24 +778,20 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		$this->verify( self::ACTION_SAVE );
 
 		$post_id = WPCPM_Request::posted_id( 'track' );
-		$stored  = WPCPM_Track_Store::get( $post_id );
+		$stored  = $this->stored( $post_id );
 
-		if ( ! is_array( $stored ) ) {
-			$this->redirect_back(
-				array(
-					'status'  => 'error',
-					'message' => __( 'That track does not exist.', 'wpcredits-program-manager' ),
-				)
-			);
+		if ( self::from_before( self::FIELD_REVISION ) ) {
+			$this->refuse_stale( $post_id, self::updated_sentence() );
 		}
 
 		// A track saved by somebody else since this form was drawn is refused before anything is read
-		// from Learn or written, with the typing kept. A form drawn before the field existed posts
-		// none and checks nothing.
+		// from Learn or written, with the typing kept. The old screen's form may not say which copy it
+		// was drawn from, and is held to the one this press reads.
 		$drawn_at = WPCPM_Request::posted_text( self::FIELD_REVISION, null );
+		$drawn_at = null === $drawn_at ? WPCPM_Track_Store::revision( $post_id ) : $drawn_at;
 
-		if ( null !== $drawn_at && WPCPM_Track_Store::revision( $post_id ) !== $drawn_at ) {
-			$this->refuse( $post_id, array(), self::posted_properties(), self::stale_sentence( $post_id ), 'track-stale' );
+		if ( WPCPM_Track_Store::revision( $post_id ) !== $drawn_at ) {
+			$this->refuse_stale( $post_id );
 		}
 
 		$definition = self::posted_definition( $stored );
@@ -744,13 +799,28 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		$warning    = $course['warning'];
 		$typed_link = isset( $definition['course_url'] ) ? (string) $definition['course_url'] : '';
 		$rematched  = self::rematch_lessons( $definition, $stored );
-		$errors     = WPCPM_Track_Store::check( $post_id, $definition );
 
-		if ( array() !== $errors ) {
-			$this->refuse( $post_id, self::problems_of( $errors ), self::posted_properties() );
+		// Learn has answered. From here on nobody else writes this track, and what was read of it before is only good if
+		// nobody did meanwhile.
+		if ( ! WPCPM_Track_Turn::take( $post_id ) ) {
+			$this->refuse_stale( $post_id, WPCPM_Track_Turn::busy() );
 		}
 
-		$saved = WPCPM_Track_Store::save( $post_id, $definition );
+		$this->stored( $post_id );
+
+		if ( WPCPM_Track_Store::revision( $post_id ) !== $drawn_at ) {
+			$this->refuse_stale( $post_id );
+		}
+
+		$lost     = WPCPM_Track_Drawn::lost( array( 'label', 'status', 'key', 'partners_narrative' ), WPCPM_Track_Builder_Screen::track_labels() );
+		$problems = $lost + self::problems_of( WPCPM_Track_Store::check( $post_id, $definition ) );
+
+		if ( array() !== $problems ) {
+			$this->refuse( $post_id, $problems, self::posted_properties() );
+		}
+
+		// Nothing changed, so on the dashboard there is nothing to write and no line to add to History.
+		$saved = $definition === $stored && WPCPM_Tracks_View::moved() ? $post_id : WPCPM_Track_Store::save( $post_id, $definition );
 
 		if ( is_wp_error( $saved ) ) {
 			$this->refuse( $post_id, array(), self::posted_properties(), $saved->get_error_message() );
@@ -761,10 +831,20 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		// lessons could not be read (the final review of T3c), and a new link held back because
 		// Learn did not answer for it (BUILDER-5).
 		$warned  = '' !== $warning || 0 < $rematched['cleared'] || $rematched['held'];
-		$outcome = array(
-			'status'  => $warned ? 'warning' : 'success',
-			'message' => implode( ' ', array_filter( array( __( 'The track was saved.', 'wpcredits-program-manager' ), $warning, $rematched['message'], __( 'Nothing reaches students until it is published.', 'wpcredits-program-manager' ) ) ) ),
-		);
+		$invite  = '';
+
+		// The link in the welcome email lets a student into the course it was saved for, and the track has another one now.
+		if ( ( $definition['course_url'] ?? '' ) !== ( $stored['course_url'] ?? '' ) ) {
+			WPCPM_Track_Invites::stood_for( $post_id, $stored );
+
+			if ( WPCPM_Tracks_View::moved() && WPCPM_Track_Invites::for_other_course( $post_id, $definition ) ) {
+				$warned = true;
+				$invite = __( 'The course invitation link was saved for another course. Replace it.', 'wpcredits-program-manager' );
+			}
+		}
+
+		$message = implode( ' ', array_filter( array( __( 'The track was saved.', 'wpcredits-program-manager' ), $warning, $rematched['message'], $invite ) ) );
+		$outcome = array( 'status' => $warned ? 'warning' : 'success' ) + WPCPM_Tracks_View::saved( (int) $post_id, $message, __( 'Nothing reaches students until it is published.', 'wpcredits-program-manager' ) );
 
 		// A new link held back while Learn could not answer for it comes back in its box, so the
 		// Save the notice asks for sends it again rather than the old link (the fix round of
@@ -777,17 +857,24 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			$outcome['values'] = array( 'course_url' => $held );
 		}
 
-		$this->redirect_back( $outcome, array( 'wpcpm_track' => $post_id ) );
+		$this->redirect_back(
+			$outcome,
+			array(
+				'wpcpm_track'      => $post_id,
+				// Where the box is, for a link that comes back in it; the track's own page otherwise.
+				'wpcpm_track_page' => '' !== $held ? 'details' : '',
+			)
+		);
 	}
 
 	/**
-	 * Copy a track.
+	 * The draft a handler works on, or the list with a refusal.
+	 *
+	 * @param int $post_id The track.
+	 * @return array
 	 */
-	public function handle_duplicate() {
-		$this->verify( self::ACTION_DUPLICATE );
-
-		$from   = WPCPM_Request::posted_id( 'track' );
-		$stored = WPCPM_Track_Store::get( $from );
+	private function stored( $post_id ) {
+		$stored = WPCPM_Track_Store::get( $post_id );
 
 		if ( ! is_array( $stored ) ) {
 			$this->redirect_back(
@@ -798,14 +885,20 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			);
 		}
 
-		$definition           = $stored;
+		return $stored;
+	}
+
+	/**
+	 * Copy a track.
+	 */
+	public function handle_duplicate() {
+		$this->verify( self::ACTION_DUPLICATE );
+
+		$from                 = WPCPM_Request::posted_id( 'track' );
+		$definition           = $this->stored( $from );
 		$definition['label']  = WPCPM_Request::posted_text( 'wpcpm_label' );
 		$definition['status'] = WPCPM_Request::posted_text( 'wpcpm_status' );
 		$definition['key']    = WPCPM_Request::posted_text( 'wpcpm_key' );
-
-		// The first hue no track holds (the design's section 5): a copy that kept its original's
-		// would give two tracks one chip color, which decision 10 exists to avoid. T2b's copy kept it.
-		$definition['hue'] = WPCPM_Track_Palette::first_free( self::hues_in_use() );
 
 		// No course and no hours target: the design's section 5 starts a copy's course empty, and
 		// a copy that kept its original's course and target pointed its students at both until
@@ -817,43 +910,20 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		// rule is for the original's own code.
 		unset( $definition['course_url'], $definition['learn_course_id'], $definition['hours_target'], $definition['sponsors'], $definition['partners_narrative'], $definition['certificate'] );
 
-		// Checked as a track with nothing locked to it, which is what a copy is, so a status
-		// another track already holds is refused before a draft nobody asked for exists.
-		$errors = WPCPM_Track_Store::check( 0, $definition );
-
-		if ( array() !== $errors ) {
-			$problems = self::problems_of( $errors );
-
-			$this->redirect_back(
-				array(
-					'status'   => 'error',
-					'message'  => (string) reset( $problems ),
-					'problems' => $problems,
-					'values'   => $definition,
-				),
-				array( 'wpcpm_duplicate' => $from )
-			);
-		}
-
-		$copy = WPCPM_Track_Store::duplicate( $from, $definition );
-
-		if ( is_wp_error( $copy ) ) {
-			$this->redirect_back(
-				array(
-					'status'  => 'error',
-					'message' => $copy->get_error_message(),
-					'values'  => $definition,
-				),
-				array( 'wpcpm_duplicate' => $from )
-			);
-		}
+		$copy = $this->make(
+			$definition,
+			static function ( array $definition ) use ( $from ) {
+				return WPCPM_Track_Store::duplicate( $from, $definition );
+			},
+			array( 'wpcpm_duplicate' => $from )
+		);
 
 		$this->redirect_back(
 			array(
 				'status'  => 'success',
 				'message' => __( 'The copy was made, as a draft. Nothing reaches students until it is published.', 'wpcredits-program-manager' ),
 			),
-			array( 'wpcpm_track' => (int) $copy )
+			array( 'wpcpm_track' => $copy )
 		);
 	}
 
@@ -874,7 +944,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			'status'         => WPCPM_Request::posted_text( 'wpcpm_status' ),
 			'key'            => WPCPM_Request::posted_text( 'wpcpm_key' ),
 			'label'          => WPCPM_Request::posted_text( 'wpcpm_label' ),
-			'hue'            => WPCPM_Track_Palette::first_free( self::hues_in_use() ),
+			'hue'            => '',
 			'questions'      => array(),
 		);
 
@@ -893,7 +963,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 				// put right on the track's page.
 				$warning = sprintf(
 					/* translators: %s: why the link did not resolve. */
-					__( 'The Learn course link did not resolve: %s', 'wpcredits-program-manager' ),
+					__( 'The course page could not be read: %s', 'wpcredits-program-manager' ),
 					$course->get_error_message()
 				);
 			} else {
@@ -905,41 +975,83 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			}
 		}
 
-		$errors = WPCPM_Track_Store::check( 0, $definition );
+		$created = $this->make( $definition, array( 'WPCPM_Track_Store', 'create' ), array( 'wpcpm_new' => 1 ), $warning );
 
-		if ( array() !== $errors ) {
-			$problems = self::problems_of( $errors );
-
-			$this->redirect_back(
-				array(
-					'status'   => 'error',
-					'message'  => (string) reset( $problems ),
-					'problems' => $problems,
-					'values'   => $definition,
-				),
-				array( 'wpcpm_new' => 1 )
-			);
-		}
-
-		$created = WPCPM_Track_Store::create( $definition );
-
-		if ( is_wp_error( $created ) ) {
-			$this->redirect_back(
-				array(
-					'status'  => 'error',
-					'message' => $created->get_error_message(),
-					'values'  => $definition,
-				),
-				array( 'wpcpm_new' => 1 )
-			);
-		}
+		$next = WPCPM_Tracks_View::moved()
+			? __( 'Add them on its Questions page. Nothing reaches students until it is published.', 'wpcredits-program-manager' )
+			: __( 'Add them below. Nothing reaches students until it is published.', 'wpcredits-program-manager' );
 
 		$this->redirect_back(
 			array(
 				'status'  => '' === $warning ? 'success' : 'warning',
-				'message' => implode( ' ', array_filter( array( __( 'The track was created, as a draft with no questions yet.', 'wpcredits-program-manager' ), $warning, __( 'Add them below. Nothing reaches students until it is published.', 'wpcredits-program-manager' ) ) ) ),
+				'message' => implode( ' ', array_filter( array( __( 'The track was created, as a draft with no questions yet.', 'wpcredits-program-manager' ), $warning, $next ) ) ),
 			),
-			array( 'wpcpm_track' => (int) $created )
+			array( 'wpcpm_track' => $created )
+		);
+	}
+
+	/**
+	 * Check a new track or a copy and store it, one press at a time: two that overlap would both pass the check and make two
+	 * tracks with one name. A refusal goes back to its form with everything typed and makes nothing.
+	 *
+	 * Checked as a track with nothing locked to it, so a status or a key another track holds is refused before a draft nobody
+	 * asked for exists. On the dashboard both may stay empty and come from the name.
+	 *
+	 * @param array    $definition The track; its color is the first no track holds (the design's section 5).
+	 * @param callable $store      Stores it: takes the definition and answers the post's ID or an error.
+	 * @param array    $form       The form's address, for a refusal.
+	 * @param string   $unread     Why its Learn course could not be read, or ''. A refused form says it at the course's box,
+	 *                             since a name left empty was to come from there.
+	 * @return int The new track.
+	 */
+	private function make( array $definition, callable $store, array $form, $unread = '' ) {
+		$problems = WPCPM_Track_Drawn::lost( array( 'label', 'status', 'key' ), WPCPM_Track_Builder_Screen::track_labels() );
+		$message  = __( 'Another track is being made right now, so nothing was made. Press the button again.', 'wpcredits-program-manager' );
+		$made     = 0;
+		$turn     = WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
+		$left     = array();
+
+		if ( WPCPM_Tracks_View::moved() ) {
+			$left = array_filter( array( 'status', 'key' ), static fn( $property ) => '' === trim( (string) $definition[ $property ] ) );
+		}
+
+		if ( '' !== $turn ) {
+			try {
+				$definition['hue'] = WPCPM_Track_Palette::first_free( self::hues_in_use() );
+				$definition        = array() === $left ? $definition : WPCPM_Track_Names::completed( $definition );
+				$problems         += self::problems_of( WPCPM_Track_Store::check( 0, $definition ) );
+				// What is wrong with the name is no fault of the boxes that were left to it.
+				$problems = isset( $problems['label'] ) ? array_diff_key( $problems, array_flip( $left ) ) : $problems;
+				$made     = array() === $problems ? $store( $definition ) : 0;
+			} finally {
+				WPCPM_Lock::release( self::LOCK, $turn );
+			}
+
+			$message = is_wp_error( $made ) ? $made->get_error_message() : (string) reset( $problems );
+		}
+
+		if ( ! is_wp_error( $made ) && (int) $made > 0 ) {
+			return (int) $made;
+		}
+
+		if ( '' !== $unread && array() !== $problems ) {
+			$problems += array( 'course_url' => $unread );
+		}
+
+		$typed = array();
+
+		foreach ( array( 'label', 'status', 'key', 'course_url' ) as $property ) {
+			$typed[ $property ] = trim( WPCPM_Request::posted_raw( 'wpcpm_' . $property ) );
+		}
+
+		$this->redirect_back(
+			array(
+				'status'   => 'error',
+				'message'  => $message,
+				'problems' => $problems,
+				'values'   => $typed,
+			),
+			$form
 		);
 	}
 
@@ -1010,7 +1122,8 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 * line; a track with no course has neither.
 	 *
 	 * @param array $definition The track's definition.
-	 * @return array `by_group` (group => a list of lessons, each `id` and `title`) and `error`.
+	 * @return array `by_group` (group => a list of lessons, each `id` and `title`), `others` (those of the modules that are no
+	 *               group's) and `error`.
 	 */
 	public static function lessons_of( array $definition ) {
 		$course_id = isset( $definition['learn_course_id'] ) ? (int) $definition['learn_course_id'] : 0;
@@ -1018,6 +1131,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		if ( $course_id <= 0 ) {
 			return array(
 				'by_group' => array(),
+				'others'   => array(),
 				'error'    => '',
 			);
 		}
@@ -1027,12 +1141,14 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		if ( is_wp_error( $modules ) ) {
 			return array(
 				'by_group' => array(),
+				'others'   => array(),
 				'error'    => $modules->get_error_message(),
 			);
 		}
 
 		return array(
 			'by_group' => WPCPM_Learn::by_group( $modules ),
+			'others'   => WPCPM_Learn::others( $modules ),
 			'error'    => '',
 		);
 	}
@@ -1099,7 +1215,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			return array(
 				'warning' => sprintf(
 					/* translators: %s: why Learn could not be read. */
-					__( 'The new Learn course link was not taken: %s The link is taken once Learn answers for it, so save it again then.', 'wpcredits-program-manager' ),
+					__( 'The new course page was not taken: %s It is taken once Learn answers for it, so save it again then.', 'wpcredits-program-manager' ),
 					$course->get_error_message()
 				),
 				'held'    => $url,
@@ -1115,7 +1231,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		return array(
 			'warning' => sprintf(
 				/* translators: %s: why the link did not resolve. */
-				__( 'The Learn course link did not resolve: %s', 'wpcredits-program-manager' ),
+				__( 'The course page could not be read: %s', 'wpcredits-program-manager' ),
 				$course->get_error_message()
 			),
 			'held'    => '',
@@ -1300,19 +1416,65 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			);
 		}
 
-		// A link is a code, not prose, read as typed (`handle_new()`). A post that does not hold the box, or holds
-		// it as a list, is no emptied box: nothing is removed.
-		$link  = WPCPM_Request::posted_verbatim( WPCPM_Track_Invites::FIELD, null );
-		$saved = null === $link ? WPCPM_Track_Invites::not_saved() : WPCPM_Track_Invites::save( $post_id, $link );
-
-		if ( is_wp_error( $saved ) ) {
+		if ( self::from_before( WPCPM_Track_Invites::FIELD_MARK ) ) {
 			$this->redirect_back(
 				array(
 					'status'  => 'error',
-					'message' => $saved->get_error_message(),
+					'message' => __( 'Nothing was changed: the site was updated while the page was open. Try again.', 'wpcredits-program-manager' ),
 				),
 				array( 'wpcpm_track' => $post_id )
 			);
+		}
+
+		$remove = '1' === WPCPM_Request::posted_key( WPCPM_Track_Invites::FIELD_REMOVE );
+		$drawn  = WPCPM_Request::posted_text( WPCPM_Track_Invites::FIELD_MARK, null );
+
+		// Nobody is asked about a link that is another one by now.
+		$changed = WPCPM_Track_Invites::changed_since( $post_id, $drawn );
+
+		if ( $remove && null !== $changed ) {
+			$this->redirect_back(
+				array(
+					'status'  => 'error',
+					'message' => $changed->get_error_message(),
+				),
+				array( 'wpcpm_track' => $post_id )
+			);
+		}
+
+		if ( $remove ) {
+			$link = '';
+
+			WPCPM_Tracks_View::ask_first( WPCPM_Track_Invites::remove_question(), __( 'Remove the link', 'wpcredits-program-manager' ), self::ACTION_INVITE, array( 'wpcpm_track' => $post_id ) );
+		} else {
+			// A link is a code, not prose, read as typed (`handle_new()`). A post that does not hold the box, or holds
+			// it as a list, is no emptied box: nothing is removed.
+			$link = WPCPM_Request::posted_verbatim( WPCPM_Track_Invites::FIELD, null );
+		}
+
+		// The box is drawn empty whether or not there is a link, so an empty one is no wish to remove it: that is the press
+		// above. The old screen in wp-admin held the link in its box before that was so, and emptied, that box removes it.
+		$front = '1' === WPCPM_Request::posted_key( WPCPM_Track_Invites::FIELD_FRONT );
+
+		if ( '' === $link && ! $remove && $front ) {
+			$saved = new WP_Error( 'wpcpm_invite_empty', __( 'Paste the link first. Nothing was changed.', 'wpcredits-program-manager' ) );
+		} else {
+			$saved = null === $link ? WPCPM_Track_Invites::not_saved() : WPCPM_Track_Invites::save( $post_id, $link, $drawn, (array) WPCPM_Track_Store::get( $post_id ) );
+		}
+
+		if ( is_wp_error( $saved ) ) {
+			$outcome = array(
+				'status'  => 'error',
+				'message' => $saved->get_error_message(),
+			);
+
+			// The box is named for the dashboard's fold to open, never what was typed in it: the link is private, refused
+			// or not.
+			if ( $front ) {
+				$outcome['box'] = WPCPM_Track_Invites::FIELD;
+			}
+
+			$this->redirect_back( $outcome, array( 'wpcpm_track' => $post_id ) );
 		}
 
 		if ( '' === $link ) {
@@ -1321,7 +1483,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			// The welcome is promised only where it prints the link: an email sent as edited without the placeholder
 			// is named, as the track's page names it.
 			$definition = WPCPM_Track_Store::get( $post_id );
-			$notes      = WPCPM_Track_Invites::not_printed_notes( is_array( $definition ) && isset( $definition['key'] ) ? (string) $definition['key'] : '', (string) $link );
+			$notes      = WPCPM_Track_Invites::not_printed_notes( (string) ( $definition['key'] ?? '' ), (string) $link );
 			$message    = array() === $notes
 				? __( 'The course invitation link is saved. New students on this track get it in their welcome email.', 'wpcredits-program-manager' )
 				: __( 'The course invitation link is saved.', 'wpcredits-program-manager' ) . ' ' . implode( ' ', $notes );
@@ -1368,11 +1530,15 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		}
 
 		// A track may have no hours target at all, which is the Developer Track's answer, so an
-		// empty field means no target rather than zero.
+		// empty field means no target rather than zero. The dashboard draws a stored 0 as an empty
+		// box: one left as it was drawn is no wish to take the 0 away.
 		if ( '' === $hours ) {
-			unset( $definition['hours_target'] );
+			if ( array() !== WPCPM_Track_Drawn::changed( array( 'hours_target' ) ) ) {
+				unset( $definition['hours_target'] );
+			}
 		} else {
-			$definition['hours_target'] = (int) $hours;
+			// What is no whole number is the definition's to refuse, not to be made into one here.
+			$definition['hours_target'] = 1 === preg_match( '/\A-?\d{1,9}\z/', $hours ) ? (int) $hours : $hours;
 		}
 
 		if ( WPCPM_Track_Palette::is_hue( $hue ) ) {
@@ -1408,6 +1574,13 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			unset( $definition['partners_narrative'] );
 		} elseif ( null !== $narrative ) {
 			$definition['partners_narrative'] = $narrative;
+		}
+
+		// A box that came back as it was drawn keeps the stored letters.
+		foreach ( array( 'label', 'status', 'key', 'partners_narrative' ) as $property ) {
+			if ( isset( $stored[ $property ] ) && WPCPM_Track_Drawn::untouched( $property, $stored[ $property ] ) ) {
+				$definition[ $property ] = $stored[ $property ];
+			}
 		}
 
 		return $definition;
@@ -1475,10 +1648,14 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	private static function posted_properties() {
 		$typed = array();
 
-		foreach ( array( 'label', 'status', 'key', 'course_url', 'hours_target', 'hue' ) as $property ) {
-			// The course link as typed, with the `%XX` the one-line cleaner would take out: the box
-			// is drawn with it again, and the Save that follows would send the link without them.
-			$typed[ $property ] = 'course_url' === $property ? WPCPM_Request::posted_verbatim( 'wpcpm_course_url' ) : WPCPM_Request::posted_text( 'wpcpm_' . $property );
+		// The words and the course link as typed, with the `%XX` the one-line cleaner would take out: the
+		// box is drawn with them again, and the Save that follows would send the link without them.
+		foreach ( array( 'label', 'status', 'key', 'course_url' ) as $property ) {
+			$typed[ $property ] = trim( WPCPM_Request::posted_raw( 'wpcpm_' . $property ) );
+		}
+
+		foreach ( array( 'hours_target', 'hue' ) as $property ) {
+			$typed[ $property ] = WPCPM_Request::posted_text( 'wpcpm_' . $property );
 		}
 
 		// The boxes as they were left, so a refusal does not tick again the ones somebody cleared.
@@ -1486,7 +1663,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			$typed['sponsors'] = WPCPM_Request::posted_list( WPCPM_Track_Partners::FIELD, WPCPM_Track_Definition::SPONSOR_KEY );
 		}
 
-		$narrative = WPCPM_Request::posted_lines( 'wpcpm_partners_narrative', null );
+		$narrative = WPCPM_Request::posted_raw( 'wpcpm_partners_narrative', null );
 
 		if ( null !== $narrative ) {
 			$typed['partners_narrative'] = $narrative;
@@ -1518,7 +1695,38 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			$flash['outcome'] = $outcome;
 		}
 
-		$this->redirect_back( $flash, array( 'wpcpm_track' => (int) $post_id ) );
+		$this->redirect_back(
+			$flash,
+			array(
+				'wpcpm_track'      => (int) $post_id,
+				'wpcpm_track_page' => 'details',
+			)
+		);
+	}
+
+	/**
+	 * Back to the form of a track somebody else saved after this one was drawn.
+	 *
+	 * The form then shows what is stored now, with this person's own changes over it, so the next Save keeps both. A form
+	 * without marks, the old screen's, cannot tell the two apart and comes back as it was typed.
+	 *
+	 * @param int    $post_id The track.
+	 * @param string $why     Why it is refused, when it is not that somebody saved it.
+	 */
+	private function refuse_stale( $post_id, $why = '' ) {
+		// The form is read below, its course from Learn too: nobody waits for that.
+		WPCPM_Track_Turn::end();
+
+		$typed   = self::posted_properties();
+		$mine    = WPCPM_Track_Drawn::changed( array_keys( $typed ), $typed );
+		$message = '' === $why ? self::stale_sentence( $post_id, null !== $mine ) : $why;
+
+		if ( null !== $mine ) {
+			$message .= WPCPM_Track_Editor::both_sentence( WPCPM_Track_Drawn::changed_by_both( $mine, $typed, self::form( $post_id ) ), WPCPM_Track_Builder_Screen::track_labels() );
+			$typed    = array_intersect_key( $typed, array_flip( $mine ) );
+		}
+
+		$this->refuse( $post_id, array(), $typed, $message, 'track-stale' );
 	}
 
 	/**
@@ -1574,20 +1782,45 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	}
 
 	/**
+	 * Whether a press came from a page opened before the Track Builder was on the dashboard. Every form there that could
+	 * write over somebody's work, or do what its reader has not read, says what it was drawn from; the old screen's did not
+	 * all say it, and is not asked while it is the tool's.
+	 *
+	 * @param string $field The field that says it.
+	 * @return bool
+	 */
+	public static function from_before( $field ) {
+		return WPCPM_Tracks_View::moved() && null === WPCPM_Request::posted_text( $field, null );
+	}
+
+	/**
+	 * What a Save from such a page says.
+	 *
+	 * @return string
+	 */
+	public static function updated_sentence() {
+		return __( 'Nothing was saved: the site was updated while the page was open. What you typed is in the form: check it and save again.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * The sentence a Save refused as stale says: who saved the track and when, in the site's date
 	 * and time formats. "An Administrator" stands for a saver the stamp does not name.
 	 *
-	 * @param int $post_id The track.
+	 * @param int  $post_id The track.
+	 * @param bool $merged  Whether the form comes back with both people's changes (`refuse_stale()`).
 	 * @return string
 	 */
-	private static function stale_sentence( $post_id ) {
+	private static function stale_sentence( $post_id, $merged ) {
 		$by   = WPCPM_Track_Store::saved_by( $post_id );
 		$user = $by > 0 ? get_userdata( $by ) : false;
 		$at   = WPCPM_Track_Store::saved_at( $post_id );
 
 		return sprintf(
-			/* translators: 1: the display name of the Administrator who saved the track, 2: the date and time of that save. */
-			__( 'Nothing was saved: %1$s saved this track at %2$s, after you opened it. Your changes are still in the form: check them against the track\'s History and save again.', 'wpcredits-program-manager' ),
+			$merged
+				/* translators: 1: the display name of the Administrator who saved the track, 2: the date and time of that save. */
+				? __( 'Nothing was saved: %1$s saved this track at %2$s, after you opened it. The form now holds their changes and yours: check it and save again.', 'wpcredits-program-manager' )
+				/* translators: 1: the display name of the Administrator who saved the track, 2: the date and time of that save. */
+				: __( 'Nothing was saved: %1$s saved this track at %2$s, after you opened it. Your changes are still in the form: check them against the track\'s History and save again.', 'wpcredits-program-manager' ),
 			$user ? $user->display_name : __( 'An Administrator', 'wpcredits-program-manager' ),
 			wp_date( get_option( 'date_format', 'F j, Y' ) . ' ' . get_option( 'time_format', 'g:i a' ), $at )
 		);
@@ -1669,8 +1902,23 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	public function handle_publish() {
 		$this->verify( self::ACTION_PUBLISH );
 
-		$track  = WPCPM_Request::posted_id( 'track' );
-		$flight = WPCPM_Track_Publish::preflight( $track );
+		$track = WPCPM_Request::posted_id( 'track' );
+
+		if ( self::from_before( self::FIELD_REVISION ) || self::from_before( self::FIELD_LIVE ) ) {
+			$this->redirect_back(
+				array(
+					'status'  => 'error',
+					'message' => __( 'Nothing was published: the site was updated while the page was open. Read what would change, then publish.', 'wpcredits-program-manager' ),
+				),
+				array( 'wpcpm_publish' => $track )
+			);
+		}
+
+		$drawn_at = WPCPM_Request::posted_text( self::FIELD_REVISION, null );
+		$drawn_at = null === $drawn_at ? WPCPM_Track_Store::revision( $track ) : $drawn_at;
+		$flight   = WPCPM_Track_Publish::preflight( $track );
+
+		$this->read_before_publishing( $track, $drawn_at );
 
 		if ( empty( $flight['ready'] ) ) {
 			$this->redirect_back(
@@ -1681,6 +1929,8 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 				array( 'wpcpm_publish' => $track )
 			);
 		}
+
+		$this->sure_to_publish( $track );
 
 		$create = isset( $flight['columns']['create'] ) ? (array) $flight['columns']['create'] : array();
 
@@ -1720,6 +1970,11 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 				);
 			}
 		}
+
+		// The preflight has asked Learn, and Airtable while it keeps the record. The draft it judged goes live only if
+		// nobody saved another meanwhile.
+		$this->take_turn( $track );
+		$this->read_before_publishing( $track, $drawn_at );
 
 		$done = WPCPM_Track_Publish::run( $track, get_current_user_id(), $flight );
 
@@ -1762,17 +2017,105 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	}
 
 	/**
+	 * Refuse to publish a copy other than the one its reader has read: the one its page was drawn from (`FIELD_REVISION`),
+	 * while what is live is what that page showed (`FIELD_LIVE`). The old screen says neither, and publishes the draft as it
+	 * stood when the press began.
+	 *
+	 * @param int    $track    The track.
+	 * @param string $drawn_at That copy's revision.
+	 */
+	private function read_before_publishing( $track, $drawn_at ) {
+		$was_live = WPCPM_Request::posted_text( self::FIELD_LIVE, null );
+		$outcome  = array( 'status' => 'error' );
+
+		if ( WPCPM_Track_Store::revision( $track ) !== $drawn_at ) {
+			$outcome['message'] = __( 'Nothing was published: this track was saved after you opened this page. Read what would change, then publish.', 'wpcredits-program-manager' );
+		} elseif ( null === $was_live || WPCPM_Track_Store::live_mark( $track ) === $was_live ) {
+			return;
+		} elseif ( 'draft' === WPCPM_Track_Store::state( $track ) ) {
+			$outcome['message'] = __( 'Nothing was published: this track was taken off the live site after you opened this page. Read what publishing it does now, then publish.', 'wpcredits-program-manager' );
+		} elseif ( 'published' !== WPCPM_Track_Store::state( $track ) || WPCPM_Track_Store::left_out( $track ) ) {
+			$outcome['message'] = __( 'Nothing was published: this track was published after you opened this page. Read what is live now, then publish.', 'wpcredits-program-manager' );
+		} else {
+			// Somebody published the very draft this press is for, or the button was pressed twice.
+			$outcome = array(
+				'status'  => 'success',
+				'message' => __( 'The track is live.', 'wpcredits-program-manager' ),
+			);
+		}
+
+		$this->redirect_back( $outcome, array( 'wpcpm_publish' => $track ) );
+	}
+
+	/**
+	 * Take a track's turn for a press on its page Publish, or go back there and say that somebody else has it.
+	 *
+	 * @param int $track The track.
+	 */
+	private function take_turn( $track ) {
+		if ( WPCPM_Track_Turn::take( $track ) ) {
+			return;
+		}
+
+		$this->redirect_back(
+			array(
+				'status'  => 'error',
+				'message' => WPCPM_Track_Turn::busy(),
+			),
+			array( 'wpcpm_publish' => $track )
+		);
+	}
+
+	/**
+	 * On the dashboard, before a track is published: nothing is written when nothing changed and the track is live, and a
+	 * press students see at once is asked once more.
+	 *
+	 * @param int $track The track.
+	 */
+	private function sure_to_publish( $track ) {
+		if ( ! WPCPM_Tracks_View::moved() ) {
+			return;
+		}
+
+		$state = WPCPM_Track_Store::state( $track );
+		$back  = array( 'wpcpm_publish' => $track );
+
+		if ( 'published' === $state && ! WPCPM_Track_Store::left_out( $track ) ) {
+			$this->redirect_back(
+				array(
+					'status'  => 'success',
+					'message' => __( 'The track is live.', 'wpcredits-program-manager' ),
+				),
+				$back
+			);
+		}
+
+		if ( WPCPM_Track_Publish_View::students( $track ) > 0 ) {
+			WPCPM_Tracks_View::ask_first( WPCPM_Track_Publish_View::question( $track ), WPCPM_Track_Publish_View::press_label( $state ), self::ACTION_PUBLISH, $back );
+		}
+	}
+
+	/**
 	 * Take a track off the live site.
 	 *
 	 * `take_down()` decides, and says why when it refuses: one of the four original tracks is never
-	 * taken off (the design's decision 38), and any other track is kept while students hold its
-	 * status. The screen offers no Unpublish on one of the four; a press from a page drawn before,
-	 * or a crafted one, is answered by that refusal, which is true.
+	 * taken off (the design's decision 38), and any other track is kept while students need it. The
+	 * screen offers no Unpublish on one of the four; a press from a page drawn before, or a crafted
+	 * one, is answered by that refusal, which is true.
 	 */
 	public function handle_unpublish() {
 		$this->verify( self::ACTION_UNPUBLISH );
 
 		$track = WPCPM_Request::posted_id( 'track' );
+
+		// Asked only where the press would do it: one that would be refused is answered with the reason.
+		if ( WPCPM_Tracks_View::moved() && WPCPM_Track_Publish_View::can_take_off( $track ) ) {
+			$this->read_before_taking_off( $track );
+			WPCPM_Tracks_View::ask_first( WPCPM_Track_Publish_View::take_off_question( $track ), __( 'Take it off the live site', 'wpcredits-program-manager' ), self::ACTION_UNPUBLISH, array( 'wpcpm_publish' => $track ) );
+		}
+
+		$this->take_turn( $track );
+		$this->read_before_taking_off( $track );
 
 		// Back to the track's own publish screen, where the press came from, rather than the list:
 		// the screen shows the state the press changed.
@@ -1781,6 +2124,36 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			self::site_mode()
 				? __( 'The track is a draft again, and its status is still in "Currently mentoring".', 'wpcredits-program-manager' )
 				: __( 'The track is a draft again. Nothing was changed in Airtable, and its status is still in "Currently mentoring".', 'wpcredits-program-manager' ),
+			array( 'wpcpm_publish' => $track )
+		);
+	}
+
+	/**
+	 * Refuse to take off a copy other than the one its page showed (`FIELD_LIVE`): somebody published the track again since.
+	 * A track that cannot be taken off, or is off already, is `take_down()`'s to answer, and the old screen does not say what
+	 * it showed.
+	 *
+	 * @param int $track The track.
+	 */
+	private function read_before_taking_off( $track ) {
+		$was_live = WPCPM_Request::posted_text( self::FIELD_LIVE, null );
+		$message  = __( 'Nothing was changed: this track was published after you opened this page. Read what is live now, then take it off.', 'wpcredits-program-manager' );
+
+		if ( ! WPCPM_Tracks_View::moved() || ! WPCPM_Track_Publish_View::can_take_off( $track ) ) {
+			return;
+		}
+
+		if ( null === $was_live ) {
+			$message = __( 'Nothing was changed: the site was updated while the page was open. Read what is live, then take it off.', 'wpcredits-program-manager' );
+		} elseif ( WPCPM_Track_Store::live_mark( $track ) === $was_live ) {
+			return;
+		}
+
+		$this->redirect_back(
+			array(
+				'status'  => 'error',
+				'message' => $message,
+			),
 			array( 'wpcpm_publish' => $track )
 		);
 	}
@@ -1949,15 +2322,14 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 *
 	 * @param array $outcome `status`, `message`, and `values` when a form has to come back.
 	 * @param array $args    Query arguments naming the screen to come back to; none for the list.
+	 * @return never
 	 */
 	private function redirect_back( array $outcome, array $args = array() ) {
-		$url = $this->admin_url();
+		WPCPM_Track_Turn::end();
 
-		foreach ( $args as $key => $value ) {
-			$url = add_query_arg( $key, $value, $url );
-		}
+		$url = WPCPM_Tracks_View::url( $args );
 
-		WPCPM_Flash::set( self::FLASH, $outcome );
+		WPCPM_Tracks_View::leave( $outcome, $args );
 		wp_safe_redirect( class_exists( 'WPCPM_Return' ) ? WPCPM_Return::url( $url ) : $url );
 		exit;
 	}

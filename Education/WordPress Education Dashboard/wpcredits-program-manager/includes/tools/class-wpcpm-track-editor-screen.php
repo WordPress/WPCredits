@@ -49,7 +49,7 @@ class WPCPM_Track_Editor_Screen {
 	 * @param string $column The question's column, as typed or stored.
 	 * @return array<string,string> The groups `groups()` names, in its order.
 	 */
-	private static function groups_for( $column ) {
+	public static function groups_for( $column ) {
 		$hours = WPCPM_Track_Definition::HOURS_COLUMN === (string) $column;
 
 		return array_filter(
@@ -72,14 +72,19 @@ class WPCPM_Track_Editor_Screen {
 	}
 
 	/**
-	 * What the box for a question's column is called: the base's column, or just the column once the site keeps the record.
+	 * What the box for a question's column is called: the base's column, or once the site keeps the record the name its answers
+	 * are kept under. The old screen keeps its own words for it.
 	 *
 	 * @return string
 	 */
-	private static function column_label() {
-		return self::site_mode()
-			? __( 'Column', 'wpcredits-program-manager' )
-			: __( 'Airtable column', 'wpcredits-program-manager' );
+	public static function column_label() {
+		if ( ! self::site_mode() ) {
+			return __( 'Airtable column', 'wpcredits-program-manager' );
+		}
+
+		return WPCPM_Tracks_View::moved()
+			? __( 'Answers are kept under', 'wpcredits-program-manager' )
+			: __( 'Saved under', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -92,20 +97,22 @@ class WPCPM_Track_Editor_Screen {
 	 * @return string[] Property => what its row is called.
 	 */
 	public static function property_labels() {
+		$moved = WPCPM_Tracks_View::moved();
+
 		return array(
-			'type'                  => __( 'Control', 'wpcredits-program-manager' ),
-			'label'                 => __( 'What the student reads', 'wpcredits-program-manager' ),
+			'type'                  => self::site_mode() ? __( 'Kind of answer', 'wpcredits-program-manager' ) : __( 'Control', 'wpcredits-program-manager' ),
+			'label'                 => $moved ? __( 'Question', 'wpcredits-program-manager' ) : __( 'What the student reads', 'wpcredits-program-manager' ),
 			'group'                 => __( 'Group', 'wpcredits-program-manager' ),
 			'help'                  => __( 'Help under the box', 'wpcredits-program-manager' ),
-			'lead'                  => __( 'Heading before it', 'wpcredits-program-manager' ),
-			'subgroup'              => __( 'Subheading before it', 'wpcredits-program-manager' ),
+			'lead'                  => $moved ? __( 'Heading above it', 'wpcredits-program-manager' ) : __( 'Heading before it', 'wpcredits-program-manager' ),
+			'subgroup'              => $moved ? __( 'Subheading above it', 'wpcredits-program-manager' ) : __( 'Subheading before it', 'wpcredits-program-manager' ),
 			'note'                  => __( 'Note after the run', 'wpcredits-program-manager' ),
 			'row'                   => __( 'Row', 'wpcredits-program-manager' ),
 			'stack'                 => __( 'Shares one column of its row', 'wpcredits-program-manager' ),
 			'one_answer'            => __( 'One answer is enough for the questions under this heading', 'wpcredits-program-manager' ),
-			'required'              => __( 'Marked required', 'wpcredits-program-manager' ),
-			'optional'              => __( 'The student may leave it empty', 'wpcredits-program-manager' ),
-			'hide_from_institution' => __( 'Kept off everything an institution reads', 'wpcredits-program-manager' ),
+			'required'              => $moved ? __( 'Required', 'wpcredits-program-manager' ) : __( 'Marked required', 'wpcredits-program-manager' ),
+			'optional'              => $moved ? __( 'May stay empty', 'wpcredits-program-manager' ) : __( 'The student may leave it empty', 'wpcredits-program-manager' ),
+			'hide_from_institution' => $moved ? __( 'Hidden from institutions', 'wpcredits-program-manager' ) : __( 'Kept off everything an institution reads', 'wpcredits-program-manager' ),
 			'read_only'             => __( 'Filled in by the program: students see it but cannot change it', 'wpcredits-program-manager' ),
 			'min'                   => __( 'Lowest value', 'wpcredits-program-manager' ),
 			'max'                   => __( 'Highest value', 'wpcredits-program-manager' ),
@@ -239,11 +246,7 @@ class WPCPM_Track_Editor_Screen {
 				esc_html( $labels['type'] ),
 				esc_html( isset( $controls[ $type ] ) ? $controls[ $type ] : $type )
 			);
-			// Once the site keeps the record, the answers are kept on the site and no column in a base holds them.
-			$notice = self::site_mode()
-				? __( 'This question has been published, so its column, its control and its choices are fixed: the answers students saved are kept under it, in that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' )
-				: __( 'This question has been published, so its column, its control and its choices are fixed: the column in Airtable holds what students have written, in that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' );
-			echo '<p class="wpcpm-question__locked">' . esc_html( $notice ) . '</p>';
+			echo '<p class="wpcpm-question__locked">' . esc_html( self::locked_sentence() ) . '</p>';
 		} else {
 			printf(
 				'<p><label for="wpcpm_column">%1$s</label><br /><input type="text" class="regular-text" id="wpcpm_column" name="wpcpm_column" value="%2$s" /></p>',
@@ -352,55 +355,81 @@ class WPCPM_Track_Editor_Screen {
 	 * @param array $form The question as `question_form()` gives it.
 	 */
 	private static function render_identity_notices( array $form ) {
-		$owners = isset( $form['owners'] ) && is_array( $form['owners'] ) ? $form['owners'] : array();
-		$locked = ! empty( $form['locked'] );
+		foreach ( self::identity_sentences( $form ) as $kind => $notice ) {
+			printf( '<p class="wpcpm-question__notice wpcpm-question__notice--%1$s">%2$s</p>', esc_attr( $kind ), esc_html( $notice ) );
+		}
+	}
+
+	/**
+	 * Why a published question's column, control and choices are fixed. Once the site keeps the record, the answers are kept
+	 * on the site and no column in a base holds them.
+	 *
+	 * @return string
+	 */
+	public static function locked_sentence() {
+		return self::site_mode()
+			? __( 'You can change the words at any time. Its kind of answer, its choices and the name it is saved under are fixed, because students\' answers are kept that way. To change those, remove the question and add a new one.', 'wpcredits-program-manager' )
+			: __( 'This question has been published, so its column, its control and its choices are fixed: the column in Airtable holds what students have written, in that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What a question's column held before, who shares it, and which column it was forked from.
+	 *
+	 * @param array $form The question as `question_form()` gives it.
+	 * @return array<string,string> `answered`, `shared` and `forked`, those that apply.
+	 */
+	public static function identity_sentences( array $form ) {
+		$owners    = isset( $form['owners'] ) && is_array( $form['owners'] ) ? $form['owners'] : array();
+		$locked    = ! empty( $form['locked'] );
+		$site      = self::site_mode();
+		$sentences = array();
+
+		if ( ! empty( $form['answered'] ) ) {
+			$sentences['answered'] = __( 'An earlier question of this track was saved under this name. What students answered then shows here once this question is published.', 'wpcredits-program-manager' );
+		}
 
 		if ( array() !== $owners ) {
-			$names = array();
-
-			foreach ( $owners as $owner ) {
-				$names[] = ! empty( $owner['published'] )
-					? (string) $owner['label']
-					/* translators: %s: a track's name. */
-					: sprintf( __( '%s (a draft)', 'wpcredits-program-manager' ), (string) $owner['label'] );
-			}
+			$names = self::owner_names( $owners );
 
 			if ( $locked ) {
-				$notice = sprintf(
-					/* translators: %s: the names of the other tracks writing this column. */
-					__( 'This column is shared with %s.', 'wpcredits-program-manager' ),
-					implode( ', ', $names )
-				);
+				/* translators: %s: the names of the other tracks that ask the same question. */
+				$notice = $site ? __( 'This question is also asked by %s.', 'wpcredits-program-manager' ) : __( 'This column is shared with %s.', 'wpcredits-program-manager' );
 			} else {
-				$notice = sprintf(
+				$notice = $site
+					/* translators: %s: the names of the other tracks that ask the same question. */
+					? __( 'This question is also asked by %s. Changing the words here changes them for this track alone. Changing the kind of answer or the choices saves it under a name of its own, so the other tracks stay as they are.', 'wpcredits-program-manager' )
 					/* translators: %s: the names of the other tracks writing this column. */
-					__( 'This column is shared with %s. Changing the words keeps it shared. Changing the control or the choices gives this track a column of its own, named after it.', 'wpcredits-program-manager' ),
-					implode( ', ', $names )
-				);
+					: __( 'This column is shared with %s. Changing the words keeps it shared. Changing the control or the choices gives this track a column of its own, named after it.', 'wpcredits-program-manager' );
 			}
 
-			printf( '<p class="wpcpm-question__notice wpcpm-question__notice--shared">%s</p>', esc_html( $notice ) );
+			$sentences['shared'] = sprintf( $notice, implode( ', ', $names ) );
+
+			if ( $site && WPCPM_Tracks_View::moved() ) {
+				$sentences['shared'] = WPCPM_Track_Question_Form::shared_sentence( $names, (string) ( $form['column'] ?? '' ), $locked );
+			}
 		}
 
 		if ( ! empty( $form['forked_from'] ) ) {
 			// Once the track is published the column is fixed, so the notice stops promising a
 			// rename it cannot keep (decision 29).
 			if ( $locked ) {
-				$notice = sprintf(
+				$notice = $site
+					/* translators: %s: the name the question was saved under before. */
+					? __( 'It has a name of its own because other tracks use "%s".', 'wpcredits-program-manager' )
 					/* translators: %s: the column this question forked from. */
-					__( 'A column of this track\'s own, forked from %s.', 'wpcredits-program-manager' ),
-					(string) $form['forked_from']
-				);
+					: __( 'A column of this track\'s own, forked from %s.', 'wpcredits-program-manager' );
 			} else {
-				$notice = sprintf(
+				$notice = $site
+					/* translators: %s: the name the question was saved under before. */
+					? __( 'It has a name of its own because other tracks use "%s". You can still change the name until the track is published.', 'wpcredits-program-manager' )
 					/* translators: %s: the column this question forked from. */
-					__( 'A column of this track\'s own, forked from %s. Its name can still be changed until the track is published.', 'wpcredits-program-manager' ),
-					(string) $form['forked_from']
-				);
+					: __( 'A column of this track\'s own, forked from %s. Its name can still be changed until the track is published.', 'wpcredits-program-manager' );
 			}
 
-			printf( '<p class="wpcpm-question__notice wpcpm-question__notice--forked">%s</p>', esc_html( $notice ) );
+			$sentences['forked'] = sprintf( $notice, (string) $form['forked_from'] );
 		}
+
+		return $sentences;
 	}
 
 	/**
@@ -588,7 +617,7 @@ class WPCPM_Track_Editor_Screen {
 
 				foreach ( array(
 					__( 'Question', 'wpcredits-program-manager' ),
-					__( 'Control', 'wpcredits-program-manager' ),
+					self::property_labels()['type'],
 					__( 'Actions', 'wpcredits-program-manager' ),
 				) as $column_heading ) {
 					echo '<th scope="col">' . esc_html( $column_heading ) . '</th>';
@@ -732,22 +761,10 @@ class WPCPM_Track_Editor_Screen {
 		$owners = WPCPM_Track_Questions::owners( $column, $others );
 
 		if ( array() !== $owners ) {
-			$names = array();
-
-			foreach ( $owners as $owner ) {
-				$names[] = $owner['published']
-					? $owner['label']
-					/* translators: %s: a track's name. */
-					: sprintf( __( '%s (a draft)', 'wpcredits-program-manager' ), $owner['label'] );
-			}
-
 			if ( $locked ) {
-				$notice = sprintf(
-					/* translators: %s: the names of the other tracks writing this column. */
-					__( 'Shared with %s.', 'wpcredits-program-manager' ),
-					implode( ', ', $names )
-				);
+				$notice = self::shared_sentence( $owners );
 			} else {
+				$names  = self::owner_names( $owners );
 				$notice = sprintf(
 					/* translators: %s: the names of the other tracks writing this column. */
 					__( 'Shared with %s. Rewording keeps the column; a different control or different choices gives this track a column of its own.', 'wpcredits-program-manager' ),
@@ -771,6 +788,48 @@ class WPCPM_Track_Editor_Screen {
 
 			printf( '<span class="wpcpm-question__notice wpcpm-question__notice--forked">%s</span>', esc_html( $notice ) );
 		}
+	}
+
+	/**
+	 * Who else asks on a question's column.
+	 *
+	 * @param array[] $owners `WPCPM_Track_Questions::owners()`.
+	 * @return string
+	 */
+	public static function shared_sentence( array $owners ) {
+		/* translators: %s: the names of the other tracks writing this column. */
+		return sprintf( __( 'Shared with %s.', 'wpcredits-program-manager' ), implode( ', ', self::owner_names( $owners ) ) );
+	}
+
+	/**
+	 * The names of the tracks that ask on a column, each draft called one.
+	 *
+	 * @param array[] $owners `WPCPM_Track_Questions::owners()`.
+	 * @return string[]
+	 */
+	public static function owner_names( array $owners ) {
+		$names = array();
+
+		foreach ( $owners as $owner ) {
+			$names[] = ! empty( $owner['published'] )
+				? (string) $owner['label']
+				/* translators: %s: a track's name. */
+				: sprintf( __( '%s (a draft)', 'wpcredits-program-manager' ), (string) $owner['label'] );
+		}
+
+		return $names;
+	}
+
+	/**
+	 * How many of a module's lessons the track asks about.
+	 *
+	 * @param int $with How many have questions.
+	 * @param int $all  How many there are.
+	 * @return string
+	 */
+	public static function lessons_sentence( $with, $all ) {
+		/* translators: 1: how many of the module's lessons have questions, 2: how many lessons it has. */
+		return sprintf( __( 'Lessons on Learn: %1$d of %2$d have questions.', 'wpcredits-program-manager' ), $with, $all );
 	}
 
 	/**
@@ -921,14 +980,7 @@ class WPCPM_Track_Editor_Screen {
 			}
 		}
 
-		$count = sprintf(
-			/* translators: 1: how many of the module's lessons have questions, 2: how many lessons it has. */
-			__( 'Lessons on Learn: %1$d of %2$d have questions.', 'wpcredits-program-manager' ),
-			$with,
-			count( $lessons )
-		);
-
-		echo '<p class="wpcpm-lessons__count">' . esc_html( $count ) . '</p>';
+		echo '<p class="wpcpm-lessons__count">' . esc_html( self::lessons_sentence( $with, count( $lessons ) ) ) . '</p>';
 		echo '<ul class="wpcpm-lessons">';
 
 		foreach ( $lessons as $entry ) {

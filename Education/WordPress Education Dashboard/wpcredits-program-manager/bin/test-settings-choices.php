@@ -365,6 +365,17 @@ class WPCPM_Track_Store {
 	}
 }
 
+/** The lock of what is live, stood in: a rebuild compiles, or waits while a check says that somebody else holds it (the real one: bin/test-track-live.php). */
+class WPCPM_Track_Live {
+	public static $held_by_other = false;
+	public static function rebuild() {
+		if ( self::$held_by_other ) { return false; }
+		WPCPM_Track_Store::compile();
+		return true;
+	}
+	public static function waits() { return self::$held_by_other; }
+}
+
 $fail = 0;
 function ck( $label, $actual, $expected ) {
 	global $fail;

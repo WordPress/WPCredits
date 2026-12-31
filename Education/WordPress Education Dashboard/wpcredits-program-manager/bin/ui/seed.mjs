@@ -119,12 +119,19 @@ export function batchOf(record) {
   return /^\d+$/.test(out) ? out : '';
 }
 
+/** The Developer track, one of the four the plugin itself makes: its post ID and its first question, as an address carries it. */
+export function trackTokens() {
+  const [track, question] = php(`foreach ( WPCPM_Track_Store::all_ids() as $id ) { $t = WPCPM_Track_Store::published( $id ); if ( is_array( $t ) && 'dev' === $t['key'] ) { echo (int) $id . ' ' . rawurlencode( (string) array_key_first( $t['questions'] ) ); break; } }`).split(' ');
+  return { live: track || '', question: question || '' };
+}
+
 /** The values the scenes' tokens stand for: {DESIGN_RECORD}, {DESIGN_LOGIN}, {UNIVERSITY_LOGIN}, {NOAGREEMENT_LOGIN}, {DESIGN_BATCH}, {DESIGN_TUTOR_LOGIN}, {DESIGN_STUDENT}, {UPDATES_PATH}, {INSTITUTION_UPDATES_PATH}, {INSTITUTION_UPDATES_VIEWING_PATH}. */
 export function lookups() {
   summaries.clear();
   longCardsKnown = null;
   const update = institutionUpdatesPath();
   const record = recordOf(DESIGN.name);
+  const track = trackTokens();
   return {
     ...reportCardLookups(),
     INSTITUTION_UPDATES_VIEWING_PATH: update && record ? update + (update.includes('?') ? '&' : '?') + 'wpcpm_institution_view=' + encodeURIComponent(record) : '', DESIGN_RECORD: record, DESIGN_LOGIN: loginOf(DESIGN.email), DESIGN_BATCH: batchOf(record), DESIGN_TUTOR_LOGIN: loginOf(TUTOR.email), // The import makes student records, not accounts: an invented student has no user ID, and the address before the frame is
@@ -150,6 +157,7 @@ export function lookups() {
     // 1.123.99, S1: the school whose contact's account was removed, while that account is a former member of it.
     REMOVED_CONTACT_RECORD: removedContactRecord(),
     // The Report Cards today: Drew Example's account, the student the planner's mentor (Linden Example) mentors.
+    TRACK_LIVE: track.live, TRACK_QUESTION: track.question,
     DREW_ID: userIdOf('drew.example@example.org'), DREW_LOGIN: loginOf('drew.example@example.org'), PLANNER_LINK_ID: userIdOf(PLANNER_MENTORS.link.email),
     // The long-word mentor and student of the Report Cards, answered only once both accounts exist (longCardsMade()).
     LONG_MENTOR_LOGIN: longCards(() => loginOf(LONG_MENTOR.email)), LONG_MENTOR_ID: longCards(() => userIdOf(LONG_MENTOR.email)),

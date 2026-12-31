@@ -1639,7 +1639,7 @@ if ( class_exists( 'WPCPM_Enrollment_Card' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are the four handlers, init and render, and what several students at once ask of the card (1.123.140)', $methods, array( 'after', 'decision_words', 'email_words', 'for_state', 'handle_details', 'handle_move', 'handle_note', 'handle_welcome', 'init', 'mentors', 'offers', 'perform', 'reason_words', 'reasons', 'refusal_words', 'render', 'takes_mentor', 'track_ready' ) );
+	ck( 'the public methods are the four handlers, init and render, and what several students at once ask of the card (1.123.140)', $methods, array( 'after', 'decision_words', 'email_words', 'for_state', 'handle_details', 'handle_move', 'handle_note', 'handle_welcome', 'init', 'mentors', 'offers', 'perform', 'reason_words', 'reasons', 'refusal_words', 'render', 'takes_mentor', 'track_gone', 'track_ready' ) );
 	$params = array();
 	foreach ( $class->getMethod( 'render' )->getParameters() as $param ) {
 		$params[] = '$' . $param->getName() . ( $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '' );
@@ -3590,6 +3590,15 @@ ck( 'Resume and Reopen of an enrollment that names no track: it is made, and the
 	'resume' => array( 'warning', 'The enrollment is resumed. Nobody was emailed. The student has no track. Choose one under Change the details, so that they get the right report form.', WPCPM_Enrollment_States::ENROLLED ),
 	'reopen' => array( 'warning', 'The enrollment is reopened. Nobody was emailed. The student has no track. Choose one under Change the details, so that they get the right report form.', WPCPM_Enrollment_States::ENROLLED ),
 ) );
+
+// ---- Reopen puts nobody back on a track that was taken off the live site: its form is not there
+$off_track  = array( 'state' => WPCPM_Enrollment_States::NOT_MOVING_FORWARD, 'current' => '', 'closed_from' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'taken-off' );
+list( $ot_key, $ot_id ) = handler_case( 698, $off_track );
+$before_ot              = standing();
+$off_said               = press_move( $ot_key, 'reopen', array( 'why' => 'Applied again' ) );
+ck( 'Reopen of an enrollment whose track is not on the live site: refused with the one sentence, the typing kept, nothing moved',
+	array( $off_said['text'], $off_said['flash']['tone'] ?? '', $off_said['kept']['values']['why'] ?? '', state_of_card( $ot_id ), move_rows( $ot_key ), standing() === $before_ot ),
+	array( 'Nothing was changed: this student\'s track has to be on the live site first. Publish it in the Track Builder, then reopen the enrollment.', 'error', 'Applied again', WPCPM_Enrollment_States::NOT_MOVING_FORWARD, array(), true ) );
 
 // ---- the welcome refused, said as it is
 list( $wl_key, $wl_id ) = handler_case( 195, array( 'mailed' => array() ), 195 );

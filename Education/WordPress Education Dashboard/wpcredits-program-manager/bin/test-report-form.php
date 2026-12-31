@@ -2010,9 +2010,12 @@ function fieldsets( $html ) {
 	return false === $from || false === $to ? '' : substr( $html, $from, $to + 11 - $from );
 }
 
-ck( 'the preview draws the same fieldsets as a report with nothing filled in',
-	array( '' !== fieldsets( $preview ), fieldsets( $preview ) === fieldsets( $blank ) ),
-	array( true, true ) );
+// Preview says Optional where the student's page on the shared parts does, on a row's state tag and at the personal email's
+// label; this drawing of the report, from before those parts, has neither (bin/test-track-publish-view.php names them).
+$said_optional = ' <span class="wpcpm-field__required">Optional</span>';
+ck( 'the preview draws the same fieldsets as a report with nothing filled in, but for the word Optional at the row of optional courses and at the personal email',
+	array( '' !== fieldsets( $preview ), str_replace( $said_optional, '', fieldsets( $preview ) ) === fieldsets( $blank ), substr_count( $preview, $said_optional ), substr_count( $blank, '>Optional</span>' ) ),
+	array( true, true, 2, 0 ) );
 
 ck( 'the hours box comes first, in the hours wrapper, without its Save button',
 	array(

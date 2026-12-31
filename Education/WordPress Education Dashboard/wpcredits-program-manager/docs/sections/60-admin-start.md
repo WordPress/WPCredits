@@ -4,7 +4,7 @@ Sign in with your own account and open the Administrator Dashboard at /administr
 
 A red number in the side menu counts decisions that wait for you. The amber number beside **Partnerships** counts your own follow-ups that are due.
 
-The side menu has sections. Press **Students**, **Mentors**, **Institutions**, **Sponsors** or **In wp-admin** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
+The side menu has sections. Press **Students**, **Mentors**, **Institutions** or **Sponsors** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
 
 | Section | Page | What you do there |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Students** | **Students gone quiet** | Follow up students nobody has heard from. |
 | **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
 | **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
+| **Mentors** | **Mentor Status Checker** | See who completed the mentors' course, and make them mentors. |
 | **Mentors** | **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
 | **Mentors** | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
 | **Institutions** | **Partnerships** | Follow the schools in contact with the program, from first contact to signed agreement. |
@@ -23,11 +24,12 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
+| None | **Track Builder** | Build a track, change its questions, and put it on the live site. |
+| None | **Program updates** | Read the program's news, and write a notice for one group. |
 | None | **Tools and resources** | Find the program's links, and choose who gets which. |
 | None | **Emails** | Read and change what the site's emails say, and see what it sent to someone. |
 | None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
-
-The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
+| None | **Security, mail, advanced** | Opens the three groups of settings that are in wp-admin. |
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 

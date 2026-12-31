@@ -14,13 +14,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **A code is a secret of the program.** A student who meets their track's certificate rule is shown the track's code
  * on their Student Report Card, and nowhere else. So a code is kept only sealed (`WPCPM_Secret::seal_for_option()`),
- * in one option, track key => sealed code, autoload off; it is typed once a track by an Administrator, from standard
- * input (`command()`), so it sits in no shell's history and no process list; and nothing here prints it, logs it,
- * puts it in an error or writes it to a history row. `for_enrollment()` is the one reader that answers it in the
+ * in one option, track key => sealed code, autoload off; it is typed once a track by an Administrator, in the form on
+ * the track's page (`WPCPM_Track_Certificate`), which never shows it again, or from standard input (`command()`), so
+ * it sits in no shell's history and no process list; and nothing here prints it, logs it, puts it in an error or
+ * writes it to a history row. `for_enrollment()` is the one reader that answers it in the
  * clear, to the enrollment's own account or to an Administrator.
  *
  * **Which tracks need a code.** A track asks for one when its published definition holds a `certificate` rule
- * (`WPCPM_Track_Definition`, written by `wp wpcredits track_certificate`): `missing()` lists those whose code is not
+ * (`WPCPM_Track_Definition`, chosen on the track's page or by `wp wpcredits track_certificate`): `missing()` lists those whose code is not
  * kept yet. `unruled()` lists the tracks with no rule while an enrollment of theirs holds an imported code of its
  * own, since such a track's students would never be given a code on the site. The move's guard asks both.
  *
@@ -37,7 +38,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **The day a rule is met.** Once the site keeps the record, `on_changed()` hears every change of an enrollment and,
  * when a change of its answers, files or hours leaves it meeting its track's rule for the first time, records the
  * day and the track in its `graduation`. The day is written once and never moved or taken away, and from then
- * `for_enrollment()` answers the code. With the setting off the listener returns at once, nothing read.
+ * `for_enrollment()` answers the code. With the setting off the listener returns at once, nothing read. A student who
+ * had done it all before the rule was saved changes nothing more, so nothing is heard: `waiting()` finds them, and
+ * `show()`, a button on the track's page, records their day.
  *
  * **The imported codes.** Release 1's fill keeps a sealed code on each enrollment it imported one for.
  * `compare_imported()` lists the enrollments whose code differs from the one kept for its track, for an
@@ -56,6 +59,21 @@ final class WPCPM_Certificate_Codes {
 
 	/** Option: track key => the code, sealed by `WPCPM_Secret::seal_for_option()`. Autoload off. */
 	const OPT = 'wpcpm_certificate_codes';
+
+	/**
+	 * Lock of the option while a code is kept or taken away: every track's code is in the one option, so two people at
+	 * two tracks write the same row.
+	 */
+	const LOCK = 'wpcpm_certificate_codes_lock';
+
+	/** How long the lock holds at most, in seconds: a request whose process was killed leaves it behind. */
+	private const LOCK_TTL = 10;
+
+	/** How often the lock is asked for, 50 thousandths of a second apart, before the write is refused. */
+	private const LOCK_TRIES = 20;
+
+	/** The states of an enrollment whose student can be shown the code: on the track, paused, waiting for graduation, graduated. */
+	private const READ_STATES = array( WPCPM_Enrollment_States::ENROLLED, WPCPM_Enrollment_States::PAUSED, WPCPM_Enrollment_States::PENDING, WPCPM_Enrollment_States::GRADUATED );
 
 	/** The fields of an enrollment a certificate rule asks: a change of any other cannot leave a rule met. */
 	private const RULE_FIELDS = array( 'answers', 'files', 'hours' );
@@ -134,16 +152,11 @@ final class WPCPM_Certificate_Codes {
 		$post_id = WPCPM_Enrollments::find_by_key( is_scalar( $key ) ? trim( (string) $key ) : '' );
 		$record  = $post_id > 0 ? WPCPM_Enrollments::get( $post_id ) : null;
 
-		if ( null === $record || $record['removed'] || '' !== self::code_day( $record ) || ! self::rule_met( $record ) ) {
+		if ( null === $record || ! self::waits( $record ) ) {
 			return;
 		}
 
-		$day = array(
-			'code_date' => gmdate( 'Y-m-d' ),
-			'track'     => is_scalar( $record['track'] ) ? (string) $record['track'] : '',
-		);
-
-		WPCPM_Enrollments::patch_entries( $post_id, 'graduation', $day, array(), 0, 'system' );
+		self::record_day( $post_id, $record, 0, 'system' );
 	}
 
 	/**
@@ -280,13 +293,17 @@ final class WPCPM_Certificate_Codes {
 	 * The code is trimmed before it is sealed. Every refusal says nothing of the code: neither the sentence nor the
 	 * error's data holds it.
 	 *
-	 * @param string $track_key A live track's key, compared exactly.
-	 * @param string $code      The code, as typed.
+	 * It is let go once it is sealed: a fault after that would log a trace, and a trace holds what each call was given.
+	 *
+	 * @param string      $track_key A live track's key, compared exactly.
+	 * @param string      $code      The code, as typed.
+	 * @param string|null $drawn     The `mark()` of the code a page was drawn from; null when none was.
 	 * @return true|WP_Error `wpcpm_code_track` for a key that is no live track's; `wpcpm_code_empty` for a code that
-	 *                       is empty once trimmed; `wpcpm_code_seal` when the site cannot seal it. Nothing is written
-	 *                       on a refusal.
+	 *                       is empty once trimmed; `wpcpm_code_seal` when the site cannot seal it; `wpcpm_code_busy`
+	 *                       while another code is being saved; `wpcpm_code_changed` when the code is another one than
+	 *                       the page was drawn from. Nothing is written on a refusal.
 	 */
-	public static function set( $track_key, $code ) {
+	public static function set( $track_key, $code, $drawn = null ) {
 		if ( null === self::live_row( $track_key ) ) {
 			return new WP_Error( 'wpcpm_code_track', __( 'There is no live track with that key.', 'wpcredits-program-manager' ) );
 		}
@@ -297,25 +314,242 @@ final class WPCPM_Certificate_Codes {
 			return new WP_Error( 'wpcpm_code_empty', __( 'Type the code on standard input: wp wpcredits certificate_code <track> < code.txt.', 'wpcredits-program-manager' ) );
 		}
 
-		$sealed = WPCPM_Secret::seal_for_option( $code );
+		try {
+			$sealed = WPCPM_Secret::seal_for_option( $code );
+		} catch ( \Throwable $fault ) {
+			$sealed = '';
+		}
+
+		$code   = '';
+		$unkept = new WP_Error( 'wpcpm_code_seal', __( 'The code was not kept: this site cannot seal it.', 'wpcredits-program-manager' ) );
 
 		if ( is_wp_error( $sealed ) || ! is_string( $sealed ) || '' === $sealed ) {
-			return new WP_Error( 'wpcpm_code_seal', __( 'The code was not kept: this site cannot seal it.', 'wpcredits-program-manager' ) );
+			return $unkept;
 		}
 
-		$codes               = self::codes();
-		$codes[ $track_key ] = $sealed;
+		return self::locked(
+			$track_key,
+			$drawn,
+			static function ( array $codes ) use ( $track_key, $sealed, $unkept ) {
+				$codes[ $track_key ] = $sealed;
 
-		update_option( self::OPT, $codes, false );
+				update_option( self::OPT, $codes, false );
 
-		// Kept is what the option holds and opens: a write the database refused leaves the code before it, or none.
-		$now = self::codes();
+				// Kept is what the option holds and opens: a write the database refused leaves the code before it, or none.
+				$now = self::codes();
 
-		if ( ! isset( $now[ $track_key ] ) || $now[ $track_key ] !== $sealed || ! self::has( $track_key ) ) {
-			return new WP_Error( 'wpcpm_code_seal', __( 'The code was not kept: this site cannot seal it.', 'wpcredits-program-manager' ) );
+				return isset( $now[ $track_key ] ) && $now[ $track_key ] === $sealed && self::has( $track_key ) ? true : $unkept;
+			}
+		);
+	}
+
+	/**
+	 * Take a track's code away. The day a student was given it stays on their enrollment, so that they read the next code
+	 * kept for the track.
+	 *
+	 * @param string      $track_key A track's key.
+	 * @param string|null $drawn     The `mark()` of the code a page was drawn from; null when none was.
+	 * @return true|WP_Error True also when none was kept. `wpcpm_code_busy` and `wpcpm_code_changed` as `set()`;
+	 *                       `wpcpm_code_removal` when the database refuses the write.
+	 */
+	public static function remove( $track_key, $drawn = null ) {
+		return self::locked(
+			$track_key,
+			$drawn,
+			static function ( array $codes ) use ( $track_key ) {
+				if ( ! isset( $codes[ $track_key ] ) ) {
+					return true;
+				}
+
+				unset( $codes[ $track_key ] );
+
+				if ( array() === $codes ) {
+					delete_option( self::OPT );
+				} else {
+					update_option( self::OPT, $codes, false );
+				}
+
+				return isset( self::codes()[ $track_key ] )
+					? new WP_Error( 'wpcpm_code_removal', __( 'The code was not removed: the site could not write it down.', 'wpcredits-program-manager' ) )
+					: true;
+			}
+		);
+	}
+
+	/**
+	 * Change the codes under their lock, from what the option holds then.
+	 *
+	 * @param mixed       $track_key The track the change is about.
+	 * @param string|null $drawn     The `mark()` of the code a page was drawn from; null when none was.
+	 * @param callable    $write     Handed the codes, sealed; answers true or a refusal.
+	 * @return true|WP_Error
+	 */
+	private static function locked( $track_key, $drawn, callable $write ) {
+		$token = '';
+
+		for ( $try = 0; '' === $token && $try < self::LOCK_TRIES; $try++ ) {
+			if ( $try > 0 ) {
+				usleep( 50000 );
+			}
+
+			$token = (string) WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
 		}
 
-		return true;
+		if ( '' === $token ) {
+			return new WP_Error( 'wpcpm_code_busy', __( 'Nothing was changed: another code is being saved right now. Try again in a moment.', 'wpcredits-program-manager' ) );
+		}
+
+		try {
+			// Past what this request holds of the option, and its note that the option is not there.
+			wp_cache_delete( self::OPT, 'options' );
+
+			$absent = wp_cache_get( 'notoptions', 'options' );
+
+			if ( is_array( $absent ) && isset( $absent[ self::OPT ] ) ) {
+				unset( $absent[ self::OPT ] );
+				wp_cache_set( 'notoptions', $absent, 'options' );
+			}
+
+			if ( null !== $drawn && self::mark( $track_key ) !== $drawn ) {
+				return new WP_Error( 'wpcpm_code_changed', __( 'The code was changed or removed in the meantime.', 'wpcredits-program-manager' ) );
+			}
+
+			return $write( self::codes() );
+		} finally {
+			WPCPM_Lock::release( self::LOCK, $token );
+		}
+	}
+
+	/**
+	 * What a page says of the code it was drawn from, so that a press on it does not replace or remove another one.
+	 *
+	 * Made of the sealed value, never of the code: each sealing is another value, the same code's too, so a mark tells
+	 * that a code was set since and nothing of what it is.
+	 *
+	 * @param mixed $track_key A track's key.
+	 * @return string
+	 */
+	public static function mark( $track_key ): string {
+		$track_key = is_string( $track_key ) ? $track_key : '';
+		$sealed    = self::codes()[ $track_key ] ?? '';
+
+		return (string) wp_hash( 'wpcpm-certificate-code|' . $track_key . '|' . ( is_string( $sealed ) ? $sealed : '' ) );
+	}
+
+	/**
+	 * How many students read the code kept for a track: as many as see another one once it is replaced, none once it is
+	 * removed, and one as soon as it is set.
+	 *
+	 * Judged as `for_enrollment()` answers a student: the enrollment is not removed, has an account and a code day, holds
+	 * no code of its own, and its code is this track's. Read in one query of the enrollments that hold a graduation.
+	 * Whether the track's form has a place for the code is the caller's to ask.
+	 *
+	 * @param string $track_key A track's key.
+	 * @return int 0 while the site does not keep the record: the card reads no code here then.
+	 */
+	public static function readers( $track_key ): int {
+		$many = 0;
+
+		foreach ( self::on_site() ? self::holding_graduation() : array() as $post_id ) {
+			$record = WPCPM_Enrollments::get( $post_id );
+
+			if ( null !== $record && ! $record['removed'] && $record['user_id'] > 0 && '' !== self::code_day( $record ) && '' === self::own_code( $record ) && self::code_track( $record ) === $track_key ) {
+				++$many;
+			}
+		}
+
+		return $many;
+	}
+
+	/**
+	 * The enrollments of a track that meet its rule and hold no code day: the students who had done what it asks before the
+	 * rule was saved, and have changed nothing since. `on_changed()` records the day of every other. Those where nobody
+	 * reads a code are left out, as `reads()` says.
+	 *
+	 * @param string $track_key A track's key.
+	 * @return int[] Post IDs, in order. None while the site does not keep the students' record.
+	 */
+	public static function waiting( $track_key ): array {
+		$out = array();
+
+		foreach ( self::on_site() ? WPCPM_Enrollments::on_track( $track_key ) : array() as $post_id ) {
+			$record = WPCPM_Enrollments::get( $post_id );
+
+			if ( null !== $record && self::waits( $record ) && self::reads( $record ) ) {
+				$out[] = (int) $post_id;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Record today as the code day of everybody who waits for it on a track, as `on_changed()` records it: one by one, each
+	 * under the person's lock, with the freeze asked afresh and the enrollment read again before each write. A run that is
+	 * cut short has done those it came to, and the next one does the rest.
+	 *
+	 * Who may do it is the caller's to ask. Nothing here opens a code.
+	 *
+	 * @param string $track_key A track's key.
+	 * @param int    $actor     The Administrator who asked for it, for each student's own history.
+	 * @return array{shown: int, left: int}|WP_Error How many days were recorded, and how many could not be; or that the
+	 *                                               record is frozen.
+	 */
+	public static function show( $track_key, $actor ) {
+		$answer = array(
+			'shown' => 0,
+			'left'  => 0,
+		);
+
+		if ( ! self::on_site() ) {
+			return $answer;
+		}
+
+		if ( self::frozen_now() ) {
+			return new WP_Error( 'wpcpm_code_frozen', __( 'Nothing was changed: the students\' records cannot be changed right now.', 'wpcredits-program-manager' ) );
+		}
+
+		$work = static function () use ( &$answer, $track_key, $actor ) {
+			$frozen = false;
+			$ids    = self::waiting( $track_key );
+
+			try {
+				foreach ( $ids as $post_id ) {
+					$frozen = $frozen || self::frozen_now();
+
+					if ( $frozen ) {
+						++$answer['left'];
+
+						continue;
+					}
+
+					// Past this request's own copies: the student may have saved, moved or left since they were read.
+					wp_cache_delete( $post_id, 'post_meta' );
+					wp_cache_delete( $post_id, 'posts' );
+
+					$record = WPCPM_Enrollments::get( $post_id );
+
+					if ( null === $record || ! self::waits( $record ) || ! self::reads( $record ) ) {
+						continue;
+					}
+
+					++$answer[ self::record_day( $post_id, $record, (int) $actor, 'manager' ) ? 'shown' : 'left' ];
+				}
+			} finally {
+				foreach ( $ids as $post_id ) {
+					wp_cache_delete( $post_id, 'post_meta' );
+					wp_cache_delete( $post_id, 'posts' );
+				}
+			}
+		};
+
+		if ( class_exists( 'WPCPM_People_Views' ) ) {
+			WPCPM_People_Views::batch( $work );
+		} else {
+			$work();
+		}
+
+		return $answer;
 	}
 
 	/**
@@ -536,10 +770,11 @@ final class WPCPM_Certificate_Codes {
 	}
 
 	/**
-	 * Forget every code: the uninstaller's.
+	 * Forget every code, and the lock a killed request left: the uninstaller's.
 	 */
 	public static function delete_all(): void {
 		delete_option( self::OPT );
+		delete_option( self::LOCK );
 	}
 
 	/**
@@ -681,6 +916,46 @@ final class WPCPM_Certificate_Codes {
 		$graduation = is_array( $record['graduation'] ) ? $record['graduation'] : array();
 
 		return isset( $graduation['code_date'] ) && is_scalar( $graduation['code_date'] ) ? trim( (string) $graduation['code_date'] ) : '';
+	}
+
+	/**
+	 * Whether an enrollment meets its track's rule and holds no code day.
+	 *
+	 * @param array $record An enrollment, from the store.
+	 * @return bool
+	 */
+	private static function waits( array $record ): bool {
+		return ! $record['removed'] && '' === self::code_day( $record ) && self::rule_met( $record );
+	}
+
+	/**
+	 * Whether a student is there to read the code: the enrollment has an account, was not erased, and did not end without
+	 * graduating. Asked where an Administrator shows the code to those who wait, and not of a student's own change.
+	 *
+	 * @param array $record An enrollment, from the store.
+	 * @return bool
+	 */
+	private static function reads( array $record ): bool {
+		return (int) $record['user_id'] > 0 && in_array( $record['state'], self::READ_STATES, true ) && ! WPCPM_Enrollments::is_erased( $record );
+	}
+
+	/**
+	 * Record today as an enrollment's code day, with the track it was given for: the one write of a code day there is.
+	 *
+	 * @param int    $post_id An enrollment's post.
+	 * @param array  $record  The enrollment, read just before, which `waits()`.
+	 * @param int    $actor   Who asked for it; 0 for the site itself.
+	 * @param string $ground  The ground for the student's own history.
+	 * @return bool Whether the store wrote it.
+	 */
+	private static function record_day( $post_id, array $record, $actor, $ground ): bool {
+		$day     = array(
+			'code_date' => gmdate( 'Y-m-d' ),
+			'track'     => is_scalar( $record['track'] ) ? (string) $record['track'] : '',
+		);
+		$changes = WPCPM_Enrollments::patch_entries( $post_id, 'graduation', $day, array(), $actor, $ground );
+
+		return is_array( $changes ) && isset( $changes['graduation'] );
 	}
 
 	/**

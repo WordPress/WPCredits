@@ -27,10 +27,6 @@
 			"Failed: Airtable refused the token.",
 			"Reading Airtable"
 		],
-		"includes/class-wpcpm-overview.php": [
-			"Airtable is connected.",
-			"Airtable is not connected yet."
-		],
 		"includes/class-wpcpm-settings-choices.php": [
 			"Airtable lists no base the Personal Access Token can open.",
 			"Airtable refused the Personal Access Token, so the list cannot be read.",
@@ -43,6 +39,7 @@
 		],
 		"includes/class-wpcpm-settings-screen.php": [
 			"Airtable",
+			"Airtable is not connected yet.",
 			"Each students and mentors sync also copies what Airtable holds into the site's own record of students and mentors, and compares the two.",
 			"Everything the site writes to Airtable needs it, student registrations among them. Making a mentor of somebody the Mentor Status Checker found in Airtable: without it a check still reads the profiles, but nobody's status changes there. It also writes the Mentors row a mentor made from an application gets, a new row or the Status of the row that already holds the person: without it that mentor is made and invited all the same, and Airtable's refusal waits on the application. The launch's check row, which WP-CLI writes and deletes, needs it too.",
 			"Fill the site's record from Airtable at each sync",

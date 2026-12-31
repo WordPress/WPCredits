@@ -20,12 +20,18 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The Institutions screen has moved once the site keeps both records and the dashboard's page is published
  * (`institutions_moved()`), the Students and Mentors screens once the site keeps the students' and mentors' record
- * (`students_moved()`, `mentors_moved()`), the Sponsors screen once the sponsors' move is complete (`sponsors_moved()`), and the Mentor Status Checker and the Emails tool once the dashboard has its page (`checker_moved()`, `emails_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
+ * (`students_moved()`, `mentors_moved()`), the Track Builder with them (`tracks_moved()`), the Sponsors screen once the sponsors' move is complete (`sponsors_moved()`), and the Mentor Status Checker and the Emails tool once the dashboard has its page (`checker_moved()`, `emails_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
  *
  * Nothing in the address is carried as it came: a school's record is checked as a record, an application's ID
  * is read as a number, a search is cleaned as text, and every address is made by the dashboard itself.
  */
 final class WPCPM_Admin_Redirects {
+	/** The plugin's own page, which held the old Overview: its address still opens, and leads on. */
+	const PAGE_PROGRAM = 'wpcpm';
+	/** The old list of the Administrators' accounts. */
+	const PAGE_ADMINISTRATORS = 'wpcpm-administrators';
+	/** The Tools screen, in the menu only while a tool is listed. */
+	const PAGE_TOOLS = 'wpcpm-tools';
 	/** The Institutions screen, the first to move. */
 	const PAGE_INSTITUTIONS = 'wpcpm-institutions';
 	/** The Students screen. */
@@ -34,6 +40,8 @@ final class WPCPM_Admin_Redirects {
 	const PAGE_MENTORS = 'wpcpm-mentors';
 	/** The Sponsors screen's page, in the menu only until it has moved. */
 	const PAGE_SPONSORS = 'wpcpm-sponsors';
+	/** The Track Builder's screen, a tool's. */
+	const PAGE_TRACKS = 'wpcpm-tool-track-builder';
 	/** The screen of the tool Need help?, in the menu only while the dashboard has no page. */
 	const PAGE_HELP = 'wpcpm-tool-handbook';
 	/** The Mentor Status Checker's screen. */
@@ -185,6 +193,16 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
+	 * Whether the Track Builder has moved: once the site keeps the students' and mentors' record and the dashboard's page is
+	 * published. Until then the old screen is the tool's, with every handler it has.
+	 *
+	 * @return bool
+	 */
+	public static function tracks_moved(): bool {
+		return self::students_moved();
+	}
+
+	/**
 	 * Whether the program's settings have moved to the Administrator Dashboard: its page is there to hold them. The
 	 * Settings screen itself stays in wp-admin's menu, for Security, Mail and Advanced (1.123.144).
 	 *
@@ -240,6 +258,30 @@ final class WPCPM_Admin_Redirects {
 
 		wp_safe_redirect( $place );
 		exit;
+	}
+
+	/**
+	 * As the plugin's own page loads, which held the old Overview: on to the Administrator Dashboard. The menu's line opens
+	 * Settings, so only an address kept from before arrives here.
+	 */
+	public static function handle_program_page(): void {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			return;
+		}
+
+		wp_safe_redirect( self::home() );
+		exit;
+	}
+
+	/**
+	 * Where an Administrator starts: the Administrator Dashboard, or Settings while it has no page, which says so.
+	 *
+	 * @return string Not escaped.
+	 */
+	public static function home(): string {
+		$page = (string) WPCPM_Administrators_Dashboard::page_url();
+
+		return '' !== $page ? $page : WPCPM_Settings_Screen::settings_url();
 	}
 
 	/**
@@ -394,10 +436,13 @@ final class WPCPM_Admin_Redirects {
 			|| ( self::PAGE_STUDENTS === $asked && self::students_moved() )
 			|| ( self::PAGE_MENTORS === $asked && self::mentors_moved() )
 			|| ( self::PAGE_SPONSORS === $asked && self::sponsors_moved() )
+			|| ( self::PAGE_TRACKS === $asked && self::tracks_moved() )
 			|| ( self::PAGE_HELP === $asked && self::help_moved() )
 			|| ( self::PAGE_CHECKER === $asked && self::checker_moved() )
 			|| ( self::PAGE_NOTICES === $asked && self::notices_moved() )
-			|| ( self::PAGE_EMAILS === $asked && self::emails_moved() );
+			|| ( self::PAGE_EMAILS === $asked && self::emails_moved() )
+			// In no menu now, or with no tool to list: WordPress refuses each only then.
+			|| in_array( $asked, array( self::PAGE_ADMINISTRATORS, self::PAGE_TOOLS ), true );
 
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
@@ -429,11 +474,27 @@ final class WPCPM_Admin_Redirects {
 	 *                the site does not draw: the caller then leaves the reader where they are.
 	 */
 	public static function target( array $query ): string {
+		$page = self::word( $query, 'page' );
+
+		// The Administrators are WordPress's own accounts, listed there whether or not the dashboard has a page, for whoever
+		// may open that list. Somebody who manages the program and may not would only meet a refusal.
+		if ( self::PAGE_ADMINISTRATORS === $page ) {
+			if ( ! current_user_can( 'list_users' ) ) {
+				return self::home();
+			}
+
+			$search = self::text( $query, self::ARG_SEARCH );
+
+			return (string) add_query_arg( array( 'role' => WPCPM_Roles::ROLE_ADMIN ) + ( '' === $search ? array() : array( 's' => rawurlencode( $search ) ) ), admin_url( 'users.php' ) );
+		}
+
 		if ( '' === (string) WPCPM_Administrators_Dashboard::page_url() ) {
 			return '';
 		}
 
-		switch ( self::word( $query, 'page' ) ) {
+		switch ( $page ) {
+			case self::PAGE_TOOLS:
+				return self::home();
 			case self::PAGE_INSTITUTIONS:
 				return self::institutions_target( $query );
 			case self::PAGE_STUDENTS:
@@ -442,6 +503,8 @@ final class WPCPM_Admin_Redirects {
 				return 'queue' === self::word( $query, 'tab' ) ? self::mentor_forms_target( $query ) : self::mentors_target( $query );
 			case self::PAGE_SPONSORS:
 				return self::sponsors_target( $query );
+			case self::PAGE_TRACKS:
+				return self::tracks_moved() && WPCPM_Administrators_Dashboard::is_view( WPCPM_Tracks_View::VIEW ) ? WPCPM_Tracks_View::url( WPCPM_Tracks_View::asked( $query ) ) : '';
 			case self::PAGE_HELP:
 				// A question in the address opens the box to type it in. It is not carried over, and nothing is asked.
 				return (string) WPCPM_Help_Settings::url( '' !== self::text( $query, WPCPM_Handbook_Assistant::ARG ) ? WPCPM_Help_Settings::FOLD_TRY : '' );

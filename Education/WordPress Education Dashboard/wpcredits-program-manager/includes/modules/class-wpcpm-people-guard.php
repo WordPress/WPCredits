@@ -533,7 +533,8 @@ final class WPCPM_People_Guard {
 
 	/**
 	 * `codes`: every track with a certificate rule has its code typed in, and every track whose enrollments hold
-	 * an imported code has a rule. While the certificate codes are not loaded, every live track is named.
+	 * an imported code has a rule. While the certificate codes are not loaded, every live track is named. Both sentences
+	 * name the command and not the certificate on the track's own page: that page opens only once the record has moved.
 	 *
 	 * @param array $fact `loaded`, `missing` and `unruled` (the tracks' names), `live` (every live track's name).
 	 * @return true|WP_Error

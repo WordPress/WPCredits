@@ -262,7 +262,9 @@ register_shutdown_function( static function () use ( &$result, $level ) {
 		}
 	}
 
-	$result['html_hash'] = hash( 'sha256', $html );
+	// Without what the Settings screen says of the whole site above its tabs, here that the dashboard has no page
+	// (bin/test-settings.php holds it): the rest of the tab is what the pins hold.
+	$result['html_hash'] = hash( 'sha256', preg_replace( '#<div class="notice notice-warning inline">.*?</div>#s', '', $html ) );
 	if ( isset( $GLOBALS['posts'][501] ) ) { $result['student'] = WPCPM_Enrollments::get( 501 ); }
 	$result['http'] = $GLOBALS['site_http'];
 	echo json_encode( $result ) . "\n";

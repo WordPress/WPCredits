@@ -211,8 +211,19 @@ final class WPCPM_Learn {
 	}
 
 	/**
+	 * How a module's title names each group with lessons, as whole words in lower case. Total hours has none.
+	 */
+	const NAMED = array(
+		'onboarding' => 'onboarding',
+		'project'    => 'projects?',
+		'wrapup'     => 'wrap[^\p{L}]*up',
+	);
+
+	/**
 	 * The form's group a module is, or nothing: Learn's three modules are the form's own groups
-	 * (the design's 2.6), matched once case and punctuation are folded.
+	 * (the design's 2.6), matched once case and punctuation are folded. A course may say more in a
+	 * module's title ("Onboarding and practice", "Nonprofit project"), so one that ends or begins
+	 * with a group's name is that group too. The end goes first: it says what a "Project wrap-up" is.
 	 *
 	 * @param string $title The module's title.
 	 * @return string One of `WPCPM_Track_Definition::GROUPS`, or ''.
@@ -220,7 +231,19 @@ final class WPCPM_Learn {
 	public static function group_of( $title ) {
 		$folded = strtolower( preg_replace( '/[^a-z]/i', '', (string) $title ) );
 
-		return in_array( $folded, WPCPM_Track_Definition::GROUPS, true ) ? $folded : '';
+		if ( in_array( $folded, WPCPM_Track_Definition::GROUPS, true ) ) {
+			return $folded;
+		}
+
+		foreach ( array( '/(?<!\p{L})%s[^\p{L}]*$/iu', '/^[^\p{L}]*%s(?!\p{L})/iu' ) as $pattern ) {
+			foreach ( self::NAMED as $group => $name ) {
+				if ( 1 === preg_match( sprintf( $pattern, $name ), (string) $title ) ) {
+					return $group;
+				}
+			}
+		}
+
+		return '';
 	}
 
 	/**
@@ -250,6 +273,37 @@ final class WPCPM_Learn {
 		}
 
 		return $by_group;
+	}
+
+	/**
+	 * Whether a module is one of the groups with lessons.
+	 *
+	 * @param array $module One of `structure()`.
+	 * @return bool
+	 */
+	public static function is_named( array $module ) {
+		return isset( self::NAMED[ self::group_of( $module['title'] ?? '' ) ] );
+	}
+
+	/**
+	 * The lessons of the modules that are none of the groups with lessons, in the course's order, so that no lesson of a
+	 * course is left out.
+	 *
+	 * @param array $modules What `structure()` answered.
+	 * @return array[] Each `id` and `title`.
+	 */
+	public static function others( array $modules ) {
+		$others = array();
+
+		foreach ( $modules as $module ) {
+			if ( self::is_named( $module ) ) {
+				continue;
+			}
+
+			$others = array_merge( $others, isset( $module['lessons'] ) && is_array( $module['lessons'] ) ? $module['lessons'] : array() );
+		}
+
+		return $others;
 	}
 
 	/**

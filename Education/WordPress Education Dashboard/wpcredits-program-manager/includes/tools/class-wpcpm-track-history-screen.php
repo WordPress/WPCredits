@@ -74,19 +74,29 @@ final class WPCPM_Track_History_Screen {
 	private static function render_pending( $pending ) {
 		echo '<h3>' . esc_html__( 'What publishing would change', 'wpcredits-program-manager' ) . '</h3>';
 
-		if ( null === $pending ) {
-			echo '<p>' . esc_html__( 'This track has never been published, so there is no published copy to compare the draft with.', 'wpcredits-program-manager' ) . '</p>';
+		$sentence = self::pending_sentence( $pending );
 
-			return;
-		}
-
-		if ( ! empty( $pending['same'] ) ) {
-			echo '<p>' . esc_html__( 'The published copy is the same as the draft: publishing would change nothing.', 'wpcredits-program-manager' ) . '</p>';
+		if ( '' !== $sentence ) {
+			echo '<p>' . esc_html( $sentence ) . '</p>';
 
 			return;
 		}
 
 		self::render_diff( $pending );
+	}
+
+	/**
+	 * What stands in the place of a list of changes when there is none to give.
+	 *
+	 * @param array|null $pending The diff, or null when the track was never published.
+	 * @return string '' when the diff has changes to list.
+	 */
+	public static function pending_sentence( $pending ) {
+		if ( null === $pending ) {
+			return __( 'This track has never been published, so there is no published copy to compare the draft with.', 'wpcredits-program-manager' );
+		}
+
+		return empty( $pending['same'] ) ? '' : __( 'The published copy is the same as the draft: publishing would change nothing.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -102,9 +112,7 @@ final class WPCPM_Track_History_Screen {
 		echo '<h3>' . esc_html__( 'Saves', 'wpcredits-program-manager' ) . '</h3>';
 
 		if ( array() === $revisions ) {
-			// WordPress keeps a copy of each save only while revisions are on (`WP_POST_REVISIONS`),
-			// and the store cannot make one where the site refuses them.
-			echo '<p>' . esc_html__( 'No saves have been kept for this track. WordPress keeps a copy of each save only while revisions are on.', 'wpcredits-program-manager' ) . '</p>';
+			echo '<p>' . esc_html( self::no_saves_sentence() ) . '</p>';
 
 			return;
 		}
@@ -115,35 +123,12 @@ final class WPCPM_Track_History_Screen {
 			echo '<li class="wpcpm-history__revision">';
 			echo '<p class="wpcpm-history__meta">' . esc_html( WPCPM_Track_Builder_Screen::when_and_who( isset( $revision['at'] ) ? (int) $revision['at'] : 0, isset( $revision['by'] ) ? (int) $revision['by'] : 0 ) ) . '</p>';
 
-			if ( isset( $revision['created'] ) ) {
-				$count = (int) $revision['created'];
+			$sentence = self::save_sentence( $revision );
 
-				if ( ! empty( $revision['pruned'] ) ) {
-					// The list stands at the site's cap, so what this save has no predecessor for
-					// is the pruning, not the creation. Both sentences are one string: a translator
-					// needs the whole thought to order it.
-					$sentence = sprintf(
-						/* translators: %d: how many questions the track had at the oldest save kept. */
-						_n( 'The oldest save kept, with %d question. The saves before it were not kept.', 'The oldest save kept, with %d questions. The saves before it were not kept.', $count, 'wpcredits-program-manager' ),
-						$count
-					);
-				} else {
-					$sentence = sprintf(
-						/* translators: %d: how many questions the track started with. */
-						_n( 'Created, with %d question.', 'Created, with %d questions.', $count, 'wpcredits-program-manager' ),
-						$count
-					);
-				}
-
-				echo '<p>' . esc_html( $sentence ) . '</p>';
-			} elseif ( isset( $revision['diff'] ) && is_array( $revision['diff'] ) ) {
-				if ( ! empty( $revision['diff']['same'] ) ) {
-					echo '<p>' . esc_html__( 'Nothing in the definition changed.', 'wpcredits-program-manager' ) . '</p>';
-				} else {
-					self::render_diff( $revision['diff'] );
-				}
+			if ( '' === $sentence ) {
+				self::render_diff( $revision['diff'] );
 			} else {
-				echo '<p>' . esc_html__( 'This save kept no definition.', 'wpcredits-program-manager' ) . '</p>';
+				echo '<p>' . esc_html( $sentence ) . '</p>';
 			}
 
 			echo '</li>';
@@ -151,27 +136,88 @@ final class WPCPM_Track_History_Screen {
 
 		echo '</ol>';
 
+		foreach ( self::kept_sentences( count( $revisions ), $more, $pruned, $cap ) as $sentence ) {
+			echo '<p>' . esc_html( $sentence ) . '</p>';
+		}
+	}
+
+	/**
+	 * Why a track has no saves to show.
+	 *
+	 * @return string
+	 */
+	public static function no_saves_sentence() {
+		// WordPress keeps a copy of each save only while revisions are on (`WP_POST_REVISIONS`),
+		// and the store cannot make one where the site refuses them.
+		return __( 'No saves have been kept for this track. WordPress keeps a copy of each save only while revisions are on.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What a save says of itself when it has no changes to list.
+	 *
+	 * @param array $revision `diff` or a `created` count, and `pruned`.
+	 * @return string '' when its diff has changes to list.
+	 */
+	public static function save_sentence( array $revision ) {
+		if ( isset( $revision['created'] ) ) {
+			$count = (int) $revision['created'];
+
+			if ( ! empty( $revision['pruned'] ) ) {
+				// The list stands at the site's cap, so what this save has no predecessor for
+				// is the pruning, not the creation. Both sentences are one string: a translator
+				// needs the whole thought to order it.
+				return sprintf(
+					/* translators: %d: how many questions the track had at the oldest save kept. */
+					_n( 'The oldest save kept, with %d question. The saves before it were not kept.', 'The oldest save kept, with %d questions. The saves before it were not kept.', $count, 'wpcredits-program-manager' ),
+					$count
+				);
+			}
+
+			return sprintf(
+				/* translators: %d: how many questions the track started with. */
+				_n( 'Created, with %d question.', 'Created, with %d questions.', $count, 'wpcredits-program-manager' ),
+				$count
+			);
+		}
+
+		if ( ! isset( $revision['diff'] ) || ! is_array( $revision['diff'] ) ) {
+			return __( 'This save kept no definition.', 'wpcredits-program-manager' );
+		}
+
+		return empty( $revision['diff']['same'] ) ? '' : __( 'Nothing in the definition changed.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What is said under the saves: how many this site keeps, and that older ones exist.
+	 *
+	 * @param int  $shown  How many saves are shown.
+	 * @param bool $more   Whether older saves exist than are shown.
+	 * @param bool $pruned Whether the list stands at the site's cap.
+	 * @param int  $cap    How many saves this site keeps, -1 when nothing caps them.
+	 * @return string[]
+	 */
+	public static function kept_sentences( $shown, $more, $pruned, $cap ) {
+		$sentences = array();
+
 		if ( $pruned ) {
 			// Why the oldest entry is not the creation, said once under the list rather than on
 			// every row: the cap is the site's, not the track's.
-			$kept = sprintf(
+			$sentences[] = sprintf(
 				/* translators: %d: how many saves of a track this site keeps. */
 				__( 'This site keeps the last %d saves of a track; earlier ones were discarded.', 'wpcredits-program-manager' ),
 				(int) $cap
 			);
-
-			echo '<p>' . esc_html( $kept ) . '</p>';
 		}
 
 		if ( $more ) {
-			echo '<p>' . esc_html(
-				sprintf(
-					/* translators: %d: how many saves are shown. */
-					__( 'Older saves exist; the last %d are shown.', 'wpcredits-program-manager' ),
-					count( $revisions )
-				)
-			) . '</p>';
+			$sentences[] = sprintf(
+				/* translators: %d: how many saves are shown. */
+				__( 'Older saves exist; the last %d are shown.', 'wpcredits-program-manager' ),
+				(int) $shown
+			);
 		}
+
+		return $sentences;
 	}
 
 	/**
@@ -184,7 +230,7 @@ final class WPCPM_Track_History_Screen {
 		echo '<h3>' . esc_html__( 'Publish log', 'wpcredits-program-manager' ) . '</h3>';
 
 		if ( array() === $log ) {
-			echo '<p>' . esc_html__( 'Nothing yet: the log starts when the track is first published.', 'wpcredits-program-manager' ) . '</p>';
+			echo '<p>' . esc_html( self::no_log_sentence() ) . '</p>';
 
 			return;
 		}
@@ -210,22 +256,41 @@ final class WPCPM_Track_History_Screen {
 	}
 
 	/**
+	 * What stands in the place of an empty log.
+	 *
+	 * @return string
+	 */
+	public static function no_log_sentence() {
+		return __( 'Nothing yet: the log starts when the track is first published.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * One diff, as lines: the track's own properties, then the columns added, removed and moved,
 	 * then each question whose properties changed, named as the question screen names them.
 	 *
 	 * @param array $diff What `WPCPM_Track_Diff::between()` answered.
 	 */
 	private static function render_diff( array $diff ) {
-		echo '<ul class="wpcpm-history__diff">';
+		echo '<ul class="wpcpm-history__diff"><li>' . implode( '</li><li>', self::diff_lines( $diff ) ) . '</li></ul>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each line is escaped in diff_lines().
+	}
+
+	/**
+	 * The lines of a diff that has changes to list.
+	 *
+	 * @param array $diff What `WPCPM_Track_Diff::between()` answered.
+	 * @return string[] Escaped markup, one for each line.
+	 */
+	public static function diff_lines( array $diff ) {
+		$lines = array();
 
 		if ( ! empty( $diff['track'] ) ) {
-			echo '<li>' . esc_html(
+			$lines[] = esc_html(
 				sprintf(
 					/* translators: %s: the track properties that changed, in the track form's words. */
 					__( 'Track: %s', 'wpcredits-program-manager' ),
 					implode( ', ', self::named( (array) $diff['track'], WPCPM_Track_Builder_Screen::track_labels() ) )
 				)
-			) . '</li>';
+			);
 		}
 
 		foreach ( array(
@@ -233,38 +298,102 @@ final class WPCPM_Track_History_Screen {
 			'removed' => __( 'Removed:', 'wpcredits-program-manager' ),
 			'moved'   => __( 'Moved:', 'wpcredits-program-manager' ),
 		) as $part => $heading ) {
-			if ( empty( $diff[ $part ] ) ) {
-				continue;
+			if ( ! empty( $diff[ $part ] ) ) {
+				$lines[] = esc_html( $heading ) . ' ' . implode( ', ', array_map( array( __CLASS__, 'column' ), (array) $diff[ $part ] ) );
 			}
-
-			echo '<li>' . esc_html( $heading ) . ' ';
-			self::render_columns( (array) $diff[ $part ] );
-			echo '</li>';
 		}
 
 		if ( ! empty( $diff['changed'] ) && is_array( $diff['changed'] ) ) {
 			$labels = WPCPM_Track_Editor_Screen::property_labels();
 
 			foreach ( $diff['changed'] as $column => $properties ) {
-				echo '<li><code>' . esc_html( (string) $column ) . '</code>: ' . esc_html( implode( ', ', self::named( (array) $properties, $labels ) ) ) . '</li>';
+				$lines[] = self::column( $column ) . ': ' . esc_html( implode( ', ', self::named( (array) $properties, $labels ) ) );
 			}
 		}
 
-		echo '</ul>';
+		return $lines;
 	}
 
 	/**
-	 * Column names, each in its own code element.
+	 * The questions that would stand under another heading, or count towards another "one answer is enough", as lines: one
+	 * for each heading they come from and go to.
 	 *
-	 * @param string[] $columns The columns.
+	 * @param array[]  $changes What `WPCPM_Track_Headings::between()` answered.
+	 * @param string[] $names   What each question is called, as `WPCPM_Track_Changes::names()` gives them.
+	 * @return string[] Escaped markup, one or two for each change.
 	 */
-	private static function render_columns( array $columns ) {
-		$first = true;
+	public static function heading_lines( array $changes, array $names ): array {
+		$lines = array();
 
-		foreach ( $columns as $column ) {
-			echo ( $first ? '' : ', ' ) . '<code>' . esc_html( (string) $column ) . '</code>';
-			$first = false;
+		foreach ( $changes as $change ) {
+			$questions = implode( ', ', array_intersect_key( $names, array_flip( $change['columns'] ) ) );
+
+			foreach ( 'one' === $change['what'] ? self::one_answer_words( $change['was'], $change['is'] ) : array( self::heading_words( $change['was'], $change['is'] ) ) as $words ) {
+				$lines[] = esc_html( $words . ' ' . $questions );
+			}
 		}
+
+		return $lines;
+	}
+
+	/**
+	 * From which heading to which.
+	 *
+	 * @param string $was The words of the heading before, '' for none.
+	 * @param string $is  The words of the one after, '' for none.
+	 * @return string
+	 */
+	private static function heading_words( string $was, string $is ): string {
+		if ( '' === $was ) {
+			/* translators: %s: a heading. A list of questions follows. */
+			return sprintf( __( 'Under "%s" instead of no heading:', 'wpcredits-program-manager' ), $is );
+		}
+
+		if ( '' === $is ) {
+			/* translators: %s: a heading. A list of questions follows. */
+			return sprintf( __( 'Under no heading instead of "%s":', 'wpcredits-program-manager' ), $was );
+		}
+
+		if ( $was === $is ) {
+			/* translators: %s: the words of two headings of one track. A list of questions follows. */
+			return sprintf( __( 'Under another "%s":', 'wpcredits-program-manager' ), $is );
+		}
+
+		/* translators: 1: the heading the questions would stand under, 2: the heading they stand under now. A list of questions follows. */
+		return sprintf( __( 'Under "%1$s" instead of "%2$s":', 'wpcredits-program-manager' ), $is, $was );
+	}
+
+	/**
+	 * Under which heading one answer is enough now, and under which it was.
+	 *
+	 * @param string $was The words of the heading before, '' when every question under it was asked for.
+	 * @param string $is  The words of the one after, '' when every question under it is.
+	 * @return string[]
+	 */
+	private static function one_answer_words( string $was, string $is ): array {
+		$words = array();
+
+		if ( '' !== $is ) {
+			/* translators: %s: a heading. A list of questions follows. */
+			$words[] = sprintf( __( 'Counts where one answer is enough, under "%s":', 'wpcredits-program-manager' ), $is );
+		}
+
+		if ( '' !== $was ) {
+			/* translators: %s: a heading. A list of questions follows. */
+			$words[] = sprintf( __( 'No longer counts where one answer is enough, under "%s":', 'wpcredits-program-manager' ), $was );
+		}
+
+		return $words;
+	}
+
+	/**
+	 * A column's name in a code element of its own.
+	 *
+	 * @param string $column The column.
+	 * @return string Escaped markup.
+	 */
+	private static function column( $column ) {
+		return '<code>' . esc_html( (string) $column ) . '</code>';
 	}
 
 	/**
@@ -292,11 +421,18 @@ final class WPCPM_Track_History_Screen {
 	 * @param array $items Checklist item => its label.
 	 * @return string
 	 */
-	private static function what( array $entry, array $items ) {
+	public static function what( array $entry, array $items ) {
 		$did   = isset( $entry['did'] ) ? (string) $entry['did'] : '';
 		$words = array(
 			'publish'           => __( 'Published', 'wpcredits-program-manager' ),
 			'unpublish'         => __( 'Unpublished', 'wpcredits-program-manager' ),
+			// Never what it asks for, nor anything of the code.
+			'certificate'       => __( 'Changed what a student has to do for the certificate', 'wpcredits-program-manager' ),
+			'certificate_off'   => __( 'Removed the certificate', 'wpcredits-program-manager' ),
+			'code_set'          => __( 'Set the certificate code', 'wpcredits-program-manager' ),
+			'code_replaced'     => __( 'Replaced the certificate code', 'wpcredits-program-manager' ),
+			'code_removed'      => __( 'Removed the certificate code', 'wpcredits-program-manager' ),
+			'code_shown'        => __( 'Showed the code to students who had done what the certificate asks', 'wpcredits-program-manager' ),
 			// Nothing writes these two now: the switch between a track's hand-written form and its
 			// definition went with the forms. The logs a site holds keep them, the four original
 			// tracks' switch of 22 September 2026 among them, so History still names them rather

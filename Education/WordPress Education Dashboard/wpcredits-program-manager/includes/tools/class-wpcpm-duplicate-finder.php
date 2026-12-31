@@ -76,32 +76,16 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 
 	/**
 	 * Out of sight once the site keeps the students' and mentors' record: the tool has nothing to
-	 * scan or delete then, so the menu, the Tools screen and the Overview do not list it and its
+	 * scan or delete then, so the menu and the Tools screen do not list it and its
 	 * address has no page. It is still booted, so the daily erase of the sealed copies at their
 	 * thirty days runs as before (`WPCPM_Duplicate_Vault::purge()`), and nothing stored is deleted.
-	 * A form left open from before still posts to its handlers, which then go back to the Tools screen
-	 * (`redirect_back()`, `render_unlisted_notice()`), and so does its address (`handle_denied_page()`).
+	 * A form left open from before still posts to its handlers, which do nothing then and go on to Settings, at Site
+	 * checks (`redirect_back()`), and so does its address (`handle_denied_page()`).
 	 *
 	 * @return bool
 	 */
 	public function listed() {
 		return ! self::site_mode();
-	}
-
-	/**
-	 * What a form left open from before left for the Tools screen: a Save of the finder's setting, and a
-	 * press of Scan now, Cancel or Delete. Another scope's save is left for the screen it belongs to.
-	 */
-	public function render_unlisted_notice() {
-		if ( $this->settings_scope() === WPCPM_Flash::peek( 'settings-scope' ) ) {
-			WPCPM_Settings_Screen::render_outcome_notice();
-		}
-
-		$outcome = WPCPM_Flash::take( self::FLASH );
-
-		if ( is_array( $outcome ) ) {
-			WPCPM_Duplicate_Finder_Screen::render_unlisted_notice( $outcome );
-		}
 	}
 
 	/**
@@ -243,12 +227,6 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 
 		$result = WPCPM_Duplicates_Scan::start();
 
-		// Refused because the site keeps the record: `retired`, which the Tools screen says, in place of an error with
-		// nothing below it once the setting is off again.
-		if ( is_wp_error( $result ) && 'wpcpm_sync_site_mode' === $result->get_error_code() ) {
-			$this->redirect_back( array( 'status' => 'retired' ) );
-		}
-
 		$this->redirect_back( array( 'status' => is_wp_error( $result ) ? 'error' : 'started' ) );
 	}
 
@@ -281,8 +259,8 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 	}
 
 	/**
-	 * The finder's own address while the finder is not listed: to the Tools screen, which says the finder is retired, in
-	 * place of WordPress's permission error, for a page opened or reloaded and for a form posted to it alike.
+	 * The finder's own address while the finder is not listed: to Settings, at Site checks, in place of WordPress's
+	 * permission error, for a page opened or reloaded and for a form posted to it alike.
 	 *
 	 * WordPress refuses an address the menu has no page at before `admin_init`, so nothing a form posted is read, saved
 	 * or acted on. Any other page, a person who cannot manage the program, and the finder while it is listed are left to
@@ -299,7 +277,7 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 			return;
 		}
 
-		$this->redirect_back( array( 'status' => 'retired' ) );
+		self::leave();
 	}
 
 	/**
@@ -463,14 +441,29 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 	}
 
 	/**
-	 * Back to the screen, with what happened flashed for the person who pressed: the finder's own, or the Tools screen
-	 * while the finder is not listed and so has no page.
+	 * Back to the finder's screen, with what happened flashed for the person who pressed. While the finder is not listed
+	 * it has no page and its handlers do nothing, so nothing is said.
 	 *
 	 * @param array $outcome `status`, and what the notice says beside it.
 	 */
 	private function redirect_back( array $outcome ) {
+		if ( ! $this->listed() ) {
+			self::leave();
+		}
+
 		WPCPM_Flash::set( self::FLASH, $outcome );
-		wp_safe_redirect( $this->listed() ? $this->admin_url() : WPCPM_Admin::tools_url() );
+		wp_safe_redirect( $this->admin_url() );
+		exit;
+	}
+
+	/**
+	 * On to Settings, at Site checks, where the site says what it checks about itself; to the Settings screen while the
+	 * Administrator Dashboard has no page.
+	 */
+	private static function leave() {
+		$checks = WPCPM_Settings_View::checks_url();
+
+		wp_safe_redirect( '' !== $checks ? $checks : WPCPM_Settings_Screen::settings_url() );
 		exit;
 	}
 }

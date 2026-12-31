@@ -549,12 +549,10 @@ final class WPCPM_Email_Log_View {
 	 * with the recorded one as the audience to keep: it answers the recorded type while the account
 	 * still holds that role, else the first role it holds (Student, Mentor, Institution, Sponsor,
 	 * then Administrator, which the method also answers for an account that holds only the program's
-	 * capability), else Other, which has no screen and falls back to the user editor.
+	 * capability), else Other. The last two have no screen and fall back to the user editor.
 	 *
-	 * **The Administrators screen is for the Administrator role alone.** Its Accounts tab lists the
-	 * accounts that hold the role, and shows whether each holds the program's capability, so an
-	 * account that holds the capability and not the role is not on it: that account goes to its user
-	 * editor, where its roles and capabilities are.
+	 * **An Administrator is on no screen of the plugin.** Their accounts are WordPress's own, so the
+	 * link opens the account in the user editor, where its roles are.
 	 *
 	 * **The search is the account's current email address.** An address belongs to one account, so
 	 * the person is on the first page of the result, which a username does not promise: the Accounts
@@ -590,12 +588,11 @@ final class WPCPM_Email_Log_View {
 			WPCPM_Mail_Catalog::TYPE_MENTOR      => WPCPM_Admin_Redirects::PAGE_MENTORS,
 			WPCPM_Mail_Catalog::TYPE_INSTITUTION => WPCPM_Admin_Redirects::PAGE_INSTITUTIONS,
 			WPCPM_Mail_Catalog::TYPE_SPONSOR     => WPCPM_Admin_Redirects::PAGE_SPONSORS,
-			WPCPM_Mail_Catalog::TYPE_ADMIN       => 'wpcpm-administrators',
 		);
 
 		$type = WPCPM_Mail_Capture::type_of( $user, isset( $row['recipient_type'] ) ? (string) $row['recipient_type'] : '' );
 
-		if ( ! isset( $screens[ $type ] ) || ( WPCPM_Mail_Catalog::TYPE_ADMIN === $type && ! in_array( WPCPM_Roles::ROLE_ADMIN, (array) $user->roles, true ) ) ) {
+		if ( ! isset( $screens[ $type ] ) ) {
 			return (string) get_edit_user_link( (int) $user->ID );
 		}
 

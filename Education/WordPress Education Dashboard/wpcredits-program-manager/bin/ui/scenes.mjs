@@ -810,6 +810,11 @@ export function scenes({ graduation = false } = {}) {
   for (const [name, at] of [['emails', ''], ['emails-one', '&wpcpm_emails_one=invite-institution'], ['emails-one-edit', '&wpcpm_emails_one=invite-institution&wpcpm_emails_do=edit'], ['emails-log', '&wpcpm_emails=log'], ['emails-footer', '&wpcpm_emails=footer']]) {
     add('admin-dashboard', name, 'closed', DASH + '?wpcpm_view=emails' + at);
   }
+  // The Track Builder: the list, New track, each page of the Developer track, one of its questions, and a copy of it.
+  const track = '&wpcpm_track={TRACK_LIVE}';
+  for (const [name, at] of [['tracks', ''], ['tracks-new', '&wpcpm_new=1'], ['tracks-one', track], ['tracks-details', track + '&wpcpm_track_page=details'], ['tracks-questions', track + '&wpcpm_track_page=questions'], ['tracks-question', track + '&wpcpm_track_page=questions&wpcpm_question={TRACK_QUESTION}'], ['tracks-preview', track + '&wpcpm_track_page=preview'], ['tracks-publish', track + '&wpcpm_track_page=publish'], ['tracks-history', track + '&wpcpm_track_page=history'], ['tracks-copy', '&wpcpm_duplicate={TRACK_LIVE}']]) {
+    add('admin-dashboard', name, 'closed', DASH + '?wpcpm_view=tracks' + at);
+  }
   // Program updates: the list of updates, Notices, and one notice's own page.
   for (const [name, at] of [['updates', ''], ['updates-notices', '&wpcpm_updates=notices'], ['updates-notice', '&wpcpm_updates=notices&wpcpm_notice_for=mentor']]) {
     add('admin-dashboard', name, 'closed', DASH + '?wpcpm_view=updates' + at);
@@ -995,7 +1000,6 @@ export function scenes({ graduation = false } = {}) {
   list.push(...reportCardStageBScenes(list));
 
   // E. Every wp-admin tab of every plugin screen, and the open states the releases change.
-  add('wpadmin', 'overview', 'default', ADMIN('wpcpm'));
   for (const t of ['queue', 'pipeline', 'accounts', 'reports', 'agreements', 'sync']) add('wpadmin', `institutions-${t}`, 'default', ADMIN('wpcpm-institutions', t));
   add('wpadmin', 'institutions-accounts', 'manage-members', ADMIN('wpcpm-institutions', 'accounts') + '&wpcpm_institution={DESIGN_RECORD}', { note: 'Manage members of Example School of Design' });
   add('wpadmin', 'institutions-agreements', 'revoke-open', ADMIN('wpcpm-institutions', 'agreements'), { act: { openFold: { text: 'revoke', scope: '#wpbody-content' } }, note: "the accepted agreement's revoke fold open" });
@@ -1005,11 +1009,6 @@ export function scenes({ graduation = false } = {}) {
   for (const t of ['queue', 'accounts', 'engagement', 'sync']) add('wpadmin', `mentors-${t}`, 'default', ADMIN('wpcpm-mentors', t));
   add('wpadmin', 'mentors-queue', 'ask-panel-open', ADMIN('wpcpm-mentors', 'queue'), { press: { scope: '#wpbody-content', text: '^Ask for more information$' }, note: 'Ask for more information pressed' });
   for (const t of ['accounts', 'registrations', 'interests', 'sync']) add('wpadmin', `students-${t}`, 'default', ADMIN('wpcpm-students', t));
-  for (const t of ['accounts', 'capabilities']) add('wpadmin', `administrators-${t}`, 'default', ADMIN('wpcpm-administrators', t));
-  add('wpadmin', 'tools', 'default', ADMIN('wpcpm-tools'));
-  add('wpadmin', 'tools-header-notices', 'default', ADMIN('wpcpm-tool-header-notices'));
-  add('wpadmin', 'tools-duplicate-finder', 'default', ADMIN('wpcpm-tool-duplicate-finder'));
-  add('wpadmin', 'tools-track-builder', 'default', ADMIN('wpcpm-tool-track-builder'));
   for (const t of ['connection', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings', t), { act: { openFirst: '#wpbody-content' }, note: 'the first Details fold open' });
 
   // F. The Administrator guide's first screen (the page is far taller than any picture).

@@ -173,7 +173,26 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param string $label Its name.
 	 */
 	private static function render_delete( $track, $label ) {
-		$confirm = self::site_mode()
+		printf(
+			'<form method="post" action="%1$s" class="wpcpm-tracks__delete" data-wpcpm-confirm="%2$s">',
+			esc_url( admin_url( 'admin-post.php' ) ),
+			esc_attr( self::delete_question( (string) $label ) )
+		);
+		wp_nonce_field( WPCPM_Track_Editor::ACTION_DELETE );
+		echo '<input type="hidden" name="action" value="' . esc_attr( WPCPM_Track_Editor::ACTION_DELETE ) . '" />';
+		printf( '<input type="hidden" name="track" value="%d" />', (int) $track );
+		printf( '<button type="submit" class="button button-link-delete">%s</button>', esc_html__( 'Delete', 'wpcredits-program-manager' ) );
+		echo '</form>';
+	}
+
+	/**
+	 * What Delete asks before it deletes a track that was never published.
+	 *
+	 * @param string $label The track's name.
+	 * @return string
+	 */
+	public static function delete_question( string $label ): string {
+		return self::site_mode()
 			? sprintf(
 				/* translators: %s: the track's name. */
 				__( 'Delete %s? It was never published, so nothing on the live site refers to it. This cannot be undone.', 'wpcredits-program-manager' ),
@@ -184,17 +203,6 @@ final class WPCPM_Track_Builder_Screen {
 				__( 'Delete %s? It was never published, so nothing in Airtable or on the live site refers to it. This cannot be undone.', 'wpcredits-program-manager' ),
 				$label
 			);
-
-		printf(
-			'<form method="post" action="%1$s" class="wpcpm-tracks__delete" data-wpcpm-confirm="%2$s">',
-			esc_url( admin_url( 'admin-post.php' ) ),
-			esc_attr( $confirm )
-		);
-		wp_nonce_field( WPCPM_Track_Editor::ACTION_DELETE );
-		echo '<input type="hidden" name="action" value="' . esc_attr( WPCPM_Track_Editor::ACTION_DELETE ) . '" />';
-		printf( '<input type="hidden" name="track" value="%d" />', (int) $track );
-		printf( '<button type="submit" class="button button-link-delete">%s</button>', esc_html__( 'Delete', 'wpcredits-program-manager' ) );
-		echo '</form>';
 	}
 
 	/**
@@ -307,7 +315,7 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param string $state The track's state.
 	 * @return string
 	 */
-	private static function preview_line( $state ) {
+	public static function preview_line( $state ) {
 		switch ( $state ) {
 			case 'published':
 				return __( 'The published copy is the same as this draft, so this is the form students on the track have.', 'wpcredits-program-manager' );
@@ -579,16 +587,24 @@ final class WPCPM_Track_Builder_Screen {
 				$label
 			)
 		);
-		echo '</li><li class="wpcpm-tracks__item">';
+		echo '</li><li class="wpcpm-tracks__item">' . self::certificate_html( $key ) . '</li></ul>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in certificate_html().
+	}
+
+	/**
+	 * How a track's certificate is set, with the two commands that do it.
+	 *
+	 * @param string $key The track's key.
+	 * @return string Escaped markup.
+	 */
+	public static function certificate_html( $key ) {
 		// Each command in <code>, as the Columns list writes a column's name: the sentence escaped first, then each
 		// command escaped inside its own <code>.
-		printf(
+		return sprintf(
 			/* translators: 1: the command that sets the track's certificate rule, "wp wpcredits track_certificate" and the track's key, 2: the command that keeps its certificate code, "wp wpcredits certificate_code" and the track's key. */
 			esc_html__( 'Its certificate, when it gives one: once the track is live, its rule and its code are set from the command line, with %1$s and %2$s. Each command says what it needs.', 'wpcredits-program-manager' ),
 			'<code>' . esc_html( 'wp wpcredits track_certificate ' . $key ) . '</code>',
 			'<code>' . esc_html( 'wp wpcredits certificate_code ' . $key ) . '</code>'
 		);
-		echo '</li></ul>';
 	}
 
 	/**
@@ -597,7 +613,7 @@ final class WPCPM_Track_Builder_Screen {
 	 *
 	 * @return bool
 	 */
-	private static function site_mode() {
+	public static function site_mode() {
 		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
@@ -922,34 +938,45 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param array $form The track as `WPCPM_Track_Builder::form()` gives it.
 	 */
 	private static function render_course_row( array $form ) {
-		$course = isset( $form['course'] ) && is_array( $form['course'] ) ? $form['course'] : array();
-		$id     = isset( $course['id'] ) ? (int) $course['id'] : 0;
-		$title  = isset( $course['title'] ) ? (string) $course['title'] : '';
-		$error  = isset( $course['error'] ) ? (string) $course['error'] : '';
-
 		if ( '' === ( isset( $form['course_url'] ) ? (string) $form['course_url'] : '' ) ) {
 			return;
 		}
 
+		$text = self::course_sentence( isset( $form['course'] ) && is_array( $form['course'] ) ? $form['course'] : array() );
+
+		printf( '<tr><th scope="row">%1$s</th><td>%2$s</td></tr>', esc_html__( 'Learn course', 'wpcredits-program-manager' ), esc_html( $text ) );
+	}
+
+	/**
+	 * The course a track's link resolves to, or why it did not.
+	 *
+	 * @param array $course `WPCPM_Track_Builder::course_of()`.
+	 * @return string
+	 */
+	public static function course_sentence( array $course ): string {
+		$id    = isset( $course['id'] ) ? (int) $course['id'] : 0;
+		$title = isset( $course['title'] ) ? (string) $course['title'] : '';
+		$error = isset( $course['error'] ) ? (string) $course['error'] : '';
+
 		if ( '' === $error ) {
-			$text = sprintf(
+			return sprintf(
 				/* translators: 1: the course's title, 2: its post ID on Learn. */
 				__( '%1$s (course %2$d)', 'wpcredits-program-manager' ),
 				$title,
 				$id
 			);
-		} elseif ( $id > 0 ) {
-			$text = sprintf(
+		}
+
+		if ( $id > 0 ) {
+			return sprintf(
 				/* translators: 1: why the link did not resolve, 2: the course's post ID on Learn. */
 				__( '%1$s The link last resolved to course %2$d, which the track keeps.', 'wpcredits-program-manager' ),
 				$error,
 				$id
 			);
-		} else {
-			$text = $error;
 		}
 
-		printf( '<tr><th scope="row">%1$s</th><td>%2$s</td></tr>', esc_html__( 'Learn course', 'wpcredits-program-manager' ), esc_html( $text ) );
+		return $error;
 	}
 
 	/**
@@ -1063,7 +1090,8 @@ final class WPCPM_Track_Builder_Screen {
 	/**
 	 * The track's private course invitation link (#298), in a form of its own under the properties:
 	 * it is kept apart from the definition (`WPCPM_Track_Invites`), so it never reaches History or
-	 * a publish, and Save the track never sends it.
+	 * a publish, and Save the track never sends it. Whoever holds the link can join the course, so the box is always
+	 * drawn empty, as on the dashboard, and a link is removed by a press of its own.
 	 *
 	 * @param array $form The track as `WPCPM_Track_Builder::form()` gives it.
 	 */
@@ -1074,13 +1102,14 @@ final class WPCPM_Track_Builder_Screen {
 			return;
 		}
 
-		$id = WPCPM_Track_Invites::FIELD;
+		$id   = WPCPM_Track_Invites::FIELD;
+		$link = WPCPM_Track_Invites::for_post( $track );
 
 		echo '<h2>' . esc_html__( 'Course invitation link', 'wpcredits-program-manager' ) . '</h2>';
 
 		// An email sent as an Administrator edited it prints the link only where its text holds the placeholder. One
 		// that does not is named here, with the way to its text, so the link saved below is not taken for sent.
-		$notes = WPCPM_Track_Invites::not_printed_notes( isset( $form['key'] ) ? (string) $form['key'] : '', WPCPM_Track_Invites::for_post( $track ) );
+		$notes = WPCPM_Track_Invites::not_printed_notes( isset( $form['key'] ) ? (string) $form['key'] : '', $link );
 
 		// The welcome is promised only while nothing below says it does not print the link.
 		if ( array() === $notes ) {
@@ -1107,20 +1136,48 @@ final class WPCPM_Track_Builder_Screen {
 			}
 		}
 
+		if ( '' !== $link ) {
+			echo '<p>' . esc_html__( 'There is a link. It is not shown here. Paste a new one to replace it.', 'wpcredits-program-manager' ) . '</p>';
+		}
+
 		printf( '<form method="post" action="%s">', esc_url( admin_url( 'admin-post.php' ) ) );
-		wp_nonce_field( WPCPM_Track_Builder::ACTION_INVITE );
-		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( WPCPM_Track_Builder::ACTION_INVITE ) );
-		printf( '<input type="hidden" name="track" value="%d" />', (int) $track );
+		self::render_invite_hidden( $track, WPCPM_Track_Invites::FIELD_FRONT );
 		echo '<table class="form-table" role="presentation"><tbody>';
 		printf(
-			'<tr><th scope="row"><label for="%1$s">%2$s</label></th><td><input type="url" class="regular-text code" id="%1$s" name="%1$s" value="%3$s" placeholder="https://learn.wordpress.org/" autocomplete="off" /></td></tr>',
+			'<tr><th scope="row"><label for="%1$s">%2$s</label></th><td><input type="url" class="regular-text code" id="%1$s" name="%1$s" value="" placeholder="https://learn.wordpress.org/" autocomplete="off" /></td></tr>',
 			esc_attr( $id ),
-			esc_html__( 'Invitation link', 'wpcredits-program-manager' ),
-			esc_attr( WPCPM_Track_Invites::for_post( $track ) )
+			esc_html__( 'Invitation link', 'wpcredits-program-manager' )
 		);
 		echo '</tbody></table>';
 		printf( '<p class="submit"><button type="submit" class="button">%s</button></p>', esc_html__( 'Save the invitation link', 'wpcredits-program-manager' ) );
 		echo '</form>';
+
+		if ( '' === $link ) {
+			return;
+		}
+
+		printf(
+			'<form method="post" action="%1$s" data-wpcpm-confirm="%2$s">',
+			esc_url( admin_url( 'admin-post.php' ) ),
+			esc_attr( WPCPM_Track_Invites::remove_question() )
+		);
+		self::render_invite_hidden( $track, WPCPM_Track_Invites::FIELD_REMOVE );
+		printf( '<button type="submit" class="button button-link-delete">%s</button>', esc_html__( 'Remove the link', 'wpcredits-program-manager' ) );
+		echo '</form>';
+	}
+
+	/**
+	 * What both forms of the course invitation link post beside the box: the nonce, the action, the track and which of the
+	 * two it is.
+	 *
+	 * @param int    $track The track.
+	 * @param string $which `WPCPM_Track_Invites::FIELD_FRONT` for the box, `FIELD_REMOVE` for the press that removes.
+	 */
+	private static function render_invite_hidden( int $track, string $which ): void {
+		wp_nonce_field( WPCPM_Track_Builder::ACTION_INVITE );
+		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( WPCPM_Track_Builder::ACTION_INVITE ) );
+		printf( '<input type="hidden" name="track" value="%d" />', (int) $track );
+		printf( '<input type="hidden" name="%s" value="1" />', esc_attr( $which ) );
 	}
 
 	/**
@@ -1162,10 +1219,10 @@ final class WPCPM_Track_Builder_Screen {
 			'label'              => __( 'Name', 'wpcredits-program-manager' ),
 			'status'             => self::status_label(),
 			'key'                => __( 'Key', 'wpcredits-program-manager' ),
-			'course_url'         => __( 'Learn course', 'wpcredits-program-manager' ),
+			'course_url'         => self::site_mode() ? __( 'Course page on Learn WordPress', 'wpcredits-program-manager' ) : __( 'Learn course', 'wpcredits-program-manager' ),
 			'learn_course_id'    => __( 'Learn course ID', 'wpcredits-program-manager' ),
 			'hours_target'       => __( 'Hours target', 'wpcredits-program-manager' ),
-			'hue'                => __( 'Key chip color', 'wpcredits-program-manager' ),
+			'hue'                => self::site_mode() ? __( 'Color of its tag', 'wpcredits-program-manager' ) : __( 'Key chip color', 'wpcredits-program-manager' ),
 			'sponsors'           => __( 'Partners', 'wpcredits-program-manager' ),
 			'partners_narrative' => __( 'Partners\' narrative', 'wpcredits-program-manager' ),
 		);
@@ -1178,7 +1235,7 @@ final class WPCPM_Track_Builder_Screen {
 	 */
 	private static function status_label() {
 		return self::site_mode()
-			? __( 'Status', 'wpcredits-program-manager' )
+			? __( 'Student status', 'wpcredits-program-manager' )
 			: __( 'Airtable status', 'wpcredits-program-manager' );
 	}
 
@@ -1325,10 +1382,24 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param array $row One row.
 	 */
 	private static function render_partners( array $row ) {
+		$sentence = self::partners_sentence( $row );
+
+		if ( '' !== $sentence ) {
+			echo '<br /><span class="wpcpm-tracks__partners">' . esc_html( $sentence ) . '</span>';
+		}
+	}
+
+	/**
+	 * The partners a track names, as the list says them.
+	 *
+	 * @param array $row One row.
+	 * @return string '' for none.
+	 */
+	public static function partners_sentence( array $row ): string {
 		$partners = isset( $row['partners'] ) && is_array( $row['partners'] ) ? $row['partners'] : array();
 
 		if ( array() === $partners ) {
-			return;
+			return '';
 		}
 
 		$names = array();
@@ -1337,13 +1408,11 @@ final class WPCPM_Track_Builder_Screen {
 			$names[] = self::partner_name( (array) $partner );
 		}
 
-		$sentence = sprintf(
+		return sprintf(
 			/* translators: %s: the sponsors partnering on the track, separated by commas. */
 			__( 'Partners: %s', 'wpcredits-program-manager' ),
 			implode( ', ', $names )
 		);
-
-		echo '<br /><span class="wpcpm-tracks__partners">' . esc_html( $sentence ) . '</span>';
 	}
 
 	/**
@@ -1353,7 +1422,7 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param array $choice `label` and `note`, as `WPCPM_Track_Partners::choices()` gives them.
 	 * @return string
 	 */
-	private static function partner_name( array $choice ) {
+	public static function partner_name( array $choice ) {
 		$label = isset( $choice['label'] ) ? (string) $choice['label'] : '';
 		$note  = isset( $choice['note'] ) ? (string) $choice['note'] : '';
 
@@ -1375,17 +1444,23 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param array $skipped The rules it failed.
 	 */
 	private static function render_skipped( array $skipped ) {
-		if ( empty( $skipped ) ) {
-			return;
+		if ( ! empty( $skipped ) ) {
+			echo '<br /><span class="wpcpm-tracks__skipped">' . esc_html( self::skipped_sentence( $skipped ) ) . '</span>';
 		}
+	}
 
-		$sentence = sprintf(
+	/**
+	 * The warning about a track the last compile left out.
+	 *
+	 * @param array $skipped The rules it failed.
+	 * @return string
+	 */
+	public static function skipped_sentence( array $skipped ): string {
+		return sprintf(
 			/* translators: %s: the rules a track failed, separated by commas. */
 			__( 'Left out of the live site by the last compile: %s. Students on it see the 150-hour form until it passes.', 'wpcredits-program-manager' ),
 			implode( ', ', array_map( 'strval', $skipped ) )
 		);
-
-		echo '<br /><span class="wpcpm-tracks__skipped">' . esc_html( $sentence ) . '</span>';
 	}
 
 	/**
@@ -1396,10 +1471,18 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param array $row One row; its `unlisted` is the status the list lacks, or ''.
 	 */
 	private static function render_unlisted( array $row ) {
-		if ( empty( $row['unlisted'] ) ) {
-			return;
+		if ( ! empty( $row['unlisted'] ) ) {
+			echo '<br /><span class="wpcpm-tracks__unlisted">' . self::unlisted_html( $row ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in unlisted_html().
 		}
+	}
 
+	/**
+	 * The warning about a status missing from "Currently mentoring", with its link to the list.
+	 *
+	 * @param array $row One row; its `unlisted` is the status the list lacks.
+	 * @return string Escaped markup.
+	 */
+	public static function unlisted_html( array $row ): string {
 		// The site's views read the same two lists of statuses, so once the site keeps the record the sentence is about
 		// who is current on the site, not about a sync.
 		$sentence = self::site_mode()
@@ -1414,23 +1497,24 @@ final class WPCPM_Track_Builder_Screen {
 				(string) $row['unlisted']
 			);
 
-		echo '<br /><span class="wpcpm-tracks__unlisted">' . esc_html( $sentence ) . ' ' . WPCPM_Settings_View::link( 'students-on-program', __( 'Open Students on the program', 'wpcredits-program-manager' ) ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
+		return esc_html( $sentence ) . ' ' . WPCPM_Settings_View::link( 'students-on-program', __( 'Open Students on the program', 'wpcredits-program-manager' ) );
 	}
 
 	/**
 	 * Who published the track last, and when.
 	 *
 	 * @param array $row One row.
+	 * @param bool  $day Whether to say the day alone, as the site writes a date: the Administrator Dashboard does.
 	 * @return string
 	 */
-	private static function published_line( array $row ) {
+	public static function published_line( array $row, $day = false ) {
 		$at = isset( $row['published_at'] ) ? (int) $row['published_at'] : 0;
 
 		if ( ! $at ) {
 			return __( 'Never', 'wpcredits-program-manager' );
 		}
 
-		return self::when_and_who( $at, isset( $row['published_by'] ) ? (int) $row['published_by'] : 0 );
+		return self::when_and_who( $at, isset( $row['published_by'] ) ? (int) $row['published_by'] : 0, $day ? WPCPM_Dates::day( $at ) : '' );
 	}
 
 	/**
@@ -1440,11 +1524,12 @@ final class WPCPM_Track_Builder_Screen {
 	 * A save with nobody signed in, which WP-CLI and the seeding make, is the site's own; an
 	 * account since deleted is said to be gone.
 	 *
-	 * @param int $at A Unix timestamp.
-	 * @param int $by A user ID, or 0 for nobody.
+	 * @param int    $at   A Unix timestamp.
+	 * @param int    $by   A user ID, or 0 for nobody.
+	 * @param string $when The time in words, where the page has its own way to write one.
 	 * @return string
 	 */
-	public static function when_and_who( $at, $by ) {
+	public static function when_and_who( $at, $by, $when = '' ) {
 		$by = (int) $by;
 
 		if ( $by <= 0 ) {
@@ -1457,7 +1542,7 @@ final class WPCPM_Track_Builder_Screen {
 		return sprintf(
 			/* translators: 1: a date and time, 2: who saved or published the track. */
 			__( '%1$s by %2$s', 'wpcredits-program-manager' ),
-			wp_date( 'Y-m-d H:i', (int) $at ),
+			'' !== $when ? $when : wp_date( 'Y-m-d H:i', (int) $at ),
 			$who
 		);
 	}
@@ -1468,7 +1553,7 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param string $state What `WPCPM_Track_Store::state()` answered.
 	 * @return string
 	 */
-	private static function state_label( $state ) {
+	public static function state_label( $state ) {
 		$states = array(
 			'draft'     => __( 'Draft', 'wpcredits-program-manager' ),
 			'published' => __( 'Published', 'wpcredits-program-manager' ),

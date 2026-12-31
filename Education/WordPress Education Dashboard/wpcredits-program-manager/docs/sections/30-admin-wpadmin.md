@@ -1,6 +1,6 @@
 ## The plugin in wp-admin
 
-You decide things on the Administrator Dashboard. The screens under `WPCredits Program` are for the accounts of Administrators, the tools, and three groups of settings: **Security**, **Mail** and **Advanced**. Only Administrators see them.
+You decide things on the Administrator Dashboard. In wp-admin, `WPCredits Program` holds three groups of settings: **Security**, **Mail** and **Advanced**. Only Administrators see them.
 
 ### The words the screens use
 
@@ -15,26 +15,7 @@ You decide things on the Administrator Dashboard. The screens under `WPCredits P
 | Test | Made for trying things out, and left out of every count |
 | Landing page | The page an account sees after signing in |
 
-### Overview
-
-You decide nothing here. The **Scheduled tasks** card lists what the site runs by itself:
-
-| Run | What it does |
-| --- | --- |
-| Institutions check | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
-| Outcome figures | Every Monday: counts the three figures on the homepage |
-
-The homepage leaves out a figure with fewer than 30 answers. If the count is older than 29 days, it shows none.
-
-Step by step: [[Read Scheduled tasks and health]].
-
-### The audience screens
-
-**Administrators** has a list of accounts.
-
-- A search looks at the name, the username and the email address.
-- A list shows 20 rows. Change that under **Screen Options**.
-- The site sends 10 invitations every two minutes, and never two to one person within 15 minutes.
+### Registrations, mentors and public forms
 
 On the Administrator Dashboard, **Registrations** says what happened to each registration:
 
@@ -70,6 +51,8 @@ The public forms have limits, to stop spam:
 | From one connection | 5 forms an hour. For student registrations, 30 |
 | On the whole site | 40 of each form a day. Later ones are held, and the screen says why. Student registrations after 40 go through within the hour |
 | Emails to one address | 3 a day, from all forms together |
+
+Invitations go out 10 every two minutes, and never two to one person within 15 minutes.
 
 Step by step: [[Invite students]], [[Review a registration]], [[Answer a student whose institution is not in the program]], [[Find mentors students cannot book]].
 

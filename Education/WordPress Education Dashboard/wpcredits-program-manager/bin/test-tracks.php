@@ -83,6 +83,8 @@ class WPCPM_Settings {
 }
 
 require_once __DIR__ . '/../includes/class-wpcpm-program.php';
+require_once __DIR__ . '/../includes/class-wpcpm-cohort.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-enrollment-states.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-palette.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-definition.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-tracks.php';
@@ -219,7 +221,8 @@ ck( 'the columns the syncs own: every report column the sync maps that is not a 
 $context = WPCPM_Tracks::validation_context( 'Marketing Track' );
 ck( 'the other tracks by status and key, the track being checked left out', $context['tracks'], array( 'In Sensei' => '150h', 'In Sensei 50h' => '50h', 'Developer Track' => 'dev', 'Designer Track' => 'design' ) );
 ck( 'and their names, which a new track may not take', $context['labels'], $original_labels );
-ck( 'the statuses that mean something else: past students, and the two states', $context['refused_statuses'], array( 'Graduate', 'Dropped out', 'Paused', 'Pending graduation' ) );
+ck( 'the statuses that mean something else: past students, the two states, and what an enrollment reads as another state than Enrolled', $context['refused_statuses'], array( 'Graduate', 'Dropped out', 'Paused', 'Pending graduation', 'SPAM', 'Duplicated', 'Interested', 'Not moving forward', 'Fail' ) );
+ck( 'no word of a track the program runs is among them', array_intersect( $context['refused_statuses'], array_keys( WPCPM_Tracks::RESERVED_PAIRS ) ), array() );
 ck( 'the sync columns, and nothing locked', array( $context['reserved_columns'], $context['locked'] ), array( WPCPM_Tracks::reserved_columns(), null ) );
 ck( 'and the track it describes passes with it', WPCPM_Track_Definition::validate( array( 'schema_version' => 1, 'status' => 'Marketing Track', 'key' => 'marketing', 'label' => 'Marketing Track', 'hue' => 'cyan', 'questions' => $form ), $context ), array() );
 

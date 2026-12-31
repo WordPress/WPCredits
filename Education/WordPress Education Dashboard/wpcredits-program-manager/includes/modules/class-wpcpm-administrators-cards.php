@@ -15,8 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Each card reads through one static method on the class that owns the data and posts to
  * the handler that already exists (design of 4 September 2026, decision 2): nothing here
  * queries posts or options itself, so the page can never show a count the owner would
- * compute differently. `collect()` reads everything once, because the cards and `counts()` (the
- * waiting list on wp-admin's Overview and the abilities) read the same arrays.
+ * compute differently. `collect()` reads everything once, because the cards and `counts()` (what
+ * the abilities answer with) read the same arrays.
  *
  * A card's head says what the card holds, read from those arrays, so a folded card still tells a
  * manager what is in it, and a card whose work has one home in wp-admin ends its body with the way to it,
@@ -317,8 +317,8 @@ final class WPCPM_Administrators_Cards {
 	/**
 	 * The counts that need an Administrator today, one tile each, from the arrays the cards draw, in
 	 * the order of the cards they link to, so a list of them reads the page from the top. The
-	 * Administrator Dashboard draws no strip of them since Task 18b: wp-admin's Overview lists them
-	 * (`WPCPM_Overview::render_waiting()`) and the abilities answer with them. What follows still
+	 * Administrator Dashboard draws no strip of them since Task 18b: its menu reads the mentor
+	 * applications' number here, and the abilities answer with them. What follows still
 	 * calls them the strip's tiles, the order and the words they keep. Every card waiting for a decision has a tile, and so have
 	 * the offers running low, Duplicated students and Syncs and health, which has two, the syncs
 	 * that need a look, counted as its row counts them, and the locked accounts it lists. New
@@ -5326,8 +5326,8 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The Syncs and health card's last lines, each escaped markup: a missing check on who is online, the private
-	 * storage's probe, the latest email and the last day's failures, each with its link to the Email log, and a
+	 * The Syncs and health card's last lines, each escaped markup: a missing check on who is online, the Administrators
+	 * who cannot manage the program, the private storage's probe, the latest email and the last day's failures, each with its link to the Email log, and a
 	 * run of invitations still going.
 	 *
 	 * @param array $health What `health()` returned.
@@ -5354,6 +5354,12 @@ final class WPCPM_Administrators_Cards {
 
 		if ( '' !== $presence ) {
 			$lines[] = esc_html( $presence );
+		}
+
+		$locked_out = self::administrators_line();
+
+		if ( '' !== $locked_out ) {
+			$lines[] = esc_html( $locked_out );
 		}
 
 		// What the last test found is said under its row; where it has none, only that it failed, and what to do about it.
@@ -5425,6 +5431,38 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		return $lines;
+	}
+
+	/**
+	 * Who holds an Administrator account and cannot manage the program: the plugin gives the role its permission when it
+	 * is activated, and a tool that edits roles can take it away. Read here, when the card is drawn, and not in
+	 * `health()`, which every page of the dashboard reads.
+	 *
+	 * @return string The sentence, not escaped; '' when each of them can.
+	 */
+	private static function administrators_line(): string {
+		$names = array();
+
+		foreach ( get_users(
+			array(
+				'role'    => WPCPM_Roles::ROLE_ADMIN,
+				'orderby' => 'display_name',
+			)
+		) as $user ) {
+			if ( ! user_can( $user, WPCPM_Roles::CAP_MANAGE ) ) {
+				$names[] = $user->display_name;
+			}
+		}
+
+		if ( array() === $names ) {
+			return '';
+		}
+
+		return sprintf(
+			/* translators: %s: the names of the people. */
+			_n( '%s is an Administrator but cannot manage the program. Re-activate the plugin to give them the permission.', '%s are Administrators but cannot manage the program. Re-activate the plugin to give them the permission.', count( $names ), 'wpcredits-program-manager' ),
+			wp_sprintf( '%l', $names )
+		);
 	}
 
 	/*

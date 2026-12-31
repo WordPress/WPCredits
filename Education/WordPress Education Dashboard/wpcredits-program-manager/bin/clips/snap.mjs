@@ -186,14 +186,12 @@ add('mentor-report-card', 'admin-viewing-mentor', 'all-open', '/mentor-dashboard
 add('student-report-card', 'admin-viewing-student', 'all-open', '/student-dashboard/', { pick: 'select[name="wpcpm_student_view"]', act: p => openAll(p, 'main'), note: 'second student in Viewing as student (scrubbed)' });
 
 // E. wp-admin screens.
-add('wpadmin', 'overview', 'default', ADMIN('wpcpm'));
 for (const t of ['queue', 'pipeline', 'accounts', 'reports', 'agreements', 'sync']) add('wpadmin', `institutions-${t}`, 'default', ADMIN('wpcpm-institutions') + `&tab=${t}`);
 add('wpadmin', 'institutions-agreements', 'revoke-open', ADMIN('wpcpm-institutions') + '&tab=agreements', { act: async p => { const s = p.locator('#wpbody-content summary', { hasText: /revoke|out of force/i }).first(); if (!(await s.count())) throw new Error('no revoke fold on the Agreements tab'); await s.click(); await settle(p); }, note: "Example School of Design's accepted agreement; the revoke fold opened" });
 add('wpadmin', 'institutions-accounts', 'manage-members', ADMIN('wpcpm-institutions') + `&tab=accounts&wpcpm_institution=${DESIGN_REC}`, { note: 'Manage members of Example School of Design' });
 for (const t of ['accounts', 'registrations', 'interests', 'sync']) add('wpadmin', `students-${t}`, 'default', ADMIN('wpcpm-students') + `&tab=${t}`);
 for (const t of ['queue', 'accounts', 'engagement', 'sync']) add('wpadmin', `mentors-${t}`, t === 'queue' ? 'application-open' : 'default', ADMIN('wpcpm-mentors') + `&tab=${t}`, t === 'queue' ? { note: "Taylor Example's application, its decision area open (it is drawn open)" } : {});
 for (const t of ['queue', 'sponsors', 'accounts', 'offers', 'interests', 'reports', 'agreements', 'listing']) add('wpadmin', `sponsors-${t}`, 'default', ADMIN('wpcpm-sponsors') + `&tab=${t}`, { note: 'as the copy holds it (names replaced)' });
-for (const t of ['accounts', 'capabilities']) add('wpadmin', `administrators-${t}`, 'default', ADMIN('wpcpm-administrators') + `&tab=${t}`);
 for (const t of ['connection', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings') + `&tab=${t}`, { act: async p => { const s = p.locator('#wpbody-content details:not([open]) > summary').first(); if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await settle(p); } }, note: 'the first Details fold opened' });
 
 // F. The guide: the first screen, and one job with its notes (viewport-tall captures; the page is very long).

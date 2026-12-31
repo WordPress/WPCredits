@@ -49,7 +49,7 @@ class WPCPM_Tools {
 	}
 
 	/**
-	 * The tools in sight, in menu order: the ones the menu, the Tools screen and the Overview list
+	 * The tools in sight, in menu order: the ones the menu and the Tools screen list
 	 * (`WPCPM_Tool::listed()`). Everything else here reads `all()`, so a tool out of sight is still
 	 * booted, activated, deactivated and uninstalled.
 	 *
