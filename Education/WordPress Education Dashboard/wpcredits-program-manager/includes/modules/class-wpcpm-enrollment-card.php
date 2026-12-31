@@ -18,8 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **What it draws, in order:** the head (the Students view's, titled "Students", with the one line that says the
  * enrollment is not on the record when none is found); the frame's messages; the card's own outcome; with the setting
  * off, the muted line that says the record is read only; then the item: its header (the name linked to the Student
- * Report Card, the key, the state's tag, then the track, the school, the start and the mentor), the table, the fold
- * "Change the details" in site mode, and what the cards of the Decide area and the folds add (`parts()`).
+ * Report Card, the key, the state's tag, then the track, the school, the start and the mentor), the table, in site mode the
+ * folds "Registration answers" (open while a decision waits) and "Change the details", and what the cards of the Decide area and the folds add (`parts()`).
  *
  * **The Decide area** (site mode only) offers, in one row, exactly the decisions the enrollment's state allows and the
  * table of moves holds for a manager: one primary at most, a panel for each decision that needs a field, and the
@@ -33,10 +33,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * enrollment holds, and a removed one, draw the head and its line and no item.
  *
  * **Privacy:** the student's email address is drawn (the owner, 30 December 2026: only Administrators see this page, and an
- * email that did not arrive is looked up by it), the postal address and the accessibility needs are not, and never a
- * certificate code: the Student Report Card is the one place a code is read in the clear. The Certificate code row says only that a code was given, and when. The
- * folds at the end of the card draw the feedback answers, the history and the Administrators' notes, which are seen by
- * Administrators only; the notes are neither read nor drawn while the setting is off.
+ * email that did not arrive is looked up by it), and so are the answers of the registration form, the accessibility needs
+ * among them (the owner, 31 December 2026: they are read to decide about the student). The postal address is not, and never
+ * a certificate code: the Student Report Card is the one place a code is read in the clear. The Certificate code row says
+ * only that a code was given, and when. The folds at the end of the card draw the feedback answers, the history and the
+ * Administrators' notes, which are seen by Administrators only; the notes and the registration's answers are neither read
+ * nor drawn while the setting is off.
  *
  * **The details form** changes the track, the school, the mentor, the tutor and the dates through
  * `WPCPM_Enrollments::patch()` on the `manager` ground, the changed fields alone. Its handler checks, in order, the nonce
@@ -138,6 +140,12 @@ final class WPCPM_Enrollment_Card {
 	private const FIELDS = array( 'track', 'institution', 'mentor', 'tutor', 'start', 'end' );
 
 	/**
+	 * The registration's questions left out when no answer is kept, any other says so: those the table above answers, and
+	 * the consent, which a registration made on the site keeps itself, with its evidence.
+	 */
+	private const REGISTRATION_ELSEWHERE = array( 'name', 'email', 'institution', 'tutor', 'tutor_email', 'consent' );
+
+	/**
 	 * Hook the handlers of the details form, of the decisions, of the welcome press and of the note form.
 	 *
 	 * @return void
@@ -197,6 +205,7 @@ final class WPCPM_Enrollment_Card {
 		echo self::details( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 		if ( WPCPM_People::on_site() ) {
+			echo self::registration_fold( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 			echo self::details_form( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 		}
 
@@ -529,11 +538,12 @@ final class WPCPM_Enrollment_Card {
 		$status = isset( $tracks[ $track ] ) ? $tracks[ $track ]['status'] : self::text( $record['status'] );
 		$none   = __( 'Not recorded', 'wpcredits-program-manager' );
 		$tutor  = self::tutor_of( $record );
+		$mail   = WPCPM_UI::mail_line( $tutor['email'], '', '' );
 		$rows   = array(
 			array( __( 'Track', 'wpcredits-program-manager' ), self::track_name( $track ), $none ),
 			array( __( 'Institution', 'wpcredits-program-manager' ), self::school_name( self::text( $record['institution'] ) ), __( 'No institution', 'wpcredits-program-manager' ) ),
 			array( __( 'Mentor', 'wpcredits-program-manager' ), self::mentor_name( self::text( $record['mentor'] ) ), __( 'No mentor', 'wpcredits-program-manager' ) ),
-			array( __( 'Tutor', 'wpcredits-program-manager' ), $tutor['name'], __( 'No tutor', 'wpcredits-program-manager' ) ),
+			array( __( 'Tutor', 'wpcredits-program-manager' ), esc_html( $tutor['name'] ) . ( '' !== $mail && '' !== $tutor['name'] ? WPCPM_UI::cell_sub( '', $mail ) : $mail ), __( 'No tutor', 'wpcredits-program-manager' ), true ),
 			array( __( 'Start date', 'wpcredits-program-manager' ), self::day( $record['start'] ), $none ),
 			array( __( 'End date', 'wpcredits-program-manager' ), self::day( $record['end'] ), $none ),
 			array( __( 'Hours', 'wpcredits-program-manager' ), WPCPM_Program::hours_text( self::text( $record['hours'] ), $status ), $none ),
@@ -594,6 +604,113 @@ final class WPCPM_Enrollment_Card {
 		}
 
 		return $out . WPCPM_UI::table_close();
+	}
+
+	/**
+	 * What the student answered in the registration form (WordPress/WPCredits#353), as the record keeps it: by the form's
+	 * own questions, in its order. Open while the student waits for a decision, for that is when it is read, and closed
+	 * after it. What the table above says already is not said twice: the name, the address, the school, the tutor and the
+	 * dates are drawn when the student answered something else than the record says now. A record brought over from the old
+	 * records holds only some of the answers: a question with none says so, also the track and the dates, for what the
+	 * student asked for is not known then; only one of `REGISTRATION_ELSEWHERE` is left out. The accessibility needs come from their one reader (`WPCPM_People::access_of()`), which says who may read them.
+	 *
+	 * @param array $record The enrollment.
+	 * @return string Escaped markup.
+	 */
+	private static function registration_fold( array $record ): string {
+		$kept    = is_array( $record['registration'] ) ? $record['registration'] : array();
+		$columns = WPCPM_Mentors_Sync::fields();
+		$tutor   = self::tutor_of( $record );
+		$count   = 0;
+		$above   = array(
+			'name'        => self::text( $record['name'] ),
+			'email'       => self::text( $record['email'] ),
+			'institution' => self::school_name( self::text( $record['institution'] ) ),
+			'tutor'       => $tutor['name'],
+			'tutor_email' => $tutor['email'],
+			'start'       => self::text( $record['start'] ),
+			'end'         => self::text( $record['end'] ),
+		);
+		$missing = __( 'Not recorded', 'wpcredits-program-manager' );
+		// An Administrator who is also a school's member is shown no needs, and is told so: "Not recorded" would say none.
+		$fenced  = class_exists( 'WPCPM_Institution_Members' ) && '' !== trim( (string) get_user_meta( get_current_user_id(), WPCPM_Institution_Members::META_RECORD_ID, true ) );
+		$label   = array(
+			'key'    => 'label',
+			'label'  => '',
+			'kind'   => 'text',
+			'header' => true,
+		);
+		$value   = array(
+			'key'   => 'value',
+			'label' => '',
+			'kind'  => 'text',
+		);
+		$table   = WPCPM_UI::table_open(
+			array( $label, $value ),
+			array(
+				'keyvalue' => true,
+				'caption'  => __( 'Registration answers', 'wpcredits-program-manager' ),
+			)
+		);
+
+		foreach ( WPCPM_Student_Registration_Form::fields() as $question => $spec ) {
+			// Two questions are kept under another name than the form's.
+			$answer = array(
+				'track'   => 'track_name',
+				'consent' => 'privacy',
+			)[ $question ] ?? $question;
+			$column = $columns[ WPCPM_Student_Airtable_Row::ANSWERS[ $answer ] ] ?? '';
+			$text   = 'access' === $question ? self::text( WPCPM_People::access_of( (string) $record['key'], get_current_user_id() ) ) : self::text( $kept[ $column ] ?? '' );
+
+			if ( '' === $text ? in_array( $question, self::REGISTRATION_ELSEWHERE, true ) : isset( $above[ $question ] ) && 0 === strcasecmp( $text, $above[ $question ] ) ) {
+				continue;
+			}
+
+			$table .= WPCPM_UI::row_open() . WPCPM_UI::cell( $label, esc_html( (string) $spec['label'] ) );
+
+			if ( '' === $text ) {
+				$table .= WPCPM_UI::cell( $value, esc_html( 'access' === $question && $fenced ? __( 'Not shown to school members', 'wpcredits-program-manager' ) : $missing ), 'empty' );
+			} else {
+				++$count;
+				$table .= WPCPM_UI::cell( $value, self::registration_answer( (string) $spec['type'], $text ) );
+			}
+
+			$table .= WPCPM_UI::row_close();
+		}
+
+		return WPCPM_UI::inner_open(
+			array(
+				'title'  => __( 'Registration answers', 'wpcredits-program-manager' ),
+				'second' => sprintf(
+					/* translators: %s: how many answers of a student's registration form the site keeps. */
+					_n( '%s answer', '%s answers', $count, 'wpcredits-program-manager' ),
+					number_format_i18n( $count )
+				),
+				'open'   => WPCPM_Enrollment_States::REGISTERED === (string) $record['state'],
+			)
+		) . $table . WPCPM_UI::table_close() . WPCPM_UI::inner_close();
+	}
+
+	/**
+	 * One answer of the registration form as it is read: a day in the site's format, an address that may break, "Agreed"
+	 * for a statement, which is kept only when it was agreed to, and any other as it was typed, with its line breaks.
+	 *
+	 * @param string $type The question's type (`WPCPM_Student_Registration_Form::fields()`).
+	 * @param string $text The answer; never ''.
+	 * @return string Escaped markup.
+	 */
+	private static function registration_answer( string $type, string $text ): string {
+		if ( in_array( $type, array( 'statement', 'consent' ), true ) ) {
+			return esc_html__( 'Agreed', 'wpcredits-program-manager' );
+		}
+
+		if ( 'email' === $type ) {
+			return WPCPM_UI::breakable( $text );
+		}
+
+		$day = 'date' === $type ? self::day( $text ) : '';
+
+		return nl2br( esc_html( '' !== $day ? $day : $text ) );
 	}
 
 	/**
@@ -1019,8 +1136,9 @@ final class WPCPM_Enrollment_Card {
 			return WPCPM_UI::field(
 				array_merge(
 					array(
-						// A note is asked by three panels, so its id names the decision too.
-						'id'      => 'note' === $name ? 'wpcpm-enr-note-' . $decision . '-' . $key : 'wpcpm-enr-' . $name . '-' . $key,
+						// A note is asked by three panels, and "Change the details" asks for the track, the mentor and the start
+						// date too: the id names the decision, for a field that is typed in is wired by its id (switcher.js).
+						'id'      => 'wpcpm-enr-' . $name . '-' . $decision . '-' . $key,
 						'name'    => $name,
 						'label'   => $label,
 						'type'    => $type,

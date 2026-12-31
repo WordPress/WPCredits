@@ -27,7 +27,7 @@ To list students without a mentor, set **Mentor** to **No mentor** and press **S
 You get the email "New student registered".
 
 1. Open the link in the email.
-2. Check the track and the institution.
+2. Check the track, the institution and the **Registration answers**, such as the preferred language and the expected hours.
 3. Press **Enroll**, **Not continuing** or **Mark as spam**.
 
 **Not continuing** emails the student, the institution's contacts and the tutor. **Mark as spam** emails nobody.

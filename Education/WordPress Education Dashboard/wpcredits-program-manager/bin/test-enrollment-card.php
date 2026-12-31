@@ -1149,6 +1149,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-index.php
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-test-institutions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-person-notes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-airtable-row.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
+if ( ! class_exists( 'WPCPM_Form_Guard' ) ) { class WPCPM_Form_Guard { public static function policy_url() { return 'https://example.org/privacy/'; } } }
 
 $card_file = WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-card.php';
 $card_here = file_exists( $card_file );
@@ -1579,7 +1582,7 @@ $rows_e1 = array(
 	tr( 'Track', 'Track A Label' ),
 	tr( 'Institution', 'School A' ),
 	tr( 'Mentor', 'Źdźbło Łąkowe' ),
-	tr( 'Tutor', 'Tutor A' ),
+	str_replace( 'ADDRESS', 'Tutor A <span class="wpcpm-ui-cell__sub"><a href="mailto:tutor@example.edu">tutor@example.edu</a></span>', tr( 'Tutor', 'ADDRESS' ) ),
 	tr( 'Start date', 'September 1, 2026' ),
 	tr( 'End date', 'Not recorded', true ),
 	tr( 'Hours', '12 h' ),
@@ -1956,7 +1959,7 @@ $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['access'] ]       = array( 
 $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['answers'] ]      = array( array( 'Question' => 'Sample answer' ) );
 $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['registration'] ] = array( array( 'address' => 'Sample address 1', 'phone' => '555-0100' ) );
 $all = draw( $e1, 7, true ) . draw( $e1, 7, false ) . draw( $e5, 7, true ) . draw( $e3, 7, true );
-ck( 'no drawing holds the accessibility needs, an answer, a postal address, a phone number or a code', array( false === strpos( $all, 'Sample need' ), false === strpos( $all, 'Sample answer' ), false === strpos( $all, 'Sample address' ), false === strpos( $all, '555-0100' ), false === strpos( $all, 'CODE-MARKER' ) ), array( true, true, true, true, true ) );
+ck( 'no drawing for a reader the site has no account of holds the accessibility needs, and none an answer, a postal address, a phone number or a code', array( false === strpos( $all, 'Sample need' ), false === strpos( $all, 'Sample answer' ), false === strpos( $all, 'Sample address' ), false === strpos( $all, '555-0100' ), false === strpos( $all, 'CODE-MARKER' ) ), array( true, true, true, true, true ) );
 unset( $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['access'] ], $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['answers'] ], $GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::FIELDS['registration'] ] );
 
 // ------------------------------------------------------------------ a drawing writes and sends nothing
@@ -2181,7 +2184,7 @@ ck(
 ck(
 	'the Enroll panel holds the stored track chosen, "No mentor" first in the mentor list, the stored start or else today in UTC',
 	array(
-		1 === preg_match( '#<select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-enr-track-enrSITE0000000301" name="track" required><option value="">Not recorded</option><option value="track-a" selected>Track A Label</option><option value="track-b">Track B Row</option></select>#', $panels_w['enroll']['body'] ),
+		1 === preg_match( '#<select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-enr-track-enroll-enrSITE0000000301" name="track" required><option value="">Not recorded</option><option value="track-a" selected>Track A Label</option><option value="track-b">Track B Row</option></select>#', $panels_w['enroll']['body'] ),
 		1 === preg_match( '#<option value="" selected="selected">No mentor</option><option value="mntSITE0000000001">Źdźbło Łąkowe</option>#', $panels_w['enroll']['body'] ),
 		1 === preg_match( '#name="start" required value="' . gmdate( 'Y-m-d' ) . '"#', $panels_w['enroll']['body'] ),
 		1 === preg_match( '#<select [^>]*name="mentor"#', $panels_w['enroll']['body'] ),
@@ -2195,8 +2198,8 @@ ck(
 	array(
 		panel_words( $panels_e['graduate']['body'] ),
 		panel_confirm( $panels_e['graduate']['body'] ),
-		1 === preg_match( '#id="wpcpm-enr-graduates_on-enrSITE0000000302" name="graduates_on" required[^>]*value="' . $graduates_on . '"#', $panels_e['graduate']['body'] ),
-		1 === preg_match( '#id="wpcpm-enr-graduates_on-enrSITE0000000304" name="graduates_on" required[^>]*value="' . gmdate( 'Y-m-d' ) . '"#', decide_panels( decide_of( $decide['pending'] ) )['graduate']['body'] ),
+		1 === preg_match( '#id="wpcpm-enr-graduates_on-graduate-enrSITE0000000302" name="graduates_on" required[^>]*value="' . $graduates_on . '"#', $panels_e['graduate']['body'] ),
+		1 === preg_match( '#id="wpcpm-enr-graduates_on-graduate-enrSITE0000000304" name="graduates_on" required[^>]*value="' . gmdate( 'Y-m-d' ) . '"#', decide_panels( decide_of( $decide['pending'] ) )['graduate']['body'] ),
 	),
 	array(
 		array(
@@ -2241,9 +2244,14 @@ ck(
 	array( panel_words( $panels_d['reopen']['body'] ), panel_confirm( $panels_d['reopen']['body'] ) ),
 	array( array( array( 'Why', 'Required', 'The track\'s welcome email is sent. The student\'s access comes back at once. The reason is kept in the history.' ) ), 'Reopen the enrollment' )
 );
+$twice = array();
+foreach ( $decide as $state => $drawn ) {
+	if ( is_string( $drawn ) && preg_match_all( '#\sid="([^"]+)"#', $drawn, $ids ) ) { foreach ( array_count_values( $ids[1] ) as $one => $times ) { if ( $times > 1 ) { $twice[] = $state . ' ' . $one; } } }
+}
+ck( 'and so it is for a student in any state, the one who waits for a decision among them: a field of a panel is named by its decision', $twice, array() );
 ck(
-	'every field id is unique on the page, and each is the card\'s: wpcpm-enr-<field>-<key>, a note named by its decision too',
-	array( array_values( array_filter( array_count_values( preg_match_all( '#\bid="([^"]+)"#', $decide['enrolled'], $ids ) ? $ids[1] : array() ), static function ( $n ) { return $n > 1; } ) ), 1 === preg_match( '#id="wpcpm-enr-note-drop_out-enrSITE0000000302"#', $decide['enrolled'] ), 1 === preg_match( '#id="wpcpm-enr-reason-enrSITE0000000302"#', $decide['enrolled'] ) ),
+	'every field id is unique on the page, and each is the card\'s: wpcpm-enr-<field>-<key>, one of a panel named by its decision too',
+	array( array_values( array_filter( array_count_values( preg_match_all( '#\bid="([^"]+)"#', $decide['enrolled'], $ids ) ? $ids[1] : array() ), static function ( $n ) { return $n > 1; } ) ), 1 === preg_match( '#id="wpcpm-enr-note-drop_out-enrSITE0000000302"#', $decide['enrolled'] ), 1 === preg_match( '#id="wpcpm-enr-reason-drop_out-enrSITE0000000302"#', $decide['enrolled'] ) ),
 	array( array(), true, true )
 );
 
@@ -2343,7 +2351,7 @@ ck(
 		1 === preg_match( '#name="graduates_on" required[^>]*value="2026-01-01"#', $kept_panel['graduate']['body'] ),
 		1 === preg_match( '#<textarea[^>]*name="note"[^>]*>\nSample note</textarea>#', $kept_panel['graduate']['body'] ),
 		false !== strpos( $kept_panel['graduate']['body'], 'Choose today or a later day.' ),
-		1 === preg_match( '#id="wpcpm-enr-graduates_on-enrSITE0000000302"[^>]*aria-invalid="true"#', $kept_panel['graduate']['body'] ),
+		1 === preg_match( '#id="wpcpm-enr-graduates_on-graduate-enrSITE0000000302"[^>]*aria-invalid="true"#', $kept_panel['graduate']['body'] ),
 		1 === preg_match( '#<button type="button" class="wpcpm-btn" aria-controls="wpcpm-decide-enr-enrSITE0000000302-graduate-panel" aria-expanded="true" hidden>#', $kept_html ),
 	),
 	array( array( 'graduate' ), true, true, true, true, true )
@@ -2413,7 +2421,7 @@ $day_want  = array();
 
 foreach ( $day_cases as $name => $case ) {
 	decide_case( $case[0], 330 + count( $day_found ), array( 'state' => WPCPM_Enrollment_States::ENROLLED, 'graduates_on' => $case[1] ) );
-	$day_found[ $name ] = 1 === preg_match( '#id="wpcpm-enr-graduates_on-' . $case[0] . '" name="graduates_on" required[^>]*value="([^"]*)"#', decide_panels( decide_of( draw( $case[0], 7, true ) ) )['graduate']['body'], $m ) ? $m[1] : null;
+	$day_found[ $name ] = 1 === preg_match( '#id="wpcpm-enr-graduates_on-graduate-' . $case[0] . '" name="graduates_on" required[^>]*value="([^"]*)"#', decide_panels( decide_of( draw( $case[0], 7, true ) ) )['graduate']['body'], $m ) ? $m[1] : null;
 	$day_want[ $name ]  = $case[2];
 }
 
@@ -4302,7 +4310,7 @@ $dropped_sent = fold_of( draw( 'enrSITE0000000402', 7, true ), 'Feedback' )['bod
 ck( 'a Dropped out student who sent the leaving form has no "Not sent yet" line, though the stage forms were never sent', array( false === strpos( $dropped_sent, 'Not sent yet' ), false !== strpos( $dropped_sent, 'Moved away' ) ), array( true, true ) );
 $GLOBALS['pmeta'][ $eb_id ][ WPCPM_Enrollments::FIELDS['feedback'] ] = array( array() );
 ck( 'the same in both modes', fold_of( $fb_off, 'Feedback' ), $fb_fold );
-ck( 'the accessibility needs the post holds are in no drawing, in either mode', array( false === strpos( $fb_html, 'Sample need' ), false === strpos( $fb_off, 'Sample need' ), false === strpos( $card_source, "['access']" ) ), array( true, true, true ) );
+ck( 'the accessibility needs the post holds are in no drawing for a reader the site has no account of, in either mode', array( false === strpos( $fb_html, 'Sample need' ), false === strpos( $fb_off, 'Sample need' ), false === strpos( $card_source, "['access']" ) ), array( true, true, true ) );
 $GLOBALS['pmeta'][ $n_id ][ WPCPM_Enrollments::FIELDS['feedback'] ] = array( array(
 	'f1'    => array( 'answers' => array( 'F1 - How easy was it to get started?' => '3' ), 'mentor' => 'mntSITE0000000777', 'time' => 0 ),
 	'f50h'  => array( 'answers' => array( 'Fifty - Hours were enough' => 'Yes' ), 'mentor' => '', 'time' => 0 ),
@@ -4617,6 +4625,51 @@ if ( file_exists( $bulk_file ) ) {
 	ck( 'nobody selected, and an action that is none', array( several( 'pause', array( 'x' ) )->get_error_message(), several( 'erase', array( $ba ) )->get_error_code() ), array( 'Select at least one student first.', 'wpcpm_bulk_action' ) );
 	ck( 'a draft is its Administrator\'s alone', ( static function () use ( $bd ) { as_admin( 7, false ); $id = WPCPM_Students_Bulk::draft( 'pause', array( $bd ) ); another_page(); $mine = WPCPM_Students_Bulk::drafted( $id ); as_admin( 7, false ); another_page(); return array( is_array( $mine ), WPCPM_Students_Bulk::drafted( $id ), WPCPM_Students_Bulk::drafted( '' ) ); } )(), array( true, null, null ) );
 }
+
+echo "\n=== Registration answers (WPCredits#353) ===\n";
+/** The rows of the registration's answers as the card draws them: question => answer, tags taken out, a line break as " / ". */
+function registration_rows( $html ) {
+	$fold = fold_of( $html, 'Registration answers' );
+	$rows = array();
+	preg_match_all( '#<tr[^>]*>\s*<th[^>]*>(.*?)</th>\s*<td[^>]*>(.*?)</td>#s', null === $fold ? '' : $fold['body'], $found, PREG_SET_ORDER );
+	foreach ( $found as $row ) { $rows[ html_entity_decode( strip_tags( $row[1] ), ENT_QUOTES ) ] = html_entity_decode( strip_tags( str_replace( "<br />\n", ' / ', $row[2] ) ), ENT_QUOTES ); }
+	return $rows;
+}
+$q_access = 'Do you have any accessibility needs we should be aware of?';
+$asked    = array( 'Department / Area of Study', 'Total Expected Hours (Approximate)', 'Languages You Speak', 'Preferred Language', $q_access );
+$imported = array( 'Your field of study' => 'Design & <b>Arts</b>', 'Total hours' => '150', 'Languages' => 'Polish, English', 'Prefered language' => 'Polish', 'English and proactivity acceptance' => '1', 'Privacy Policy Compliance' => '1', 'Site import key' => 'KEY-NOT-FOR-SHOW' );
+enroll( 'enrSITE0000000951', 0, array( 'name' => 'Rae Example', 'email' => 'rae@example.org', 'state' => WPCPM_Enrollment_States::REGISTERED, 'registration' => $imported, 'access' => "Large print\n<i>please</i>" ) );
+// Drawn by an account that is one: the needs' reader looks the account up.
+$GLOBALS['uid']      = 7;
+$GLOBALS['manage'][] = 7;
+$waiting             = draw( 'enrSITE0000000951', 7, true, true, true );
+ck( 'a student who waits for a decision: the answers of the form, in its order, by its questions, with the accessibility needs', registration_rows( $waiting ), array( $asked[0] => 'Design & <b>Arts</b>', 'Which track would you like to join?' => 'Not recorded', 'Preferred Start Date' => 'Not recorded', 'Estimated End Date' => 'Not recorded', $asked[1] => '150', $asked[2] => 'Polish, English', $asked[3] => 'Polish', $q_access => 'Large print / <i>please</i>', 'Compliance declaration' => 'Agreed', 'Privacy Policy Compliance' => 'Agreed' ) );
+ck( 'they are open before the decision, say how many they are, and stand between the record and the decisions', array( fold_of( $waiting, 'Registration answers' )['open'] ?? null, fold_second( $waiting, 'Registration answers' ), 0 < strpos( $waiting, 'Welcome email' ) && strpos( $waiting, 'Welcome email' ) < strpos( $waiting, 'Registration answers' ), strpos( $waiting, 'Registration answers' ) < strpos( $waiting, 'Change the details' ) ), array( true, '7 answers', true, true ) );
+// The members' class is not loaded here: its one name the page and the needs' reader ask for.
+if ( ! class_exists( 'WPCPM_Institution_Members' ) ) {
+	class WPCPM_Institution_Members {
+		const META_RECORD_ID = 'wpcpm_institution_record_id';
+	}
+}
+$GLOBALS['umeta'][7][ WPCPM_Institution_Members::META_RECORD_ID ] = 'recSCH00000000001';
+$member = draw( 'enrSITE0000000951', 7, true, true, true );
+unset( $GLOBALS['umeta'][7][ WPCPM_Institution_Members::META_RECORD_ID ] );
+ck( 'an Administrator who is also a school member is not shown the needs, and is told so: "Not recorded" would say there are none', array( strpos( $member, 'Large print' ), registration_rows( $member )[ $q_access ] ), array( false, 'Not shown to school members' ) );
+ck( 'no typed tag is markup, and what the site keeps for itself is not shown', array( strpos( $waiting, '<b>Arts' ), strpos( $waiting, '<i>please' ), strpos( $waiting, 'KEY-NOT-FOR-SHOW' ) ), array( false, false, false ) );
+$own_form = array( 'Full Name' => 'Ros Example', 'Email' => 'ros@example.org', 'Educational Institutions' => 'Example College', 'Start Date' => '2026-10-05', 'End Date' => '2027-01-29', 'Requested track' => 'Track A' );
+enroll( 'enrSITE0000000952', 0, array( 'name' => 'Ros Now', 'email' => 'ros.now@example.org', 'state' => WPCPM_Enrollment_States::REGISTERED, 'institution' => '', 'start' => '2026-10-12', 'end' => '', 'registration' => $own_form ) );
+$site_form = registration_rows( draw( 'enrSITE0000000952', 7, true ) );
+ck( 'the site\'s own form keeps every answer: one that is not what the record says now is shown, the days as days; a question with no answer kept says so', $site_form, array( 'Full Name' => 'Ros Example', 'Email' => 'ros@example.org', 'Educational Institution' => 'Example College', $asked[0] => 'Not recorded', 'Which track would you like to join?' => 'Track A', 'Preferred Start Date' => WPCPM_Dates::day( '2026-10-05' ), 'Estimated End Date' => WPCPM_Dates::day( '2027-01-29' ), $asked[1] => 'Not recorded', $asked[2] => 'Not recorded', $asked[3] => 'Not recorded', $q_access => 'Not recorded', 'Compliance declaration' => 'Not recorded' ) );
+enroll( 'enrSITE0000000955', 0, array( 'name' => 'Ros Example', 'email' => 'Ros@example.org', 'state' => WPCPM_Enrollment_States::REGISTERED, 'start' => '2026-10-05', 'end' => '2027-01-29', 'registration' => array( 'Educational Institutions' => 'School A', 'Tutor ' => 'Tutor A', 'Tutor email' => 'Tutor@example.edu' ) + $own_form ) );
+ck( 'an answer that stands in the table above is not said twice', array_keys( registration_rows( draw( 'enrSITE0000000955', 7, true ) ) ), array( $asked[0], 'Which track would you like to join?', $asked[1], $asked[2], $asked[3], $q_access, 'Compliance declaration' ) );
+enroll( 'enrSITE0000000953', 0, array( 'name' => 'Rue Example', 'email' => 'rue@example.org', 'registration' => $imported ) );
+$enrolled = draw( 'enrSITE0000000953', 7, true );
+ck( 'once decided, the answers are closed', array( fold_of( $enrolled, 'Registration answers' )['open'] ?? null, count( registration_rows( $enrolled ) ) ), array( false, 10 ) );
+enroll( 'enrSITE0000000954', 0, array( 'name' => 'Rem Example', 'email' => 'rem@example.org', 'registration' => array() ) );
+$bare = draw( 'enrSITE0000000954', 7, true );
+ck( 'a record with no answers says so', array( fold_second( $bare, 'Registration answers' ), array_values( array_unique( registration_rows( $bare ) ) ) ), array( '0 answers', array( 'Not recorded' ) ) );
+ck( 'left out in silence are only the questions the table above answers, and the consent, which the registration itself keeps', array_keys( registration_rows( $bare ) ), array( $asked[0], 'Which track would you like to join?', 'Preferred Start Date', 'Estimated End Date', $asked[1], $asked[2], $asked[3], $q_access, 'Compliance declaration' ) );
+ck( 'while the site does not keep the record, there is no such fold', fold_of( draw( 'enrSITE0000000951', 7, false ), 'Registration answers' ), null );
 
 echo "\n" . ( 0 === $fail ? 'ALL OK' : $fail . ' FAILED' ) . ' (' . $total . " checks)\n";
 exit( 0 === $fail ? 0 : 1 );

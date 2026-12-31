@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.156
+Stable tag: 1.123.157
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,17 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.157 =
+
+A student's page on the Administrator Dashboard shows what they answered when they registered.
+
+* **Registration answers** lists the field of study, the expected hours, the languages, the preferred language, the accessibility needs and the other answers the site keeps (WordPress/WPCredits#353).
+* It is open while the student waits for a decision, and closed after it.
+* An answer the site does not have says **Not recorded**.
+* What the page already says above, such as the name and the dates, is listed only when the student had answered something else.
+* **Tutor** shows the tutor's email address too.
+* In **Enroll**, you can type to find the mentor. Before, that field was a long list to scroll.
 
 = 1.123.156 =
 
