@@ -69,6 +69,195 @@ body.login {
 }
 
 /* ==========================================================================
+   The owl
+   ========================================================================== */
+/* It sits on the card with its book on the card's edge, so nothing may come between the two. */
+.wpc-login__owl {
+	line-height: 0;
+	text-align: center;
+}
+
+.wpc-login__owl svg {
+	overflow: visible;
+}
+
+.wpc-login__owl-line {
+	stroke: var( --wpc-ink );
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 2.4;
+}
+
+.wpc-login__owl-line[stroke-width] {
+	stroke-width: 1.6;
+}
+
+.wpc-login__owl-head,
+.wpc-login__owl-eyes,
+.wpc-login__owl-pupils,
+.wpc-login__owl-page,
+.wpc-login__owl-book,
+.wpc-login__owl-wing {
+	transform-box: view-box;
+}
+
+.wpc-login__owl-head {
+	transform-origin: 32px 24px;
+}
+
+.wpc-login__owl-eyes {
+	transform-origin: 32px 23px;
+}
+
+.wpc-login__owl-page {
+	transform-origin: 32px 55px;
+}
+
+.wpc-login__owl-book {
+	transform-origin: 32px 56px;
+}
+
+.wpc-login__owl-wing {
+	transform-origin: 17px 38px;
+}
+
+.wpc-login__owl-wing--right {
+	transform-origin: 47px 38px;
+}
+
+/* It looks down at the name being typed, and holds the book over its eyes while the password is. The state is
+   kept for a reader who asked for less movement; only the way there is left out. */
+body:has( #user_login:focus ) .wpc-login__owl-pupils {
+	transform: translateY( 2.4px );
+}
+
+body:has( #user_pass:focus, #pass1:focus, #pass1-text:focus, #pass2:focus ) .wpc-login__owl-book {
+	transform: translateY( -32.5px ) scale( 1.2 );
+}
+
+body:has( #user_pass:focus, #pass1:focus, #pass1-text:focus, #pass2:focus ) .wpc-login__owl-wing {
+	transform: rotate( 148deg );
+}
+
+body:has( #user_pass:focus, #pass1:focus, #pass1-text:focus, #pass2:focus ) .wpc-login__owl-wing--right {
+	transform: rotate( -148deg );
+}
+
+/* It does its act once, when the page opens: something that kept moving beside a form would need a button to stop it
+   (WCAG 2.2.2, five seconds). After that it moves only when the reader does something. */
+@media ( prefers-reduced-motion: no-preference ) {
+
+	.wpc-login__owl-head {
+		animation: wpc-owl-turn 4s ease-in-out 0.6s 1;
+		transition: transform 0.3s ease-out;
+	}
+
+	.wpc-login__owl-eyes {
+		animation: wpc-owl-blink 4s linear 0.6s 1;
+	}
+
+	.wpc-login__owl-pupils {
+		transition: transform 0.2s ease-out;
+	}
+
+	.wpc-login__owl-page {
+		animation: wpc-owl-flip 2s ease-in-out 0.6s 2;
+	}
+
+	.wpc-login__owl-book,
+	.wpc-login__owl-wing {
+		transition: transform 0.35s cubic-bezier( 0.22, 1, 0.36, 1 );
+	}
+
+	.wpc-login__owl:hover .wpc-login__owl-head {
+		transform: rotate( -14deg );
+	}
+}
+
+/* A tilt, as if in doubt, then all the way round, as owls do. */
+@keyframes wpc-owl-turn {
+
+	0%,
+	18% {
+		transform: rotate( 0deg );
+	}
+
+	24%,
+	34% {
+		transform: rotate( -22deg );
+	}
+
+	40%,
+	48% {
+		transform: rotate( 0deg );
+	}
+
+	58%,
+	78% {
+		transform: rotate( 180deg );
+	}
+
+	88%,
+	100% {
+		transform: rotate( 360deg );
+	}
+}
+
+@keyframes wpc-owl-blink {
+
+	0%,
+	28%,
+	32%,
+	66%,
+	70%,
+	73%,
+	77%,
+	100% {
+		transform: scaleY( 1 );
+	}
+
+	30%,
+	68%,
+	75% {
+		transform: scaleY( 0.08 );
+	}
+}
+
+@keyframes wpc-owl-flip {
+
+	0%,
+	45% {
+		transform: scaleX( 1 );
+	}
+
+	65% {
+		transform: scaleX( 0 );
+	}
+
+	85%,
+	99% {
+		transform: scaleX( -1 );
+	}
+
+	100% {
+		transform: scaleX( 1 );
+	}
+}
+
+/* A short screen keeps the button in view, and the small login window over wp-admin has room for the form alone. */
+@media ( max-height: 740px ) {
+
+	.wpc-login__owl svg {
+		height: 88px;
+		width: 88px;
+	}
+}
+
+.interim-login .wpc-login__owl {
+	display: none;
+}
+
+/* ==========================================================================
    Masthead
    ========================================================================== */
 /* The same brand as every other page: the mark beside the name, not above it, at
@@ -285,6 +474,27 @@ body.login {
 	color: var( --wpc-brand );
 }
 
+/* The link to the Privacy Notice, which WordPress prints here with wide margins of its own: they cut the card in two. */
+#login .privacy-policy-page-link {
+	background: var( --wpc-surface );
+	border-left: 1px solid var( --wpc-line );
+	border-right: 1px solid var( --wpc-line );
+	box-sizing: border-box;
+	font: 13px/20px var( --wpc-font );
+	margin: 0;
+	padding: 0 32px 20px;
+	text-align: left;
+	width: 100%;
+}
+
+#login .privacy-policy-page-link a {
+	color: var( --wpc-ink-60 );
+}
+
+#login .privacy-policy-page-link a:hover {
+	color: var( --wpc-brand );
+}
+
 /* Printed after wp-login.php closes #login, so these two carry the card's
    bottom edge themselves - and need border-box, or the padding would push them
    wider than the card above. */
@@ -366,14 +576,18 @@ body.login {
 	.wpc-login__intro,
 	#login form,
 	#login #nav,
+	#login .privacy-policy-page-link,
 	#login #backtoblog {
 		padding-left: 20px;
 		padding-right: 20px;
 	}
 
+	/* As wide as the card above them, which keeps 12px on each side here. */
 	.wpc-login__note,
 	.wpc-login__poetry {
+		max-width: none;
 		padding-left: 20px;
 		padding-right: 20px;
+		width: calc( 100% - 24px );
 	}
 }

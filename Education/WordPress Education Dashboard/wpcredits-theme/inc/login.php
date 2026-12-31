@@ -80,7 +80,8 @@ function wpcredits_is_login_form() {
 function wpcredits_login_message( $message ) {
 	$tagline = trim( (string) get_bloginfo( 'description', 'display' ) );
 
-	$out  = '<div class="wpc-login__brand">';
+	$out  = wpcredits_login_owl();
+	$out .= '<div class="wpc-login__brand">';
 	$out .= '<div class="wpc-login__mark">';
 	$out .= sprintf(
 		'<p class="wpc-login__name">%s</p>',
@@ -133,7 +134,9 @@ add_filter( 'login_message', 'wpcredits_login_message' );
  * saves a support message.
  */
 function wpcredits_login_footer() {
-	if ( wpcredits_is_login_form() ) {
+	// The small window WordPress opens over a page when a session ends has no such link, and whoever
+	// sees it has signed in before.
+	if ( wpcredits_is_login_form() && empty( $GLOBALS['interim_login'] ) ) {
 		printf(
 			'<p class="wpc-login__note">%s</p>',
 			wp_kses(

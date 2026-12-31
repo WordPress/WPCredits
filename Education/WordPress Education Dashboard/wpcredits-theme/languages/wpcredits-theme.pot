@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-30T14:32:50+00:00\n"
-"Project-Id-Version: WPCredits 1.32.45\n"
+"POT-Creation-Date: 2026-12-31T19:51:43+00:00\n"
+"Project-Id-Version: WPCredits 1.32.46\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -355,7 +355,7 @@ msgstr ""
 
 #. translators: A link's name for screen readers. Start it with the words the link shows ("Open").
 #: blocks/sign-in/render.php:142
-#: inc/login.php:120
+#: inc/login.php:121
 #: patterns/cta.php:43
 msgid "Open your Mentor Report Card"
 msgstr ""
@@ -454,7 +454,7 @@ msgid "Not on the map yet: %s."
 msgstr ""
 
 #: blocks/viewer-chip/render.php:30
-#: inc/login.php:105
+#: inc/login.php:106
 msgid "Log in"
 msgstr ""
 
@@ -467,28 +467,28 @@ msgstr ""
 msgid "Log out"
 msgstr ""
 
-#: functions.php:168
+#: functions.php:169
 msgid "WPCredits program"
 msgstr ""
 
-#: functions.php:169
+#: functions.php:170
 msgid "Sections for the program’s landing page."
 msgstr ""
 
-#: functions.php:184
+#: functions.php:185
 msgid "Card"
 msgstr ""
 
-#: functions.php:192
+#: functions.php:193
 msgid "Pale band"
 msgstr ""
 
-#: functions.php:200
+#: functions.php:201
 #: blocks/course-band/index.js:74
 msgid "Eyebrow"
 msgstr ""
 
-#: functions.php:208
+#: functions.php:209
 msgid "Pill"
 msgstr ""
 
@@ -1323,21 +1323,21 @@ msgstr ""
 msgid "What you'll have to show:"
 msgstr ""
 
-#: inc/login.php:118
+#: inc/login.php:119
 msgid "You are already logged in."
 msgstr ""
 
 #. translators: %s: the "Lost your password?" link text, wrapped for emphasis.
-#: inc/login.php:142
+#: inc/login.php:145
 #, php-format
 msgid "Your account was created by the program. If you have never set a password, use %s with the email address the program has for you."
 msgstr ""
 
-#: inc/login.php:143
+#: inc/login.php:146
 msgid "Lost your password?"
 msgstr ""
 
-#: inc/login.php:150
+#: inc/login.php:153
 msgid "Code is poetry."
 msgstr ""
 

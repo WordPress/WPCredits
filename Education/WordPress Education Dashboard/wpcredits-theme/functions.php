@@ -40,6 +40,7 @@ if ( ! defined( 'WPCREDITS_VERSION' ) ) {
 require_once get_theme_file_path( 'inc/icons.php' );
 require_once get_theme_file_path( 'inc/template-tags.php' );
 require_once get_theme_file_path( 'inc/dashboard.php' );
+require_once get_theme_file_path( 'inc/login-owl.php' );
 require_once get_theme_file_path( 'inc/login.php' );
 require_once get_theme_file_path( 'inc/guide.php' );
 require_once get_theme_file_path( 'inc/hub.php' );
