@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-31T12:06:50+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.155\n"
+"POT-Creation-Date: 2026-12-31T13:31:49+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.156\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -38,7 +38,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:764
 #: includes/modules/class-wpcpm-enrollment-card.php:986
 #: includes/modules/class-wpcpm-enrollment-card.php:1357
-#: includes/modules/class-wpcpm-institution-assignment.php:497
+#: includes/modules/class-wpcpm-institution-assignment.php:508
 #: includes/modules/class-wpcpm-institution-details-card.php:328
 #: includes/modules/class-wpcpm-institution-request.php:2727
 #: includes/modules/class-wpcpm-institution-request.php:2866
@@ -841,7 +841,7 @@ msgstr ""
 msgid "Student"
 msgstr ""
 
-#: includes/class-wpcpm-settings-screen.php:2325
+#: includes/class-wpcpm-settings-screen.php:2326
 #: includes/class-wpcpm-ui.php:584
 #: includes/modules/class-wpcpm-email-page-view.php:692
 #: includes/modules/class-wpcpm-institution-application.php:1698
