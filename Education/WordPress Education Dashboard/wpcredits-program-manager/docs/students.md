@@ -131,6 +131,16 @@ Complete **Finishing up** only when your work and your report are done. It tells
 
 An Administrator then confirms that you graduated, and you get an email. While you wait, your status says **Pending graduation**, and you are still on the program. **Overview** says when your certificate code is ready. Press **See the code** there.
 
+### Show yourself on the Student Impact page
+
+When you have graduated, you can choose to be on the public [Student Impact page](https://wordpresseducation.org/student-impact/).
+
+1. Open **My programs** and go down to **Student Impact page**.
+2. Read what anyone on the web can then see, and check the name and username on your card.
+3. Tick **Show me on the Student Impact page** and press **Save**.
+
+Your card appears when WordPress.org has a profile under your username, and that can take up to a week. If your username changes, tick the box again. To leave the page, untick the box and press **Save**.
+
 ### Take a break or leave
 
 Tell your mentor. If you leave and want to come back, reply to the email about leaving.

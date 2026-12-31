@@ -220,6 +220,19 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
+	 * Whether a student can put their WordPress.org profile on one of their enrollments themselves: the form they can
+	 * save is that enrollment's (`enrollment_key()`), and its track asks for the profile.
+	 *
+	 * @param int    $student_id The student's account.
+	 * @param string $key        The enrollment's key.
+	 * @return bool False as well while the site does not keep the record.
+	 */
+	public static function asks_for_profile( int $student_id, string $key ): bool {
+		return '' !== $key && self::enrollment_key( $student_id ) === $key
+			&& array_key_exists( WPCPM_Mentors_Sync::fields()['report_profile'], self::fields( self::track_of( array(), $student_id, $key ) ) );
+	}
+
+	/**
 	 * Every Airtable column on any track that holds screenshots.
 	 *
 	 * Read by `WPCPM_Students_Sync`, which asks Airtable for these columns by name and keeps

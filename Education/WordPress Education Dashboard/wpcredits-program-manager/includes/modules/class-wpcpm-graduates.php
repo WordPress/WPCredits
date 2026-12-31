@@ -48,11 +48,22 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   is the report's "Main Contribution Team" answer, as the views read it.
  *
  * Neither state reads the other's store. Reads only: no write, no email, no Airtable request.
+ *
+ * **Who is named on a public page** is a second question, asked through `wpcpm_graduates_shown` (`shown()`): the
+ * graduates who agreed in their own account (`WPCPM_Impact_Consent`), with the same three fields cleaned the same way.
+ * The first answer is for the totals alone. Student Impact asks the second each time it draws the page, so a graduate who
+ * no longer agrees is gone from the next drawing; it starts from the accounts that agreed.
+ *
+ * The page finds a photo and its figures by the username alone. So a yes counts for the one username it was given for,
+ * and nobody is named under a username that another person's enrollment holds too (`shared()`).
  */
 final class WPCPM_Graduates {
 
 	/** The filter Student Impact asks: any value in, the answer out. */
 	const FILTER = 'wpcpm_graduates';
+
+	/** The filter Student Impact asks for the graduates it may name: any value in, the answer out. */
+	const FILTER_SHOWN = 'wpcpm_graduates_shown';
 
 	/** The report answer a graduate's team is read from on the record (`WPCPM_People_Fill::COLUMNS`). */
 	private const COLUMN_TEAM = 'Main Contribution Team';
@@ -61,10 +72,11 @@ final class WPCPM_Graduates {
 	private const LONGEST = 100;
 
 	/**
-	 * Answer the filter.
+	 * Answer the two filters.
 	 */
 	public static function init(): void {
 		add_filter( self::FILTER, array( __CLASS__, 'answer' ) );
+		add_filter( self::FILTER_SHOWN, array( __CLASS__, 'shown' ) );
 	}
 
 	/**
@@ -78,8 +90,152 @@ final class WPCPM_Graduates {
 		unset( $value );
 
 		$on_site = WPCPM_People::on_site();
-		$found   = $on_site ? self::from_record() : self::from_copies();
-		$rows    = array_values( $found['rows'] );
+
+		return self::as_answer( $on_site ? self::from_record() : self::from_copies(), $on_site );
+	}
+
+	/**
+	 * The graduates who agreed to be shown on the Student Impact page.
+	 *
+	 * The accounts that agreed are found first, in one query, and only their enrollments are read: with nobody who
+	 * agreed, none is. Each account is named once, by its newest graduated enrollment that holds a username, and only
+	 * while that is the username the yes was given for and no other person's enrollment holds it. An enrollment in
+	 * another state, removed or erased names nobody, and neither does an account no enrollment holds.
+	 *
+	 * @param mixed $value What the filter was given; not read, since the answer is always the plugin's.
+	 * @return array `count` (graduates who agreed under the username they have now, the ones whose username is on another
+	 *               person's enrollment among them), `source` (`record` or `copies`; the copies name nobody) and
+	 *               `graduates` (each `name`, `username`, `team`, in name order).
+	 */
+	public static function shown( $value = null ): array {
+		unset( $value );
+
+		$on_site = WPCPM_People::on_site();
+		$found   = array(
+			'count' => 0,
+			'rows'  => array(),
+		);
+		$ids     = $on_site ? self::accounts_with( WPCPM_Impact_Consent::META ) : array();
+
+		if ( array() !== $ids ) {
+			$named = array();
+
+			update_meta_cache( 'user', $ids );
+
+			foreach ( self::records( $ids ) as $record ) {
+				$row = self::row( $record['name'], $record['username'], self::team( $record ) );
+
+				if ( '' !== $row['username'] ) {
+					$named[ $record['user_id'] ] = $row;
+				}
+			}
+
+			foreach ( $named as $user_id => $row ) {
+				if ( WPCPM_Impact_Consent::agreed_as( $user_id ) !== $row['username'] ) {
+					unset( $named[ $user_id ] );
+				}
+			}
+
+			$found['count'] = count( $named );
+			$found['rows']  = array_diff_key( array_column( $named, null, 'username' ), self::shared( array_column( $named, 'username' ) ) );
+		}
+
+		return self::as_answer( $found, $on_site );
+	}
+
+	/**
+	 * What an account is as a graduate, for its own card: read as the answers read it.
+	 *
+	 * @param int $user_id An account.
+	 * @return array `graduate` (whether a live enrollment of the account is at Graduated), `name` and `username` (as the
+	 *               page would print them, from its newest such enrollment with a username; '' for none), `shared`
+	 *               (whether another person's enrollment holds that username too) and `key` (the newest one's key, ''
+	 *               for no graduate).
+	 */
+	public static function account( int $user_id ): array {
+		$found = array(
+			'graduate' => false,
+			'name'     => '',
+			'username' => '',
+			'shared'   => false,
+			'key'      => '',
+		);
+
+		foreach ( $user_id > 0 && WPCPM_People::on_site() ? self::records( array( $user_id ) ) : array() as $record ) {
+			$row = self::row( $record['name'], $record['username'], '' );
+
+			$found['graduate'] = true;
+			$found['key']      = (string) $record['key'];
+
+			if ( '' !== $row['username'] ) {
+				$found['name']     = $row['name'];
+				$found['username'] = $row['username'];
+			}
+		}
+
+		$found['shared'] = '' !== $found['username'] && array() !== self::shared( array( $found['username'] ) );
+
+		return $found;
+	}
+
+	/**
+	 * The accounts whose live enrollments hold a username.
+	 *
+	 * @param mixed $username A username, as an enrollment holds it.
+	 * @return int[]
+	 */
+	public static function accounts_named( $username ): array {
+		$username = self::username( $username );
+		$ids      = array();
+		$query    = array(
+			'meta_key'   => WPCPM_Enrollments::META_USERNAME,
+			'meta_value' => $username,
+		);
+
+		foreach ( '' !== $username ? self::found( $query ) : array() as $record ) {
+			if ( $record['user_id'] > 0 && self::username( $record['username'] ) === $username ) {
+				$ids[ $record['user_id'] ] = (int) $record['user_id'];
+			}
+		}
+
+		return array_values( $ids );
+	}
+
+	/**
+	 * Whether a live enrollment that is not this account's holds a username. One found to be spam does not count, as in
+	 * `shared()`.
+	 *
+	 * @param mixed $username A username, as an enrollment holds it.
+	 * @param int   $user_id  The account; 0 for none, so that every enrollment counts.
+	 * @return bool
+	 */
+	public static function held_by_another( $username, int $user_id ): bool {
+		$username = self::username( $username );
+		$query    = array(
+			'meta_key'   => WPCPM_Enrollments::META_USERNAME,
+			'meta_value' => $username,
+		);
+
+		foreach ( '' !== $username ? self::found( $query ) : array() as $record ) {
+			$theirs = $user_id > 0 && $user_id === (int) $record['user_id'];
+
+			if ( ! $theirs && WPCPM_Enrollment_States::SPAM !== $record['state'] && self::username( $record['username'] ) === $username ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * An answer as the filters give it: the rows in name order.
+	 *
+	 * @param array $found   `count` and `rows`.
+	 * @param bool  $on_site Whether the record answered.
+	 * @return array `count`, `source` and `graduates`.
+	 */
+	private static function as_answer( array $found, bool $on_site ): array {
+		$rows = array_values( $found['rows'] );
 
 		usort(
 			$rows,
@@ -96,18 +252,19 @@ final class WPCPM_Graduates {
 	}
 
 	/**
-	 * Every graduate the copies hold: the accounts that hold a program row, in one query, each row read as stored.
+	 * The accounts that hold a key, in one query.
 	 *
-	 * @return array `count` (graduate accounts) and `rows` (those with a username).
+	 * @param string $key A user meta key.
+	 * @return int[]
 	 */
-	private static function from_copies(): array {
+	private static function accounts_with( string $key ): array {
 		$users = get_users(
 			array(
 				'number'     => -1,
 				'fields'     => 'ID',
 				'meta_query' => array(
 					array(
-						'key'     => WPCPM_Students_Sync::META_PROGRAM,
+						'key'     => $key,
 						'compare' => 'EXISTS',
 					),
 				),
@@ -115,7 +272,16 @@ final class WPCPM_Graduates {
 		);
 
 		// An `'ID'` query answers `stdClass` rows on this program's site, so each is read through `id_of()`.
-		$ids   = array_values( array_filter( array_map( array( 'WPCPM_Roles', 'id_of' ), (array) $users ) ) );
+		return array_values( array_filter( array_map( array( 'WPCPM_Roles', 'id_of' ), (array) $users ) ) );
+	}
+
+	/**
+	 * Every graduate the copies hold: the accounts that hold a program row, in one query, each row read as stored.
+	 *
+	 * @return array `count` (graduate accounts) and `rows` (those with a username).
+	 */
+	private static function from_copies(): array {
+		$ids   = self::accounts_with( WPCPM_Students_Sync::META_PROGRAM );
 		$found = array(
 			'count' => 0,
 			'rows'  => array(),
@@ -147,53 +313,18 @@ final class WPCPM_Graduates {
 	}
 
 	/**
-	 * Every graduate the record holds: the live enrollments at Graduated, in one query, their posts and meta primed.
+	 * Every graduate the record holds.
 	 *
 	 * @return array `count` (people) and `rows` (one a username, from the newest enrollment).
 	 */
 	private static function from_record(): array {
-		$ids = get_posts(
-			array(
-				'post_type'        => WPCPM_Enrollments::POST_TYPE,
-				'post_status'      => WPCPM_Enrollments::READ_STATUSES,
-				'meta_key'         => WPCPM_Enrollments::META_STATE,
-				'meta_value'       => WPCPM_Enrollment_States::GRADUATED,
-				'fields'           => 'ids',
-				'numberposts'      => -1,
-				'orderby'          => 'ID',
-				'order'            => 'ASC',
-				'suppress_filters' => true,
-			)
-		);
-		$ids = array_map( 'intval', (array) $ids );
-
-		if ( array() === $ids ) {
-			return array(
-				'count' => 0,
-				'rows'  => array(),
-			);
-		}
-
-		_prime_post_caches( $ids, false, true );
-
-		// The newest enrollment last, so its row is the one a username keeps.
-		sort( $ids );
-
 		$people = array();
 		$rows   = array();
 
-		foreach ( $ids as $post_id ) {
-			$record = WPCPM_Enrollments::get( $post_id );
-
-			// The database compares a meta value without regard to letter case; a state is compared exactly.
-			if ( null === $record || $record['removed'] || WPCPM_Enrollment_States::GRADUATED !== $record['state'] ) {
-				continue;
-			}
-
+		foreach ( self::records() as $record ) {
 			$people[ self::person( $record ) ] = true;
 
-			$team = is_array( $record['answers'] ) && isset( $record['answers'][ self::COLUMN_TEAM ] ) ? $record['answers'][ self::COLUMN_TEAM ] : '';
-			$row  = self::row( $record['name'], $record['username'], $team );
+			$row = self::row( $record['name'], $record['username'], self::team( $record ) );
 
 			if ( '' !== $row['username'] ) {
 				$rows[ $row['username'] ] = $row;
@@ -204,6 +335,126 @@ final class WPCPM_Graduates {
 			'count' => count( $people ),
 			'rows'  => $rows,
 		);
+	}
+
+	/**
+	 * The live enrollments at Graduated, in one query, their posts and meta primed; the newest last, so its row is the
+	 * one a username keeps.
+	 *
+	 * @param int[] $accounts Only these accounts' enrollments; every one when none is named.
+	 * @return array[] As `WPCPM_Enrollments::get()` answers each.
+	 */
+	private static function records( array $accounts = array() ): array {
+		$query = array(
+			'meta_key'   => WPCPM_Enrollments::META_STATE,
+			'meta_value' => WPCPM_Enrollment_States::GRADUATED,
+		);
+
+		if ( array() !== $accounts ) {
+			$query['author__in'] = $accounts;
+		}
+
+		$graduated = static function ( array $record ): bool {
+			// The database compares a meta value without regard to letter case; a state is compared exactly.
+			return WPCPM_Enrollment_States::GRADUATED === $record['state'];
+		};
+
+		return array_values( array_filter( self::found( $query ), $graduated ) );
+	}
+
+	/**
+	 * The usernames, out of these, that the enrollments of more than one person hold.
+	 *
+	 * Every live enrollment counts, whatever its state, but one that was found to be spam. One held by an address is
+	 * the same person's as an account's when that account has an enrollment under that address.
+	 *
+	 * @param string[] $usernames Usernames, as `username()` reads them.
+	 * @return array<string, true> The shared ones, as keys.
+	 */
+	private static function shared( array $usernames ): array {
+		$holders = array();
+		$same    = array();
+		$shared  = array();
+		$query   = array(
+			'meta_key'     => WPCPM_Enrollments::META_USERNAME,
+			'meta_value'   => array_values( $usernames ),
+			'meta_compare' => 'IN',
+		);
+
+		foreach ( array() !== $usernames ? self::found( $query ) : array() as $record ) {
+			$username = self::username( $record['username'] );
+
+			if ( WPCPM_Enrollment_States::SPAM === $record['state'] ) {
+				continue;
+			}
+
+			$holders[ $username ][ self::person( $record ) ] = true;
+
+			if ( $record['user_id'] > 0 ) {
+				$same[ $username ][ self::person( array( 'user_id' => 0 ) + $record ) ] = true;
+			}
+		}
+
+		foreach ( $holders as $username => $people ) {
+			if ( 1 < count( array_diff_key( $people, $same[ $username ] ?? array() ) ) ) {
+				$shared[ $username ] = true;
+			}
+		}
+
+		return $shared;
+	}
+
+	/**
+	 * The live enrollments a query finds, their posts and meta primed; the newest last.
+	 *
+	 * @param array $query What to ask for, over what every such query asks.
+	 * @return array[] As `WPCPM_Enrollments::get()` answers each.
+	 */
+	private static function found( array $query ): array {
+		$ids = array_map(
+			'intval',
+			(array) get_posts(
+				$query + array(
+					'post_type'        => WPCPM_Enrollments::POST_TYPE,
+					'post_status'      => WPCPM_Enrollments::READ_STATUSES,
+					'fields'           => 'ids',
+					'numberposts'      => -1,
+					'orderby'          => 'ID',
+					'order'            => 'ASC',
+					'suppress_filters' => true,
+				)
+			)
+		);
+
+		if ( array() === $ids ) {
+			return array();
+		}
+
+		_prime_post_caches( $ids, false, true );
+
+		sort( $ids );
+
+		$records = array();
+
+		foreach ( $ids as $post_id ) {
+			$record = WPCPM_Enrollments::get( $post_id );
+
+			if ( null !== $record && ! $record['removed'] ) {
+				$records[] = $record;
+			}
+		}
+
+		return $records;
+	}
+
+	/**
+	 * The main contribution team a graduate's report names, as typed.
+	 *
+	 * @param array $record An enrollment, as `WPCPM_Enrollments::get()` answers it.
+	 * @return mixed
+	 */
+	private static function team( array $record ) {
+		return is_array( $record['answers'] ) && isset( $record['answers'][ self::COLUMN_TEAM ] ) ? $record['answers'][ self::COLUMN_TEAM ] : '';
 	}
 
 	/**

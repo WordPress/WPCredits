@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.162
+Stable tag: 1.123.163
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.163 =
+
+A graduate decides whether the public Student Impact page shows them.
+
+* **My programs** on the Student Report Card has a box for graduates, "Show me on the Student Impact page". It is off until they tick it, and it says what anyone on the web can then see. They can untick it at any time.
+* A yes is for one WordPress.org username. It ends when the username changes, and the page says why. Nobody is shown under a username that two enrollments have.
+* An Administrator can take a graduate off the page, and cannot put anybody on it. The enrollment's history says who did what, and when.
+* The export of a person's data holds what they agreed to, and the eraser removes it.
+* The Student Impact plugin shows only the graduates who agreed (from its version 1.8.4).
 
 = 1.123.162 =
 

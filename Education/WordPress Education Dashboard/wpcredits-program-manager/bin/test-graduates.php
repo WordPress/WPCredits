@@ -14,8 +14,12 @@
  * - **Nothing but the three fields.** The answer leaves the plugin for another plugin, so it holds a name, a
  *   username, a team and the count, and no address, key or account ID. The serialized answer is searched for an
  *   at-sign and for a key's shape.
- * - **The filter.** `init()` hooks one filter, on `wpcpm_graduates`, and no file of this plugin asks it, so no page
- *   of the plugin reaches the answer.
+ * - **The filters.** `init()` hooks two, `wpcpm_graduates` and `wpcpm_graduates_shown`, and no file of this plugin
+ *   asks either, so no page of the plugin reaches the answers.
+ * - **Who agreed (`wpcpm_graduates_shown`).** Only a graduate who agreed in their own account is named, once, with the
+ *   fields cleaned as in the first answer. It starts from the accounts that agreed: with nobody, no enrollment is
+ *   read; with some, one query of those accounts' enrollments. Another state, a removed or erased enrollment, an
+ *   account taken off its enrollment or deleted is not shown, whatever the account holds. Off the record, nobody.
  *
  * Run from the plugin root:  php bin/test-graduates.php
  */
@@ -227,12 +231,16 @@ function get_posts( $args = array() ) {
 		if ( ! in_array( $post->post_status, array_intersect( (array) ( isset( $args['post_status'] ) ? $args['post_status'] : 'publish' ), $known ), true ) ) {
 			continue;
 		}
+		// As core's: an empty list of authors is no limit.
+		if ( ! empty( $args['author__in'] ) && ! in_array( (int) $post->post_author, array_map( 'intval', (array) $args['author__in'] ), true ) ) {
+			continue;
+		}
 		if ( isset( $args['meta_key'] ) ) {
 			$match = false;
 			foreach ( get_post_meta( $post->ID, $args['meta_key'], false ) as $have ) {
-				// The database compares a meta value without regard to letter case.
-				if ( is_scalar( $have ) && 0 === strcasecmp( (string) $have, (string) ( isset( $args['meta_value'] ) ? $args['meta_value'] : '' ) ) ) {
-					$match = true;
+				// The database compares a meta value without regard to letter case; `IN` asks for any of a list.
+				foreach ( (array) ( isset( $args['meta_value'] ) ? $args['meta_value'] : '' ) as $asked ) {
+					$match = $match || ( is_scalar( $have ) && 0 === strcasecmp( (string) $have, (string) $asked ) );
 				}
 			}
 			if ( ! $match ) {
@@ -267,6 +275,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-impact-consent.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-graduates.php';
 
 // The removed status is registered by its real call, as `init` does.
@@ -444,7 +453,7 @@ ck( 'before init() the filter passes its value through', ask(), array() );
 
 $GLOBALS['hooked'] = array();
 WPCPM_Graduates::init();
-ck( 'init() adds exactly one filter, on wpcpm_graduates, and no action', $GLOBALS['hooked'], array( array( 'filter', 'wpcpm_graduates' ) ) );
+ck( 'init() adds exactly two filters, wpcpm_graduates and wpcpm_graduates_shown, and no action', $GLOBALS['hooked'], array( array( 'filter', 'wpcpm_graduates' ), array( 'filter', 'wpcpm_graduates_shown' ) ) );
 
 // ---- Off: the copies ---------------------------------------------------------------------------
 
@@ -766,6 +775,182 @@ ck(
 ck( 'on, the typed fixtures leave no at-sign and no key', leaks( $on ), array( 'at' => false, 'key' => false ) );
 ck( 'on, still no account is read or queried', array( count( $GLOBALS['umeta_log'] ), count( $GLOBALS['queries'] ) ), array( 0, 0 ) );
 
+// ---- Who agreed to be shown --------------------------------------------------------------------
+
+echo "\n=== The graduates who agreed ===\n";
+
+/** The second answer, asked as Student Impact asks it each time it draws the page. */
+function ask_shown( $value = null ) {
+	return apply_filters( 'wpcpm_graduates_shown', $value );
+}
+
+/** An account that holds a graduate's own yes for one username, as WPCPM_Impact_Consent keeps it. */
+function agrees( $user_id, $username ) {
+	if ( ! isset( $GLOBALS['users'][ $user_id ] ) ) {
+		$GLOBALS['users'][ $user_id ] = new WP_User( $user_id, 'Account ' . $user_id, 'account' . $user_id . '@example.org', array( 'wpcpm_student' ) );
+	}
+	$GLOBALS['umeta'][ $user_id ]['wpcpm_impact_shown'] = array( 'at' => 1798700000, 'username' => $username );
+}
+
+/** Who an answer names. */
+function named( $answer ) {
+	return array_column( is_array( $answer ) && isset( $answer['graduates'] ) ? $answer['graduates'] : array(), 'username' );
+}
+
+$nobody = array(
+	'count'     => 0,
+	'source'    => 'record',
+	'graduates' => array(),
+);
+
+ck( 'the second filter\'s name is wpcpm_graduates_shown', defined( 'WPCPM_Graduates::FILTER_SHOWN' ) ? constant( 'WPCPM_Graduates::FILTER_SHOWN' ) : null, 'wpcpm_graduates_shown' );
+
+set_on_site( true );
+forget();
+$before = ask();
+forget();
+ck( 'with nobody who agreed the answer is the record\'s, and empty', ask_shown( array( 'anything' ) ), $nobody );
+ck( 'and one users query is all it cost: no enrollment was looked for', array( count( $GLOBALS['queries'] ), count( $GLOBALS['pqueries'] ) ), array( 1, 0 ) );
+
+// A graduate; one with no username; one still enrolled; one whose enrollment was removed; one of two tracks; one whose
+// state was stored in another case; one with no enrollment at all.
+array_map( 'agrees', array( 51, 52, 53, 54, 58, 57, 47 ), array( 'pad', '', 'studente', 'studentr', 'twotrack', 'case', 'addrname' ) );
+forget();
+$shown = ask_shown();
+ck(
+	'only the graduates who agreed are named, once each, with the fields cleaned as in the first answer; one with no username has no yes, since a yes is for one username',
+	$shown,
+	array(
+		'count'     => 2,
+		'source'    => 'record',
+		'graduates' => array(
+			array(
+				'name'     => 'Pădure Înaltă',
+				'username' => 'pad',
+				'team'     => 'Polyglots',
+			),
+			array(
+				'name'     => 'Two Track New',
+				'username' => 'twotrack',
+				'team'     => 'New',
+			),
+		),
+	)
+);
+$asked = isset( $GLOBALS['pqueries'][0]['author__in'] ) ? array_map( 'intval', $GLOBALS['pqueries'][0]['author__in'] ) : array();
+sort( $asked );
+ck( 'it starts from the accounts that agreed: one users query, one enrollments query of those accounts alone, and one that asks who else holds their usernames', array( count( $GLOBALS['queries'] ), count( $GLOBALS['pqueries'] ), $asked, $GLOBALS['pqueries'][1]['meta_value'] ?? null ), array( 1, 2, array( 47, 51, 52, 53, 54, 57, 58 ), array( 'pad', 'twotrack' ) ) );
+$primed = $GLOBALS['umeta_primed'][0] ?? array( '', array() );
+sort( $primed[1] );
+ck( 'the accounts\' meta, where the yes is, is read in one go', array( count( $GLOBALS['umeta_primed'] ), $primed ), array( 1, array( 'user', array( 47, 51, 52, 53, 54, 57, 58 ) ) ) );
+ck( 'the first answer is what it was before anybody agreed', ask(), $before );
+ck( 'the answer holds no at-sign and no key', leaks( $shown ), array( 'at' => false, 'key' => false ) );
+
+// One person, two usernames: the newest graduated enrollment that has one names them, once.
+rec_enrollment( 70, array( 'key' => 'enrRENAMEDOLD0001', 'name' => 'Renamed Old', 'email' => 'renamed@example.org', 'username' => 'renamed-old', 'state' => 'graduated' ) );
+rec_enrollment( 70, array( 'key' => 'enrRENAMEDNEW0001', 'name' => 'Renamed New', 'email' => 'renamed@example.org', 'username' => 'renamed-new', 'state' => 'graduated' ) );
+rec_enrollment( 70, array( 'key' => 'enrRENAMEDLAST001', 'name' => 'Renamed Last', 'email' => 'renamed@example.org', 'username' => '', 'state' => 'graduated' ) );
+agrees( 70, 'renamed-new' );
+$shown = ask_shown();
+ck( 'one account is one card, whatever its enrollments hold: the newest username', array( $shown['count'] ?? null, named( $shown ) ), array( 3, array( 'pad', 'renamed-new', 'twotrack' ) ) );
+agrees( 70, 'renamed-old' );
+ck( 'and a yes for the older one names nobody', named( ask_shown() ), array( 'pad', 'twotrack' ) );
+agrees( 70, 'renamed-new' );
+
+// The enrollment decides, whatever the account holds (point 5).
+$GLOBALS['pmeta'][ $e_pad ][ WPCPM_Enrollments::META_STATE ] = array( 'enrolled' );
+ck( 'an enrollment moved to another state is not shown', in_array( 'pad', named( ask_shown() ), true ), false );
+$GLOBALS['pmeta'][ $e_pad ][ WPCPM_Enrollments::META_STATE ] = array( 'graduated' );
+ck( 'and is again once it is at Graduated', in_array( 'pad', named( ask_shown() ), true ), true );
+$GLOBALS['posts'][ $e_pad ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+ck( 'a removed enrollment is not shown', in_array( 'pad', named( ask_shown() ), true ), false );
+$GLOBALS['posts'][ $e_pad ]->post_status = 'private';
+$GLOBALS['posts'][ $e_pad ]->post_author = '0';
+ck( 'an account taken off its enrollment is not shown', in_array( 'pad', named( ask_shown() ), true ), false );
+$GLOBALS['posts'][ $e_pad ]->post_author = '51';
+$kept_pad = $GLOBALS['pmeta'][ $e_pad ];
+foreach ( array( 'name', 'username', 'email' ) as $blanked ) {
+	$GLOBALS['pmeta'][ $e_pad ][ WPCPM_Enrollments::FIELDS[ $blanked ] ] = array( '' );
+}
+ck( 'an erased enrollment is not shown', in_array( 'pad', named( ask_shown() ), true ), false );
+$GLOBALS['pmeta'][ $e_pad ] = $kept_pad;
+$kept_user = $GLOBALS['users'][51];
+unset( $GLOBALS['users'][51] );
+ck( 'a deleted account is not shown', in_array( 'pad', named( ask_shown() ), true ), false );
+$GLOBALS['users'][51] = $kept_user;
+unset( $GLOBALS['umeta'][51]['wpcpm_impact_shown'] );
+ck( 'and neither is a graduate who no longer agrees', in_array( 'pad', named( ask_shown() ), true ), false );
+agrees( 51, 'pad' );
+
+// ---- A yes is for one username -------------------------------------------------------------------
+
+echo "\n=== A yes is for one username ===\n";
+
+/** What the second answer says of `pad`: named or not, and how many agreed. */
+function pad_shown() {
+	$answer = ask_shown();
+	return array( in_array( 'pad', named( $answer ), true ), $answer['count'] ?? null );
+}
+
+$username = WPCPM_Enrollments::FIELDS['username'];
+$GLOBALS['pmeta'][ $e_pad ][ $username ] = array( 'aardvark-two' );
+$answer                                  = ask_shown();
+ck( 'a changed username: the person is named under neither, and their yes does not count', array( pad_shown(), in_array( 'aardvark-two', named( $answer ), true ), false !== strpos( serialize( $answer ), 'aardvark-two' ) ), array( array( false, 2 ), false, false ) );
+$GLOBALS['pmeta'][ $e_pad ][ $username ] = array( 'aardvark' );
+ck( 'changed to a username another graduate has: that one is not named through it', in_array( 'aardvark', named( ask_shown() ), true ), false );
+$GLOBALS['pmeta'][ $e_pad ][ $username ] = array( '' );
+ck( 'an emptied username: not named', pad_shown(), array( false, 2 ) );
+$GLOBALS['pmeta'][ $e_pad ][ $username ] = array( 'pad' );
+ck( 'the same username again: named', pad_shown(), array( true, 3 ) );
+
+foreach ( array( 'a time alone' => 1798700000, 'no username' => array( 'at' => 1798700000 ), 'no time' => array( 'username' => 'pad' ) ) as $what => $value ) {
+	$GLOBALS['umeta'][51]['wpcpm_impact_shown'] = $value;
+	ck( 'what is kept holds ' . $what . ': no yes', pad_shown(), array( false, 2 ) );
+}
+agrees( 51, 'pad' );
+
+foreach ( array(
+	'an account of its own, still enrolled'          => array( 71, 'other@example.org', 'enrolled', 'pad' ),
+	'a person held by address, waiting for a decision' => array( 0, 'other@example.org', 'registered', 'pad' ),
+	'a person with no address'                       => array( 0, '', 'graduated', 'pad' ),
+	'an account that wrote it in capitals'           => array( 71, 'other@example.org', 'graduated', 'PAD' ),
+) as $who => $other ) {
+	$taken = rec_enrollment( $other[0], array( 'key' => 'enrTAKENPAD000001', 'name' => 'Taken Example', 'email' => $other[1], 'username' => $other[3], 'state' => $other[2] ) );
+	ck( 'the username is on another person\'s enrollment too (' . $who . '): nobody is named under it, and the one who agreed still counts', pad_shown(), array( false, 3 ) );
+	unset( $GLOBALS['posts'][ $taken ], $GLOBALS['pmeta'][ $taken ] );
+}
+
+foreach ( array(
+	'a second program on the same account' => array( 51, 'second@example.org', 'enrolled', 'private' ),
+	'one held by the same address'         => array( 0, ' Padure@Example.org ', 'registered', 'private' ),
+	'one that was found to be spam'        => array( 0, 'other@example.org', 'spam', 'private' ),
+	'one that was removed'                 => array( 71, 'other@example.org', 'graduated', WPCPM_People_Keys::STATUS_REMOVED ),
+) as $who => $other ) {
+	$same = rec_enrollment( $other[0], array( 'key' => 'enrSAMEPAD0000001', 'name' => 'Same Example', 'email' => $other[1], 'username' => 'pad', 'state' => $other[2] ), $other[3] );
+	ck( 'an enrollment that is nobody else\'s does not count (' . $who . '): still named', pad_shown(), array( true, 3 ) );
+	unset( $GLOBALS['posts'][ $same ], $GLOBALS['pmeta'][ $same ] );
+}
+
+set_on_site( false );
+forget();
+ck( 'while the site does not keep the record nobody is named, and nothing is read', array( ask_shown(), count( $GLOBALS['queries'] ), count( $GLOBALS['pqueries'] ) ), array( array( 'count' => 0, 'source' => 'copies', 'graduates' => array() ), 0, 0 ) );
+set_on_site( true );
+
+echo "\n=== One account, for its own card ===\n";
+
+ck( 'a graduate with a username: the name and the username as the page prints them', WPCPM_Graduates::account( 51 ), array( 'graduate' => true, 'name' => 'Pădure Înaltă', 'username' => 'pad', 'shared' => false, 'key' => 'enrPADURE00000001' ) );
+ck( 'a graduate of two tracks: the newest enrollment\'s', WPCPM_Graduates::account( 58 ), array( 'graduate' => true, 'name' => 'Two Track New', 'username' => 'twotrack', 'shared' => false, 'key' => 'enrTWOTRACKNEW001' ) );
+ck( 'the name is that of the enrollment the username is read from, cleaned as in the answer', array( WPCPM_Graduates::account( 70 )['name'], WPCPM_Graduates::account( 60 )['name'] ), array( 'Renamed New', 'mailname' ) );
+ck( 'a graduate with no username', WPCPM_Graduates::account( 52 ), array( 'graduate' => true, 'name' => '', 'username' => '', 'shared' => false, 'key' => 'enrOASIS000000001' ) );
+$taken = rec_enrollment( 71, array( 'key' => 'enrTAKENPAD000001', 'name' => 'Taken Example', 'email' => 'other@example.org', 'username' => 'pad', 'state' => 'enrolled' ) );
+ck( 'a username another person\'s enrollment holds too', WPCPM_Graduates::account( 51 )['shared'], true );
+unset( $GLOBALS['posts'][ $taken ], $GLOBALS['pmeta'][ $taken ] );
+$none = array( 'graduate' => false, 'name' => '', 'username' => '', 'shared' => false, 'key' => '' );
+ck( 'an enrolled student, a removed enrollment, an account with none and no account are no graduate', array( WPCPM_Graduates::account( 53 ), WPCPM_Graduates::account( 54 ), WPCPM_Graduates::account( 47 ), WPCPM_Graduates::account( 0 ) ), array( $none, $none, $none, $none ) );
+set_on_site( false );
+ck( 'and nobody is while the site does not keep the record', WPCPM_Graduates::account( 51 ), $none );
+set_on_site( true );
+
 // ---- The source --------------------------------------------------------------------------------
 
 echo "\n=== The source ===\n";
@@ -779,11 +964,11 @@ foreach ( $files as $file ) {
 	if ( 'php' !== $file->getExtension() || realpath( $file->getPathname() ) === realpath( $class_file ) ) {
 		continue;
 	}
-	if ( preg_match( '/apply_filters\(\s*(\'wpcpm_graduates\'|"wpcpm_graduates"|WPCPM_Graduates::FILTER)/', (string) file_get_contents( $file->getPathname() ) ) ) {
+	if ( preg_match( '/apply_filters\(\s*(\'wpcpm_graduates(_shown)?\'|"wpcpm_graduates(_shown)?"|WPCPM_Graduates::FILTER)/', (string) file_get_contents( $file->getPathname() ) ) ) {
 		$askers[] = substr( $file->getPathname(), strlen( WPCPM_PLUGIN_DIR ) );
 	}
 }
-ck( 'no file under includes/ but the class asks the filter, so no page of this plugin reaches the answer', $askers, array() );
+ck( 'no file under includes/ but the class asks either filter, so no page of this plugin reaches the answers', $askers, array() );
 ck( 'the class asks the mode of WPCPM_People::on_site() and reads no setting by its name', array( (bool) preg_match( '/WPCPM_People::on_site\(\)/', $class_code ), (bool) preg_match( '/people_on_site|WPCPM_Settings/', $class_code ) ), array( true, false ) );
 ck( 'the class writes nothing: no update, add or delete call, no mail, no Airtable request', (bool) preg_match( '/\b(update_(?!meta_cache)|add_(?!filter)|delete_|wp_mail|wp_insert|wp_update|WPCPM_Airtable)/', $class_code ), false );
 ck( 'no dash a copy rule refuses, in the class or this suite', (bool) preg_match( '/\x{2014}|\x{2013}/u', $class_code . file_get_contents( __FILE__ ) ), false );

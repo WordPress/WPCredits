@@ -1279,7 +1279,7 @@ class WPCPM_Students_Dashboard {
 				echo '</div>';
 				self::render_modules( array( self::MODULE_COURSE ), $program, $student, $viewer, $can_manage );
 				echo '<div class="wpcpm-student__grid">';
-				self::render_program( $program, $student );
+				self::render_program( $program, $student, $viewer );
 				echo '</div>';
 				break;
 
@@ -2483,12 +2483,14 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
-	 * The student's profile: identity and personal details, with the empty notice until the program data arrives.
+	 * The student's profile: identity and personal details, with the empty notice until the program data arrives, and
+	 * for a graduate the box that puts them on the Student Impact page.
 	 *
-	 * @param array   $program Program details.
-	 * @param WP_User $student The student whose page this is.
+	 * @param array        $program Program details.
+	 * @param WP_User      $student The student whose page this is.
+	 * @param WP_User|null $viewer  Who reads it; with none, no box.
 	 */
-	private static function render_program( array $program, WP_User $student ) {
+	private static function render_program( array $program, WP_User $student, ?WP_User $viewer = null ) {
 		$student_id = (int) $student->ID;
 		$get        = static function ( $key ) use ( $program ) {
 			return isset( $program[ $key ] ) ? (string) $program[ $key ] : '';
@@ -2572,6 +2574,7 @@ class WPCPM_Students_Dashboard {
 			} else {
 				echo '<p class="wpcpm-dashboard__empty">' . esc_html( $waiting ) . '</p>';
 			}
+			self::render_impact( $student, $viewer );
 			echo '</section>';
 
 			return;
@@ -2584,7 +2587,21 @@ class WPCPM_Students_Dashboard {
 		}
 
 		echo $parts ? WPCPM_UI::table_close() : '</tbody></table>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static table closing markup.
+		self::render_impact( $student, $viewer );
 		echo '</section>';
+	}
+
+	/**
+	 * A graduate's own choice about the Student Impact page, the last thing in their profile.
+	 *
+	 * @param WP_User      $student The student whose page this is.
+	 * @param WP_User|null $viewer  Who reads it.
+	 */
+	private static function render_impact( WP_User $student, ?WP_User $viewer ): void {
+		// class_exists(): the suites that load this card alone do not load it.
+		if ( null !== $viewer && class_exists( 'WPCPM_Impact_Consent' ) ) {
+			WPCPM_Impact_Consent::render( $student, $viewer );
+		}
 	}
 
 	/**

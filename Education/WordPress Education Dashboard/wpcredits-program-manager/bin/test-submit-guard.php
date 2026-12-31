@@ -806,6 +806,8 @@ $surfaces = array(
 	// fragment, which the Mentor Report Card and the Institution's student page insert after they load, is
 	// read only and prints none (bin/test-report-images.php draws it).
 	'includes/modules/class-wpcpm-student-report-form.php'               => array( 'student-report-card' ),
+	// Take off the page, for an Administrator on a graduate's My profile (1.123.163).
+	'includes/modules/class-wpcpm-impact-consent.php'                    => array( 'student-report-card' ),
 	'includes/modules/class-wpcpm-student-registrations-tab.php'         => array( 'admin' ),
 	// Delete for good, on the Registrations view (1.123.140).
 	'includes/modules/class-wpcpm-student-registrations-view.php'        => array( 'administrator-dashboard' ),

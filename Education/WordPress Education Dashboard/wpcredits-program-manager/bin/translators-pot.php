@@ -51,6 +51,7 @@ function wpcpm_translators_files() {
 		'includes/modules/class-wpcpm-students-dashboard.php',
 		'includes/modules/class-wpcpm-student-checklist.php',
 		'includes/modules/class-wpcpm-student-feedback.php',
+		'includes/modules/class-wpcpm-impact-consent.php',
 		'includes/modules/class-wpcpm-student-report-form.php',
 		'includes/modules/class-wpcpm-student-registration-form.php',
 		'includes/modules/class-wpcpm-student-interest-form.php',

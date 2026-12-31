@@ -225,6 +225,9 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 			WPCPM_Student_Activity::META_TALKED,
 			// Each student's own checklist ticks.
 			WPCPM_Student_Checklist::META_TICKS,
+			// A graduate's yes to being shown on the Student Impact page, and the username of one that ended.
+			WPCPM_Impact_Consent::META,
+			WPCPM_Impact_Consent::META_BEFORE,
 			// A manager's rows-per-page choice for the Student accounts, which core keeps as user meta.
 			self::PER_PAGE_OPTION,
 		) as $meta_key ) {

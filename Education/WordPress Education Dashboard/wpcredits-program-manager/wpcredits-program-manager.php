@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.162
+ * Version:           1.123.163
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.162' );
+define( 'WPCPM_VERSION', '1.123.163' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -157,6 +157,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-figures-feed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-grad-snapshots.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-directory.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-impact-consent.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-graduates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-stats.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-impact.php';
@@ -483,9 +484,11 @@ function wpcpm_bootstrap() {
 	// A mentor set on a student on the site is told once, and whoever cannot be told at once is told by the daily
 	// run, after the graduations: hooked here, after them, for that order. Off, it reads the setting and nothing else.
 	WPCPM_Mentor_Assigned::init();
-	// The graduates another plugin of the site may ask for (name, WordPress.org username, team and a count), by one
-	// filter and with no address. Booted here rather than by a module, so the answer does not depend on which run.
+	// The graduates another plugin of the site may ask for (name, WordPress.org username, team and a count), and the ones
+	// among them who agreed to be named on a public page, by two filters and with no address. Booted here rather than by
+	// a module, so the answers do not depend on which run.
 	WPCPM_Graduates::init();
+	WPCPM_Impact_Consent::init();
 	// The figures of the public stats page, counted from the record and asked for by one filter; while the site runs
 	// on Airtable's copies it answers that and reads nothing.
 	WPCPM_Program_Stats::init();

@@ -179,6 +179,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program-figures-feed.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-grad-snapshots.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-directory.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-impact-consent.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-graduates.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program-stats.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-impact.php';
@@ -465,6 +466,9 @@ delete_metadata( 'user', 0, WPCPM_Student_Flags::META_REMINDED, '', true );
 // The first-week checklist: the time the switch first went on and each student's own ticks.
 delete_option( WPCPM_Student_Checklist::OPT_ON_SINCE );
 delete_metadata( 'user', 0, WPCPM_Student_Checklist::META_TICKS, '', true );
+// That a graduate agreed to be shown on the Student Impact page, when and under which username, and the username of a yes that ended.
+delete_metadata( 'user', 0, WPCPM_Impact_Consent::META, '', true );
+delete_metadata( 'user', 0, WPCPM_Impact_Consent::META_BEFORE, '', true );
 // A change to several schools an Administrator was about to make.
 delete_metadata( 'user', 0, WPCPM_Institution_Talks_Bulk::META_DRAFT, '', true );
 // The Start here and Team Matcher pages' IDs. The pages stay: they are content an Administrator may have edited.

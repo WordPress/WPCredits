@@ -425,6 +425,15 @@ On that date the student gets the certificate email, with the mentor in copy.
 
 **If it goes wrong:** The student has not finished? Press **Back to the track** on their card and tell them what is missing, because the site does not email them. Once they have finished, approve the quiz if you have not, and press **Graduate** on their card yourself. The site does not list them again. No certificate code on the Student Report Card? A required answer or some hours are missing, or the track has no code yet.
 
+### Take a graduate off the Student Impact page
+
+Only graduates can put themselves on the page, in their own account.
+
+1. Open the graduate's Student Report Card and choose **My programs**.
+2. Under **Student Impact page**, press **Take off the page** and confirm.
+
+A graduate also leaves the page when their WordPress.org username changes, or when another enrollment has the same one. **Student Impact** in wp-admin says how many graduates agreed.
+
 ### Invite students
 
 A student needs the invitation to set a password. The site sends it when you enroll a new student. Send it yourself when they never got it, or when the link no longer works.

@@ -1023,6 +1023,8 @@ $student = a_user(
 		'_wpcpm_report_images'      => array( 12 ),         // WPCPM_Student_Report_Form::META_IMAGES.
 		'wpcpm_last_sign_in'        => 1792000000,          // WPCPM_Sign_Ins::META_SIGN_IN.
 		'wpcpm_last_visit'          => 1792000000,          // WPCPM_Sign_Ins::META_VISIT.
+		'wpcpm_impact_shown'        => 1792000000,          // WPCPM_Impact_Consent::META.
+		'wpcpm_impact_before'       => 'adaexample',        // WPCPM_Impact_Consent::META_BEFORE.
 		'wpcpm_student_reminded'    => array( 'for' => 1792000000, 'at' => 1792100000 ), // WPCPM_Student_Flags::META_REMINDED.
 		'wpcpm_people_kept'         => 1798420500,          // WPCPM_People_Switch::META_KEPT.
 		'wpcpm_people_invite_owed'  => 1,                   // The accounts' class keeps the name to itself: an invitation still owed.
@@ -1628,6 +1630,8 @@ $names = array(
 	'WPCPM_Student_Activity::META_REPORT'           => 'wpcpm_last_report_save',
 	'WPCPM_Student_Activity::META_EDITED'           => 'wpcpm_report_edited',
 	'WPCPM_Student_Activity::META_TALKED'           => 'wpcpm_student_talked',
+	'WPCPM_Impact_Consent::META'                    => 'wpcpm_impact_shown',
+	'WPCPM_Impact_Consent::META_BEFORE'             => 'wpcpm_impact_before',
 );
 
 ck( 'the names seeded above are the ones the classes declare', array_map( 'declared', array_keys( $names ) ), array_values( $names ) );
@@ -1645,6 +1649,8 @@ $GLOBALS['umeta'][ $student ] = array(
 	'nickname'               => 'student-one',
 );
 $GLOBALS['umeta'][ $student ]['wpcpm_checklist_ticks'] = array( 'welcome' => 1792000000 ); // WPCPM_Student_Checklist::META_TICKS.
+$GLOBALS['umeta'][ $student ]['wpcpm_impact_shown']    = 1792000000;                         // WPCPM_Impact_Consent::META.
+$GLOBALS['umeta'][ $student ]['wpcpm_impact_before']   = 'adaexample';                       // WPCPM_Impact_Consent::META_BEFORE.
 $GLOBALS['opts']['wpcpm_student_checklist_on_since'] = 1792000000;                         // WPCPM_Student_Checklist::OPT_ON_SINCE.
 $GLOBALS['opts']['wpcpm_start_here_page_id']         = 41;                                 // WPCPM_Start_Pages::OPT_START.
 $GLOBALS['opts']['wpcpm_team_matcher_page_id']       = 42;                                 // WPCPM_Start_Pages::OPT_MATCHER.
@@ -1658,7 +1664,7 @@ ck( 'module_uninstall_removes_checklist_data: the module\'s clean-up removes the
 	isset( $GLOBALS['opts']['wpcpm_team_matcher_page_id'] ),
 	isset( $GLOBALS['umeta'][ $student ]['wpcpm_checklist_ticks'] ),
 ), array( false, false, false, false ) );
-ck( 'module_uninstall_removes_activity_records: the module\'s clean-up removes the report save, the Airtable edit, the talked stamp with who pressed it, and the reminder, and the account\'s own row stays', $GLOBALS['umeta'][ $student ], array( 'nickname' => 'student-one' ) );
+ck( 'module_uninstall_removes_activity_records: the module\'s clean-up removes the report save, the Airtable edit, the talked stamp with who pressed it, and the reminder, with a graduate\'s yes to the Student Impact page, and the account\'s own row stays', $GLOBALS['umeta'][ $student ], array( 'nickname' => 'student-one' ) );
 
 // The Learn copies have no constant: the class builds each name where it reads and writes it.
 $learn = (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-wpcpm-learn.php' );
