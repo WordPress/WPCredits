@@ -164,6 +164,9 @@ class WPCPM_Ability_Answers {
 	/** The highest page number a list takes: past it a number is no page, and is neither answered nor kept in the log. */
 	const PAGE_LAST = 1000000;
 
+	/** What a quiet student was last seen doing, by `WPCPM_Student_Activity::times()`'s kinds. */
+	const SEEN = array( 'sign_in', 'visit', 'report', 'edited', 'talked', 'call' );
+
 	/*
 	 * --------------------------------------------------------------------
 	 * The builders
@@ -1042,42 +1045,7 @@ class WPCPM_Ability_Answers {
 			$cohort = $input['cohort'];
 		}
 
-		$found = array();
-
-		if ( WPCPM_Mentors_Sync::is_record_id( $needle ) ) {
-			$row = WPCPM_Institutions_Index::row( $needle );
-
-			if ( is_array( $row ) && ! self::is_spam( isset( $row['stage'] ) ? $row['stage'] : '' ) ) {
-				$found[] = array(
-					'id'   => $needle,
-					'name' => WPCPM_Abilities::text( isset( $row['name'] ) ? $row['name'] : '' ),
-					'row'  => $row,
-				);
-			}
-		} elseif ( mb_strlen( $needle, 'UTF-8' ) >= self::NAME_MIN ) {
-			foreach ( WPCPM_Institutions_Index::rows() as $id => $row ) {
-				$name = WPCPM_Abilities::text( is_array( $row ) && isset( $row['name'] ) ? $row['name'] : '' );
-
-				if ( is_array( $row ) && ! self::is_spam( isset( $row['stage'] ) ? $row['stage'] : '' ) && false !== ( function_exists( 'mb_stripos' ) ? mb_stripos( $name, $needle, 0, 'UTF-8' ) : stripos( $name, $needle ) ) ) {
-					$found[] = array(
-						'id'   => (string) $id,
-						'name' => $name,
-						'row'  => $row,
-					);
-				}
-			}
-		}
-
-		// By name as the dashboards order names, accents and case aside, then by record ID.
-		usort(
-			$found,
-			static function ( $a, $b ) {
-				$order = WPCPM_Dashboards::compare_names( $a['name'], $b['name'] );
-
-				return 0 !== $order ? $order : strcmp( $a['id'], $b['id'] );
-			}
-		);
-
+		$found   = self::schools_meant( $needle );
 		$more    = count( $found ) > self::MATCHES_MAX;
 		$found   = array_slice( $found, 0, self::MATCHES_MAX );
 		$matches = array();
@@ -1168,6 +1136,80 @@ class WPCPM_Ability_Answers {
 				'institutions_read_at' => WPCPM_Abilities::time( WPCPM_Institutions_Index::read()['read'] ),
 			),
 			'records' => $records,
+		);
+	}
+
+	/**
+	 * The institutions a record ID or part of a name means, by name A to Z as the dashboards order names, then by record
+	 * ID. A record marked Spam (`is_spam()`) is never one of them.
+	 *
+	 * @param string $needle What was asked, cleaned: a record ID, or three or more characters of a name.
+	 * @return array[] Rows: `id`, `name` and `row`, the institutions index's.
+	 */
+	private static function schools_meant( $needle ) {
+		$found = array();
+
+		if ( WPCPM_Mentors_Sync::is_record_id( $needle ) ) {
+			$row = WPCPM_Institutions_Index::row( $needle );
+
+			if ( is_array( $row ) && ! self::is_spam( isset( $row['stage'] ) ? $row['stage'] : '' ) ) {
+				$found[] = array(
+					'id'   => $needle,
+					'name' => WPCPM_Abilities::text( isset( $row['name'] ) ? $row['name'] : '' ),
+					'row'  => $row,
+				);
+			}
+		} elseif ( mb_strlen( $needle, 'UTF-8' ) >= self::NAME_MIN ) {
+			foreach ( WPCPM_Institutions_Index::rows() as $id => $row ) {
+				$name = WPCPM_Abilities::text( is_array( $row ) && isset( $row['name'] ) ? $row['name'] : '' );
+
+				if ( is_array( $row ) && ! self::is_spam( isset( $row['stage'] ) ? $row['stage'] : '' ) && false !== ( function_exists( 'mb_stripos' ) ? mb_stripos( $name, $needle, 0, 'UTF-8' ) : stripos( $name, $needle ) ) ) {
+					$found[] = array(
+						'id'   => (string) $id,
+						'name' => $name,
+						'row'  => $row,
+					);
+				}
+			}
+		}
+
+		// By name as the dashboards order names, accents and case aside, then by record ID.
+		usort(
+			$found,
+			static function ( $a, $b ) {
+				$order = WPCPM_Dashboards::compare_names( $a['name'], $b['name'] );
+
+				return 0 !== $order ? $order : strcmp( $a['id'], $b['id'] );
+			}
+		);
+
+		return $found;
+	}
+
+	/**
+	 * The one institution a list of its students is asked for, and the ones the words mean.
+	 *
+	 * Words that mean several institutions choose none, so nobody of the wrong school is ever listed: the institutions are
+	 * given, at most five, and the next call names one by its record ID.
+	 *
+	 * @param array $input The call's input.
+	 * @return array `id` (the record ID of the one meant, or ''), `schools` (each as `school()` gives one) and `more`.
+	 */
+	private static function school_asked( array $input ) {
+		$found = self::schools_meant( isset( $input['institution'] ) ? WPCPM_Abilities::text( $input['institution'] ) : '' );
+		$given = array();
+
+		foreach ( array_slice( $found, 0, self::MATCHES_MAX ) as $match ) {
+			$given[] = array(
+				'record_id' => $match['id'],
+				'name'      => $match['name'],
+			);
+		}
+
+		return array(
+			'id'      => 1 === count( $found ) ? $found[0]['id'] : '',
+			'schools' => $given,
+			'more'    => count( $found ) > self::MATCHES_MAX,
 		);
 	}
 
@@ -1614,6 +1656,221 @@ class WPCPM_Ability_Answers {
 				'on_site'  => $here,
 			),
 			'records' => array_column( $rows, 'record_id' ),
+		);
+	}
+
+	/**
+	 * `wpcpm/institution-students`: one institution's students, 25 a page, group by group as the Institution Dashboard
+	 * keeps them, in each group the latest start first and then by record ID (owner, 31 December 2026).
+	 *
+	 * The groups are the roster's (`WPCPM_Roster_Index::groups()`), which `institutions()` counts, so the numbers of the two
+	 * answers are the same for the same institution and semester. The mentor is the one on the enrollment's own record:
+	 * `students()` tells a mentor on one track alone, since it reads the account.
+	 *
+	 * Nothing of the person goes out, as in `waiting_students()`: a student is their record ID and the address of their page.
+	 *
+	 * @param mixed $input `institution`, a record ID or part of a name (`school_asked()`); optional `cohort`, `group` (one
+	 *                     of `GROUPS`) and `page`. A semester or a group that is none is read as none asked.
+	 * @return array `answer` and `records` (the record IDs of the institutions given, then of the students listed).
+	 */
+	public static function institution_students( $input = null ) {
+		$input  = is_array( $input ) ? $input : array();
+		$asked  = self::school_asked( $input );
+		$cohort = isset( $input['cohort'] ) && WPCPM_Cohort::is_key( $input['cohort'] ) && WPCPM_Cohort::NONE !== $input['cohort'] ? $input['cohort'] : '';
+		$group  = isset( $input['group'] ) && in_array( $input['group'], self::GROUPS, true ) ? $input['group'] : null;
+		$page   = self::page_asked( $input );
+		$here   = self::keeps_people();
+		$groups = $here && '' !== $asked['id'] ? WPCPM_Roster_Index::groups( $asked['id'], $cohort ) : array();
+		$counts = array();
+		$queue  = array();
+
+		foreach ( self::GROUPS as $each ) {
+			$students        = isset( $groups[ $each ] ) ? (array) $groups[ $each ] : array();
+			$counts[ $each ] = count( $students );
+
+			if ( null === $group || $group === $each ) {
+				$queue = array_merge( $queue, self::latest_first( $students, $each ) );
+			}
+		}
+
+		$total   = count( $queue );
+		$queue   = array_slice( $queue, ( $page - 1 ) * self::PAGE_ROWS, self::PAGE_ROWS );
+		$records = array() === $queue ? array() : self::enrollments_on_record();
+		$rows    = array();
+
+		foreach ( $queue as $one ) {
+			$row    = $one['row'];
+			$start  = self::day( isset( $row['start'] ) ? $row['start'] : '' );
+			$rows[] = array(
+				'record_id'        => $one['key'],
+				'page_url'         => self::student_page( $one['key'] ),
+				'group'            => $one['group'],
+				'status'           => WPCPM_Abilities::text( isset( $row['status'] ) ? $row['status'] : '' ),
+				'cohort'           => null === $start ? null : WPCPM_Cohort::key( $start ),
+				'start'            => $start,
+				'end'              => self::day( isset( $row['end'] ) ? $row['end'] : '' ),
+				'hours'            => self::hours( isset( $row['hours'] ) ? $row['hours'] : '' ),
+				'team'             => WPCPM_Abilities::text( isset( $row['team'] ) ? $row['team'] : '' ),
+				'mentor_record_id' => self::mentor_on_record( $records, $one['key'] ),
+			);
+		}
+
+		return array(
+			'answer'  => array(
+				'institution' => '' !== $asked['id'] ? $asked['schools'][0] : null,
+				'schools'     => $asked['schools'],
+				'more'        => $asked['more'],
+				'cohort'      => '' !== $cohort ? $cohort : null,
+				'group'       => $group,
+				'counts'      => $counts,
+				'students'    => $rows,
+				'total'       => $total,
+				'page'        => $page,
+				'pages'       => max( 1, (int) ceil( $total / self::PAGE_ROWS ) ),
+				'on_site'     => $here,
+				'read_at'     => WPCPM_Abilities::time( WPCPM_Roster_Index::counts()['read'] ),
+			),
+			'records' => array_merge( array_column( $asked['schools'], 'record_id' ), array_column( $rows, 'record_id' ) ),
+		);
+	}
+
+	/**
+	 * One group's students, the latest start first, those with no start last, then by record ID.
+	 *
+	 * @param array[] $students The group's rows, by record ID.
+	 * @param string  $group    The group.
+	 * @return array[] Rows: `key`, `group` and `row`.
+	 */
+	private static function latest_first( array $students, $group ) {
+		$out = array();
+
+		foreach ( $students as $key => $row ) {
+			if ( is_array( $row ) ) {
+				$out[] = array(
+					'key'   => (string) $key,
+					'group' => $group,
+					'row'   => $row,
+					'start' => (string) self::day( isset( $row['start'] ) ? $row['start'] : '' ),
+				);
+			}
+		}
+
+		usort(
+			$out,
+			static function ( $a, $b ) {
+				return $a['start'] !== $b['start'] ? strcmp( $b['start'], $a['start'] ) : strcmp( $a['key'], $b['key'] );
+			}
+		);
+
+		return $out;
+	}
+
+	/**
+	 * The enrollments of the site's own record, by key, as the Administrator Dashboard's lists read them.
+	 *
+	 * @return array[]
+	 */
+	private static function enrollments_on_record() {
+		$list = WPCPM_People_Views::list_view();
+
+		return isset( $list['enrollments'] ) && is_array( $list['enrollments'] ) ? array_column( $list['enrollments'], null, 'key' ) : array();
+	}
+
+	/**
+	 * The mentor an enrollment names on the site's record.
+	 *
+	 * @param array[] $records `enrollments_on_record()`.
+	 * @param string  $key     The enrollment's key.
+	 * @return string|null The mentor's record ID; null for none, and for a value that is no mentor's record ID.
+	 */
+	private static function mentor_on_record( array $records, $key ) {
+		$mentor = isset( $records[ $key ]['mentor'] ) && is_scalar( $records[ $key ]['mentor'] ) ? trim( (string) $records[ $key ]['mentor'] ) : '';
+
+		return WPCPM_People_Keys::is_mentor_key( $mentor ) ? $mentor : null;
+	}
+
+	/**
+	 * `wpcpm/quiet-students`: the students gone quiet, 25 a page, the longest quiet first (owner, 31 December 2026).
+	 *
+	 * They are the ones the Students gone quiet page lists (`WPCPM_Student_Flags::snapshot()`), made once a night: a test
+	 * institution's are left out, and `made_at` says when. While the setting is off there is no list. The institution and the
+	 * mentor are read from the enrollment's record.
+	 *
+	 * Nothing of the person goes out, as in `waiting_students()`.
+	 *
+	 * @param mixed $input Optional `institution` (`school_asked()`), `without_mentor` and `page`. An institution that is
+	 *                     given and means none, or several, lists nobody: it is never read as nothing asked.
+	 * @return array `answer` and `records` (the record IDs of the institutions given, then of the students listed).
+	 */
+	public static function quiet_students( $input = null ) {
+		$input   = is_array( $input ) ? $input : array();
+		$chosen  = array_key_exists( 'institution', $input );
+		$asked   = self::school_asked( $input );
+		$alone   = isset( $input['without_mentor'] ) && in_array( $input['without_mentor'], array( true, 1, '1', 'true' ), true );
+		$page    = self::page_asked( $input );
+		$here    = self::keeps_people();
+		$list    = $here ? WPCPM_Student_Flags::snapshot() : array(
+			'at'   => 0,
+			'rows' => array(),
+		);
+		$records = array() === $list['rows'] ? array() : self::enrollments_on_record();
+		$queue   = array();
+
+		foreach ( $list['rows'] as $row ) {
+			if ( ! is_array( $row ) || ! empty( $row['test'] ) ) {
+				continue;
+			}
+
+			$key    = isset( $row['record'] ) && is_scalar( $row['record'] ) ? trim( (string) $row['record'] ) : '';
+			$key    = WPCPM_People_Keys::is_enrollment_key( $key ) ? $key : '';
+			$school = isset( $records[ $key ]['institution'] ) ? (string) $records[ $key ]['institution'] : '';
+			$mentor = self::mentor_on_record( $records, $key );
+
+			if ( ( $chosen && ( '' === $asked['id'] || $school !== $asked['id'] ) ) || ( $alone && null !== $mentor ) ) {
+				continue;
+			}
+
+			$queue[] = array(
+				'key'    => $key,
+				'school' => $school,
+				'mentor' => $mentor,
+				'row'    => $row,
+			);
+		}
+
+		$total = count( $queue );
+		$rows  = array();
+
+		foreach ( array_slice( $queue, ( $page - 1 ) * self::PAGE_ROWS, self::PAGE_ROWS ) as $one ) {
+			$row    = $one['row'];
+			$kind   = isset( $row['last_kind'] ) ? $row['last_kind'] : '';
+			$rows[] = array(
+				'record_id'        => '' !== $one['key'] ? $one['key'] : null,
+				'page_url'         => '' !== $one['key'] ? self::student_page( $one['key'] ) : null,
+				'institution'      => self::school( $one['school'] ),
+				'days_quiet'       => isset( $row['days'] ) ? (int) $row['days'] : 0,
+				'quiet_since'      => self::date_of( isset( $row['last_at'] ) ? $row['last_at'] : 0 ),
+				'last_seen'        => in_array( $kind, self::SEEN, true ) ? $kind : null,
+				'mentor_record_id' => $one['mentor'],
+				'reminded_on'      => self::date_of( isset( $row['reminded_at'] ) ? $row['reminded_at'] : 0 ),
+			);
+		}
+
+		return array(
+			'answer'  => array(
+				'switched_on' => WPCPM_Student_Flags::MODE_OFF !== WPCPM_Student_Flags::mode(),
+				'days'        => WPCPM_Student_Flags::threshold(),
+				'made_at'     => WPCPM_Abilities::time( $list['at'] ),
+				'institution' => '' !== $asked['id'] ? $asked['schools'][0] : null,
+				'schools'     => $asked['schools'],
+				'more'        => $asked['more'],
+				'students'    => $rows,
+				'total'       => $total,
+				'page'        => $page,
+				'pages'       => max( 1, (int) ceil( $total / self::PAGE_ROWS ) ),
+				'on_site'     => $here,
+			),
+			'records' => array_values( array_filter( array_merge( array_column( $asked['schools'], 'record_id' ), array_column( $rows, 'record_id' ) ) ) ),
 		);
 	}
 
@@ -3014,6 +3271,21 @@ class WPCPM_Ability_Answers {
 	 */
 
 	/**
+	 * The page a list of students takes.
+	 *
+	 * @return array
+	 */
+	private static function page_of_students() {
+		return array(
+			'type'        => 'integer',
+			'minimum'     => 1,
+			'maximum'     => self::PAGE_LAST,
+			'default'     => 1,
+			'description' => __( 'The page to read, from one; 25 students per page.', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * What an ability takes, for `wp_register_ability()`'s `input_schema`.
 	 *
 	 * Two abilities take nothing and declare nothing. The engagement summary's input is optional, so its
@@ -3088,17 +3360,60 @@ class WPCPM_Ability_Answers {
 			);
 		}
 
+		if ( 'institution_students' === $method ) {
+			return array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'institution' => array(
+						'type'        => 'string',
+						'minLength'   => self::NAME_MIN,
+						'maxLength'   => WPCPM_Abilities::TEXT_MAX,
+						'description' => __( 'An institution\'s record ID, or three or more characters of its name. When the words mean more than one institution, the answer gives the institutions and no students: ask again with one record ID.', 'wpcredits-program-manager' ),
+					),
+					'group'       => array(
+						'type'        => 'string',
+						'enum'        => self::GROUPS,
+						'description' => __( 'One group alone: current, waiting (enrolled, with no report and no mentor yet), finished or not_started. Leave it out for all four.', 'wpcredits-program-manager' ),
+					),
+					'cohort'      => array(
+						'type'        => 'string',
+						'pattern'     => '^\d{4}-H[12]$',
+						'description' => __( 'A semester, YYYY-H1 for January to June or YYYY-H2 for July to December, by the day the student starts. Leave it out for every semester.', 'wpcredits-program-manager' ),
+					),
+					'page'        => self::page_of_students(),
+				),
+				'required'             => array( 'institution' ),
+				'additionalProperties' => false,
+			);
+		}
+
+		if ( 'quiet_students' === $method ) {
+			return array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'institution'    => array(
+						'type'        => 'string',
+						'minLength'   => self::NAME_MIN,
+						'maxLength'   => WPCPM_Abilities::TEXT_MAX,
+						'description' => __( 'One institution\'s students alone: its record ID, or three or more characters of its name. When the words mean more than one institution, the answer gives the institutions and no students: ask again with one record ID. Leave it out for every institution.', 'wpcredits-program-manager' ),
+					),
+					'without_mentor' => array(
+						'type'        => 'boolean',
+						'default'     => false,
+						'description' => __( 'True for the students without a mentor alone.', 'wpcredits-program-manager' ),
+					),
+					'page'           => self::page_of_students(),
+				),
+				'additionalProperties' => false,
+				'default'              => array(),
+			);
+		}
+
 		if ( 'waiting_students' === $method ) {
 			return array(
 				'type'                 => 'object',
 				'properties'           => array(
-					'page' => array(
-						'type'        => 'integer',
-						'minimum'     => 1,
-						'maximum'     => self::PAGE_LAST,
-						'default'     => 1,
-						'description' => __( 'The page to read, from one; 25 students per page.', 'wpcredits-program-manager' ),
-					),
+					'page' => self::page_of_students(),
 				),
 				'additionalProperties' => false,
 				'default'              => array(),
@@ -3261,6 +3576,12 @@ class WPCPM_Ability_Answers {
 
 			case 'waiting_students':
 				return self::waiting_students_schema();
+
+			case 'quiet_students':
+				return self::quiet_students_schema();
+
+			case 'institution_students':
+				return self::institution_students_schema();
 
 			case 'mentors':
 				return self::mentors_schema();
@@ -3773,6 +4094,121 @@ class WPCPM_Ability_Answers {
 				),
 			) + self::pages_schema( __( 'How many students wait for a decision, as the Administrator Dashboard counts them: a test institution\'s are left out.', 'wpcredits-program-manager' ) ) + array(
 				'on_site' => self::here_schema(),
+			)
+		);
+	}
+
+	/**
+	 * The keys that say which institution a list of students is of (`school_asked()`).
+	 *
+	 * @param string $institution What `institution` says.
+	 * @return array
+	 */
+	private static function school_asked_schema( $institution ) {
+		$one = self::school_schema( '' );
+
+		$one['type'] = 'object';
+		unset( $one['description'] );
+
+		return array(
+			'institution' => self::school_schema( $institution ),
+			'schools'     => array(
+				'type'        => 'array',
+				'description' => __( 'The institutions the words meant, at most five, by name. When there are two or more, no students are listed: ask again with one record ID.', 'wpcredits-program-manager' ),
+				'items'       => $one,
+			),
+			'more'        => self::described( array( 'type' => 'boolean' ), __( 'Whether the words meant more institutions than are given.', 'wpcredits-program-manager' ) ),
+		);
+	}
+
+	/**
+	 * The schema of `institution_students()`.
+	 *
+	 * @return array
+	 */
+	private static function institution_students_schema() {
+		$student = self::object(
+			array(
+				'record_id'        => self::text_of( __( 'The student\'s record ID. An Administrator puts the name to it by opening page_url.', 'wpcredits-program-manager' ) ),
+				'page_url'         => self::address_of( __( 'The address of the student\'s page on the Administrator Dashboard. It is the site\'s own address, never text from a record. Null while that page is not published.', 'wpcredits-program-manager' ) ),
+				'group'            => self::described(
+					array(
+						'type' => 'string',
+						'enum' => self::GROUPS,
+					),
+					__( 'The group the Institution Dashboard keeps the student in: current, waiting (enrolled, with no report and no mentor yet), finished or not_started.', 'wpcredits-program-manager' )
+				),
+				'status'           => self::text_of( __( 'The track or the state the student is in, as the record spells it; empty when none is.', 'wpcredits-program-manager' ) ),
+				'cohort'           => self::name_or_none( __( 'The semester the student starts in, YYYY-H1 or YYYY-H2; null when there is no start date.', 'wpcredits-program-manager' ) ),
+				'start'            => self::date_of_day( __( 'The day the student starts or started, as Y-m-d; null when none is on record.', 'wpcredits-program-manager' ) ),
+				'end'              => self::date_of_day( __( 'The day the student ends or ended, as Y-m-d; null when none is on record.', 'wpcredits-program-manager' ) ),
+				'hours'            => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours recorded, a fraction for some; null when none are.', 'wpcredits-program-manager' ) ),
+				'team'             => self::text_of( __( 'The contribution team; empty when none is recorded.', 'wpcredits-program-manager' ) ),
+				'mentor_record_id' => self::name_or_none( __( 'The record ID of the student\'s mentor, as mentor-students takes it; null when they have none.', 'wpcredits-program-manager' ) ),
+			)
+		);
+
+		$counts = array();
+
+		foreach ( self::GROUPS as $group ) {
+			$counts[ $group ] = array( 'type' => 'integer' );
+		}
+
+		return self::object(
+			self::school_asked_schema( __( 'The institution whose students are listed; null when the words meant none, or more than one.', 'wpcredits-program-manager' ) ) + array(
+				'cohort'   => self::name_or_none( __( 'The semester asked for; null for every semester.', 'wpcredits-program-manager' ) ),
+				'group'    => self::name_or_none( __( 'The group asked for; null for all four.', 'wpcredits-program-manager' ) ),
+				'counts'   => self::described( self::object( $counts ), __( 'How many students the institution has in each group, in the semester asked for, whichever group is listed. They are the numbers institution-summary gives.', 'wpcredits-program-manager' ) ),
+				'students' => array(
+					'type'        => 'array',
+					'description' => __( 'The students on this page, at most 25: the current ones first, then those waiting, finished and not started, in each group the latest start first. No one is named.', 'wpcredits-program-manager' ),
+					'items'       => $student,
+				),
+			) + self::pages_schema( __( 'How many students are in the group asked for, or in all four.', 'wpcredits-program-manager' ) ) + array(
+				'on_site'  => self::here_schema(),
+				'read_at'  => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'When the students\' groups were last written; null for never.', 'wpcredits-program-manager' ) ),
+			)
+		);
+	}
+
+	/**
+	 * The schema of `quiet_students()`.
+	 *
+	 * @return array
+	 */
+	private static function quiet_students_schema() {
+		$student = self::object(
+			array(
+				'record_id'        => self::name_or_none( __( 'The student\'s record ID. An Administrator puts the name to it by opening page_url. Null for a row of the list without one.', 'wpcredits-program-manager' ) ),
+				'page_url'         => self::address_of( __( 'The address of the student\'s page on the Administrator Dashboard. It is the site\'s own address, never text from a record. Null while that page is not published.', 'wpcredits-program-manager' ) ),
+				'institution'      => self::school_schema( __( 'The student\'s institution; null when the record names none.', 'wpcredits-program-manager' ) ),
+				'days_quiet'       => self::integer( __( 'How many days the student had been quiet when the list was made.', 'wpcredits-program-manager' ) ),
+				'quiet_since'      => self::date_of_day( __( 'The day the count runs from, in UTC: the day the student was last seen, or, when last_seen is null, the day their track started or their account was made.', 'wpcredits-program-manager' ) ),
+				'last_seen'        => self::described(
+					array(
+						'type' => array( 'string', 'null' ),
+						'enum' => array_merge( self::SEEN, array( null ) ),
+					),
+					__( 'What the student was last seen doing: sign_in, visit (the site), report (saved their report), edited (their report), talked (somebody of the program noted that they talked) or call (a mentor call or group session). Null when nothing was seen since the track started.', 'wpcredits-program-manager' )
+				),
+				'mentor_record_id' => self::name_or_none( __( 'The record ID of the student\'s mentor, as mentor-students takes it; null when they have none.', 'wpcredits-program-manager' ) ),
+				'reminded_on'      => self::date_of_day( __( 'The day the site reminded the student by email since they went quiet, in UTC; null when it has not.', 'wpcredits-program-manager' ) ),
+			)
+		);
+
+		return self::object(
+			array(
+				'switched_on' => self::described( array( 'type' => 'boolean' ), __( 'Whether the site looks for students gone quiet. When it is false there is no list: the students may be quiet all the same.', 'wpcredits-program-manager' ) ),
+				'days'        => self::integer( __( 'After how many days without being seen a student counts as quiet, as the setting says.', 'wpcredits-program-manager' ) ),
+				'made_at'     => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'When the list was made. It is made once a night, so somebody seen since is still on it. Null when no list has been made.', 'wpcredits-program-manager' ) ),
+			) + self::school_asked_schema( __( 'The institution whose students are listed; null when none was asked for, or the words meant none or more than one.', 'wpcredits-program-manager' ) ) + array(
+				'students'    => array(
+					'type'        => 'array',
+					'description' => __( 'The students on this page, at most 25, the longest quiet first. No one is named.', 'wpcredits-program-manager' ),
+					'items'       => $student,
+				),
+			) + self::pages_schema( __( 'How many students the list holds, for what was asked, as the Students gone quiet page counts them: a test institution\'s are left out.', 'wpcredits-program-manager' ) ) + array(
+				'on_site'     => self::here_schema(),
 			)
 		);
 	}

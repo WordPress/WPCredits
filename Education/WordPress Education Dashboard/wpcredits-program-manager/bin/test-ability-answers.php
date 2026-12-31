@@ -4730,5 +4730,178 @@ foreach ( array(
 }
 readers_reset();
 
+echo "\n=== One institution's students (wpcpm/institution-students) ===\n";
+
+/** The school every check below asks for, emptied of the fixtures' students. */
+function school_of_students() {
+	readers_reset();
+	$GLOBALS['site_on']           = true;
+	$GLOBALS['readers']['groups'] = array();
+	return 'recINST0000000001';
+}
+
+$school = school_of_students();
+$PUPILS = array(
+	readers_school_student( 1, $school, 'current', array( 'status' => "Contributor\u{200B} Track", 'start' => '2026-09-14', 'end' => '2027-01-29', 'team' => 'Polyglots', 'hours' => '42.5', 'mentor' => 'mntSCHL0000000001' ) ),
+	readers_school_student( 2, $school, 'current', array( 'status' => 'Contributor Track', 'start' => '2026-11-02', 'mentor' => 'recMENT0000000001' ) ),
+	readers_school_student( 3, $school, 'waiting', array( 'status' => 'Developer Track' ) ),
+	readers_school_student( 4, $school, 'finished', array( 'status' => 'Graduated', 'start' => '2026-02-02', 'hours' => '150', 'mentor' => 'mentor-one@example.test' ) ),
+	readers_school_student( 5, $school, 'not_started', array( 'status' => '' ) ),
+	readers_school_student( 6, $school, 'current', array( 'status' => 'Contributor Track', 'start' => '2026-11-02' ) ),
+);
+$built = build( 'institution_students', array( 'institution' => $school ) );
+$a     = plain( $built['answer'] );
+ck( 'the answer\'s keys, in the order the schema lists them', array_keys( $a ), array( 'institution', 'schools', 'more', 'cohort', 'group', 'counts', 'students', 'total', 'page', 'pages', 'on_site', 'read_at' ) );
+ck( 'the school asked for is named, and is the one that matched', array( $a['institution'], $a['schools'], $a['more'] ), array( array( 'record_id' => $school, 'name' => 'University of Example' ), array( array( 'record_id' => $school, 'name' => 'University of Example' ) ), false ) );
+ck( 'how many in each group, whichever is listed', $a['counts'], array( 'current' => 3, 'waiting' => 1, 'finished' => 1, 'not_started' => 1 ) );
+ck( 'group by group, the latest start first and then by record ID', array_column( $a['students'], 'record_id' ), array( 'enrSCHL0000000002', 'enrSCHL0000000006', 'enrSCHL0000000001', 'enrSCHL0000000003', 'enrSCHL0000000004', 'enrSCHL0000000005' ) );
+ck( 'a student, with everything on their track', $a['students'][2], array(
+	'record_id'        => 'enrSCHL0000000001',
+	'page_url'         => 'https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=enrSCHL0000000001',
+	'group'            => 'current',
+	'status'           => 'Contributor Track',
+	'cohort'           => '2026-H2',
+	'start'            => '2026-09-14',
+	'end'              => '2027-01-29',
+	'hours'            => 42.5,
+	'team'             => 'Polyglots',
+	'mentor_record_id' => 'mntSCHL0000000001',
+) );
+ck( 'one with nothing on record: null and empty, never an error', array_slice( $a['students'][5], 2 ), array( 'group' => 'not_started', 'status' => '', 'cohort' => null, 'start' => null, 'end' => null, 'hours' => null, 'team' => '', 'mentor_record_id' => null ) );
+ck( 'a mentor kept as anything but a record ID is not given', $a['students'][4]['mentor_record_id'], null );
+ck( 'six students, one page, read when the rosters were', array( $a['total'], $a['page'], $a['pages'], $a['on_site'], $a['cohort'], $a['group'], $a['read_at'] ), array( 6, 1, 1, true, null, null, '2026-10-24T03:00:00+00:00' ) );
+ck( 'the records that went out: the school, then the students listed', $built['records'], array_merge( array( $school ), array_column( $a['students'], 'record_id' ) ) );
+people_walk( 'a school\'s six students', $built, $PUPILS );
+ck( 'the numbers are the ones institution-summary gives for the same school', $a['counts'], array_intersect_key( plain( build( 'institutions', array( 'institution' => $school ) )['answer'] )['matches'][0]['students'], $a['counts'] ) );
+
+$one = plain( build( 'institution_students', array( 'institution' => 'versity of exam', 'group' => 'finished' ) )['answer'] );
+ck( 'by part of its name, one group alone: that group is listed and counted, and every group\'s number stays', array( $one['institution']['record_id'], $one['group'], array_column( $one['students'], 'record_id' ), $one['total'], $one['counts']['current'] ), array( $school, 'finished', array( 'enrSCHL0000000004' ), 1, 3 ) );
+ck( 'a group that is none of the four is read as none asked', array( plain( build( 'institution_students', array( 'institution' => $school, 'group' => 'graduates' ) )['answer'] )['group'], plain( build( 'institution_students', array( 'institution' => $school, 'group' => array( 'current' ) ) )['answer'] )['total'] ), array( null, 6 ) );
+
+$built = build( 'institution_students', array( 'institution' => 'university' ) );
+$many  = plain( $built['answer'] );
+ck( 'words that mean two schools: both are named and nobody is listed', array( $many['institution'], count( $many['schools'] ) > 1, $many['students'], $many['total'], $many['counts'] ), array( null, true, array(), 0, array( 'current' => 0, 'waiting' => 0, 'finished' => 0, 'not_started' => 0 ) ) );
+ck( 'the schools are the ones institution-summary finds, in its order, and only they went out', array( $many['schools'], $built['records'] ), array(
+	array_map( static function ( $match ) { return array( 'record_id' => $match['record_id'], 'name' => $match['name'] ); }, plain( build( 'institutions', array( 'institution' => 'university' ) )['answer'] )['matches'] ),
+	array_column( $many['schools'], 'record_id' ),
+) );
+foreach ( array( 'no school' => 'Zzzz', 'two letters' => 'Un', 'nothing' => '', 'a list' => array( $school ), 'a record nobody has' => 'recNOBODY00000001' ) as $label => $asked ) {
+	$none = plain( build( 'institution_students', array( 'institution' => $asked ) )['answer'] );
+	ck( "$label: no school and no students", array( $none['institution'], $none['schools'], $none['students'], $none['total'], $none['pages'] ), array( null, array(), array(), 0, 1 ) );
+}
+ck( 'and with no input at all the same', plain( build( 'institution_students' )['answer'] )['schools'], array() );
+$GLOBALS['readers']['institutions']['rows'][ $school ]['stage'] = 'SPAM';
+ck( 'a school marked Spam is found by nothing', array( plain( build( 'institution_students', array( 'institution' => $school ) )['answer'] )['schools'], plain( build( 'institution_students', array( 'institution' => 'University of Example' ) )['answer'] )['students'] ), array( array(), array() ) );
+
+$school = school_of_students();
+for ( $n = 1; $n <= 27; $n++ ) {
+	readers_school_student( $n, $school, 'current', array( 'status' => 'Contributor Track', 'start' => '2026-09-14' ) );
+}
+$GLOBALS['readers']['groups'][ $school ]['2026-H1'] = array( 'current' => array(), 'waiting' => array(), 'finished' => array_slice( $GLOBALS['readers']['groups'][ $school ]['all']['current'], 0, 2, true ), 'not_started' => array() );
+$first  = build( 'institution_students', array( 'institution' => $school ) );
+$second = plain( build( 'institution_students', array( 'institution' => $school, 'page' => 2 ) )['answer'] );
+ck( '27 students: 25 on the first page and two on the second', array( count( $first['answer']['students'] ), $first['answer']['pages'], array_column( $second['students'], 'record_id' ), $second['total'] ), array( 25, 2, array( 'enrSCHL0000000026', 'enrSCHL0000000027' ), 27 ) );
+$past = plain( build( 'institution_students', array( 'institution' => $school, 'cohort' => '2026-H1' ) )['answer'] );
+ck( 'one semester alone: its students, its numbers and its name', array( $past['cohort'], $past['total'], $past['counts'] ), array( '2026-H1', 2, array( 'current' => 0, 'waiting' => 0, 'finished' => 2, 'not_started' => 0 ) ) );
+ck( 'a semester that is none is read as every semester', plain( build( 'institution_students', array( 'institution' => $school, 'cohort' => '2026-H9' ) )['answer'] )['total'], 27 );
+$GLOBALS['site_on'] = false;
+$off = build( 'institution_students', array( 'institution' => $school ) );
+ck( 'a site that keeps no records of people lists none, and says so', array( $off['answer']['on_site'], $off['answer']['students'], $off['answer']['total'], array_sum( (array) $off['answer']['counts'] ) ), array( false, array(), 0, 0 ) );
+$GLOBALS['site_on'] = true;
+
+echo "\n=== The students gone quiet (wpcpm/quiet-students) ===\n";
+
+$school = school_of_students();
+$PUPILS = array(
+	readers_school_student( 1, $school, 'current', array( 'mentor' => 'mntSCHL0000000001' ) ),
+	readers_school_student( 2, $school, 'current' ),
+	readers_school_student( 3, 'recINST0000000002', 'current', array( 'mentor' => 'mntSCHL0000000001' ) ),
+	readers_school_student( 4, $school, 'current' ),
+	readers_school_student( 5, '', 'current' ),
+);
+$GLOBALS['readers']['quiet']['at'] = 1798700400;
+readers_quiet_student( 1, 90, 'start' );
+readers_quiet_student( 3, 41, 'edited', array( 'reminded_at' => 1798700400 - 20 * DAY_IN_SECONDS ) );
+readers_quiet_student( 4, 40, 'visit', array( 'test' => true ) );
+readers_quiet_student( 2, 20, 'sign_in' );
+readers_quiet_student( 5, 14, 'something else' );
+$built = build( 'quiet_students' );
+$a     = plain( $built['answer'] );
+ck( 'the answer\'s keys, in the order the schema lists them', array_keys( $a ), array( 'switched_on', 'days', 'made_at', 'institution', 'schools', 'more', 'students', 'total', 'page', 'pages', 'on_site' ) );
+ck( 'the list\'s switch, its number of days, and when it was made', array( $a['switched_on'], $a['days'], $a['made_at'], $a['on_site'] ), array( true, 14, '2026-12-31T07:00:00+00:00', true ) );
+ck( 'the longest quiet first, as the page lists them, a test school\'s student left out', array_column( $a['students'], 'record_id' ), array( 'enrSCHL0000000001', 'enrSCHL0000000003', 'enrSCHL0000000002', 'enrSCHL0000000005' ) );
+ck( 'one never seen: the days count from the start, and nothing was last seen', $a['students'][0], array(
+	'record_id'        => 'enrSCHL0000000001',
+	'page_url'         => 'https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=enrSCHL0000000001',
+	'institution'      => array( 'record_id' => $school, 'name' => 'University of Example' ),
+	'days_quiet'       => 90,
+	'quiet_since'      => '2026-10-02',
+	'last_seen'        => null,
+	'mentor_record_id' => 'mntSCHL0000000001',
+	'reminded_on'      => null,
+) );
+ck( 'one who was seen and reminded', array_slice( $a['students'][1], 3 ), array( 'days_quiet' => 41, 'quiet_since' => '2026-11-20', 'last_seen' => 'edited', 'mentor_record_id' => 'mntSCHL0000000001', 'reminded_on' => '2026-12-11' ) );
+ck( 'one with no school and a kind this answer does not know', array( $a['students'][3]['institution'], $a['students'][3]['last_seen'], $a['students'][3]['mentor_record_id'] ), array( null, null, null ) );
+ck( 'four, on one page, with no school asked for', array( $a['total'], $a['page'], $a['pages'], $a['institution'], $a['schools'], $a['more'] ), array( 4, 1, 1, null, array(), false ) );
+ck( 'the records are the students listed', $built['records'], array_column( $a['students'], 'record_id' ) );
+people_walk( 'four quiet students', $built, $PUPILS );
+$one = build( 'quiet_students', array( 'institution' => 'university of example' ) );
+ck( 'one school\'s, by part of its name', array( $one['answer']['total'], $one['records'], plain( $one['answer'] )['institution']['record_id'] ), array( 2, array( $school, 'enrSCHL0000000001', 'enrSCHL0000000002' ), $school ) );
+$many = plain( build( 'quiet_students', array( 'institution' => 'university' ) )['answer'] );
+ck( 'words that mean two schools: both are named and nobody is listed', array( $many['institution'], count( $many['schools'] ) > 1, $many['students'], $many['total'] ), array( null, true, array(), 0 ) );
+$none = plain( build( 'quiet_students', array( 'institution' => 'Zzzz' ) )['answer'] );
+ck( 'words that mean no school list nobody, never everybody', array( $none['schools'], $none['students'], $none['total'] ), array( array(), array(), 0 ) );
+foreach ( array( 'a blank' => '  ', 'a list' => array( $school ), 'nothing' => null ) as $label => $asked ) {
+	ck( "$label as the school lists nobody either", plain( build( 'quiet_students', array( 'institution' => $asked ) )['answer'] )['total'], 0 );
+}
+ck( 'only those without a mentor', array_column( plain( build( 'quiet_students', array( 'without_mentor' => true ) )['answer'] )['students'], 'record_id' ), array( 'enrSCHL0000000002', 'enrSCHL0000000005' ) );
+ck( 'false, and anything that is no yes, lists all', array( build( 'quiet_students', array( 'without_mentor' => false ) )['answer']['total'], build( 'quiet_students', array( 'without_mentor' => 'false' ) )['answer']['total'], build( 'quiet_students', array( 'without_mentor' => array( true ) ) )['answer']['total'] ), array( 4, 4, 4 ) );
+
+unset( $GLOBALS['readers']['enrollment_list']['enrSCHL0000000005'] );
+readers_quiet_student( 6, 14, 'visit', array( 'record' => 'pupil-alpha@example.test' ) );
+$gone = build( 'quiet_students' );
+ck( 'one whose record is gone since the night stays counted, as on the page, with no school and no mentor; a record that is no key is not given', array( $gone['answer']['total'], $gone['records'], plain( $gone['answer'] )['students'][4]['record_id'], plain( $gone['answer'] )['students'][4]['page_url'] ), array( 5, array( 'enrSCHL0000000001', 'enrSCHL0000000003', 'enrSCHL0000000002', 'enrSCHL0000000005' ), null, null ) );
+
+$GLOBALS['readers']['quiet']['mode'] = 'off';
+$off = plain( build( 'quiet_students' )['answer'] );
+ck( 'the switch off: it says so, with no time and nobody', array( $off['switched_on'], $off['made_at'], $off['students'], $off['total'] ), array( false, null, array(), 0 ) );
+$GLOBALS['readers']['quiet'] = array( 'mode' => 'on', 'days' => 21, 'at' => 0, 'rows' => array() );
+$off = plain( build( 'quiet_students' )['answer'] );
+ck( 'on, and the first list not made yet', array( $off['switched_on'], $off['days'], $off['made_at'], $off['total'] ), array( true, 21, null, 0 ) );
+
+$school = school_of_students();
+$GLOBALS['readers']['quiet']['at'] = 1798700400;
+for ( $n = 1; $n <= 26; $n++ ) {
+	readers_school_student( $n, $school, 'current' );
+	readers_quiet_student( $n, 60 - $n );
+}
+$full = build( 'quiet_students', array( 'institution' => $school ) );
+ck( 'a full page of one institution names 26 records, and the log keeps as many, so nobody given out is missing from it', array( count( $full['records'] ), WPCPM_Abilities::LOG_MAX ), array( 26, 26 ) );
+$second = build( 'quiet_students', array( 'page' => 2 ) );
+ck( '26 quiet students: one on the second page', array( $second['answer']['total'], $second['answer']['pages'], $second['records'] ), array( 26, 2, array( 'enrSCHL0000000026' ) ) );
+$GLOBALS['site_on'] = false;
+$off = plain( build( 'quiet_students' )['answer'] );
+ck( 'a site that keeps no records of people lists none, and says so', array( $off['on_site'], $off['students'], $off['total'] ), array( false, array(), 0 ) );
+$GLOBALS['site_on'] = true;
+
+echo "\n--- The classes these two read still give what the stand-ins give ---\n";
+$flags = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-flags.php' );
+foreach ( array( 'mode', 'threshold', 'snapshot' ) as $method ) {
+	ck( "WPCPM_Student_Flags still gives $method()", 1 === preg_match( '/^\tpublic static function ' . $method . '\(/m', $flags ), true );
+}
+foreach ( array( 'record', 'days', 'last_at', 'last_kind', 'test', 'reminded_at' ) as $key ) {
+	ck( "and a row still holds $key", 1 === preg_match( "/^\t\t\t\t'" . $key . "'\s+=> /m", $flags ), true );
+}
+$list = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php' );
+$list = substr( $list, (int) strpos( $list, 'function list_enrollment_row(' ), 1800 );
+foreach ( array( 'key', 'institution', 'mentor' ) as $key ) {
+	ck( "a row of the list view still holds $key", 1 === preg_match( "/^\t\t\t'" . $key . "'\s+=> /m", $list ), true );
+}
+$activity = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-activity.php' );
+preg_match_all( "/^\t\t\\\$found\['([a-z_]+)'\]/m", $activity, $kinds );
+$allowed = array_filter( WPCPM_Ability_Answers::output_schema( 'quiet_students' )['properties']['students']['items']['properties']['last_seen']['enum'] ?? array() );
+ck( 'every kind of activity the site tells apart is one the answer can give, and no other', array( array_values( array_diff( $kinds[1], $allowed ) ), array_values( array_diff( $allowed, $kinds[1] ) ) ), array( array(), array() ) );
+readers_reset();
+
 printf( "\n%s\n", $fail ? "$fail FAILED" : 'ALL PASS' );
 exit( $fail ? 1 : 0 );

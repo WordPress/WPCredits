@@ -1388,9 +1388,11 @@ Claude can answer questions about:
 
 - the program's counts and what waits for an Administrator
 - the students who wait for a decision, one by one
+- the students gone quiet
 - mentor engagement and mentor applications
 - which mentors speak a language, know an area or live in a country
 - one institution, with the Administrator it is assigned to
+- one institution's students, group by group
 - the schools assigned to you, or to another Administrator
 - one student's tracks, with their languages, area of study, expected hours and the course they asked for
 - one mentor's students

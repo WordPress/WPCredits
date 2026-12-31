@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.160
+Stable tag: 1.123.161
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.161 =
+
+Claude access answers two more questions, and the mentor form asks for two hours a week.
+
+* Claude lists one institution's students, 25 at a time, for one group or all four and for one semester or all: each one's status, semester, dates, hours, contribution team and mentor, with how many students each group has.
+* Claude lists the students gone quiet, the longest quiet first, for every institution or one: how long, since when, what they were last seen doing, their mentor, and the day the site reminded them.
+* Both answers give people by record ID with a link to their page, never by name, and both count toward the limit on lookups of people. When the words mean more than one institution, Claude gets the institutions and no students.
+* The form for mentors asks for at least two hours a week, as its own help text says. A mentor already in the program keeps the hours on record.
 
 = 1.123.160 =
 

@@ -447,12 +447,17 @@ ck(
 	array( array( 'English', 'Polish' ), array( 'Core' ), array() )
 );
 $hours = array();
-foreach ( array( '2.5', '2.25', '3', '3.0', '2,5', '40', '1' ) as $typed ) {
+foreach ( array( '2.5', '2.25', '3', '3.0', '2,5', '40', '2' ) as $typed ) {
 	$hours[ $typed ] = WPCPM_Mentor_Application_Form::clean( 'hours', $typed )['value'];
 }
-ck( 'hours take a decimal, held to one place, a comma read as the point, and kept as the number they then read', $hours, array( '2.5' => '2.5', '2.25' => '2.3', '3' => '3', '3.0' => '3', '2,5' => '2.5', '40' => '40', '1' => '1' ) );
+ck( 'hours take a decimal, held to one place, a comma read as the point, and kept as the number they then read', $hours, array( '2.5' => '2.5', '2.25' => '2.3', '3' => '3', '3.0' => '3', '2,5' => '2.5', '40' => '40', '2' => '2' ) );
+// Mentoring asks for at least two hours a week (the owner, 31 Dec 2026), so the form takes no less. A mentor already in
+// the program who offers less keeps what is on record: that is the mentor's own page, not this form.
+ck( 'fewer than two hours a week is refused, two is taken',
+	array( WPCPM_Mentor_Application_Form::clean( 'hours', '1.9' )['problem'], WPCPM_Mentor_Application_Form::clean( 'hours', '2' )['problem'], WPCPM_Mentor_Application_Form::clean( 'hours', '2' )['value'] ?? null ),
+	array( 'below_min', '', '2' ) );
 ck(
-	'and are held between 1 and 40, a word refused, an empty answer left for requiredness',
+	'and are held between 2 and 40, a word refused, an empty answer left for requiredness',
 	array( WPCPM_Mentor_Application_Form::clean( 'hours', '0.5' )['problem'], WPCPM_Mentor_Application_Form::clean( 'hours', '40.1' )['problem'], WPCPM_Mentor_Application_Form::clean( 'hours', 'two' )['problem'], WPCPM_Mentor_Application_Form::clean( 'hours', '' )['value'], WPCPM_Mentor_Application_Form::clean( 'hours', array( '2' ) )['problem'] ),
 	array( 'below_min', 'above_max', 'not_a_number', '', 'not_scalar' )
 );
@@ -903,8 +908,8 @@ ck(
 	array( 39, 3, true, 2, true )
 );
 ck(
-	'the hours take a decimal to one place, in steps of a tenth, between 1 and 40, as the site keeps them',
-	1 === preg_match( '#<input type="number" id="wpcpm-mentor-application-hours" name="wpcpm_mentor_application\[hours\]" value="" min="1" max="40" step="0\.1" inputmode="decimal" required="required"#', $page ),
+	'the hours take a decimal to one place, in steps of a tenth, between 2 and 40, as the site keeps them',
+	1 === preg_match( '#<input type="number" id="wpcpm-mentor-application-hours" name="wpcpm_mentor_application\[hours\]" value="" min="2" max="40" step="0\.1" inputmode="decimal" required="required"#', $page ),
 	true
 );
 ck(
@@ -980,6 +985,16 @@ ck(
 	'a free text with a percent code is refused with the sentence that names it, and comes back in its box as typed',
 	array( $percent['outcome'], $percent['stash']['problems']['anything'] ?? null, false !== strpos( $drawn, 'and after each &quot;%&quot;, then send it again.' ), false !== strpos( $drawn, '>I get 10%cashback</textarea>' ) ),
 	array( 'again', 'markup', true, true )
+);
+
+reset_world();
+$one  = submit( answers( array( 'hours' => '1.5' ) ) );
+$_GET = array( WPCPM_Mentor_Application_Form::QUERY_STASH => substr( $one['url'], strpos( $one['url'], '=' ) + 1 ) );
+preg_match( '#<input[^>]*id="wpcpm-mentor-application-hours"[^>]*>#', WPCPM_Mentor_Application_Form::render(), $box );
+ck(
+	'hours under two are refused, and come back in their box as typed',
+	array( $one['outcome'], $one['stash']['problems']['hours'] ?? null, 1 === preg_match( '#value="1\.5"#', $box[0] ?? '' ) ),
+	array( 'again', 'below_min', true )
 );
 
 reset_world();

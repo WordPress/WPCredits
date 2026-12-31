@@ -428,6 +428,9 @@ function readers_reset() {
 		'queue_marks'  => array(),
 		// The mentors' records: the list view's rows, the records by post, and each mentor's current students.
 		'mentor_list'    => array(),
+		'enrollment_list' => array(),
+		// The nightly list of the students gone quiet, and its switch.
+		'quiet'          => array( 'mode' => 'preview', 'days' => 14, 'at' => 0, 'rows' => array() ),
 		'mentor_records' => array(),
 		'mentor_load'    => array(),
 		'unlinked'     => array(
@@ -1071,12 +1074,12 @@ class WPCPM_Administrators_Dashboard {
 	public static function view_url( $view = 'overview' ) { return add_query_arg( 'wpcpm_view', $view, '' !== self::page_url() ? self::page_url() : 'https://example.test/some-other-page/' ); }
 }
 
-/** The mentors as the site's record lists them: every record's row, and the enrollments no answer here reads. */
+/** The people as the site's record lists them: a row per enrollment and a row per mentor. */
 if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
 	class WPCPM_People_Views {
 		public static function list_view(): array {
 			readers_note( 'list_view' );
-			return array( 'enrollments' => array(), 'mentors' => $GLOBALS['readers']['mentor_list'] );
+			return array( 'enrollments' => $GLOBALS['readers']['enrollment_list'], 'mentors' => $GLOBALS['readers']['mentor_list'] );
 		}
 	}
 }
@@ -1088,6 +1091,20 @@ if ( ! class_exists( 'WPCPM_Mentor_Records', false ) ) {
 		public static function get( $post_id ): ?array {
 			readers_note( 'mentor_record', array( (int) $post_id ) );
 			return $GLOBALS['readers']['mentor_records'][ (int) $post_id ] ?? null;
+		}
+	}
+}
+
+/** The students gone quiet, as the nightly job stores them: no rows while the switch is off, as the real one answers. */
+if ( ! class_exists( 'WPCPM_Student_Flags', false ) ) {
+	class WPCPM_Student_Flags {
+		const MODE_OFF = 'off';
+		public static function mode() { return $GLOBALS['readers']['quiet']['mode']; }
+		public static function threshold() { return $GLOBALS['readers']['quiet']['days']; }
+		public static function snapshot() {
+			readers_note( 'quiet' );
+			$off = self::MODE_OFF === self::mode();
+			return array( 'at' => $off ? 0 : $GLOBALS['readers']['quiet']['at'], 'rows' => $off ? array() : $GLOBALS['readers']['quiet']['rows'] );
 		}
 	}
 }
@@ -2210,6 +2227,78 @@ function readers_waiting_fixture( $count = 3 ) {
 	}
 
 	return $people;
+}
+
+/**
+ * One student of a school on the roster index and on the record: the roster's row with every field of the person, put in a
+ * group, and the row the list view keeps of the enrollment, which holds the person's name, address and username too.
+ *
+ * @param int    $n      The student's number, 1 to 9999; it makes the key and the person.
+ * @param string $school The Institutions record ID; '' for none.
+ * @param string $group  `current`, `waiting`, `finished` or `not_started`.
+ * @param array  $track  The roster row's own keys: status, start, end, team, hours; and `mentor`, the mentor's key.
+ * @return array The person, for the walk.
+ */
+function readers_school_student( $n, $school, $group, array $track = array() ) {
+	$key    = sprintf( 'enrSCHL%010d', $n );
+	$mentor = $track['mentor'] ?? '';
+	$person = array_map(
+		static function ( $value ) use ( $n ) {
+			return is_string( $value ) && '' !== $value ? 's' . $n . '-' . $value : $value;
+		},
+		readers_pupils()['alpha']
+	);
+	unset( $track['mentor'] );
+	$row = array_merge( readers_track( 'alpha', $key, $school, $track + array( 'has_mentor' => '' !== $mentor, 'user_id' => 3000 + $n ) ), $person );
+
+	if ( '' !== $school ) {
+		foreach ( array( 'current', 'waiting', 'finished', 'not_started' ) as $each ) {
+			$GLOBALS['readers']['groups'][ $school ]['all'][ $each ] = $GLOBALS['readers']['groups'][ $school ]['all'][ $each ] ?? array();
+		}
+		$GLOBALS['readers']['groups'][ $school ]['all'][ $group ][ $key ] = $row;
+	}
+
+	$GLOBALS['readers']['enrollment_list'][ $key ] = array(
+		'key'         => $key,
+		'post_id'     => 6000 + $n,
+		'user_id'     => 3000 + $n,
+		'name'        => $person['name'],
+		'email'       => $person['email'],
+		'username'    => $person['username'],
+		'track'       => 'alpha',
+		'state'       => 'enrolled',
+		'institution' => $school,
+		'mentor'      => $mentor,
+		'start'       => $track['start'] ?? '',
+		'hours'       => $track['hours'] ?? '',
+	);
+
+	return $person;
+}
+
+/**
+ * One row of the nightly list of quiet students, for a student `readers_school_student()` made.
+ *
+ * @param int    $n     The student's number.
+ * @param int    $days  How many days quiet.
+ * @param string $kind  What was last seen: `sign_in`, `visit`, `call`, `report`, `edited`, `talked` or `start`.
+ * @param array  $facts `test`, `reminded_at`, `last_at`, `record`.
+ */
+function readers_quiet_student( $n, $days, $kind = 'visit', array $facts = array() ) {
+	$GLOBALS['readers']['quiet']['rows'][] = $facts + array(
+		'user_id'      => 3000 + $n,
+		'record'       => sprintf( 'enrSCHL%010d', $n ),
+		'name'         => 's' . $n . '-Pupil Name Alpha',
+		'days'         => $days,
+		'last_at'      => 1798700400 - $days * DAY_IN_SECONDS,
+		'last_kind'    => $kind,
+		'mentor_id'    => 0,
+		'manager_id'   => 71,
+		'test'         => false,
+		'reminded_at'  => 0,
+		'would_remind' => true,
+		'start_from'   => 'start' === $kind ? 'track' : '',
+	);
 }
 
 /**

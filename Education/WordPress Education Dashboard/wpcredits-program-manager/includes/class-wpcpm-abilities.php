@@ -43,8 +43,11 @@ class WPCPM_Abilities {
 	/** The longest a short text typed by a person is allowed to be in an answer or a log row. */
 	const TEXT_MAX = 120;
 
-	/** The most rows a list in an answer, or the record ids of one log row, may hold. */
+	/** The most rows a list in an answer may hold. */
 	const LIST_MAX = 25;
+
+	/** The most record ids one log row holds: a full page of a list, and the institution it was asked for. */
+	const LOG_MAX = 26;
 
 	/**
 	 * The oldest MCP Adapter plugin that Claude access works with: the version the door was written
@@ -60,7 +63,7 @@ class WPCPM_Abilities {
 	 * The abilities, named by the plugin's prefix as its REST namespace `wpcpm/v1` is. The adapter turns
 	 * `wpcpm/program-counts` into the tool name `wpcpm-program-counts`.
 	 *
-	 * All eleven read, and only an Administrator may call them. The two writes a signed-in student made for
+	 * All thirteen read, and only an Administrator may call them. The two writes a signed-in student made for
 	 * themselves (1.123.103) are not registered: they needed a student, and the MCP address lets in only
 	 * Administrators, so nobody could call them (OWASP review of 27 November 2026, finding 5). Their
 	 * builders stay in `WPCPM_Ability_Answers` for a server a student can reach.
@@ -72,6 +75,8 @@ class WPCPM_Abilities {
 		'wpcpm/institution-summary',
 		'wpcpm/assigned-institutions',
 		'wpcpm/waiting-students',
+		'wpcpm/quiet-students',
+		'wpcpm/institution-students',
 		'wpcpm/find-student',
 		'wpcpm/mentor-students',
 		'wpcpm/find-mentor',
@@ -80,9 +85,10 @@ class WPCPM_Abilities {
 	);
 
 	/**
-	 * The abilities that look people up: five of the eleven in `NAMES`, after Phase A's four and
-	 * `wpcpm/assigned-institutions`, before `wpcpm/search-guides`. Two of them are lists, 25 people a page (owner,
-	 * 31 December 2026): the students who wait for a decision and the active mentors. They answer by record id and never by
+	 * The abilities that look people up: seven of the thirteen in `NAMES`, after Phase A's four and
+	 * `wpcpm/assigned-institutions`, before `wpcpm/search-guides`. Four of them are lists, 25 people a page (owner,
+	 * 31 December 2026): the students who wait for a decision, those gone quiet, those of one institution and the active
+	 * mentors. They answer by record id and never by
 	 * name, and they share a third ceiling, `mcp_people_per_hour`, claimed in `answer()` after the answers'
 	 * hour and day. Their log row keeps no
 	 * text they were given, only its short form (`short_form()`), since that text can be a person's email
@@ -90,6 +96,8 @@ class WPCPM_Abilities {
 	 */
 	const PEOPLE = array(
 		'wpcpm/waiting-students',
+		'wpcpm/quiet-students',
+		'wpcpm/institution-students',
 		'wpcpm/find-student',
 		'wpcpm/mentor-students',
 		'wpcpm/find-mentor',
@@ -103,6 +111,8 @@ class WPCPM_Abilities {
 	 */
 	const NAME_ASKED = array(
 		'wpcpm/waiting-students',
+		'wpcpm/quiet-students',
+		'wpcpm/institution-students',
 		'wpcpm/find-student',
 		'wpcpm/mentor-students',
 		'wpcpm/find-mentor',
@@ -134,6 +144,8 @@ class WPCPM_Abilities {
 		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.administrator', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer', 'matches[].contact.name', 'matches[].contact.email' ),
 		'wpcpm/assigned-institutions' => array( 'institutions[].name', 'institutions[].stage', 'institutions[].country', 'institutions[].city', 'institutions[].next_step', 'administrator', 'administrators[].name' ),
 		'wpcpm/waiting-students'      => array( 'students[].institution.name', 'students[].track', 'students[].preferred_language', 'students[].course_asked', 'students[].school_courses[]', 'students[].languages[]' ),
+		'wpcpm/quiet-students'        => array( 'institution.name', 'schools[].name', 'students[].institution.name' ),
+		'wpcpm/institution-students'  => array( 'institution.name', 'schools[].name', 'students[].status', 'students[].team' ),
 		'wpcpm/find-student'          => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course', 'people[].tracks[].preferred_language', 'people[].tracks[].course_asked', 'people[].tracks[].school_courses[]', 'people[].tracks[].languages[]', 'people[].tracks[].field_of_study' ),
 		'wpcpm/mentor-students'       => array( 'students[].status' ),
 		'wpcpm/find-mentor'           => array( 'mentors[].country', 'mentors[].languages[]', 'mentors[].areas[]', 'matched.languages[]', 'matched.areas[]', 'matched.countries[]' ),
@@ -253,7 +265,7 @@ class WPCPM_Abilities {
 	 * pages accept whole strings and floats, with follow-up and name ties ordered by record ID.
 	 * The abilities come in the order of `NAMES`. A name that has no words here, or whose builder
 	 * `WPCPM_Ability_Answers` does not have, is left out, so that an ability is registered only once all of
-	 * it exists; all eleven have both, and the suite checks that `definitions()` holds every name of `NAMES`
+	 * it exists; all thirteen have both, and the suite checks that `definitions()` holds every name of `NAMES`
 	 * in its order, so a name can never be left out unseen.
 	 *
 	 * @return array[] Name => the arguments.
@@ -302,6 +314,16 @@ class WPCPM_Abilities {
 				__( 'Students waiting for a decision', 'wpcredits-program-manager' ),
 				__( 'The students whose registration waits for a decision, as the Administrator Dashboard counts them, 25 a page, those on record the longest first: each one\'s record id, the address of their page on the site, the day they registered, whether they confirmed their address, their institution, track and start date, the hours they expect, the languages they speak and prefer, the course they asked for and the courses their school offers. People are given by record id, never by name: open the page on the site for the name.', 'wpcredits-program-manager' ),
 				'waiting_students',
+			),
+			'wpcpm/quiet-students'            => array(
+				__( 'Students gone quiet', 'wpcredits-program-manager' ),
+				__( 'The students who have not been seen for as many days as the site\'s setting says, as the Students gone quiet page lists them, 25 a page, the longest quiet first, for every institution or one: each one\'s record id, the address of their page on the site, their institution, how many days they have been quiet and since when, what they were last seen doing, the record id of their mentor and the day the site reminded them. The list is made once a night, and the answer says when. People are given by record id, never by name: open the page on the site for the name.', 'wpcredits-program-manager' ),
+				'quiet_students',
+			),
+			'wpcpm/institution-students'      => array(
+				__( 'An institution\'s students', 'wpcredits-program-manager' ),
+				__( 'One institution\'s students, found by the institution\'s record id or part of its name, 25 a page, for one group or all four and for one semester or all: each one\'s record id, the address of their page on the site, their group, status, semester, start and end dates, hours, contribution team and the record id of their mentor, with how many students are in each group. When the words mean more than one institution, the institutions are given and no students. People are given by record id, never by name: open the page on the site for the name.', 'wpcredits-program-manager' ),
+				'institution_students',
 			),
 			'wpcpm/find-student'              => array(
 				__( 'A student\'s tracks', 'wpcredits-program-manager' ),
@@ -444,7 +466,7 @@ class WPCPM_Abilities {
 	 *
 	 * The log row says what was asked and what went out, never what the answer held: the ability, the
 	 * outcome, the input with every string cleaned, how many rows went out and their record ids (at most
-	 * `LIST_MAX`), the time taken and the name and id of the application password. A lookup of people
+	 * `LOG_MAX`), the time taken and the name and id of the application password. A lookup of people
 	 * (`PEOPLE`) keeps each string of its input only in its short form (`short_form()`), on every path that
 	 * logs: answered, refused at a ceiling and failed. A row that cannot be written does not take the answer
 	 * with it. A call returning institution partnership notes also logs how many notes went out, across all
@@ -833,7 +855,7 @@ class WPCPM_Abilities {
 			// A lookup of people keeps no text it was given, on any outcome: only each string's short form.
 			'input'       => null === $input ? array() : self::clean_input( $input, in_array( $ability, self::NAME_ASKED, true ), self::input_schema_of( $ability ) ),
 			'rows'        => count( $ids ),
-			'records'     => array_slice( $ids, 0, self::LIST_MAX ),
+			'records'     => array_slice( $ids, 0, self::LOG_MAX ),
 			'ms'          => null === $begin ? 0 : max( 0, (int) round( ( microtime( true ) - $begin ) * 1000 ) ),
 			'password'    => self::text( isset( $password['name'] ) ? $password['name'] : '' ),
 			'password_id' => isset( $password['uuid'] ) ? (string) $password['uuid'] : '',

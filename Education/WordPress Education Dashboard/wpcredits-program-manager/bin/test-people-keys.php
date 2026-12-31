@@ -425,7 +425,7 @@ $still = array(
 // design's list: the roster index's groups(), write_all() and same_record() test only an
 // institution's key, and so does the roster view's hidden_fields() (the switcher's argument).
 $institution = array(
-	array( $ab, 'institutions', 'institution', 1 ),
+	array( $ab, 'schools_meant', 'institution', 1 ),
 	array( $ab, 'application_of', 'institution', 1 ),
 	array( $ab, 'roster_pool', 'institution', 2 ),
 	array( $ri, 'read', 'institution', 1 ),

@@ -483,7 +483,7 @@ final class WPCPM_Mentor_Application_Form {
 				'label'    => __( 'Available hours per week to mentor students', 'wpcredits-program-manager' ),
 				'type'     => 'number',
 				'required' => true,
-				'min'      => 1,
+				'min'      => 2,
 				'max'      => 40,
 				'help'     => __( 'Mentoring asks for at least two hours a week.', 'wpcredits-program-manager' ),
 			),
@@ -839,14 +839,14 @@ final class WPCPM_Mentor_Application_Form {
 
 	/**
 	 * Whether a question's refused answer is handed back as it was typed: every one a person types
-	 * into, the profile, the free text, a name and the address (1.123.58, FORM-11), so an address
-	 * the browser takes and the form does not ("name@campus") comes back to be corrected.
+	 * into, the profile, the free text, a name, the address and the hours (1.123.58, FORM-11), so an
+	 * address the browser takes and the form does not ("name@campus") comes back to be corrected.
 	 *
 	 * @param array $spec The question's spec.
 	 * @return bool
 	 */
 	private static function hands_back_typing( array $spec ) {
-		return in_array( $spec['type'], array( 'textarea', 'profile', 'text', 'email' ), true );
+		return in_array( $spec['type'], array( 'textarea', 'profile', 'text', 'email', 'number' ), true );
 	}
 
 	/**
@@ -1515,7 +1515,7 @@ final class WPCPM_Mentor_Application_Form {
 			'bad_choice'   => __( 'Choose one of the options offered.', 'wpcredits-program-manager' ),
 			'bad_profile'  => __( 'Give your WordPress.org username or your profile\'s address.', 'wpcredits-program-manager' ),
 			'not_a_number' => __( 'Give a number of hours.', 'wpcredits-program-manager' ),
-			'below_min'    => __( 'Give at least one hour.', 'wpcredits-program-manager' ),
+			'below_min'    => __( 'Give at least two hours.', 'wpcredits-program-manager' ),
 			'above_max'    => __( 'Give at most forty hours.', 'wpcredits-program-manager' ),
 			'company_needed' => __( 'Name the company that sponsors you.', 'wpcredits-program-manager' ),
 			'institution_needed' => __( 'Choose the institution you teach at.', 'wpcredits-program-manager' ),
