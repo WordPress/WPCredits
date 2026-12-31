@@ -2723,15 +2723,25 @@ final class WPCPM_Administrators_Cards {
 
 	/**
 	 * The registrations waiting for a decision, from the list view of the record (site mode only; never called
-	 * otherwise): every enrollment at Registered, oldest first by the day its post was made, then by its key. The posts
-	 * are primed in one query, and the history is read for the rows the card draws alone, to tell the registrations whose
-	 * address nobody confirmed, and the ones the switch made: such a row has no day, since its post's day is the switch's. No address, email or username is kept.
+	 * otherwise), as the card draws them: `waiting_enrollments()`, with what the history says of the rows it draws.
+	 *
+	 * @return array[] See `waiting_enrollments()`.
+	 */
+	private static function enrollment_queue() {
+		return self::mark_enrollments( self::waiting_enrollments() );
+	}
+
+	/**
+	 * Every enrollment at Registered, oldest first by the day its post was made, then by its key (site mode only). The
+	 * posts are primed in one query. The history is not read here: `mark_enrollments()` reads it for the rows shown alone,
+	 * to tell the registrations whose address nobody confirmed, and the ones the switch made: such a row has no day,
+	 * since its post's day is the switch's. No address, email or username is kept.
 	 *
 	 * @return array[] Each `key`, `name`, `track` (the track's name, else the key as kept), `institution` (the record
 	 *                 ID), `test` (whether it is a test institution's), `at` (Unix time, 0 for none) and
-	 *                 `unconfirmed` (bool).
+	 *                 `unconfirmed` (bool; false until the history is read).
 	 */
-	private static function enrollment_queue() {
+	public static function waiting_enrollments() {
 		$list   = WPCPM_People_Views::list_view();
 		$waits  = array();
 		$posts  = array();
@@ -2775,6 +2785,7 @@ final class WPCPM_Administrators_Cards {
 				'test'        => '' !== $wait['institution'] && isset( $tests[ $wait['institution'] ] ),
 				'at'          => $post instanceof WP_Post ? max( 0, (int) get_post_time( 'U', true, $post ) ) : 0,
 				'unconfirmed' => false,
+				'post'        => $wait['post'],
 			);
 		}
 
@@ -2791,12 +2802,14 @@ final class WPCPM_Administrators_Cards {
 			}
 		);
 
-		return self::mark_enrollments( $queue );
+		return $queue;
 	}
 
 	/**
 	 * The registrations with what their history says, read for the rows the card draws alone: whether the address was
-	 * confirmed. A row the switch made has the switch's day, not the day the person registered, so it keeps no day.
+	 * confirmed, and whether the day is the student's. A row the switch made has the switch's day, and a record copied
+	 * from the old system has the day it was copied, unless its post was given an earlier one: neither is the day the
+	 * person registered, so it keeps no day.
 	 *
 	 * @param array[] $queue The registrations, in the order the card draws them.
 	 * @return array[]
@@ -2807,7 +2820,10 @@ final class WPCPM_Administrators_Cards {
 
 			$queue[ $at ]['unconfirmed'] = $made['unconfirmed'];
 
-			if ( $made['switch'] ) {
+			// The copy writes its history row as it makes the post, so a post from then on holds the copy's day.
+			$copied = $made['copied'] > 0 && $queue[ $at ]['at'] > $made['copied'] - 5 * MINUTE_IN_SECONDS;
+
+			if ( $made['switch'] || $copied ) {
 				$queue[ $at ]['at'] = 0;
 			}
 		}
@@ -2848,26 +2864,35 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * What an enrollment's history says of how it was made: whether the switch made it, and whether it came from a
-	 * registration, the switch's or a later one, whose address the person never confirmed. The whole history is read, as
-	 * the Students view reads it, so the two answer alike.
+	 * What an enrollment's history says of how it was made: whether the switch made it, whether it came from a
+	 * registration, the switch's or a later one, whose address the person never confirmed, and when it was first copied
+	 * from the old system, for one no registration on the site made. The whole history is read, as the Students view
+	 * reads it, so the two answer alike.
 	 *
 	 * @param string $key An enrollment's key.
-	 * @return array{switch: bool, unconfirmed: bool}
+	 * @return array{switch: bool, unconfirmed: bool, copied: int} `copied` a Unix time, 0 for never.
 	 */
 	private static function enrollment_made( $key ) {
 		$found = array(
 			'switch'      => false,
 			'unconfirmed' => false,
+			'copied'      => 0,
 		);
 
 		if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
 			return $found;
 		}
 
-		$confirmed = false;
+		$confirmed  = false;
+		$registered = false;
 
 		foreach ( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) as $entry ) {
+			$time = is_array( $entry ) && isset( $entry['kind'], $entry['time'] ) && in_array( $entry['kind'], array( 'enrollment_filled', 'enrollment_imported' ), true ) ? (int) $entry['time'] : 0;
+
+			if ( $time > 0 && ( 0 === $found['copied'] || $time < $found['copied'] ) ) {
+				$found['copied'] = $time;
+			}
+
 			$made = is_array( $entry ) && isset( $entry['data']['made'] ) && is_scalar( $entry['data']['made'] ) ? (string) $entry['data']['made'] : '';
 
 			if ( ! in_array( $made, array( 'registration', 'switch' ), true ) ) {
@@ -2877,9 +2902,11 @@ final class WPCPM_Administrators_Cards {
 			$found['switch']      = $found['switch'] || 'switch' === $made;
 			$found['unconfirmed'] = true;
 			$confirmed            = $confirmed || ! empty( $entry['data']['confirmed'] );
+			$registered           = $registered || 'registration' === $made;
 		}
 
 		$found['unconfirmed'] = $found['unconfirmed'] && ! $confirmed;
+		$found['copied']      = $registered ? 0 : $found['copied'];
 
 		return $found;
 	}

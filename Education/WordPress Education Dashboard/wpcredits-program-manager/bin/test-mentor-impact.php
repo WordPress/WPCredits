@@ -970,6 +970,10 @@ foreach (
 }
 
 // The languages counted as one, through the filter.
+$filters['wpcpm_mentor_impact_language_aliases'] = static function () { return array( ' Farsi ' => 'Persian', 'odd' => array( 'list' ), '' => 'x', 'blank' => ' ' ); };
+ck( 'the spellings are given as they can be used: in lower case, whatever a filter gave, and what is no text left out', WPCPM_Mentor_Impact::language_aliases(), array( 'farsi' => 'persian' ) );
+$filters['wpcpm_mentor_impact_language_aliases'] = static function () { return 'nothing'; };
+ck( 'and a filter that gives no list gives none', WPCPM_Mentor_Impact::language_aliases(), array() );
 $filters['wpcpm_mentor_impact_language_aliases'] = static function ( $aliases ) {
 	return array( 'made-up' => 'language' ) === $aliases ? $aliases : array();
 };

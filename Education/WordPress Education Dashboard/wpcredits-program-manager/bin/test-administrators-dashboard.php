@@ -10346,7 +10346,7 @@ ck( 'site mode: the queue holds the registrations oldest first, each with its ke
 	array( 'recSCHOOLA0000001', 'recSCHOOLB0000001', 'recSCHOOLT0000001' ),
 	array( false, false, true ),
 	array( false, false, false ),
-	array( array( 'key', 'name', 'track', 'institution', 'test', 'at', 'unconfirmed' ) ),
+	array( array( 'key', 'name', 'track', 'institution', 'test', 'at', 'unconfirmed', 'post' ) ),
 ) );
 ck( 'site mode: the list view is read, the three posts are primed in one query, and the history is read for the waiting rows alone, the whole of it', array(
 	$GLOBALS['list_reads'] > 0,
@@ -10530,6 +10530,21 @@ $GLOBALS['enr_audit']                 = $dq_both;
 $GLOBALS['opts']['wpcpm_people_list'] = array( 'built' => time(), 'enrollments' => array( 'enrBOTH0000000001' => $dq_row( 'enrBOTH0000000001', 1102, 'Pădure Înaltă', 'registered', 'recSCHOOLA0000001' ) ), 'mentors' => array() );
 $dq_bq = WPCPM_Administrators_Cards::collect()['enrollment_queue'];
 ck( 'a registration the history says both a registration and the switch made is the switch\'s: it has no day', array( $dq_bq[0]['unconfirmed'], $dq_bq[0]['at'] ), array( true, 0 ) );
+// A record copied from the old system: its post was made the moment it was copied, which is no registration day. Once its
+// post holds the day the old record was made, that day is shown.
+$dq_copied_at = strtotime( $dq_gmt( 20 ) . ' UTC' );
+$dq_filled    = array( array( 'kind' => 'enrollment_filled', 'time' => $dq_copied_at + 4, 'data' => array( 'fields' => array( 'state' ) ) ), array( 'kind' => 'enrollment_filled', 'time' => $dq_copied_at + 86400, 'data' => array( 'fields' => array( 'hours' ) ) ) );
+$dq_day_of    = static function ( $days, array $audit ) use ( $dq_set_post, $dq_row ) {
+	$dq_set_post( 1110, $days );
+	$GLOBALS['enr_audit']                 = array( 'enrCOPIED0000001' => $audit );
+	$GLOBALS['opts']['wpcpm_people_list'] = array( 'built' => time(), 'enrollments' => array( 'enrCOPIED0000001' => $dq_row( 'enrCOPIED0000001', 1110, 'Pădure Înaltă', 'registered', 'recSCHOOLA0000001' ) ), 'mentors' => array() );
+	$queue = WPCPM_Administrators_Cards::collect()['enrollment_queue'];
+	return array( $queue[0]['at'] > 0 ? gmdate( 'Y-m-d', $queue[0]['at'] ) : 0, has( capture( static function () use ( $queue ) { WPCPM_Administrators_Cards::render_enrollment_queue( $queue ); } ), 'Registered ' ), $queue[0]['unconfirmed'] );
+};
+ck( 'a copied record: the day it was copied is not shown as the day the student registered', $dq_day_of( 20, $dq_filled ), array( 0, false, false ) );
+ck( 'a record the switch itself brought over is a copy too: its day is not shown either', $dq_day_of( 20, array( array( 'kind' => 'enrollment_imported', 'time' => $dq_copied_at + 4, 'data' => array() ) ) ), array( 0, false, false ) );
+ck( 'a copied record whose post holds the day the old one was made: that day is shown', $dq_day_of( 63, $dq_filled ), array( substr( $dq_gmt( 63 ), 0, 10 ), true, false ) );
+ck( 'a registration made on the site keeps its day, whatever was filled in on the record later', $dq_day_of( 20, array_merge( $dq_filled, array( array( 'kind' => 'enrollment_changed', 'time' => $dq_copied_at, 'data' => array( 'made' => 'registration', 'confirmed' => true ) ) ) ) ), array( substr( $dq_gmt( 20 ), 0, 10 ), true, false ) );
 $GLOBALS['posts']                     = $dq_kept_posts;
 $GLOBALS['enr_audit']                 = $dq_kept_audit;
 $GLOBALS['opts']['wpcpm_people_list'] = $dq_kept_list;

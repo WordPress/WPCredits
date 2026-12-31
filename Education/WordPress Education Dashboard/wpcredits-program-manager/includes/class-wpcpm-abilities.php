@@ -60,7 +60,7 @@ class WPCPM_Abilities {
 	 * The abilities, named by the plugin's prefix as its REST namespace `wpcpm/v1` is. The adapter turns
 	 * `wpcpm/program-counts` into the tool name `wpcpm-program-counts`.
 	 *
-	 * All nine read, and only an Administrator may call them. The two writes a signed-in student made for
+	 * All eleven read, and only an Administrator may call them. The two writes a signed-in student made for
 	 * themselves (1.123.103) are not registered: they needed a student, and the MCP address lets in only
 	 * Administrators, so nobody could call them (OWASP review of 27 November 2026, finding 5). Their
 	 * builders stay in `WPCPM_Ability_Answers` for a server a student can reach.
@@ -71,23 +71,28 @@ class WPCPM_Abilities {
 		'wpcpm/mentor-engagement-summary',
 		'wpcpm/institution-summary',
 		'wpcpm/assigned-institutions',
+		'wpcpm/waiting-students',
 		'wpcpm/find-student',
 		'wpcpm/mentor-students',
+		'wpcpm/find-mentor',
 		'wpcpm/mentor-applications',
 		'wpcpm/search-guides',
 	);
 
 	/**
-	 * The abilities that look people up: three of the nine in `NAMES`, after Phase A's four and
-	 * `wpcpm/assigned-institutions`, before `wpcpm/search-guides`. They answer by record id and never by
+	 * The abilities that look people up: five of the eleven in `NAMES`, after Phase A's four and
+	 * `wpcpm/assigned-institutions`, before `wpcpm/search-guides`. Two of them are lists, 25 people a page (owner,
+	 * 31 December 2026): the students who wait for a decision and the active mentors. They answer by record id and never by
 	 * name, and they share a third ceiling, `mcp_people_per_hour`, claimed in `answer()` after the answers'
 	 * hour and day. Their log row keeps no
 	 * text they were given, only its short form (`short_form()`), since that text can be a person's email
 	 * address or name (OWASP review of 27 November 2026, finding 8).
 	 */
 	const PEOPLE = array(
+		'wpcpm/waiting-students',
 		'wpcpm/find-student',
 		'wpcpm/mentor-students',
+		'wpcpm/find-mentor',
 		'wpcpm/mentor-applications',
 	);
 
@@ -97,8 +102,10 @@ class WPCPM_Abilities {
 	 * students, mentors or applicants, so their schools do not count against the hour's ceiling of `PEOPLE`.
 	 */
 	const NAME_ASKED = array(
+		'wpcpm/waiting-students',
 		'wpcpm/find-student',
 		'wpcpm/mentor-students',
+		'wpcpm/find-mentor',
 		'wpcpm/mentor-applications',
 		'wpcpm/assigned-institutions',
 	);
@@ -126,8 +133,10 @@ class WPCPM_Abilities {
 		'wpcpm/waiting-for-decision'  => array( 'tiles[].label', 'syncs[].label' ),
 		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.administrator', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer', 'matches[].contact.name', 'matches[].contact.email' ),
 		'wpcpm/assigned-institutions' => array( 'institutions[].name', 'institutions[].stage', 'institutions[].country', 'institutions[].city', 'institutions[].next_step', 'administrator', 'administrators[].name' ),
-		'wpcpm/find-student'          => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course', 'people[].tracks[].preferred_language', 'people[].tracks[].course_asked', 'people[].tracks[].school_courses[]' ),
+		'wpcpm/waiting-students'      => array( 'students[].institution.name', 'students[].track', 'students[].preferred_language', 'students[].course_asked', 'students[].school_courses[]', 'students[].languages[]' ),
+		'wpcpm/find-student'          => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course', 'people[].tracks[].preferred_language', 'people[].tracks[].course_asked', 'people[].tracks[].school_courses[]', 'people[].tracks[].languages[]', 'people[].tracks[].field_of_study' ),
 		'wpcpm/mentor-students'       => array( 'students[].status' ),
+		'wpcpm/find-mentor'           => array( 'mentors[].country', 'mentors[].languages[]', 'mentors[].areas[]', 'matched.languages[]', 'matched.areas[]', 'matched.countries[]' ),
 		'wpcpm/mentor-applications'   => array( 'applications[].country', 'applications[].areas[]' ),
 		'wpcpm/search-guides'         => array( 'passages[].title', 'passages[].section', 'passages[].url', 'passages[].text' ),
 	);
@@ -244,7 +253,7 @@ class WPCPM_Abilities {
 	 * pages accept whole strings and floats, with follow-up and name ties ordered by record ID.
 	 * The abilities come in the order of `NAMES`. A name that has no words here, or whose builder
 	 * `WPCPM_Ability_Answers` does not have, is left out, so that an ability is registered only once all of
-	 * it exists; all nine have both, and the suite checks that `definitions()` holds every name of `NAMES`
+	 * it exists; all eleven have both, and the suite checks that `definitions()` holds every name of `NAMES`
 	 * in its order, so a name can never be left out unseen.
 	 *
 	 * @return array[] Name => the arguments.
@@ -289,15 +298,25 @@ class WPCPM_Abilities {
 				__( 'Every institution whose Partnership card is assigned to you or, when you give a name, to that Administrator, 25 a page, the soonest follow-up first and those with none last: each one\'s record id, name, stage, country, city, next step, follow-up, last contact and first students dates, estimated students, how many partnership notes it has and the day of the newest, with the address of its page on the site. Open leads are counted, not listed. It also names every Administrator with a school or an open lead, with how many. Ask One institution by record id for its notes and sign-up answers. A record marked Spam is never listed.', 'wpcredits-program-manager' ),
 				'assigned',
 			),
+			'wpcpm/waiting-students'          => array(
+				__( 'Students waiting for a decision', 'wpcredits-program-manager' ),
+				__( 'The students whose registration waits for a decision, as the Administrator Dashboard counts them, 25 a page, those on record the longest first: each one\'s record id, the address of their page on the site, the day they registered, whether they confirmed their address, their institution, track and start date, the hours they expect, the languages they speak and prefer, the course they asked for and the courses their school offers. People are given by record id, never by name: open the page on the site for the name.', 'wpcredits-program-manager' ),
+				'waiting_students',
+			),
 			'wpcpm/find-student'              => array(
 				__( 'A student\'s tracks', 'wpcredits-program-manager' ),
-				__( 'Every track a student holds, found by an email address, a WordPress.org username or profile address, a Students record id or part of a name: each track\'s record id, status, institution, cohort, dates, hours, reports and whether a mentor is assigned, with the mentor\'s record id, the language the student prefers, the course they asked for and the courses their school offers, and each student with the address of their Student Report Card on the site. People are given by record id, never by name: look the name up on the site.', 'wpcredits-program-manager' ),
+				__( 'Every track a student holds, found by an email address, a WordPress.org username or profile address, a Students record id or part of a name: each track\'s record id, status, institution, cohort, dates, hours, reports and whether a mentor is assigned, with the mentor\'s record id, the language the student prefers, the course they asked for, the courses their school offers, the hours they expect, the languages they speak and their area of study, and each student with the address of their Student Report Card on the site. People are given by record id, never by name: look the name up on the site.', 'wpcredits-program-manager' ),
 				'students',
 			),
 			'wpcpm/mentor-students'           => array(
 				__( 'A mentor\'s students', 'wpcredits-program-manager' ),
 				__( 'A mentor\'s students as the Mentor Report Card lists them, by record id, with each one\'s status, hours and start, and the mentor\'s own record id, whether active, the dates of the last sign-in and the last visit and the Engagement view, each person with the address of their Student Report Card or Mentor Report Card on the site. People are given by record id, never by name: look the name up on the site.', 'wpcredits-program-manager' ),
 				'mentor',
+			),
+			'wpcpm/find-mentor'               => array(
+				__( 'Find a mentor', 'wpcredits-program-manager' ),
+				__( 'The active mentors who speak a language, know a contribution area or live in a country, 25 a page, those with the fewest current students first: each one\'s record id, country, languages, areas, hours a week and how many current students they have, with the address of their Mentor Report Card on the site. Ask for one of the three or for several together; with none, every active mentor is listed. The answer says which names on record your words matched. People are given by record id, never by name: look the name up on the site.', 'wpcredits-program-manager' ),
+				'mentors',
 			),
 			'wpcpm/mentor-applications'       => array(
 				__( 'Mentor applications', 'wpcredits-program-manager' ),

@@ -1056,7 +1056,7 @@ $t1 = isset( $p0['tracks'][1] ) ? $p0['tracks'][1] : array();
 ck( 'a person: whether they have an account, their tracks, and the address of their Student Report Card', array_keys( $p0 ), array( 'has_account', 'tracks', 'report_card_url' ) );
 ck( 'this one has an account', isset( $p0['has_account'] ) ? $p0['has_account'] : null, true );
 ck( 'and their Student Report Card is the page with their account for an Administrator, the address the Administrator Dashboard links a student to', isset( $p0['report_card_url'] ) ? $p0['report_card_url'] : null, 'https://example.test/student-report-card/?wpcpm_student_view=501' );
-ck( 'a track: the keys, in the schema\'s order', array_keys( $t0 ), array( 'record_id', 'status', 'institution', 'cohort', 'start', 'end', 'has_mentor', 'mentor_record_id', 'team', 'hours', 'reports', 'waiting_course', 'preferred_language', 'course_asked', 'school_courses' ) );
+ck( 'a track: the keys, in the schema\'s order', array_keys( $t0 ), array( 'record_id', 'status', 'institution', 'cohort', 'start', 'end', 'has_mentor', 'mentor_record_id', 'team', 'hours', 'reports', 'waiting_course', 'preferred_language', 'course_asked', 'school_courses', 'hours_expected', 'languages', 'field_of_study' ) );
 ck( 'the first track: on a track, with the institution whose roster lists it, its semester, dates, mentor, team, hours and reports', $t0, array(
 	'record_id'        => 'recPUPA0000000002',
 	'status'           => 'In Sensei',
@@ -1073,6 +1073,9 @@ ck( 'the first track: on a track, with the institution whose roster lists it, it
 	'preferred_language' => null,
 	'course_asked'       => null,
 	'school_courses'     => array(),
+	'hours_expected'     => null,
+	'languages'          => array(),
+	'field_of_study'     => null,
 ) );
 ck( 'the second: waiting to graduate, so the course the account keeps; no end, no hours, no mentor on the row, and not the account\'s mentor, who is the other track\'s', $t1, array(
 	'record_id'        => 'recPUPA0000000001',
@@ -1090,6 +1093,9 @@ ck( 'the second: waiting to graduate, so the course the account keeps; no end, n
 	'preferred_language' => null,
 	'course_asked'       => null,
 	'school_courses'     => array(),
+	'hours_expected'     => null,
+	'languages'          => array(),
+	'field_of_study'     => null,
 ) );
 ck( 'the mentor is the Mentors record ID on the student\'s account, read from the account the row names', in_array( array( 'user_meta', 501, 'wpcpm_student_mentor' ), $GLOBALS['reader_calls'], true ), true );
 ck( 'an address with white space around it is the same address', tracks_of( build( 'students', array( 'who' => "  pupil-alpha@example.test\n" ) ) ), $ALPHA );
@@ -1202,6 +1208,9 @@ ck( 'a row that names no institution: no institution, no semester, no dates, no 
 	'preferred_language' => null,
 	'course_asked'       => null,
 	'school_courses'     => array(),
+	'hours_expected'     => null,
+	'languages'          => array(),
+	'field_of_study'     => null,
 ) ) );
 ck( 'a roster whose institution the index does not hold: its record ID and an empty name; whole hours are a whole number; a mentor on the row and no card on the account is no record ID; a graduate waits for no course, whatever the account keeps', track_of( $built, 'recPUPE0000000001' ), array(
 	'record_id'        => 'recPUPE0000000001',
@@ -1219,6 +1228,9 @@ ck( 'a roster whose institution the index does not hold: its record ID and an em
 	'preferred_language' => null,
 	'course_asked'       => null,
 	'school_courses'     => array(),
+	'hours_expected'     => null,
+	'languages'          => array(),
+	'field_of_study'     => null,
 ) );
 ck( 'a card on the account without a record ID is no record ID; waiting with no course kept is none; a team is cleaned to one line; hours keep their fraction', track_of( $built, 'recPUPC0000000001' ), array(
 	'record_id'        => 'recPUPC0000000001',
@@ -1236,6 +1248,9 @@ ck( 'a card on the account without a record ID is no record ID; waiting with no 
 	'preferred_language' => null,
 	'course_asked'       => null,
 	'school_courses'     => array(),
+	'hours_expected'     => null,
+	'languages'          => array(),
+	'field_of_study'     => null,
 ) );
 ck( 'a status is cleaned; an end that is no date is none; hours that are no number are none; no account', array( isset( $a['people'][2] ) ? $a['people'][2]['has_account'] : null, track_of( $built, 'recPUPC0000000002' ) ), array( false, array(
 	'record_id'        => 'recPUPC0000000002',
@@ -1253,6 +1268,9 @@ ck( 'a status is cleaned; an end that is no date is none; hours that are no numb
 	'preferred_language' => null,
 	'course_asked'       => null,
 	'school_courses'     => array(),
+	'hours_expected'     => null,
+	'languages'          => array(),
+	'field_of_study'     => null,
 ) ) );
 ck( 'hours of 0 are 0 hours, not none', ( static function () { readers_reset(); $GLOBALS['readers']['roster']['recINST0000000006']['recPUPE0000000001']['hours'] = '0'; return track_of( build( 'students', array( 'who' => 'recPUPE0000000001' ) ), 'recPUPE0000000001' )['hours']; } )(), 0 );
 ck( 'a start written as a time is no date, so no semester either', ( static function () { readers_reset(); $GLOBALS['readers']['roster']['recINST0000000006']['recPUPE0000000001']['start'] = '2024-02-01T00:00:00.000Z'; $t = track_of( build( 'students', array( 'who' => 'recPUPE0000000001' ) ), 'recPUPE0000000001' ); return array( $t['start'], $t['cohort'] ); } )(), array( null, null ) );
@@ -1567,40 +1585,14 @@ echo "\n--- The language a student prefers and the course they wait for (WordPre
 function wishes_of( $built, $record ) {
 	$track = track_of( $built, $record );
 	$keys  = array( 'preferred_language', 'course_asked', 'school_courses' );
-	$last  = is_array( $track ) ? array_slice( $track, -3, null, true ) : array();
-	return array_keys( $last ) === $keys ? array_values( $last ) : 'not the three keys, last';
+	$last  = is_array( $track ) ? array_slice( $track, -6, 3, true ) : array();
+	return array_keys( $last ) === $keys ? array_values( $last ) : 'not the three keys, before the last three';
 }
 $sync_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php' );
 ck( 'the registration still keeps the two answers under the column names the builder reads', array(
 	1 === preg_match( "/'student_preferred_language' => '" . preg_quote( WPCPM_Ability_Answers::COLUMN_LANGUAGE, '/' ) . "',/", $sync_source ),
 	1 === preg_match( "/'student_requested_track'\s*=> '" . preg_quote( WPCPM_Ability_Answers::COLUMN_COURSE, '/' ) . "',/", $sync_source ),
 ), array( true, true ) );
-$GLOBALS['readers']['registration'] = array(
-	'recPUPA0000000002' => array( 'Prefered language' => 'Spanish', 'Requested track' => 'Developer Track' ),
-	'recPUPA0000000001' => array( 'Prefered language' => "Polish, English\n", 'Requested track' => 'Not sure yet', 'Field of Study' => 'History' ),
-	'recPUPB0000000001' => array( 'Prefered language' => 'recLANG0000000001', 'Requested track' => array( 'odd' ) ),
-);
-$GLOBALS['readers']['courses'] = array(
-	'recINST0000000001' => array( 'In Sensei' => 'Contributor Track', 'In Dev' => "Developer\u{200B} Track" ),
-	'recINST0000000002' => array( 'In Sensei' => 'Contributor Track' ),
-);
-$GLOBALS['reader_calls'] = array();
-$built = build( 'students', array( 'who' => 'pupil-alpha@example.test' ) );
-ck( 'a track gives its own registration\'s language and course, and the courses its school offers', wishes_of( $built, 'recPUPA0000000002' ), array( 'Spanish', 'Developer Track', array( 'Contributor Track' ) ) );
-ck( 'the same person\'s other track gives that track\'s answers: two languages as kept, Not sure yet, and two courses', wishes_of( $built, 'recPUPA0000000001' ), array( 'Polish, English', 'Not sure yet', array( 'Contributor Track', 'Developer Track' ) ) );
-ck( 'the schools\' courses are read once for all the tracks listed', count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'courses' === $call[0]; } ) ), 1 );
-ck( 'no other answer of the registration goes out', false === strpos( (string) json_encode( $built['answer'] ), 'History' ), true );
-$GLOBALS['reader_calls'] = array();
-$built = build( 'students', array( 'who' => 'recPUPB0000000001' ) );
-ck( 'a record ID in place of a language is no language, an answer that is no text is none, and no school offers no course', wishes_of( $built, 'recPUPB0000000001' ), array( null, null, array() ) );
-ck( 'and with no school among the tracks no course is read', count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'courses' === $call[0]; } ) ), 0 );
-$GLOBALS['readers']['registration']['recPUPB0000000001'] = array( 'Prefered language' => 'Spanish, recLANG0000000001', 'Requested track' => 'Ask tutor-one@example.test' );
-$wishes = wishes_of( build( 'students', array( 'who' => 'recPUPB0000000001' ) ), 'recPUPB0000000001' );
-ck( 'beside a record ID, the language that has a name stays', $wishes[0], 'Spanish' );
-ck( 'an address in an old record\'s course is hidden, as in every other answer', array( false === strpos( (string) $wishes[1], '@' ), false !== strpos( (string) $wishes[1], '[email hidden]' ) ), array( true, true ) );
-$GLOBALS['readers']['registration']['recPUPB0000000001'] = '';
-ck( 'a record whose registration is empty gives none', wishes_of( build( 'students', array( 'who' => 'recPUPB0000000001' ) ), 'recPUPB0000000001' ), array( null, null, array() ) );
-ck( 'a track the site keeps no record of gives none, and still its school\'s courses', wishes_of( build( 'students', array( 'who' => 'recPUPC0000000001' ) ), 'recPUPC0000000001' ), array( null, null, array( 'Contributor Track' ) ) );
 readers_reset();
 
 echo "\n--- The account meta a lookup of a student reads ---\n";
@@ -4137,12 +4129,17 @@ $contact_entries = preg_match_all( '/\n\t{7}\'contact\'\s+=> array_merge\(\n.*?\
 $contact_entry   = 1 === $contact_entries ? $found_entry[0][0] : '';
 $entry_stripped  = 0;
 $elsewhere       = '' !== $contact_entry ? str_replace( $contact_entry, "\n", $elsewhere, $entry_stripped ) : $elsewhere;
+// And the student's department or area of study, which goes out since the owner's yes of 31 December 2026: once from the
+// registration's own answer in find-student, once in its schema, and never from a roster row or an account.
+$study_entries = 0;
+$elsewhere     = str_replace( array( "array( 'field_of_study' => self::wish( \$answers, self::COLUMN_STUDY ) )", "'field_of_study'     => self::described( array( 'type' => array( 'string', 'null' ) )" ), '', $elsewhere, $study_entries );
 $never           = array( 'contact_person', 'contact_email', 'accepted_by', 'progress', 'note', 'screen', 'user_email', 'user_login', 'display_name', 'email', 'username', 'mentor_name', 'email_key', 'tutor', 'website', 'profile', 'login', 'slack', 'field_of_study', 'import_key', 'nicename', 'github', 'avatar', 'jobline', 'location', 'website_label', 'accessibility', 'wpcpm_student_program' );
 ck( 'the one method that compares a roster row with what was asked is there', '' !== $matcher, true );
 ck( 'and the one method that reads an institution\'s contact', '' !== $contact_body, true );
 ck( 'and the output schema of One institution has one entry for the contact, set aside once', array( '' !== $schema_body, $contact_entries, $entry_stripped ), array( true, 1, 1 ) );
 ck( 'that entry names the address property, email, and no other field that holds a person', array_values( array_unique( array_intersect( $strings_of( '<?php ' . $contact_entry ), $never ) ) ), array( 'email' ) );
-ck( 'the code never so much as names a field that holds a person (the comments may), but in those two methods and that schema entry', array_values( array_intersect( $strings_of( $elsewhere ), $never ) ), array() );
+ck( 'the field of study is named in two places, the registration\'s answer and its schema', $study_entries, 2 );
+ck( 'the code never so much as names a field that holds a person (the comments may), but in those two methods, that schema entry and those two places', array_values( array_intersect( $strings_of( $elsewhere ), $never ) ), array() );
 ck( 'and that method names two of them, the address key and the username, to compare them with what was asked', array_values( array_unique( array_intersect( $strings_of( '<?php ' . $matcher ), $never ) ) ), array( 'email_key', 'username' ) );
 ck( 'the contact\'s method names the card\'s two contact fields and the address of its answer, and no other of them', array_values( array_unique( array_intersect( $strings_of( '<?php ' . $contact_body ), $never ) ) ), array( 'contact_person', 'contact_email', 'email' ) );
 ck( 'and never the contact\'s role, the signer, their title or who accepted the agreement, there or anywhere in the class', array( array_values( array_intersect( $strings_of( '<?php ' . $contact_body ), array( 'contact_role', 'signer_name', 'signer_title', 'accepted_by' ) ) ), array_values( array_intersect( $strings_of( $source ), array( 'contact_role', 'signer_name', 'signer_title', 'accepted_by' ) ) ) ), array( array(), array() ) );
@@ -4449,6 +4446,289 @@ ck( 'a key with no record is no mentor, though an account is stamped with it or 
 ck( 'and the site\'s accounts are not queried by their stamp for a key in site mode', array_values( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'get_users' === $call[0]; } ) ), array() );
 ck( 'a value that is no mentor key goes to find_mentor() as before: a login, an address, and a student\'s key', array( $account_of( 'ada_example' ), $account_of( 'bo@example.org' ), $account_of( 'enrSITE0000000001' ) ), array( 61, 62, null ) );
 $GLOBALS['site_on'] = false;
+
+echo "\n--- What a student asked for when they registered, and what their school offers ---\n";
+readers_reset();
+// The answers are read where the site keeps the record itself.
+$GLOBALS['site_on'] = true;
+$GLOBALS['readers']['registration'] = array(
+	'recPUPA0000000002' => array( 'Prefered language' => 'Spanish', 'Requested track' => 'Developer Track' ),
+	'recPUPA0000000001' => array( 'Prefered language' => "Polish, English\n", 'Requested track' => 'Not sure yet', 'Field of Study' => 'History' ),
+	'recPUPB0000000001' => array( 'Prefered language' => 'recLANG0000000001', 'Requested track' => array( array( 'odd' ) ) ),
+);
+$GLOBALS['readers']['courses'] = array(
+	'recINST0000000001' => array( 'In Sensei' => 'Contributor Track', 'In Dev' => "Developer\u{200B} Track" ),
+	'recINST0000000002' => array( 'In Sensei' => 'Contributor Track' ),
+);
+$GLOBALS['reader_calls'] = array();
+$built = build( 'students', array( 'who' => 'pupil-alpha@example.test' ) );
+ck( 'a track gives its own registration\'s language and course, and the courses its school offers', wishes_of( $built, 'recPUPA0000000002' ), array( 'Spanish', 'Developer Track', array( 'Contributor Track' ) ) );
+ck( 'the same person\'s other track gives that track\'s answers: two languages as kept, Not sure yet, and two courses', wishes_of( $built, 'recPUPA0000000001' ), array( 'Polish, English', 'Not sure yet', array( 'Contributor Track', 'Developer Track' ) ) );
+ck( 'the schools\' courses are read once for all the tracks listed', count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'courses' === $call[0]; } ) ), 1 );
+ck( 'no other answer of the registration goes out', false === strpos( (string) json_encode( $built['answer'] ), 'History' ), true );
+$GLOBALS['reader_calls'] = array();
+$built = build( 'students', array( 'who' => 'recPUPB0000000001' ) );
+ck( 'a record ID in place of a language is no language, an answer that is no text is none, and no school offers no course', wishes_of( $built, 'recPUPB0000000001' ), array( null, null, array() ) );
+ck( 'and with no school among the tracks no course is read', count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'courses' === $call[0]; } ) ), 0 );
+$GLOBALS['readers']['registration']['recPUPB0000000001'] = array( 'Prefered language' => 'Spanish, recLANG0000000001', 'Requested track' => 'Ask tutor-one@example.test' );
+$wishes = wishes_of( build( 'students', array( 'who' => 'recPUPB0000000001' ) ), 'recPUPB0000000001' );
+ck( 'beside a record ID, the language that has a name stays', $wishes[0], 'Spanish' );
+ck( 'an address in an old record\'s course is hidden, as in every other answer', array( false === strpos( (string) $wishes[1], '@' ), false !== strpos( (string) $wishes[1], '[email hidden]' ) ), array( true, true ) );
+$GLOBALS['readers']['registration']['recPUPB0000000001'] = '';
+ck( 'a record whose registration is empty gives none', wishes_of( build( 'students', array( 'who' => 'recPUPB0000000001' ) ), 'recPUPB0000000001' ), array( null, null, array() ) );
+ck( 'a track the site keeps no record of gives none, and still its school\'s courses', wishes_of( build( 'students', array( 'who' => 'recPUPC0000000001' ) ), 'recPUPC0000000001' ), array( null, null, array( 'Contributor Track' ) ) );
+$GLOBALS['site_on'] = false;
+readers_reset();
+
+echo "\n=== The students who wait for a decision (wpcpm/waiting-students) ===\n";
+
+$GLOBALS['site_on'] = true;
+readers_reset();
+$WAITING = readers_waiting_fixture( 3 );
+$GLOBALS['readers']['queue'][1]['track']                          = "Developer\u{200B} Track";
+$GLOBALS['readers']['queue'][2]['institution']                    = '';
+$GLOBALS['readers']['queue_marks']                                = array( 'enrWAIT0000000001' => array( 'switch' => true ), 'enrWAIT0000000002' => array( 'unconfirmed' => true ) );
+$GLOBALS['readers']['registration']['enrWAIT0000000002']['Requested track'] = 'Developer Track';
+$GLOBALS['readers']['courses']['recINST0000000001']               = array( 'In Sensei' => 'Contributor Track', 'In Dev' => 'Developer Track' );
+$built = build( 'waiting_students' );
+$a     = plain( $built['answer'] );
+ck( 'the answer\'s keys, in the order the schema lists them', array_keys( $a ), array( 'students', 'total', 'page', 'pages', 'on_site' ) );
+ck( 'three wait, on one page', array( $a['total'], $a['page'], $a['pages'], $a['on_site'] ), array( 3, 1, 1, true ) );
+ck( 'the first waits since before the site kept the record, so no day; with everything that decides where they go', $a['students'][0], array(
+	'record_id'          => 'enrWAIT0000000001',
+	'page_url'           => 'https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=enrWAIT0000000001',
+	'registered_on'      => null,
+	'address_confirmed'  => true,
+	'institution'        => array( 'record_id' => 'recINST0000000001', 'name' => 'University of Example' ),
+	'track'              => null,
+	'start'              => '2026-11-02',
+	'preferred_language' => 'Spanish',
+	'course_asked'       => null,
+	'school_courses'     => array( 'Contributor Track', 'Developer Track' ),
+	'hours_expected'     => 101,
+	'languages'          => array( 'English', 'Spanish' ),
+) );
+ck( 'the second has a day, a course they asked for, a track cleaned to one line, and an address they have not confirmed',
+	array( $a['students'][1]['registered_on'], $a['students'][1]['course_asked'], $a['students'][1]['track'], $a['students'][1]['address_confirmed'] ),
+	array( '2026-12-31', 'Developer Track', 'Developer Track', false ) );
+ck( 'the third names no school, so it has none and no courses', array( $a['students'][2]['institution'], $a['students'][2]['school_courses'] ), array( null, array() ) );
+ck( 'the records are the students listed, in order', $built['records'], array( 'enrWAIT0000000001', 'enrWAIT0000000002', 'enrWAIT0000000003' ) );
+people_walk( 'three waiting students', $built, $WAITING );
+ck( 'nothing of the accessibility needs, the tutor or the field of study: not in the list, whoever asks', array_filter( array( 'ccessibility', 'tutor', 'Field ', 'field_of_study' ), static function ( $word ) use ( $built ) { return false !== stripos( json_of( $built ), $word ); } ), array() );
+
+readers_reset();
+readers_waiting_fixture( 27 );
+$GLOBALS['readers']['queue'][4]['test'] = true;
+$GLOBALS['reader_calls']                = array();
+$first  = build( 'waiting_students', array( 'page' => 1 ) );
+$second = build( 'waiting_students', array( 'page' => '2' ) );
+ck( 'a test school\'s student is left out, as the card leaves them out: 26 of 27, 25 a page and one on the second', array( $first['answer']['total'], count( $first['answer']['students'] ), $first['answer']['pages'], $second['records'] ), array( 26, 25, 2, array( 'enrWAIT0000000027' ) ) );
+ck( 'and is on no page', in_array( 'enrWAIT0000000005', array_merge( $first['records'], $second['records'] ), true ), false );
+ck( 'the history is read for the page asked alone', array_values( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'marked' === $call[0]; } ) ), array( array( 'marked', 25 ), array( 'marked', 1 ) ) );
+ck( 'a page past the last is empty and still says how many there are', array( build( 'waiting_students', array( 'page' => 9 ) )['answer']['students'], build( 'waiting_students', array( 'page' => 9 ) )['answer']['total'] ), array( array(), 26 ) );
+foreach ( array( 0, -1, 1.5, '1.5', 'two', array( 2 ), null, true ) as $page ) {
+	ck( 'page ' . json_encode( $page ) . ' is page one', build( 'waiting_students', array( 'page' => $page ) )['answer']['page'], 1 );
+}
+
+readers_reset();
+readers_waiting_fixture( 1 );
+$GLOBALS['readers']['registration']['enrWAIT0000000001'] = '';
+$bare = plain( build( 'waiting_students' )['answer'] )['students'][0];
+ck( 'a registration the site keeps no answers of: null and empty, never an error', array( $bare['start'], $bare['preferred_language'], $bare['course_asked'], $bare['hours_expected'], $bare['languages'] ), array( null, null, null, null, array() ) );
+$GLOBALS['readers']['registration']['enrWAIT0000000001'] = array( 'Total hours' => 'plenty', 'Languages' => "Spanish, recLANG0000000001,, spanish@example.test,Spanish,\tPolish " );
+$odd = plain( build( 'waiting_students' )['answer'] )['students'][0];
+ck( 'hours that are no number are none', $odd['hours_expected'], null );
+ck( 'languages: a record ID and a blank left out, each name once, an address hidden', $odd['languages'], array( 'Spanish', '[email hidden]', 'Polish' ) );
+$GLOBALS['readers']['registration']['enrWAIT0000000001'] = array( 'Languages' => array( 'Hindi', 'Urdu' ) );
+ck( 'languages kept as a list are read as one', plain( build( 'waiting_students' )['answer'] )['students'][0]['languages'], array( 'Hindi', 'Urdu' ) );
+$GLOBALS['readers']['registration']['enrWAIT0000000001'] = array( 'Languages' => 'Polish, (202), 555-0199, German', 'Prefered language' => array( 'Hindi', 'recLANG0000000001', array( 'no' ) ), 'Requested track' => array() );
+$odd = plain( build( 'waiting_students' )['answer'] )['students'][0];
+ck( 'a phone number written with commas is hidden, not cut into pieces that pass', array( strpos( json_encode( $odd['languages'] ), '555' ), in_array( 'Polish', $odd['languages'], true ), in_array( 'German', $odd['languages'], true ) ), array( false, true, true ) );
+ck( 'one answer kept as a list is read, a record ID and anything that is no text left out', array( $odd['preferred_language'], $odd['course_asked'] ), array( 'Hindi', null ) );
+$GLOBALS['readers']['page_url'] = '';
+ck( 'with no Administrator Dashboard page there is no address', plain( build( 'waiting_students' )['answer'] )['students'][0]['page_url'], null );
+
+readers_reset();
+readers_waiting_fixture( 3 );
+$GLOBALS['readers']['queue'][0]['post'] = 9000;
+$GLOBALS['readers']['queue'][1]['post'] = 9001;
+$GLOBALS['readers']['queue_marks']      = array( 'enrWAIT0000000001' => array( 'copied' => 1798700400 + 3600 + 4 ), 'enrWAIT0000000002' => array( 'copied' => 1798700400 + 2 * 3600 + DAY_IN_SECONDS ) );
+$GLOBALS['reader_calls']                = array();
+$copies                                 = plain( build( 'waiting_students' )['answer'] )['students'];
+ck( 'a copied record: no day while its post holds the day of the copy, its own day once its post was given an earlier one', array( $copies[0]['registered_on'], $copies[1]['registered_on'], $copies[2]['registered_on'] ), array( null, '2026-12-31', '2026-12-31' ) );
+ck( 'the page\'s records are read in one go before they are read one by one', array_values( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'primed' === $call[0]; } ) ), array( array( 'primed', 2, true ) ) );
+$said = WPCPM_Ability_Answers::output_schema( 'waiting_students' )['properties']['students'];
+ck( 'the schema says how the list is ordered when a day is not known, and never that nobody waited longer', array( strpos( json_encode( $said ), 'waited the longest' ), false !== strpos( $said['items']['properties']['registered_on']['description'], 'copied' ), false !== strpos( $said['description'], 'on record the longest' ) ), array( false, true, true ) );
+
+$GLOBALS['site_on']      = false;
+$GLOBALS['reader_calls'] = array();
+ck( 'a site that does not keep the record itself says so, and reads nothing', array( plain( build( 'waiting_students' )['answer'] ), $GLOBALS['reader_calls'] ), array( array( 'students' => array(), 'total' => 0, 'page' => 1, 'pages' => 1, 'on_site' => false ), array() ) );
+
+$real = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php' );
+ck( 'on the real class the card and this list read one queue', array( 1 === preg_match( '/^\tpublic static function waiting_enrollments\(\)/m', $real ), 1 === preg_match( '/function enrollment_queue\(\) \{\s*return self::mark_enrollments\( self::waiting_enrollments\(\) \);\s*\}/', $real ) ), array( true, true ) );
+ck( 'and the student\'s page is opened by the argument the Students view reads', 1 === preg_match( "/const ARG_ENROLLMENT = 'wpcpm_enrollment';/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-view.php' ) ), true );
+
+echo "\n=== A student's expected hours, languages and field of study (wpcpm/find-student) ===\n";
+$GLOBALS['site_on'] = false;
+readers_reset();
+$GLOBALS['readers']['registration']['recPUPA0000000002'] = array( 'Total hours' => '120.5', 'Languages' => 'English', 'Your field of study' => 'Another track\'s field' );
+$off = track_of( build( 'students', array( 'who' => 'recPUPA0000000002' ) ), 'recPUPA0000000002' );
+ck( 'a site that does not keep the record itself: the copies it holds are not read, two of one row could be another track\'s', array( $off['hours_expected'], $off['languages'], $off['preferred_language'], 'Another track\'s field' === $off['field_of_study'] ), array( null, array(), null, false ) );
+$GLOBALS['site_on'] = true;
+readers_reset();
+$GLOBALS['readers']['registration']['recPUPA0000000002'] = array( 'Total hours' => '120.5', 'Languages' => 'English, Spanish', 'Your field of study' => "Social\nWork, write to me@example.test", 'Accessibility needs' => 'Accessibility Answer Alpha' );
+$built = build( 'students', array( 'who' => 'recPUPA0000000002' ) );
+$track = track_of( $built, 'recPUPA0000000002' );
+ck( 'the last three keys of a track: hours as a number, the languages as a list, the field on one line with an address hidden', array_slice( $track, -3, null, true ), array( 'hours_expected' => 120.5, 'languages' => array( 'English', 'Spanish' ), 'field_of_study' => 'Social Work, write to [email hidden]' ) );
+ck( 'the hours recorded for the track stay their own', $track['hours'], 135.5 );
+ck( 'and the accessibility needs are nowhere in the answer', stripos( json_of( $built ), 'ccessibility' ), false );
+ck( 'the other track has its own answers: none kept', array_slice( track_of( $built, 'recPUPA0000000001' ), -3, null, true ), array( 'hours_expected' => null, 'languages' => array(), 'field_of_study' => null ) );
+$sync_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php' );
+ck( 'the registration still keeps the three under the column names the builder reads', array_map(
+	static function ( $pair ) use ( $sync_source ) { return 1 === preg_match( "/'" . $pair[0] . "'\s*=> '" . preg_quote( $pair[1], '/' ) . "',/", $sync_source ); },
+	array( array( 'student_hours', WPCPM_Ability_Answers::COLUMN_HOURS ), array( 'student_languages', WPCPM_Ability_Answers::COLUMN_LANGUAGES ), array( 'student_study', WPCPM_Ability_Answers::COLUMN_STUDY ) )
+), array( true, true, true ) );
+ck( 'the answers class names no column of the accessibility needs', stripos( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ability-answers.php' ), "'Accessibility needs'" ), false );
+
+echo "\n=== A mentor for a student (wpcpm/find-mentor) ===\n";
+$GLOBALS['site_on'] = true;
+/** Five mentors on the record; gives the people, for the walk. */
+function mentors_on_record() {
+	readers_reset();
+	$people = readers_mentors();
+	readers_mentor_on_record( 1, 'recMENT0000000001', array( 'country' => 'Spain', 'languages' => array( 'Spanish', 'English' ), 'expertise' => array( 'Polyglots', 'Community' ), 'hours' => '4', 'current' => 3 ), $people['gamma'] );
+	readers_mentor_on_record( 2, 'mntSITE0000000002', array( 'country' => 'Nigeria', 'languages' => array( 'English', 'Hausa' ), 'expertise' => array( 'Core' ), 'hours' => '2.5' ), $people['nu'] );
+	readers_mentor_on_record( 3, 'recMENT0000000003', array( 'country' => 'Niger', 'languages' => array( 'Bengali' ), 'expertise' => array( 'Core AI', 'recTEAM0000000001' ), 'hours' => '', 'current' => 1 ), $people['xi'] );
+	readers_mentor_on_record( 4, 'recMENT0000000004', array( 'country' => 'recCTRY0000000001', 'languages' => 'Bangla, English', 'expertise' => array(), 'hours' => '6', 'account' => 0 ), $people['omicron'] );
+	readers_mentor_on_record( 5, 'recMENT0000000005', array( 'state' => 'inactive', 'country' => 'Spain', 'languages' => array( 'Spanish' ), 'expertise' => array( 'Core' ), 'hours' => '9' ), $people['omicron'] );
+	return $people;
+}
+$found = static function ( array $input ) { return build( 'mentors', $input )['records']; };
+
+$MENTOR_ROWS = mentors_on_record();
+$built       = build( 'mentors' );
+$a           = plain( $built['answer'] );
+ck( 'the answer\'s keys, in the order the schema lists them', array_keys( $a ), array( 'mentors', 'total', 'page', 'pages', 'matched', 'on_site' ) );
+ck( 'with nothing asked: every active mentor, the fewest current students first, then the most hours, then the record ID', $built['records'], array( 'recMENT0000000004', 'mntSITE0000000002', 'recMENT0000000003', 'recMENT0000000001' ) );
+ck( 'a mentor: record ID, country, languages, areas, hours a week, current students and the address of their Mentor Report Card', $a['mentors'][3], array(
+	'record_id'        => 'recMENT0000000001',
+	'country'          => 'Spain',
+	'languages'        => array( 'Spanish', 'English' ),
+	'areas'            => array( 'Polyglots', 'Community' ),
+	'hours_per_week'   => 4,
+	'current_students' => 3,
+	'report_card_url'  => 'https://example.test/mentor-report-card/?wpcpm_mentor=91',
+) );
+ck( 'one with no account, no area and a country kept as a record ID, which the site can name', $a['mentors'][0], array(
+	'record_id'        => 'recMENT0000000004',
+	'country'          => 'Brazil',
+	'languages'        => array( 'Bangla', 'English' ),
+	'areas'            => array(),
+	'hours_per_week'   => 6,
+	'current_students' => 0,
+	'report_card_url'  => null,
+) );
+ck( 'an area kept as a record ID is left out, and hours nobody wrote are none', array( $a['mentors'][2]['areas'], $a['mentors'][2]['hours_per_week'] ), array( array( 'Core AI' ), null ) );
+ck( 'nothing was asked, so nothing matched', $a['matched'], array( 'languages' => array(), 'areas' => array(), 'countries' => array() ) );
+people_walk( 'every active mentor', $built, $MENTOR_ROWS );
+ck( 'nor what the record holds besides: a sponsor or an answer of theirs', array( strpos( json_of( $built ), 'Sponsor Of' ), strpos( json_of( $built ), 'Answer Of' ) ), array( false, false ) );
+
+ck( 'by language, in any case', array( $found( array( 'language' => 'spanish' ) ), $found( array( 'language' => " HAUSA\n" ) ) ), array( array( 'recMENT0000000001' ), array( 'mntSITE0000000002' ) ) );
+ck( 'Bengali and Bangla are one language, whichever is asked, as Mentor impact counts them', array( $found( array( 'language' => 'Bengali' ) ), $found( array( 'language' => 'bangla' ) ), build( 'mentors', array( 'language' => 'Bengali' ) )['answer']['matched']['languages'] ), array( array( 'recMENT0000000004', 'recMENT0000000003' ), array( 'recMENT0000000004', 'recMENT0000000003' ), array( 'Bangla', 'Bengali' ) ) );
+ck( 'part of one of the two spellings finds both too', $found( array( 'language' => 'bang' ) ), array( 'recMENT0000000004', 'recMENT0000000003' ) );
+ck( 'a whole name on record is that name alone: Core is not Core AI, Niger is not Nigeria', array( $found( array( 'area' => 'core' ) ), $found( array( 'country' => 'niger' ) ) ), array( array( 'mntSITE0000000002' ), array( 'recMENT0000000003' ) ) );
+ck( 'part of a name finds every name that holds it, and says which', array( $found( array( 'country' => 'nig' ) ), build( 'mentors', array( 'country' => 'nig' ) )['answer']['matched']['countries'] ), array( array( 'mntSITE0000000002', 'recMENT0000000003' ), array( 'Niger', 'Nigeria' ) ) );
+ck( 'two asked: only who has both', array( $found( array( 'language' => 'English', 'area' => 'Polyglots' ) ), $found( array( 'language' => 'English', 'area' => 'Core', 'country' => 'Nigeria' ) ), $found( array( 'language' => 'Spanish', 'area' => 'Core' ) ) ), array( array( 'recMENT0000000001' ), array( 'mntSITE0000000002' ), array() ) );
+$none = build( 'mentors', array( 'language' => 'Spanish', 'area' => 'Core' ) )['answer'];
+ck( 'when nobody has both, what the words meant is still said', array( $none['total'], $none['pages'], $none['matched'] ), array( 0, 1, array( 'languages' => array( 'Spanish' ), 'areas' => array( 'Core' ), 'countries' => array() ) ) );
+ck( 'an inactive mentor is never found, and a name only they hold means nothing', array( in_array( 'recMENT0000000005', $found( array( 'country' => 'Spain' ) ), true ), $found( array( 'language' => 'Klingon' ) ) ), array( false, array() ) );
+ck( 'a real name nobody active has finds nobody, never the ones that only hold it: Oman is not Romania, Core is not Core AI', ( static function () use ( $found, $MENTOR_ROWS ) {
+	readers_mentor_on_record( 2, 'mntSITE0000000002', array( 'country' => 'Romania', 'languages' => array( 'Hausa' ), 'expertise' => array( 'Core AI' ) ), $MENTOR_ROWS['nu'] );
+	$GLOBALS['readers']['form_countries']['recCTRYOMAN000001'] = 'Oman';
+	$got = array( $found( array( 'country' => 'Oman' ) ), $found( array( 'country' => 'rom' ) ), $found( array( 'area' => 'Core' ) ), build( 'mentors', array( 'country' => 'Oman' ) )['answer']['matched']['countries'] );
+	mentors_on_record();
+	return $got;
+} )(), array( array(), array( 'mntSITE0000000002' ), array(), array() ) );
+ck( 'two letters mean a whole word, never the middle of one: AI is Core AI, IA and ER are nothing', array( $found( array( 'area' => 'AI' ) ), $found( array( 'country' => 'ia' ) ), $found( array( 'country' => 'er' ) ) ), array( array( 'recMENT0000000003' ), array(), array() ) );
+ck( 'a part is the start of a word, never its middle: DARI is not Mandarin Chinese, CHIN is, and OMA is not Romania', ( static function () use ( $found, $MENTOR_ROWS ) {
+	readers_mentor_on_record( 2, 'mntSITE0000000002', array( 'country' => 'Romania', 'languages' => array( 'Mandarin Chinese' ) ), $MENTOR_ROWS['nu'] );
+	$got = array( $found( array( 'language' => 'Dari' ) ), $found( array( 'language' => 'chin' ) ), $found( array( 'country' => 'oma' ) ) );
+	mentors_on_record();
+	return $got;
+} )(), array( array(), array( 'mntSITE0000000002' ), array() ) );
+ck( 'a mentor with two countries on record is found by either name, or by the start of one, and their row gives both', ( static function () use ( $found, $MENTOR_ROWS ) {
+	readers_mentor_on_record( 3, 'recMENT0000000003', array( 'country' => 'Spain, Portugal', 'languages' => array( 'Bengali' ) ), $MENTOR_ROWS['xi'] );
+	$GLOBALS['readers']['form_countries']['recCTRYPORTUGAL01'] = 'Portugal';
+	$spain = plain( build( 'mentors', array( 'country' => 'Spain' ) )['answer'] );
+	$got   = array( array_column( $spain['mentors'], 'record_id' ), $spain['matched']['countries'], $spain['mentors'][0]['country'], $found( array( 'country' => 'Portugal' ) ), $found( array( 'country' => 'portu' ) ), build( 'mentors', array( 'country' => 'Portugal' ) )['answer']['matched']['countries'] );
+	mentors_on_record();
+	return $got;
+} )(), array( array( 'recMENT0000000003', 'recMENT0000000001' ), array( 'Spain' ), 'Spain, Portugal', array( 'recMENT0000000003' ), array( 'recMENT0000000003' ), array( 'Portugal' ) ) );
+ck( 'a country whose own name has a comma stays one country', ( static function () use ( $found, $MENTOR_ROWS ) {
+	readers_mentor_on_record( 3, 'recMENT0000000003', array( 'country' => 'Korea, South' ), $MENTOR_ROWS['xi'] );
+	$GLOBALS['readers']['form_countries']['recCTRYKOREA00001'] = 'Korea, South';
+	$answer = plain( build( 'mentors', array( 'country' => 'korea, south' ) )['answer'] );
+	mentors_on_record();
+	return array( array_column( $answer['mentors'], 'record_id' ), $answer['matched']['countries'], $answer['mentors'][0]['country'] ?? '' );
+} )(), array( array( 'recMENT0000000003' ), array( 'Korea, South' ), 'Korea, South' ) );
+ck( 'a country kept as a record ID is found by its name, and is none when the site cannot name it', ( static function () use ( $found ) {
+	$got = array( $found( array( 'country' => 'Brazil' ) ) );
+	unset( $GLOBALS['readers']['form_countries']['recCTRY0000000001'] );
+	$got[] = $found( array( 'country' => 'Brazil' ) );
+	$got[] = plain( build( 'mentors' )['answer'] )['mentors'][0]['country'];
+	mentors_on_record();
+	return $got;
+} )(), array( array( 'recMENT0000000004' ), array(), null ) );
+ck( 'one letter means nothing, with a blank or an unseen character beside it too', array( $found( array( 'language' => ' a' ) ), $found( array( 'country' => "a\u{200B}" ) ), $found( array( 'area' => 'o' ) ) ), array( array(), array(), array() ) );
+ck( 'accents make no difference, either way', ( static function () use ( $found, $MENTOR_ROWS ) {
+	readers_mentor_on_record( 2, 'mntSITE0000000002', array( 'country' => "R\u{00E9}union", 'languages' => array( 'Hausa' ) ), $MENTOR_ROWS['nu'] );
+	$got = array( $found( array( 'country' => 'Reunion' ) ), $found( array( 'country' => "r\u{00E9}un" ) ), $found( array( 'area' => "P\u{00F3}lyglots" ) ) );
+	mentors_on_record();
+	return $got;
+} )(), array( array( 'mntSITE0000000002' ), array( 'mntSITE0000000002' ), array( 'recMENT0000000001' ) ) );
+ck( 'part of one spelling finds the other when that is the only one on record', ( static function () use ( $found, $MENTOR_ROWS ) {
+	readers_mentor_on_record( 3, 'recMENT0000000003', array( 'country' => 'Niger', 'languages' => array( 'Hausa' ) ), $MENTOR_ROWS['xi'] );
+	$got = array( $found( array( 'language' => 'beng' ) ), $found( array( 'language' => 'Bengali' ) ), $found( array( 'language' => 'bang' ) ) );
+	mentors_on_record();
+	return $got;
+} )(), array( array( 'recMENT0000000004' ), array( 'recMENT0000000004' ), array( 'recMENT0000000004' ) ) );
+ck( 'a mentor taken off the record, or no longer active on it, is not found while the list still names them', ( static function () use ( $found ) {
+	$GLOBALS['readers']['mentor_records'][701]['removed'] = true;
+	$GLOBALS['readers']['mentor_records'][702]['state']   = 'inactive';
+	$got = $found( array() );
+	mentors_on_record();
+	return $got;
+} )(), array( 'recMENT0000000004', 'recMENT0000000003' ) );
+foreach ( array( 'blank' => '  ', 'a list' => array( 'Spanish' ), 'null' => null, 'a number' => 7 ) as $label => $words ) {
+	ck( "$label as the language finds nobody, never everybody", $found( array( 'language' => $words ) ), array() );
+}
+ck( 'a name, an address or a username of a mentor finds nobody', array( $found( array( 'language' => 'Mentor Name Gamma' ) ), $found( array( 'country' => 'mentor-gamma@example.test' ) ), $found( array( 'area' => 'mentor-gamma-example' ) ) ), array( array(), array(), array() ) );
+
+mentors_on_record();
+for ( $n = 10; $n < 36; $n++ ) {
+	readers_mentor_on_record( $n, sprintf( 'recMANYM%09d', $n ), array( 'country' => 'Ghana', 'languages' => array( 'Akan' ), 'expertise' => array( 'Photos' ), 'hours' => '1', 'account' => 0 ), $MENTOR_ROWS['nu'] );
+}
+$pages = array( build( 'mentors', array( 'language' => 'Akan' ) ), build( 'mentors', array( 'language' => 'Akan', 'page' => 2 ) ), build( 'mentors', array( 'language' => 'Akan', 'page' => 3 ) ) );
+ck( '26 mentors: 25 a page, one on the second, none on the third', array_map( static function ( $built ) { return array( count( $built['records'] ), $built['answer']['total'], $built['answer']['pages'] ); }, $pages ), array( array( 25, 26, 2 ), array( 1, 26, 2 ), array( 0, 26, 2 ) ) );
+$GLOBALS['reader_calls'] = array();
+build( 'mentors' );
+ck( 'the accounts of the page are read in one go too, and nobody\'s on another page', array_values( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'cached_users' === $call[0]; } ) ), array( array( 'cached_users', array( 92 ) ) ) );
+ck( 'the active records are read in one go before they are read one by one', array( array( 'primed', 30, true ), 30 ), array( array_values( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'primed' === $call[0]; } ) )[0] ?? null, count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'mentor_record' === $call[0]; } ) ) ) );
+
+$GLOBALS['site_on']      = false;
+$GLOBALS['reader_calls'] = array();
+ck( 'a site that does not keep the record itself says so, and reads nothing', array( plain( build( 'mentors', array( 'language' => 'Spanish' ) )['answer'] ), $GLOBALS['reader_calls'] ), array( array( 'mentors' => array(), 'total' => 0, 'page' => 1, 'pages' => 1, 'matched' => array( 'languages' => array(), 'areas' => array(), 'countries' => array() ), 'on_site' => false ), array() ) );
+ck( 'the schema says every reason a mentor has no address', array_map( static function ( $words ) { return false !== strpos( WPCPM_Ability_Answers::output_schema( 'mentors' )['properties']['mentors']['items']['properties']['report_card_url']['description'], $words ); }, array( 'no account', 'not published' ) ), array( true, true ) );
+foreach ( array(
+	'includes/modules/class-wpcpm-people-views.php'   => 'list_view',
+	'includes/modules/class-wpcpm-mentor-records.php' => 'get',
+	'includes/modules/class-wpcpm-mentors-view.php'   => 'current',
+	'includes/modules/class-wpcpm-mentor-impact.php'  => 'language_aliases',
+	'includes/modules/class-wpcpm-administrators-dashboard.php' => 'view_url',
+) as $file => $method ) {
+	ck( "$file still gives $method()", 1 === preg_match( '/^\tpublic static function ' . $method . '\(/m', (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ) ), true );
+}
+readers_reset();
 
 printf( "\n%s\n", $fail ? "$fail FAILED" : 'ALL PASS' );
 exit( $fail ? 1 : 0 );

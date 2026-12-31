@@ -53,8 +53,8 @@ The plugin's floor stays at WordPress 6.5. The abilities register only where `wp
 7. **The password fence.** An application password whose name begins with "Claude" opens the plugin's MCP address and nothing else: a request signed with one (`rest_get_authenticated_app_password()` gives its id, the account's list gives its name) to any other REST route answers 403, and since 1.123.32 its sign-in fails in every request that is not a REST request: XML-RPC, and any request a plugin opens to application passwords, as Jetpack opens its VideoPress AJAX actions in wp-admin. Since 1.123.33 "a REST request" is judged by the request's address (the path at or under the REST prefix), not the `REST_REQUEST` constant, which this program's WordPress.com Atomic host sets true in requests it does not serve as REST; a Claude client reaches the server at its `/wp-json/` address. The other way round, the MCP address refuses every other way of signing in: a browser session, or an application password with another name. Why: an Administrator's application password otherwise opens every REST route that Administrator can use (users, plugins, settings, posts, the private records), and it passes the second factor by design. Behind the fence, a leaked Claude password reads these few read-only answers and does nothing else. The name is a label its holder types, not a secret, and the rule only narrows: a password named otherwise simply does not work on the MCP address, so a mistake fails closed.
 8. **Ceilings, through `WPCPM_Ceiling`.** Per account, 120 calls an hour and 600 a day across all abilities, and 40 an hour for the abilities that name people (section 4.2), all three in Settings. A call over a ceiling gets an error saying which ceiling and when it reopens, and is logged. The adapter's own session limits stay at its defaults (32 sessions per account, idle after a day, kept in the user meta key `mcp_adapter_sessions`).
 9. **A log row per call.** Every call, answered, refused or failed, writes a private row of the audit post type (`wpcpm_audit_entry`) under a key of its own, as the sponsors' rows and the program's own rows already share that type: when, the account, the application password's name and id (never the password), the ability, the input as given (it records whom someone looked up, which is the point of the log), the outcome (answered, refused and on which ground, or failed), how many rows went out and their record ids (never their content), and the time taken. No IP address, as the log's rule is. A daily job deletes these rows after the number of days a setting holds (90 by default, never fewer than 7), and touches no other row. The Security tab lists the latest 100; a command, `wp wpcredits mcp_log`, lists more.
-10. **Answers read the site only.** No ability calls Airtable, WordPress.org or any other address while it answers. Every answer carries the read time of each source it used, so Claude can say "as of" and an Administrator knows an answer is never fresher than the last sync. A burst of questions costs local reads and nothing else.
-11. **Small answers with fixed fields.** No ability returns a whole row, a whole meta array or anything its output schema does not name. Lists stop at 25 rows (10 for a lookup of people) and say `more` when cut. Every short text a person typed (a name, an institution's name) is cut to 120 characters, with control and zero-width characters removed. Free text never goes out (section 6).
+10. **Answers read the site only.** No ability calls Airtable, WordPress.org or any other address while it answers. Every answer from a synced copy carries the read time of each source it used (the two lists of 31 December 2026 read the site's own record, and say so with `on_site`), so Claude can say "as of" and an Administrator knows an answer is never fresher than the last sync. A burst of questions costs local reads and nothing else.
+11. **Small answers with fixed fields.** No ability returns a whole row, a whole meta array or anything its output schema does not name. Lists stop at 25 rows (10 for a lookup of people) and say `more` when cut; the two lists of people of 31 December 2026 give 25 a page, with the total and the number of pages. Every short text a person typed (a name, an institution's name) is cut to 120 characters, with control and zero-width characters removed. Free text never goes out (section 6).
 
 ## 4. The abilities
 
@@ -79,6 +79,15 @@ The product owner's decision of 25 October 2026 (section 11, item 2): Phase B an
 | `wpcpm/mentor-students` "A mentor's students" | the mentor: a username, an email address or a WordPress.org profile address, matched as `wp wpcredits mentor` matches it | the mentor's name, whether active, their students as the Mentor Dashboard lists them (name, status, hours, start, the latest report's month), the dates of the last sign-in and the last visit and the Engagement view the mentor is in; read times | addresses, notes, call records, sign-in times finer than the date | yes: a mentor's and their students' names and progress |
 | `wpcpm/mentor-applications` "Mentor applications" | the state: open (`new`, `held`, `info`, `second`; the default), selected (waiting for the course) or lapsed; how many, up to 25 | per application its reference, received date, state, days in the state, the applicant's name, WordPress.org username, country, languages, hours a week, contribution areas, the teacher answer, whether the address is confirmed, the duplicate and held flags as codes; the totals per state | the email address, the free-text answer, notes, the guard's signals, the consent evidence | yes: an applicant's name and answers. The form is not open on live yet, so live holds few or none until its launch. |
 
+Added on the product owner's yes of 31 December 2026. People are given by record ID and by the address of their page on the site, never by name, 25 a page; a page counts as one lookup of people.
+
+| Ability | Input | Output | Never returned |
+| --- | --- | --- | --- |
+| `wpcpm/waiting-students` "Students waiting for a decision" | optional page | the students the Administrator Dashboard's card counts, those on record the longest first: record ID, the address of their page, the day they registered (null when the site does not know it), whether the address is confirmed, institution, track, start, the hours they expect, the languages they speak and prefer, the course they asked for and the courses their school offers; how many wait in all | a name, an address, a tutor, the area of study, the accessibility needs; a test institution's students |
+| `wpcpm/find-mentor` "Find a mentor" | optional language, contribution area and country; optional page | the active mentors who answer everything asked, those with the fewest current students first: record ID, country, languages, areas, hours a week, how many current students, the address of their Mentor Report Card; which names on record the words meant; how many there are in all | a name, an address, a username, a sponsor, an answer from their application |
+
+`wpcpm/find-student` also gives, for each track, the hours the student expects, the languages they speak and their area of study. The accessibility needs are never read.
+
 ### 4.3 What it replaces
 
 | Question | Today | With this design |
@@ -93,7 +102,7 @@ The product owner's decision of 25 October 2026 (section 11, item 2): Phase B an
 
 ### 4.4 Not offered
 
-Anything that writes (a note, a decision, an email, a sync run, a setting); an export or a list of everyone; files (signed agreements, report files); email addresses and phone numbers; free text; Airtable. Each would be a design of its own with the product owner's yes, and anything that writes would need its own answer to section 6 first.
+Anything that writes (a note, a decision, an email, a sync run, a setting); an export or a list of everyone, but for the two lists of 25 a page of section 4.2 (31 December 2026), which name nobody; files (signed agreements, report files); email addresses and phone numbers; free text; Airtable. Each would be a design of its own with the product owner's yes, and anything that writes would need its own answer to section 6 first.
 
 ## 5. Personal data
 
@@ -187,6 +196,8 @@ The copy is closed to the outside, so the site cannot call out; Claude Code reac
 8. **A student's latest report month in `wpcpm/mentor-students`.** Settled 29 October 2026: dropped. The site keeps no date for a report (a report is read live from the program's base when it is opened), so the key could only ever be empty; each student is given with the status, the hours the Mentor Report Card prints and the start.
 9. **The name search of `wpcpm/find-student`.** Settled 29 October 2026: accepted for now. Part of a name can confirm a guess that someone is a student, and the lookups-of-people limit (40 an hour by default) bounds how often; allowing name searches only with an institution, or giving them a lower limit of their own, stays open for later.
 
+10. **Lists of people.** Settled 31 December 2026: two lists, 25 people a page, without names: the students who wait for a decision, and the active mentors by language, area and country. The limit on lookups of people counts each page.
+
 ## 12. The author's calls (for the product owner to check)
 
 - A server of the plugin's own, with the adapter's default server turned off for the whole site.
@@ -194,7 +205,7 @@ The copy is closed to the outside, so the site cannot call out; Claude Code reac
 - The tool names start with `wpcpm-`, after the plugin's prefix.
 - The fence recognizes a Claude password by its name beginning with "Claude".
 - No answer carries an email address, a phone number, free text, notes, the accessibility answer or survey answers, even to an Administrator.
-- Lists stop at 25 rows, people lookups at 10; typed text is cut at 120 characters.
+- Lists stop at 25 rows, people lookups at 10, and the two lists of people of 31 December 2026 give 25 a page; typed text is cut at 120 characters.
 - Ceilings of 120 calls an hour, 600 a day, and 40 an hour for people lookups, per account.
 - The log lives in the existing audit post type under its own key, keeps the input and the record ids, and is deleted after the days of the Keep the log for setting, 90 by default.
 - The switch, the allowed list, the ceilings and the retention sit on Settings > Security.

@@ -2152,11 +2152,14 @@ WPCPM_Certificate_Codes::set( 'track-b', 'CODE-MARKER-B' );
 
 // A fault on the way out of set() names no code: PHP writes the arguments of every call into the trace it logs.
 $args_kept = ini_set( 'zend.exception_ignore_args', '0' );
+// A server set up for production cuts every text in a trace to nothing (php.ini-production), which would hide the call as well as a code.
+$text_kept = ini_set( 'zend.exception_string_param_max_len', '15' );
 $GLOBALS['wpdb']->before_code = static function () { throw new RuntimeException( 'the database went away' ); };
 $trace = 'nothing was thrown';
 try { WPCPM_Certificate_Codes::set( 'track-a', 'CODE-MARKER-T' ); } catch ( RuntimeException $fault ) { $trace = $fault->getTraceAsString() . serialize( array_map( static function ( $call ) { return array( $call['function'], array_filter( $call['args'] ?? array(), 'is_scalar' ) ); }, $fault->getTrace() ) ); }
 $GLOBALS['wpdb']->before_code = null;
 ini_set( 'zend.exception_ignore_args', (string) $args_kept );
+ini_set( 'zend.exception_string_param_max_len', (string) $text_kept );
 ck( 'a fault in the middle of set() leaves a trace that names the call and not the code', array( false !== strpos( $trace, "'track-a'" ), false !== strpos( $trace, 'CODE-MARKER' ) ), array( true, false ) );
 
 // Who reads the kept code of track-a: judged beside the reader itself, for every enrollment.

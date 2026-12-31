@@ -1384,12 +1384,16 @@ Step by step: [Set up Need help? and the AI Mentor](#set-up-need-help-and-the-ai
 Claude can answer questions about:
 
 - the program's counts and what waits for an Administrator
+- the students who wait for a decision, one by one
 - mentor engagement and mentor applications
+- which mentors speak a language, know an area or live in a country
 - one institution, with the Administrator it is assigned to
 - the schools assigned to you, or to another Administrator
-- one student's tracks, with their preferred language and course
+- one student's tracks, with their languages, area of study, expected hours and the course they asked for
 - one mentor's students
 - what the guides say
+
+For a student or a mentor, Claude gets a record number and a link, not a name. Open the link to see who it is.
 
 **Latest calls** shows each question and its **Outcome**:
 

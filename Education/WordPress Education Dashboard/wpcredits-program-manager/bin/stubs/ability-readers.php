@@ -422,6 +422,14 @@ function readers_reset() {
 		),
 		'registration' => array(),
 		'courses'      => array(),
+		// The students who wait for a decision, in the order the Administrator Dashboard's card draws them
+		// (`waiting_enrollments()`), and what a registration's history says of each (`mark_enrollments()`).
+		'queue'        => array(),
+		'queue_marks'  => array(),
+		// The mentors' records: the list view's rows, the records by post, and each mentor's current students.
+		'mentor_list'    => array(),
+		'mentor_records' => array(),
+		'mentor_load'    => array(),
 		'unlinked'     => array(
 			'recPUPB0000000001' => readers_track( 'beta', 'recPUPB0000000001', '', array( 'status' => 'Interested' ) ),
 		),
@@ -1042,11 +1050,73 @@ class WPCPM_Administrators_Cards {
 		readers_note( 'figures_look' );
 		return '' !== $GLOBALS['readers']['figures_look'];
 	}
+	public static function waiting_enrollments() { readers_note( 'queue' ); return $GLOBALS['readers']['queue']; }
+	public static function mark_enrollments( array $queue ) {
+		readers_note( 'marked', array( count( $queue ) ) );
+		foreach ( $queue as $at => $row ) {
+			$made = $GLOBALS['readers']['queue_marks'][ $row['key'] ] ?? array();
+			$queue[ $at ]['unconfirmed'] = ! empty( $made['unconfirmed'] );
+			// The real class's rule: the switch's day and the day of the copy are nobody's registration day.
+			$copied = ! empty( $made['copied'] ) && $row['at'] > $made['copied'] - 300;
+			if ( ! empty( $made['switch'] ) || $copied ) { $queue[ $at ]['at'] = 0; }
+		}
+		return $queue;
+	}
 }
 
 class WPCPM_Administrators_Dashboard {
 	public static function card_url( $card, $item = '' ) { require_once __DIR__ . '/card-url.php'; return wpcpm_test_card_url( self::page_url(), $card, $item ); }
 	public static function page_url() { return $GLOBALS['readers']['page_url']; }
+	/** As the real class: without a published dashboard it falls back on the address of the page being drawn, whichever that is. */
+	public static function view_url( $view = 'overview' ) { return add_query_arg( 'wpcpm_view', $view, '' !== self::page_url() ? self::page_url() : 'https://example.test/some-other-page/' ); }
+}
+
+/** The mentors as the site's record lists them: every record's row, and the enrollments no answer here reads. */
+if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
+	class WPCPM_People_Views {
+		public static function list_view(): array {
+			readers_note( 'list_view' );
+			return array( 'enrollments' => array(), 'mentors' => $GLOBALS['readers']['mentor_list'] );
+		}
+	}
+}
+
+/** A mentor's record by its post, every field on it, as the real class gives it. */
+if ( ! class_exists( 'WPCPM_Mentor_Records', false ) ) {
+	class WPCPM_Mentor_Records {
+		const ACTIVE = 'active';
+		public static function get( $post_id ): ?array {
+			readers_note( 'mentor_record', array( (int) $post_id ) );
+			return $GLOBALS['readers']['mentor_records'][ (int) $post_id ] ?? null;
+		}
+	}
+}
+
+/** How many current students each mentor has, as the Mentors page counts them. */
+if ( ! class_exists( 'WPCPM_Mentors_View', false ) ) {
+	class WPCPM_Mentors_View {
+		public static function current(): array { return $GLOBALS['readers']['mentor_load']; }
+	}
+}
+
+/** Two spellings of one language, as Mentor impact counts them. */
+if ( ! class_exists( 'WPCPM_Mentor_Impact', false ) ) {
+	class WPCPM_Mentor_Impact {
+		public static function language_aliases(): array { return array( 'bangla' => 'bengali' ); }
+	}
+}
+
+if ( ! function_exists( '_prime_post_caches' ) ) {
+	function _prime_post_caches( $ids, $terms = true, $meta = true ) { readers_note( 'primed', array( count( $ids ), $meta ) ); }
+}
+
+if ( ! function_exists( 'cache_users' ) ) {
+	function cache_users( $ids ) { readers_note( 'cached_users', array( array_values( $ids ) ) ); }
+}
+
+/** Core's own, for the letters the fixtures use. */
+if ( ! function_exists( 'remove_accents' ) ) {
+	function remove_accents( $text, $locale = '' ) { return strtr( (string) $text, array( "\u{00E9}" => 'e', "\u{00C9}" => 'E', "\u{00F3}" => 'o' ) ); }
 }
 
 class WPCPM_Mentor_Engagement {
@@ -1420,7 +1490,8 @@ class WPCPM_Enrollments {
 	}
 	public static function get( $post_id ) {
 		$answers = array_values( $GLOBALS['readers']['registration'] );
-		return isset( $answers[ $post_id - 9000 ] ) ? array( 'registration' => $answers[ $post_id - 9000 ] ) : null;
+		$kept = $answers[ $post_id - 9000 ] ?? null;
+		return null !== $kept ? array( 'registration' => $kept, 'start' => is_array( $kept ) ? ( $kept['Start Date'] ?? '' ) : '' ) : null;
 	}
 }
 
@@ -2089,6 +2160,95 @@ function get_userdata( $id ) {
 	$name = $GLOBALS['admin_names'][ (int) $id ] ?? ( $GLOBALS['former_names'][ (int) $id ] ?? null );
 	return null === $name ? get_user_by( 'id', $id ) : new WP_User( $id, array( 'display_name' => $name, 'user_login' => 'login-of-' . (int) $id ) );
 }
+/**
+ * Students who wait for a decision: $count of them at the University of Example, oldest first, each with every field
+ * of a person on the queue's row and every answer of the registration form on the record.
+ *
+ * @param int $count How many.
+ * @return array[] The people, for the walk.
+ */
+function readers_waiting_fixture( $count = 3 ) {
+	$people = array();
+
+	for ( $n = 1; $n <= $count; $n++ ) {
+		$key    = sprintf( 'enrWAIT%010d', $n );
+		$person = array_map(
+			static function ( $value ) use ( $n ) {
+				return is_string( $value ) && '' !== $value ? 'w' . $n . '-' . $value : $value;
+			},
+			readers_pupils()['alpha']
+		);
+
+		$people[ $key ] = $person;
+
+		$GLOBALS['readers']['queue'][] = array(
+			'key'         => $key,
+			'name'        => $person['name'],
+			'track'       => '',
+			'institution' => 'recINST0000000001',
+			'test'        => false,
+			'at'          => 1798700400 + $n * 3600,
+			'unconfirmed' => false,
+		);
+
+		$GLOBALS['readers']['registration'][ $key ] = array(
+			'Full Name'                          => $person['name'],
+			'Email'                              => $person['email'],
+			'Educational Institutions'           => 'recINST0000000001',
+			'Your field of study'                => 'Field ' . $n,
+			'Tutor '                             => $person['tutor'],
+			'Tutor email'                        => 'tutor-' . $n . '@example.test',
+			'Start Date'                         => '2026-11-0' . ( 1 + $n % 9 ),
+			'Total hours'                        => (string) ( 100 + $n ),
+			'Languages'                          => 'English, Spanish',
+			'Prefered language'                  => 'Spanish',
+			'Accessibility needs'                => $person['accessibility'],
+			'English and proactivity acceptance' => 'Yes',
+			'Privacy Policy Compliance'          => 'Yes',
+			'Requested track'                    => '',
+		);
+	}
+
+	return $people;
+}
+
+/**
+ * One mentor on the record: the list view's row, the record with every field of the person, and the account.
+ *
+ * @param int    $n       The record's post, 700 + $n, and its account, 90 + $n; 0 as the account for none.
+ * @param string $key     The mentor's key.
+ * @param array  $facts   `state`, `country`, `languages`, `expertise`, `hours`, `current` and `account`.
+ * @param array  $person  A person of `readers_mentors()`.
+ */
+function readers_mentor_on_record( $n, $key, array $facts, array $person ) {
+	$account = $facts['account'] ?? 90 + $n;
+	$state   = $facts['state'] ?? 'active';
+	$row     = array(
+		'key'     => $key,
+		'post_id' => 700 + $n,
+		'user_id' => $account,
+		'name'    => $person['name'],
+		'email'   => $person['email'],
+		'state'   => $state,
+		'country' => $facts['country'] ?? '',
+		'since'   => '1750000000',
+	);
+
+	$GLOBALS['readers']['mentor_list'][ $key ]          = $row;
+	$GLOBALS['readers']['mentor_records'][ 700 + $n ]   = $person + $row + array(
+		'languages'   => $facts['languages'] ?? array(),
+		'expertise'   => $facts['expertise'] ?? array(),
+		'hours'       => $facts['hours'] ?? '',
+		'sponsorship' => array( 'sponsored' => 'Yes', 'sponsor' => 'Sponsor Of ' . $person['name'] ),
+		'answers'     => array( 'why' => 'Answer Of ' . $person['name'] ),
+		'removed'     => false,
+	);
+
+	if ( isset( $facts['current'] ) ) {
+		$GLOBALS['readers']['mentor_load'][ $key ] = $facts['current'];
+	}
+}
+
 function readers_assigned_fixture() {
 	$rows = array();
 	for ( $n = 27; $n >= 1; --$n ) {

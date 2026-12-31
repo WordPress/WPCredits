@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.157
+Stable tag: 1.123.158
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,17 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.158 =
+
+Claude access answers three more questions, and a student's waiting time starts on the right day.
+
+* Claude lists the students who wait for a decision, 25 at a time: since when, their school, track, expected hours and languages, with a link to each student's page.
+* Claude finds active mentors by language, contribution area and country, those with the fewest students first.
+* A student's tracks also give their expected hours, the languages they speak and their area of study.
+* These answers give no student's or mentor's name, no email address and no accessibility needs. Each page of a list counts toward the limit on lookups of people.
+* On a site that does not keep the students' records itself, a student's preferred language and the course they asked for are no longer given.
+* **Students waiting for a decision** no longer shows the day a record was copied from the old system as the day the student registered.
 
 = 1.123.157 =
 

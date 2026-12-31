@@ -352,11 +352,38 @@ final class WPCPM_Mentor_Impact {
 				'now'          => time(),
 				'test_schools' => $tests,
 				'institutions' => $institutions,
-				// Two spellings of one language.
-				'aliases'      => apply_filters( 'wpcpm_mentor_impact_language_aliases', array( 'bangla' => 'bengali' ) ),
+				'aliases'      => self::language_aliases(),
 				'public'       => is_array( $listed ) && is_array( $listed['rows'] ?? null ) ? $listed['rows'] : array(),
 			),
 		);
+	}
+
+	/**
+	 * Two spellings of one language: a spelling in lower case => the one it is counted under, in lower case too. Whoever
+	 * looks a mentor's language up reads it here too, so the two never differ.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function language_aliases(): array {
+		return self::usable_aliases( apply_filters( 'wpcpm_mentor_impact_language_aliases', array( 'bangla' => 'bengali' ) ) );
+	}
+
+	/**
+	 * Spellings as they can be used: in any case, whatever a filter gave; an empty one, or one that is no text, left out.
+	 *
+	 * @param mixed $given A spelling => the one it is counted under.
+	 * @return array<string, string>
+	 */
+	private static function usable_aliases( $given ): array {
+		$aliases = array();
+
+		foreach ( is_array( $given ) ? $given : array() as $from => $to ) {
+			if ( is_string( $to ) && '' !== self::fold( $to ) && '' !== self::fold( (string) $from ) ) {
+				$aliases[ self::fold( (string) $from ) ] = self::fold( $to );
+			}
+		}
+
+		return $aliases;
 	}
 
 	/**
@@ -720,12 +747,7 @@ final class WPCPM_Mentor_Impact {
 	 * @param array $context What `build()` was handed.
 	 */
 	private static function usable( array $context ): array {
-		$aliases = array();
-		foreach ( is_array( $context['aliases'] ?? null ) ? $context['aliases'] : array() as $from => $to ) {
-			if ( is_string( $to ) && '' !== self::fold( $to ) && '' !== self::fold( (string) $from ) ) {
-				$aliases[ self::fold( (string) $from ) ] = self::fold( $to );
-			}
-		}
+		$aliases = self::usable_aliases( $context['aliases'] ?? null );
 
 		$public = array();
 		foreach ( is_array( $context['public'] ?? null ) ? $context['public'] : array() as $key => $row ) {

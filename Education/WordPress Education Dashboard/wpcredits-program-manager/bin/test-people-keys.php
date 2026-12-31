@@ -496,6 +496,7 @@ $not_a_key = array(
 	array( $mod . 'student-airtable-row.php', 'refresh_languages', 'link IDs resolved to names', 1 ),
 	array( $mod . 'student-airtable-row.php', 'copy', 'link IDs resolved to names', 1 ),
 	array( $ab, 'wish', 'a language\'s link ID an old record holds in place of its name, left out of the answer', 1 ),
+	array( $ab, 'listed', 'a language\'s, an area\'s or a country\'s link ID a record holds in place of its name, left out of the answer', 1 ),
 	array( $mod . 'institution-audit.php', 'is_student_record', 'the fallback when the keys class is not loaded', 1 ),
 	array( $mod . 'student-graduation.php', 'rows_of', 'the fallback when the keys class is not loaded', 1 ),
 	array( $mod . 'student-airtable-row.php', 'ids_holding', 'they test a row ID Airtable sends back and run with the setting off only', 1 ),
@@ -677,7 +678,7 @@ ck( 'the five functions of plan 5, item 18 call no is_record_id(', $five_calls, 
 // lowers these numbers in the same commit; a new call raises them only with its row.
 ck( 'count( $still ) is 2', count( $still ), 2 );
 ck( 'count( $institution ) is 41', count( $institution ), 41 );
-ck( 'count( $not_a_key ) is 24', count( $not_a_key ), 24 );
+ck( 'count( $not_a_key ) is 25', count( $not_a_key ), 25 );
 
 /**
  * The calls a list's rows own, added up.
@@ -694,8 +695,8 @@ function owned_calls( array $rows ) {
 }
 ck( 'the calls of $still: 2', owned_calls( $still ), 2 );
 ck( 'the calls of $institution: 49', owned_calls( $institution ), 49 );
-ck( 'the calls of $not_a_key: 25', owned_calls( $not_a_key ), 25 );
-ck( 'the calls the scan finds in the files read: 76', array_sum( $found ), 76 );
+ck( 'the calls of $not_a_key: 26', owned_calls( $not_a_key ), 26 );
+ck( 'the calls the scan finds in the files read: 77', array_sum( $found ), 77 );
 ck(
 	'the rows of $still by task',
 	$by_task,
