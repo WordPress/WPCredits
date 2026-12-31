@@ -417,8 +417,14 @@ function summary_of( $html, $name ) {
 	preg_match( '#<summary class="wpcpm-mentee__summary">(.*?)</summary>#s', $card, $match );
 	return $match[1] ?? '';
 }
+/** The same row's facts in either drawing: the shared fold's head holds the name first. */
+function summary_in( $html, $name ) {
+	$at = strpos( $html, $name );
+	$at = false === $at ? false : strrpos( substr( $html, 0, $at ), '<summary' );
+	return false === $at ? '' : substr( $html, $at, strpos( $html, '</summary>', $at ) - $at );
+}
 $summary = summary_of( $page, 'Ada Example' );
-ck( 'the roster has six span column heads, hidden from screen readers', 1 === preg_match( '#<div class="wpcpm-roster__head" aria-hidden="true"><span>Student</span><span>Team</span><span>Hours</span><span>Last call</span><span>Ends</span><span></span></div>#', $page ) );
+ck( 'the roster has six span column heads, hidden from screen readers', 1 === preg_match( '#<div class="wpcpm-roster__head" aria-hidden="true"><span>Student</span><span>Team</span><span>Hours</span><span>Calls</span><span>Ends</span><span></span></div>#', $page ) );
 ck( 'the list explains its grouping before the filter', strpos( $page, 'Grouped by what they need from you, soonest internship end first.' ) < strpos( $page, 'wpcpm-ui-filter' ) && false !== strpos( $page, 'wpcpm-ui-filter' ) );
 ck( 'the filter has All and only groups with students, then the search', array( substr_count( $page, 'data-wpcpm-filter=' ), false !== strpos( $page, 'data-wpcpm-filter="all"' ), strpos( $page, 'wpcpm-ui-filter' ) < strpos( $page, 'id="wpc-student-search"' ) ), array( 2, true, true ) );
 ck( 'the server draws the group and its rule without a script', false !== strpos( $page, 'wpcpm-roster__group' ) && false !== strpos( $page, 'No note in the last 30 days, or no note yet.' ) );
@@ -436,13 +442,36 @@ unset( $GLOBALS['deny_note'] );
 $now = time();
 $GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - 12 * DAY_IN_SECONDS ), array( 'start' => $now - 3 * DAY_IN_SECONDS ) );
 ck( 'the newest past call supplies its age even when the store is unsorted', false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '3 days ago' ) );
-$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - DAY_IN_SECONDS - 60 ) );
-ck( 'a call one day back reads 1 day ago', false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '>1 day ago<' ) );
-$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - 1800 ) );
+// By the calendar and not by the hour (1.123.160): a call a minute before midnight was yesterday's from midnight on.
+$midnight = (int) strtotime( wp_date( 'Y-m-d', $now, WPCPM_Mentor_Availability::viewer_timezone( 30 ) ) . ' ' . WPCPM_Mentor_Availability::viewer_timezone( 30 )->getName() );
+$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $midnight - 60 ) );
+ck( 'a call of the evening before reads 1 day ago', false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '>1 day ago<' ) );
+$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $midnight ) );
 ck( 'a call earlier today reads Today, never 0 days ago', array( false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '>Today<' ), false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '0 days ago' ) ), array( true, false ) );
 $GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - 12 * DAY_IN_SECONDS ), array( 'start' => $now - 3 * DAY_IN_SECONDS ) );
 $GLOBALS['record_calls']['recREP00000000001'][] = array( 'start' => $now + 5 * DAY_IN_SECONDS );
-ck( 'an upcoming booking wins over a past call, with its date whole', 1 === preg_match( '#Booked <span class="wpcpm-ui-whole">[^<]+</span>#', summary_of( page_for( 30 ), 'Ada Example' ) ) );
+ck( 'an upcoming booking has its date whole', 1 === preg_match( '#Booked <span class="wpcpm-ui-whole">[^<]+</span>#', summary_of( page_for( 30 ), 'Ada Example' ) ) );
+// The next call and the last one each stand under their own name (1.123.160): a booked call was printed as the last.
+$call_cells = static function ( $html ) {
+	preg_match_all( '#<span class="wpcpm-roster__label">((?:Next|Last) call)</span><span class="wpcpm-roster__value">(.*?)</span></span>#s', summary_in( $html, 'Ada Example' ), $cells );
+	return array_combine( $cells[1], array_map( 'strip_tags', $cells[2] ) );
+};
+$both_live = static function () use ( $call_cells, $report_cards_off ) {
+	$old = $call_cells( page_for( 30 ) );
+	WPCPM_UI::set_live( array( 'report-cards' ) );
+	$new = $call_cells( page_for( 30 ) );
+	WPCPM_UI::set_live( $report_cards_off );
+	return array( $old, $new );
+};
+$when_next = wp_date( 'D j M Y', $now + 5 * DAY_IN_SECONDS );
+ck( 'a student with one past and one booked call shows both, each under its own name, in both drawings', $both_live(), array( array( 'Next call' => 'Booked ' . $when_next, 'Last call' => '3 days ago' ), array( 'Next call' => $when_next, 'Last call' => '3 days ago' ) ) );
+ck( 'in the table the two share the Calls column, so the columns after it keep their places', substr_count( summary_of( page_for( 30 ), 'Ada Example' ), '<span class="wpcpm-roster__calls">' ), 1 );
+$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now + 9 * DAY_IN_SECONDS ), array( 'start' => $now + 5 * DAY_IN_SECONDS ) );
+ck( 'a booked call alone is the next call, the soonest of them, and no last call is claimed', $both_live(), array( array( 'Next call' => 'Booked ' . $when_next ), array( 'Next call' => $when_next ) ) );
+$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - 3 * DAY_IN_SECONDS ) );
+ck( 'a past call alone is the last call', $both_live(), array( array( 'Last call' => '3 days ago' ), array( 'Last call' => '3 days ago' ) ) );
+$GLOBALS['record_calls']['recREP00000000001'] = array();
+ck( 'no call at all is still said once, under Last call', $both_live(), array( array( 'Last call' => 'No call yet' ), array( 'Last call' => 'No call yet' ) ) );
 unset( $GLOBALS['record_calls'] );
 $_GET['wpcpm_student'] = 'recREP00000000001';
 ck( 'the student argument opens its row', false !== strpos( card_of( page_for( 30 ), 'Ada Example' ), '<details class="wpcpm-mentee__disclosure" open>' ) );
@@ -847,7 +876,7 @@ $off_page = page_for( 30 );
 ck( 'with the setting off the card draws the escaped copy disclosure', card_row( $off_page, 'Ada Example', 'Accessibility needs' ), '&lt;p&gt;Copy needs &amp; details&lt;/p&gt;' );
 ck( 'with the setting off the empty disclosure still means None', card_row( $off_page, 'Bo Example', 'Accessibility needs' ), 'None' );
 ck( 'with the setting off drawing the card reads no enrollment', $GLOBALS['access_reads'], array() );
-ck( 'the off card drawing stays pinned', md5( $off_page ), 'ba8de2153e51666f2fd87d8a1fbb09d7' );
+ck( 'the off card drawing stays pinned', md5( $off_page ), '2fcc82151e36d1b65ab58e10d3073526' );
 // The release surface owns the new roster drawing.
 WPCPM_UI::set_live( array( 'report-cards' ) );
 $parts_page = page_for( 30 );

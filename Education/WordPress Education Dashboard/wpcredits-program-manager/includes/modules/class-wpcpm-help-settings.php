@@ -209,10 +209,20 @@ final class WPCPM_Help_Settings {
 	 * @param array $settings Current settings.
 	 */
 	public static function ai_mentor( array $settings ) {
+		WPCPM_Settings_Cards::box(
+			'tutor_on',
+			__( 'AI Mentor is on', 'wpcredits-program-manager' ),
+			sprintf(
+				/* translators: %d: a number of days, 90. */
+				__( 'It works only while Need help? is on too. Off: nobody can use it, and the students\' notes are kept, up to %d days after their last message.', 'wpcredits-program-manager' ),
+				WPCPM_Tutor_Store::KEEP_DAYS
+			),
+			$settings
+		);
 		WPCPM_Settings_Cards::answers(
 			'tutor_open',
 			__( 'Who can use the AI Mentor', 'wpcredits-program-manager' ),
-			__( 'It works only while Need help? is on. To switch it off for every student, choose the list and leave it empty. A student also needs a record on this site.', 'wpcredits-program-manager' ),
+			__( 'A student also needs a record on this site.', 'wpcredits-program-manager' ),
 			array(
 				WPCPM_Tutor::OPEN_STUDENTS => __( 'Every student', 'wpcredits-program-manager' ),
 				WPCPM_Tutor::OPEN_LISTED   => array(
@@ -220,7 +230,8 @@ final class WPCPM_Help_Settings {
 					'hint'  => __( 'Students who are not on the list lose the AI Mentor, and the next nightly run deletes their AI Mentor notes.', 'wpcredits-program-manager' ),
 				),
 			),
-			array( 'tutor_open' => WPCPM_Tutor::open_mode() )
+			// What somebody typed and then went back from (`WPCPM_Settings_Screen::ask_about_notes()`), or what is stored.
+			array( 'tutor_open' => WPCPM_Settings_Cards::typed( 'tutor_open' ) ?? WPCPM_Tutor::open_mode() )
 		);
 		WPCPM_Settings_Cards::area(
 			'tutor_accounts',

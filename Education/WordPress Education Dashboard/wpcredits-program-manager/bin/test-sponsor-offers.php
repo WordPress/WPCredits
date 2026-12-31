@@ -196,6 +196,7 @@ function get_user_meta( $id, $k, $single = false ) { return $GLOBALS['umeta'][ (
 function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ (int) $id ][ $k ] = stripslashes_deep( $v ); return true; }
 function delete_user_meta( $id, $k ) { unset( $GLOBALS['umeta'][ (int) $id ][ $k ] ); return true; }
 function delete_metadata( $type, $id, $k, $v = '', $all = false ) { foreach ( $GLOBALS['umeta'] as $uid => $m ) { unset( $GLOBALS['umeta'][ $uid ][ $k ] ); } return true; }
+function cache_users( $ids ) {}
 function get_user_by( $field, $value ) {
 	foreach ( $GLOBALS['users'] as $user ) {
 		if ( 'email' === $field && strtolower( $user->user_email ) === strtolower( (string) $value ) ) { return $user; }
@@ -384,6 +385,8 @@ class WPCPM_Mentors_Sync {
 	public static function sponsorship() { return array(); }
 }
 class WPCPM_Mentors_Dashboard { public static function get_mentees( $user_id ) { return array(); } }
+/** The record: who is, or was, a student of the program, as `has_card()` answers it. */
+class WPCPM_People { public static function on_site() { return false; } public static function has_card( $user ) { return in_array( $user->ID, $GLOBALS['has_card'] ?? array(), true ); } }
 class WPCPM_Students_Sync { public static function get_program( $user_id ) { return $GLOBALS['program'][ (int) $user_id ] ?? array(); } }
 class WPCPM_Students_Dashboard { public static function page_url() { return 'https://example.test/student-report-card/'; } }
 require_once __DIR__ . '/stubs/sponsor-card-url.php';
@@ -516,7 +519,7 @@ function layout_card_view( $class ) {
 		'WPCPM_Sponsor_Badge'          => array( 'sponsorship', 'Your sponsorship', 'the badge card' ),
 		'WPCPM_Sponsor_Offers'         => array( 'offers', 'Offers', 'the Offers and codes card' ),
 		'WPCPM_Sponsor_Posts'          => array( 'offers', 'Offers', 'the Posts card' ),
-		'WPCPM_Sponsor_Usage'          => array( 'reached', 'Students reached', 'the usage card' ),
+		'WPCPM_Sponsor_Usage'          => array( 'reached', 'People reached', 'the usage card' ),
 		'WPCPM_Sponsor_Mentors'        => array( 'mentors', 'Mentors to sponsor', 'the mentors cards' ),
 		'WPCPM_Sponsor_Profile'        => array( 'company', 'Your company', 'the profile card' ),
 		'WPCPM_Sponsor_Agreement_Card' => array( 'agreement', 'Agreement', 'the agreement card' ),
@@ -1361,6 +1364,36 @@ echo "\n=== The Usage card ===\n";
 $html = card( 'WPCPM_Sponsor_Usage', $A, $context );
 ck( 'the card draws a table with a row per offer and a totals row, the twelve-month series, and the export form', array( false !== strpos( $html, 'id="wpcpm-sponsor-usage"' ), substr_count( $html, '<tr class="wpcpm-usage__offer">' ), false !== strpos( $html, 'wpcpm-usage__totals' ), false !== strpos( $html, gmdate( 'Y-m' ) ), false !== strpos( $html, 'name="action" value="' . WPCPM_Sponsor_Usage::ACTION_EXPORT . '"' ) ), array( true, count( WPCPM_Sponsor_Offers::offers_of( $A ) ), true, true, true ) );
 ck( 'and says that nobody is named here', false !== strpos( $html, 'Nobody is named here' ), true );
+// Mentors and the program team claim too, so the page says how many people, and how many of them students.
+$R19 = 'recSPONSOR0000019';
+$GLOBALS['users'] += array( 91 => new WP_User( 91, array( 'wpcpm_student' ), 'Example Student', 'student@example.org' ), 92 => new WP_User( 92, array( 'wpcpm_mentor' ), 'Example Mentor', 'mentor@example.org' ) );
+$GLOBALS['program'][91] = array( 'program' => 'In Sensei', 'is_past' => false );
+/** The Usage card of a sponsor whose two offers were claimed so: the person and the year, per offer. */
+function people_card( $record, array $offers ) {
+	global $context;
+
+	foreach ( $offers as $title => $claims ) {
+		$offer = WPCPM_Sponsor_Offers::create( $record, array( 'title' => $title, 'kind' => 'shared', 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array( 'mentors' ), 'low' => 0, 'expires' => '' ) );
+		$pool  = WPCPM_Sponsor_Codes::read( $offer );
+
+		foreach ( $claims as $claim ) {
+			$pool['claims'][] = array( 'u' => $claim[0], 'i' => WPCPM_Sponsor_Codes::SHARED_INDEX, 'at' => gmmktime( 12, 0, 0, 3, 5, $claim[1] ), 'v' => 0 );
+		}
+
+		WPCPM_Sponsor_Codes::write( $offer, $pool );
+	}
+
+	return card( 'WPCPM_Sponsor_Usage', $record, $context );
+}
+$unclaimed_card = people_card( $R19, array( 'Example hosting' => array() ) );
+$people_card    = people_card( $R19, array( 'Example course' => array( array( 91, 2026 ), array( 92, 2025 ) ), 'Example theme' => array( array( 91, 2026 ), array( 92, 2025 ) ) ) );
+ck( 'the card says how many people claimed the offers, each counted once, and how many of them are students, in all and this year; nobody yet says so; no name and no address of a claimant is on it', array(
+	false !== strpos( $people_card, '<p>2 people have claimed your offers so far. Students among them: 1. Each person is counted once, however many offers they claimed.</p>' ),
+	false !== strpos( $people_card, '<p>This year: 1 person. Students among them: 1.</p>' ),
+	false !== strpos( $unclaimed_card, '<p>Nobody has claimed your offers yet.</p>' ),
+	strpos( $unclaimed_card, 'This year' ),
+	preg_match( '/Example (Student|Mentor)|@example/', $people_card ),
+), array( true, true, true, false, 0 ) );
 // The answer to the export is a file, so the page stays where it is: a form that locked itself at its first press
 // and read "Preparing" would stay locked and reading it, with the download already on the disk. The export only reads,
 // so a second press does no harm, and the form is left without the once-mark and its busy word.
@@ -1841,6 +1874,31 @@ ck( 'another person never sees it, a manager drawing the same offer included, wh
 $r = post( $k_post( array( 'wpcpm_title' => $k_lossy ) ), $k_save );
 $k_html = redrawn( 'WPCPM_Sponsor_Offers', $A, $ctx );
 ck( 'and another form never does: the new-offer form and every other offer\'s form are drawn as stored', array( wpcpm_test_value( wpcpm_test_form( $k_html, 'new' ), 'wpcpm_title' ), wpcpm_test_boxes( $k_html, $mem_id )['title']['shown'] ?? null, wpcpm_test_boxes( $k_html, $k_id )['title']['shown'] ?? null ), array( '', WPCPM_Typed_Text::typed_text( WPCPM_Sponsor_Offers::read( $mem_id )['title'] ), $k_lossy ) );
+
+// A last day that is already over (1.123.160): it was saved, and the offer had ended before it began.
+$k_day   = static function ( $days ) { return gmdate( 'Y-m-d', $GLOBALS['now'] + $days * DAY_IN_SECONDS ); };
+$k_past  = 'The last day has already passed. Choose today or a later day, or leave the box empty.';
+$k_held  = WPCPM_Sponsor_Offers::read( $k_id );
+$r       = post( $k_post( array( 'wpcpm_title' => 'Kept offer, renamed', 'wpcpm_expires' => $k_day( -1 ) ) ), $k_save );
+$k_html  = redrawn( 'WPCPM_Sponsor_Offers', $A, $ctx );
+$k_form  = wpcpm_test_form( $k_html, $k_id );
+ck( 'a last day before today is refused, and the offer is as it was', array( $r, WPCPM_Sponsor_Offers::read( $k_id ) === $k_held ), array( array( 'offer-rejected', 'offers', $A, $k_past ), true ) );
+ck( 'the sentence stands beside the box, which keeps the day typed, and the title typed with it', array(
+	1 === preg_match( '#<input type="date" id="wpcpm-offer-' . $k_id . '-expires" name="wpcpm_expires" value="' . $k_day( -1 ) . '" aria-invalid="true" aria-describedby="wpcpm-offer-' . $k_id . '-expires-problem" /><p class="wpcpm-field__problem" id="wpcpm-offer-' . $k_id . '-expires-problem">' . preg_quote( $k_past, '#' ) . '</p>#', $k_form ),
+	wpcpm_test_value( $k_form, 'wpcpm_title' ),
+), array( true, 'Kept offer, renamed' ) );
+$k_before = count( WPCPM_Sponsor_Offers::offers_of( $A ) );
+$r        = post( $k_post( array( 'wpcpm_offer' => 0, 'wpcpm_title' => 'Over before it began', 'wpcpm_expires' => $k_day( -30 ) ) ), $k_save );
+ck( 'a new offer with such a day is not made, and its form keeps what was typed', array( $r, count( WPCPM_Sponsor_Offers::offers_of( $A ) ), peek_kept( 'offer:' . $A . ':new' )['values']['expires'] ?? null ), array( array( 'offer-rejected', 'offers', $A, $k_past ), $k_before, $k_day( -30 ) ) );
+$r = post( $k_post( array( 'wpcpm_expires' => $k_day( 0 ) ) ), $k_save );
+ck( 'today is a last day like any other', array( $r[0], WPCPM_Sponsor_Offers::read( $k_id )['expires'] ), array( 'offer-saved', $k_day( 0 ) ) );
+WPCPM_Sponsor_Offers::save( $k_id, array( 'expires' => $k_day( -5 ) ) );
+$r = post( $k_post( array( 'wpcpm_title' => 'Kept offer, ended', 'wpcpm_expires' => $k_day( -5 ) ) ), $k_save );
+ck( 'an offer whose own last day has passed still saves its other fields, the day untouched', array( $r[0], WPCPM_Sponsor_Offers::read( $k_id )['title'], WPCPM_Sponsor_Offers::read( $k_id )['expires'] ), array( 'offer-saved', 'Kept offer, ended', $k_day( -5 ) ) );
+$r = post( $k_post( array( 'wpcpm_title' => 'Kept offer, ended', 'wpcpm_expires' => $k_day( -4 ) ) ), $k_save );
+ck( 'while another day that has passed is refused there too', array( $r[0], WPCPM_Sponsor_Offers::read( $k_id )['expires'] ), array( 'offer-rejected', $k_day( -5 ) ) );
+redrawn( 'WPCPM_Sponsor_Offers', $A, $ctx );
+WPCPM_Sponsor_Offers::save( $k_id, array( 'title' => $k_held['title'], 'expires' => $k_held['expires'] ) );
 
 $k_count = count( WPCPM_Sponsor_Offers::offers_of( $A ) );
 $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => 0, 'wpcpm_title' => 'A <b>bold</b> offer', 'wpcpm_kind' => 'shared', 'wpcpm_shared' => 'SEALED-CODE-1', 'wpcpm_text' => 'Plain words', 'wpcpm_instructions' => '', 'wpcpm_url' => '', 'wpcpm_low' => '', 'wpcpm_expires' => '' ), $k_save );

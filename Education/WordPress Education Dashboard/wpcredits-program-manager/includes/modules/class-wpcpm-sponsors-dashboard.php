@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * of its items, each at its own address (`?wpcpm_view=`). The Overview leads with what the company's support did,
  * the figures, what waits on the company's people as rows with a status tag in words, the offers in play as the
  * homepage's program cards and the mentors looking for a sponsor as a door; Your sponsorship (while the tiers are
- * launched), Offers, Students reached, Mentors to sponsor, Your company and Agreement each draw their cards. The
+ * launched), Offers, People reached, Mentors to sponsor, Your company and Agreement each draw their cards. The
  * At a glance strip, the Resources block and the four movable sections of earlier releases are gone: what the
  * strip counted is the Overview's rows and the menu's counts, the Resources' links are the menu's, and a view per
  * section leaves nothing to arrange.
@@ -690,7 +690,7 @@ final class WPCPM_Sponsors_Dashboard {
 	}
 
 	/**
-	 * The menu (1.123.78): Overview, Your sponsorship while the tiers are launched, Offers, Students reached,
+	 * The menu (1.123.78): Overview, Your sponsorship while the tiers are launched, Offers, People reached,
 	 * Mentors to sponsor, Your company and Agreement, each its own view, and Program updates while a sponsor
 	 * may read one, and Tools and resources; under Help the Sponsor guide, the program's Slack channel with how to join it, and the
 	 * company's contact at the program. A view's count is the status tag of what waits in it, as the
@@ -715,7 +715,7 @@ final class WPCPM_Sponsors_Dashboard {
 			self::VIEW_OVERVIEW    => array( __( 'Overview', 'wpcredits-program-manager' ), 'home' ),
 			self::VIEW_SPONSORSHIP => array( __( 'Your sponsorship', 'wpcredits-program-manager' ), 'award' ),
 			self::VIEW_OFFERS      => array( __( 'Offers', 'wpcredits-program-manager' ), 'tag' ),
-			self::VIEW_REACHED     => array( __( 'Students reached', 'wpcredits-program-manager' ), 'users' ),
+			self::VIEW_REACHED     => array( __( 'People reached', 'wpcredits-program-manager' ), 'users' ),
 			self::VIEW_MENTORS     => array( __( 'Mentors to sponsor', 'wpcredits-program-manager' ), 'profile' ),
 			self::VIEW_COMPANY     => array( __( 'Your company', 'wpcredits-program-manager' ), 'building' ),
 			self::VIEW_AGREEMENT   => array( __( 'Agreement', 'wpcredits-program-manager' ), 'file' ),
@@ -922,7 +922,7 @@ final class WPCPM_Sponsors_Dashboard {
 		$heads = array(
 			self::VIEW_SPONSORSHIP => array( __( 'Your sponsorship', 'wpcredits-program-manager' ), self::sponsorship_lead( $pages ) ),
 			self::VIEW_OFFERS      => array( __( 'Offers', 'wpcredits-program-manager' ), self::offers_lead( $record ) ),
-			self::VIEW_REACHED     => array( __( 'Students reached', 'wpcredits-program-manager' ), __( 'How many people claimed each of your offers, this month and in all. The program shows you numbers, never names.', 'wpcredits-program-manager' ) ),
+			self::VIEW_REACHED     => array( __( 'People reached', 'wpcredits-program-manager' ), __( 'How many people claimed each of your offers, this month and in all. The program shows you numbers, never names.', 'wpcredits-program-manager' ) ),
 			self::VIEW_MENTORS     => array( __( 'Mentors to sponsor', 'wpcredits-program-manager' ), __( 'The mentors your company sponsors, and the ones looking for a sponsor.', 'wpcredits-program-manager' ) ),
 			self::VIEW_COMPANY     => array( __( 'Your company', 'wpcredits-program-manager' ), __( 'Your company\'s details and logo, and the people who can sign in for it.', 'wpcredits-program-manager' ) ),
 			self::VIEW_AGREEMENT   => array( __( 'Collaboration Agreement', 'wpcredits-program-manager' ), __( 'The agreement between your company and the program, and the signed copy on file.', 'wpcredits-program-manager' ) ),

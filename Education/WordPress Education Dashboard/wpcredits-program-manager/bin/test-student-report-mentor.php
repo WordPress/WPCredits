@@ -197,6 +197,7 @@ class WPCPM_Student_Report_Form {
 	public static function shown_key( $id ) { return ''; }
 	public static function tracks_of( $id ) { return array(); }
 	public static function hours_unlogged( $s, $p ) { return false; }
+	public static function code_row( $id ) { return null; }
 }
 class WPCPM_Student_Feedback {
 	public static function render( $s, $p ) {}

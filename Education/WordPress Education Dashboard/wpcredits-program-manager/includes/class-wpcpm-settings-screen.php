@@ -45,7 +45,16 @@ class WPCPM_Settings_Screen {
 	/**
 	 * The tabs whose scope has another name than the tab: tab => scope (`tab_scope()`).
 	 */
-	const TAB_SCOPES = array( 'advanced' => 'advanced-options' );
+	const TAB_SCOPES = array( 'advanced' => 'advanced-tab' );
+
+	/** The field of the question about students' AI Mentor notes that says whose notes it asked about. */
+	const NOTES_AGREED = 'wpcpm_notes_agreed';
+
+	/**
+	 * The scope of the students' and mentors' record's switch, a form of its own under the Advanced tab's
+	 * (`render_people_record()`): one slip there would send the site back to the old base, so no other Save carries it.
+	 */
+	const RECORD_SCOPE = 'people-record';
 
 	/**
 	 * The tabs, and the tools' sets, whose settings became cards, and the page of Settings that holds them now
@@ -354,12 +363,17 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * The tab a scope's form is drawn on, which is the scope's own name but for the ones `tab_scope()` renames.
+	 * The tab a scope's form is drawn on, which is the scope's own name but for the ones `tab_scope()` renames and for
+	 * the record's switch, on Advanced.
 	 *
 	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
 	 * @return string
 	 */
 	private static function scope_tab( $scope ) {
+		if ( self::RECORD_SCOPE === (string) $scope ) {
+			return 'advanced';
+		}
+
 		$tab = array_search( (string) $scope, self::TAB_SCOPES, true );
 
 		return false === $tab ? (string) $scope : (string) $tab;
@@ -465,6 +479,11 @@ class WPCPM_Settings_Screen {
 			// A form of Advanced from before its set changed goes back to that tab, whose address is as it was.
 			wp_safe_redirect( self::settings_url( isset( self::TAB_SCOPES[ $scope ] ) ? $scope : '' ) );
 			exit;
+		}
+
+		// Asked before anything of the save happens, so going back leaves the site as it was.
+		if ( 'ai-mentor' === $scope ) {
+			self::ask_about_notes();
 		}
 
 		// What an earlier Save left for a page that was never drawn is gone before this one leaves its own:
@@ -776,6 +795,57 @@ class WPCPM_Settings_Screen {
 
 		wp_safe_redirect( self::return_url( $scope ) );
 		exit;
+	}
+
+	/**
+	 * Ask before a Save of the AI Mentor's card that would cost students their AI Mentor notes: the nightly run deletes
+	 * the notes of whoever the AI Mentor is no longer open to. What was typed is kept for the card, for whoever goes back.
+	 */
+	private static function ask_about_notes(): void {
+		if ( ! class_exists( 'WPCPM_Tutor' ) || ! class_exists( 'WPCPM_Tutor_Memory' ) ) {
+			return;
+		}
+
+		$typed = array();
+
+		foreach ( array( 'tutor_open', 'tutor_accounts', 'tutor_turns', 'tutor_site_turns' ) as $key ) {
+			if ( isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked by handle_settings_save(), the one caller.
+				$typed[ $key ] = sanitize_textarea_field( wp_unslash( $_POST[ $key ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- As above.
+			}
+		}
+
+		$accounts = WPCPM_Tutor_Memory::losing( WPCPM_Settings::patch( array_intersect_key( $typed, array_flip( array( 'tutor_open', 'tutor_accounts' ) ) ), true ) );
+		$losing   = count( $accounts );
+
+		if ( 0 === $losing ) {
+			return;
+		}
+
+		// A yes counts for the students it was given for: somebody may have got notes while the question was open.
+		$whose = wp_hash( implode( ',', $accounts ) );
+
+		if ( WPCPM_Request::confirmed() && WPCPM_Request::posted_text( self::NOTES_AGREED ) !== $whose ) {
+			unset( $_POST[ WPCPM_Request::CONFIRMED ] );
+		}
+
+		$_POST[ self::NOTES_AGREED ] = $whose;
+
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => ( 1 === $losing
+					? __( 'One student with AI Mentor notes could no longer use the AI Mentor.', 'wpcredits-program-manager' )
+					/* translators: %s: a number of students, two or more. */
+					: sprintf( __( '%s students with AI Mentor notes could no longer use the AI Mentor.', 'wpcredits-program-manager' ), number_format_i18n( $losing ) ) )
+					. ' ' . __( 'The next nightly run would delete those notes, and nothing brings them back. To keep them, go back and switch the AI Mentor off instead.', 'wpcredits-program-manager' ),
+				'button'       => __( 'Save and delete the notes', 'wpcredits-program-manager' ),
+				'nonce_action' => self::SETTINGS_NONCE,
+				'nonce_name'   => self::SETTINGS_NONCE,
+				'back'         => WPCPM_Settings_View::card_url( 'ai-mentor' ),
+				'keep'         => static function () use ( $typed ) {
+					WPCPM_Flash::keep( self::kept_form( 'ai-mentor' ), $typed, array( 'tutor_open' => __( 'Not saved yet: students would lose their AI Mentor notes.', 'wpcredits-program-manager' ) ) );
+				},
+			)
+		);
 	}
 
 	/**
@@ -1157,6 +1227,10 @@ class WPCPM_Settings_Screen {
 		} elseif ( '' !== $label && 0 === strpos( $scope, 'tool:' ) ) {
 			/* translators: %s: a tool's name, such as Student Duplicate Finder. */
 			$saved = sprintf( __( 'Settings saved for the %s tool.', 'wpcredits-program-manager' ), $label );
+		} elseif ( self::RECORD_SCOPE === $scope ) {
+			$saved     = __( 'The switch of the students\' and mentors\' record is saved.', 'wpcredits-program-manager' );
+			$except    = __( 'Nothing was saved. The box marked below says why.', 'wpcredits-program-manager' );
+			$elsewhere = $except;
 		} elseif ( '' !== $label ) {
 			/* translators: %s: the name of a Settings tab, such as Sponsors. */
 			$saved = sprintf( __( '%s settings saved.', 'wpcredits-program-manager' ), $label );
@@ -1385,6 +1459,12 @@ class WPCPM_Settings_Screen {
 		self::draw_marked( self::tab_scope( $tab ), array( $this, 'draw_tab_sections' ), array( $tab, $settings ) );
 		$this->close_settings_form();
 
+		if ( 'advanced' === $tab ) {
+			self::open_settings_form( self::RECORD_SCOPE );
+			self::draw_marked( self::RECORD_SCOPE, array( $this, 'render_people_record' ), array( $settings ) );
+			$this->close_settings_form( __( 'Save this switch', 'wpcredits-program-manager' ) );
+		}
+
 		// No list is read from Airtable once the site keeps both records, so there is none to read again.
 		if ( 'connection' === $tab && ! self::site_keeps_all( $settings ) ) {
 			$this->render_refresh_lists();
@@ -1440,7 +1520,13 @@ class WPCPM_Settings_Screen {
 			echo WPCPM_UI::nonce( self::SETTINGS_NONCE, self::SETTINGS_NONCE ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
 		} else {
 			echo '<form method="post" action="">';
-			wp_nonce_field( self::SETTINGS_NONCE, self::SETTINGS_NONCE );
+
+			// The record's form stands under another, whose nonce field has the id already.
+			if ( self::RECORD_SCOPE === $scope ) {
+				echo WPCPM_UI::nonce( self::SETTINGS_NONCE, self::SETTINGS_NONCE ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
+			} else {
+				wp_nonce_field( self::SETTINGS_NONCE, self::SETTINGS_NONCE );
+			}
 		}
 
 		printf(
@@ -1530,10 +1616,13 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * Close a tab's form under its Save button.
+	 * Close a form of the screen under its Save button.
+	 *
+	 * @param string $label The button's words, or '' for the tab's own.
 	 */
-	private function close_settings_form() {
-		submit_button( __( 'Save settings', 'wpcredits-program-manager' ) );
+	private function close_settings_form( $label = '' ) {
+		// The tab's own button keeps WordPress's id; a second one on the page has none of its own to give.
+		submit_button( '' !== $label ? $label : __( 'Save settings', 'wpcredits-program-manager' ), 'primary', 'submit', true, '' !== $label ? array( 'id' => 'wpcpm-save-' . self::RECORD_SCOPE ) : null );
 		echo '</form>';
 	}
 
@@ -2424,6 +2513,117 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
+	 * Which side keeps the record of students and mentors (Students and mentors off Airtable, release 2): the box, in a
+	 * form of its own under the tab's (`RECORD_SCOPE`), with what a way back did or is owed.
+	 *
+	 * @param array $settings Current settings.
+	 */
+	public function render_people_record( array $settings ) {
+		$site = self::site_keeps_people();
+
+		$this->open_section(
+			__( 'Records of students and mentors', 'wpcredits-program-manager' ),
+			__( 'This box decides whether the site works from its own records of students and mentors, or from the old base the program used before.', 'wpcredits-program-manager' ),
+			'the-advanced-tab'
+		);
+
+		// Drawn as the rows of the tab are. It is turned on by the switch's command on the day of the move and never by
+		// this box, so a Save that ticks it is refused with the command's sentence; unticked, it is the way back. A sentence the last
+		// Save kept for it (that refusal, or that it was left on) is drawn at the box, which then carries the id the
+		// summary leads to; with none, there is only the row. While the site keeps the record, the time the switch
+		// turned it on, once the switch has stamped it, in the move card's UTC form, or "the switch" where that card is
+		// not loaded. Then what a way back did or is owed (`way_back_line()`), when there is anything to say, and what
+		// the last Save's way back said after its counts, as a short list.
+		$people = __( 'Students\' and mentors\' record', 'wpcredits-program-manager' );
+		$notes  = WPCPM_Settings_Rows::control_notes( 'people_on_site', $people );
+
+		printf(
+			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox"%5$s name="people_on_site" value="1"%2$s> %3$s</label>%6$s<p class="description">%4$s</p>',
+			esc_html( $people ),
+			checked( ! empty( $settings['people_on_site'] ), true, false ),
+			esc_html__( 'The site keeps the record', 'wpcredits-program-manager' ),
+			$site
+				? esc_html__( 'Keep this ticked: unticked and saved, the site goes back to the old base at once and rewrites what it shows from it.', 'wpcredits-program-manager' )
+				: esc_html__( 'Turned on with wp wpcredits people_switch on the day of the move.', 'wpcredits-program-manager' ),
+			$notes['marked'] ? ' id="wpcpm-people_on_site"' . $notes['attrs'] : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
+			$notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
+		);
+		self::back_box( 'people_on_site', ! empty( $settings['people_on_site'] ), $notes['problem'] );
+
+		// The mode is asked of its one reader, which a suite that loads this screen alone does not load.
+		$since = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? WPCPM_People_Switch::switched_at() : 0;
+
+		if ( $since > 0 ) {
+			printf(
+				'<p class="description">%s</p>',
+				esc_html(
+					sprintf(
+						/* translators: %s: the time the record was turned on, as "Monday 28 December, 02:05 UTC", or "the switch". */
+						__( 'On since %s.', 'wpcredits-program-manager' ),
+						class_exists( 'WPCPM_People_Move_Card' ) ? WPCPM_People_Move_Card::utc( $since ) : __( 'the switch', 'wpcredits-program-manager' )
+					)
+				)
+			);
+		}
+
+		// A stop proper says how to finish the way back, so the cut-short line would say it again; a Save's refusal routed
+		// to the stop says only why that Save did nothing, so the line follows it.
+		$stop_says_how = '' !== self::way_back_stop( self::RECORD_SCOPE ) && ! self::way_back_said( self::RECORD_SCOPE )['refused'];
+		$went_back     = class_exists( 'WPCPM_People' ) ? self::way_back_line( WPCPM_People::on_site(), $stop_says_how ) : '';
+
+		if ( '' !== $went_back ) {
+			printf( '<p class="description">%s</p>', esc_html( $went_back ) );
+		}
+
+		$way_back = self::way_back_said( self::RECORD_SCOPE );
+
+		if ( array() !== $way_back['lines'] ) {
+			echo '<ul class="description">';
+
+			foreach ( $way_back['lines'] as $line ) {
+				printf( '<li>%s</li>', esc_html( $line ) );
+			}
+
+			echo '</ul>';
+		}
+
+		$details = $site ? array(
+			__( 'While this is ticked, every change to a student or a mentor is saved in the site\'s records, and the site sends their emails.', 'wpcredits-program-manager' ),
+			__( 'If you untick it and save, the students and mentors syncs read the old base again. Changes made on the site can disappear from its pages, and new changes have to be made in the old base.', 'wpcredits-program-manager' ),
+			__( 'It cannot be ticked again on this screen, so do not untick it to try it out.', 'wpcredits-program-manager' ),
+		) : array(
+			__( 'From then both syncs stop reading Airtable, every change is made on the site, and the site sends the students\' and mentors\' emails.', 'wpcredits-program-manager' ),
+			__( 'Off, the syncs read Airtable again and rewrite the site\'s copies.', 'wpcredits-program-manager' ),
+		);
+
+		// Once the site keeps both records the bar no longer lists the Connection tab (`bar_tabs()`), and the way back is
+		// the one task that still needs it, so the fold ends with where it is. The fold is drawn by hand then, as the
+		// token scopes' is, since the rows' own fold keeps no link.
+		if ( self::site_keeps_all( $settings ) ) {
+			WPCPM_Settings_Rows::open_details( $people );
+
+			foreach ( $details as $paragraph ) {
+				printf( '<p>%s</p>', esc_html( $paragraph ) );
+			}
+
+			$going_back = sprintf(
+				/* translators: %s: the words "the old connection screen", a link to the Connection tab of the Settings screen. */
+				esc_html__( 'Going back needs the old connection\'s token and base ID. They are on %s.', 'wpcredits-program-manager' ),
+				sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::settings_url( 'connection' ) ), esc_html__( 'the old connection screen', 'wpcredits-program-manager' ) )
+			);
+
+			printf( '<p>%s</p>', $going_back ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The sentence escaped above, and the link built from escaped parts.
+
+			WPCPM_Settings_Rows::close_details();
+			WPCPM_Settings_Rows::close_row( $people );
+		} else {
+			WPCPM_Settings_Rows::close_row( $people, $details );
+		}
+
+		$this->close_section();
+	}
+
+	/**
 	 * The Advanced tab: the settings that had no control on any screen, which change rarely and
 	 * whose defaults suit almost every site.
 	 *
@@ -2474,7 +2674,7 @@ class WPCPM_Settings_Screen {
 		// Whether each students and mentors sync also fills the site's own record of students and mentors (Students and
 		// mentors off Airtable, release 1), drawn as the row above is: the description's first sentence is the row's help,
 		// and its second goes in the row's Details fold before the off hint, as every row's help past its first sentence
-		// does. Release 2 puts the record's own switch beside it.
+		// does. The record's own switch has a form of its own (`render_people_record()`).
 		if ( ! $site ) {
 			$filling = __( 'Students\' and mentors\' record, filling', 'wpcredits-program-manager' );
 
@@ -2492,100 +2692,6 @@ class WPCPM_Settings_Screen {
 					__( 'Off, the syncs read Airtable as they do now and fill nothing.', 'wpcredits-program-manager' ),
 				)
 			);
-		}
-
-		// Which side keeps the record of students and mentors (Students and mentors off Airtable, release 2), drawn as the
-		// two rows above are. It is turned on by the switch's command on the day of the move and never by this box, so a
-		// Save that ticks it is refused with the command's sentence; unticked, it is the way back. A sentence the last
-		// Save kept for it (that refusal, or that it was left on) is drawn at the box, which then carries the id the
-		// summary leads to; with none, the row is as it always was. While the site keeps the record, the time the switch
-		// turned it on, once the switch has stamped it, in the move card's UTC form, or "the switch" where that card is
-		// not loaded. Then what a way back did or is owed (`way_back_line()`), when there is anything to say, and what
-		// the last Save's way back said after its counts, as a short list.
-		$people = __( 'Students\' and mentors\' record', 'wpcredits-program-manager' );
-		$notes  = WPCPM_Settings_Rows::control_notes( 'people_on_site', $people );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox"%5$s name="people_on_site" value="1"%2$s> %3$s</label>%6$s<p class="description">%4$s</p>',
-			esc_html( $people ),
-			checked( ! empty( $settings['people_on_site'] ), true, false ),
-			esc_html__( 'The site keeps the record', 'wpcredits-program-manager' ),
-			$site
-				? esc_html__( 'Keep this ticked: unticked and saved, the site goes back to the old base at once and rewrites what it shows from it.', 'wpcredits-program-manager' )
-				: esc_html__( 'Turned on with wp wpcredits people_switch on the day of the move.', 'wpcredits-program-manager' ),
-			$notes['marked'] ? ' id="wpcpm-people_on_site"' . $notes['attrs'] : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
-			$notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
-		);
-		self::back_box( 'people_on_site', ! empty( $settings['people_on_site'] ), $notes['problem'] );
-
-		// The mode is asked of its one reader, which a suite that loads this screen alone does not load.
-		$since = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? WPCPM_People_Switch::switched_at() : 0;
-
-		if ( $since > 0 ) {
-			printf(
-				'<p class="description">%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: %s: the time the record was turned on, as "Monday 28 December, 02:05 UTC", or "the switch". */
-						__( 'On since %s.', 'wpcredits-program-manager' ),
-						class_exists( 'WPCPM_People_Move_Card' ) ? WPCPM_People_Move_Card::utc( $since ) : __( 'the switch', 'wpcredits-program-manager' )
-					)
-				)
-			);
-		}
-
-		// A stop proper says how to finish the way back, so the cut-short line would say it again; a Save's refusal routed
-		// to the stop says only why that Save did nothing, so the line follows it.
-		$stop_says_how = '' !== self::way_back_stop( self::tab_scope( 'advanced' ) ) && ! self::way_back_said( self::tab_scope( 'advanced' ) )['refused'];
-		$went_back     = class_exists( 'WPCPM_People' ) ? self::way_back_line( WPCPM_People::on_site(), $stop_says_how ) : '';
-
-		if ( '' !== $went_back ) {
-			printf( '<p class="description">%s</p>', esc_html( $went_back ) );
-		}
-
-		$way_back = self::way_back_said( self::tab_scope( 'advanced' ) );
-
-		if ( array() !== $way_back['lines'] ) {
-			echo '<ul class="description">';
-
-			foreach ( $way_back['lines'] as $line ) {
-				printf( '<li>%s</li>', esc_html( $line ) );
-			}
-
-			echo '</ul>';
-		}
-
-		$details = $site ? array(
-			__( 'While this is ticked, every change to a student or a mentor is saved in the site\'s records, and the site sends their emails.', 'wpcredits-program-manager' ),
-			__( 'If you untick it and save, the students and mentors syncs read the old base again. Changes made on the site can disappear from its pages, and new changes have to be made in the old base.', 'wpcredits-program-manager' ),
-			__( 'It cannot be ticked again on this screen, so do not untick it to try it out.', 'wpcredits-program-manager' ),
-		) : array(
-			__( 'From then both syncs stop reading Airtable, every change is made on the site, and the site sends the students\' and mentors\' emails.', 'wpcredits-program-manager' ),
-			__( 'Off, the syncs read Airtable again and rewrite the site\'s copies.', 'wpcredits-program-manager' ),
-		);
-
-		// Once the site keeps both records the bar no longer lists the Connection tab (`bar_tabs()`), and the way back is
-		// the one task that still needs it, so the fold ends with where it is. The fold is drawn by hand then, as the
-		// token scopes' is, since the rows' own fold keeps no link.
-		if ( self::site_keeps_all( $settings ) ) {
-			WPCPM_Settings_Rows::open_details( $people );
-
-			foreach ( $details as $paragraph ) {
-				printf( '<p>%s</p>', esc_html( $paragraph ) );
-			}
-
-			$going_back = sprintf(
-				/* translators: %s: the words "the old connection screen", a link to the Connection tab of the Settings screen. */
-				esc_html__( 'Going back needs the old connection\'s token and base ID. They are on %s.', 'wpcredits-program-manager' ),
-				sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::settings_url( 'connection' ) ), esc_html__( 'the old connection screen', 'wpcredits-program-manager' ) )
-			);
-
-			printf( '<p>%s</p>', $going_back ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The sentence escaped above, and the link built from escaped parts.
-
-			WPCPM_Settings_Rows::close_details();
-			WPCPM_Settings_Rows::close_row( $people );
-		} else {
-			WPCPM_Settings_Rows::close_row( $people, $details );
 		}
 
 		$this->render_auto_sync( $settings );

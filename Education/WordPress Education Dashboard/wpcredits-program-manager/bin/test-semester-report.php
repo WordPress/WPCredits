@@ -1516,6 +1516,11 @@ foreach ( $sections as $key => $spec ) {
 ck( 'five sections carry generated content', $generated_sections, array( 'participation', 'teams', 'projects', 'recognition', 'feedback' ) );
 ck( 'four arrive with a narrative already written', $defaulted_sections, array( 'overview', 'projects', 'feedback', 'ahead' ) );
 
+// 1.123.160: a student may have no mentor, so no standard text speaks of one for every student.
+ck( 'no section\'s title or standard text speaks of a mentor', array_keys( array_filter( $sections, static function ( $spec ) { return false !== stripos( $spec['title'] . ' ' . $spec['default'], 'mentor' ); } ) ), array() );
+ck( 'the standard opening says what every student does', $sections['overview']['default'], 'The WordPress Credits Program places students inside the WordPress open source project for a full semester. Students work through the Learn WordPress course, then choose a contribution team and a project. The work is done in public, alongside volunteers from around the world, and what our students produce stays in the project after the term ends. This report describes one semester of that work.' );
+ck( 'and the standard closing reads on without the mentors', $sections['ahead']['default'], 'We intend to run the program again next semester. Students who have finished are welcome to carry on contributing on their own. Colleagues who would like to send students, host a contribution session, or simply hear how the term went are very welcome to ask.' );
+
 WPCPM_Semester_Report::init();
 fire( 'init' );
 
@@ -4389,6 +4394,27 @@ function t18_mask( $html ) {
 }
 
 /**
+ * A drawing with the two standard sentences 1.123.160 took the mentors out of put back, so the pins taken before it still
+ * hold every other byte. The new sentences themselves are pinned beside the sections.
+ *
+ * @param string $html A drawing.
+ * @return string
+ */
+function t18_old_standard_text( $html ) {
+	return str_replace(
+		array(
+			'Students work through the Learn WordPress course, then choose a contribution team and a project.',
+			'carry on contributing on their own. Colleagues',
+		),
+		array(
+			'Each student is paired with an experienced contributor who mentors them week by week, works through the Learn WordPress course with them, and helps them settle on a contribution team and a project.',
+			'carry on contributing on their own, and their mentors stay in touch with those who want to. Colleagues',
+		),
+		(string) $html
+	);
+}
+
+/**
  * A drawing put back as Task 18 drew it (Scan release 2, INS-03): a draft's Approve was a Decide row of its own after the
  * asking sentence, and is now a button of the editor's form with the approve nonce beside it. Each of the three is undone
  * here, the Decide row drawn by the very call render_actions() made at 982486be, so the old branch's pins still hold
@@ -4401,6 +4427,7 @@ function t18_mask( $html ) {
  * @return string
  */
 function t18_as_task_18( $html ) {
+	$html = t18_old_standard_text( $html );
 	$html = (string) preg_replace( '#<form method="post" action="[^"]*" data-wpcpm-once data-wpcpm-busy="Sending">(?:(?!</form>).)*>Ask the students</button></form>#s', '', (string) $html );
 	if ( preg_match( '#<h3 class="wpcpm-ui-h">The students&\#039; answers</h3>(?:<p [^>]*>[^<]*</p>)?<div class="wpcpm-ui-actions">(.*?)</div>(<p [^>]*>)(Ask the students sends .*? bring the new ones in\.)(?: Do (?:both|that) before you approve the report\.)?</p>#s', $html, $asked ) ) {
 		$html = str_replace( $asked[0], '', $html );
@@ -4693,7 +4720,7 @@ ck( 'Task 18: the wp-admin tab\'s three renderers print today\'s markup under ev
 $t18_doc = array( t18_mask( WPCPM_Semester_Report_Screen::render_document( get_post( $t18_editing ), true ) ), t18_mask( WPCPM_Semester_Report_Screen::render_document( get_post( $t18_reports['2026-H1'] ), true ) ) );
 // Retaken for 1.123.145, on purpose: the semester is not repeated under the title, participation opens with its total and its
 // parts and the teams carry a bar, and each section's words stand in a body of their own (pinned with the steps below).
-ck( 'Task 18: render_document( $post, true ) is today\'s, byte for byte (digests)', array( md5( $t18_doc[0] ), md5( $t18_doc[1] ) ), array( 'd74e8f689eb661bf9be3bfd0c151e0bb', '3d4d164ec6e473d923df5cf7c8d9e321' ) );
+ck( 'Task 18: render_document( $post, true ) is today\'s, byte for byte (digests)', array( md5( t18_old_standard_text( $t18_doc[0] ) ), md5( t18_old_standard_text( $t18_doc[1] ) ) ), array( 'd74e8f689eb661bf9be3bfd0c151e0bb', '3d4d164ec6e473d923df5cf7c8d9e321' ) );
 // Fix round 1: on the parts the document's title is an h2 (the view's H1 is the page's one name); every other caller,
 // the print route and the PDF among them, names no tag and prints today's h1. The two differ by that tag alone.
 $t18_h2_doc = static function ( $id ) {

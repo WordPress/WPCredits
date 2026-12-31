@@ -319,6 +319,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 require_once __DIR__ . '/stubs/help-quiet.php';
 
@@ -1581,7 +1582,7 @@ $drawn_scopes = array();
 $want_scopes  = array();
 
 foreach ( array_merge( array( 'connection', 'advanced' ), array_merge( ...array_values( WPCPM_Settings_Cards::GROUPS ) ) ) as $tab ) {
-	$own = WPCPM_Settings::scope_keys( 'advanced' === $tab ? 'advanced-options' : $tab );
+	$own = WPCPM_Settings::scope_keys( 'advanced' === $tab ? 'advanced-tab' : $tab );
 	sort( $own );
 
 	$drawn_scopes[ $tab ] = names_of( form_for( $tab ) );

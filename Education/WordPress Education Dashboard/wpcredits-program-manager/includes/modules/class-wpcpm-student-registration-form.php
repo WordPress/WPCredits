@@ -1307,7 +1307,7 @@ final class WPCPM_Student_Registration_Form {
 		if ( 'sent' === $outcome ) {
 			self::render_confirmation( (string) $atts['thanks'] );
 		} elseif ( isset( $done[ $outcome ] ) ) {
-			self::render_done( $done[ $outcome ], 'confirmed' === $outcome );
+			self::render_done( $done[ $outcome ], 'confirmed' === $outcome, 'check-email' === $outcome );
 		} else {
 			self::render_message( $outcome );
 		}
@@ -1403,13 +1403,15 @@ final class WPCPM_Student_Registration_Form {
 
 	/**
 	 * The two sentences drawn where the thank-you is while an address is confirmed: what every sender reads once the
-	 * form is sent, and what the link's page says once the address is confirmed.
+	 * form is sent, and what the link's page says once the address is confirmed. The first is one text for everybody:
+	 * an address holding a link that works is sent no other, so it never says that an email was sent, and it never says
+	 * whether an address has registered before.
 	 *
 	 * @return array<string, string> Outcome slug => sentence.
 	 */
 	private static function done_sentences() {
 		return array(
-			'check-email' => __( 'Check your email: we sent a link to confirm your address. It works for three days.', 'wpcredits-program-manager' ),
+			'check-email' => __( 'Check your email. A link to confirm your registration goes to the address you gave, and it works for three days.', 'wpcredits-program-manager' ),
 			'confirmed'   => __( 'Your address is confirmed. Your registration is sent, and you will hear from us by email.', 'wpcredits-program-manager' ),
 		);
 	}
@@ -1421,10 +1423,20 @@ final class WPCPM_Student_Registration_Form {
 	 *
 	 * @param string $sentence What to say.
 	 * @param bool   $join     Whether to say how to join Slack.
+	 * @param bool   $check    Whether to say what to do when no email comes.
 	 */
-	private static function render_done( $sentence, $join = false ) {
+	private static function render_done( $sentence, $join = false, $check = false ) {
 		echo '<div class="wpcpm-application__done">';
 		echo '<h3>' . esc_html( $sentence ) . '</h3>';
+
+		if ( $check ) {
+			echo '<p>' . esc_html__( 'Did you register in the last three days, and not use the link yet? Then no second email comes: the link in the first one still works.', 'wpcredits-program-manager' ) . '</p>';
+			echo '<p>' . sprintf(
+				/* translators: %s: the program's email address, as a link. */
+				esc_html__( 'No email? Look in your spam folder. If nothing is there, write to %s.', 'wpcredits-program-manager' ),
+				'<a href="mailto:' . esc_attr( self::CONTACT ) . '">' . esc_html( self::CONTACT ) . '</a>'
+			) . '</p>';
+		}
 
 		// While you wait: the Team Matcher page, when it is published.
 		$matcher = WPCPM_Start_Pages::matcher_url();

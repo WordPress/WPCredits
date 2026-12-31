@@ -490,7 +490,7 @@ $profile_of = static function ( $typed, $name = 'WordPress Profile' ) {
 	$done = $method->invoke( null, array( $name => array( 'label' => 'A link', 'type' => 'url' ) ), array( WPCPM_Student_Report_Form::key( $name ) => $typed ), 'form' );
 	return array_key_exists( $name, $done['cells'] ) ? $done['cells'][ $name ] : $done['problems'];
 };
-$profile_no = array( WPCPM_Student_Report_Form::key( 'WordPress Profile' ) => 'Enter a web address such as example.com.' );
+$profile_no = array( WPCPM_Student_Report_Form::key( 'WordPress Profile' ) => 'Enter the address of your WordPress.org profile page, or your username alone.' );
 ck( 'the profile question takes a username, with or without an @, in any case', array( $profile_of( 'student-one' ), $profile_of( ' @Student-One ' ), $profile_of( 'mentor-two' ) ), array( 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/mentor-two/' ) );
 ck( 'and a profile page as it was typed', array( $profile_of( 'https://profiles.wordpress.org/student-one/' ), $profile_of( 'profiles.wordpress.org/student-one' ), $profile_of( '' ) ), array( 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/student-one', '' ) );
 ck( 'but not words, or no name at all', array( $profile_of( 'student one' ), $profile_of( '@' ), $profile_of( '...' ) ), array( $profile_no, $profile_no, $profile_no ) );
@@ -2330,8 +2330,14 @@ function wp_remote_retrieve_header( $r, $h ) { return ''; }
 // Core's, for the class the card's outcome paragraph is given.
 function sanitize_html_class( $class ) { return preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $class ); }
 
+// The question before a smaller total of hours is saved: every nonce here is the one `wp_create_nonce()` gives.
+function wp_verify_nonce( $nonce, $action = -1 ) { return 'nonce' === (string) $nonce ? 1 : false; }
+function wp_nonce_ays( $action ) { throw new WPCPM_Test_Report_Left( 'ays: ' . $action ); }
+function wp_get_referer() { return false; }
+
 require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
+require_once __DIR__ . '/../includes/class-wpcpm-request.php';
 
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array( 'api_token' => 'test-token', 'base_id' => 'appTest', 'reports_table' => 'tblReports' );
 
@@ -2366,7 +2372,7 @@ function report_post( array $report, $from = '', $code = 200 ) {
 
 	set_transient( 'wpcpm_report_' . md5( $rf_record ), array( 'Slack Name' => 'stored-slack', 'Hours' => 5, 'Open source basics and WordPress - final grade' => 70 ) );
 
-	$_POST  = array( 'student' => (string) $rf_sid, 'report' => $report );
+	$_POST  = array( '_wpnonce' => 'nonce', 'student' => (string) $rf_sid, 'report' => $report );
 	$_FILES = array();
 
 	if ( '' !== $from ) {
@@ -2910,6 +2916,11 @@ function rf_off_recording() {
 	return $out;
 }
 
+/** A drawing without the line 1.123.160 adds under the hours box, so the drawings pinned before it still pin the rest. */
+function rf_without_total_line( $html ) {
+	return str_replace( ' Type your new total, not only this week&#039;s hours.</span>', '</span>', $html );
+}
+
 $rf_off = rf_off_recording();
 ck( 'off: values() reads the cache and asks nothing, or asks Airtable once and caches what it read',
 	array( $rf_off['values_cached'], count( $rf_off['values_read'][1] ), $rf_off['values_read'][1][0][0] ?? '', $rf_off['values_read'][2] ),
@@ -2920,7 +2931,7 @@ ck( 'off: a save of three answers and the hours is one PATCH, the stamp and the 
 // Taken on the form as it stood before the site kept the record, and pinned: the recording, request for request and
 // write for write, and the student's page, byte for byte.
 ck( 'off: the recording of values(), handle_save() and the drawing is the one taken before the record could be kept on the site',
-	array( sha1( serialize( array( $rf_off['values_cached'], $rf_off['values_read'], $rf_off['save'] ) ) ), sha1( $rf_off['page'] ) ),
+	array( sha1( serialize( array( $rf_off['values_cached'], $rf_off['values_read'], $rf_off['save'] ) ) ), sha1( rf_without_total_line( $rf_off['page'] ) ) ),
 	array( 'b15ce0da520d8150498edadd4c512babbeb949d7', 'bb1e00e0a1349bc0f307c59d007ae44e77866b58' ) );
 
 echo "\n=== The site's own record: the stores, the reader and the views, loaded (People R2) ===\n";
@@ -3206,7 +3217,7 @@ rf_on_site( false );
 ck( 'off: enrollment_key() is empty, whatever the record holds', WPCPM_Student_Report_Form::enrollment_key( $rf_pa ), '' );
 $rf_off_again = rf_off_recording();
 ck( 'off, with the record, the reader and the views loaded: the recording and the drawing are the same, byte for byte',
-	array( sha1( serialize( array( $rf_off_again['values_cached'], $rf_off_again['values_read'], $rf_off_again['save'] ) ) ), sha1( $rf_off_again['page'] ) ),
+	array( sha1( serialize( array( $rf_off_again['values_cached'], $rf_off_again['values_read'], $rf_off_again['save'] ) ) ), sha1( rf_without_total_line( $rf_off_again['page'] ) ) ),
 	array( 'b15ce0da520d8150498edadd4c512babbeb949d7', 'bb1e00e0a1349bc0f307c59d007ae44e77866b58' ) );
 
 echo "\n=== In site mode the Student Report Card reads and saves the answers and hours on the enrollment (People R2) ===\n";
@@ -3426,6 +3437,8 @@ foreach ( array( "P\u{0103}dure \u{00CE}nalt\u{0103}, \u{0219}i \u{021B}", "\u{6
 
 echo "\n=== The hours, as a student types them (People R2) ===\n";
 
+// Below what is typed next: a smaller total is asked about first (1.123.160).
+$GLOBALS['pmeta'][ $rf_pa_post ][ WPCPM_Enrollments::FIELDS['hours'] ][0] = '12';
 $went = rf_site_post( $rf_pa, array( $rf_k_hours => '12,5' ), 'hours' );
 ck( 'hours typed "12,5" are read as the box reads them today, a whole number of hours, and land on the hours box',
 	array( WPCPM_Enrollments::get( $rf_pa_post )['hours'], substr( $went, -strlen( '#wpcpm-module-course' ) ) ),
@@ -3443,6 +3456,104 @@ ck( 'hours emptied are emptied, as the box empties them today', array( WPCPM_Enr
 rf_site_post( $rf_pa, array( $rf_k_hours => '14' ), 'hours' );
 $rf_box = rf_box_of( rf_site_page( $rf_pa ) );
 ck( 'a count saved from the hours box says Hours saved in the box', false !== strpos( $rf_box, '>Hours saved.</p>' ), true );
+
+echo "\n=== A total of hours smaller than the one saved waits for the student's yes (1.123.160) ===\n";
+
+/** The form of the question page, as a browser sends it: its hidden fields, a list or a map under its name. */
+function rf_answer_yes( $page ) {
+	preg_match_all( '/<input type="hidden" name="([^"]*)" value="([^"]*)" \/>/', $page, $found, PREG_SET_ORDER );
+	$query = array();
+	foreach ( $found as $one ) {
+		$query[] = rawurlencode( html_entity_decode( $one[1], ENT_QUOTES ) ) . '=' . rawurlencode( html_entity_decode( $one[2], ENT_QUOTES ) );
+	}
+	parse_str( implode( '&', $query ), $fields );
+	return $fields;
+}
+
+/** Send the question page's fields, some of them changed. */
+function rf_press_yes( $sid, $page, array $changed = array() ) {
+	$fields = array_replace_recursive( rf_answer_yes( $page ), $changed );
+	// WordPress hands a request over slashed.
+	array_walk_recursive( $fields, static function ( &$value ) { $value = addslashes( $value ); } );
+	$report = isset( $fields['report'] ) ? $fields['report'] : array();
+	$from   = isset( $fields['wpcpm_from'] ) ? $fields['wpcpm_from'] : '';
+	unset( $fields['report'], $fields['wpcpm_from'], $fields['student'] );
+	return rf_site_post( $sid, $report, $from, $fields );
+}
+
+$rf_ho      = 120;
+$rf_ho_key  = 'enrHOURSTOTAL0120';
+$rf_ho_post = rf_enrollment( $rf_ho_key, $rf_ho, array( 'name' => 'Student Example', 'email' => 'student.example@example.org', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '62', 'answers' => array( 'Slack Name' => 'example-old' ) ) );
+$rf_ho_now  = static function () use ( $rf_ho_post ) { return WPCPM_Enrollments::get( $rf_ho_post ); };
+$rf_ho_form = array( '_wpnonce' => 'nonce', 'action' => WPCPM_Student_Report_Form::ACTION_SAVE );
+$rf_ho_line = 'Type your new total, not only this week&#039;s hours.';
+
+$rf_box = rf_box_of( rf_site_page( $rf_ho ) );
+ck( 'under the box the student is told to type the new total, once, after the track\'s own help, and the box names the line as its description',
+	array( substr_count( $rf_box, $rf_ho_line ), 1 === preg_match( '/id="wpcpm-report-' . $rf_k_hours . '-hint"[^>]*>The total you have logged so far\. ' . preg_quote( $rf_ho_line, '/' ) . '</', $rf_box ), false !== strpos( report_control( $rf_box, $rf_k_hours ), 'aria-describedby="wpcpm-report-' . $rf_k_hours . '-hint"' ) ),
+	array( 1, true, true ) );
+
+$rf_ho_rows = count( rf_rows( $rf_ho_key ) );
+$rf_asked   = rf_site_post( $rf_ho, array( $rf_k_hours => '5' ), 'hours', $rf_ho_form );
+ck( '62 hours saved and 5 typed: nothing is written, and a page asks, with the number on the button and a link back to the box',
+	array( $rf_ho_now()['hours'], count( rf_rows( $rf_ho_key ) ) - $rf_ho_rows, false !== strpos( $rf_asked, '<p>You had 62 hours. Is 5 your new total? To add 5 hours, go back and type 67.</p>' ), 1 === preg_match( '/<button type="submit"[^>]*>Change my total to 5<\/button>/', $rf_asked ), 1 === preg_match( '/<a href="[^"]*#wpcpm-module-course">/', $rf_asked ) ),
+	array( '62', 0, true, true, true ) );
+$rf_box = rf_box_of( rf_site_page( $rf_ho ) );
+ck( 'the way back: the box still holds 62, and says nothing was saved or refused',
+	array( false !== strpos( report_control( $rf_box, $rf_k_hours ), 'value="62"' ), strpos( $rf_box, 'wpcpm-hours__message' ) ),
+	array( true, false ) );
+
+$rf_other = rf_press_yes( $rf_ho, $rf_asked, array( 'report' => array( $rf_k_hours => '4' ) ) );
+ck( 'the yes to 5 is no yes to 4: it is asked about, and nothing is written',
+	array( $rf_ho_now()['hours'], false !== strpos( $rf_other, '<p>You had 62 hours. Is 4 your new total? To add 4 hours, go back and type 66.</p>' ) ),
+	array( '62', true ) );
+$rf_other = rf_site_post( $rf_ho, array( $rf_k_hours => '5' ), 'hours', array_merge( $rf_ho_form, array( WPCPM_Request::CONFIRMED => '1' ) ) );
+ck( 'the mark of a yes without its number is asked too', array( $rf_ho_now()['hours'], false !== strpos( $rf_other, 'Is 5 your new total?' ) ), array( '62', true ) );
+
+// The question was asked of 62. Another tab saves 80 while it is open: the yes was not given to 80.
+rf_site_post( $rf_ho, array( $rf_k_hours => '80' ), 'hours', $rf_ho_form );
+$rf_other = rf_press_yes( $rf_ho, $rf_asked );
+ck( 'a yes given before the total changed is no yes to the new total: it is asked again, and nothing is written',
+	array( $rf_ho_now()['hours'], false !== strpos( $rf_other, '<p>You had 80 hours. Is 5 your new total? To add 5 hours, go back and type 85.</p>' ) ),
+	array( '80', true ) );
+$rf_other   = rf_press_yes( $rf_ho, rf_site_post( $rf_ho, array( $rf_k_hours => '62' ), 'hours', $rf_ho_form ) );
+$rf_asked   = rf_site_post( $rf_ho, array( $rf_k_hours => '5' ), 'hours', $rf_ho_form );
+$rf_ho_rows = count( rf_rows( $rf_ho_key ) );
+$went       = rf_press_yes( $rf_ho, $rf_asked );
+$rf_box     = rf_box_of( rf_site_page( $rf_ho ) );
+ck( 'the button saves 5, back at the box, which says so',
+	array( $rf_ho_now()['hours'], count( rf_rows( $rf_ho_key ) ) - $rf_ho_rows, substr( $went, -strlen( '#wpcpm-module-course' ) ), false !== strpos( $rf_box, '>Hours saved.</p>' ), false !== strpos( report_control( $rf_box, $rf_k_hours ), 'value="5"' ) ),
+	array( '5', 1, '#wpcpm-module-course', true, true ) );
+$rf_asked = rf_site_post( $rf_ho, array( $rf_k_hours => '3' ), 'hours', $rf_ho_form );
+ck( 'and the next smaller number is asked about again', array( $rf_ho_now()['hours'], false !== strpos( $rf_asked, 'You had 5 hours. Is 3 your new total?' ) ), array( '5', true ) );
+
+foreach ( array( '62', '62', '63' ) as $rf_typed ) {
+	$went = rf_site_post( $rf_ho, array( $rf_k_hours => $rf_typed ), 'hours', $rf_ho_form );
+	ck( 'a larger number, or the same one, is saved at once: ' . $rf_typed, array( $rf_ho_now()['hours'], substr( $went, -strlen( '#wpcpm-module-course' ) ) ), array( $rf_typed, '#wpcpm-module-course' ) );
+}
+
+$rf_asked = rf_site_post( $rf_ho, array( $rf_k_hours => '5', $rf_k_slack => "example \\\\ \"new\"", $rf_k_web => 'not a web address' ), '', $rf_ho_form );
+$rf_kept  = $rf_ho_now();
+$rf_page  = rf_site_page( $rf_ho );
+ck( 'the other answers of the same press are saved, the refused one is marked with what was typed, and the hours wait',
+	array( $rf_kept['hours'], $rf_kept['answers']['Slack Name'] ?? null, false !== strpos( $rf_asked, 'You had 63 hours. Is 5 your new total?' ), false !== strpos( $rf_page, 'The rest was saved. The answers marked below need a change.' ), false !== strpos( report_control( $rf_page, $rf_k_web ), 'value="not a web address"' ) ),
+	array( '63', "example \\ \"new\"", true, true, true ) );
+rf_press_yes( $rf_ho, $rf_asked );
+$rf_kept = $rf_ho_now();
+ck( 'and the yes saves the hours and leaves the others as they are',
+	array( $rf_kept['hours'], $rf_kept['answers']['Slack Name'] ?? null, false !== strpos( report_control( rf_site_page( $rf_ho ), $rf_k_web ), 'value="not a web address"' ) ),
+	array( '5', "example \\ \"new\"", true ) );
+
+rf_on_site( false );
+$went = report_post( array( $rf_hours => '2' ), 'hours', 0 );
+ck( 'with the setting off the same question is asked, and Airtable is sent nothing', array( false !== strpos( $went, 'You had 5 hours. Is 2 your new total?' ), $GLOBALS['report_sent'] ), array( true, array() ) );
+$rf_box = rf_box_of( report_page() );
+ck( 'the way back there: the box holds what is stored, and says nothing', array( false !== strpos( report_control( $rf_box, $rf_hours ), 'value="5"' ), strpos( $rf_box, 'wpcpm-hours__message' ) ), array( true, false ) );
+$went = report_post( array( $rf_hours => '2', $rf_slack => 'off-other' ), '', 200 );
+ck( 'and the other answers go without the hours',
+	array( false !== strpos( $went, 'Is 2 your new total?' ), array_column( json_decode( $GLOBALS['report_sent'][0]['args']['body'] ?? '[]', true )['records'] ?? array(), 'fields' ) ),
+	array( true, array( array( 'Slack Name' => 'off-other' ) ) ) );
+rf_on_site( true );
 
 echo "\n=== A save the site does not take keeps what was typed and says so (People R2) ===\n";
 
@@ -3734,7 +3845,7 @@ $rf_off_again = rf_off_recording();
 // The recording is the one pinned above; the drawing, whose team list the checks since have set, is pinned as taken
 // here on the form as it stood before the copies' form could read the enrollment's channel.
 ck( 'off with no switch ever, the switch\'s class loaded: the recording of values(), handle_save() and the drawing are today\'s',
-	array( sha1( serialize( array( $rf_off_again['values_cached'], $rf_off_again['values_read'], $rf_off_again['save'] ) ) ), sha1( $rf_off_again['page'] ) ),
+	array( sha1( serialize( array( $rf_off_again['values_cached'], $rf_off_again['values_read'], $rf_off_again['save'] ) ) ), sha1( rf_without_total_line( $rf_off_again['page'] ) ) ),
 	array( 'b15ce0da520d8150498edadd4c512babbeb949d7', '9e8005866a5744a5c868f85c1934d969cf0e2904' ) );
 
 // An enrollment whose key is its Students ID, its Students Reports row the one the copies name.
@@ -4287,10 +4398,10 @@ $rf_legacy_readonly = $rf_hours_readonly();
 $rf_legacy_refused  = $rf_hours_refused();
 $rf_legacy_preview  = $rf_preview_html();
 
-ck( 'My program blocks legacy bytes match base', md5( $rf_legacy_program ), '4785a4e8453e73e83432dddbcd30356e' );
-ck( 'My hours legacy bytes match base', md5( $rf_legacy_hours ), '3a9c9bbf6c8e2fa4b18979d3f4b16ee0' );
+ck( 'My program blocks legacy bytes match base', md5( rf_without_total_line( $rf_legacy_program ) ), '4785a4e8453e73e83432dddbcd30356e' );
+ck( 'My hours legacy bytes match base', md5( rf_without_total_line( $rf_legacy_hours ) ), '3a9c9bbf6c8e2fa4b18979d3f4b16ee0' );
 ck( 'read-only hours legacy bytes match base', md5( $rf_legacy_readonly ), '161736e11ee8a767a5597a921fef8e68' );
-ck( 'refused hours legacy bytes match base', md5( $rf_legacy_refused ), 'a629df90d0d19e75a4eb95e9bef44882' );
+ck( 'refused hours legacy bytes match base', md5( rf_without_total_line( $rf_legacy_refused ) ), 'a629df90d0d19e75a4eb95e9bef44882' );
 
 WPCPM_UI::enter( 'report-cards' );
 try {

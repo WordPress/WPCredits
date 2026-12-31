@@ -229,6 +229,7 @@ class WPCPM_Student_Report_Form {
 	public static function shown_key( $id ) { return $GLOBALS['shown'][ (int) $id ] ?? ''; }
 	public static function tracks_of( $id ) { return array(); }
 	public static function hours_unlogged( $s, $p ) { return false; }
+	public static function code_row( $id ) { return null; }
 	// As the real one, which bin/test-report-proofs.php holds: a tick box, the alumni email or one its track says may stay
 	// empty, unless marked required.
 	public static function is_optional( array $spec, $name ): bool { return empty( $spec['required'] ) && ( 'checkbox' === ( $spec['type'] ?? '' ) || ! empty( $spec['optional'] ) || 'Alumni program: personal email' === $name ); }

@@ -40,8 +40,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Booted from `wpcpm_bootstrap()` beside `WPCPM_Tutor_Store::init()` so table creation, 90-day
  * purges, WordPress privacy tools, account deletion, and student forget handlers stay active
  * regardless of the Need help? switch. Consolidation is scheduled daily when `WPCPM_Tutor::init()`
- * boots and runs only when Need help? is on, Remember earlier sessions is on, and the AI provider
- * is ready.
+ * boots and runs only when Need help? is on, AI Mentor is on, Remember earlier sessions is on, and the
+ * AI provider is ready.
  */
 final class WPCPM_Tutor_Memory {
 
@@ -407,7 +407,7 @@ final class WPCPM_Tutor_Memory {
 	}
 
 	/**
-	 * Whether both Need help? and Remember earlier sessions are switched on.
+	 * Whether Need help?, the AI Mentor and Remember earlier sessions are all switched on.
 	 *
 	 * @return bool
 	 *
@@ -418,7 +418,7 @@ final class WPCPM_Tutor_Memory {
 			? (bool) WPCPM_Handbook::is_enabled()
 			: (bool) WPCPM_Settings::get_value( 'handbook_enabled', true );
 
-		return $handbook_on && self::is_enabled();
+		return $handbook_on && (bool) WPCPM_Settings::get_value( 'tutor_on', true ) && self::is_enabled();
 	}
 
 	/**
@@ -467,6 +467,36 @@ final class WPCPM_Tutor_Memory {
 		}
 
 		return class_exists( 'WPCPM_Mentor_Calls' ) && '' !== (string) WPCPM_Mentor_Calls::student_record( $user_id );
+	}
+
+	/**
+	 * The accounts that would lose their notes to the next nightly run if these settings were saved: they have notes,
+	 * may use the AI Mentor now, and could not then. The Settings page asks before such a save.
+	 *
+	 * @param array $settings The settings as they would be stored.
+	 * @return int[] Account IDs, lowest first.
+	 */
+	public static function losing( array $settings ): array {
+		global $wpdb;
+
+		if ( ! self::exists() || ! class_exists( 'WPCPM_Tutor' ) ) {
+			return array();
+		}
+
+		$table = self::table();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- The plugin's own table; asked at a save.
+		$held = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT user_id FROM {$table} WHERE kind IN ( %s, %s ) ORDER BY user_id", self::KIND_PROFILE, self::KIND_SUMMARY ) );
+		$lost = array();
+
+		foreach ( array_map( 'intval', (array) $held ) as $user_id ) {
+			$user = get_userdata( $user_id );
+
+			if ( $user instanceof WP_User && self::is_eligible_account( $user_id ) && ! WPCPM_Tutor::is_open_to( $user, $settings ) ) {
+				$lost[] = $user_id;
+			}
+		}
+
+		return $lost;
 	}
 
 	/**

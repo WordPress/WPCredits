@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Sponsors design spec of 4 September 2026, section 6.4, and decision 7: sponsors read
  * numbers, managers read names. Everything here comes from WPCPM_Sponsor_Claims::stats(),
- * which bin/test-sponsor-offers.php walks to prove it carries no name and no address; the card
- * adds nothing to it but a table and a form.
+ * which bin/test-sponsor-offers.php walks to prove it carries no name and no address, and from
+ * its `reach()`, two numbers; the card adds nothing to them but words, a table and a form.
  */
 final class WPCPM_Sponsor_Usage {
 
@@ -63,6 +63,11 @@ final class WPCPM_Sponsor_Usage {
 				),
 			)
 		);
+
+		if ( ! empty( $stats['offers'] ) ) {
+			self::render_people( $record );
+		}
+
 		// A privacy fact, not a description: it says what the card never shows (spec decision 7), so
 		// it stays in the card while the group's lead speaks for the group.
 		echo '<p class="wpcpm-student__note">' . esc_html__( 'Nobody is named here: the program keeps the list of who claimed, for support.', 'wpcredits-program-manager' ) . '</p>';
@@ -119,6 +124,43 @@ final class WPCPM_Sponsor_Usage {
 		echo '</form>';
 
 		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * How many people the offers reached, and how many of them are students, in all and this year. This year's
+	 * number is the one the Overview's figure shows.
+	 *
+	 * @param string $record Sponsor key.
+	 */
+	private static function render_people( $record ) {
+		$all  = WPCPM_Sponsor_Claims::reach( $record );
+		$year = WPCPM_Sponsor_Claims::reach( $record, (int) wp_date( 'Y' ) );
+
+		if ( 0 === $all['people'] ) {
+			echo '<p>' . esc_html__( 'Nobody has claimed your offers yet.', 'wpcredits-program-manager' ) . '</p>';
+
+			return;
+		}
+
+		/* translators: %s: how many of the people who claimed an offer are students. */
+		$students = __( 'Students among them: %s.', 'wpcredits-program-manager' );
+
+		printf(
+			'<p>%1$s %2$s %3$s</p>',
+			/* translators: %s: how many people claimed one of the sponsor's offers, in all. */
+			esc_html( sprintf( _n( '%s person has claimed your offers so far.', '%s people have claimed your offers so far.', $all['people'], 'wpcredits-program-manager' ), number_format_i18n( $all['people'] ) ) ),
+			esc_html( sprintf( $students, number_format_i18n( $all['students'] ) ) ),
+			esc_html__( 'Each person is counted once, however many offers they claimed.', 'wpcredits-program-manager' )
+		);
+
+		if ( $year['people'] > 0 ) {
+			printf(
+				'<p>%1$s %2$s</p>',
+				/* translators: %s: how many people claimed one of the sponsor's offers this year. */
+				esc_html( sprintf( _n( 'This year: %s person.', 'This year: %s people.', $year['people'], 'wpcredits-program-manager' ), number_format_i18n( $year['people'] ) ) ),
+				esc_html( sprintf( $students, number_format_i18n( $year['students'] ) ) )
+			);
+		}
 	}
 
 	/**

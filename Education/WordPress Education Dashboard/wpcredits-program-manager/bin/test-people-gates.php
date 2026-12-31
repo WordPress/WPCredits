@@ -221,6 +221,7 @@ class WP_Post {
 	public $post_status = 'draft';
 	public $post_title  = '';
 	public $post_author = '0';
+	public $post_date_gmt = '';
 }
 
 function wp_cache_get_last_changed( $group ) { return 'posts' === $group ? '0.' . $GLOBALS['last_changed'] : '0.1'; }
@@ -277,6 +278,11 @@ function get_posts( $args = array() ) {
 			}
 			if ( ! $match ) {
 				continue;
+			}
+		}
+		foreach ( isset( $args['meta_query'] ) ? (array) $args['meta_query'] : array() as $clause ) {
+			if ( is_array( $clause ) && ! in_array( (string) $clause['value'], get_post_meta( $post->ID, $clause['key'], false ), true ) ) {
+				continue 2;
 			}
 		}
 		$out[] = $post;
@@ -1130,6 +1136,165 @@ ck( 'the rows of the class itself are unchanged by the check', array( gates( 'ru
 
 site( false );
 ck( 'a row that says record decides nothing with the setting off', $variant_call( 'decides', 'S2' ), false );
+site( true );
+
+// ---- What the page says to an account with no card (1.123.160) ----------------------------------
+
+echo "=== The Student Report Card of an account with no card ===\n";
+
+function shortcode_atts( $pairs, $atts, $shortcode = '' ) { return array_merge( $pairs, (array) $atts ); }
+function is_user_logged_in() { return get_current_user_id() > 0; }
+function wp_enqueue_style() {}
+function wp_kses( $html, $allowed ) { return strip_tags( $html, '<' . implode( '><', array_keys( $allowed ) ) . '>' ); }
+function wp_hash( $data ) { return md5( 'gates' . $data ); }
+function wp_timezone() { return new DateTimeZone( 'UTC' ); }
+function wp_date( $format, $time = null, $zone = null ) { return gmdate( $format, $time ); }
+function get_post_time( $format, $gmt, $post ) { return strtotime( get_post( $post )->post_date_gmt . ' UTC' ); }
+
+/** The history of an enrollment, from a list the checks fill. */
+class WPCPM_Institution_Audit {
+	public static function entries_for_enrollment( $key, $limit = 50, $every = false ) {
+		return isset( $GLOBALS['history'][ $key ] ) ? $GLOBALS['history'][ $key ] : array();
+	}
+}
+
+/** The page's frame, left out: the notice as it is handed in. */
+class WPCPM_Dashboard_Frame {
+	public static function notice( $page, $title, $notice ) { return $notice; }
+}
+
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php';
+
+$GLOBALS['history']              = array();
+$GLOBALS['opts']['date_format']  = 'j F Y';
+$GLOBALS['users'][71]            = new WP_User( 71, 'Sam Example', 'sam.71@example.org', array( 'subscriber' ) );
+$GLOBALS['users'][72]            = new WP_User( 72, 'Sam Example', 'other.72@example.org', array( 'subscriber' ) );
+
+/** The registration form's page, published, and whether the form takes registrations. */
+function registration_form( $open ) {
+	$page              = new WP_Post();
+	$page->ID          = 703;
+	$page->post_type   = 'page';
+	$page->post_status = 'publish';
+
+	$GLOBALS['posts'][703] = $page;
+	$GLOBALS['opts'][ WPCPM_Student_Registration_Form::OPT_PAGE ] = 703;
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['student_registrations_enabled'] = $open;
+}
+
+/** A post made on a day. */
+function dated( $post_id, $day ) {
+	$GLOBALS['posts'][ $post_id ]->post_date_gmt = $day . ' 09:00:00';
+
+	return $post_id;
+}
+
+/** A registration of an address, in a state. */
+function registered( $address, $state, $day, array $more = array() ) {
+	return dated(
+		rec_post(
+			WPCPM_Student_Registration::POST_TYPE,
+			'private',
+			'Sam Example',
+			0,
+			$more + array(
+				WPCPM_Student_Registration::META_EMAIL => WPCPM_Student_Registration::email_hash( $address ),
+				WPCPM_Student_Registration::META_STATE => $state,
+			)
+		),
+		$day
+	);
+}
+
+/** Take posts out again. */
+function gone( ...$ids ) {
+	foreach ( $ids as $id ) {
+		unset( $GLOBALS['posts'][ $id ], $GLOBALS['pmeta'][ $id ] );
+	}
+	posts_changed();
+}
+
+/** What the page says to an account, as one line of words. */
+function page_words( $id ) {
+	act_as( $id );
+	$words = trim( preg_replace( '/\s+/u', ' ', html_entity_decode( strip_tags( WPCPM_Students_Dashboard::render() ), ENT_QUOTES ) ) );
+	act_as( 0 );
+
+	return $words;
+}
+
+site( true );
+registration_form( true );
+$GLOBALS['manage'] = array( 90 );
+
+$is_in   = 'Your registration for the WordPress Credits Program is in.';
+$next    = ' An Administrator looks at it next, and after that you get an email. If you have a question, write to education@wordpressfoundation.org.';
+$no_card = 'This page is for program students. Your account is not linked to a student record. To join the program, fill in the student registration form. If you think this is wrong, write to education@wordpressfoundation.org.';
+
+// 53 is the author of an enrollment at Waiting for a decision.
+foreach ( WPCPM_Enrollments::by_person( 53 ) as $post_id ) {
+	dated( $post_id, '2026-12-28' );
+}
+ck( 'an account whose own enrollment waits for a decision reads that it is in and since when, what comes next, and whom to write to', page_words( 53 ), $is_in . ' We received it on 28 December 2026.' . $next );
+
+act_as( 53 );
+ck( '   and the address is a link to write to', false !== strpos( WPCPM_Students_Dashboard::render(), '<a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>' ), true );
+act_as( 0 );
+
+ck( 'an account with no registration keeps the sentence, with the way in and the address', page_words( 71 ), $no_card );
+
+act_as( 71 );
+ck( '   and the way in is a link to the form', false !== strpos( WPCPM_Students_Dashboard::render(), '<a href="https://example.test/page-703/">student registration form</a>' ), true );
+act_as( 0 );
+
+registration_form( false );
+ck( '   while no registration is taken, the address alone', page_words( 71 ), str_replace( ' To join the program, fill in the student registration form.', '', $no_card ) );
+registration_form( true );
+
+// Held by its address alone, as every registration of the form is until an Administrator enrolls the student.
+$held = array( 'key' => 'enrWAITSADDRESS71', 'name' => 'Sam Example', 'email' => 'sam.71@example.org', 'status' => '', 'state' => 'registered', 'current' => '1' );
+$one  = dated( rec_enrollment( 0, $held ), '2026-12-29' );
+ck( 'an enrollment held by the account\'s own address counts, with no account on it yet', page_words( 71 ), $is_in . ' We received it on 29 December 2026.' . $next );
+ck( '   and somebody of the same name with another address is told nothing of it', page_words( 72 ), $no_card );
+
+// The switch made it: its post's day is the switch's, and the registration knows the person's.
+$GLOBALS['history']['enrWAITSADDRESS71'] = array( array( 'kind' => 'enrollment_changed', 'time' => 1, 'data' => array( 'made' => 'switch' ) ) );
+ck( 'one the switch made, its registration gone: in, with no day, since the site does not know it', page_words( 71 ), $is_in . $next );
+$two = registered( 'Sam.71@example.org', 'written', '2026-12-20', array( WPCPM_Student_Registration::META_OUTCOME => array( 'enrollment' => 'enrWAITSADDRESS71' ) ) );
+ck( '   and with its registration there, the day of the registration', page_words( 71 ), $is_in . ' We received it on 20 December 2026.' . $next );
+gone( $one );
+ck( 'a registration that was made into an enrollment says nothing by itself', page_words( 71 ), $no_card );
+gone( $two );
+
+$one = dated( rec_enrollment( 0, array( 'state' => 'not_moving_forward', 'closed_from' => 'registered', 'current' => '' ) + $held ), '2026-12-29' );
+ck( 'a registration that was not continued is not described as waiting', page_words( 71 ), $no_card );
+gone( $one );
+
+$one = dated( rec_enrollment( 0, array( 'state' => 'spam', 'closed_from' => 'registered', 'current' => '' ) + $held ), '2026-12-29' );
+ck( '   nor one marked as spam', page_words( 71 ), $no_card );
+gone( $one );
+
+// A registration whose address is confirmed and that is not an enrollment yet.
+foreach ( array( 'waiting', 'failed' ) as $state ) {
+	$one = registered( 'sam.71@example.org', $state, '2026-12-27', array( WPCPM_Student_Registration::META_CONFIRMED => strtotime( '2026-12-30 10:00:00 UTC' ) ) );
+	ck( 'a registration at "' . $state . '" is in, since its address was confirmed', page_words( 71 ), $is_in . ' We received it on 30 December 2026.' . $next );
+	gone( $one );
+}
+foreach ( array( 'unconfirmed', 'spam', 'already', 'account' ) as $state ) {
+	$one = registered( 'sam.71@example.org', $state, '2026-12-27' );
+	ck( 'a registration at "' . $state . '" is not described as waiting', page_words( 71 ), $no_card );
+	gone( $one );
+}
+
+$one = registered( 'sam.71@example.org', 'waiting', '2026-12-27' );
+site( false );
+registration_form( true );
+ck( 'with the setting off a waiting registration is in, by the day it was sent', page_words( 71 ), $is_in . ' We received it on 27 December 2026.' . $next );
+gone( $one );
+record_reads_since();
+ck( '   and the enrollments are not read', array( page_words( 53 ), array_filter( $GLOBALS['pqueries'], static function ( $query ) { return isset( $query['post_type'] ) && WPCPM_Enrollments::POST_TYPE === $query['post_type']; } ) ), array( $no_card, array() ) );
 site( true );
 
 // ---- The loader line ---------------------------------------------------------------------------

@@ -109,6 +109,12 @@ function selected( $a, $b = true, $echo = true ) {
 function wp_get_attachment_url( $id ) { return $GLOBALS['attachments'][ (int) $id ] ?? ''; }
 function wp_get_attachment_image_url( $id, $size = 'thumbnail' ) { return $GLOBALS['attachments'][ (int) $id ] ?? ''; }
 
+// The shared parts ask for their sheet and script as they are drawn.
+function wp_style_is( $h, $l = 'enqueued' ) { return true; }
+function wp_script_is( $h, $l = 'enqueued' ) { return true; }
+function wp_enqueue_script( $h ) {}
+function wp_enqueue_style( $h ) {}
+
 require_once __DIR__ . '/../includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/../includes/class-wpcpm-settings.php';
 require_once __DIR__ . '/../includes/class-wpcpm-flash.php';
@@ -616,6 +622,50 @@ ck( 'only the row holding the refused field is open', $open_flags, array( false,
 
 keep_case( 'Student report proofs, one open with a problem', $with_problem );
 
+echo "\n=== What a row says when its new answer was refused (1.123.160) ===\n";
+/** Each row's state in words, in order, with its class: as the older drawing prints it, and on the shared parts. */
+$row_says = static function ( string $html ): array {
+	preg_match_all( '#<details class="(wpcpm-proof\b[^"]*)"[^>]*>.*?&middot;</span> ([^<]*)</span>.*?<span class="wpcpm-proof__action[^"]*">([^<]*)<#s', $html, $m, PREG_SET_ORDER );
+	return array_map( static function ( $r ) { return array( str_replace( array( 'wpcpm-proof--', 'wpcpm-proof ' ), '', $r[1] ), $r[2], $r[3] ); }, $m );
+};
+$parts_say = static function ( string $html ): array {
+	preg_match_all( '#<span class="(wpcpm-status[^"]*)">(?:<svg.*?</svg>)?([^<]*)</span>#s', $html, $m, PREG_SET_ORDER );
+	return array_map( static function ( $r ) { return array( trim( str_replace( array( 'wpcpm-status--icon', 'wpcpm-status--', 'wpcpm-status' ), '', $r[1] ) ), $r[2] ); }, $m );
+};
+$refuse = static function ( array $columns ) use ( $record, $student, $program, $row_says, $parts_say ): array {
+	$out = array();
+	foreach ( array( false, true ) as $live ) {
+		$keys = array_map( array( 'WPCPM_Student_Report_Form', 'key' ), array_keys( $columns ) );
+		WPCPM_Flash::keep( WPCPM_Student_Report_Form::KEPT_FORM . $record, array_combine( $keys, $columns ), array_fill_keys( $keys, 'Example of why.' ) );
+		if ( $live ) {
+			WPCPM_UI::set_live( array( 'report-cards' ) );
+			WPCPM_UI::enter( 'report-cards' );
+		}
+		$html = render_report( $student, $program, true );
+		if ( $live ) {
+			WPCPM_UI::leave();
+			WPCPM_UI::set_live( array() );
+			keep_case( 'Student report proofs, refused: ' . implode( ', ', array_keys( $columns ) ), $html );
+		}
+		$out[] = $live ? $parts_say( $html ) : $row_says( $html );
+		$out[] = preg_match( '/(\d+ of \d+ done)/', $html, $m ) ? $m[1] : '';
+	}
+	return $out;
+};
+$kept_words = 'Not saved. Your earlier answer is still here.';
+$was        = $refuse( array() );
+ck( 'with nothing refused the rows read as they did', array( array_column( $was[0], 1 ), array_column( $was[2], 1 ), $was[1], $was[3] ), array( array( 'done', 'done', 'next', 'to do', 'done', 'to do' ), array( 'done', 'done', 'next', 'to do', 'done', 'to do' ), '3 of 6 done', '3 of 6 done' ) );
+$over = $refuse( array( 'Profile URL' => 'not an address' ) );
+ck( 'a refused answer over an earlier one: the row says so in place of Done, with no tick, in the color of a problem and with Answer to press', array( $over[0][0], $over[2][0] ), array( array( 'todo', $kept_words, 'Answer' ), array( 'red', $kept_words ) ) );
+ck( 'and the count goes by what is saved: the earlier answer still counts', array( $over[1], $over[3] ), array( '3 of 6 done', '3 of 6 done' ) );
+ck( 'the other rows read as they did', array( array_slice( $over[0], 1 ), array_slice( $over[2], 1 ) ), array( array_slice( $was[0], 1 ), array_slice( $was[2], 1 ) ) );
+$none = $refuse( array( 'Optional Grade' => 'not-a-number' ) );
+ck( 'a refused answer where there was none: Not saved, and nothing about an earlier one', array( $none[0][3], $none[2][3], $none[1] ), array( array( 'todo', 'Not saved.', 'Answer' ), array( 'red', 'Not saved.' ), '3 of 6 done' ) );
+// The two course grades stand in one row, and the first alone has a saved answer.
+$one   = $refuse( array( 'Grade One' => 'high' ) );
+$mixed = $refuse( array( 'Grade One' => 'high', 'Grade Two' => 'higher' ) );
+ck( 'in a row of two questions the sentence is about the refused ones: the earlier answer is named only when each of them has one', array( $one[0][2][1], $one[2][2][1], $mixed[0][2][1], $mixed[2][2][1] ), array( $kept_words, $kept_words, 'Not saved.', 'Not saved.' ) );
+
 echo "\n=== Typing kept by a refusal that names no field ===\n";
 $closing_key = WPCPM_Student_Report_Form::key( 'Closing Post' );
 WPCPM_Flash::keep(
@@ -701,6 +751,8 @@ $unscoped = array_values(
 	)
 );
 ck( 'proof CSS rules exist in assets/css/student.css', count( $css_rules[0] ) > 0, true );
+ck( 'the sentence of a refused answer may wrap: on one line it is wider than a 375px phone leaves it',
+	(bool) preg_match( '/\.wpcpm-frame--student \.wpcpm-proofs \.wpcpm-ui-fold__end > \.wpcpm-status--red \{\s*white-space: normal;\s*\}/', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) ), true );
 ck( 'every proof selector in assets/css/student.css is scoped under .wpcpm-frame--student', $unscoped, array() );
 ck( 'rows have a soft line between them and none above the first; a row\'s body has 8px above and 16px below',
 	array(

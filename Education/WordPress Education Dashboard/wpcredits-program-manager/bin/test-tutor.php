@@ -473,6 +473,13 @@ $GLOBALS['opts']['settings'] = array( 'tutor_accounts' => '' );
 ck( 'an empty list: nobody', code_of( WPCPM_Tutor::may_chat( 1 ) ), 'wpcpm_tutor_not_listed' );
 $GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'STUDENT-A' );
 ck( 'logins match without regard to case', WPCPM_Tutor::may_chat( 1 ), true );
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'STUDENT-A', 'tutor_on' => false );
+ck( 'switched off it answers nobody, listed or not, an Administrator with it, and no page offers it',
+	array( code_of( WPCPM_Tutor::may_chat( 1 ) ), code_of( WPCPM_Tutor::may_chat( 2 ) ), code_of( WPCPM_Tutor::may_chat( 4 ) ), WPCPM_Tutor::may_offer( $GLOBALS['users'][1] ), WPCPM_Tutor::may_offer( $GLOBALS['users'][4] ) ),
+	array( 'wpcpm_tutor_off', 'wpcpm_tutor_off', 'wpcpm_tutor_off', false, false ) );
+ck( 'and whom it is open to stays as it was, so nobody\'s notes go with the switch', array( WPCPM_Tutor::is_open_to( $GLOBALS['users'][1] ), WPCPM_Tutor::is_open_to( $GLOBALS['users'][2] ) ), array( true, false ) );
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'STUDENT-A' );
+ck( 'a site that never saved the switch has it on', WPCPM_Tutor::may_chat( 1 ), true );
 foreach ( array( 'not_set_up', 'not_offered', 'refused', 'rejected' ) as $state ) {
 	$GLOBALS['state'] = $state;
 	ck( 'a provider that is ' . $state . ': not ready', code_of( WPCPM_Tutor::may_chat( 1 ) ), 'wpcpm_tutor_not_ready' );

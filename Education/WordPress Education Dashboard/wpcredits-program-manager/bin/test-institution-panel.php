@@ -515,6 +515,16 @@ if ( ! class_exists( 'WPCPM_Institutions' ) ) {
 	}
 }
 
+// `php bin/test-institution-panel.php press` is this suite's own child: the page's two agreement buttons are pressed through
+// the real route there, so the real route, its template and its ceiling are loaded instead of the two stubs below.
+if ( 'press' === (string) ( $argv[1] ?? '' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-agreement-template.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-agreement-generate.php';
+	function is_user_logged_in() { return $GLOBALS['uid'] > 0; }
+	function sanitize_title( $s ) { return trim( (string) preg_replace( '/[^a-z0-9]+/', '-', strtolower( (string) $s ) ), '-' ); }
+}
+
 if ( ! class_exists( 'WPCPM_Agreement_Generate' ) ) {
 	/**
 	 * The generate route, for the one thing the panel needs of it: the action name.
@@ -528,6 +538,8 @@ if ( ! class_exists( 'WPCPM_Agreement_Generate' ) ) {
 		const ACTION_GENERATE = 'wpcpm_agreement_generate';
 		/** The form a refused generate keeps its typing under (Task 21, fix round 1); pinned against the real file below. */
 		const KEPT_GENERATE = 'agreement-generate:';
+		/** The document that can be opened again, as a block sets it; the real rule is bin/test-agreement-generate.php's. */
+		public static function printed_for( $record_id ) { return (int) ( $GLOBALS['printed'][ $record_id ] ?? 0 ); }
 	}
 }
 
@@ -543,6 +555,10 @@ if ( ! class_exists( 'WPCPM_Institution_Roster' ) ) {
 	 */
 	class WPCPM_Institution_Roster {
 		const ARG_VIEW = 'wpcpm_institution_view';
+		/** Asked by the real generate route alone, in the press child: an Administrator's switcher, a member's own school. */
+		public static function resolve_institution( $viewer, $can_manage ) {
+			return $can_manage ? WPCPM_Request::text( self::ARG_VIEW ) : (string) ( $GLOBALS['member_of'][0] ?? '' );
+		}
 	}
 }
 
@@ -598,6 +614,126 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreem
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php';
 
 $fail = 0;
+
+/* ---- the press child: the two agreement buttons, through the real route (1.123.160) ---- */
+
+/**
+ * What each form of one action on a page posts, and where: every box's name and value, and the address's own arguments.
+ *
+ * @param string $html   What a render printed.
+ * @param string $action The `admin_post_` action name.
+ * @return array[] Each: `post`, `get`.
+ */
+function posted_by( $html, $action ) {
+	$out = array();
+	preg_match_all( '#<form [^>]*action="([^"]*)"[^>]*>.*?</form>#s', $html, $forms, PREG_SET_ORDER );
+	foreach ( $forms as $form ) {
+		if ( false === strpos( $form[0], 'value="' . $action . '"' ) ) {
+			continue;
+		}
+		$post = array();
+		preg_match_all( '#<input [^>]*>#', $form[0], $boxes );
+		foreach ( $boxes[0] as $box ) {
+			if ( preg_match( '# name="([^"]+)"#', $box, $name ) ) {
+				$post[ $name[1] ] = preg_match( '# value="([^"]*)"#', $box, $value ) ? html_entity_decode( $value[1], ENT_QUOTES ) : '';
+			}
+		}
+		$get = array();
+		parse_str( (string) parse_url( html_entity_decode( $form[1], ENT_QUOTES ), PHP_URL_QUERY ), $get );
+		$out[] = array( 'post' => $post, 'get' => $get );
+	}
+	return $out;
+}
+
+/**
+ * Press one form the way admin-post.php would hand it over, with a box typed over where a block says so.
+ *
+ * @param array $form  From posted_by().
+ * @param array $typed Box name to what is typed in it.
+ * @return string The document, or the redirect or refusal the route ended in.
+ */
+function press( array $form, array $typed = array() ) {
+	$_GET  = $form['get'];
+	$_POST = array_merge( $form['post'], $typed );
+	try {
+		$out = WPCPM_Agreement_Generate::generate();
+	} catch ( Exception $e ) {
+		$out = $e->getMessage();
+	}
+	$_GET  = array();
+	$_POST = array();
+	return $out;
+}
+
+if ( 'press' === (string) ( $argv[1] ?? '' ) ) {
+	$press_rec = 'recEXAMPLEPRESS01';
+	$press_out = array();
+	$press_go  = WPCPM_Agreement_Generate::ACTION_GENERATE;
+
+	foreach ( array( 'returned' => 'Returned', 'revoked' => 'Revoked' ) as $press_state => $press_status ) {
+		foreach ( array( 'representative' => false, 'administrator' => true ) as $press_reader => $press_manager ) {
+			reset_world();
+			seed_index( $press_rec );
+			$GLOBALS['uid'] = $press_manager ? 9 : 7;
+
+			// The school makes the document on the page, as a school with nothing recorded does.
+			$press_forms = posted_by( panel( $press_rec, $press_manager ), $press_go );
+			$press_first = press( $press_forms[0] ?? array( 'post' => array(), 'get' => array() ) );
+			$press_made  = (int) ( WPCPM_Institution_Agreement::summary( $press_rec )['generated_id'] ?? 0 );
+
+			// Then it uploads the signed copy, which makes the document history (the class's own method), and an
+			// Administrator sends the copy back or takes the agreement back.
+			$press_retire = new ReflectionMethod( 'WPCPM_Institution_Agreement', 'supersede_generated' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$press_retire->setAccessible( true );
+			}
+			$press_carried = $press_retire->invoke( null, $press_rec, 0 );
+			seed_post(
+				$press_rec,
+				$press_state,
+				WPCPM_Institution_Agreement::KIND_TEMPLATE,
+				array(
+					WPCPM_Institution_Agreement::META_FILE             => array( 'path' => '2026/0123456789abcdef0123456789abcd.pdf', 'size' => 239616, 'sha256' => str_repeat( 'a', 64 ) ),
+					WPCPM_Institution_Agreement::META_TEMPLATE_VERSION => $press_carried['version'],
+					WPCPM_Institution_Agreement::META_NAME_ON_DOCUMENT => $press_carried['name'],
+					WPCPM_Institution_Agreement::META_NOTE             => 'Page 4 is not signed.',
+				)
+			);
+			WPCPM_Institution_Agreement::rebuild( $press_rec, block( $press_status ) );
+
+			$press_page  = panel( $press_rec, $press_manager );
+			$press_forms = posted_by( $press_page, $press_go );
+			$press_again = array();
+			$press_new   = array();
+			foreach ( $press_forms as $press_form ) {
+				if ( isset( $press_form['post']['wpcpm_agreement_post'] ) ) {
+					$press_again[] = $press_form;
+				} else {
+					$press_new[] = $press_form;
+				}
+			}
+
+			$press_posts = count( $GLOBALS['posts'] );
+			$press_open  = $press_again ? press( $press_again[0] ) : 'no such button';
+			$press_after = count( $GLOBALS['posts'] ) - $press_posts;
+			$press_fresh = $press_new ? press( $press_new[0], array( 'wpcpm_agreement_name' => 'Universidad Example Norte' ) ) : 'no such button';
+
+			$press_out[ $press_state . ', ' . $press_reader ] = array(
+				'the first document was made'         => $press_made > 0 && 0 === strpos( $press_first, '<!DOCTYPE html>' ),
+				'state on the page'                   => false !== strpos( $press_page, 'Page 4 is not signed.' ),
+				'Open that document again, posted for' => array_map( static function ( $form ) use ( $press_made ) { return (int) $form['post']['wpcpm_agreement_post'] === $press_made; }, $press_again ),
+				'it opens the same document'          => $press_open === $press_first,
+				'and writes nothing'                  => $press_after,
+				'Generate the agreement, forms'       => count( $press_new ),
+				'it makes one with the name typed'    => 0 === strpos( $press_fresh, '<!DOCTYPE html>' ) && false !== strpos( $press_fresh, 'Universidad Example Norte' ),
+				'the state after it'                  => WPCPM_Institution_Agreement::summary( $press_rec )['state'],
+			);
+		}
+	}
+
+	echo json_encode( $press_out );
+	exit( 0 );
+}
 function ck( $label, $actual, $expected ) {
 	global $fail;
 	$ok = $actual === $expected;
@@ -647,6 +783,7 @@ function reset_world() {
 	$GLOBALS['member_of']  = array();
 	$GLOBALS['post_fails'] = false;
 	$GLOBALS['members']    = array();
+	$GLOBALS['printed']    = array();
 	// `$GLOBALS['languages']` is deliberately not reset here. It configures the template
 	// stub rather than describing the world, the way `$GLOBALS['users']` does, and a block
 	// that sets it and then seeds an institution would otherwise lose it before rendering.
@@ -1521,11 +1658,66 @@ list( $p_revoked )   = state_panel( $rec_a, WPCPM_Institution_Agreement::STATE_R
 ck( 'none: generate and upload, nothing else', forms_in( $p_none ), array( 'generate' => 1, 'upload' => 1, 'withdraw' => 0, 'accept' => 0, 'return' => 0, 'download' => 0 ) );
 ck( 'generated: the same two, plus Regenerate', forms_in( $p_generated ), array( 'generate' => 2, 'upload' => 1, 'withdraw' => 0, 'accept' => 0, 'return' => 0, 'download' => 0 ) );
 ck( 'submitted: download and withdraw, and nothing to upload over it', forms_in( $p_submitted ), array( 'generate' => 0, 'upload' => 0, 'withdraw' => 1, 'accept' => 0, 'return' => 0, 'download' => 1 ) );
-ck( 'returned: the upload form and not the generate form', forms_in( $p_returned ), array( 'generate' => 0, 'upload' => 1, 'withdraw' => 0, 'accept' => 0, 'return' => 0, 'download' => 0 ) );
-ck( 'revoked: the same', forms_in( $p_revoked ), array( 'generate' => 0, 'upload' => 1, 'withdraw' => 0, 'accept' => 0, 'return' => 0, 'download' => 0 ) );
+ck( 'returned: the upload form, and the generate form (1.123.160)', forms_in( $p_returned ), array( 'generate' => 1, 'upload' => 1, 'withdraw' => 0, 'accept' => 0, 'return' => 0, 'download' => 0 ) );
+ck( 'revoked: the same', forms_in( $p_revoked ), array( 'generate' => 1, 'upload' => 1, 'withdraw' => 0, 'accept' => 0, 'return' => 0, 'download' => 0 ) );
 
 ck( 'and offers that document again rather than only a fresh one', false !== strpos( $p_generated, 'Open that document again' ), true );
 ck( 'revoked: still names the country contact after the upload form', strpos( $p_revoked, 'value="wpcpm_agreement_upload"' ) < strpos( $p_revoked, 'Your program contact for Poland' ), true );
+
+/* ---- a returned or revoked school can get the document again (1.123.160) ---- */
+
+echo "\n=== Returned and revoked: the document can be had again ===\n";
+
+ck( 'the question the page asks stubbed here is a method of the real route', false !== strpos( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-agreement-generate.php' ), 'public static function printed_for( $record_id )' ), true );
+foreach ( array( 'returned' => 'Returned', 'revoked' => 'Revoked' ) as $again_state => $again_status ) {
+	foreach ( array( 'representative' => false, 'Administrator' => true ) as $again_reader => $again_manager ) {
+		$again_name = $again_state . ', ' . $again_reader;
+		state_panel( $rec_a, $again_state, $again_status, array( WPCPM_Institution_Agreement::META_NOTE => 'Page 4 is not signed.' ) );
+		$again_none                    = panel( $rec_a, $again_manager );
+		$GLOBALS['printed'][ $rec_a ] = 4242;
+		$again_some                    = panel( $rec_a, $again_manager );
+
+		ck( $again_name . ': with no document to open, Generate the agreement and no Open that document again', array( substr_count( $again_none, 'Generate the agreement' ), substr_count( $again_none, 'Open that document again' ), substr_count( $again_none, 'wpcpm_agreement_post' ) ), array( 1, 0, 0 ) );
+		ck( $again_name . ': with one, both buttons, the second for that document', array( substr_count( $again_some, 'Generate the agreement' ), substr_count( $again_some, 'Open that document again' ), substr_count( $again_some, 'name="wpcpm_agreement_post" value="4242"' ) ), array( 1, 1, 1 ) );
+		$again_order = array(
+			strpos( $again_some, 'Page 4 is not signed.' ),
+			strpos( $again_some, 'Upload the signed agreement' ),
+			strpos( $again_some, 'Open that document again' ),
+			strpos( $again_some, 'Generate the agreement' ),
+		);
+		$again_sorted = $again_order;
+		sort( $again_sorted );
+		ck( $again_name . ': the note first, then the upload form, then the document', array( in_array( false, $again_order, true ), $again_order === $again_sorted ), array( false, true ) );
+	}
+	$GLOBALS['tutor'] = true;
+	ck( $again_state . ': a tutor is shown neither', array( substr_count( panel( $rec_a ), 'Generate the agreement' ), substr_count( panel( $rec_a ), 'Open that document again' ) ), array( 0, 0 ) );
+	$GLOBALS['tutor'] = false;
+}
+
+state_panel( $rec_a, 'returned', 'Returned' );
+ck( 'the form is the one a school with no agreement gets, byte for byte', form_with( panel( $rec_a ), WPCPM_Agreement_Generate::ACTION_GENERATE ), form_with( $p_none, WPCPM_Agreement_Generate::ACTION_GENERATE ) );
+$GLOBALS['posts'][4242]            = clone reset( $GLOBALS['posts'] );
+$GLOBALS['posts'][4242]->ID        = 4242;
+$GLOBALS['posts'][4242]->post_date = '2025-08-20 09:00:00';
+$GLOBALS['printed'][ $rec_a ]      = 4242;
+ck( 'and the sentence over a document that can be opened says its day', false !== strpos( panel( $rec_a ), 'The agreement generated on <span class="wpcpm-ui-whole">August 20, 2025</span> is still here. Open it again to print and sign it, or generate a new one if the name on it has to change.' ), true );
+
+// By press: the page's own forms, posted to the real route in a child of this suite, which loads the real route, its
+// template and its ceiling (see the top of the file).
+$press_seen = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' press' ), true );
+$press_want = array(
+	'the first document was made'          => true,
+	'state on the page'                    => true,
+	'Open that document again, posted for' => array( true ),
+	'it opens the same document'           => true,
+	'and writes nothing'                   => 0,
+	'Generate the agreement, forms'        => 1,
+	'it makes one with the name typed'     => true,
+	'the state after it'                   => 'generated',
+);
+foreach ( array( 'returned, representative', 'returned, administrator', 'revoked, representative', 'revoked, administrator' ) as $press_case ) {
+	ck( $press_case . ': both buttons work when pressed', $press_seen[ $press_case ] ?? 'the child printed no such case', $press_want );
+}
 
 /* ---- every nonce action string, byte for byte ---------------------------- */
 
@@ -3521,6 +3713,11 @@ function t21_world( $state, $variant = '' ) {
 		WPCPM_Institution_Agreement::META_DECIDED_AT => '2026-08-30',
 	);
 
+	// A returned agreement with the document it was signed on still to open (1.123.160): the first document seeded here.
+	if ( 'with document' === $variant ) {
+		$GLOBALS['printed'][ $t21_rec ] = 7001;
+	}
+
 	$status = 'Not started';
 	switch ( $state ) {
 		case 'generated':
@@ -3873,6 +4070,21 @@ function t21_old_words( $name, $html ) {
 $GLOBALS['t21_old_pins'] = $t21_old_pins;
 
 /**
+ * A drawing without the part 1.123.160 added to a returned and a revoked agreement, the document to sign under its own
+ * heading, so what the old branch drew is held to its pins in every other byte. A refusal said in that form stays: the old
+ * branch said it at the top of the block.
+ *
+ * @param string $html Markup.
+ * @return string
+ */
+function t21_without_document( $html ) {
+	return (string) preg_replace_callback( '#<h3 class="wpcpm-ui-h">Get the agreement</h3>.*?</form>#s', static function ( $part ) {
+		preg_match( '#<p class="wpcpm-agreement-panel__message.*?</p>#s', $part[0], $said );
+		return $said[0] ?? '';
+	}, (string) $html );
+}
+
+/**
  * A drawing with the sentences 1.123.145 reworded put back as they were, and the words it added (the steps' numbers and
  * Done, the heading over the steps) taken out, so the comparison with the old words holds the rest.
  *
@@ -3880,7 +4092,7 @@ $GLOBALS['t21_old_pins'] = $t21_old_pins;
  * @return string
  */
 function t21_reworded( $html ) {
-	$html = (string) preg_replace( '#<span class="wpcpm-ui-steps__mark" aria-hidden="true">\d</span>|<h3 class="wpcpm-ui-h">Or have a new agreement signed and uploaded here</h3>#', '', (string) $html );
+	$html = (string) preg_replace( '#<span class="wpcpm-ui-steps__mark" aria-hidden="true">\d</span>|<h3 class="wpcpm-ui-h">Or have a new agreement signed and uploaded here</h3>#', '', t21_without_document( $html ) );
 	$html = str_replace( WPCPM_UI::state_tag( 'done', 'Done' ), '', $html );
 	return strtr(
 		$html,
@@ -4032,7 +4244,7 @@ foreach ( $t21_new as $t21_name => $t21_html ) {
 	$t21_shape[ $t21_name ]          = array(
 		'anchor'  => $t21_x->query( '/html/body/div/section[@id="wpcpm-agreement"][@class="wpcpm-ui-block"]' )->length . ' block, ' . substr_count( $t21_html, 'id="wpcpm-agreement"' ) . ' id',
 		// The block's own head: none (an in-view heading such as the on-file form's h3 sits inside its form).
-		'heads'   => $t21_x->query( '/html/body/div/section/*[self::h1 or self::h2 or self::h3][. != "Or have a new agreement signed and uploaded here"]' )->length,
+		'heads'   => $t21_x->query( '/html/body/div/section/*[self::h1 or self::h2 or self::h3][. != "Or have a new agreement signed and uploaded here"][. != "Get the agreement"]' )->length,
 		// No card's fold: the steps and the forms somebody seldom needs are the block's own inner folds (1.123.145).
 		'folds'   => $t21_x->query( '//details[not(contains(@class, "wpcpm-ui-fold--inner"))]' )->length,
 		'repeats' => count( $t21_ids ) - count( array_unique( $t21_ids ) ),
@@ -4366,8 +4578,10 @@ $t21_in_order = static function ( array $forms ) {
 };
 foreach ( $t21_cases as $t21_name => $t21_case ) {
 	$t21_now = t21_parts( $t21_case[0], $t21_case[1], $t21_case[2], $t21_case[3] );
-	if ( ! isset( $t21_old_posts[ $t21_name ] ) || md5( serialize( $t21_in_order( t21_forms( $t21_now ) ) ) ) !== $t21_old_posts[ $t21_name ][0] ) {
-		$t21_posts_differ[ $t21_name ] = t21_forms( $t21_now );
+	// The form 1.123.160 added is the one of the state with no agreement, whose own case holds it to its pin.
+	$t21_was = t21_forms( t21_without_document( $t21_now ) );
+	if ( ! isset( $t21_old_posts[ $t21_name ] ) || md5( serialize( $t21_in_order( $t21_was ) ) ) !== $t21_old_posts[ $t21_name ][0] ) {
+		$t21_posts_differ[ $t21_name ] = $t21_was;
 	}
 	if ( ! isset( $t21_old_posts[ $t21_name ] ) || md5( serialize( t21_links( $t21_now ) ) ) !== $t21_old_posts[ $t21_name ][1] ) {
 		$t21_links_differ[ $t21_name ] = t21_links( $t21_now );
@@ -4408,12 +4622,12 @@ ck( 'Task 21: what each reader is offered on the parts, state by state', $t21_ac
 	'submitted, administrator' => 'wpcpm_agreement_withdraw, wpcpm_agreement_on_file, download',
 	'submitted, tutor' => '',
 	'submitted, stranger' => '',
-	'returned, representative' => 'wpcpm_agreement_upload',
-	'returned, administrator' => 'wpcpm_agreement_upload, wpcpm_agreement_on_file',
+	'returned, representative' => 'wpcpm_agreement_upload, wpcpm_agreement_generate',
+	'returned, administrator' => 'wpcpm_agreement_upload, wpcpm_agreement_generate, wpcpm_agreement_on_file',
 	'returned, tutor' => '',
 	'returned, stranger' => '',
-	'revoked, representative' => 'wpcpm_agreement_upload',
-	'revoked, administrator' => 'wpcpm_agreement_upload, wpcpm_agreement_on_file',
+	'revoked, representative' => 'wpcpm_agreement_upload, wpcpm_agreement_generate',
+	'revoked, administrator' => 'wpcpm_agreement_upload, wpcpm_agreement_generate, wpcpm_agreement_on_file',
 	'revoked, tutor' => '',
 	'revoked, stranger' => '',
 	'disagree, representative' => '',
@@ -4732,6 +4946,10 @@ foreach ( $t21_cases as $t21_name => $t21_case ) {
 		}, $GLOBALS['decisions'] );
 		$t21_first        = isset( $t21_log[0] ) ? $t21_log[0] : '';
 		sort( $t21_log );
+		// The form 1.123.160 added to a returned and a revoked agreement asks once more, the panel's own question.
+		if ( in_array( $t21_case[0], array( 'returned', 'revoked' ), true ) && in_array( $t21_case[1], array( 'representative', 'administrator' ), true ) ) {
+			$t21_log = 'agreement ' . $t21_rec === $t21_log[0] ? array_slice( $t21_log, 1 ) : array( 'the added form asked something else' );
+		}
 		$t21_logs[ $t21_branch ] = array( $t21_first, $t21_log );
 	}
 	if ( md5( serialize( $t21_logs['new'] ) ) !== $t21_old_posts[ $t21_name ][2] ) {
@@ -5095,7 +5313,7 @@ function t21_kept_in( $html ) {
 ck( 'fix 9: on the parts each refused form comes back holding what was typed, the signer\'s tick not kept; a kind nobody knows is today\'s default', array_map( 't21_kept_in', $t21_kept_new ), array(
 	'kept: upload refused, own kept, none, representative'         => array( 'kind' => 'own', 'signed' => 0, 'name' => 'Universidad Example', 'drive' => null, 'date' => null, 'where' => null ),
 	'kept: upload refused, own kept, accepted, representative'     => array( 'kind' => 'own', 'signed' => 0, 'name' => null, 'drive' => null, 'date' => null, 'where' => null ),
-	'kept: upload refused, own kept, returned, representative'     => array( 'kind' => 'own', 'signed' => 0, 'name' => null, 'drive' => null, 'date' => null, 'where' => null ),
+	'kept: upload refused, own kept, returned, representative'     => array( 'kind' => 'own', 'signed' => 0, 'name' => 'Universidad Example', 'drive' => null, 'date' => null, 'where' => null ),
 	'kept: generate refused, long name kept, none, representative' => array( 'kind' => 'template', 'signed' => 0, 'name' => $t21_long_name, 'drive' => null, 'date' => null, 'where' => null ),
 	'kept: on-file refused, three kept, none, administrator'       => array( 'kind' => 'template', 'signed' => 0, 'name' => 'Universidad Example', 'drive' => 'https://example.com/our-copy', 'date' => '2024-05-06', 'where' => 'second folder, the 2019 copy' ),
 	'kept: hostile, none, administrator'                           => array( 'kind' => 'template', 'signed' => 0, 'name' => $t21_hostile, 'drive' => 'https://drive.google.com/x?a="<script>&b', 'date' => '<script>', 'where' => $t21_hostile ),
@@ -5173,6 +5391,8 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 		}
 		wpcpm_layout_keep( 'Collaboration Agreement: ' . $t21_name, $t21_html );
 	}
+	// A returned agreement with both buttons under the upload form (1.123.160).
+	wpcpm_layout_keep( 'Collaboration Agreement: returned, representative, with document', t21_parts( 'returned', 'representative', '', 'with document' ) );
 	// Fix wave, D3: one of the four on-file refusals of site mode, over the on-file form.
 	wpcpm_layout_keep( 'Collaboration Agreement: message agreement-on-file-revisit, none, administrator', $t21_on_file_kept['agreement-on-file-revisit'] );
 }

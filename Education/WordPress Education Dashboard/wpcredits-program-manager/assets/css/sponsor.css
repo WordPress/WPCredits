@@ -273,6 +273,11 @@
 	padding: 0.75em 1em;
 }
 
+/* Clear of the line above, its focus outline included. The other dashboards' sheets hold the rule above too. */
+.wpcpm-sponsor .wpcpm-errors {
+	margin-top: 1.25em;
+}
+
 .wpcpm-errors__title {
 	font-size: 16px;
 	margin: 0 0 0.5em;

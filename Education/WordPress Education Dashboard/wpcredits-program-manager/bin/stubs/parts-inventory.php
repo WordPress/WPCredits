@@ -233,6 +233,8 @@ function parts_inventory_pinned( $suite ) {
 			'is-error',
 			// The held message's tone (ruling 6), with `wpcpm-dashboard__message--success`.
 			'is-success',
+			// Where the Copy button beside a claimed code says how it went (1.123.160): read by assets/js/copy.js; no rule.
+			'wpcpm-copy__status',
 			// The held message (ruling 6): administrator.css `.wpcpm-dashboard__message`.
 			'wpcpm-dashboard__message',
 			// The held message's tone (ruling 6): theme `.wpc-administrator-page .wpcpm-dashboard__message--error` (dashboard.css:1902), beside `--success`.

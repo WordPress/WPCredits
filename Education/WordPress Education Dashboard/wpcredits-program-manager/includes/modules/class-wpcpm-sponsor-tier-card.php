@@ -18,8 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * includes and, below Partner, what the next tier adds, with a button that tells the program
  * contact. The button acts on the effective tier too. The row's recorded `tier` decides three
  * things only: whether a date on the row is a term at all (a tier above Friend), which
- * term the sentence says has ended, and, once one has, that Talk asks to renew it rather than to
- * move to the tier above the Friend the row now reads as.
+ * term the sentence says has ended, and which term Renew asks for. Renew takes the place of Talk,
+ * at every level, from thirty days before a term's last day and after it (1.123.160).
  *
  * Events, from Champion up, lists the events the tier includes, with a line under the co-hosted
  * event while the program has granted the running term more of them on the Sponsors screen's Tier
@@ -60,7 +60,7 @@ final class WPCPM_Sponsor_Tier_Card {
 	/** The Events card's anchor and flash key. */
 	const CARD_EVENTS = 'events';
 
-	/** Talk to your program contact. Nonce keyed to the sponsor. */
+	/** Talk to your program contact, or Renew near and after a term's end. Nonce keyed to the sponsor. */
 	const ACTION_TALK = 'wpcpm_tier_talk';
 
 	/**
@@ -231,8 +231,8 @@ final class WPCPM_Sponsor_Tier_Card {
 	}
 
 	/**
-	 * Talk to your program contact: one line, filed as an interest, whose note asks to renew a
-	 * term that has ended or else names the tier above.
+	 * Talk to your program contact, or Renew: one line, filed as an interest, whose note asks to
+	 * renew a term that is about to end or has ended, or else names the tier above.
 	 */
 	public static function handle_talk() {
 		$asked = WPCPM_Request::posted_text( 'wpcpm_sponsor' );
@@ -241,20 +241,22 @@ final class WPCPM_Sponsor_Tier_Card {
 
 		$claim = self::claim_press( $asked );
 		$row   = $claim['row'];
-		$tier  = WPCPM_Sponsor_Tiers::effective( $row );
+		$today = WPCPM_Sponsor_Tiers::today();
+		$tier  = WPCPM_Sponsor_Tiers::effective( $row, $today );
 
 		// Decided as the card decides it (renews()), from the row the claim read.
-		if ( self::renews( $row, $tier ) ) {
+		if ( self::renews( $row, $today ) ) {
 			$note = sprintf(
-				/* translators: %s: the name of the tier whose term ended. */
+				/* translators: %s: the name of the tier whose term ends soon or has ended. */
 				__( 'wants to renew as %s', 'wpcredits-program-manager' ),
 				WPCPM_Sponsor_Tiers::label( $row['tier'] )
 			);
 		} else {
 			$next = WPCPM_Sponsor_Tiers::next( $tier );
 
-			// Partner is the top of the ladder and gets no button, so a press here comes from a
-			// page drawn before the tier changed, or from a request made by hand: nothing is filed.
+			// Partner is the top of the ladder and gets no button before its last thirty days, so a
+			// press here comes from a page drawn before the row changed, or from a request made by
+			// hand: nothing is filed.
 			if ( '' === $next ) {
 				self::leave( 'tier-off', $claim['record'] );
 			}
@@ -272,16 +274,18 @@ final class WPCPM_Sponsor_Tier_Card {
 	}
 
 	/**
-	 * Whether Talk asks to renew a term rather than to move up: the tier recorded ranks above the
-	 * effective one, which happens only once a term has ended. The card and the press both ask
-	 * this, so the note under the button and the line the press files agree.
+	 * Whether the button asks to renew a term rather than to move up: from thirty days before its
+	 * last day, as the note under the tier line counts them, and after it (1.123.160). The card and
+	 * the press both ask this, so the button and the line the press files agree.
 	 *
-	 * @param array  $row  The sponsor's row.
-	 * @param string $tier The effective tier.
+	 * @param array  $row   The sponsor's row.
+	 * @param string $today `Y-m-d`.
 	 * @return bool
 	 */
-	private static function renews( array $row, $tier ) {
-		return WPCPM_Sponsor_Tiers::rank( $row['tier'] ) > WPCPM_Sponsor_Tiers::rank( $tier );
+	private static function renews( array $row, $today ) {
+		$left = self::term_days_left( $row, $today );
+
+		return null !== $left && $left <= WPCPM_Sponsor_Tiers::NOTICE_DAYS;
 	}
 
 	/**
@@ -398,23 +402,26 @@ final class WPCPM_Sponsor_Tier_Card {
 
 		echo '</ul>';
 
-		// A term that has ended asks for its renewal, not a downgrade: the
-		// sentence above already names the tier, so the next tier's line is not drawn.
+		// A term in its last thirty days, or one that has ended, asks for its renewal at every level:
+		// the line above already names the tier, so the next tier's line is not drawn.
 		// Otherwise, below Partner, the card says what the next tier adds; Partner is the top of
 		// the ladder, with no next tier and so no button.
-		$renew = self::renews( $row, $tier );
+		$renew = self::renews( $row, $today );
 
 		if ( $renew || '' !== WPCPM_Sponsor_Tiers::next( $tier ) ) {
 			if ( ! $renew ) {
 				echo '<p class="wpcpm-student__note">' . esc_html( WPCPM_Sponsor_Tiers::next_line( $tier ) ) . '</p>';
 			}
 
+			$label = $renew
+				? __( 'Renew', 'wpcredits-program-manager' )
+				: __( 'Talk to your program contact', 'wpcredits-program-manager' );
 			$after = $renew
 				? __( 'One press tells your program contact you would like to renew your term.', 'wpcredits-program-manager' )
 				: __( 'One press tells your program contact you would like to talk about the next tier.', 'wpcredits-program-manager' );
 
 			self::open_form( $record );
-			printf( '<button type="submit" class="wpcpm-button wpcpm-button--secondary">%s</button>', esc_html__( 'Talk to your program contact', 'wpcredits-program-manager' ) );
+			printf( '<button type="submit" class="wpcpm-button wpcpm-button--secondary">%s</button>', esc_html( $label ) );
 			echo '</form>';
 			echo '<p class="wpcpm-student__note">' . esc_html( $after ) . '</p>';
 		}

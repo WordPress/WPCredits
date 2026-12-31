@@ -42,7 +42,7 @@ First tell the students that you share their names and email addresses with the 
 
 Each student gets an email when their place is ready. Do not send them to the registration form as well. That makes a second record.
 
-**If it goes wrong:** A row that cannot be created says why. No **Enroll students** in the menu? Write to your contact at the program.
+**If it goes wrong:** A row that cannot be created says why. A row that leaves a detail out says which one. No **Enroll students** in the menu? Write to your contact at the program.
 
 ### See how a student is doing
 
@@ -95,7 +95,7 @@ You see only your own students. The pages never show their email addresses or wh
 2. Print it or save it as a PDF, and have it signed by a person who can sign for your institution.
 3. On the same page, choose the signed PDF, tick the box and press **Upload the signed agreement**.
 
-You get an email with the answer. If the agreement comes back with a note, correct it and upload it again.
+You get an email with the answer. If the agreement comes back with a note, correct it and upload it again. If you need the document, press **Open that document again** or **Generate the agreement** under the upload form.
 
 ### Change your institution's details
 

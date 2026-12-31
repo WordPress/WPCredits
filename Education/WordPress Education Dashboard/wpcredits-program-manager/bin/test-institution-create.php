@@ -237,6 +237,7 @@ class WPCPM_Mentors_Sync {
 		$v = trim( (string) preg_replace( '#^profiles\.wordpress\.org/#', '', $v ), '/' );
 		return preg_match( '/^[a-z0-9][a-z0-9._\-]{0,59}$/', $v ) ? $v : '';
 	}
+	public static function typed_username( $raw ) { return self::wporg_username( $raw ); }
 	public static function fields() {
 		return array(
 			'student_record_name' => 'Full Name',

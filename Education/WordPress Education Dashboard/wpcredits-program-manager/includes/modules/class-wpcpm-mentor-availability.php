@@ -597,11 +597,22 @@ class WPCPM_Mentor_Availability {
 			wp_die( esc_html__( 'You cannot change that mentor\'s availability.', 'wpcredits-program-manager' ), 403 );
 		}
 
+		// Whatever comes of this save, what an earlier one was refused with is over.
+		WPCPM_Flash::forget( self::kept_form( $mentor ) );
+
 		$schedule = self::get( $mentor );
 
 		$posted = isset( $_POST['availability'] ) && is_array( $_POST['availability'] )
 			? wp_unslash( $_POST['availability'] ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is validated below.
 			: array();
+
+		// A day that would be dropped refuses the whole save (1.123.160), before anything is written.
+		$problems = self::problems( $posted );
+
+		if ( array() !== $problems ) {
+			WPCPM_Flash::keep( self::kept_form( $mentor ), self::typed( $posted ), $problems );
+			self::redirect_back( $mentor, 'refused' );
+		}
 
 		$weekly = array();
 
@@ -616,8 +627,7 @@ class WPCPM_Mentor_Availability {
 				$start = self::time_string( isset( $window['start'] ) ? $window['start'] : '' );
 				$end   = self::time_string( isset( $window['end'] ) ? $window['end'] : '' );
 
-				// One side filled in on its own is a half-finished row, not an error
-				// worth refusing the whole form over.
+				// The second range of a day nobody filled in. One time without the other was refused above.
 				if ( '' === $start || '' === $end ) {
 					continue;
 				}
@@ -678,6 +688,254 @@ class WPCPM_Mentor_Availability {
 		self::set_timezone( $mentor, $schedule['timezone'] );
 
 		self::redirect_back( $mentor, 'saved' );
+	}
+
+	/**
+	 * The name a refused schedule is kept under.
+	 *
+	 * @param int $mentor Mentor user ID.
+	 * @return string
+	 */
+	private static function kept_form( $mentor ): string {
+		return 'availability:' . (int) $mentor;
+	}
+
+	/**
+	 * The id of one weekly time's box.
+	 *
+	 * @param int    $day   ISO weekday, 1 to 7.
+	 * @param int    $index Which of the day's ranges, from 0.
+	 * @param string $side  `start` or `end`.
+	 * @return string
+	 */
+	private static function time_id( int $day, int $index, string $side ): string {
+		return sprintf( 'wpcpm-av-%1$d-%2$d-%3$s', $day, $index, $side );
+	}
+
+	/**
+	 * Every weekly time as it was posted, by the id of its box.
+	 *
+	 * @param array $posted The unslashed `availability` fields.
+	 * @return array[] One entry per range: `day`, `index`, `start` and `end`, the times trimmed.
+	 */
+	private static function posted_windows( array $posted ): array {
+		$found = array();
+
+		foreach ( (array) ( $posted['weekly'] ?? array() ) as $day => $windows ) {
+			if ( (int) $day < 1 || (int) $day > 7 ) {
+				continue;
+			}
+
+			foreach ( (array) $windows as $index => $window ) {
+				$found[] = array(
+					'day'   => (int) $day,
+					'index' => (int) $index,
+					'start' => trim( self::scalar( $window['start'] ?? '' ) ),
+					'end'   => trim( self::scalar( $window['end'] ?? '' ) ),
+				);
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * What a posted schedule cannot be saved with: a range with one of its two times, a time that cannot be read, an
+	 * end not after its start, a day off that is no date, and a meeting link that is no web address. Each was dropped without a word before 1.123.160, under
+	 * "Availability saved".
+	 *
+	 * @param array $posted The unslashed `availability` fields.
+	 * @return array<string, string> The refused box's id => the sentence saying why.
+	 */
+	private static function problems( array $posted ): array {
+		$problems = array();
+
+		foreach ( self::posted_windows( $posted ) as $window ) {
+			$start_id = self::time_id( $window['day'], $window['index'], 'start' );
+			$end_id   = self::time_id( $window['day'], $window['index'], 'end' );
+			$unread   = array();
+
+			foreach ( array( 'start', 'end' ) as $side ) {
+				if ( '' !== $window[ $side ] && '' === self::time_string( $window[ $side ] ) ) {
+					$unread[ self::time_id( $window['day'], $window['index'], $side ) ] = __( 'Write the time as 09:00.', 'wpcredits-program-manager' );
+				}
+			}
+
+			if ( array() !== $unread ) {
+				$problems += $unread;
+			} elseif ( '' !== $window['start'] && '' === $window['end'] ) {
+				$problems[ $end_id ] = __( 'Add an end time, or empty the start time.', 'wpcredits-program-manager' );
+			} elseif ( '' === $window['start'] && '' !== $window['end'] ) {
+				$problems[ $start_id ] = __( 'Add a start time, or empty the end time.', 'wpcredits-program-manager' );
+			} elseif ( '' !== $window['start'] && $window['end'] <= $window['start'] ) {
+				$problems[ $end_id ] = __( 'The end time has to be after the start time.', 'wpcredits-program-manager' );
+			}
+		}
+
+		$unread = array();
+
+		// Read a line at a time, so a day typed in words is named whole: "24 December", not "24" and "December".
+		foreach ( (array) preg_split( '/[\r\n,;]+/', self::scalar( $posted['blocked'] ?? '' ) ) as $line ) {
+			$words = array();
+
+			foreach ( (array) preg_split( '/\s+/', trim( $line ) ) as $word ) {
+				if ( '' !== $word && '' === self::date_string( $word ) ) {
+					$words[] = $word;
+				}
+			}
+
+			if ( array() !== $words ) {
+				$unread[] = implode( ' ', $words );
+			}
+		}
+
+		if ( array() !== $unread ) {
+			$problems['wpcpm-av-blocked'] = sprintf(
+				/* translators: %s: what was typed as a day off and is no date, or several of them with commas between. */
+				_n(
+					'%s cannot be read as a date. Write it as 2026-12-24.',
+					'%s cannot be read as dates. Write each as 2026-12-24.',
+					count( $unread ),
+					'wpcredits-program-manager'
+				),
+				implode( ', ', $unread )
+			);
+		}
+
+		$link = trim( self::scalar( $posted['meeting_url'] ?? '' ) );
+
+		if ( '' !== $link && '' === self::meeting_url( $link ) ) {
+			$problems['wpcpm-av-meeting'] = __( 'This link cannot be used. Paste one that starts with https://.', 'wpcredits-program-manager' );
+		}
+
+		return $problems;
+	}
+
+	/**
+	 * A posted schedule as it was typed, to be kept for the form that comes back.
+	 *
+	 * @param array $posted The unslashed `availability` fields.
+	 * @return array<string, string> The weekly times by the id of their box, every other field by its name.
+	 */
+	private static function typed( array $posted ): array {
+		$typed = array();
+
+		foreach ( self::posted_windows( $posted ) as $window ) {
+			foreach ( array( 'start', 'end' ) as $side ) {
+				$typed[ self::time_id( $window['day'], $window['index'], $side ) ] = $window[ $side ];
+			}
+		}
+
+		foreach ( array( 'timezone', 'duration', 'lead_hours', 'horizon', 'per_student', 'blocked', 'meeting_url', 'note' ) as $key ) {
+			if ( isset( $posted[ $key ] ) ) {
+				$typed[ $key ] = self::scalar( $posted[ $key ] );
+			}
+		}
+
+		return $typed;
+	}
+
+	/**
+	 * The schedule the form draws: the stored one, or what was typed when the last save was refused.
+	 *
+	 * @param array $schedule The stored schedule.
+	 * @param array $typed    What `typed()` kept, or nothing.
+	 * @return array
+	 */
+	private static function schedule_as_typed( array $schedule, array $typed ): array {
+		if ( array() === $typed ) {
+			return $schedule;
+		}
+
+		$schedule['weekly'] = array();
+
+		for ( $day = 1; $day <= 7; $day++ ) {
+			for ( $index = 0; $index < self::WINDOWS_PER_DAY; $index++ ) {
+				foreach ( array( 'start', 'end' ) as $side ) {
+					$schedule['weekly'][ $day ][ $index ][ $side ] = (string) ( $typed[ self::time_id( $day, $index, $side ) ] ?? '' );
+				}
+			}
+		}
+
+		foreach ( array( 'timezone', 'duration', 'lead_hours', 'horizon', 'per_student', 'meeting_url', 'note' ) as $key ) {
+			if ( isset( $typed[ $key ] ) ) {
+				$schedule[ $key ] = $typed[ $key ];
+			}
+		}
+
+		if ( isset( $typed['blocked'] ) ) {
+			$schedule['blocked'] = explode( "\n", (string) $typed['blocked'] );
+		}
+
+		return $schedule;
+	}
+
+	/**
+	 * What a refused save says above the form: that nothing was saved, and a link to each box that needs a change.
+	 *
+	 * @param array $problems The refused box's id => the sentence saying why.
+	 * @param array $names    Weekday names.
+	 * @return string Escaped, '' when nothing was refused.
+	 */
+	private static function refusal( array $problems, array $names ): string {
+		if ( array() === $problems ) {
+			return '';
+		}
+
+		$fields = array();
+
+		for ( $day = 1; $day <= 7; $day++ ) {
+			for ( $index = 0; $index < self::WINDOWS_PER_DAY; $index++ ) {
+				foreach ( array( 'start', 'end' ) as $side ) {
+					$id            = self::time_id( $day, $index, $side );
+					$fields[ $id ] = array(
+						'id'    => $id,
+						'label' => $names[ $day ],
+					);
+				}
+			}
+		}
+
+		$fields['wpcpm-av-blocked'] = array(
+			'id'    => 'wpcpm-av-blocked',
+			'label' => __( 'Days off', 'wpcredits-program-manager' ),
+		);
+		$fields['wpcpm-av-meeting'] = array(
+			'id'    => 'wpcpm-av-meeting',
+			'label' => __( 'Where we meet', 'wpcredits-program-manager' ),
+		);
+
+		return WPCPM_Form_Errors::summary(
+			$problems,
+			$fields,
+			array(
+				'level'   => 3,
+				'heading' => sprintf(
+					/* translators: %s: how many answers need a change, such as "Two answers need a change". */
+					__( 'Nothing was saved. %s.', 'wpcredits-program-manager' ),
+					WPCPM_Form_Errors::heading( count( $problems ) )
+				),
+			)
+		);
+	}
+
+	/**
+	 * What is wrong with one range, printed under it.
+	 *
+	 * @param int   $day      ISO weekday, 1 to 7.
+	 * @param int   $index    Which of the day's ranges, from 0.
+	 * @param array $problems The refused box's id => the sentence saying why.
+	 * @return string Escaped.
+	 */
+	private static function window_problems( int $day, int $index, array $problems ): string {
+		$html = '';
+
+		foreach ( array( 'start', 'end' ) as $side ) {
+			$id    = self::time_id( $day, $index, $side );
+			$html .= WPCPM_Form_Errors::problem( $id, $problems[ $id ] ?? '' );
+		}
+
+		return $html;
 	}
 
 	/**
@@ -873,7 +1131,9 @@ class WPCPM_Mentor_Availability {
 			return;
 		}
 
-		$schedule = self::get( $mentor->ID );
+		$kept     = WPCPM_Flash::kept( self::kept_form( $mentor->ID ) );
+		$problems = $kept['problems'];
+		$schedule = self::schedule_as_typed( self::get( $mentor->ID ), $kept['values'] );
 		$names    = self::weekdays();
 		$is_self  = ( get_current_user_id() === (int) $mentor->ID );
 		$status   = sanitize_key( (string) WPCPM_Flash::take( 'availability' ) );
@@ -898,13 +1158,16 @@ class WPCPM_Mentor_Availability {
 			);
 		}
 
-		// Closed. Always - at rest, with nothing published, and after a save. A panel that
+		echo self::refusal( $problems, $names ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::summary().
+
+		// Closed at rest, with nothing published, and after a save. A panel that
 		// unfolds on arrival is a panel that has to be folded away again, and the summary
-		// line beside the title already says what the schedule is.
+		// line beside the title already says what the schedule is. Open only after a refused
+		// save, whose boxes wait inside.
 		// The way in first, then what is published under it - the heading-then-content order the
 		// booked calls beside it use. The state is out of the summary either way, so it stays put
 		// whether the form is open or shut.
-		echo '<details class="wpcpm-availability__disclosure">';
+		printf( '<details class="wpcpm-availability__disclosure"%s>', array() !== $problems ? ' open' : '' );
 
 		// The schedule goes *inside* the summary, under its label. It has to be readable with the
 		// form shut, which rules out the body; and it belongs under the control rather than over
@@ -936,8 +1199,8 @@ class WPCPM_Mentor_Availability {
 		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_SAVE ) . '" />';
 		printf( '<input type="hidden" name="mentor" value="%d" />', (int) $mentor->ID );
 
-		self::render_week( $schedule, $names );
-		self::render_options( $schedule, $mentor->ID );
+		self::render_week( $schedule, $names, $problems );
+		self::render_options( $schedule, $mentor->ID, $problems );
 
 		printf(
 			'<p class="wpcpm-availability__actions"><button type="submit" class="wpcpm-button">%s</button></p>',
@@ -955,8 +1218,9 @@ class WPCPM_Mentor_Availability {
 	 *
 	 * @param array $schedule Schedule.
 	 * @param array $names    Weekday names.
+	 * @param array $problems The refused box's id => the sentence saying why.
 	 */
-	private static function render_week( array $schedule, array $names ) {
+	private static function render_week( array $schedule, array $names, array $problems = array() ) {
 		echo '<fieldset class="wpcpm-availability__week">';
 		printf(
 			'<legend class="wpcpm-availability__legend">%s</legend>',
@@ -986,10 +1250,11 @@ class WPCPM_Mentor_Availability {
 					esc_html( sprintf( __( 'Start time on %s', 'wpcredits-program-manager' ), $names[ $day ] ) )
 				);
 				printf(
-					'<input type="time" id="%1$s-start" name="%2$s[start]" value="%3$s" step="900" />',
+					'<input type="time" id="%1$s-start" name="%2$s[start]" value="%3$s" step="900"%4$s />',
 					esc_attr( $id ),
 					esc_attr( $base ),
-					esc_attr( $start )
+					esc_attr( $start ),
+					WPCPM_Form_Errors::attrs( $id . '-start', $problems[ $id . '-start' ] ?? '' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
 				);
 				echo '<span class="wpcpm-availability__to" aria-hidden="true">-</span>';
 				printf(
@@ -999,12 +1264,14 @@ class WPCPM_Mentor_Availability {
 					esc_html( sprintf( __( 'End time on %s', 'wpcredits-program-manager' ), $names[ $day ] ) )
 				);
 				printf(
-					'<input type="time" id="%1$s-end" name="%2$s[end]" value="%3$s" step="900" />',
+					'<input type="time" id="%1$s-end" name="%2$s[end]" value="%3$s" step="900"%4$s />',
 					esc_attr( $id ),
 					esc_attr( $base ),
-					esc_attr( $end )
+					esc_attr( $end ),
+					WPCPM_Form_Errors::attrs( $id . '-end', $problems[ $id . '-end' ] ?? '' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
 				);
 				echo '</span>';
+				echo self::window_problems( $day, $index, $problems ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
 			}
 
 			echo '</td>';
@@ -1094,8 +1361,9 @@ class WPCPM_Mentor_Availability {
 	 *
 	 * @param array $schedule  Schedule.
 	 * @param int   $mentor_id Mentor user ID.
+	 * @param array $problems  The refused box's id => the sentence saying why.
 	 */
-	private static function render_options( array $schedule, $mentor_id ) {
+	private static function render_options( array $schedule, $mentor_id, array $problems = array() ) {
 		echo '<fieldset class="wpcpm-availability__options">';
 		printf(
 			'<legend class="wpcpm-availability__legend">%s</legend>',
@@ -1152,8 +1420,8 @@ class WPCPM_Mentor_Availability {
 			esc_html__( 'Shortest notice', 'wpcredits-program-manager' )
 		);
 		printf(
-			'<input type="number" id="wpcpm-av-lead" name="availability[lead_hours]" value="%d" min="0" max="336" step="1" />',
-			(int) $schedule['lead_hours']
+			'<input type="number" id="wpcpm-av-lead" name="availability[lead_hours]" value="%s" min="0" max="336" step="1" />',
+			esc_attr( $schedule['lead_hours'] )
 		);
 		printf(
 			'<span class="wpcpm-availability__note">%s</span>',
@@ -1167,8 +1435,8 @@ class WPCPM_Mentor_Availability {
 			esc_html__( 'How far ahead', 'wpcredits-program-manager' )
 		);
 		printf(
-			'<input type="number" id="wpcpm-av-horizon" name="availability[horizon]" value="%1$d" min="1" max="%2$d" step="1" />',
-			(int) $schedule['horizon'],
+			'<input type="number" id="wpcpm-av-horizon" name="availability[horizon]" value="%1$s" min="1" max="%2$d" step="1" />',
+			esc_attr( $schedule['horizon'] ),
 			(int) self::MAX_HORIZON
 		);
 		printf(
@@ -1183,8 +1451,8 @@ class WPCPM_Mentor_Availability {
 			esc_html__( 'Bookings per student', 'wpcredits-program-manager' )
 		);
 		printf(
-			'<input type="number" id="wpcpm-av-per-student" name="availability[per_student]" value="%d" min="1" max="10" step="1" />',
-			(int) $schedule['per_student']
+			'<input type="number" id="wpcpm-av-per-student" name="availability[per_student]" value="%s" min="1" max="10" step="1" />',
+			esc_attr( $schedule['per_student'] )
 		);
 		printf(
 			'<span class="wpcpm-availability__note">%s</span>',
@@ -1198,14 +1466,16 @@ class WPCPM_Mentor_Availability {
 			esc_html__( 'Days off', 'wpcredits-program-manager' )
 		);
 		printf(
-			'<textarea id="wpcpm-av-blocked" name="availability[blocked]" rows="2" placeholder="2026-12-24">%s</textarea>',
-			esc_textarea( implode( "\n", $schedule['blocked'] ) )
+			'<textarea id="wpcpm-av-blocked" name="availability[blocked]" rows="2" placeholder="2026-12-24"%2$s>%1$s</textarea>',
+			esc_textarea( implode( "\n", $schedule['blocked'] ) ),
+			WPCPM_Form_Errors::attrs( 'wpcpm-av-blocked', $problems['wpcpm-av-blocked'] ?? '' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
 		);
 		printf(
 			'<span class="wpcpm-availability__note">%s</span>',
 			esc_html__( 'One date per line, as 2026-12-24. Nothing is offered on these days.', 'wpcredits-program-manager' )
 		);
 		echo '</p>';
+		echo WPCPM_Form_Errors::problem( 'wpcpm-av-blocked', $problems['wpcpm-av-blocked'] ?? '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
 
 		echo '<p class="wpcpm-availability__field">';
 		printf(
@@ -1215,15 +1485,17 @@ class WPCPM_Mentor_Availability {
 		printf(
 			// The placeholder is not translated: it is an example URL, and there is nothing in
 			// it to translate. gettext warns about embedded URLs for exactly this reason.
-			'<input type="url" id="wpcpm-av-meeting" name="availability[meeting_url]" value="%1$s" placeholder="%2$s" inputmode="url" />',
+			'<input type="url" id="wpcpm-av-meeting" name="availability[meeting_url]" value="%1$s" placeholder="%2$s" inputmode="url"%3$s />',
 			esc_attr( $schedule['meeting_url'] ),
-			'https://meet.example.com/your-room'
+			'https://meet.example.com/your-room',
+			WPCPM_Form_Errors::attrs( 'wpcpm-av-meeting', $problems['wpcpm-av-meeting'] ?? '' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
 		);
 		printf(
 			'<span class="wpcpm-availability__note">%s</span>',
 			esc_html__( 'Your video room. It goes in the booking confirmation and the calendar invitation, so neither of you has to arrange it afterward.', 'wpcredits-program-manager' )
 		);
 		echo '</p>';
+		echo WPCPM_Form_Errors::problem( 'wpcpm-av-meeting', $problems['wpcpm-av-meeting'] ?? '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
 
 		echo '<p class="wpcpm-availability__field">';
 		printf(
@@ -1270,7 +1542,9 @@ class WPCPM_Mentor_Availability {
 	 * @param WP_User $mentor Mentor whose schedule this is.
 	 */
 	private static function render_editor_parts( WP_User $mentor ): void {
-		$schedule  = self::get( $mentor->ID );
+		$kept      = WPCPM_Flash::kept( self::kept_form( $mentor->ID ) );
+		$problems  = $kept['problems'];
+		$schedule  = self::schedule_as_typed( self::get( $mentor->ID ), $kept['values'] );
 		$names     = self::weekdays();
 		$is_self   = ( get_current_user_id() === (int) $mentor->ID );
 		$status    = sanitize_key( (string) WPCPM_Flash::take( 'availability' ) );
@@ -1294,7 +1568,10 @@ class WPCPM_Mentor_Availability {
 			}
 		}
 
-		echo '<details class="wpcpm-ui-fold wpcpm-availability__disclosure">';
+		echo self::refusal( $problems, $names ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::summary().
+
+		// Open only after a refused save, whose boxes wait inside.
+		printf( '<details class="wpcpm-ui-fold wpcpm-availability__disclosure"%s>', array() !== $problems ? ' open' : '' );
 		echo '<summary class="wpcpm-ui-fold__head">';
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::fold_head().
 		echo WPCPM_UI::fold_head(
@@ -1325,8 +1602,8 @@ class WPCPM_Mentor_Availability {
 		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_SAVE ) . '" />';
 		printf( '<input type="hidden" name="mentor" value="%d" />', (int) $mentor->ID );
 
-		self::render_week_parts( $schedule, $names, $is_self );
-		self::render_options_parts( $schedule, $mentor->ID, $is_self );
+		self::render_week_parts( $schedule, $names, $is_self, $problems );
+		self::render_options_parts( $schedule, $mentor->ID, $is_self, $problems );
 
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
 		echo WPCPM_UI::actions( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::actions() and button().
@@ -1354,8 +1631,9 @@ class WPCPM_Mentor_Availability {
 	 * @param array $schedule Schedule.
 	 * @param array $names    Weekday names.
 	 * @param bool  $is_self  Whether the viewer is the mentor themselves.
+	 * @param array $problems The refused box's id => the sentence saying why.
 	 */
-	private static function render_week_parts( array $schedule, array $names, bool $is_self = true ): void {
+	private static function render_week_parts( array $schedule, array $names, bool $is_self = true, array $problems = array() ): void {
 		$day_col  = array(
 			'key'    => 'day',
 			'header' => true,
@@ -1397,10 +1675,11 @@ class WPCPM_Mentor_Availability {
 					esc_html( sprintf( __( 'Start time on %s', 'wpcredits-program-manager' ), $names[ $day ] ) )
 				);
 				$cell .= sprintf(
-					'<input type="time" class="wpcpm-availability__time" id="%1$s-start" name="%2$s[start]" value="%3$s" step="900" />',
+					'<input type="time" class="wpcpm-availability__time" id="%1$s-start" name="%2$s[start]" value="%3$s" step="900"%4$s />',
 					esc_attr( $id ),
 					esc_attr( $base ),
-					esc_attr( $start )
+					esc_attr( $start ),
+					WPCPM_Form_Errors::attrs( $id . '-start', $problems[ $id . '-start' ] ?? '' )
 				);
 				$cell .= '<span class="wpcpm-availability__to" aria-hidden="true">-</span>';
 				$cell .= sprintf(
@@ -1410,12 +1689,14 @@ class WPCPM_Mentor_Availability {
 					esc_html( sprintf( __( 'End time on %s', 'wpcredits-program-manager' ), $names[ $day ] ) )
 				);
 				$cell .= sprintf(
-					'<input type="time" class="wpcpm-availability__time" id="%1$s-end" name="%2$s[end]" value="%3$s" step="900" />',
+					'<input type="time" class="wpcpm-availability__time" id="%1$s-end" name="%2$s[end]" value="%3$s" step="900"%4$s />',
 					esc_attr( $id ),
 					esc_attr( $base ),
-					esc_attr( $end )
+					esc_attr( $end ),
+					WPCPM_Form_Errors::attrs( $id . '-end', $problems[ $id . '-end' ] ?? '' )
 				);
 				$cell .= '</span>';
+				$cell .= self::window_problems( $day, $index, $problems );
 			}
 
 			$cell  .= '</div>';
@@ -1515,8 +1796,9 @@ class WPCPM_Mentor_Availability {
 	 * @param array $schedule  Schedule.
 	 * @param int   $mentor_id Mentor user ID.
 	 * @param bool  $is_self   Whether the viewer is the mentor themselves.
+	 * @param array $problems  The refused box's id => the sentence saying why.
 	 */
-	private static function render_options_parts( array $schedule, int $mentor_id, bool $is_self = true ): void {
+	private static function render_options_parts( array $schedule, int $mentor_id, bool $is_self = true, array $problems = array() ): void {
 		$zones = array();
 
 		foreach ( timezone_identifiers_list() as $zone ) {
@@ -1556,7 +1838,7 @@ class WPCPM_Mentor_Availability {
 				'name'    => 'availability[duration]',
 				'label'   => __( 'Call length', 'wpcredits-program-manager' ),
 				'type'    => 'select',
-				'value'   => (string) (int) $schedule['duration'],
+				'value'   => (string) $schedule['duration'],
 				'options' => $durations,
 			),
 			array(
@@ -1564,7 +1846,7 @@ class WPCPM_Mentor_Availability {
 				'name'  => 'availability[lead_hours]',
 				'label' => __( 'Shortest notice', 'wpcredits-program-manager' ),
 				'type'  => 'number',
-				'value' => (string) (int) $schedule['lead_hours'],
+				'value' => (string) $schedule['lead_hours'],
 				'hint'  => __( 'Hours. Slots closer than this are not offered.', 'wpcredits-program-manager' ),
 				'attrs' => array(
 					'min'  => 0,
@@ -1577,7 +1859,7 @@ class WPCPM_Mentor_Availability {
 				'name'  => 'availability[horizon]',
 				'label' => __( 'How far ahead', 'wpcredits-program-manager' ),
 				'type'  => 'number',
-				'value' => (string) (int) $schedule['horizon'],
+				'value' => (string) $schedule['horizon'],
 				'hint'  => __( 'Days. How far into the future students can book.', 'wpcredits-program-manager' ),
 				'attrs' => array(
 					'min'  => 1,
@@ -1590,7 +1872,7 @@ class WPCPM_Mentor_Availability {
 				'name'  => 'availability[per_student]',
 				'label' => __( 'Bookings per student', 'wpcredits-program-manager' ),
 				'type'  => 'number',
-				'value' => (string) (int) $schedule['per_student'],
+				'value' => (string) $schedule['per_student'],
 				'hint'  => __( 'How many upcoming one-to-one calls one student may hold at once. Group sessions do not count.', 'wpcredits-program-manager' ),
 				'attrs' => array(
 					'min'  => 1,
@@ -1599,29 +1881,31 @@ class WPCPM_Mentor_Availability {
 				),
 			),
 			array(
-				'id'    => 'wpcpm-av-blocked',
-				'name'  => 'availability[blocked]',
-				'label' => __( 'Days off', 'wpcredits-program-manager' ),
-				'type'  => 'textarea',
-				'need'  => 'optional',
-				'rows'  => 2,
-				'value' => implode( "\n", $schedule['blocked'] ),
-				'hint'  => __( 'One date per line, as 2026-12-24. Nothing is offered on these days.', 'wpcredits-program-manager' ),
-				'attrs' => array(
+				'id'      => 'wpcpm-av-blocked',
+				'name'    => 'availability[blocked]',
+				'label'   => __( 'Days off', 'wpcredits-program-manager' ),
+				'type'    => 'textarea',
+				'need'    => 'optional',
+				'rows'    => 2,
+				'value'   => implode( "\n", $schedule['blocked'] ),
+				'hint'    => __( 'One date per line, as 2026-12-24. Nothing is offered on these days.', 'wpcredits-program-manager' ),
+				'problem' => $problems['wpcpm-av-blocked'] ?? '',
+				'attrs'   => array(
 					'placeholder' => '2026-12-24',
 				),
 			),
 			array(
-				'id'    => 'wpcpm-av-meeting',
-				'name'  => 'availability[meeting_url]',
-				'label' => __( 'Where we meet', 'wpcredits-program-manager' ),
-				'type'  => 'url',
-				'need'  => 'optional',
-				'value' => (string) $schedule['meeting_url'],
-				'hint'  => $is_self
+				'id'      => 'wpcpm-av-meeting',
+				'name'    => 'availability[meeting_url]',
+				'label'   => __( 'Where we meet', 'wpcredits-program-manager' ),
+				'type'    => 'url',
+				'need'    => 'optional',
+				'value'   => (string) $schedule['meeting_url'],
+				'problem' => $problems['wpcpm-av-meeting'] ?? '',
+				'hint'    => $is_self
 					? __( 'Your video room. It goes in the booking confirmation and the calendar invitation, so neither of you has to arrange it afterward.', 'wpcredits-program-manager' )
 					: __( 'Their video room. It goes in the booking confirmation and the calendar invitation, so neither person has to arrange it afterward.', 'wpcredits-program-manager' ),
-				'attrs' => array(
+				'attrs'   => array(
 					'placeholder' => 'https://meet.example.com/your-room',
 					'inputmode'   => 'url',
 				),

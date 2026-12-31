@@ -211,6 +211,18 @@ final class WPCPM_Tutor {
 	}
 
 	/**
+	 * Whether **AI Mentor is on** is ticked. A site that never saved it has it on.
+	 *
+	 * @param array|null $settings The settings already read, or null to read them.
+	 * @return bool
+	 */
+	public static function switched_on( ?array $settings = null ): bool {
+		$settings = null === $settings ? WPCPM_Settings::get() : $settings;
+
+		return ! isset( $settings['tutor_on'] ) || (bool) $settings['tutor_on'];
+	}
+
+	/**
 	 * Replace the clock a turn's time is counted by, and the day its outcome is counted under, as
 	 * `WPCPM_Ceiling::for_tests()` does for its windows. Test-only: a suite that has to say how long a call
 	 * took, or which day it is, hands a clock of its own, and null puts the real one back.
@@ -279,13 +291,20 @@ final class WPCPM_Tutor {
 
 	/**
 	 * Why an account may not use the AI Mentor, the provider aside, or null when it may: the first failing check, in
-	 * order. An account that manages the program is above the student, record and listing checks: it uses the AI
-	 * Mentor as itself.
+	 * order. Its own switch comes first, for everybody. An account that manages the program is above the student,
+	 * record and listing checks: it uses the AI Mentor as itself.
 	 *
 	 * @param WP_User|false|null $user The account, as `may_chat()` resolved it.
 	 * @return WP_Error|null
 	 */
 	private static function account_refusal( $user ): ?WP_Error {
+		// One read of the settings for the switch and the list.
+		$settings = WPCPM_Settings::get();
+
+		if ( ! self::switched_on( $settings ) ) {
+			return new WP_Error( 'wpcpm_tutor_off', 'The AI Mentor is switched off in Settings.' );
+		}
+
 		if ( $user instanceof WP_User && $user->exists() && self::manages( $user ) ) {
 			return null;
 		}
@@ -298,7 +317,7 @@ final class WPCPM_Tutor {
 			return new WP_Error( 'wpcpm_tutor_no_record', 'The student has no record in the Students table.' );
 		}
 
-		if ( ! self::is_open_to( $user ) ) {
+		if ( ! self::is_open_to( $user, $settings ) ) {
 			return new WP_Error( 'wpcpm_tutor_not_listed', 'The account is not in the AI Mentor for these accounts setting.' );
 		}
 
@@ -336,14 +355,16 @@ final class WPCPM_Tutor {
 	/**
 	 * Whether **Who can use the AI Mentor** opens it to an account: under Every student, every student account;
 	 * under the list, an account the list names. A student's record and the provider are checked apart
-	 * (`may_chat()`), and an account that manages the program uses the AI Mentor as itself either way.
+	 * (`may_chat()`), and an account that manages the program uses the AI Mentor as itself either way. It does not
+	 * ask whether the AI Mentor is on: the notes of whoever it is open to are kept while it is off.
 	 *
-	 * @param WP_User $user The account.
+	 * @param WP_User    $user     The account.
+	 * @param array|null $settings The settings to ask, or null for the ones stored.
 	 * @return bool
 	 */
-	public static function is_open_to( WP_User $user ): bool {
+	public static function is_open_to( WP_User $user, ?array $settings = null ): bool {
 		// One read of the settings for both questions.
-		$settings = WPCPM_Settings::get();
+		$settings = null === $settings ? WPCPM_Settings::get() : $settings;
 
 		if ( self::OPEN_STUDENTS === self::open_mode( $settings ) ) {
 			return in_array( WPCPM_Roles::ROLE_STUDENT, (array) $user->roles, true );

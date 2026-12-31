@@ -130,12 +130,23 @@ if ( ! class_exists( 'WPCPM_Mentors_Sync' ) ) {
 					array_shift( $parts );
 				}
 
+				$parts = array_values( array_diff( $parts, array( 'profile', 'profiles', 'activity', 'badges', 'notifications', 'messages' ) ) );
 				$value = ! empty( $parts ) ? array_pop( $parts ) : '';
 			}
 
-			$value = strtolower( trim( $value ) );
+			// The plugin's own reader drops what a username cannot hold, so a sentence comes back as one word.
+			return strtolower( (string) preg_replace( '/[^A-Za-z0-9._\-]/', '', $value ) );
+		}
+		/** As the plugin reads what a person typed: the username only when it is one whole. */
+		public static function typed_username( $raw ) {
+			$typed = is_scalar( $raw ) ? trim( (string) $raw ) : '';
+			$login = self::wporg_username( $typed );
 
-			return preg_match( '/^[a-z0-9][a-z0-9._\-]{0,59}$/', $value ) ? $value : '';
+			if ( '' === $login || strtolower( ltrim( $typed, '@' ) ) === $login ) {
+				return $login;
+			}
+
+			return 1 === preg_match( '#(?:^|/)@?' . preg_quote( $login, '#' ) . '(?:[/?\#]|$)#i', $typed ) ? $login : '';
 		}
 	}
 }
@@ -605,6 +616,28 @@ $long_tutor = WPCPM_Institution_Import::clean_row(
 );
 ck( 'a paragraph in the tutor column is dropped too', $long_tutor['tutor'], '' );
 ck( 'and named', $long_tutor['warnings'], array( 'tutor_too_long' ) );
+
+// 1.123.160: what was typed is kept beside the reason, so the check can say it; the codes stay as they were.
+$typed_row = static function ( array $cells ) {
+	return WPCPM_Institution_Import::clean_row( array( 'line' => 2, 'name' => 'Ana Example', 'email' => 'ana@institution.example' ) + $cells );
+};
+ck( 'a row with nothing left out keeps nothing', $typed_row( array( 'field_of_study' => 'health & medicine', 'tutor' => 'Tutor Example', 'profile' => '@anaexample' ) )['left_out'], array() );
+$three = $typed_row( array( 'field_of_study' => ' Law  and ships ', 'tutor' => '=Tutor <b>Example</b>', 'profile' => 'https://profiles.wordpress.org/' ) );
+ck( 'each detail left out is kept as it was typed, by its reason', $three['left_out'], array( 'profile_unreadable' => 'https://profiles.wordpress.org/', 'field_of_study_unknown' => 'Law and ships', 'tutor_formula' => '=Tutor <b>Example</b>' ) );
+ck( 'and the row is still ready to create', array( $three['verdict'], $three['problems'], count( $three['warnings'] ) ), array( 'ok', array(), 3 ) );
+ck( 'a tutor with a line break in it has a reason of its own, and is kept on one line', $typed_row( array( 'tutor' => "Tutor\nExample" ) )['left_out'], array( 'tutor_control' => 'Tutor Example' ) );
+// The reader of a profile on record drops what a username cannot hold, so words, or another site's address, came back as
+// somebody's username and were saved as the student's profile.
+foreach ( array( 'Ana Example', 'none yet', 'https://www.linkedin.com/in/ana-example', 'ana.example.com/about', 'profiles.wordpress.org' ) as $no_profile ) {
+	$refused_profile = $typed_row( array( 'profile' => $no_profile ) );
+	ck( 'not a WordPress.org profile, so it is left out and said, and no username is made of it: ' . $no_profile, array( $refused_profile['profile'], $refused_profile['handle'] ?? '', $refused_profile['left_out'] ), array( '', '', array( 'profile_unreadable' => $no_profile ) ) );
+}
+foreach ( array( 'anaexample', '@AnaExample', 'profiles.wordpress.org/anaexample', 'https://profiles.wordpress.org/anaexample/', '<http://profiles.wordpress.org/AnaExample/profile/>' ) as $a_profile ) {
+	$kept_profile = $typed_row( array( 'profile' => $a_profile ) );
+	ck( 'a WordPress.org username or profile address is kept as one address: ' . $a_profile, array( $kept_profile['profile'], $kept_profile['left_out'] ), array( 'https://profiles.wordpress.org/anaexample/', array() ) );
+}
+$paragraph = $typed_row( array( 'tutor' => str_repeat( 'a', 121 ) ) )['left_out'];
+ck( 'a text too long to be a tutor is kept by its first 120 characters', $paragraph, array( 'tutor_too_long' => str_repeat( 'a', 120 ) . '...' ) );
 
 echo "\n=== A person listed twice blocks both lines ===\n";
 

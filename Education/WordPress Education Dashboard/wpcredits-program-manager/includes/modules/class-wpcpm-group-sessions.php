@@ -79,6 +79,15 @@ class WPCPM_Group_Sessions {
 	/** Fewest, because a session for one is a one-to-one call and there is already one of those. */
 	const MIN_CAPACITY = 2;
 
+	/** The places the planner offers a mentor with no current students (`places_to_offer()`). */
+	const DEFAULT_CAPACITY = 6;
+
+	/** The most characters of a session's topic its name is cut to, on the student's Overview (`name_of()`). */
+	const NAME_LENGTH = 80;
+
+	/** The id of the student's list of sessions, which the Overview's row links to. */
+	const LIST_ID = 'wpcpm-sessions';
+
 	/**
 	 * Most sessions one form plans (the design's decision 8): a semester of weekly sessions from
 	 * one repeat rule, the boxes counted with it.
@@ -1257,9 +1266,9 @@ class WPCPM_Group_Sessions {
 
 		// Joining is limited by the session's places, not by the mentor's per-student limit, which
 		// counts one-to-one calls since 1.107.1 (a mentor asked to leave every session she runs open
-		// to all her students). The other reasons a student cannot book - no mentor, time on the
-		// program finished, no availability published - still hold, and none of them can change
-		// between here and the lock, so they are read once.
+		// to all her students), and it has a time of its own, so the mentor's published hours are not
+		// asked either. The other reasons a student cannot book - no mentor, time on the program
+		// finished - still hold, and neither can change between here and the lock, so they are read once.
 		if ( '' !== WPCPM_Mentor_Calls::why_not_bookable( $student_id, $mentor, false ) ) {
 			self::bounce( 'blocked' );
 		}
@@ -1366,6 +1375,67 @@ class WPCPM_Group_Sessions {
 			'full' => $full,
 			'on'   => $on,
 		);
+	}
+
+	/**
+	 * What a student could still join, for the rows of their Overview (1.123.160): the sessions of their own mentor
+	 * that are ahead, that they are not on and that still have a place. Nobody is emailed when a session is planned.
+	 *
+	 * A series is one entry, the next of its sessions they could join. A student whom Join would refuse
+	 * (`handle_join()`) is offered nothing, so no row leads to a refusal.
+	 *
+	 * @param WP_Post[] $sessions   The sessions the student's card lists, `for_student()`, soonest first.
+	 * @param int       $student_id The student.
+	 * @return array[] Each `id`, `name` ('' for a session with nothing written about it), `start`, `end` and
+	 *                 `series` (whether it is the next of a series).
+	 */
+	public static function to_join( array $sessions, int $student_id ): array {
+		$mentor = WPCPM_Mentor_Calls::mentor_for_student( $student_id );
+
+		if ( ! $mentor instanceof WP_User || '' !== WPCPM_Mentor_Calls::why_not_bookable( $student_id, $mentor, false ) ) {
+			return array();
+		}
+
+		$theirs = array();
+
+		foreach ( $sessions as $session ) {
+			if ( (int) get_post_meta( $session->ID, WPCPM_Mentor_Calls::META_MENTOR, true ) === (int) $mentor->ID ) {
+				$theirs[] = $session;
+			}
+		}
+
+		$open = array();
+
+		foreach ( self::grouped( $theirs ) as $group ) {
+			$take = self::joinable( $group['sessions'], $student_id )['take'];
+
+			if ( array() === $take ) {
+				continue;
+			}
+
+			$facts  = WPCPM_Mentor_Calls::details( $take[0] );
+			$open[] = array(
+				'id'     => (int) $take[0]->ID,
+				'name'   => self::name_of( (string) $facts['topic'] ),
+				'start'  => (int) $facts['start'],
+				'end'    => (int) $facts['end'],
+				'series' => $group['series'] > 0,
+			);
+		}
+
+		return $open;
+	}
+
+	/**
+	 * A session's name: the first line of what it is about, cut where a line of a list would run on.
+	 *
+	 * @param string $topic What the mentor wrote.
+	 * @return string Plain text, or '' for a session with nothing written about it.
+	 */
+	private static function name_of( string $topic ): string {
+		$name = trim( (string) strtok( trim( $topic ), "\r\n" ) );
+
+		return mb_strlen( $name ) > self::NAME_LENGTH ? rtrim( mb_substr( $name, 0, self::NAME_LENGTH ) ) . "\u{2026}" : $name;
 	}
 
 	/**
@@ -1884,7 +1954,7 @@ class WPCPM_Group_Sessions {
 			(int) self::MIN_CAPACITY,
 			(int) self::MAX_CAPACITY,
 			esc_html__( 'How many students may join.', 'wpcredits-program-manager' ),
-			esc_attr( $value( 'capacity', '6' ) )
+			esc_attr( $value( 'capacity', (string) self::places_to_offer( $mentor->ID ) ) )
 		);
 
 		printf(
@@ -1898,8 +1968,9 @@ class WPCPM_Group_Sessions {
 		);
 
 		printf(
-			'<p class="wpcpm-sessions__submit"><button type="submit" class="wpcpm-button">%s</button></p>',
-			esc_html__( 'Create the sessions', 'wpcredits-program-manager' )
+			'<p class="wpcpm-sessions__submit"><button type="submit" class="wpcpm-button">%1$s</button><span class="wpcpm-field__hint">%2$s</span></p>',
+			esc_html__( 'Create the sessions', 'wpcredits-program-manager' ),
+			esc_html__( 'The site does not email your students. Tell them.', 'wpcredits-program-manager' )
 		);
 
 		echo '</form>';
@@ -1942,7 +2013,7 @@ class WPCPM_Group_Sessions {
 			}
 		}
 
-		echo '<div class="wpcpm-sessions wpcpm-sessions--student">';
+		echo '<div class="wpcpm-sessions wpcpm-sessions--student" id="' . esc_attr( self::LIST_ID ) . '">';
 
 		printf(
 			'<h4 class="wpcpm-calls__subheading">%s</h4>',
@@ -1984,7 +2055,7 @@ class WPCPM_Group_Sessions {
 				$elsewhere = true;
 			}
 		}
-		echo '<section class="wpcpm-ui-block wpcpm-sessions wpcpm-sessions--student wpcpm-sessions--parts">';
+		echo '<section class="wpcpm-ui-block wpcpm-sessions wpcpm-sessions--student wpcpm-sessions--parts" id="' . esc_attr( self::LIST_ID ) . '">';
 		echo WPCPM_UI::heading( $elsewhere ? __( 'Group sessions', 'wpcredits-program-manager' ) : __( 'Group sessions with your mentor', 'wpcredits-program-manager' ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
 		foreach ( self::grouped( $sessions ) as $group ) {
 			$first   = reset( $group['sessions'] );
@@ -2834,6 +2905,25 @@ class WPCPM_Group_Sessions {
 	}
 
 	/**
+	 * The places the planner starts at: one for each of the mentor's current students, within what the box allows,
+	 * so a session planned for the group holds the group (1.123.160).
+	 *
+	 * @param int $mentor_id The mentor.
+	 * @return int
+	 */
+	private static function places_to_offer( int $mentor_id ): int {
+		$current = 0;
+
+		foreach ( WPCPM_Mentors_Dashboard::get_mentees( $mentor_id ) as $mentee ) {
+			if ( is_array( $mentee ) && empty( $mentee['is_past'] ) ) {
+				++$current;
+			}
+		}
+
+		return 0 === $current ? self::DEFAULT_CAPACITY : max( self::MIN_CAPACITY, min( self::MAX_CAPACITY, $current ) );
+	}
+
+	/**
 	 * Draw the planner with the shared fields, retaining the refused values and field IDs.
 	 *
 	 * @param WP_User $mentor Mentor.
@@ -2931,7 +3021,7 @@ class WPCPM_Group_Sessions {
 		echo '</div>';
 		printf( '<p class="wpcpm-ui-field__hint" id="wpcpm-sessions-more-hint">%s</p></fieldset>', esc_html__( 'Leave the ones you do not need empty. The same time, length, places and topic apply to every date.', 'wpcredits-program-manager' ) );
 		$after_date = (string) ob_get_clean();
-		self::session_fields_parts( 'wpcpm-session', $typed, $zone, self::MIN_CAPACITY, $problems, 0, $after_date );
+		self::session_fields_parts( 'wpcpm-session', $typed + array( 'capacity' => (string) self::places_to_offer( $mentor->ID ) ), $zone, self::MIN_CAPACITY, $problems, 0, $after_date );
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
 		echo WPCPM_UI::actions(
 			array(
@@ -2943,6 +3033,7 @@ class WPCPM_Group_Sessions {
 				),
 			)
 		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helpers.
+		echo WPCPM_UI::intro( __( 'The site does not email your students. Tell them.', 'wpcredits-program-manager' ), 'muted' );
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo '</form></div></details>';
 	}
@@ -3009,7 +3100,7 @@ class WPCPM_Group_Sessions {
 		foreach ( $fields as $key => $field ) {
 			$field['id']      = $id . '-' . $key;
 			$field['name']    = $key;
-			$field['value']   = $values[ $key ] ?? ( 'minutes' === $key ? '60' : ( 'capacity' === $key ? '6' : '' ) );
+			$field['value']   = $values[ $key ] ?? ( 'minutes' === $key ? '60' : '' );
 			$field['problem'] = $problems[ $field['id'] ] ?? '';
 			$field['need']    = 'topic' === $key ? 'optional' : 'required';
 			echo WPCPM_UI::field( $field ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.

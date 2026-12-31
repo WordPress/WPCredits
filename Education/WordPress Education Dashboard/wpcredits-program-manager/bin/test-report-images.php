@@ -2035,6 +2035,41 @@ ck( 'the row of the code reads done once the student sees the code, to do before
 	array( $img_with[0], $img_none[0], $img_old[0], $img_with[1] - $img_none[1] ),
 	array( 'wpcpm-proof--done', 'wpcpm-proof--todo', 'wpcpm-proof--todo', 1 ) );
 
+// The help a track made here gives the question says why the row is empty. Once the code stands there that sentence is no
+// longer true, so it is left out, and what is left of the help stays (1.123.160).
+$img_help = static function ( $fields ) use ( $CODE ) {
+	if ( isset( $GLOBALS['img_code_help'], $fields[ $CODE ] ) ) {
+		$fields[ $CODE ]['help'] = $GLOBALS['img_code_help'];
+	}
+	return $fields;
+};
+add_filter( 'wpcpm_report_form_fields', $img_help, 99 );
+require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-columns.php';
+require_once __DIR__ . '/../includes/tools/class-wpcpm-track-certificate.php';
+$GLOBALS['img_code_help'] = WPCPM_Track_Certificate::place_question( array( 'label' => 'Example' ) )[1]['help'];
+$img_hint = static function () use ( $PC, $CODE_KEY ) {
+	return preg_match( '/id="wpcpm-report-' . $CODE_KEY . '">.*?<\/p>/', img_card( $PC, $PC ), $m ) ? trim( preg_replace( '/^.*<span class="wpcpm-field__hint">|<\/span><\/p>$|^id=.*$/', '', $m[0] ) ) : 'no row';
+};
+$img_shown = $img_hint();
+$GLOBALS['img_code_help'] = 'The code appears here once you have done everything the certificate asks.';
+$img_alone = $img_hint();
+$GLOBALS['img_code_help'] = WPCPM_Track_Certificate::place_question( array( 'label' => 'Example' ) )[1]['help'];
+WPCPM_Enrollments::patch( $PC_POST, array( 'graduation' => array( 'code_date' => '', 'track' => '150h' ) ), 0, 'system' );
+$img_empty = $img_hint();
+WPCPM_Enrollments::patch( $PC_POST, array( 'graduation' => array( 'code_date' => '2026-12-30', 'track' => '150h' ) ), 0, 'system' );
+unset( $GLOBALS['img_code_help'] );
+ck( 'under a code that is shown, the sentence that says when it appears is gone and the rest of the help stays; with nothing else in the help, no hint; before the code, the whole help',
+	array( $img_shown, $img_alone, $img_empty ),
+	array( 'You do not type anything here.', '', 'The code appears here once you have done everything the certificate asks. You do not type anything here.' ) );
+
+// Where the code is used is the owner's sentence: one method, empty until it is written, printed with the help.
+$img_use  = method_exists( 'WPCPM_Student_Report_Form', 'certificate_code_use' ) ? WPCPM_Student_Report_Form::certificate_code_use() : null;
+$img_both = method_exists( 'WPCPM_Student_Report_Form', 'shown_code_help' ) ? WPCPM_Student_Report_Form::shown_code_help( 'You do not type anything here.', 'An example of where it is used.' ) : null;
+ck( 'the sentence that says where the code is used is empty until the owner writes it, and stands first once it is written', array( $img_use, $img_both ), array( '', 'An example of where it is used. You do not type anything here.' ) );
+
+// Where Overview's row leads: the id this row is drawn under.
+ck( 'the place Overview opens for the code is this row', array( method_exists( 'WPCPM_Student_Report_Form', 'code_row' ) ? WPCPM_Student_Report_Form::code_row( $PC ) : null, substr_count( img_card( $PC, $PC ), 'id="wpcpm-report-' . $CODE_KEY . '"' ) ), array( array( 'item' => 'wpcpm-report-' . $CODE_KEY, 'args' => array() ), 1 ) );
+
 // A stored answer under the code's column, which the fill never writes, is not drawn in its place.
 WPCPM_Enrollments::patch( $PC_POST, array( 'answers' => array( 'Slack Name' => 'zdzblo', $CODE => 'TYPED-1234' ) ), 0, 'system' );
 ck( 'an answer stored under the code\'s column is never drawn: the row is the code\'s, or empty',

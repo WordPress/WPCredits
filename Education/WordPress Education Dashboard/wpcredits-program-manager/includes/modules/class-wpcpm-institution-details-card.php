@@ -465,7 +465,8 @@ class WPCPM_Institution_Details_Card {
 			'id'       => 'wpcpm-details-' . $key,
 			'name'     => self::FIELD_PREFIX . $key,
 			'label'    => (string) $question['label'],
-			'required' => ! empty( $question['required'] ),
+			// An answer the program does not hold may stay empty (1.123.160), so only one it holds is called Required.
+			'required' => ! empty( $question['required'] ) && ! self::is_empty( $value ),
 			'help'     => ! empty( $question['help'] ) ? (string) $question['help'] : '',
 			'columns'  => ! empty( $question['columns'] ),
 		);
@@ -1081,7 +1082,7 @@ class WPCPM_Institution_Details_Card {
 			}
 		}
 
-		$cleaned  = WPCPM_Institution_Details::clean( $group, $typed );
+		$cleaned  = WPCPM_Institution_Details::clean( $group, $typed, $current );
 		$values   = $cleaned['values'];
 		$problems = $cleaned['problems'];
 

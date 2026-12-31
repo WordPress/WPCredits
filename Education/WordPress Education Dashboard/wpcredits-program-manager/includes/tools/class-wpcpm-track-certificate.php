@@ -473,7 +473,7 @@ final class WPCPM_Track_Certificate {
 				'label'                 => 'Certificate code',
 				'read_only'             => true,
 				'hide_from_institution' => true,
-				'help'                  => 'The code appears here once you have done everything the certificate asks. You do not type anything here.',
+				'help'                  => WPCPM_Student_Report_Form::CODE_BEFORE . ' You do not type anything here.',
 				'airtable_type'         => WPCPM_Track_Columns::TYPES['text'],
 			),
 		);

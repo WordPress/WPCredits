@@ -1235,6 +1235,17 @@ button.wpcpm-tools__code {
 	margin: 0;
 }
 
+/* What the offer says stands under its code, each paragraph on a line of its own (1.123.160); a long link in it breaks
+   at the row's edge. */
+.wpcpm-tools__codes .wpcpm-tools__text,
+.wpcpm-tools__codes .wpcpm-tools__instructions,
+.wpcpm-tools__codes .wpcpm-tools__more {
+	flex: 1 0 100%;
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
 @media ( max-width: 782px ) {
 	.wpcpm-tools__list {
 		grid-template-columns: minmax( 0, 1fr );

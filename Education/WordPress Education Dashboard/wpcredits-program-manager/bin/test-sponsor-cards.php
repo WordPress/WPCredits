@@ -569,7 +569,7 @@ function layout_card_view( $class ) {
 		'WPCPM_Sponsor_Badge'          => array( 'sponsorship', 'Your sponsorship', 'the badge card' ),
 		'WPCPM_Sponsor_Offers'         => array( 'offers', 'Offers', 'the Offers and codes card' ),
 		'WPCPM_Sponsor_Posts'          => array( 'offers', 'Offers', 'the Posts card' ),
-		'WPCPM_Sponsor_Usage'          => array( 'reached', 'Students reached', 'the usage card' ),
+		'WPCPM_Sponsor_Usage'          => array( 'reached', 'People reached', 'the usage card' ),
 		'WPCPM_Sponsor_Mentors'        => array( 'mentors', 'Mentors to sponsor', 'the mentors cards' ),
 		'WPCPM_Sponsor_Profile'        => array( 'company', 'Your company', 'the profile card' ),
 		'WPCPM_Sponsor_Agreement_Card' => array( 'agreement', 'Agreement', 'the agreement card' ),
@@ -1740,6 +1740,7 @@ ck( 'Talk to your program contact mails a display name stored as "Bob &amp; Co" 
 	'2026-10-06 by Bob &amp; Co: note: wants to move to Backer',
 ) );
 
+$renew_button = '<button type="submit" class="wpcpm-button wpcpm-button--secondary">Renew</button></form><p class="wpcpm-student__note">One press tells your program contact you would like to renew your term.</p>';
 // A term that has ended asks for its renewal, not a downgrade: the
 // Backer recorded ranks above the Friend the row reads as, so the card offers the
 // renewal in place of what Supporter adds, and the press names the Backer term.
@@ -1750,10 +1751,35 @@ $history = explode( "\n", WPCPM_Sponsors_Index::row( $A )['interests'] );
 ck( 'a lapsed Backer\'s press asks for a renewal as a Backer, not a move to Supporter', array(
 	$r,
 	end( $history ),
-	false !== strpos( $html, '<button type="submit" class="wpcpm-button wpcpm-button--secondary">Talk to your program contact</button></form><p class="wpcpm-student__note">One press tells your program contact you would like to renew your term.</p>' ),
+	false !== strpos( $html, $renew_button ),
 	strpos( $html, ' adds ' ),
 	strpos( $html, 'talk about the next tier' ),
 ), array( array( 'tier-sent', 'sponsorship', $A ), '2026-10-06 by Rep One: note: wants to renew as Backer', true, false, false ) );
+
+// From thirty days before a term's last day the card asks for the renewal already, at every level, the highest
+// included (1.123.160): it offered the next level, and a Partner had no button at all.
+$asks_to_renew = array();
+foreach ( array( 'supporter' => 30, 'backer' => 12, 'champion' => 0, 'partner' => 24 ) as $level => $days ) {
+	set_tier( $A, $level, day_from_today( $days ) );
+	$GLOBALS['buckets'] = array(); $GLOBALS['sent'] = array(); $GLOBALS['audit'] = array();
+	$html    = card( $T, $A, $context );
+	$r       = post( array( 'wpcpm_sponsor' => $A ), array( $T, 'handle_talk' ) );
+	$history = explode( "\n", WPCPM_Sponsors_Index::row( $A )['interests'] );
+	$asks_to_renew[ $level ] = array( false !== strpos( $html, $renew_button ), strpos( $html, 'Talk to your program contact' ), strpos( $html, ' adds ' ), $r[0], end( $history ), false !== strpos( (string) ( $GLOBALS['sent'][0][3]['body'] ?? '' ), 'wants to renew as ' ) );
+}
+ck( 'in the last thirty days of a term, at every level, the button is Renew and its message asks to renew at that level', $asks_to_renew, array(
+	'supporter' => array( true, false, false, 'tier-sent', '2026-10-06 by Rep One: note: wants to renew as Supporter', true ),
+	'backer'    => array( true, false, false, 'tier-sent', '2026-10-06 by Rep One: note: wants to renew as Backer', true ),
+	'champion'  => array( true, false, false, 'tier-sent', '2026-10-06 by Rep One: note: wants to renew as Champion', true ),
+	'partner'   => array( true, false, false, 'tier-sent', '2026-10-06 by Rep One: note: wants to renew as Partner', true ),
+) );
+$before_thirty = array();
+foreach ( array( 'champion', 'partner' ) as $level ) {
+	set_tier( $A, $level, day_from_today( 31 ) );
+	$html = card( $T, $A, $context );
+	$before_thirty[ $level ] = array( strpos( $html, '>Renew</button>' ), false !== strpos( $html, '>Talk to your program contact</button>' ), false !== strpos( $html, ' adds ' ) );
+}
+ck( 'thirty-one days before it the card is as it was: the next level below Partner, no button for a Partner', $before_thirty, array( 'champion' => array( false, true, true ), 'partner' => array( false, false, false ) ) );
 
 set_tier( $A, 'champion' );
 $GLOBALS['buckets'] = array(); $GLOBALS['sent'] = array(); $GLOBALS['audit'] = array();

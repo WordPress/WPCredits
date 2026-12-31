@@ -571,7 +571,7 @@ $refused = WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => '
 ck(
 	'the role and the languages are required in the first group, the languages when none the list offers is ticked',
 	$refused['problems'],
-	array( 'contact_role' => 'Fill this in.', 'student_languages' => 'Fill this in.' )
+	array( 'contact_role' => 'Fill this in.', 'student_languages' => 'Tick at least one language.' )
 );
 
 $base = array( 'contact_person' => 'Ana', 'contact_role' => 'Registrar', 'student_languages' => array( 'English' ) );
@@ -587,6 +587,19 @@ ck(
 	WPCPM_Institution_Details::clean( 'now', $base + array( 'signer_name' => 'A Signer' ) )['problems'],
 	array( 'signer_title' => 'Fill this in.' )
 );
+
+// 1.123.160: with what is on record beside it, only an answer the person emptied now is asked for.
+$held  = array( 'contact_person' => 'Ana', 'contact_role' => '', 'signer_name' => '', 'signer_title' => '', 'student_languages' => array(), 'credits_page' => '' );
+$clean = WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => 'Ana Example', 'contact_role' => ' ', 'student_languages' => array() ), $held );
+
+ck( 'a required answer that was empty on record and stays empty stops nothing', $clean['problems'], array() );
+ck( 'and is not among the values, so a save writes nothing over it', array( $clean['values']['contact_person'], array_key_exists( 'contact_role', $clean['values'] ), array_key_exists( 'student_languages', $clean['values'] ) ), array( 'Ana Example', false, false ) );
+ck( 'an answer typed where the record held none is a value like any other', WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => 'Ana', 'contact_role' => 'Registrar', 'student_languages' => array( 'English' ) ), $held )['values']['contact_role'], 'Registrar' );
+$emptied = WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => '', 'contact_role' => '', 'student_languages' => array() ), array_merge( $held, array( 'student_languages' => array( 'Spanish' ) ) ) );
+ck( 'an answer on record that was emptied now is asked for, the languages in words of their own', $emptied['problems'], array( 'contact_person' => 'Fill this in.', 'student_languages' => 'Tick at least one language.' ) );
+$wrong = WPCPM_Institution_Details::clean( 'checked', array( 'name' => 'Universidad', 'website' => 'not a site', 'city' => '', 'country' => COSTA, 'contact_email' => 'ana at example dot test' ), array( 'name' => 'Universidad', 'website' => '', 'city' => '', 'country' => COSTA, 'contact_email' => '' ) );
+ck( 'an answer that is not empty and not right is refused, whatever the record holds', $wrong['problems'], array( 'website' => 'Enter a web address such as example.com.', 'contact_email' => 'That does not look like an email address.' ) );
+ck( 'a signer\'s title on record that was emptied now is asked for beside the name', WPCPM_Institution_Details::clean( 'now', $base + array( 'signer_name' => 'A Signer' ), array_merge( $held, array( 'signer_name' => 'A Signer', 'signer_title' => 'Dean' ) ) )['problems'], array( 'signer_title' => 'Fill this in.' ) );
 
 $refused = WPCPM_Institution_Details::clean( 'checked', array( 'name' => 'Universidad', 'website' => 'javascript:alert(1)', 'city' => 'Heredia', 'country' => COSTA, 'contact_email' => 'ana@example.test' ) );
 

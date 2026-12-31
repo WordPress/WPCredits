@@ -294,6 +294,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-sources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php';
 // The AI Mentor's persona, which the card AI Mentor draws and its Save keeps (AI Mentor R3).
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 // The rows every settings form is drawn with, and the settings screen with its own save handler,
 // pressed for real in the BUILDER-3 section below.
@@ -2153,6 +2154,25 @@ function press_tab( $tab, array $fields, $handler = 'WPCPM_Settings_Screen' ) {
 }
 
 /**
+ * Press the two Saves of the Advanced tab as one person would: the tab's own first, with everything but the students' and
+ * mentors' record, then the record's own form. So each check below shows besides that neither Save touches the other's.
+ *
+ * @param array $fields The fields of both forms, as `press_tab()` takes them.
+ * @return string How the record's Save ended.
+ */
+function press_record( array $fields ) {
+	$own  = array( 'people_on_site' => 1, 'people_on_site_back' => 1 );
+	$mark = $fields[ WPCPM_Settings::FIELD_DRAWN ] ?? null;
+	$rest = array_diff_key( $fields, $own, array( WPCPM_Settings::FIELD_DRAWN => 1 ) );
+
+	if ( array() !== $rest ) {
+		press_tab( 'advanced-tab', $rest + ( null === $mark ? array() : array( WPCPM_Settings::FIELD_DRAWN => array_diff_key( $mark, $own ) ) ) );
+	}
+
+	return press_tab( 'people-record', array_intersect_key( $fields, $own ) + ( null === $mark ? array() : array( WPCPM_Settings::FIELD_DRAWN => array_intersect_key( $mark, $own ) ) ) );
+}
+
+/**
  * The settings that differ from a stored copy, sorted.
  *
  * @param array $before The settings as they were.
@@ -2242,12 +2262,12 @@ $the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', '
 // The Partners page's card holds no setting, and a form only while its box can publish: bin/test-settings-view.php has it.
 $with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) ) );
 
-ck( 'the scopes are Connection, the twenty-three cards of the Settings page in their order, Security and Advanced, then the one tool that keeps settings; Mail saves nothing of its own',
+ck( 'the scopes are Connection, the twenty-three cards of the Settings page in their order, Security, Advanced and the switch of the students\' and mentors\' record, then the one tool that keeps settings; Mail saves nothing of its own',
     array_keys( $scopes ),
-    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-options', 'tool:duplicate-finder' ) ) );
-ck( 'the twenty-three cards hold the 71 settings that moved, and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
+    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-tab', 'people-record', 'tool:duplicate-finder' ) ) );
+ck( 'the twenty-three cards hold the 72 settings that moved, and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
     array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced', 'tool:handbook', 'tool:emails' ), array_keys( $scopes ) ) ) ),
-    array( 71, array() ) );
+    array( 72, array() ) );
 
 $tool_scopes = array();
 
@@ -2287,7 +2307,8 @@ $by_design = array(
 	'ai-mentor'                  => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'tutor_' ); } ) ),
 	'answer-models'              => array( 'handbook_model', 'handbook_backup_model' ),
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
-	'advanced-options'           => array( 'institutions_on_site', 'people_shadow', 'people_on_site', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
+	'advanced-tab'               => array( 'institutions_on_site', 'people_shadow', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
+	'people-record'              => array( 'people_on_site' ),
 	'tool:duplicate-finder'      => array( 'duplicate_delete_enabled' ),
 );
 
@@ -2300,9 +2321,9 @@ $sorted = static function ( array $map ) {
 	return $map;
 };
 
-ck( 'each scope holds the settings the design gives its tab or tool, fifteen on the Mentor Status Checker\'s four cards and eleven for the cards of Need help? and the AI Mentor (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
+ck( 'each scope holds the settings the design gives its tab or tool, fifteen on the Mentor Status Checker\'s four cards and twelve for the cards of Need help? and the AI Mentor (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
     array( $sorted( $scopes ), count( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ), count( array_merge( $by_design['need-help'], $by_design['ai-mentor'], $by_design['answer-models'] ) ) ),
-    array( $sorted( $by_design ), 15, 11 ) );
+    array( $sorted( $by_design ), 15, 12 ) );
 
 // Every setting stored at its default with every switch on, and a save handed the round-trip probe
 // with every switch off: every setting the save may write shows as a change.
@@ -2338,7 +2359,7 @@ foreach ( $scopes as $scope => $keys ) {
 $ten = array(
 	'on_inactive'             => 'mentors-on-program',
 	'send_welcome_email'      => 'student-mentor-emails',
-	'auto_sync'               => 'advanced-options',
+	'auto_sync'               => 'advanced-tab',
 	'mentor_home'             => 'mentors-on-program',
 	'student_home'            => 'student-report-card',
 	'student_on_inactive'     => 'students-on-program',
@@ -2428,7 +2449,7 @@ ck( 'a save of a sponsors\' card whose input holds the mentors\' settings leaves
 // name a setting the Administrator never touched.
 $blanked = array();
 
-foreach ( array( 'mentor_status' => 'connection', 'student_statuses' => 'students-on-program', 'institution_active_stages' => 'advanced-options' ) as $blank_key => $blank_scope ) {
+foreach ( array( 'mentor_status' => 'connection', 'student_statuses' => 'students-on-program', 'institution_active_stages' => 'advanced-tab' ) as $blank_key => $blank_scope ) {
 	store_settings( $defaults );
 	WPCPM_Settings::save( array( $blank_key => '' ), $blank_scope );
 	$blanked[ $blank_key ] = array( WPCPM_Settings::get()[ $blank_key ], $GLOBALS['umeta'][1][ WPCPM_Flash::META ]['settings-defaults'] ?? null );
@@ -2677,7 +2698,7 @@ press_tab( 'sponsor-accounts', array( 'logo_max_kb' => '2048' ), 'WPCPM_Settings
 $tab_kept = array( WPCPM_Settings::get()['sponsor_home'], WPCPM_Settings::get()['tools_students'] );
 press_tab( 'sponsor-tools', array(), 'WPCPM_Settings_Screen_Unrendered' );
 $tools_off = WPCPM_Settings::get()['tools_students'];
-press_tab( 'advanced-options', array( 'application_spam_days' => '45' ), 'WPCPM_Settings_Screen_Unrendered' );
+press_tab( 'advanced-tab', array( 'application_spam_days' => '45' ), 'WPCPM_Settings_Screen_Unrendered' );
 
 ck( 'a switch declared unrendered keeps its stored value when its own form is saved, on a card and on the Advanced tab alike, while a drawn box left unticked is off',
     array( $tab_kept, WPCPM_Settings::get()['auto_sync'], $tools_off ),
@@ -2719,7 +2740,8 @@ ck( 'the notice names the card, the tab or the tool that was saved',
         'ai-mentor'                  => array( 'success', '"AI Mentor" is saved. It counts from now on.' ),
         'answer-models'              => array( 'success', '"How answers are made" is saved. It counts from now on.' ),
         'security'                   => array( 'success', 'Security settings saved.' ),
-        'advanced-options'           => array( 'success', 'Advanced settings saved.' ),
+        'advanced-tab'               => array( 'success', 'Advanced settings saved.' ),
+        'people-record'              => array( 'success', 'The switch of the students\' and mentors\' record is saved.' ),
         'tool:duplicate-finder'      => array( 'success', 'Settings saved for the Student Duplicate Finder tool.' ),
     ) );
 
@@ -2812,6 +2834,15 @@ ck( 'the form carries a fingerprint for every setting of its set, and no other',
 store_settings( array_merge( $mentor_page, array( 'api_token' => 'patEXAMPLE0000000000001' ) ) );
 ck( 'and a fingerprint is no setting\'s value: a secret the page masks never reaches it', array( substr_count( WPCPM_Settings::drawn_fields( 'connection' ), WPCPM_Settings::FIELD_DRAWN . '[api_token]' ), strpos( WPCPM_Settings::drawn_fields( 'connection' ), 'patEXAMPLE' ) ), array( 1, false ) );
 store_settings( $mentor_page );
+// A form open since before a release that adds a box to its set posts neither the box nor a print for it.
+$before_box = drawn_post( 'ai-mentor' );
+unset( $before_box['tutor_on'] );
+WPCPM_Settings::patch( array( 'tutor_on' => true ) );
+WPCPM_Settings::save( array( 'tutor_turns' => '12', WPCPM_Settings::FIELD_DRAWN => $before_box ), 'ai-mentor' );
+ck( 'a box the form never drew is left as stored, not read as unticked', array( WPCPM_Settings::get()['tutor_on'], WPCPM_Settings::get()['tutor_turns'] ), array( true, 12 ) );
+WPCPM_Settings::save( array( 'tutor_turns' => '12', WPCPM_Settings::FIELD_DRAWN => drawn_post( 'ai-mentor' ) ), 'ai-mentor' );
+ck( 'and one it drew and posts nothing for is unticked', WPCPM_Settings::get()['tutor_on'], false );
+WPCPM_Settings::patch( array( 'tutor_on' => true, 'tutor_turns' => WPCPM_Settings::defaults()['tutor_turns'] ) );
 ck( 'a scope this version does not have draws none', array( WPCPM_Settings::drawn_fields( 'no-such-tab' ), WPCPM_Settings::drawn_fields( '' ) ), array( '', '' ) );
 
 // The card as drawn, posted back with one change: the lapse days.
@@ -3427,7 +3458,7 @@ function forms_of( $html ) {
 			'fields' => $fields,
 			'nonce'  => false !== strpos( $form[2], 'name="' . WPCPM_Settings_Screen::SETTINGS_NONCE . '"' ),
 			// A tab's Save, or a card's, which names its card to a screen reader.
-			'saves'  => preg_match_all( '#<input type="submit"[^>]*value="Save settings"|<button type="submit"[^>]*>Save<#', $form[2] ),
+			'saves'  => preg_match_all( '#<input type="submit"[^>]*value="Save (?:settings|this switch)"|<button type="submit"[^>]*>Save<#', $form[2] ),
 		);
 	}
 
@@ -3494,7 +3525,7 @@ $want_tabs = array(
 	'mail'         => 'Mail',
 	'advanced'     => 'Advanced',
 );
-$saving        = array( 'connection' => 'connection', 'security' => 'security', 'advanced' => 'advanced-options' );
+$saving        = array( 'connection' => 'connection', 'security' => 'security', 'advanced' => 'advanced-tab' );
 $settings_home = 'https://example.test/wp-admin/admin.php?page=wpcpm-settings';
 
 // The tool that keeps settings, by its ID, and the address of its Settings section: its screen.
@@ -3686,6 +3717,11 @@ foreach ( $saving as $slug => $set ) {
 
 	if ( 'connection' === $slug ) {
 		$want[] = array( null, false, 0, array( '_wpnonce', 'action' ) );
+	}
+
+	// The record's switch has a form of its own under the tab's, with its own Save.
+	if ( 'advanced' === $slug ) {
+		$want[] = array( 'people-record', true, 1, array( 'people_on_site' ) );
 	}
 
 	ck( sprintf( 'the %s tab is one form, with the nonce and one Save, posting "%s" and holding exactly the %d settings a save of it writes%s', $want_tabs[ $slug ], $set, count( $own ), 'connection' === $slug ? ', then the form that reads the lists again' : '' ),
@@ -4000,6 +4036,7 @@ $design_sections = array(
 		'Applications'    => 'the-advanced-tab',
 		'Agreements'      => 'the-advanced-tab',
 		'Invitations'     => 'the-advanced-tab',
+		'Records of students and mentors' => 'the-advanced-tab',
 	),
 );
 $anchors_used = array();
@@ -4069,8 +4106,8 @@ foreach ( array( 'no page' => null, 'a draft' => 'draft', 'a private page' => 'p
 	$unlinked[ $case ] = array( count( $intros ), count( preg_grep( '#<a\b#', $intros ) ), count( preg_grep( '/^[^<]+\.$/', $intros ) ) );
 }
 
-ck( 'with no published page at that path, whether there is none, a draft, a private or a trashed one, each of the ten intros says its sentence and links nothing',
-    $unlinked, array_fill_keys( array( 'no page', 'a draft', 'a private page', 'a trashed page' ), array( 10, 0, 10 ) ) );
+ck( 'with no published page at that path, whether there is none, a draft, a private or a trashed one, each of the eleven intros says its sentence and links nothing',
+    $unlinked, array_fill_keys( array( 'no page', 'a draft', 'a private page', 'a trashed page' ), array( 11, 0, 11 ) ) );
 
 // A site that publishes the guide elsewhere says where, and a filter that answers no address leaves
 // the intros without a link, as a missing page does.
@@ -4141,11 +4178,11 @@ ck( 'and no tab of the screen gives two of its elements one id', $twice, array()
 // institutions' record (R2), the fill's (People R1) and the students' and mentors' record's (People R2),
 // each drawn with the value stored, and each held by its Save to the rule `WPCPM_Settings::save()` always
 // held it to. The switches are ticked in the probe, off their defaults.
-$advanced = WPCPM_Settings::scope_keys( 'advanced-options' );
+$advanced = WPCPM_Settings::scope_keys( 'advanced-tab' );
 
 store_settings( $defaults );
 
-$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1', 'people_shadow' => '1', 'people_on_site' => '1' ) ), array_flip( $advanced ) ), 'advanced-options' );
+$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1', 'people_shadow' => '1' ) ), array_flip( $advanced ) ), 'advanced-tab' );
 $advanced_html = draw_settings( 'advanced' );
 $drawn         = array();
 $want          = array();
@@ -4168,14 +4205,14 @@ foreach ( $advanced as $key ) {
 	}
 }
 
-ck( 'the Advanced tab draws each of its fifteen settings with the value stored, none of them the default',
+ck( 'the Advanced tab draws each of its fourteen settings with the value stored, none of them the default',
     array( count( $drawn ), $drawn, $still_default ),
-    array( 15, $want, array() ) );
+    array( 14, $want, array() ) );
 
 store_settings( $defaults );
 
 press_tab(
-	'advanced-options',
+	'advanced-tab',
 	array(
 		'institution_new_stage'         => '   ',
 		'institution_active_stages'     => " Confirmed \n\nConfirmed\n<b>Student</b>\n",
@@ -4202,7 +4239,6 @@ ck( 'Save on the Advanced tab holds each setting to its rule: a blank starting s
             'institution_active_stages'     => array( 'Confirmed', 'Student' ),
             'institutions_on_site'          => false,
             'people_shadow'                 => false,
-            'people_on_site'                => false,
             'application_spam_days'         => 1,
             'application_rejected_days'     => 3650,
             'application_approved_days'     => 0,
@@ -4260,8 +4296,8 @@ foreach ( $advanced as $key ) {
 	$drawn[ $key ] = preg_match( '#name="' . $key . '" value="[^"]*" min="(-?\d+)" max="(-?\d+)"#', $advanced_html, $limits ) ? array( (int) $limits[1], (int) $limits[2] ) : null;
 
 	store_settings( $defaults );
-	$floor = WPCPM_Settings::save( array( $key => '-999999' ), 'advanced-options' )[ $key ];
-	$cap   = WPCPM_Settings::save( array( $key => '999999' ), 'advanced-options' )[ $key ];
+	$floor = WPCPM_Settings::save( array( $key => '-999999' ), 'advanced-tab' )[ $key ];
+	$cap   = WPCPM_Settings::save( array( $key => '999999' ), 'advanced-tab' )[ $key ];
 
 	$want[ $key ] = array( $floor, $cap );
 }
@@ -4284,7 +4320,7 @@ foreach ( $scopes as $scope => $keys ) {
 
 ck( 'institutions_on_site is false by default and in the advanced scope alone',
     array( array_key_exists( 'institutions_on_site', $defaults ) ? $defaults['institutions_on_site'] : null, $record_scopes ),
-    array( false, array( 'advanced-options' ) ) );
+    array( false, array( 'advanced-tab' ) ) );
 
 $record_html = html_entity_decode( draw_settings( 'advanced' ), ENT_QUOTES );
 
@@ -4298,14 +4334,14 @@ ck( 'the Advanced tab draws it as one checkbox row, with its label, its box\'s w
     ),
     array( 1, true, true ) );
 
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
 $record_on = WPCPM_Settings::get()['institutions_on_site'];
 WPCPM_Settings::save( array( 'base_id' => 'appPROBE0000000003' ) );
 $record_kept = WPCPM_Settings::get()['institutions_on_site'];
 press_tab( 'school-accounts', array() );
 $record_other_tab = WPCPM_Settings::get()['institutions_on_site'];
 $record_drawn_on  = draw_settings( 'advanced' );
-press_tab( 'advanced-options', array( 'institutions_on_site' => false, 'agreement_max_mb' => '23' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => false, 'agreement_max_mb' => '23' ) );
 
 ck( 'a Save of the Advanced tab with the box ticked turns it on, and a patch and another tab leave it on',
     array( $record_on, $record_kept, $record_other_tab ),
@@ -4329,17 +4365,17 @@ foreach ( array( 'people_on_site' ) as $back_key ) {
 	$back_before          = draw_settings( 'advanced' );
 	$back_no              = array( 'institutions_on_site_back' => false, 'people_on_site_back' => false, $back_other => '1' );
 
-	press_tab( 'advanced-options', array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
+	press_record( array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
 	$back_kept = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()[ $back_other ], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
-	$back_said = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } );
-	press_tab( 'advanced-options', array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
+	$back_said = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems']; } );
+	press_record( array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
 	// The page the Save goes back to, then the same page opened again by the request after it.
 	list( $back_after, $back_settled ) = next_request( static function () { $first = draw_settings( 'advanced' ); return array( $first, next_request( static function () { return draw_settings( 'advanced' ); } ) ); } );
 
-	press_tab( 'advanced-options', array_merge( $back_no, array( $back_key => '1', 'agreement_max_mb' => '22' ) ) );
+	press_record( array_merge( $back_no, array( $back_key => '1', 'agreement_max_mb' => '22' ) ) );
 	$back_again = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()['agreement_max_mb'] );
 
-	press_tab( 'advanced-options', array_merge( $back_no, array( $back_key . '_back' => '1' ) ) );
+	press_record( array_merge( $back_no, array( $back_key . '_back' => '1' ) ) );
 	$back_done = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()[ $back_other ] );
 
 	ck( 'back_asks_twice, ' . $back_key . ': unticked alone it stays on with a sentence and the rest of the tab is saved; ticked again is an ordinary Save; with the second box it is turned off, and the other record stays',
@@ -4361,12 +4397,12 @@ store_settings( $defaults );
 $GLOBALS['signed_in']   = 64;
 $GLOBALS['move_asked']  = 0;
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '20' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '20' ) );
 $move_refused = array(
 	WPCPM_Settings::get()['institutions_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
 	$GLOBALS['move_asked'],
-	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
+	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-tab' ) )['problems']; } ),
 	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
 );
 
@@ -4376,7 +4412,7 @@ ck( 'switch_save_refused: a refused switch stays off with the module\'s sentence
 
 store_settings( $defaults );
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
 $move_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
 ck( 'and the tab it goes back to says the sentence, with the box drawn unticked',
@@ -4386,15 +4422,15 @@ ck( 'and the tab it goes back to says the sentence, with the box drawn unticked'
 store_settings( $defaults );
 $GLOBALS['move_asked']  = 0;
 $GLOBALS['move_answer'] = true;
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
 $move_on = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['move_asked'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 
 // Already on, a save asks nothing; turning it off is refused, in its own sentence, and does not ask the module.
 $GLOBALS['move_asked']  = 0;
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '30' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '30' ) );
 $move_again = array( WPCPM_Settings::get()['institutions_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['move_asked'] );
-press_tab( 'advanced-options', array( 'institutions_on_site' => false ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => false ) );
 $move_off = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['move_asked'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 press_tab( 'school-accounts', array() );
 $move_elsewhere = $GLOBALS['move_asked'];
@@ -4408,26 +4444,26 @@ ck( 'switch_save_passes: the module answering yes turns it on; a save with it on
 store_settings( $defaults );
 $GLOBALS['debts_forgotten'] = array();
 $GLOBALS['move_answer']     = true;
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
 $debts_on = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
 press_tab( 'school-accounts', array() );
 $debts_same = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced-options', array( 'institutions_on_site' => false ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => false ) );
 $debts_off = $GLOBALS['debts_forgotten'];
 store_settings( $defaults );
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1' ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
 
 // A box posted as the page drew it, the switch turned on elsewhere since: no change, so nothing is emptied or asked.
 $GLOBALS['move_answer']     = true;
 $GLOBALS['move_asked']      = 0;
 store_settings( array_merge( $defaults, array( 'institutions_on_site' => true ) ) );
 $debts_before = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_tab( 'advanced-tab', array( WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $debts_drawn = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['debts_forgotten'] === $debts_before );
 store_settings( $defaults );
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_tab( 'advanced-tab', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $debts_drawn[] = WPCPM_Settings::get()['institutions_on_site'];
 $debts_drawn[] = $GLOBALS['move_asked'];
 $debts_drawn[] = $GLOBALS['debts_forgotten'] === $debts_before;
@@ -4458,7 +4494,7 @@ foreach ( $scopes as $scope => $keys ) {
 	}
 }
 
-$shadow_advanced = WPCPM_Settings::scope_keys( 'advanced-options' );
+$shadow_advanced = WPCPM_Settings::scope_keys( 'advanced-tab' );
 
 ck( 'people_shadow is false by default, in the advanced scope alone, and listed right after institutions_on_site',
     array(
@@ -4466,7 +4502,7 @@ ck( 'people_shadow is false by default, in the advanced scope alone, and listed 
         $shadow_scopes,
         array_slice( $shadow_advanced, (int) array_search( 'institutions_on_site', $shadow_advanced, true ), 2 ),
     ),
-    array( false, array( 'advanced-options' ), array( 'institutions_on_site', 'people_shadow' ) ) );
+    array( false, array( 'advanced-tab' ), array( 'institutions_on_site', 'people_shadow' ) ) );
 
 store_settings( $defaults );
 
@@ -4494,7 +4530,7 @@ ck( 'in the Pipeline stages section, right after the Institutions\' record row a
     array( false !== $pipeline_at && $pipeline_at < $record_at, $record_at < $shadow_at, $shadow_at < $stage_at, $rows_between ),
     array( true, true, true, 1 ) );
 
-press_tab( 'advanced-options', array( 'people_shadow' => '1' ) );
+press_tab( 'advanced-tab', array( 'people_shadow' => '1' ) );
 $shadow_on = WPCPM_Settings::get()['people_shadow'];
 $shadow_drawn_on = 1 === preg_match( '#name="people_shadow" value="1" checked#', draw_settings( 'advanced' ) );
 WPCPM_Settings::save( array( 'base_id' => 'appPROBE0000000004' ) );
@@ -4504,7 +4540,7 @@ $shadow_kept_patch = WPCPM_Settings::get()['people_shadow'];
 $shadow_kept_tabs  = array();
 
 foreach ( array_keys( $scopes ) as $scope ) {
-	if ( 'advanced-options' !== $scope ) {
+	if ( 'advanced-tab' !== $scope ) {
 		WPCPM_Settings::save( array(), $scope );
 		$shadow_kept_tabs[ $scope ] = WPCPM_Settings::get()['people_shadow'];
 	}
@@ -4512,16 +4548,16 @@ foreach ( array_keys( $scopes ) as $scope ) {
 
 press_tab( 'school-accounts', array() );
 $shadow_kept_tab = WPCPM_Settings::get()['people_shadow'];
-press_tab( 'advanced-options', array() );
+press_tab( 'advanced-tab', array() );
 $shadow_off = WPCPM_Settings::get()['people_shadow'];
 
 ck( 'a Save of the Advanced tab with the box ticked stores true and draws it ticked; a save of every scope, a patch, a save of each other scope and a Save of another tab leave it; a Save with the box unticked stores false',
     array( $shadow_on, $shadow_drawn_on, $shadow_kept_save, $shadow_kept_patch, array_unique( array_values( $shadow_kept_tabs ) ), $shadow_kept_tab, $shadow_off ),
     array( true, true, true, true, array( true ), true, false ) );
 
-WPCPM_Settings::save( array( 'people_shadow' => 'yes' ), 'advanced-options' );
+WPCPM_Settings::save( array( 'people_shadow' => 'yes' ), 'advanced-tab' );
 $shadow_text = WPCPM_Settings::get()['people_shadow'];
-WPCPM_Settings::save( array( 'people_shadow' => '' ), 'advanced-options' );
+WPCPM_Settings::save( array( 'people_shadow' => '' ), 'advanced-tab' );
 $shadow_blank = WPCPM_Settings::get()['people_shadow'];
 WPCPM_Settings::patch( array( 'people_shadow' => 1 ) );
 $shadow_patched = WPCPM_Settings::get()['people_shadow'];
@@ -4551,7 +4587,7 @@ function tab_without_sync_row( $html ) {
 	// And what the screen says of the whole site above its tabs, which is another check's too.
 	$html = preg_replace( '#<div class="notice notice-warning inline">.*?</div>#s', '', $html );
 
-	return str_replace( 'value="advanced-options"', 'value="advanced"', $html );
+	return str_replace( 'value="advanced-tab"', 'value="advanced"', $html );
 }
 
 /**
@@ -4567,8 +4603,32 @@ function tab_without_record_row( $html ) {
 	return preg_replace( '#<input type="hidden" name="wpcpm_drawn\[people_on_site\]" value="[a-f0-9]{32}" />#', '', $html, 1 );
 }
 
-// The students' and mentors' record (People R2): the setting `people_on_site`, off by default, in the Advanced scope
-// alone right after `people_shadow`, and drawn in the row right after that one, the same way. It is never turned on by
+/**
+ * The Advanced tab as it was one form, up to 1.123.159: the record's row and its fingerprint back after the ones of the
+ * record that fills, the form they stand in now gone, and the tab's scope under the name it had. So the two digests below
+ * go on showing that nothing else of the tab changed.
+ *
+ * @param string $html The tab.
+ * @return string
+ */
+function tab_as_one_form( $html ) {
+	preg_match( '#<tr><th scope="row">[^<]*</th><td><label><input type="checkbox" name="people_on_site".*?</td></tr>#s', $html, $row );
+	preg_match( '#<input type="hidden" name="wpcpm_drawn\[people_on_site\]" value="[a-f0-9]{32}" />#', $html, $print );
+
+	$html = preg_replace( '#<form(?:(?!<form).)*?name="wpcpm_tab" value="people-record".*?</form>#s', '', $html, 1 );
+	$html = str_replace( 'name="wpcpm_tab" value="advanced-tab"', 'name="wpcpm_tab" value="advanced-options"', $html );
+	$html = preg_replace( '#(<input type="hidden" name="wpcpm_drawn\[people_shadow\]" value="[a-f0-9]{32}" />)#', '$1' . $print[0], $html, 1 );
+
+	return preg_replace_callback(
+		'#<tr><th scope="row">[^<]*</th><td><label><input type="checkbox" name="people_shadow".*?</td></tr>#s',
+		static function ( $found ) use ( $row ) { return $found[0] . $row[0]; },
+		$html,
+		1
+	);
+}
+
+// The students' and mentors' record (People R2): the setting `people_on_site`, off by default, alone in a scope of
+// its own, and drawn in a form of its own under the Advanced tab's. It is never turned on by
 // a Save: the switch's command does that, so a ticked box is refused with the command's sentence while the rest of the
 // tab is saved. A Save that unticks it runs the way back (`WPCPM_People_Switch::off()`).
 $on_site_scopes = array();
@@ -4579,34 +4639,36 @@ foreach ( $scopes as $scope => $keys ) {
 	}
 }
 
-$on_site_advanced = WPCPM_Settings::scope_keys( 'advanced-options' );
-
-ck( 'people_on_site is false by default, in the advanced scope alone, and listed right after people_shadow',
+ck( 'people_on_site is false by default, and alone in a scope of its own, so no other Save can send the site back to the old base',
     array(
         array_key_exists( 'people_on_site', $defaults ) ? $defaults['people_on_site'] : null,
         $on_site_scopes,
-        array_slice( $on_site_advanced, (int) array_search( 'people_shadow', $on_site_advanced, true ), 2 ),
+        WPCPM_Settings::scope_keys( 'people-record' ),
     ),
-    array( false, array( 'advanced-options' ), array( 'people_shadow', 'people_on_site' ) ) );
+    array( false, array( 'people-record' ), array( 'people_on_site' ) ) );
 
 $on_site_saved = array();
 
 foreach ( array( 'one' => '1', 'yes' => 'yes', 'int' => 1, 'list' => array( 1 ), 'blank' => '' ) as $how => $posted ) {
 	store_settings( $defaults );
-	WPCPM_Settings::save( array( 'people_on_site' => $posted ), 'advanced-options' );
+	WPCPM_Settings::save( array( 'people_on_site' => $posted ), 'people-record' );
 	$on_site_saved[ $how ] = WPCPM_Settings::get()['people_on_site'];
 }
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-WPCPM_Settings::save( array(), 'advanced-options' );
+WPCPM_Settings::save( array(), 'people-record' );
 $on_site_saved['absent'] = WPCPM_Settings::get()['people_on_site'];
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 WPCPM_Settings::save( array( 'people_on_site' => '' ), 'people' );
 $on_site_saved['other scope'] = WPCPM_Settings::get()['people_on_site'];
+WPCPM_Settings::save( array( 'people_on_site' => '' ), 'advanced-tab' );
+$on_site_saved['the tab'] = WPCPM_Settings::get()['people_on_site'];
+WPCPM_Settings::save( array( 'people_on_site' => '' ), 'advanced-options' );
+$on_site_saved['a tab drawn before'] = WPCPM_Settings::get()['people_on_site'];
 
-ck( 'a save of the advanced scope stores it as a boolean, true for 1, yes and a list and false for a blank or an absent box; a save of another scope leaves it',
+ck( 'a save of its own scope stores it as a boolean, true for 1, yes and a list and false for a blank or an absent box; a save of another scope, the tab\'s and the one a page drawn before the move posts among them, leaves it',
     $on_site_saved,
-    array( 'one' => true, 'yes' => true, 'int' => true, 'list' => true, 'blank' => false, 'absent' => false, 'other scope' => true ) );
+    array( 'one' => true, 'yes' => true, 'int' => true, 'list' => true, 'blank' => false, 'absent' => false, 'other scope' => true, 'the tab' => true, 'a tab drawn before' => true ) );
 
 store_settings( $defaults );
 
@@ -4626,13 +4688,18 @@ ck( 'the Advanced tab draws one people_on_site row, its label, its box unticked,
     ),
     array( 1, true, true, true, false ) );
 
-ck( 'right after the people_shadow row and before the starting stage',
+$own_save_at  = strpos( $on_site_html, 'value="Save this switch"' );
+$tab_save_at  = strpos( $on_site_html, 'value="Save settings"' );
+$own_form_at  = strpos( $on_site_html, 'name="wpcpm_tab" value="people-record"' );
+
+ck( 'under the tab\'s own Save, in a form of its own with its own heading and a Save named for it',
     array(
-        false !== $filling_at && $filling_at < $on_site_at,
-        $on_site_at < $stage_row_at,
-        false !== $filling_at && false !== $on_site_at ? substr_count( substr( $on_site_html, $filling_at, $on_site_at - $filling_at ), '<tr' ) : -1,
+        false !== $filling_at && $filling_at < $stage_row_at && $stage_row_at < $tab_save_at,
+        false !== $tab_save_at && $tab_save_at < $own_form_at && $own_form_at < $on_site_at && $on_site_at < $own_save_at,
+        substr_count( $on_site_html, 'This box decides whether the site works from its own records of students and mentors, or from the old base the program used before.' ),
+        substr_count( $on_site_html, 'value="Save settings"' ),
     ),
-    array( true, true, 1 ) );
+    array( true, true, 1, 1 ) );
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) );
@@ -4883,14 +4950,14 @@ store_settings( $defaults );
 $GLOBALS['signed_in']                              = 64;
 $GLOBALS['program_rows']                           = array();
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '23', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( 'agreement_max_mb' => '23', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $finished_saved = array(
 	WPCPM_Settings::get()['people_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
 	array_map( static function ( $row ) { return array( $row['kind'], $row['data'], $row['actor'] ); }, $GLOBALS['program_rows'] ),
 	array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ),
 	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
-	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
+	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems']; } ),
 );
 $finished_drawn = next_request( static function () { return draw_settings( 'advanced' ); } );
 
@@ -4903,7 +4970,7 @@ ck( 'and the tab it goes back to says when the record went back and how many acc
 
 store_settings( $defaults );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '24' ) );
+press_record( array( 'agreement_max_mb' => '24' ) );
 ck( 'off with nothing cut short: a Save asks nothing of the way back and writes no row', array( $GLOBALS['program_rows'], array_key_exists( WPCPM_People_Switch::OPT_STEPS, $GLOBALS['opts'] ), WPCPM_Settings::get()['agreement_max_mb'] ), array( array(), false, 24 ) );
 unset( $GLOBALS['signed_in'] );
 
@@ -4977,7 +5044,7 @@ function reg_states( array $ids ) {
 
 $GLOBALS['signed_in'] = 64;
 $between              = record_between_seven_and_eight();
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '31', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '31', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $between_saved = array(
 	WPCPM_Settings::get()['people_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
@@ -5015,7 +5082,7 @@ ck( '   drawn once: the next drawing has no list',
 // busy sentence as the row's warning, with the way back cut short drawn under it.
 $between = record_between_seven_and_eight();
 $GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '32', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '32', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['locks_held'] = array();
 $busy_saved            = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 $busy_drawn            = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -5045,7 +5112,7 @@ ck( '   how to finish it is said twice on that tab, in the summary and at the ro
 	array( 2, 1, $cut_line, 0, true ) );
 
 // Then a Save with the box unticked as drawn finishes it, and says so the same way.
-press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $busy_finished = array( reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ) );
 $busy_end_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
@@ -5056,7 +5123,7 @@ ck( '   a Save then finishes it: the one filed already told, the freeze lifted, 
 // Stopped by the lift's row, refused: the way back's own sentence as the row's warning.
 $between                       = record_between_seven_and_eight();
 $GLOBALS['refuse_program_row'] = static function ( $entry ) { return 'people_frozen' === $entry['kind']; };
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '33', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '33', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['refuse_program_row'] = false;
 $lift_saved                    = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 $lift_drawn                    = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -5074,7 +5141,7 @@ ck( '   the top of the tab: the stop\'s own summary, headed that the way back is
 // Stopped by the switch's lock taken over while the way back held it: a Save's own words, which end with saving again.
 $between                     = record_between_seven_and_eight();
 $GLOBALS['switch_lock_lost'] = 1798423500;
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '34', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '34', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $lost_drawn                  = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 $GLOBALS['switch_lock_lost'] = 0;
 
@@ -5093,7 +5160,7 @@ WPCPM_Student_Registration::set_state( $fourth, 'already' );
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ][2]['facts']['registrations'][ $fourth ] = 'already';
 $GLOBALS['locks_held']  = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ), WPCPM_Student_Registration::lock_name( 'brzoza@example.org' ) );
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '38', 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '38', 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['locks_held']  = array();
 $GLOBALS['move_answer'] = true;
 $two_drawn              = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -5111,7 +5178,7 @@ ck( '   the top of the tab: the refused box\'s summary under its own heading wit
 // longer so, and neither the row nor the top of the tab says it; what the Save's way back said is still listed.
 $between               = record_between_seven_and_eight();
 $GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['locks_held'] = array();
 $stale_cut_short       = WPCPM_People_Switch::cut_short();
 WPCPM_People_Switch::off( 3 );
@@ -5127,18 +5194,18 @@ store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows']                           = array();
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
 $on_cut_steps                                      = get_option( WPCPM_People_Switch::OPT_STEPS );
-unset( $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'advanced-options' ) ] );
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '37', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+unset( $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'people-record' ) ] );
+press_record( array( 'agreement_max_mb' => '37', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 
 ck( 'the record on with a way back cut short, and a tab drawn before the switch posted with the box unticked: the record left on, the rest saved, no row, the steps as they were, nothing kept for the tab of a way back',
-	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], get_option( WPCPM_People_Switch::OPT_STEPS ) === $on_cut_steps, $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'advanced-options' ) ] ?? null ),
+	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], get_option( WPCPM_People_Switch::OPT_STEPS ) === $on_cut_steps, $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'people-record' ) ] ?? null ),
 	array( true, 37, array(), true, null ) );
 
 // The record written off by hand after step 7: the row says so, and a Save with the box unticked finishes it as a way
 // back, told and lifted as between steps 7 and 8.
 $between      = record_between_seven_and_eight( false );
 $outside_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '35', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( 'agreement_max_mb' => '35', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $outside_saved = array(
 	WPCPM_Settings::get()['people_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
@@ -5170,7 +5237,7 @@ $unread_sentence = 'The setting could not be read just now, so the switch wrote 
 foreach ( array( WPCPM_People_Switch::OPT_STEPS => 'the steps\' row', WPCPM_Settings::OPT_NAME => 'the setting\'s row' ) as $row => $named ) {
 	$between                   = record_between_seven_and_eight( false );
 	$GLOBALS['wpdb_fail_read'] = $row;
-	press_tab( 'advanced-options', array( 'agreement_max_mb' => '39', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+	press_record( array( 'agreement_max_mb' => '39', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 	$GLOBALS['wpdb_fail_read'] = '';
 	$unread_saved              = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['program_rows'], array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ), WPCPM_People_Switch::turned_off_outside(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 	$unread_drawn              = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -5186,7 +5253,7 @@ foreach ( array( WPCPM_People_Switch::OPT_STEPS => 'the steps\' row', WPCPM_Sett
 // Then a Save that reads the rows finishes it, and the tab says what that way back said, to the students sync. The tab
 // drawn in between took what the refused Save left.
 $GLOBALS['umeta'][64][ WPCPM_Flash::META ] = array();
-press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $unread_end_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 ck( '   a Save then finishes it: both registrations back, the one filed already told, the freeze lifted, the sitting set aside; the tab says when the record went back and what the way back said, with no summary',
 	array( reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ), record_row_lines( $unread_end_html ), count( $summaries( $unread_end_html ) ) ),
@@ -5194,7 +5261,7 @@ ck( '   a Save then finishes it: both registrations back, the one filed already 
 
 $between                      = record_between_seven_and_eight( false );
 $GLOBALS['switch_lock_until'] = 1798423500;
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '40', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( 'agreement_max_mb' => '40', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $GLOBALS['switch_lock_until'] = 0;
 $held_saved                   = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['program_rows'], WPCPM_People_Switch::turned_off_outside(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 $held_drawn                   = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
@@ -5212,7 +5279,7 @@ ck( '   the top of the tab: the stop\'s own summary, once, headed that the way b
 foreach ( array( 'read' => $unread_sentence, 'lock' => $lost_sentence ) as $kind => $refusal ) {
 	record_between_seven_and_eight();
 	$GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
-	press_tab( 'advanced-options', array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+	press_record( array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 	$GLOBALS['locks_held'] = array();
 	// The tab drawn in between took what the busy Save left.
 	$GLOBALS['umeta'][64][ WPCPM_Flash::META ] = array();
@@ -5221,7 +5288,7 @@ foreach ( array( 'read' => $unread_sentence, 'lock' => $lost_sentence ) as $kind
 	} else {
 		$GLOBALS['switch_lock_until'] = 1798423500;
 	}
-	press_tab( 'advanced-options', array( 'agreement_max_mb' => '41', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+	press_record( array( 'agreement_max_mb' => '41', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 	$GLOBALS['wpdb_fail_read']    = '';
 	$GLOBALS['switch_lock_until'] = 0;
 	$cut_refused_saved            = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
@@ -5243,20 +5310,20 @@ $on_site_command = 'Turn the students\' and mentors\' record on with wp wpcredit
 store_settings( $defaults );
 $GLOBALS['signed_in']   = 64;
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced-options', array( 'people_on_site' => '1', 'agreement_max_mb' => '20' ) );
+press_record( array( 'people_on_site' => '1', 'agreement_max_mb' => '20' ) );
 
 ck( 'a Save with the box ticked while stored off leaves it off, saves the tab\'s other settings, keeps the command\'s sentence for the row, and writes no history',
     array(
         WPCPM_Settings::get()['people_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
-        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems']; } ),
         $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
         $GLOBALS['program_rows'],
     ),
     array( false, 20, array( 'people_on_site' => $on_site_command ), 'saved-except', array() ) );
 
 store_settings( $defaults );
-press_tab( 'advanced-options', array( 'people_on_site' => '1' ) );
+press_record( array( 'people_on_site' => '1' ) );
 $on_site_refused_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
 ck( 'and the tab it goes back to says the sentence, with the box drawn unticked',
@@ -5265,7 +5332,7 @@ ck( 'and the tab it goes back to says the sentence, with the box drawn unticked'
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '25', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '25', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 
 ck( 'a Save with the box unticked while stored on runs the way back: one people_moved row, data to airtable; the setting off and the rest saved',
     array(
@@ -5280,14 +5347,14 @@ ck( 'a Save with the box unticked while stored on runs the way back: one people_
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows'] = array();
 $GLOBALS['refuse_program_row'] = true;
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '26' ) );
+press_record( array( 'agreement_max_mb' => '26' ) );
 $GLOBALS['refuse_program_row'] = false;
 
 ck( 'the way back\'s row refused: the setting stays on with the history\'s sentence for the row, and the rest is saved',
     array(
         WPCPM_Settings::get()['people_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
-        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems']; } ),
         $GLOBALS['program_rows'],
     ),
     array( true, 26, array( 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ), array() ) );
@@ -5295,14 +5362,14 @@ ck( 'the way back\'s row refused: the setting stays on with the history\'s sente
 // A box posted as the page drew it is no change, whatever the stored value is now: nothing is asked or written.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced-options', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $as_drawn = array( WPCPM_Settings::get()['people_on_site'], $GLOBALS['program_rows'] );
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $as_drawn[] = WPCPM_Settings::get()['people_on_site'];
 $as_drawn[] = $GLOBALS['program_rows'];
 store_settings( $defaults );
-press_tab( 'advanced-options', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $as_drawn[] = WPCPM_Settings::get()['people_on_site'];
 $as_drawn[] = $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null;
 
@@ -5318,13 +5385,13 @@ $changed_sentence = 'Changed elsewhere after this page was opened, so the value 
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '27', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( 'agreement_max_mb' => '27', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $stale_saved = array(
 	WPCPM_Settings::get()['people_on_site'],
 	WPCPM_Settings::get()['agreement_max_mb'],
 	$GLOBALS['program_rows'],
 	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
-	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
+	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems']; } ),
 );
 $stale_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
@@ -5345,19 +5412,19 @@ ck( 'and it draws no second box, which would offer a way back nobody asked for',
 
 // Another setting of the tab changed elsewhere in the same Save keeps its own sentence beside the record's.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'agreement_max_mb' => 14 ) ) );
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '28', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ), 'agreement_max_mb' => WPCPM_Settings::fingerprint( 10 ) ) ) );
+press_record( array( 'agreement_max_mb' => '28', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ), 'agreement_max_mb' => WPCPM_Settings::fingerprint( 10 ) ) ) );
 $stale_both = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
-ck( 'with another setting of the tab changed elsewhere in the same Save: two settings in the warning, each with its own sentence, and both stored values kept',
-    array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], false !== strpos( $stale_both, 'Two settings changed since you opened this page' ), substr_count( $stale_both, $stale_sentence ), substr_count( $stale_both, $changed_sentence ) ),
-    array( true, 14, true, 2, 2 ) );
+ck( 'with another setting of the tab changed elsewhere, each form warns of its own, each with its own sentence, and both stored values are kept',
+    array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], substr_count( $stale_both, 'One setting changed since you opened this page' ), substr_count( $stale_both, $stale_sentence ), substr_count( $stale_both, $changed_sentence ) ),
+    array( true, 14, 2, 2, 2 ) );
 
 // The box ticked on a tab drawn before the switch, and a box left unticked while the record is off, say nothing.
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-press_tab( 'advanced-options', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $not_stale = array( WPCPM_Settings::get()['people_on_site'], substr_count( next_request( static function () { return draw_settings( 'advanced' ); } ), 'was turned on after this page was drawn' ) );
 store_settings( $defaults );
-press_tab( 'advanced-options', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+press_record( array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
 $not_stale[] = WPCPM_Settings::get()['people_on_site'];
 $not_stale[] = substr_count( next_request( static function () { return draw_settings( 'advanced' ); } ), 'was turned on after this page was drawn' );
 
@@ -5370,8 +5437,8 @@ ck( 'ticked on a tab drawn before the switch, the record stays on and nothing is
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows']      = array();
 $GLOBALS['switch_lock_until'] = 1798423500;
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '29', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
-$running_at_row               = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } );
+press_record( array( 'agreement_max_mb' => '29', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$running_at_row               = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems']; } );
 $running_command              = WPCPM_People_Switch::off( 3 );
 $GLOBALS['switch_lock_until'] = 0;
 
@@ -5396,7 +5463,7 @@ ck( 'a Save of another tab while the record is on leaves it on and keeps no warn
 // A box refused, ticked while the record is off, says its sentence at the row too, the row's name in the summary
 // leading to the box.
 store_settings( $defaults );
-press_tab( 'advanced-options', array( 'people_on_site' => '1' ) );
+press_record( array( 'people_on_site' => '1' ) );
 $refused_at_row = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
 
 ck( 'a ticked box refused says the command\'s sentence at the row as well, and the summary\'s line leads to the box',
@@ -5409,32 +5476,32 @@ ck( '   under the answers\' own heading, not the way back\'s: the box was ticked
     array( count( $summaries( $refused_at_row ) ), $summaries( $refused_at_row )[0][0] ?? null, substr_count( $refused_at_row, '>The way back is not finished<' ) ),
     array( 1, 'One answer needs a change', 0 ) );
 
-// Both records' switches changed in one Save of the tab.
+// Both records' switches changed, each by the Save of its own form.
 store_settings( $defaults );
 $GLOBALS['program_rows'] = array();
 $GLOBALS['move_asked']   = 0;
 $GLOBALS['move_answer']  = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-options', array( 'people_on_site' => '1', 'institutions_on_site' => '1', 'agreement_max_mb' => '21' ) );
+press_record( array( 'people_on_site' => '1', 'institutions_on_site' => '1', 'agreement_max_mb' => '21' ) );
 
-ck( 'both boxes ticked, the institutions\' change refused: both stay off, each keeps its own sentence, the rest of the tab is saved, no row',
+ck( 'both boxes ticked, the institutions\' change refused: both stay off, each keeps its own sentence at its own form, the rest of the tab is saved, no row',
     array(
         WPCPM_Settings::get()['people_on_site'],
         WPCPM_Settings::get()['institutions_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
         $GLOBALS['move_asked'],
-        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
+        next_request( static function () { return array( WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-tab' ) )['problems'], WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems'] ); } ),
         $GLOBALS['program_rows'],
     ),
-    array( false, false, 21, 1, array( 'institutions_on_site' => $move_sentence, 'people_on_site' => $on_site_command ), array() ) );
+    array( false, false, 21, 1, array( array( 'institutions_on_site' => $move_sentence ), array( 'people_on_site' => $on_site_command ) ), array() ) );
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows']    = array();
 $GLOBALS['move_asked']      = 0;
 $GLOBALS['move_asked_with'] = array();
 $GLOBALS['move_answer']     = true;
-press_tab( 'advanced-options', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 
-ck( 'the people box unticked while the institutions\' is ticked: the way back runs first, so the institutions\' record is asked with the students\' and mentors\' already off and its row written; then the institutions\' record turns on',
+ck( 'the institutions\' box ticked and saved, then the people box unticked and saved: the institutions\' record is asked with the students\' and mentors\' still on and turns on; then the way back runs and writes its row',
     array(
         WPCPM_Settings::get()['people_on_site'],
         WPCPM_Settings::get()['institutions_on_site'],
@@ -5442,13 +5509,13 @@ ck( 'the people box unticked while the institutions\' is ticked: the way back ru
         array_map( static function ( $row ) { return array( $row['kind'], $row['data'] ); }, $GLOBALS['program_rows'] ),
         $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
     ),
-    array( false, true, array( array( false, 1 ) ), array( array( 'people_moved', array( 'to' => 'airtable' ) ) ), 'saved' ) );
+    array( false, true, array( array( true, 0 ) ), array( array( 'people_moved', array( 'to' => 'airtable' ) ) ), 'saved' ) );
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true ) ) );
 $GLOBALS['program_rows']       = array();
 $GLOBALS['debts_forgotten']    = array();
 $GLOBALS['refuse_program_row'] = true;
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '22', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ), 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '22', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ), 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['refuse_program_row'] = false;
 
 ck( 'both boxes unticked, the way back refused: the students\' and mentors\' record stays on with the history\'s sentence, the institutions\' is refused in its own sentence, and the rest of the tab is saved',
@@ -5457,17 +5524,17 @@ ck( 'both boxes unticked, the way back refused: the students\' and mentors\' rec
         WPCPM_Settings::get()['institutions_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
         count( $GLOBALS['debts_forgotten'] ),
-        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-options' ) )['problems']; } ),
+        next_request( static function () { return array( WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-tab' ) )['problems'], WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems'] ); } ),
         $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
     ),
-    array( true, true, 22, 0, array( 'institutions_on_site' => 'The institutions\' record stays on the site: this cannot be turned off.', 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ), 'saved-except' ) );
+    array( true, true, 22, 0, array( array( 'institutions_on_site' => 'The institutions\' record stays on the site: this cannot be turned off.' ), array( 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ) ), 'saved-except' ) );
 
 $GLOBALS['move_answer'] = true;
 
 // Off: the tab as it ships draws what it drew before the row was added, but for the row and its fingerprint.
 store_settings( $defaults );
 $GLOBALS['program_rows'] = array();
-press_tab( 'advanced-options', array( 'agreement_max_mb' => '12' ) );
+press_record( array( 'agreement_max_mb' => '12' ) );
 
 ck( 'off: a Save with the box as drawn asks nothing and writes no row, and saves the rest',
     array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null ),
@@ -5478,13 +5545,13 @@ store_settings( $defaults );
 // Both digests were taken again in 1.123.148, when the sentence that names the card Students and mentors move said where
 // it stands now, on Site checks: with the old sentence put back, the drawings gave the digests they had.
 ck( 'off: the Advanced tab with every setting as it ships is the drawing before the row was added, but for the row and its fingerprint',
-    md5( tab_without_record_row( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ),
+    md5( tab_without_record_row( tab_as_one_form( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ) ),
     'b9841366aafee6ae22827c3ca8ebbaec' );
 
 // And with the row left in: the whole tab, the record's row and its fingerprint included, is byte for byte the drawing
 // taken before the row could carry a sentence kept for it.
 ck( 'off: the whole Advanced tab with every setting as it ships, the record\'s row included, is byte for byte the drawing taken before the row drew a kept sentence',
-    md5( tab_without_sync_row( draw_settings( 'advanced' ) ) ),
+    md5( tab_as_one_form( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ),
     'f3ad348a5a2e4c96f274336b56730662' );
 
 unset( $GLOBALS['signed_in'] );
@@ -5508,7 +5575,7 @@ foreach ( array_keys( $scopes ) as $scope ) {
 		// Need help? and the AI Mentor are on the tool's own screen while the dashboard has no page.
 		$want[ $scope ] = ( 'help' === $on ? 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook' : $settings_home . '&tab=program' . ( 'forms' === $on ? '' : '&wpcpm_settings=' . $on ) ) . '#' . ( 'areas' === $scope ? 'wpcpm-areas' : 'wpcpm-settings-' . $scope );
 	} else {
-		$want[ $scope ] = $settings_home . '&tab=' . ( 'advanced-options' === $scope ? 'advanced' : $scope );
+		$want[ $scope ] = $settings_home . '&tab=' . ( in_array( $scope, array( 'advanced-tab', 'people-record' ), true ) ? 'advanced' : $scope );
 	}
 }
 
@@ -5782,11 +5849,16 @@ ck( 'the card Need help? is its switch, who can ask, the limit and the letting a
 ck( 'letting a question through to the mentor says who hears of it, and to leave it off until mentors are told',
     $help_says['handbook_to_mentors']['hint'], 'For a question Need help? could not answer. The mentor gets an email and sees it on the Mentor Report Card. Leave it off until mentors are told.' );
 
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$emails_card = draw_card( 'student-mentor-emails' );
+ck( 'while the site keeps the record, the first of the two emails is the students\', and its line says that a new mentor gets theirs either way',
+    array( false !== strpos( $emails_card, 'While this is off, invite students yourself, under Students. A new mentor gets this email either way, when their application is approved.' ), false !== strpos( $emails_card, 'invite people yourself' ) ), array( true, false ) );
+store_settings( $defaults );
 $row         = draw_card( 'ai-mentor' );
 $mentor_says = card_says( $row );
-ck( 'the card AI Mentor is who can use it, the accounts, the two limits, what it remembers and its persona, in this order',
+ck( 'the card AI Mentor is its switch, who can use it, the accounts, the two limits, what it remembers and its persona, in this order',
     array_map( static function ( $control ) { return $control['name']; }, $mentor_says ),
-    array( 'tutor_open' => 'Who can use the AI Mentor', 'tutor_accounts' => 'AI Mentor for these accounts', 'tutor_turns' => 'Messages a day for each student', 'tutor_site_turns' => 'Messages a day for all students together', 'tutor_memory' => 'Remember what each student worked on between sessions', 'tutor_persona' => 'AI Mentor persona' ) );
+    array( 'tutor_on' => 'AI Mentor is on', 'tutor_open' => 'Who can use the AI Mentor', 'tutor_accounts' => 'AI Mentor for these accounts', 'tutor_turns' => 'Messages a day for each student', 'tutor_site_turns' => 'Messages a day for all students together', 'tutor_memory' => 'Remember what each student worked on between sessions', 'tutor_persona' => 'AI Mentor persona' ) );
 ck( 'F2: the list says what choosing it does: students not on it lose the AI Mentor, and the next nightly run deletes their AI Mentor notes',
     1 === substr_count( $row, '>Students who are not on the list lose the AI Mentor, and the next nightly run deletes their AI Mentor notes.</span>' ), true );
 ck( 'the persona says that students can make the AI Mentor repeat it (finding 4 of the OWASP review of 27 Nov 2026)',
@@ -7211,9 +7283,9 @@ function w1b_cleared( $from, $to, $students = null, $mentors = null, $how = 'tab
 	if ( 'patch' === $how ) {
 		WPCPM_Settings::patch( array( 'people_shadow' => $to ) );
 	} elseif ( 'scope' === $how ) {
-		WPCPM_Settings::save( array( 'people_shadow' => $to ? '1' : '' ), 'advanced-options' );
+		WPCPM_Settings::save( array( 'people_shadow' => $to ? '1' : '' ), 'advanced-tab' );
 	} else {
-		press_tab( 'advanced-options', $to ? array( 'people_shadow' => '1' ) : array() );
+		press_tab( 'advanced-tab', $to ? array( 'people_shadow' => '1' ) : array() );
 	}
 	$cleared = WPCPM_People_Fill::$cleared;
 	unset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ], $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] );
@@ -7398,7 +7470,7 @@ $old_base_post   = posted_untouched( draw_card( 'mentors-on-program' ) );
 $old_base_sent   = array_key_exists( 'mentor_home', $old_base_post );
 unset( $old_base_post['mentor_home'] );
 press_tab( null, $old_base_post );
-press_tab( 'advanced-options', array_merge( posted_untouched( draw_settings( 'advanced' ) ), array( 'agreement_max_mb' => '23' ) ) );
+press_tab( 'advanced-tab', array_merge( posted_untouched( draw_settings( 'advanced' ) ), array( 'agreement_max_mb' => '23' ) ) );
 ck( 'and with one box unticked on the Mentors on the program card and one number typed on the Advanced tab, those two alone change',
 	array( $old_base_sent, settings_changed_since( $old_base_before ) ),
 	array( true, array( 'agreement_max_mb', 'mentor_home' ) ) );

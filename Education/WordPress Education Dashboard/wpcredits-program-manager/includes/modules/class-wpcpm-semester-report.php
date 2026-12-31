@@ -430,7 +430,7 @@ final class WPCPM_Semester_Report {
 				'title'     => __( 'Program Overview', 'wpcredits-program-manager' ),
 				'generated' => false,
 				'narrative' => true,
-				'default'   => __( 'The WordPress Credits Program places students inside the WordPress open source project for a full semester. Each student is paired with an experienced contributor who mentors them week by week, works through the Learn WordPress course with them, and helps them settle on a contribution team and a project. The work is done in public, alongside volunteers from around the world, and what our students produce stays in the project after the term ends. This report describes one semester of that work.', 'wpcredits-program-manager' ),
+				'default'   => __( 'The WordPress Credits Program places students inside the WordPress open source project for a full semester. Students work through the Learn WordPress course, then choose a contribution team and a project. The work is done in public, alongside volunteers from around the world, and what our students produce stays in the project after the term ends. This report describes one semester of that work.', 'wpcredits-program-manager' ),
 			),
 			'participation' => array(
 				'title'     => __( 'Participation', 'wpcredits-program-manager' ),
@@ -472,7 +472,7 @@ final class WPCPM_Semester_Report {
 				'title'     => __( 'Looking Ahead', 'wpcredits-program-manager' ),
 				'generated' => false,
 				'narrative' => true,
-				'default'   => __( 'We intend to run the program again next semester. Students who have finished are welcome to carry on contributing on their own, and their mentors stay in touch with those who want to. Colleagues who would like to send students, host a contribution session, or simply hear how the term went are very welcome to ask.', 'wpcredits-program-manager' ),
+				'default'   => __( 'We intend to run the program again next semester. Students who have finished are welcome to carry on contributing on their own. Colleagues who would like to send students, host a contribution session, or simply hear how the term went are very welcome to ask.', 'wpcredits-program-manager' ),
 			),
 		);
 	}

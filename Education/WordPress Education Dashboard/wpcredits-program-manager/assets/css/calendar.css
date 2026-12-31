@@ -546,6 +546,13 @@
 	gap: 0.3em;
 }
 
+/* What is wrong with one range, on a line of its own under it (1.123.160). */
+.wpcpm-availability__windows > .wpcpm-field__problem,
+.wpcpm-availability__windows-parts > .wpcpm-field__problem {
+	margin: 0;
+	width: 100%;
+}
+
 .wpcpm-availability__hint,
 .wpcpm-availability__count {
 	font-size: 0.9em;

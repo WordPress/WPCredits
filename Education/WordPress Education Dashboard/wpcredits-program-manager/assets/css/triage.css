@@ -93,7 +93,7 @@
 	align-items: center;
 	display: grid;
 	gap: 12px;
-	/* Last call and Ends hold a date kept whole ("Booked Mon 14 Dec 2026", "17 Oct 2026"), Team the longest word a tag
+	/* Calls and Ends hold a date kept whole ("Booked Mon 14 Dec 2026", "17 Oct 2026"), Team the longest word a tag
 	   holds ("Graduation", in capitals) and the last column its Add a note button, so those columns never shrink below
 	   them; pixels, because the head (12px) and the rows (14px) share this template. */
 	grid-template-columns: minmax( 0, 1.8fr ) minmax( 96px, 1fr ) minmax( 0, 1.3fr ) minmax( 120px, 1.2fr ) minmax( 84px, 0.9fr ) minmax( 88px, 1fr );
@@ -190,6 +190,12 @@
 .wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__value {
 	display: flex;
 	flex-wrap: wrap;
+	gap: 4px;
+}
+
+/* A student with a booked call and a past one: both in the one cell of the Calls column. */
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__calls {
+	display: grid;
 	gap: 4px;
 }
 

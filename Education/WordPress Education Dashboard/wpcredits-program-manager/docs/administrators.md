@@ -935,10 +935,12 @@ With **On**, a student gets one reminder each time they go quiet, and the mentor
 
 1. On the Administrator Dashboard, choose **Settings**, then **Need help? and AI Mentor**.
 2. On the card **Need help?**, tick **Need help? is on**, choose **Who can ask** and press **Save**.
-3. On the card **AI Mentor**, choose **Who can use the AI Mentor** and press **Save**.
+3. On the card **AI Mentor**, tick **AI Mentor is on**, choose **Who can use the AI Mentor** and press **Save**.
 4. Open **Try a question**, type one and press **Ask**. Each press costs money.
 
 The page opens again with the answer and the guides it comes from.
+
+To stop the AI Mentor for a while, untick **AI Mentor is on** and press **Save**. Students' notes are kept for up to 90 days after their last message.
 
 **If it goes wrong:** The top of the page says what is wrong and where to put it right. If an answer misses something that is in a guide, open **How answers are made** and press **Rebuild the index**. If something could not be read, the page says what.
 
@@ -1359,6 +1361,7 @@ If something is wrong, the top of the page says what it is and where to put it r
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
+| **AI Mentor is on** | Ticked | Unticked, nobody can use the AI Mentor. The students' notes are kept, up to 90 days after their last message |
 | **Who can use the AI Mentor** | **Every student** | With **Only the accounts listed below**, the other students lose the AI Mentor, and the next nightly run deletes their AI Mentor notes |
 | **AI Mentor for these accounts** | Empty | While the list is used, empty means no student |
 | **Messages a day for each student** | 30 | From 1 to 200 |
@@ -1416,7 +1419,7 @@ Step by step: [See what the site sent to someone](#see-what-the-site-sent-to-som
 
 ### The Advanced tab
 
-Keep the box under **Students' and mentors' record** ticked. You cannot tick it again on this screen.
+Keep the box under **Records of students and mentors** ticked. You cannot tick it again on this screen. It has a button of its own, **Save this switch**.
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
@@ -1811,7 +1814,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Semester report drafted** | Administrators | The site drafts a report |
 | **New sponsor application** | Administrators | The application passes the checks |
 | **Collaboration Agreement received** | Its Administrator | The sponsor uploads its agreement |
-| **Sponsor interest** | Its Administrator | The sponsor presses **Talk to your program contact** |
+| **Sponsor interest** | Its Administrator | The sponsor presses **Talk to your program contact** or **Renew** |
 | **Request to sponsor a mentor** | Its Administrator | The sponsor asks for a mentor |
 | **Problem with a claimed code** | Its Administrator | Somebody reports a code |
 | **Sponsor term ending** | Its Administrator | 30 days before the term ends |

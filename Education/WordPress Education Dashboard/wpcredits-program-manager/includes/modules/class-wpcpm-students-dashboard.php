@@ -508,6 +508,13 @@ class WPCPM_Students_Dashboard {
 			);
 		};
 
+		// The certificate code is there to read: the row says so and opens it in the report form, and never prints it.
+		$code = WPCPM_Student_Report_Form::code_row( $id );
+
+		if ( null !== $code ) {
+			$known[] = array( 'href' => self::view_card_url( 'report-form', $who, $code['item'], $code['args'] ) ) + $plain( 'certificate-code', 'report-form', __( 'Your certificate code is ready', 'wpcredits-program-manager' ), '', __( 'See the code', 'wpcredits-program-manager' ) );
+		}
+
 		$zone   = WPCPM_Mentor_Availability::viewer_timezone( $id );
 		$coming = array();
 
@@ -531,8 +538,9 @@ class WPCPM_Students_Dashboard {
 		}
 
 		$sessions = array();
+		$listed   = WPCPM_Group_Sessions::for_student( $id );
 
-		foreach ( WPCPM_Group_Sessions::for_student( $id ) as $session ) {
+		foreach ( $listed as $session ) {
 			if ( WPCPM_Group_Sessions::has_joined( $session->ID, $id ) ) {
 				$facts = WPCPM_Mentor_Calls::details( $session );
 
@@ -552,6 +560,25 @@ class WPCPM_Students_Dashboard {
 
 		foreach ( $sessions as $facts ) {
 			$known[] = $plain( 'session-' . (int) $facts['id'], 'calls', __( 'Group session', 'wpcredits-program-manager' ), WPCPM_Mentor_Calls::format_range( (int) $facts['start'], (int) $facts['end'], $zone ), __( 'See the calls', 'wpcredits-program-manager' ) );
+		}
+
+		// Nobody is emailed about a new group session (1.123.160): each one the student could join is a row.
+		foreach ( array() !== $listed ? WPCPM_Group_Sessions::to_join( $listed, $id ) : array() as $open ) {
+			$when = WPCPM_Mentor_Calls::format_range( $open['start'], $open['end'], $zone );
+			$row  = $plain(
+				'join-' . $open['id'],
+				'calls',
+				'' !== $open['name']
+					/* translators: %s: what the session is about, in the mentor's words. */
+					? sprintf( __( 'Group session to join: %s', 'wpcredits-program-manager' ), $open['name'] )
+					: __( 'Group session to join', 'wpcredits-program-manager' ),
+				/* translators: %s: the day and time of the next session the student has not joined. */
+				$open['series'] ? sprintf( __( 'A series. The next one you can join: %s.', 'wpcredits-program-manager' ), $when ) : $when,
+				__( 'See the session', 'wpcredits-program-manager' )
+			);
+
+			$row['href'] = self::view_card_url( 'calls', $who, WPCPM_Group_Sessions::LIST_ID );
+			$known[]     = $row;
 		}
 
 		if ( null === $mentor && empty( WPCPM_Students_Sync::get_mentor( $id ) ) ) {
@@ -976,7 +1003,7 @@ class WPCPM_Students_Dashboard {
 		$student  = $choosing ? null : self::resolve_student( $viewer, $can_manage );
 
 		if ( ! $choosing && ! $student instanceof WP_User ) {
-			return self::notice( WPCPM_Dashboards::nothing_to_show( 'students', $can_manage ), '', '', false );
+			return self::notice( self::no_card( $viewer, $can_manage ), '', '', false );
 		}
 
 		if ( $student instanceof WP_User ) {
@@ -3053,6 +3080,54 @@ class WPCPM_Students_Dashboard {
 		echo '</span>';
 
 		echo '</div></td></tr>';
+	}
+
+	/**
+	 * What an account with no Student Report Card reads: that its registration is in, since when and what comes next,
+	 * while one waits for a decision; else whose page this is, the way into the program while registration is open, and
+	 * whom to write to. An Administrator reads the shared sentence alone.
+	 *
+	 * @param WP_User $viewer     Who reads the page.
+	 * @param bool    $can_manage Whether they manage the program.
+	 * @return string HTML, escaped, with links alone.
+	 */
+	private static function no_card( WP_User $viewer, bool $can_manage ): string {
+		$html = WPCPM_Dashboards::nothing_to_show( 'students', $can_manage );
+
+		if ( $can_manage || ! class_exists( 'WPCPM_Student_Registration_Form' ) ) {
+			return $html;
+		}
+
+		$contact = '<a href="mailto:' . esc_attr( WPCPM_Student_Registration_Form::CONTACT ) . '">' . esc_html( WPCPM_Student_Registration_Form::CONTACT ) . '</a>';
+		$since   = WPCPM_Student_Registration::waits_since( $viewer );
+
+		if ( null !== $since ) {
+			$said = array( esc_html__( 'Your registration for the WordPress Credits Program is in.', 'wpcredits-program-manager' ) );
+
+			if ( $since > 0 ) {
+				/* translators: %s: a date, such as "28 December 2026". */
+				$said[] = sprintf( esc_html__( 'We received it on %s.', 'wpcredits-program-manager' ), esc_html( self::overview_date_words( $since ) ) );
+			}
+
+			$said[] = esc_html__( 'An Administrator looks at it next, and after that you get an email.', 'wpcredits-program-manager' );
+			/* translators: %s: the program's email address, as a link. */
+			$said[] = sprintf( esc_html__( 'If you have a question, write to %s.', 'wpcredits-program-manager' ), $contact );
+
+			return implode( ' ', $said );
+		}
+
+		$form = WPCPM_Student_Registration_Form::is_open() ? WPCPM_Student_Registration_Form::page_url() : '';
+
+		if ( '' !== $form ) {
+			$html .= ' ' . sprintf(
+				/* translators: %s: a link to the registration form, reading "student registration form". */
+				esc_html__( 'To join the program, fill in the %s.', 'wpcredits-program-manager' ),
+				'<a href="' . esc_url( $form ) . '">' . esc_html__( 'student registration form', 'wpcredits-program-manager' ) . '</a>'
+			);
+		}
+
+		/* translators: %s: the program's email address, as a link. */
+		return $html . ' ' . sprintf( esc_html__( 'If you think this is wrong, write to %s.', 'wpcredits-program-manager' ), $contact );
 	}
 
 	/**

@@ -79,6 +79,11 @@ class WPCPM_Lock {
 	public static function release( $name, $token ) { $held = '' !== $token && ( $GLOBALS['locks'][ $name ] ?? '' ) === $token; if ( $held ) { unset( $GLOBALS['locks'][ $name ] ); } return $held; }
 	public static function until( $name ) { return (int) ( $GLOBALS['locks'][ $name ] ?? 0 ); }
 }
+/** Whose AI Mentor notes a change of who may use it would cost; bin/test-tutor-memory.php checks the count itself. */
+class WPCPM_Tutor_Memory {
+	public static function losing( array $settings ) { $GLOBALS['would'] = $settings; return WPCPM_Tutor::OPEN_LISTED === $settings['tutor_open'] && '' === $settings['tutor_accounts'] ? ( $GLOBALS['losing'] ?? array() ) : array(); }
+	public static function __callStatic( $name, $args ) { return false; }
+}
 /** The row a changed persona leaves, which its fold names. */
 class WPCPM_Institution_Audit {
 	public static function tutor_persona_saves( $most = 1 ) { return $GLOBALS['persona_saves'] ?? array(); }
@@ -369,10 +374,10 @@ ck( 'on a phone each number stands beside its day, so nothing scrolls sideways: 
 $GLOBALS['opts'][ WPCPM_Handbook_Answer::OPT_COUNTS ] = array( $days[1] => array( 'answered' => 1 ) );
 ck( 'one question is one', head( part( page(), 'wpcpm-help-questions' ) )[2], '1 question, none failed' );
 
-echo "=== Eleven settings, each on one card ===\n";
+echo "=== Twelve settings, each on one card ===\n";
 site();
 $html  = page();
-$old   = array( 'handbook_enabled', 'handbook_model', 'handbook_backup_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_open', 'tutor_accounts', 'tutor_turns', 'tutor_site_turns', 'tutor_memory' );
+$old   = array( 'handbook_enabled', 'handbook_model', 'handbook_backup_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_on', 'tutor_open', 'tutor_accounts', 'tutor_turns', 'tutor_site_turns', 'tutor_memory' );
 $sets  = WPCPM_Settings_Cards::GROUPS['help'];
 $held  = array();
 $drawn = array();
@@ -384,13 +389,13 @@ foreach ( $sets as $set ) {
 sort( $held );
 $want = $old;
 sort( $want );
-ck( 'the three cards hold the eleven the screen held, no more and no less', $held, $want );
+ck( 'the three cards hold the twelve, no more and no less', $held, $want );
 ck( 'each card draws the settings of its set, and the AI Mentor\'s the persona besides', $drawn, array( 'need-help' => WPCPM_Settings::scopes()['need-help'], 'ai-mentor' => array_merge( WPCPM_Settings::scopes()['ai-mentor'], array( 'tutor_persona' ) ), 'answer-models' => WPCPM_Settings::scopes()['answer-models'] ) );
 ck( 'the old set is no set any more, and the tool keeps none', array( isset( WPCPM_Settings::scopes()['tool:handbook'] ), $tool->settings_keys() ), array( false, array() ) );
 
 $changes = array(
 	'need-help'     => array( array( 'handbook_enabled' => null, 'handbook_access' => 'manage', 'handbook_limit' => '9', 'handbook_to_mentors' => '1' ), array( 'handbook_enabled' => false, 'handbook_access' => 'manage', 'handbook_limit' => 9, 'handbook_to_mentors' => true ) ),
-	'ai-mentor'     => array( array( 'tutor_open' => 'listed', 'tutor_accounts' => "ana\n bo ", 'tutor_turns' => '12', 'tutor_site_turns' => '450', 'tutor_memory' => null ), array( 'tutor_open' => 'listed', 'tutor_accounts' => "ana\nbo", 'tutor_turns' => 12, 'tutor_site_turns' => 450, 'tutor_memory' => false ) ),
+	'ai-mentor'     => array( array( 'tutor_on' => null, 'tutor_open' => 'listed', 'tutor_accounts' => "ana\n bo ", 'tutor_turns' => '12', 'tutor_site_turns' => '450', 'tutor_memory' => null ), array( 'tutor_on' => false, 'tutor_open' => 'listed', 'tutor_accounts' => "ana\nbo", 'tutor_turns' => 12, 'tutor_site_turns' => 450, 'tutor_memory' => false ) ),
 	'answer-models' => array( array( 'handbook_model' => 'gemini-pro-latest', 'handbook_backup_model' => '' ), array( 'handbook_model' => 'gemini-pro-latest', 'handbook_backup_model' => '' ) ),
 );
 foreach ( $changes as $set => $change ) {
@@ -408,6 +413,39 @@ site( array( 'handbook_to_mentors' => true, 'tutor_memory' => true ) );
 $before = WPCPM_Settings::get();
 foreach ( $sets as $set ) { save( $set ); }
 ck( 'three Saves with nothing changed change nothing', WPCPM_Settings::get(), $before );
+
+echo "=== Switching the AI Mentor off, and whom a list leaves out ===\n";
+site();
+$part = part( page(), $mentor );
+ck( 'the switch stands first on its card, is on, and says that the notes stay', array(
+	1 === preg_match( '#<input[^>]*name="tutor_on"[^>]*checked#', $part ),
+	strpos( $part, 'name="tutor_on"' ) < strpos( $part, 'name="tutor_open"' ),
+	false !== strpos( plain( $part ), 'Off: nobody can use it, and the students\' notes are kept, up to 90 days after their last message.' ),
+	false === strpos( plain( $part ), 'leave it empty' ),
+), array( true, true, true, true ) );
+$GLOBALS['losing'] = array( 21, 22, 23 );
+ck( 'switched off, it asks nothing, for no notes go', array( save( 'ai-mentor', array( 'tutor_on' => null ) ), WPCPM_Settings::get()['tutor_on'] ), array( HELP . '#wpcpm-settings-ai-mentor', false ) );
+site();
+$asked = save( 'ai-mentor', array( 'tutor_open' => 'listed', 'tutor_accounts' => '', 'tutor_turns' => '12', 'tutor_persona' => 'Speak plainly.' ) );
+ck( 'a save that costs students their notes asks first, and has written nothing', array(
+	false !== strpos( plain( $asked ), '3 students with AI Mentor notes could no longer use the AI Mentor. The next nightly run would delete those notes, and nothing brings them back. To keep them, go back and switch the AI Mentor off instead.' ),
+	false !== strpos( $asked, 'Save and delete the notes' ), WPCPM_Settings::get()['tutor_open'], WPCPM_Settings::get()['tutor_turns'], get_option( WPCPM_Tutor::OPT_PERSONA, 'none' ),
+), array( true, true, 'students', 30, 'none' ) );
+$form = browser_post( '<form' . explode( '</form>', explode( '<form', $asked, 2 )[1], 2 )[0] );
+parse_str( http_build_query( $form ), $post );
+$GLOBALS['losing'] = array( 21, 22, 23, 24 );
+$again = send( array( new WPCPM_Settings_Screen(), 'handle_card_save' ), $post );
+ck( 'a yes given for three students is no yes for a fourth, who got notes since: it is asked again, and nothing is written', array( false !== strpos( plain( $again ), '4 students with AI Mentor notes could no longer use the AI Mentor.' ), WPCPM_Settings::get()['tutor_open'] ), array( true, 'students' ) );
+$GLOBALS['losing'] = array( 21, 22, 23 );
+$back = send( array( new WPCPM_Settings_Screen(), 'handle_card_save' ), $post );
+ck( 'pressed again it saves all that was typed, once', array( $back, WPCPM_Settings::get()['tutor_open'], WPCPM_Settings::get()['tutor_turns'], get_option( WPCPM_Tutor::OPT_PERSONA ) ), array( HELP . '#wpcpm-settings-ai-mentor', 'listed', 12, 'Speak plainly.' ) );
+site();
+$GLOBALS['losing'] = array( 21 );
+ck( 'one student is one', false !== strpos( plain( save( 'ai-mentor', array( 'tutor_open' => 'listed', 'tutor_accounts' => '' ) ) ), 'One student with AI Mentor notes could no longer use the AI Mentor.' ), true );
+$part = part( page(), $mentor );
+ck( 'and somebody who goes back finds what they typed, and reads that it is not saved', array( 1 === preg_match( '#value="listed"[^>]*checked#', $part ), false !== strpos( plain( $part ), 'Not saved yet: students would lose their AI Mentor notes.' ), WPCPM_Settings::get()['tutor_open'] ), array( true, true, 'students' ) );
+unset( $GLOBALS['losing'] );
+ck( 'with nobody\'s notes at stake the list is saved at once', array( save( 'ai-mentor', array( 'tutor_open' => 'listed', 'tutor_accounts' => '' ) ), WPCPM_Settings::get()['tutor_open'] ), array( HELP . '#wpcpm-settings-ai-mentor', 'listed' ) );
 
 site();
 save( 'ai-mentor', array( 'tutor_persona' => 'Speak plainly.' ) );
@@ -567,7 +605,7 @@ ck( 'and stands apart from the handbook\'s fold: under the line every such fold 
 ck( 'a message is green, amber or red by what it says, as on the other pages of the dashboard', array_map( static function ( $tone ) use ( $css ) { return preg_match( '#\.wpcpm-administrator--settings\.wpcpm-ui-on \[data-wpcpm-card-message\]\.is-' . $tone . ' \{\s*border-inline-start-color: var\( --#', $css ); }, array( 'success', 'warning', 'error' ) ), array( 1, 1, 1 ) );
 ck( 'the persona\'s box is the first thing in its fold, so no space is left for something before it', 1 === preg_match( '#How the AI Mentor speaks(?:(?!</summary>).)*</summary><div class="wpcpm-ui-fold__body"><div class="wpcpm-ui-field#s', part( $html, $mentor ) ), true );
 ck( 'two numbers in a row stand on one line when a name takes two', preg_match( '#\n\.wpcpm-settings__row \{\s*align-items: end;\s*\}#', $css ), 1 );
-ck( 'each Save says from when it applies, and what a wrong model costs', array( false !== strpos( plain( part( $html, $mentor ) ), 'It applies from the next message on. The next nightly run deletes the AI Mentor notes of students who can no longer use it.' ), false !== strpos( plain( part( $html, $how ) ), 'It applies from the next question on. If the provider does not offer the model, students lose the AI Mentor until you save one that it offers.' ), strpos( $html, 'It counts from' ) ), array( true, true, false ) );
+ck( 'each Save says from when it applies, and what a wrong model costs', array( false !== strpos( plain( part( $html, $mentor ) ), 'It applies from the next message on. If a change would cost students their AI Mentor notes, you are asked first.' ), false !== strpos( plain( part( $html, $how ) ), 'It applies from the next question on. If the provider does not offer the model, students lose the AI Mentor until you save one that it offers.' ), strpos( $html, 'It counts from' ) ), array( true, true, false ) );
 /** Whether a page brings the script that opens the fold a link leads to. */
 function opens( callable $draw ) { $GLOBALS['assets'] = array(); page( $draw ); return in_array( 'wpcpm-dashboard-open', array_column( array_filter( $GLOBALS['assets'], static function ( $asset ) { return 'script' === $asset[0]; } ), 1 ), true ); }
 $there = opens( array( 'WPCPM_Settings_View', 'render' ) );

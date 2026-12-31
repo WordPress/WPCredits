@@ -253,14 +253,19 @@ class WPCPM_Institution_Details {
 	 * field are on a form that posts every field, and a key of the other group is not read at all: a
 	 * form for one group cannot change the other's.
 	 *
-	 * @param string $group `GROUP_NOW` or `GROUP_CHECKED`.
-	 * @param array  $raw   What was posted, keyed by the keys of `fields()`.
+	 * With what is on record, a required answer is asked for only when the record holds one and the person
+	 * emptied it now (1.123.160). One that was empty and stays empty stops nothing, and is in neither
+	 * list, so a save writes nothing over it.
+	 *
+	 * @param string     $group   `GROUP_NOW` or `GROUP_CHECKED`.
+	 * @param array      $raw     What was posted, keyed by the keys of `fields()`.
+	 * @param array|null $current What is on record, from `current()`; null asks for every required answer.
 	 * @return array{values:array,problems:array} Both keyed by key; `values` holds the cleaned answer
 	 *                                           of every key that was accepted, `problems` the sentence
 	 *                                           for every key that was not. Both are empty for a group
 	 *                                           nobody has.
 	 */
-	public static function clean( $group, array $raw ) {
+	public static function clean( $group, array $raw, ?array $current = null ) {
 		$questions = WPCPM_Institution_Application::fields();
 		$asked     = array();
 		$values    = array();
@@ -292,7 +297,16 @@ class WPCPM_Institution_Details {
 
 		foreach ( $asked as $key => $question ) {
 			if ( isset( $problems[ $question ] ) ) {
-				$out['problems'][ $key ] = WPCPM_Institution_Application::problem_text( $problems[ $question ], $questions[ $question ] );
+				$missing = 'required' === $problems[ $question ];
+				$type    = $questions[ $question ]['type'];
+
+				if ( $missing && null !== $current && in_array( self::tidy( $type, isset( $current[ $key ] ) ? $current[ $key ] : '' ), array( '', array() ), true ) ) {
+					continue;
+				}
+
+				$out['problems'][ $key ] = $missing && 'choices' === $type
+					? __( 'Tick at least one language.', 'wpcredits-program-manager' )
+					: WPCPM_Institution_Application::problem_text( $problems[ $question ], $questions[ $question ] );
 
 				continue;
 			}

@@ -172,6 +172,7 @@ class WPCPM_Mentors_Sync {
 		$v = trim( (string) preg_replace( '#^profiles\.wordpress\.org/#', '', $v ), '/' );
 		return preg_match( '/^[a-z0-9][a-z0-9._\-]{0,59}$/', $v ) ? $v : '';
 	}
+	public static function typed_username( $raw ) { return self::wporg_username( $raw ); }
 	public static function fields() {
 		return array(
 			'student_record_name' => 'Full Name', 'student_email' => 'Email', 'student_status' => 'Status',
@@ -248,6 +249,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
 // Institution Dashboard's surface is on.
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
 define( 'WPCPM_VERSION', 'test' );
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 class WPCPM_Request {
 	public static function text( $n, $f = '' ) { return isset( $_GET[ $n ] ) ? (string) $_GET[ $n ] : $f; }
@@ -1994,6 +1996,25 @@ function import_cases() {
 	return array( 'html' => $html, 'calls' => $calls );
 }
 
+/**
+ * A text, or every text of a list, with a day in words as numbers: since 1.123.160 the question before a list is
+ * created writes its start date as the rest of the site does, and the recorded drawings hold it as it was typed.
+ *
+ * @param mixed $value The text or the list.
+ * @return mixed
+ */
+function days_as_numbers( $value ) {
+	if ( is_array( $value ) ) {
+		return array_map( 'days_as_numbers', $value );
+	}
+
+	return ! is_string( $value ) ? $value : preg_replace_callback(
+		'/\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b/',
+		static function ( $day ) { return gmdate( 'Y-m-d', strtotime( $day[0] . ' UTC' ) ); },
+		$value
+	);
+}
+
 /** A case's digest, every date masked: the suite's lists start from the clock. */
 function case_digest( $html ) {
 	return md5( (string) preg_replace( '/\d{4}-\d{2}-\d{2}/', '{date}', (string) $html ) );
@@ -2142,7 +2163,7 @@ function has( $html, $needle ) {
  * suite's lists start thirty days from the clock, and the confirmation's nonce is keyed to what the question says.
  */
 function t23_pin( $value ) {
-	return md5( (string) preg_replace( array( '/\d{4}-\d{2}-\d{2}/', '/_[0-9a-f]{32}/' ), array( '{date}', '_{hash}' ), serialize( $value ) ) );
+	return md5( (string) preg_replace( array( '/\d{4}-\d{2}-\d{2}/', '/_[0-9a-f]{32}/' ), array( '{date}', '_{hash}' ), serialize( days_as_numbers( $value ) ) ) );
 }
 
 // What the old card posted, asked, refused, listed and said, read from the class at db850661 (the last commit that drew
@@ -2525,9 +2546,10 @@ ck( 'the 40-character word in a name breaks inside its cell, the 48-character ad
 	has( $nc, '<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell" data-label="Name">(no name)</td>' ),
 	count( $cells ),
 ), array( true, true, 13 ) );
-$says = 'Create 8 student records on the ' . WPCPM_Program::label( 'In Sensei' ) . ' program, starting ' . batch_fields()['start'] . '. No email is sent now. The program emails each student when their place is set up, and they receive their login when their account is created. Do not send these students to the registration form; it would create a second record.';
+$day  = gmdate( 'F j, Y', strtotime( batch_fields()['start'] . ' UTC' ) );
+$says = 'Create 8 student records on the ' . WPCPM_Program::label( 'In Sensei' ) . ' program, starting ' . $day . '. No email is sent now. The program emails each student when their place is set up, and they receive their login when their account is created. Do not send these students to the registration form; it would create a second record.';
 ck( 'then today\'s question as the intro, its date whole, and one row: Create these student records (primary, asking it first), Throw this list away (danger)', array(
-	has( $nc, '</table><p class="wpcpm-ui-intro">' . str_replace( batch_fields()['start'], '<span class="wpcpm-ui-whole">' . batch_fields()['start'] . '</span>', esc_html( $says ) ) . '</p><div class="wpcpm-ui-actions"><form method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-confirm="' . esc_attr( $says ) . '" data-wpcpm-once data-wpcpm-busy="Creating the records">' ),
+	has( $nc, '</table><p class="wpcpm-ui-intro">' . str_replace( $day, '<span class="wpcpm-ui-whole">' . $day . '</span>', esc_html( $says ) ) . '</p><div class="wpcpm-ui-actions"><form method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-confirm="' . esc_attr( $says ) . '" data-wpcpm-once data-wpcpm-busy="Creating the records">' ),
 	has( $nc, '<button type="submit" class="wpcpm-btn">Create these student records</button></form><form method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Canceling">' ),
 	has( $nc, '<button type="submit" class="wpcpm-btn wpcpm-btn--danger">Throw this list away</button></form></div></section>' ),
 	html_entity_decode( (string) $check_post[0]['confirm'], ENT_QUOTES ) === $says,
@@ -2792,7 +2814,7 @@ function every_verdict_drawing() {
 }
 
 // Taken on the code before the check against the record was written.
-ck( 'a preview of one row of each verdict is drawn byte for byte as before', md5( every_verdict_drawing() ), 'a183d085ae36fd0e0e228686d83acb0d' );
+ck( 'a preview of one row of each verdict is drawn byte for byte as before', md5( days_as_numbers( every_verdict_drawing() ) ), 'a183d085ae36fd0e0e228686d83acb0d' );
 
 // What the check asked with the setting off, as it asked before: one client, the two tables by address.
 case_world();
@@ -3138,6 +3160,64 @@ WPCPM_People::$site = true;
 $ungated_on         = WPCPM_Institution_Import_Form::messages()['program-ungated'];
 ck( 'with the setting off, today\'s sentence, letter for letter', $ungated_off, 'The program you chose is no longer being offered, because the Reports and Feedback automation for it is not active. Ask an Administrator to tick it and try again.' );
 ck( 'once the site keeps the record, the site\'s sentence, which names no automation and no Airtable', array( $ungated_on, false !== stripos( $ungated_on, 'automation' ), false !== stripos( $ungated_on, 'Airtable' ) ), array( 'The program you chose is no longer being offered. Choose another and try again.', false, false ) );
+
+echo "\n=== A detail the import leaves out is named in its row (1.123.160) ===\n";
+
+site_world();
+$left_paste = "name,email,field_of_study,tutor,profile\n"
+	. "Ana Example,ana@institution-3.example,Law & ships,=Tutor Example,https://profiles.wordpress.org/???\n"
+	. "Ben Example,ben@institution-3.example,Technology & Engineering,Tutor Example,\n"
+	. "Cleo Example,not-an-address,Law & ships,,\n";
+$left_said  = post_check( batch_fields( array( 'paste' => $left_paste ) ) );
+$left_batch = WPCPM_Institution_Import::active_for( $HERE );
+$left_page  = draw_section( $HERE );
+$left_rows  = new_rows( $left_page );
+$left_line  = static function ( $words ) { return ' <span class="wpcpm-ui-cell__sub">' . $words . '</span>'; };
+ck( 'the list is checked', array( $left_said, count( $left_rows ) ), array( 'checked', 3 ) );
+ck( 'a field of study, a tutor and a profile left out are three lines under Ready to create, each with what was typed, escaped, and why', $left_rows[0][3] ?? null, 'Ready to create.'
+	. $left_line( 'Left out: the profile &quot;https://profiles.wordpress.org/???&quot; is not a WordPress.org username or profile address.' )
+	. $left_line( 'Left out: the field of study &quot;Law &amp; ships&quot; is not one of the nine.' )
+	. $left_line( 'Left out: the tutor &quot;=Tutor Example&quot; starts with =, +, @ or a minus sign, which a spreadsheet reads as a formula.' ) );
+ck( 'a row that keeps everything has no such line', $left_rows[1][3] ?? null, 'Ready to create.' );
+ck( 'nor has a row that is not created at all', $left_rows[2][3] ?? null, 'That is not an email address.' );
+ck( 'the count over the table says how many rows leave something out, of the rows that can be created', has( $left_page, '>2 of 3 rows can be created. 1 row leaves something out.</p>' ), true );
+ck( 'and the Overview\'s waiting row reads the same sentence', WPCPM_Institution_Import_Form::waiting_sentence( $left_batch, $HERE ), '2 of 3 rows can be created. 1 row leaves something out.' );
+
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Enroll students: check, details left out', $left_page );
+}
+
+ck( 'Create creates the student all the same', post_batch( 'handle_confirm', $left_batch ), 'created' );
+$left_made = array_values( array_filter( WPCPM_Enrollments::$records, static function ( $row ) { return 'Ana Example' === $row['name']; } ) );
+ck( 'one record, for the student whose three details were left out', count( $left_made ), 1 );
+
+// Other reasons, and a list checked before the release, which kept no typing.
+site_world();
+$left_other = static function ( array $cells ) { return WPCPM_Institution_Import::clean_row( array( 'line' => 2, 'name' => 'Ana Example', 'email' => 'ana@institution.example' ) + $cells ); };
+$left_old   = $left_other( array( 'field_of_study' => 'Ships' ) );
+unset( $left_old['left_out'] );
+WPCPM_Institution_Import::stage( $HERE, 7, array( 'status' => 'In Sensei', 'start' => '2026-09-07', 'end' => '', 'confirmed' => true ), array(
+	$left_other( array( 'tutor' => "Tutor\nExample" ) ),
+	$left_other( array( 'tutor' => str_repeat( 'a ', 80 ) ) ),
+	array_merge( $left_other( array( 'field_of_study' => '<script>ships</script>' ) ), array( 'verdict' => WPCPM_Institution_Import::NEAR_NAME, 'detail' => array( 'near' => 'Ana Exemple' ) ) ),
+	$left_old,
+), array() );
+$left_page = draw_section( $HERE );
+$left_rows = new_rows( $left_page );
+ck( 'a tutor with a line break is told what broke it', $left_rows[0][3] ?? null, 'Ready to create.' . $left_line( 'Left out: the tutor &quot;Tutor Example&quot; has a line break, a tab or a | in it.' ) );
+ck( 'one too long is told how long it may be', $left_rows[1][3] ?? null, 'Ready to create.' . $left_line( 'Left out: the tutor &quot;' . trim( str_repeat( 'a ', 60 ) ) . '...&quot; is longer than 120 characters.' ) );
+ck( 'a row created although a name is close to another says it too, and prints no tag that was typed', array( has( $left_rows[2][3] ?? '', 'Left out: the field of study &quot;&lt;script&gt;ships&lt;/script&gt;&quot; is not one of the nine.' ), has( $left_page, '<script>' ) ), array( true, false ) );
+ck( 'a list checked before the release is drawn as it was', $left_rows[3][3] ?? null, 'Ready to create.' );
+ck( 'and three rows are counted', has( $left_page, '4 of 4 rows can be created. 3 rows leave something out.' ), true );
+
+// The nine, as they must be spelled, on the page where a list is sent.
+site_world();
+$left_list = draw_section( $HERE, 'list' );
+$left_fold = preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">.*?</details>#s', $left_list, $m ) ? $m[0] : '';
+preg_match_all( '#<li class="wpcpm-ui-checklist__item">(.*?)</li>#', $left_fold, $left_nine );
+ck( 'the page A list holds a closed fold with the nine fields of study, each as it must be spelled', array( has( $left_fold, '>The nine fields of study, as they must be spelled</span>' ), array_map( 'html_entity_decode', $left_nine[1] ) ), array( true, WPCPM_Institution_Student_Form::choices( 'field_of_study' ) ) );
+ck( 'after the two ways to send a list and before its button', strpos( $left_list, 'name="paste"' ) < strpos( $left_list, 'The nine fields of study' ) && strpos( $left_list, 'The nine fields of study' ) < strpos( $left_list, '>Check the list</button>' ), true );
+ck( 'the page for one student, which offers them in a list, does not', has( draw_section( $HERE, 'one' ), 'The nine fields of study' ), false );
 
 echo "\n=== A paused import is said as news ===\n";
 

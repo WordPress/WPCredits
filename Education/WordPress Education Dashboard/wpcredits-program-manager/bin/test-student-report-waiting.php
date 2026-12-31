@@ -106,8 +106,10 @@ class WPCPM_Mentor_Availability {
 	public static function viewer_timezone( $id ) { $GLOBALS['zone_id'] = $id; return new DateTimeZone( 'America/New_York' ); }
 }
 class WPCPM_Group_Sessions {
+	const LIST_ID = 'wpcpm-sessions';
 	public static function for_student( $id ) { return $GLOBALS['sessions']; }
 	public static function has_joined( $call_id, $id ) { return in_array( $call_id, $GLOBALS['joined'], true ); }
+	public static function to_join( array $sessions, int $id ): array { $GLOBALS['to_join_args'] = array( array_map( static function ( $session ) { return $session->ID; }, $sessions ), $id ); return $GLOBALS['to_join'] ?? array(); }
 }
 class WPCPM_Student_Flags {
 	public static function student_notice( WP_User $student, $viewer, $now = 0 ) { $GLOBALS['notice_args'] = array( $student->ID, $viewer, $now ); return $GLOBALS['notice']; }
@@ -193,9 +195,11 @@ $GLOBALS['opts'][ 'T_' . WPCPM_Student_Report_Form::CACHE_PREFIX . md5( 'recREPO
 $checklist_html = WPCPM_Student_Checklist::render( $student, $student );
 $feedback_html = draw( 'WPCPM_Student_Feedback', 'render', $student, $GLOBALS['program'] );
 $hours_html = draw( 'WPCPM_Student_Report_Form', 'render_hours', $student, $GLOBALS['program'] );
+/** The hours box without the line 1.123.160 adds under it, so the drawing pinned before it still pins the rest. */
+function without_total_line( $html ) { return str_replace( ' Type your new total, not only this week&#039;s hours.</span>', '</span>', $html ); }
 ck( 'unfinished checklist markup is unchanged', md5( $checklist_html ), 'afddea3a1c6ec9fae87ed0d57bbe009e' );
 ck( 'Airtable feedback markup is unchanged', md5( $feedback_html ), 'caf09d34d20c83d59856e36b2d93f4ca' );
-ck( 'Airtable hours markup is unchanged', md5( $hours_html ), 'c76ba8cd4788c6b7d771af124ce3484f' );
+ck( 'Airtable hours markup is unchanged', md5( without_total_line( $hours_html ) ), 'c76ba8cd4788c6b7d771af124ce3484f' );
 ck( 'the real checklist has six open items', substr_count( $checklist_html, 'is-todo' ), 6 );
 ck( 'the actionable checklist count includes three ticks and the linked team', answer( 'WPCPM_Student_Checklist', 'open_count', $student ), 4 );
 ck( 'the checklist summary is the existing sentence', answer( 'WPCPM_Student_Checklist', 'summary', $student ), '2 of 8 done. The site ticks what it can see; you tick the rest.' );
@@ -238,6 +242,16 @@ $GLOBALS['joined'] = array( 3, 5 );
 $joined = titled( rows( $student, $student ), 'Group session' );
 ck( 'only an upcoming joined session appears', count( $joined ), 1 );
 ck( 'a session has the same date formatter and call link', array( $joined[0]['why'] ?? null, $joined[0]['href'] ?? null, $joined[0]['action'] ?? null ), array( WPCPM_Mentor_Calls::format_range( NOW + 9000, NOW + 10800, new DateTimeZone( 'America/New_York' ) ), 'https://example.test/student/?wpcpm_view=mentor#wpcpm-calls', 'See the calls' ) );
+// A session of their mentor's they could still join (1.123.160): the module says which, the row says what and when.
+$GLOBALS['to_join'] = array( array( 'id' => 4, 'name' => 'Example release cycle', 'start' => NOW + 14400, 'end' => NOW + 16200, 'series' => false ), array( 'id' => 7, 'name' => '', 'start' => NOW + 18000, 'end' => NOW + 19800, 'series' => true ) );
+$unjoined = array_values( array_filter( rows( $student, $student ), static function ( $row ) { return 0 === strpos( $row['key'], 'join-' ); } ) );
+ck( 'each session a student could join is a row, by its name', array_column( $unjoined, 'title' ), array( 'Group session to join: Example release cycle', 'Group session to join' ) );
+ck( 'its day and time are in the student\'s zone, and a series says it is the next one they can join', array_column( $unjoined, 'why' ), array( WPCPM_Mentor_Calls::format_range( NOW + 14400, NOW + 16200, new DateTimeZone( 'America/New_York' ) ), 'A series. The next one you can join: ' . WPCPM_Mentor_Calls::format_range( NOW + 18000, NOW + 19800, new DateTimeZone( 'America/New_York' ) ) . '.' ) );
+ck( 'it links to the list they join from', array( $unjoined[0]['href'] ?? null, $unjoined[0]['action'] ?? null ), array( 'https://example.test/student/?wpcpm_view=mentor#wpcpm-sessions', 'See the session' ) );
+ck( 'it is good to know: neutral, with no tag and no count', array( $unjoined[0]['kind'] ?? null, $unjoined[0]['tag'] ?? null, $unjoined[0]['count'] ?? null ), array( 'neutral', '', 0 ) );
+ck( 'the module is asked about the list the card read, for this student', $GLOBALS['to_join_args'] ?? null, array( array( 3, 4, 5 ), 20 ) );
+$GLOBALS['to_join'] = array();
+ck( 'a session the module does not offer makes no row', count( array_filter( rows( $student, $student ), static function ( $row ) { return 0 === strpos( $row['key'], 'join-' ); } ) ), 0 );
 $GLOBALS['calls'] = array( new WP_Post( 6, NOW - 3600 ) );
 ck( 'a past call does not become the next call or allow a first call', array( titled( rows( $student, $student ), 'Next call' ), titled( rows( $student, $student ), 'Book your first call' ) ), array( array(), array() ) );
 $GLOBALS['calls'] = array();
@@ -255,7 +269,7 @@ ck( 'a cached mentor suppresses the no-mentor row', titled( rows( $student, $stu
 ck( 'an empty hours box on the first fixture counts as unlogged', answer( 'WPCPM_Student_Report_Form', 'hours_unlogged', $student, $GLOBALS['program'] ), true );
 $GLOBALS['program']['program'] = WPCPM_Program::STATUS_50H;
 $hours_empty = draw( 'WPCPM_Student_Report_Form', 'render_hours', $student, $GLOBALS['program'] );
-ck( 'the hours box markup is unchanged', md5( $hours_empty ), 'c76ba8cd4788c6b7d771af124ce3484f' );
+ck( 'the hours box markup is unchanged', md5( without_total_line( $hours_empty ) ), 'c76ba8cd4788c6b7d771af124ce3484f' );
 ck( 'empty hours on an hours track are unlogged', answer( 'WPCPM_Student_Report_Form', 'hours_unlogged', $student, $GLOBALS['program'] ), true );
 $hours_row = titled( rows( $student, $student ), 'No hours logged yet' );
 ck( 'the hours reminder is neutral and links to My program', array( $hours_row[0]['href'] ?? null, $hours_row[0]['action'] ?? null, $hours_row[0]['count'] ?? null, $hours_row[0]['tag'] ?? null ), array( 'https://example.test/student/?wpcpm_view=program#wpcpm-module-course', 'Log your hours', 0, '' ) );
@@ -279,7 +293,7 @@ ck( 'site feedback markup is unchanged', md5( $site_feedback ), 'caf09d34d20c83d
 ck( 'site feedback follows the drawn enrollment', waiting( $student ), array( array( 'key' => 'f2', 'title' => 'Half way' ) ) );
 ck( 'site feedback draws the unlocked form with a sendable control', array( false !== strpos( $site_feedback, 'id="wpcpm-feedback-f2"' ), false !== strpos( $site_feedback, 'value="f2"' ), strpos( $site_feedback, 'id="wpcpm-feedback-f3"' ) ), array( true, true, false ) );
 ck( 'site hours read the enrollment track and values', answer( 'WPCPM_Student_Report_Form', 'hours_unlogged', $student, $GLOBALS['program'] ), true );
-ck( 'site hours markup is unchanged', md5( draw( 'WPCPM_Student_Report_Form', 'render_hours', $student, $GLOBALS['program'] ) ), 'c76ba8cd4788c6b7d771af124ce3484f' );
+ck( 'site hours markup is unchanged', md5( without_total_line( draw( 'WPCPM_Student_Report_Form', 'render_hours', $student, $GLOBALS['program'] ) ) ), 'c76ba8cd4788c6b7d771af124ce3484f' );
 $GLOBALS['enrollments']['enrEXAMPLE0000020']['hours'] = '9';
 ck( 'site hours with a saved value do not show a reminder', answer( 'WPCPM_Student_Report_Form', 'hours_unlogged', $student, $GLOBALS['program'] ), false );
 $GLOBALS['enrollments'] = array();
@@ -319,6 +333,61 @@ ck( 'the confirmation after "We\'ve already talked" is shown and waits for nobod
 $GLOBALS['said_for'] = 0;
 $GLOBALS['notice'] = '';
 ck( 'an absent notice never waits', answer( 'WPCPM_Students_Dashboard', 'notice_lead', $student, $student, NOW ), array( 'markup' => '', 'waits' => false ) );
+
+// The certificate code (1.123.160): a row on Overview says that it is there and opens it, and never prints it. The code
+// is an invented one, and the real class that gives it out is bin/test-certificate-codes.php's.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-fill.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+class WPCPM_Certificate_Codes {
+	public static function for_enrollment( array $enrollment, $viewer = null ) { return $GLOBALS['codes'][ $enrollment['key'] ] ?? ''; }
+}
+$GLOBALS['codes'] = array();
+add_filter(
+	'wpcpm_report_form_fields',
+	static function ( $fields, $track ) {
+		if ( in_array( $track, array( 'with-code', 'with-code-too' ), true ) ) {
+			$fields = array(
+				'Slack Name'                 => array( 'label' => 'Your Slack name', 'type' => 'text', 'group' => 'wrapup' ),
+				'Certificate code (Example)' => array( 'label' => 'Certificate code', 'type' => 'text', 'group' => 'wrapup', 'read_only' => true ),
+			);
+		}
+		return $fields;
+	},
+	99,
+	2
+);
+$code_row  = 'wpcpm-report-' . WPCPM_Student_Report_Form::key( 'Certificate code (Example)' );
+$code_kept = array( $GLOBALS['program'], $GLOBALS['enrollments'], $GLOBALS['site'] );
+$code_was  = static function ( $key, $track, $state ) { return array( 'key' => $key, 'user_id' => 20, 'track' => $track, 'state' => $state, 'closed_from' => 'enrolled', 'feedback' => array(), 'answers' => array(), 'hours' => '150' ); };
+
+$GLOBALS['site']        = true;
+$GLOBALS['program']     = array( 'record_id' => 'enrEXAMPLE0000021' ) + $GLOBALS['program'];
+$GLOBALS['enrollments'] = array( 'enrEXAMPLE0000021' => $code_was( 'enrEXAMPLE0000021', 'with-code', 'graduated' ) );
+ck( 'a student without a code has no row for it', titled( rows( $student, $student ), 'Your certificate code is ready' ), array() );
+$GLOBALS['codes'] = array( 'enrEXAMPLE0000021' => 'EXAMPLE-INVENTED-1' );
+$code_is          = titled( rows( $student, $student ), 'Your certificate code is ready' );
+ck( 'a student with a code has one, which opens the code in Report form: the view, and the row the code stands in', array( count( $code_is ), $code_is[0]['href'] ?? null, $code_is[0]['action'] ?? null ), array( 1, 'https://example.test/student/?wpcpm_view=report#' . $code_row, 'See the code' ) );
+ck( 'it is good to know and waits for nobody', array( $code_is[0]['kind'] ?? null, $code_is[0]['tag'] ?? null, $code_is[0]['count'] ?? null ), array( 'neutral', '', 0 ) );
+ck( 'and the code itself is nowhere in the rows', array( count( $code_is ), strpos( serialize( rows( $student, $student ) ) . WPCPM_Report_Card_Frame::groups( 'student', $code_is ), 'EXAMPLE-INVENTED-1' ) ), array( 1, false ) );
+$GLOBALS['uid']    = 90;
+$GLOBALS['manage'] = true;
+ck( 'an Administrator\'s row opens that student\'s', titled( rows( $student, $admin, true ), 'Your certificate code is ready' )[0]['href'] ?? null, 'https://example.test/student/?wpcpm_view=report&wpcpm_student_view=20#' . $code_row );
+$GLOBALS['uid']    = 20;
+$GLOBALS['manage'] = false;
+
+// A student who earned a code and is on another track now: the code stands on the earlier track's form.
+$GLOBALS['program']     = array( 'record_id' => 'enrEXAMPLE0000022' ) + $GLOBALS['program'];
+$GLOBALS['enrollments'] = array( 'enrEXAMPLE0000022' => $code_was( 'enrEXAMPLE0000022', 'with-code-too', 'enrolled' ) ) + $GLOBALS['enrollments'];
+ck( 'a code of an earlier track opens that track\'s form', array_column( titled( rows( $student, $student ), 'Your certificate code is ready' ), 'href' ), array( 'https://example.test/student/?wpcpm_view=report&wpcpm_enrollment=enrEXAMPLE0000021#' . $code_row ) );
+$GLOBALS['codes']['enrEXAMPLE0000022'] = 'EXAMPLE-INVENTED-2';
+ck( 'with a code on both, one row, for the track the card draws', array_column( titled( rows( $student, $student ), 'Your certificate code is ready' ), 'href' ), array( 'https://example.test/student/?wpcpm_view=report#' . $code_row ) );
+
+$GLOBALS['program']     = array( 'record_id' => 'enrEXAMPLE0000023' ) + $GLOBALS['program'];
+$GLOBALS['enrollments'] = array( 'enrEXAMPLE0000023' => $code_was( 'enrEXAMPLE0000023', 'without-code', 'graduated' ) );
+$GLOBALS['codes']       = array( 'enrEXAMPLE0000023' => 'EXAMPLE-INVENTED-3' );
+ck( 'a code whose track\'s form has no place for it has no row: there would be nothing to open', titled( rows( $student, $student ), 'Your certificate code is ready' ), array() );
+list( $GLOBALS['program'], $GLOBALS['enrollments'], $GLOBALS['site'] ) = $code_kept;
+$GLOBALS['codes'] = array();
 
 // News belongs to the reader's own card and never to its waiting counts.
 $news_owner = $student;

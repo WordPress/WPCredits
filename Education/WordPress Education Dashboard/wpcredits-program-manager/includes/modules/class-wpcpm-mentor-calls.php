@@ -341,12 +341,13 @@ class WPCPM_Mentor_Calls {
 	 *
 	 * @param int          $student_id Student user ID.
 	 * @param WP_User|null $mentor     Their mentor, if already resolved.
-	 * @param bool         $limit      Whether the mentor's per-student limit is counted. Joining a
-	 *                                 group session passes false: a session's places are its own
-	 *                                 limit (1.107.1).
+	 * @param bool         $private    Whether it is a private call. Joining a group session passes
+	 *                                 false: a session has its own time and its own places, so
+	 *                                 neither the mentor's published hours (1.123.160) nor their
+	 *                                 per-student limit (1.107.1) is asked.
 	 * @return string Empty string when booking is allowed.
 	 */
-	public static function why_not_bookable( $student_id, $mentor = null, $limit = true ) {
+	public static function why_not_bookable( $student_id, $mentor = null, $private = true ) {
 		$mentor = $mentor instanceof WP_User ? $mentor : self::mentor_for_student( $student_id );
 
 		if ( ! $mentor instanceof WP_User ) {
@@ -360,12 +361,12 @@ class WPCPM_Mentor_Calls {
 			return __( 'Your time on the program has finished, so calls can no longer be booked.', 'wpcredits-program-manager' );
 		}
 
-		if ( ! WPCPM_Mentor_Availability::is_published( $mentor->ID ) ) {
-			return __( 'Your mentor has not set their availability yet. This calendar fills in as soon as they do.', 'wpcredits-program-manager' );
+		if ( ! $private ) {
+			return '';
 		}
 
-		if ( ! $limit ) {
-			return '';
+		if ( ! WPCPM_Mentor_Availability::is_published( $mentor->ID ) ) {
+			return __( 'Your mentor has not set their availability yet. This calendar fills in as soon as they do.', 'wpcredits-program-manager' );
 		}
 
 		// The limit is how many one-to-one calls a student may hold at once. A group session the
@@ -1718,7 +1719,7 @@ class WPCPM_Mentor_Calls {
 			'error'               => array( 'error', __( 'That call could not be saved.', 'wpcredits-program-manager' ) ),
 
 			// Group sessions.
-			'session-created'     => array( 'success', __( 'Your group session is created. Your students can see it and join.', 'wpcredits-program-manager' ) ),
+			'session-created'     => array( 'success', __( 'Your group session is created. Your students can see it and join. The site does not email your students. Tell them.', 'wpcredits-program-manager' ) ),
 			'session-joined'      => array( 'success', __( 'You are on the session. It is in your list above, and there is an invitation in your email.', 'wpcredits-program-manager' ) ),
 			'session-left'        => array( 'success', __( 'You have left that session, and your place is free for somebody else.', 'wpcredits-program-manager' ) ),
 			// A session's Cancel in the session's words: "the slot is free again" is a one-to-one
@@ -1742,7 +1743,7 @@ class WPCPM_Mentor_Calls {
 
 			// A series of sessions (1.108.0).
 			/* translators: %d: how many sessions were planned. */
-			'series-planned'      => array( 'success', __( 'Your %d sessions are planned. Your students can see the series and join it.', 'wpcredits-program-manager' ) ),
+			'series-planned'      => array( 'success', __( 'Your %d sessions are planned. Your students can see the series and join it. The site does not email your students. Tell them.', 'wpcredits-program-manager' ) ),
 			/* translators: %s: a date. */
 			'series-past'         => array( 'error', __( 'One of the dates has passed: %s.', 'wpcredits-program-manager' ) ),
 			/* translators: %s: a date. */

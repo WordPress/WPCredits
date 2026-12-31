@@ -470,6 +470,28 @@ class WPCPM_Agreement_Generate {
 	}
 
 	/**
+	 * The newest document this site made for an institution, when it can still be printed as it was (1.123.160).
+	 *
+	 * A returned or revoked agreement leaves that document superseded, since the signed copy made it history, so its state
+	 * is not asked. The language is: only a document made here carries the one it was printed in. A signed copy that was
+	 * uploaded carries the version and the name of the document it was printed from, and is not one.
+	 *
+	 * No capability check. Every caller decides first, as for `regenerate()`.
+	 *
+	 * @param string $record_id Institutions record ID.
+	 * @return int The post ID, or 0 when there is no document to open.
+	 */
+	public static function printed_for( $record_id ) {
+		foreach ( WPCPM_Institution_Agreement::posts_for( $record_id ) as $post ) {
+			if ( '' !== (string) get_post_meta( $post->ID, WPCPM_Institution_Agreement::META_LANGUAGE, true ) ) {
+				return is_wp_error( self::regenerate( $post->ID ) ) ? 0 : (int) $post->ID;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
 	 * The filename the browser proposes for the PDF.
 	 *
 	 * @param string $name The institution's name as it prints.

@@ -1467,7 +1467,9 @@ JS;
 			array( 'institution-panel', 'paragraph', 'field', '/^Generate the program/', 8 ),
 			array( 'institution-panel', 'paragraph', 'choice group', '/^An Administrator reviews it/', 14 ),
 			array( 'institution-panel', 'list', 'inner fold', '/^Record an agreement/', 24 ),
-			array( 'institution-panel', 'action row', 'paragraph', '/^Your program contact/', 16 ),
+			// Under a returned or a revoked agreement the form over this line ends in what generating does (1.123.160); it ended
+			// in its button until then. The room is the same.
+			array( 'institution-panel', 'muted line', 'paragraph', '/^Your program contact/', 16 ),
 			array( 'institution-import-form', 'muted line', 'table', '/^Columns this import does not read/', 8 ),
 			array( 'institution-import-form', 'file box', 'paragraph', '/^Download a sample list/', 6 ),
 			array( 'institution-import-form', 'error summary', 'field', '/need(s)? a change/', 16 ),

@@ -92,7 +92,7 @@ function esc_html__( $s, $d = null ) { return esc_html( $s ); }
 function esc_attr( $s ) { return esc_html( $s ); }
 function esc_attr__( $s, $d = null ) { return esc_html( $s ); }
 function esc_url( $s ) { return (string) $s; }
-function esc_url_raw( $s ) { return (string) $s; }
+function esc_url_raw( $s, $protocols = array() ) { return array() !== (array) $protocols && 1 === preg_match( '/^([a-z][a-z0-9+.-]*):/i', (string) $s, $scheme ) && ! in_array( strtolower( $scheme[1] ), (array) $protocols, true ) ? '' : (string) $s; }
 function esc_textarea( $s ) { return esc_html( $s ); }
 function selected( $a, $b, $e = true ) { return (string) $a === (string) $b ? ' selected' : ''; }
 function checked( $a, $b = true, $e = true ) { $r = (string) $a === (string) $b ? " checked='checked'" : ''; if ( $e ) { echo $r; } return $r; }
@@ -1036,6 +1036,72 @@ run( 'handle_save (array-shaped values)', array( 'WPCPM_Mentor_Availability', 'h
 $GLOBALS['uid'] = 30;
 $_POST = array( 'mentor' => 20, 'availability' => array() );
 run( 'handle_save (student cannot edit a mentor)', array( 'WPCPM_Mentor_Availability', 'handle_save' ) );
+
+// A day that would be dropped refuses the whole save (1.123.160): it read "Availability saved" with the day missing.
+$GLOBALS['uid'] = 20;
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = array( 'weekly' => array( 1 => array( array( 'start' => '09:00', 'end' => '12:00' ) ) ), 'timezone' => 'Europe/Riga', 'duration' => 30, 'lead_hours' => 24, 'horizon' => 28, 'per_student' => 1, 'blocked' => array(), 'note' => 'Example note', 'meeting_url' => '' );
+WPCPM_Mentor_Availability::set_timezone( 20, 'Europe/Riga' );
+$held_hours = array( $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ], WPCPM_Mentor_Availability::viewer_timezone( 20 )->getName() );
+
+/**
+ * What a posted schedule left behind.
+ *
+ * @param array $availability The posted fields.
+ * @return array Whether what was stored is untouched, what the page is told, and why each box was refused.
+ */
+function refused_hours( array $availability ) {
+	unset( $GLOBALS['umeta'][20][ WPCPM_Flash::META ] );
+	$_POST = array( 'mentor' => 20, 'availability' => $availability );
+	run( 'handle_save (a day that cannot be kept)', array( 'WPCPM_Mentor_Availability', 'handle_save' ) );
+	$pending = $GLOBALS['umeta'][20][ WPCPM_Flash::META ] ?? array();
+	return array(
+		array( $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ], WPCPM_Mentor_Availability::viewer_timezone( 20 )->getName() ) === $GLOBALS['held_hours'],
+		'saved' === ( $pending['availability'] ?? '' ),
+		kept_hours()['problems'],
+	);
+}
+
+/** What the refused schedule kept, read from the store: the class remembers a read for the whole request. */
+function kept_hours() {
+	return $GLOBALS['umeta'][20][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'availability:20' ] ?? array( 'values' => array(), 'problems' => array() );
+}
+$good_day = array( array( 'start' => '10:00', 'end' => '11:00' ), array( 'start' => '', 'end' => '' ) );
+$after    = 'The end time has to be after the start time.';
+check( 'an end before its start refuses the save, the good day beside it included',
+    refused_hours( array( 'timezone' => 'UTC', 'weekly' => array( 2 => $good_day, 3 => array( array( 'start' => '17:00', 'end' => '09:00' ) ) ), 'note' => 'Typed note' ) ),
+    array( true, false, array( 'wpcpm-av-3-0-end' => $after ) ) );
+$typed_hours = kept_hours()['values'];
+check( 'and everything typed is kept, box by box',
+    array_intersect_key( $typed_hours, array_flip( array( 'wpcpm-av-2-0-start', 'wpcpm-av-2-0-end', 'wpcpm-av-3-0-start', 'wpcpm-av-3-0-end', 'timezone', 'note' ) ) ),
+    array( 'wpcpm-av-2-0-start' => '10:00', 'wpcpm-av-2-0-end' => '11:00', 'wpcpm-av-3-0-start' => '17:00', 'wpcpm-av-3-0-end' => '09:00', 'timezone' => 'UTC', 'note' => 'Typed note' ) );
+check( 'an end at its own start refuses it too', refused_hours( array( 'weekly' => array( 7 => array( array( 'start' => '09:00', 'end' => '09:00' ) ) ) ) ), array( true, false, array( 'wpcpm-av-7-0-end' => $after ) ) );
+check( 'one time without the other refuses it, at the empty box',
+    refused_hours( array( 'weekly' => array( 1 => array( array( 'start' => '09:00', 'end' => '' ) ), 5 => array( array( 'start' => '09:00', 'end' => '10:00' ), array( 'start' => '', 'end' => '15:00' ) ) ) ) ),
+    array( true, false, array( 'wpcpm-av-1-0-end' => 'Add an end time, or empty the start time.', 'wpcpm-av-5-1-start' => 'Add a start time, or empty the end time.' ) ) );
+check( 'a time that cannot be read refuses it, at its own box', refused_hours( array( 'weekly' => array( 4 => array( array( 'start' => '9am', 'end' => '12:00' ) ) ) ) ), array( true, false, array( 'wpcpm-av-4-0-start' => 'Write the time as 09:00.' ) ) );
+check( 'a day off that cannot be read refuses it, named as typed',
+    refused_hours( array( 'weekly' => array( 2 => $good_day ), 'blocked' => weeks_on( 11 ) . "\r\n24 December\r\n" . weeks_on( 12 ) . ', ' . weeks_on( 13 ) ) ),
+    array( true, false, array( 'wpcpm-av-blocked' => '24 December cannot be read as a date. Write it as 2026-12-24.' ) ) );
+check( 'two of them are both named, a date the calendar does not have among them',
+    refused_hours( array( 'blocked' => "2026-02-31; tomorrow" ) ),
+    array( true, false, array( 'wpcpm-av-blocked' => '2026-02-31, tomorrow cannot be read as dates. Write each as 2026-12-24.' ) ) );
+// The link of the calls was dropped without a word too, so students were sent an invitation with no place in it.
+check( 'a meeting link the site cannot use refuses it, at its own box, and is kept as typed',
+    array( refused_hours( array( 'weekly' => array( 2 => $good_day ), 'meeting_url' => ' skype:example ' ) ), kept_hours()['values']['meeting_url'] ?? null ),
+    array( array( true, false, array( 'wpcpm-av-meeting' => 'This link cannot be used. Paste one that starts with https://.' ) ), ' skype:example ' ) );
+
+$_POST = array( 'mentor' => 20, 'availability' => array( 'timezone' => 'UTC', 'weekly' => array( 2 => $good_day, 3 => array( array( 'start' => '', 'end' => '' ) ) ), 'blocked' => weeks_on( 11 ) . "\n" . weeks_on( 12 ) . ' ' . weeks_on( 13 ) . "\n" ) );
+// The next press is a request of its own, with nothing read yet.
+call_user_func( Closure::bind( static function () { self::$taken = array(); }, null, 'WPCPM_Flash' ) );
+run( 'handle_save (every day can be kept)', array( 'WPCPM_Mentor_Availability', 'handle_save' ) );
+$saved_hours = $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ];
+check( 'a save without such a day works as before, and forgets the refusal',
+    array( $saved_hours['weekly'], $saved_hours['blocked'], kept_hours()['problems'], $GLOBALS['umeta'][20][ WPCPM_Flash::META ]['availability'] ?? '' ),
+    array( array( 2 => array( array( 'start' => '10:00', 'end' => '11:00' ) ) ), array( weeks_on( 11 ), weeks_on( 12 ), weeks_on( 13 ) ), array(), 'saved' ) );
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $held_hours[0];
+WPCPM_Mentor_Availability::set_timezone( 20, 'Europe/Riga' );
+unset( $GLOBALS['umeta'][20][ WPCPM_Flash::META ] );
+$_POST = array();
 
 echo "\n=== WPCPM_Student_Report_Form ===\n";
 $GLOBALS['uid'] = 30; $GLOBALS['caps'] = false;

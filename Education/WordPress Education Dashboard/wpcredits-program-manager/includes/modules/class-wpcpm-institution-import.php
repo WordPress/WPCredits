@@ -1163,13 +1163,13 @@ final class WPCPM_Institution_Import {
 	 * Clean one row and give it a verdict.
 	 *
 	 * **The rule the whole method follows**: a field a record cannot be created without refuses
-	 * the row when it fails; an optional field that fails is dropped, named in `warnings`, and
-	 * the row goes on. So a mistyped field of study costs a school one column and not one
+	 * the row when it fails; an optional field that fails is dropped, named in `warnings`, kept as
+	 * it was typed in `left_out` (reason => what was typed), and the row goes on. So a mistyped field of study costs a school one column and not one
 	 * student, while a name that is not a name costs them the row, which is the only honest
 	 * answer when the record would carry it.
 	 *
 	 * @param array $raw One row from `parse()`.
-	 * @return array The row with `verdict`, `problems` and `warnings`, plus `email_key` and
+	 * @return array The row with `verdict`, `problems`, `warnings` and `left_out`, plus `email_key` and
 	 *               `handle` for the duplicate ladder to compare on.
 	 */
 	public static function clean_row( array $raw ) {
@@ -1185,6 +1185,7 @@ final class WPCPM_Institution_Import {
 			'verdict'        => self::OK,
 			'problems'       => array(),
 			'warnings'       => array(),
+			'left_out'       => array(),
 			// Written by the ladder, and present from the start so every row has one shape:
 			// `detail` is what the institution is shown about this verdict, `manager_reason` is
 			// what only a program manager sees. A renderer reading a key that exists on some
@@ -1244,12 +1245,14 @@ final class WPCPM_Institution_Import {
 		$profile = isset( $raw['profile'] ) ? trim( (string) $raw['profile'] ) : '';
 
 		if ( '' !== $profile ) {
-			$handle = WPCPM_Mentors_Sync::wporg_username( $profile );
+			$handle = self::handle_typed( $profile );
 
 			if ( '' === $handle ) {
 				// Optional, so the row survives without it. Named, because a school that pasted
 				// a column of profiles would otherwise never learn that none of them were read.
 				$row['warnings'][] = 'profile_unreadable';
+
+				$row['left_out']['profile_unreadable'] = self::as_typed( $profile );
 			} else {
 				$row['handle'] = $handle;
 				// Stored canonically rather than as typed. The base holds these as URLs, the
@@ -1269,6 +1272,8 @@ final class WPCPM_Institution_Import {
 				// for the whole record. Dropping the field is what keeps one misspelling from
 				// costing the school the student.
 				$row['warnings'][] = 'field_of_study_unknown';
+
+				$row['left_out']['field_of_study_unknown'] = self::as_typed( $study );
 			} else {
 				$row['field_of_study'] = $matched;
 			}
@@ -1283,8 +1288,12 @@ final class WPCPM_Institution_Import {
 				// is dropped rather than refusing a student their place over a staff member's
 				// name in the wrong column.
 				$row['warnings'][] = 'tutor_rejected';
+
+				$row['left_out'][ self::is_formula( $tutor ) ? 'tutor_formula' : 'tutor_control' ] = self::as_typed( $raw_tutor );
 			} elseif ( mb_strlen( $tutor ) > self::MAX_TUTOR ) {
 				$row['warnings'][] = 'tutor_too_long';
+
+				$row['left_out']['tutor_too_long'] = self::as_typed( $raw_tutor );
 			} else {
 				$row['tutor'] = $tutor;
 			}
@@ -2221,6 +2230,40 @@ final class WPCPM_Institution_Import {
 		$value = preg_replace( '/\s+/u', ' ', $value );
 
 		return trim( (string) $value );
+	}
+
+	/**
+	 * The WordPress.org username a school typed for a student's profile: one username, an @handle, or an address on
+	 * wordpress.org. Anything else is none (1.123.160): the reader of the profiles on record drops what a username cannot
+	 * hold, so words and another site's address came back as somebody's username and were saved as the student's profile.
+	 *
+	 * @param string $typed The cell, trimmed.
+	 * @return string The username in small letters, or ''.
+	 */
+	private static function handle_typed( $typed ) {
+		$typed = trim( $typed, " \t<>" );
+
+		$ours  = '/(?:^|\.)wordpress\.org$/i';
+
+		// Another site's address, or the site's own name with nobody's after it.
+		if ( ( 1 === preg_match( '#^(?:https?://)?([^/\s@]+\.[^/\s@]+)/#i', $typed, $host ) && 1 !== preg_match( $ours, $host[1] ) ) || 1 === preg_match( $ours, $typed ) ) {
+			return '';
+		}
+
+		return WPCPM_Mentors_Sync::typed_username( $typed );
+	}
+
+	/**
+	 * A cell the import leaves out, as it was typed, for the sentence that names it: on one line, and its first
+	 * characters when it is a paragraph. Its tags stay, so a caller escapes it where it prints it.
+	 *
+	 * @param string $raw The cell.
+	 * @return string
+	 */
+	private static function as_typed( $raw ) {
+		$typed = trim( (string) preg_replace( '/[\s\p{Cc}]+/u', ' ', (string) $raw ) );
+
+		return mb_strlen( $typed ) > self::MAX_TUTOR ? trim( mb_substr( $typed, 0, self::MAX_TUTOR ) ) . '...' : $typed;
 	}
 
 	/**

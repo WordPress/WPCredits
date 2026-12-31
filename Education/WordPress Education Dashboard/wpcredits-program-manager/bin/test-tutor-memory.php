@@ -1336,6 +1336,27 @@ ck( 'Need help? off: consolidation does nothing, makes no queries or calls, and 
 	array( 0, 0, 0, array( 'Kept while Need help off' ) ) );
 $GLOBALS['opts']['settings']['handbook_enabled'] = true;
 
+// The AI Mentor's own switch: no new notes and no call, and the notes there are stay, through the run and the daily purge.
+$GLOBALS['opts']['settings']['tutor_on'] = false;
+script( says( '{"profile":{"mastered":["Should not run"],"shaky":[],"preferences":[],"blockers":[]},"summary":"No."}' ) );
+$off_run = mem( 'consolidate' );
+mem( 'run_purge' );
+ck( 'the AI Mentor switched off: no call, no new note, and the notes kept',
+	array( $off_run, count( $GLOBALS['seen'] ), mem( 'get_profile', 1 )['mastered'] ?? null ), array( 0, 0, array( 'Kept while Need help off' ) ) );
+unset( $GLOBALS['opts']['settings']['tutor_on'] );
+
+// Whom a change of Who can use the AI Mentor would cost their notes: asked before the save, counted as the nightly run counts.
+fresh_tables();
+mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'One' ) ) );
+mem( 'save_summary', 2, 'recSTUDENT0000002', '2026-12-06', 'Two.' );
+$would = static function ( array $change ) { return mem( 'losing', array_merge( WPCPM_Settings::get(), $change ) ); };
+ck( 'a list that leaves students out costs those who have notes theirs, and only those who may use it now',
+	array( $would( array() ), $would( array( 'tutor_accounts' => 'student-two' ) ), $would( array( 'tutor_accounts' => '' ) ), $would( array( 'tutor_accounts' => '', 'tutor_open' => 'students' ) ), $would( array( 'tutor_on' => false ) ) ),
+	array( array(), array( 1 ), array( 1, 2 ), array(), array() ) );
+$GLOBALS['opts']['settings']['tutor_accounts'] = 'student-one';
+ck( 'somebody already off the list is not counted again', $would( array( 'tutor_accounts' => '' ) ), array( 1 ) );
+$GLOBALS['opts']['settings']['tutor_accounts'] = "student-one\nstudent-two";
+
 // Unlisted account, missing user, non-student role, and student with no Students record.
 fresh_tables();
 make_user( 8, 'no-record-student', array( 'wpcpm_student' ), array( 'wpcpm_view_student_content' ), 'no-record@example.org' );

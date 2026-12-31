@@ -154,6 +154,9 @@ class WPCPM_Settings {
 			// Whether a student may send a question Need help? could not answer to their mentor
 			// (AI Mentor R2). Off until mentors are told.
 			'handbook_to_mentors'           => false,
+			// The AI Mentor's own switch. Off, it answers nobody and writes no new notes, and whom it is open to stays
+			// as it was, so the nightly run deletes nobody's notes.
+			'tutor_on'                      => true,
 			// The AI Mentor, the tutor chat on the Student Report Card (AI Mentor R3): the logins it is
 			// open to, one a line, and nobody while the box is empty; and how many messages one student
 			// may send a day. Its persona is long text and lives in its own option.
@@ -391,7 +394,8 @@ class WPCPM_Settings {
 	 * so the Save on one card cannot switch off a box, or reset a rule, that another card draws. Every
 	 * setting is in exactly one scope, and the Mail tab, which saves nothing, has none
 	 * (bin/test-settings.php holds both). The tables and columns no screen drew sit with the
-	 * rest of the connection; `advanced-options` holds the other settings that had no control.
+	 * rest of the connection; `advanced-tab` holds the other settings that had no control, and
+	 * `people-record` the switch of the students' and mentors' record, alone.
 	 *
 	 * **A scope's name is never used again for another set.** A page opened before a set changed
 	 * posts the old name with the old set's boxes. Read as the new set, every box that page did not
@@ -528,6 +532,7 @@ class WPCPM_Settings {
 				'handbook_to_mentors',
 			),
 			'ai-mentor'                  => array(
+				'tutor_on',
 				'tutor_open',
 				'tutor_accounts',
 				'tutor_turns',
@@ -547,10 +552,10 @@ class WPCPM_Settings {
 				'mcp_people_per_hour',
 				'mcp_log_days',
 			),
-			'advanced-options'           => array(
+			// Another set than 1.123.144's, so another name: the record's switch left it for a form of its own.
+			'advanced-tab'               => array(
 				'institutions_on_site',
 				'people_shadow',
-				'people_on_site',
 				'auto_sync',
 				'institution_new_stage',
 				'institution_active_stages',
@@ -563,6 +568,9 @@ class WPCPM_Settings {
 				'agreement_generations_per_day',
 				'agreement_discard_days',
 				'invite_retention_days',
+			),
+			'people-record'              => array(
+				'people_on_site',
 			),
 			'tool:duplicate-finder'      => array(
 				'duplicate_delete_enabled',
@@ -676,7 +684,9 @@ class WPCPM_Settings {
 			foreach ( self::defaults() as $key => $default ) {
 				if ( ! isset( $reads[ $key ] ) ) {
 					unset( $input[ $key ] );
-				} elseif ( is_bool( $default ) && ! array_key_exists( $key, $input ) ) {
+				} elseif ( is_bool( $default ) && ! array_key_exists( $key, $input ) && ( null === $drawn || isset( $drawn[ $key ] ) ) ) {
+					// Unticked: a box posts nothing then. A form that says what it drew and does not name this box was
+					// open since before the box existed (1.123.160), and the setting stays as stored.
 					$input[ $key ] = false;
 				}
 			}
@@ -1070,6 +1080,10 @@ class WPCPM_Settings {
 
 		if ( array_key_exists( 'handbook_to_mentors', $input ) ) {
 			$clean['handbook_to_mentors'] = ! empty( $input['handbook_to_mentors'] );
+		}
+
+		if ( array_key_exists( 'tutor_on', $input ) ) {
+			$clean['tutor_on'] = ! empty( $input['tutor_on'] );
 		}
 
 		if ( array_key_exists( 'tutor_memory', $input ) ) {

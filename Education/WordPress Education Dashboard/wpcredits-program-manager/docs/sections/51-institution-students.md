@@ -11,7 +11,7 @@ First tell the students that you share their names and email addresses with the 
 
 Each student gets an email when their place is ready. Do not send them to the registration form as well. That makes a second record.
 
-**If it goes wrong:** A row that cannot be created says why. No **Enroll students** in the menu? Write to your contact at the program.
+**If it goes wrong:** A row that cannot be created says why. A row that leaves a detail out says which one. No **Enroll students** in the menu? Write to your contact at the program.
 
 ### See how a student is doing
 

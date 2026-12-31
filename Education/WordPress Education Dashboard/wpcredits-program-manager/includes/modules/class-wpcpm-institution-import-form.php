@@ -386,6 +386,7 @@ final class WPCPM_Institution_Import_Form {
 		);
 
 		$out .= WPCPM_UI::columns( $list ? self::list_fields( $record, $value, $said ) : self::student_fields( $record, $value, $said ) )
+			. ( $list ? self::studies_fold() : '' )
 			. WPCPM_UI::actions(
 				array(
 					WPCPM_UI::button(
@@ -486,6 +487,17 @@ final class WPCPM_Institution_Import_Form {
 				)
 			),
 		);
+	}
+
+	/**
+	 * The nine fields of study as a list must spell them, in a closed fold: a page that takes a list offers no picker.
+	 *
+	 * @return string Escaped markup.
+	 */
+	private static function studies_fold() {
+		return WPCPM_UI::inner_open( array( 'title' => __( 'The nine fields of study, as they must be spelled', 'wpcredits-program-manager' ) ) )
+			. WPCPM_UI::checklist( WPCPM_Institution_Student_Form::choices( 'field_of_study' ) )
+			. WPCPM_UI::inner_close();
 	}
 
 	/**
@@ -676,13 +688,61 @@ final class WPCPM_Institution_Import_Form {
 		}
 
 		$counts = self::counts( $rows );
-
-		return sprintf(
+		$said   = sprintf(
 			/* translators: 1: how many students would be created, 2: how many rows the list held. */
 			__( '%1$s of %2$s rows can be created.', 'wpcredits-program-manager' ),
 			number_format_i18n( $counts['ok'] ),
 			number_format_i18n( count( $rows ) )
 		);
+		$less = count( array_filter( array_map( array( __CLASS__, 'left_out' ), $rows ) ) );
+
+		if ( $less > 0 ) {
+			$said .= ' ' . sprintf(
+				/* translators: %s: how many of the rows that can be created leave a detail out. */
+				_n( '%s row leaves something out.', '%s rows leave something out.', $less, 'wpcredits-program-manager' ),
+				number_format_i18n( $less )
+			);
+		}
+
+		return $said;
+	}
+
+	/**
+	 * What a row that can be created leaves out, a sentence each: what was typed, and why it is not kept (1.123.160).
+	 * Not escaped. None for a row that is not created, which says why in place of its verdict, and none for a list
+	 * checked before the import kept what was typed.
+	 *
+	 * @param array $row A checked row.
+	 * @return string[]
+	 */
+	private static function left_out( array $row ) {
+		$verdict = isset( $row['verdict'] ) ? (string) $row['verdict'] : WPCPM_Institution_Import::OK;
+
+		if ( empty( $row['left_out'] ) || ! in_array( $verdict, array( WPCPM_Institution_Import::OK, WPCPM_Institution_Import::NEAR_NAME ), true ) ) {
+			return array();
+		}
+
+		$words = array(
+			/* translators: %s: what was typed for the WordPress.org profile. */
+			'profile_unreadable'     => __( 'Left out: the profile "%s" is not a WordPress.org username or profile address.', 'wpcredits-program-manager' ),
+			/* translators: %s: what was typed for the field of study. */
+			'field_of_study_unknown' => __( 'Left out: the field of study "%s" is not one of the nine.', 'wpcredits-program-manager' ),
+			/* translators: %s: what was typed for the tutor. */
+			'tutor_formula'          => __( 'Left out: the tutor "%s" starts with =, +, @ or a minus sign, which a spreadsheet reads as a formula.', 'wpcredits-program-manager' ),
+			/* translators: %s: what was typed for the tutor. */
+			'tutor_control'          => __( 'Left out: the tutor "%s" has a line break, a tab or a | in it.', 'wpcredits-program-manager' ),
+			/* translators: 1: what was typed for the tutor, 2: the longest a tutor's name may be, in characters. */
+			'tutor_too_long'         => __( 'Left out: the tutor "%1$s" is longer than %2$s characters.', 'wpcredits-program-manager' ),
+		);
+		$out   = array();
+
+		foreach ( (array) $row['left_out'] as $why => $typed ) {
+			if ( isset( $words[ $why ] ) ) {
+				$out[] = sprintf( $words[ $why ], (string) $typed, number_format_i18n( WPCPM_Institution_Import::MAX_TUTOR ) );
+			}
+		}
+
+		return $out;
 	}
 
 	/**
@@ -830,8 +890,22 @@ final class WPCPM_Institution_Import_Form {
 			__( 'Create %1$s student records on the %2$s program, starting %3$s. No email is sent now. The program emails each student when their place is set up, and they receive their login when their account is created. Do not send these students to the registration form; it would create a second record.', 'wpcredits-program-manager' ),
 			number_format_i18n( $creating ),
 			WPCPM_Program::label( isset( $values['status'] ) ? (string) $values['status'] : '' ),
-			isset( $values['start'] ) ? (string) $values['start'] : ''
+			self::start_day( $batch )
 		);
+	}
+
+	/**
+	 * A batch's start date in words, as the rest of the site writes a day.
+	 *
+	 * Noon in UTC, so the day is the one typed whatever the site's clock says.
+	 *
+	 * @param array $batch The batch.
+	 * @return string '' when the batch holds none.
+	 */
+	private static function start_day( array $batch ) {
+		$at = strtotime( (string) ( $batch['values']['start'] ?? '' ) . ' 12:00:00 UTC' );
+
+		return ! empty( $batch['values']['start'] ) && false !== $at ? (string) wp_date( (string) get_option( 'date_format', 'F j, Y' ), $at, new DateTimeZone( 'UTC' ) ) : '';
 	}
 
 	/**
@@ -843,11 +917,11 @@ final class WPCPM_Institution_Import_Form {
 	 */
 	private static function question_html( array $batch, $question ) {
 		$html  = esc_html( $question );
-		$start = isset( $batch['values']['start'] ) ? esc_html( (string) $batch['values']['start'] ) : '';
+		$start = esc_html( self::start_day( $batch ) );
 		$at    = '' !== $start ? strrpos( $html, $start ) : false;
 
 		// The date is the sentence's last placeholder, so its last occurrence is the date.
-		return false === $at ? $html : substr( $html, 0, $at ) . WPCPM_UI::whole( (string) $batch['values']['start'] ) . substr( $html, $at + strlen( $start ) );
+		return false === $at ? $html : substr( $html, 0, $at ) . WPCPM_UI::whole( self::start_day( $batch ) ) . substr( $html, $at + strlen( $start ) );
 	}
 
 	/**
@@ -900,10 +974,11 @@ final class WPCPM_Institution_Import_Form {
 	}
 
 	/**
-	 * What one row shows: its line, its name (today's words for none), its address and what happens to it.
+	 * What one row shows: its line, its name (today's words for none), its address, what happens to it, and what of it
+	 * is left out.
 	 *
 	 * @param array $row A checked row.
-	 * @return array{line: int, name: string, named: bool, email: string, says: string}
+	 * @return array{line: int, name: string, named: bool, email: string, says: string, less: string[]}
 	 */
 	private static function row_cells( array $row ) {
 		$named = isset( $row['name'] ) && '' !== $row['name'];
@@ -914,6 +989,7 @@ final class WPCPM_Institution_Import_Form {
 			'named' => $named,
 			'email' => isset( $row['email'] ) ? (string) $row['email'] : '',
 			'says'  => self::verdict_sentence( $row ),
+			'less'  => self::left_out( $row ),
 		);
 	}
 
@@ -949,7 +1025,8 @@ final class WPCPM_Institution_Import_Form {
 
 	/**
 	 * Rows as the check table on the parts: each row's line, its name through `WPCPM_UI::breakable()` (today's words in
-	 * the empty kind when it has none), its address and what happens to it, in words. It stacks under 800px of main area.
+	 * the empty kind when it has none), its address and what happens to it, in words, each detail left out on a line under
+	 * that. It stacks under 800px of main area.
 	 *
 	 * @param array $rows Checked rows.
 	 * @return string Escaped markup.
@@ -960,11 +1037,17 @@ final class WPCPM_Institution_Import_Form {
 
 		foreach ( $rows as $row ) {
 			$cells = self::row_cells( $row );
-			$out  .= WPCPM_UI::row_open()
+			$less  = '';
+
+			foreach ( $cells['less'] as $line ) {
+				$less .= WPCPM_UI::cell_sub( '', WPCPM_UI::breakable( $line ) );
+			}
+
+			$out .= WPCPM_UI::row_open()
 				. WPCPM_UI::cell( $columns[0], esc_html( number_format_i18n( $cells['line'] ) ) )
 				. WPCPM_UI::cell( $columns[1], WPCPM_UI::breakable( $cells['name'] ), $cells['named'] ? '' : 'empty' )
 				. WPCPM_UI::cell( $columns[2], esc_html( $cells['email'] ) )
-				. WPCPM_UI::cell( $columns[3], esc_html( $cells['says'] ) )
+				. WPCPM_UI::cell( $columns[3], esc_html( $cells['says'] ) . $less )
 				. WPCPM_UI::row_close();
 		}
 

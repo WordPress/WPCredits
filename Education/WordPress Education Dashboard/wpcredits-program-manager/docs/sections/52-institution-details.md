@@ -6,7 +6,7 @@
 2. Print it or save it as a PDF, and have it signed by a person who can sign for your institution.
 3. On the same page, choose the signed PDF, tick the box and press **Upload the signed agreement**.
 
-You get an email with the answer. If the agreement comes back with a note, correct it and upload it again.
+You get an email with the answer. If the agreement comes back with a note, correct it and upload it again. If you need the document, press **Open that document again** or **Generate the agreement** under the upload form.
 
 ### Change your institution's details
 

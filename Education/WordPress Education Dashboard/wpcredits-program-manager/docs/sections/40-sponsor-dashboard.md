@@ -9,7 +9,7 @@ The program makes your account and sends you an email, **Your sponsor account is
 | **Overview** | Start here. **Waiting for you** lists what to do now |
 | **Your sponsorship** | See what your sponsorship includes, when the program has turned it on |
 | **Offers** | Make offers, add codes and write posts |
-| **Students reached** | See how many people used each offer |
+| **People reached** | See how many people used your offers, and how many are students |
 | **Mentors to sponsor** | See the mentors you sponsor, and those who look for a sponsor |
 | **Your company** | Change your details and logo, and see who has an account |
 | **Agreement** | Upload the signed agreement |

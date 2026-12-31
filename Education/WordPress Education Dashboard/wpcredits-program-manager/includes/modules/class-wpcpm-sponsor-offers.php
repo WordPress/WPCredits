@@ -1078,7 +1078,7 @@ final class WPCPM_Sponsor_Offers {
 	 * @param array|null $existing The offer being edited, or null for a new one.
 	 * @param string[]   $drawn    Which of title, text and instructions were posted back as they were drawn.
 	 * @return array `ok`, `fields`, `reason` ('' or the field that failed: title, title_long, text_long,
-	 *               instructions_long, url, kind, expires) and `over` (how many characters a long field is over).
+	 *               instructions_long, url, kind, expires, expires_past) and `over` (how many characters a long field is over).
 	 */
 	public static function clean( array $raw, $existing = null, array $drawn = array() ) {
 		$refuse = static function ( $reason, $over = 0 ) {
@@ -1174,6 +1174,12 @@ final class WPCPM_Sponsor_Offers {
 			// turned into a timestamp: the last day is the sponsor's calendar day, not a moment.
 			if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $expires, $m ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
 				return $refuse( 'expires' );
+			}
+
+			// A day that is already over would end the offer before it began (1.123.160). The day an offer was saved
+			// with may pass, and the rest of that offer can still be changed, so it is asked only of another day.
+			if ( strcmp( $expires, wp_date( 'Y-m-d' ) ) < 0 && ( ! is_array( $existing ) || $expires !== (string) $existing['expires'] ) ) {
+				return $refuse( 'expires_past' );
 			}
 		}
 
@@ -1888,6 +1894,7 @@ final class WPCPM_Sponsor_Offers {
 			'instructions_long' => 'instructions',
 			'url'               => 'url',
 			'expires'           => 'expires',
+			'expires_past'      => 'expires',
 		);
 
 		return isset( $fields[ $reason ] ) ? $fields[ $reason ] : '';
@@ -1939,10 +1946,11 @@ final class WPCPM_Sponsor_Offers {
 		}
 
 		$sentences = array(
-			'title'   => __( 'Give the offer a title.', 'wpcredits-program-manager' ),
-			'url'     => __( 'Give the link without a user name or password in it.', 'wpcredits-program-manager' ),
-			'kind'    => __( 'The kind cannot change once the offer holds codes or claims.', 'wpcredits-program-manager' ),
-			'expires' => __( 'Write the last day as YYYY-MM-DD.', 'wpcredits-program-manager' ),
+			'title'        => __( 'Give the offer a title.', 'wpcredits-program-manager' ),
+			'url'          => __( 'Give the link without a user name or password in it.', 'wpcredits-program-manager' ),
+			'kind'         => __( 'The kind cannot change once the offer holds codes or claims.', 'wpcredits-program-manager' ),
+			'expires'      => __( 'Write the last day as YYYY-MM-DD.', 'wpcredits-program-manager' ),
+			'expires_past' => __( 'The last day has already passed. Choose today or a later day, or leave the box empty.', 'wpcredits-program-manager' ),
 		);
 
 		return isset( $sentences[ $reason ] ) ? $sentences[ $reason ] : '';

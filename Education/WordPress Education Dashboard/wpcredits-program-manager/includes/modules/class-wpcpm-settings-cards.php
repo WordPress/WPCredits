@@ -220,7 +220,7 @@ final class WPCPM_Settings_Cards {
 			'student-mentor-emails' => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
 			'mail-contact'          => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
 			'areas'                 => __( 'It counts for institutions that arrive from now on. The ones already assigned stay where they are.', 'wpcredits-program-manager' ),
-			'ai-mentor'             => __( 'It applies from the next message on. The next nightly run deletes the AI Mentor notes of students who can no longer use it.', 'wpcredits-program-manager' ),
+			'ai-mentor'             => __( 'It applies from the next message on. If a change would cost students their AI Mentor notes, you are asked first.', 'wpcredits-program-manager' ),
 			'answer-models'         => __( 'It applies from the next question on. If the provider does not offer the model, students lose the AI Mentor until you save one that it offers.', 'wpcredits-program-manager' ),
 		);
 
@@ -744,7 +744,8 @@ final class WPCPM_Settings_Cards {
 			// While the old connection keeps the record, its sync makes the mentors' accounts too, about ninety on
 			// a first run, and this box emails them all.
 			self::site_keeps_people()
-				? __( 'While this is off, invite people yourself, under Students and under Mentors.', 'wpcredits-program-manager' )
+				// A mentor's account is made when the application is approved, and `WPCPM_Mentor_Activation` invites it whatever this says.
+				? __( 'While this is off, invite students yourself, under Students. A new mentor gets this email either way, when their application is approved.', 'wpcredits-program-manager' )
 				: __( 'It emails each new mentor too. A first sync makes about ninety accounts at once.', 'wpcredits-program-manager' ),
 			$settings
 		);
@@ -1367,7 +1368,7 @@ final class WPCPM_Settings_Cards {
 	 * @param string $name The setting.
 	 * @return mixed Null when it was not refused.
 	 */
-	private static function typed( $name ) {
+	public static function typed( $name ) {
 		return isset( self::$kept['values'][ $name ] ) ? self::$kept['values'][ $name ] : null;
 	}
 

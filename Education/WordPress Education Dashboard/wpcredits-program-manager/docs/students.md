@@ -129,7 +129,7 @@ Complete **Finishing up** only when your work and your report are done. It tells
 1. Check that every row in **Report form** is done.
 2. Complete the last feedback form, **Finishing up**.
 
-An Administrator then confirms that you graduated, and you get an email. While you wait, your status says **Pending graduation**, and you are still on the program. Your certificate code is on your Student Report Card.
+An Administrator then confirms that you graduated, and you get an email. While you wait, your status says **Pending graduation**, and you are still on the program. **Overview** says when your certificate code is ready. Press **See the code** there.
 
 ### Take a break or leave
 
@@ -137,7 +137,7 @@ Tell your mentor. If you leave and want to come back, reply to the email about l
 
 ### Take an offer or join an event
 
-- Open **Tools and resources** and press **Get my code** or **Show me the code**. If it does not work, press **Report a problem with this code**. The program gets an email and can reply to you.
+- Open **Tools and resources** and press **Get my code** or **Show me the code**. The code, its instructions and a **Copy** button are under **Your codes**. If it does not work, press **Report a problem with this code**. The program gets an email and can reply to you.
 - Open **Events** and press **Join**. You get an email with a file for your calendar.
 
 ## Signing in

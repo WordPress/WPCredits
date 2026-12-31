@@ -261,6 +261,12 @@ if ( ! class_exists( 'WPCPM_Institution_Agreement' ) ) {
 			$row = get_option( 'wpcpm_agreement_' . trim( (string) $record_id ) );
 			return is_array( $row ) ? $row : null;
 		}
+		/** One school's documents, newest first, as the real `posts_for()` reads them. */
+		public static function posts_for( $record_id ) {
+			return array_values( array_filter( array_reverse( $GLOBALS['posts'], true ), static function ( $post ) use ( $record_id ) {
+				return (string) $record_id === (string) get_post_meta( $post->ID, self::META_INSTITUTION, true );
+			} ) );
+		}
 		/** The index row kept in step (R2, Task 13), at its contract: every call, as made. */
 		public static function keep_index( $record, array $changed, $confirm = '' ) {
 			$GLOBALS['kept_index'][] = array( $record, $changed, $confirm );
@@ -1355,6 +1361,44 @@ $_POST[ WPCPM_Agreement_Generate::FIELD_NAME ] = 'Universidad Example';
 // The other half of putting the fence after the Regenerate branch: an institution that has
 // signed is exactly when somebody asks to see the template it was given.
 ck( 'and an institution that has signed can still be shown the template it printed', WPCPM_Agreement_Generate::generate(), $doc );
+
+/* ---- the document a school can open again (1.123.160) -------------------- */
+
+echo "\n=== The newest document this site made for a school, while it can still be printed ===\n";
+
+/** `printed_for()`, or a word when the class has no such method. */
+function printed_for( $record ) {
+	return method_exists( 'WPCPM_Agreement_Generate', 'printed_for' ) ? WPCPM_Agreement_Generate::printed_for( $record ) : 'no printed_for()';
+}
+
+/** One document the site made: its state, its version, its language, the name on it. */
+function seed_printed( $record, $state, $version, $name = 'Universidad Example' ) {
+	$id = seed_agreement( $record, $state, 'template' );
+	update_post_meta( $id, WPCPM_Institution_Agreement::META_LANGUAGE, 'en' );
+	update_post_meta( $id, WPCPM_Institution_Agreement::META_TEMPLATE_VERSION, $version );
+	update_post_meta( $id, WPCPM_Institution_Agreement::META_NAME_ON_DOCUMENT, $name );
+	return $id;
+}
+
+reset_world();
+ck( 'a school with no document has none to open', printed_for( 'recMEMBEROWN00001' ), 0 );
+
+// The signed copy a school uploads carries the version and the name of the document it was printed from, and no
+// language: it is a file somebody sent, not a document this site made.
+$copy = seed_agreement( 'recMEMBEROWN00001', 'returned', 'template' );
+update_post_meta( $copy, WPCPM_Institution_Agreement::META_TEMPLATE_VERSION, $version );
+update_post_meta( $copy, WPCPM_Institution_Agreement::META_NAME_ON_DOCUMENT, 'Universidad Example' );
+seed_agreement( 'recMEMBEROWN00001', 'returned', 'own' );
+ck( 'an uploaded copy is not one, on the program\'s template or on its own', printed_for( 'recMEMBEROWN00001' ), 0 );
+
+$older = seed_printed( 'recMEMBEROWN00001', 'superseded', $version );
+$newer = seed_printed( 'recMEMBEROWN00001', 'superseded', $version, 'Universidad Example Norte' );
+seed_agreement( 'recMEMBEROWN00001', 'returned', 'template' );
+ck( 'the newest document made is, once the signed copy has made it history', printed_for( 'recMEMBEROWN00001' ), $newer );
+ck( 'and only for its own school', printed_for( 'recOTHERPLACE0001' ), 0 );
+
+$moved = seed_printed( 'recMEMBEROWN00001', 'superseded', '2001-01-01' );
+ck( 'a document of an older template cannot be printed as it was, so there is none to open', array( printed_for( 'recMEMBEROWN00001' ), is_wp_error( WPCPM_Agreement_Generate::regenerate( $moved ) ) ), array( 0, true ) );
 
 /* ---- the handler: a template the merge refuses -------------------------- */
 

@@ -149,7 +149,7 @@ $wpcpm_placeholders = static function () use ( $wpcpm_day ) {
 		),
 		'interest'           => array(
 			'means'     => __( 'What the sponsor asked, as the dated line the sponsor\'s record keeps: the day, who pressed, and the request, for example "wants to move to Backer" or "wants to renew as Champion". The email needs it, in its body.', 'wpcredits-program-manager' ),
-			// A line Talk to your program contact files, the one press that files one since the Offer
+			// A line the Sponsorship card's button files, the one press that files one since the Offer
 			// more card, whose lines also named the ways ticked and the events, left the Sponsor
 			// Dashboard in 1.123.22.
 			'example'   => static function () {
@@ -529,7 +529,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'reinstated_on' ), array() ),
 	),
 	'sponsor-interest'             => array(
-		'trigger'      => __( 'When a sponsor presses Talk to your program contact on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a sponsor presses Talk to your program contact or Renew on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: company name. */
 			__( '[%1$s] %2$s would like to support the program', 'wpcredits-program-manager' ),

@@ -371,6 +371,7 @@ class WPCPM_Student_Report_Form {
 	public static function shown_key( $id ) { return ''; }
 	public static function tracks_of( $id ) { return array(); }
 	public static function hours_unlogged( $student, $program ) { return false; }
+	public static function code_row( $id ) { return null; }
 	public static function user_can_edit( $id ) { return false; }
 	public static function message( $status ) { return array( 'info', '' ); }
 }

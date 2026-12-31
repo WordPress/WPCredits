@@ -1195,6 +1195,45 @@ fresh();
 post_as( 7, 'now', array( 'wpcpm_details_name' => 'Smuggled', 'wpcpm_details_contact_role' => 'Dean of Studies' ) );
 ck( 'a key of the other group posted to a form is not read', array( $GLOBALS['index'][ A ]['name'], $GLOBALS['records'][ A ]['contact_role'] ), array( 'Universidad Ejemplo ', 'Dean of Studies' ) );
 
+echo "\n=== One detail corrected without filling in the others (1.123.160) ===\n";
+
+/** The school with no contact role, no languages and nobody named to sign on record. */
+function bare_school() {
+	fresh();
+	$GLOBALS['records'][ A ] = array( 'credits_page' => 'https://ejemplo.edu/credits' );
+}
+
+foreach ( array( 7 => member_back(), 1 => manager_back() ) as $who => $lands ) {
+	bare_school();
+	$out = post_as( $who, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two' ), A, array( 'wpcpm_details_student_languages' => array() ) );
+	ck( ( 1 === $who ? 'an Administrator' : 'a school' ) . ' with no languages and no contact role on record changes the contact\'s name alone', array( $out, $GLOBALS['index'][ A ]['contact_person'], count( $GLOBALS['patched'] ), count( audit( A, 'details_saved' ) ) ), array( $lands, 'Contact Two', 1, 1 ) );
+	ck( 'and nothing is written over what was empty', $GLOBALS['records'][ A ], array( 'credits_page' => 'https://ejemplo.edu/credits' ) );
+}
+
+fresh();
+$GLOBALS['index'][ A ]['website'] = '';
+$out                              = post_as( 7, 'checked', array( 'wpcpm_details_city' => 'Heredia' ) );
+ck( 'the details an Administrator checks are asked for one at a time too: the website stays empty', array( $out, array_keys( requests()[ array_key_last( requests() ) ]['changes'] ?? array() ) ), array( member_back(), array( 'city' ) ) );
+
+bare_school();
+other_tab(
+	static function () {
+		return post_as( 8, 'now', array( 'wpcpm_details_contact_role' => 'Registrar', 'wpcpm_details_student_languages' => array( 'French' ) ) );
+	}
+);
+$out = post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two' ), A, array( 'wpcpm_details_student_languages' => array() ) );
+ck( 'an answer another account gave while this post waited is not emptied by it', array( $out, $GLOBALS['other_tab_out'], $GLOBALS['records'][ A ]['contact_role'], $GLOBALS['records'][ A ]['student_languages'], $GLOBALS['index'][ A ]['contact_person'] ), array( member_back(), member_back(), 'Registrar', array( 'French' ), 'Contact Two' ) );
+
+fresh();
+$GLOBALS['records'][ A ]['student_languages'] = array( 'Spanish' );
+$out  = post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two' ), A, array( 'wpcpm_details_student_languages' => array() ) );
+$form = disclosure( draw( 7 ), 'now' );
+ck( 'a school that unticks its last language is told to tick one, in those words, and keeps what it typed', array( $out, has( $form, 'id="wpcpm-details-student_languages-problem">Tick at least one language.' ), is_open( $form ), box( $form, 'wpcpm_details_contact_person' ), ticked( $form ), $GLOBALS['records'][ A ]['student_languages'], $GLOBALS['index'][ A ]['contact_person'] ), array( fold_back( 'now' ), true, true, 'Contact Two', array(), array( 'Spanish' ), 'Contact One' ) );
+
+bare_school();
+$form = disclosure( draw( 7 ), 'now' );
+ck( 'Required is said of an answer the program holds, not of one that may stay empty', array( has( $form, 'should contact <span class="wpcpm-ui-field__need">Required</span>' ), substr_count( $form, '>Required</span>' ) ), array( true, 1 ) );
+
 echo "\n=== Review Focus 4: Airtable refuses a contact person's save ===\n";
 
 fresh();
@@ -1998,7 +2037,7 @@ $t19_old_pins = array(
 		'representative, filled' => '5f84d22fa763fc31c21a72cb7390a95e',
 		'representative, nothing recorded' => 'af7b866bd5bf3c6173fb6ece3e378308',
 		'representative, long words, six languages, four tracks' => 'f0689d56d6d7b880deb185e4a1bc981a',
-		'representative, the first group refused, typing kept' => 'db0ad61f8ac55c1f0d6d7b3fe2c42062',
+		'representative, the first group refused, typing kept' => 'c8e19573745d54a1b4f43ca44c8b6af8', // 1.123.160: "Tick at least one language." under the languages.
 		'representative, the second group refused, typing kept' => '44be165ba0514639bd9109ee6f8aca40',
 		'representative, a request waiting' => 'e6f1ad0f43560ffde2b48f4892c3c6e3',
 		'representative, long words, a request waiting' => 'eb179dcc4d3df9e7b31dac5819231da8',

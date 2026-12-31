@@ -132,6 +132,7 @@ function in_another_request( callable $step ) {
 	$GLOBALS['umeta_cache']  = $mine;
 	return $out;
 }
+function cache_users( $ids ) {}
 function get_user_by( $field, $value ) {
 	foreach ( $GLOBALS['users'] as $user ) {
 		if ( 'email' === $field && strtolower( $user->user_email ) === strtolower( (string) $value ) ) { return $user; }
@@ -270,6 +271,8 @@ class WPCPM_Mentors_Sync {
 class WPCPM_Mentors_Dashboard { public static function get_mentees( $user_id ) { return array(); } }
 class WPCPM_Students_Sync { public static function get_program( $user_id ) { return $GLOBALS['program'][ (int) $user_id ] ?? array(); } }
 class WPCPM_Students_Dashboard { public static function page_url() { return 'https://example.test/student-report-card/'; } }
+/** The record: who is, or was, a student of the program, as `has_card()` answers it. */
+class WPCPM_People { public static function on_site() { return false; } public static function has_card( $user ) { return in_array( $user->ID, $GLOBALS['has_card'] ?? array(), true ); } }
 require_once __DIR__ . '/stubs/sponsor-card-url.php';
 class WPCPM_Sponsors_Dashboard {
 	const VIEW_ARG         = 'wpcpm_view';
@@ -535,6 +538,39 @@ $GLOBALS['before_add'] = array( WPCPM_Sponsor_Codes::LOCK_PREFIX . $kept, static
 $kept_back = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
 $kept_next = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
 ck( 'a half-saved claim taken back meanwhile is not given: the press is told to try again, and the next one claims anew', array( is_wp_error( $kept_back ) ? $kept_back->get_error_code() : $kept_back, $kept_next['code'], $kept_next['new'] ), array( 'wpcpm_claim_busy', 'BACK-2', true ) );
+
+echo "\n=== How many people, and how many of them students ===\n";
+// Mentors and the program team can claim too, so a page that counts claimants says how many of them are students.
+$R = 'recSPONSOR0000019';
+$GLOBALS['users'] += array(
+	81 => new WP_User( 81, array( 'wpcpm_student' ), 'Example Student One', 'one@example.org' ),
+	82 => new WP_User( 82, array( 'wpcpm_student' ), 'Example Student Two', 'two@example.org' ),
+	83 => new WP_User( 83, array( 'subscriber' ), 'Example Graduate', 'graduate@example.org' ),
+	84 => new WP_User( 84, array( 'wpcpm_mentor' ), 'Example Mentor', 'mentor@example.org' ),
+	85 => new WP_User( 85, array( 'subscriber' ), 'Example Former Mentor', 'former@example.org' ),
+	86 => new WP_User( 86, array( 'wpcpm_mentor' ), 'Example Mentor Who Studied', 'studied@example.org' ),
+	87 => new WP_User( 87, array( 'wpcpm_student' ), 'Example Student Voided', 'voided@example.org' ),
+);
+$GLOBALS['program'] += array_fill_keys( array( 81, 82, 87 ), array( 'program' => 'In Sensei', 'is_past' => false ) );
+$GLOBALS['has_card'] = array( 1, 81, 82, 83, 86, 87 );
+/** An offer of $R whose ledger holds these claims: the person, the year of the claim, and whether it was taken back. */
+function reached_offer( $title, array $claims ) {
+	global $R;
+
+	$offer = WPCPM_Sponsor_Offers::create( $R, array( 'title' => $title, 'kind' => 'shared', 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array( 'mentors', 'managers' ), 'low' => 0, 'expires' => '' ) );
+	$pool  = WPCPM_Sponsor_Codes::read( $offer );
+
+	foreach ( $claims as $claim ) {
+		$pool['claims'][] = array( 'u' => $claim[0], 'i' => WPCPM_Sponsor_Codes::SHARED_INDEX, 'at' => gmmktime( 12, 0, 0, 3, 5, $claim[1] ), 'v' => $claim[2] ?? 0 );
+	}
+
+	WPCPM_Sponsor_Codes::write( $offer, $pool );
+}
+$none_yet = WPCPM_Sponsor_Claims::reach( $R );
+reached_offer( 'Example hosting', array( array( 81, 2026 ), array( 82, 2025 ), array( 84, 2026 ), array( 1, 2026 ), array( 87, 2026, 1 ) ) );
+reached_offer( 'Example course', array( array( 81, 2026 ), array( 82, 2025 ), array( 83, 2025 ), array( 84, 2025 ), array( 85, 2025 ), array( 86, 2026 ), array( 404, 2025 ) ) );
+ck( 'each person is counted once, however many offers they claimed; the students of the program, a graduate too, are counted among them, and a mentor, the program team and an account that is gone are people only; a claim taken back counts nobody', array( $none_yet, WPCPM_Sponsor_Claims::reach( $R ) ), array( array( 'people' => 0, 'students' => 0 ), array( 'people' => 8, 'students' => 3 ) ) );
+ck( 'for one year, the same people as the Overview\'s figure counts', array( WPCPM_Sponsor_Claims::reach( $R, 2026 ), WPCPM_Sponsor_Claims::people_reached( $R ), WPCPM_Sponsor_Claims::reach( $R, 2025 ), WPCPM_Sponsor_Claims::people_reached( $R, 2025 ) ), array( array( 'people' => 4, 'students' => 1 ), 4, array( 'people' => 5, 'students' => 2 ), 5 ) );
 
 echo "\n=== House rules ===\n";
 $claims_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-claims.php' );

@@ -1456,6 +1456,90 @@ final class WPCPM_Student_Registration {
 	}
 
 	/**
+	 * Since when a registration of an account waits for a decision, for the page that tells the person so. Found by
+	 * the account itself or by its own address, compared as `email_hash()` does; never by a name.
+	 *
+	 * Once the site keeps the record it is an enrollment at Waiting for a decision, the account's or, as the form makes
+	 * it, held by the address alone. Its day is the one the Administrators' own card shows; where that card shows none
+	 * (the switch made the enrollment, or it was copied from the old system), the day of the registration that names it.
+	 * Before it is an enrollment it is the registration itself, `waiting` or `failed`: either way an Administrator has
+	 * it next. A registration not continued, spam, or at an address nobody has confirmed is not waiting.
+	 *
+	 * @param WP_User $user The account.
+	 * @return int|null Unix time, 0 when it waits and the site does not know since when, null when none waits.
+	 */
+	public static function waits_since( WP_User $user ): ?int {
+		$hash = self::email_hash( $user->user_email );
+		$sent = '' === $hash ? array() : (array) get_posts(
+			array(
+				'post_type'   => self::POST_TYPE,
+				'post_status' => 'private',
+				'numberposts' => -1,
+				'meta_query'  => array(
+					array(
+						'key'     => self::META_EMAIL,
+						'value'   => $hash,
+						'compare' => '=',
+					),
+				),
+			)
+		);
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			foreach ( array_merge( WPCPM_Enrollments::by_person( $user->ID ), WPCPM_Enrollments::by_email( $user->user_email ) ) as $post_id ) {
+				$held = WPCPM_Enrollments::get( $post_id );
+
+				if ( null === $held || $held['removed'] || WPCPM_Enrollment_States::REGISTERED !== $held['state'] ) {
+					continue;
+				}
+
+				$made = WPCPM_Administrators_Cards::mark_enrollments(
+					array(
+						array(
+							'key' => $held['key'],
+							'at'  => (int) get_post_time( 'U', true, $post_id ),
+						),
+					)
+				);
+
+				if ( $made[0]['at'] > 0 ) {
+					return (int) $made[0]['at'];
+				}
+
+				foreach ( $sent as $post ) {
+					$outcome = self::outcome_of( $post );
+
+					if ( isset( $outcome['enrollment'] ) && $outcome['enrollment'] === $held['key'] ) {
+						return self::counts_from( $post );
+					}
+				}
+
+				return 0;
+			}
+		}
+
+		foreach ( $sent as $post ) {
+			if ( in_array( self::state_of( $post ), array( self::STATE_WAITING, self::STATE_FAILED ), true ) ) {
+				return self::counts_from( $post );
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The time a registration counts from: when its address was confirmed, else when its form was sent.
+	 *
+	 * @param WP_Post $post The registration.
+	 * @return int Unix.
+	 */
+	private static function counts_from( WP_Post $post ): int {
+		$confirmed = (int) get_post_meta( (int) $post->ID, self::META_CONFIRMED, true );
+
+		return $confirmed > 0 ? $confirmed : self::sent_at( $post );
+	}
+
+	/**
 	 * Use a link: its hash kept as used (`used`), so the link works no more and covers nothing, while its token answers
 	 * that it worked until the link's end (`used_matches()`); when it was sent and when it ends kept.
 	 *

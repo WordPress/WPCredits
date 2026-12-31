@@ -2362,6 +2362,34 @@ class WPCPM_Institution_Panel {
 	}
 
 	/**
+	 * The document to sign, for a school whose agreement was returned or revoked (1.123.160): the one made here before, when
+	 * it can still be opened, and the form that makes a new one. It follows the upload form, which is what the school is
+	 * there for.
+	 *
+	 * @param string $record_id Institutions record ID.
+	 * @param array  $row       The institution's index row.
+	 * @return string Escaped markup, or '' for a viewer the policy refuses.
+	 */
+	private static function document_parts( $record_id, array $row ) {
+		$form = self::generate_form_parts( $record_id, $row );
+
+		if ( '' === $form ) {
+			return '';
+		}
+
+		$printed = WPCPM_Agreement_Generate::printed_for( $record_id );
+		$words   = $printed > 0
+			/* translators: %s: date the agreement was generated. */
+			? self::fill( __( 'The agreement generated on %s is still here. Open it again to print and sign it, or generate a new one if the name on it has to change.', 'wpcredits-program-manager' ), array( array( self::post_date( $printed ), 'whole' ) ) )
+			: esc_html__( 'If you need the document again, generate the program\'s template here, sign it and upload it above.', 'wpcredits-program-manager' );
+
+		return WPCPM_UI::heading( self::steps()[0][0], 'h3' )
+			. WPCPM_UI::intro( '', '', '', $words )
+			. self::regenerate_form_parts( $record_id, $printed )
+			. $form;
+	}
+
+	/**
 	 * Recording an agreement the program already holds, on the parts: a fold named for it (1.123.145), in it what it is for,
 	 * the Drive link (Required), the day it was signed and where it is (Optional), Record it with today's question. It posts
 	 * what today's form posts.
@@ -2622,6 +2650,7 @@ class WPCPM_Institution_Panel {
 				$out      = self::lede_parts( $returned ? __( 'Returned', 'wpcredits-program-manager' ) : __( 'Revoked', 'wpcredits-program-manager' ), 'red', esc_html( self::lede_text( $state ) ) )
 					. self::note_parts( $record_id, $returned ? WPCPM_Institution_Agreement::STATE_RETURNED : WPCPM_Institution_Agreement::STATE_REVOKED )
 					. self::upload_form_parts( $record_id, self::state_sentence( $state ) )
+					. self::document_parts( $record_id, $row )
 					. self::school_lines( $row, $can_manage, false );
 				break;
 

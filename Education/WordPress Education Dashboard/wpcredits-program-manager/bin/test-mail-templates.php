@@ -491,6 +491,8 @@ $others_139 = array(
 	"The full history is in the company\\'s record."       => 'The full history is on the Sponsors screen.',
 	'See the offer and who claimed a code: '               => "The sponsor\\'s offers and the people who claimed from them are on the Sponsors screen: ",
 	"To renew it, move the day in the company\\'s record: " => 'Renewal is moving the day on the Sponsors screen: ',
+	// And the one that names the Sponsorship card's button, which is Renew near and after a term's end since 1.123.160.
+	'presses Talk to your program contact or Renew on' => 'presses Talk to your program contact on',
 );
 ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 
@@ -2195,7 +2197,7 @@ ck( 'the interest email\'s trigger and its line\'s description name Talk to your
 	$interest_line['means'] ?? null,
 	WPCPM_Mail_Templates::examples_of( array( 'interest' => $interest_line ) )['interest'] ?? null,
 ), array(
-	'When a sponsor presses Talk to your program contact on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.',
+	'When a sponsor presses Talk to your program contact or Renew on the Sponsor Dashboard, to talk about the next tier or to renew its term: to its assigned Administrator, or, with none, to the people under Who is emailed, Sponsors, in Settings, or, with none set, to every Administrator.',
 	'What the sponsor asked, as the dated line the sponsor\'s record keeps: the day, who pressed, and the request, for example "wants to move to Backer" or "wants to renew as Champion". The email needs it, in its body.',
 	wp_date( 'Y-m-d' ) . ' by Ada Okonjo: note: wants to move to Backer',
 ) );

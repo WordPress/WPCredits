@@ -206,10 +206,12 @@ With **On**, a student gets one reminder each time they go quiet, and the mentor
 
 1. On the Administrator Dashboard, choose **Settings**, then **Need help? and AI Mentor**.
 2. On the card **Need help?**, tick **Need help? is on**, choose **Who can ask** and press **Save**.
-3. On the card **AI Mentor**, choose **Who can use the AI Mentor** and press **Save**.
+3. On the card **AI Mentor**, tick **AI Mentor is on**, choose **Who can use the AI Mentor** and press **Save**.
 4. Open **Try a question**, type one and press **Ask**. Each press costs money.
 
 The page opens again with the answer and the guides it comes from.
+
+To stop the AI Mentor for a while, untick **AI Mentor is on** and press **Save**. Students' notes are kept for up to 90 days after their last message.
 
 **If it goes wrong:** The top of the page says what is wrong and where to put it right. If an answer misses something that is in a guide, open **How answers are made** and press **Rebuild the index**. If something could not be read, the page says what.
 

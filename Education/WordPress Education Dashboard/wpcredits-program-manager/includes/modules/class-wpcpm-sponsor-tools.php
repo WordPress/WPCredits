@@ -168,6 +168,26 @@ final class WPCPM_Sponsor_Tools {
 	}
 
 	/**
+	 * Whether a person who claimed is counted as a student (WPCPM_Sponsor_Claims::reach()): the audience they claim
+	 * as, and for somebody who may no longer claim as anybody, whether they have been a student of the program, so a
+	 * graduate stays one of the students an offer reached.
+	 *
+	 * @param int $user_id The person.
+	 * @return bool False for an account that is gone.
+	 */
+	public static function counts_as_student( $user_id ) {
+		$user = get_user_by( 'id', (int) $user_id );
+
+		if ( ! $user instanceof WP_User ) {
+			return false;
+		}
+
+		$kind = self::kind_of( $user );
+
+		return '' === $kind ? WPCPM_People::has_card( $user ) : self::AUDIENCE_STUDENTS === $kind;
+	}
+
+	/**
 	 * Whether a person may claim an offer: seven clauses, each with a test.
 	 *
 	 * @param int|WP_User|null $user  The person.
@@ -526,15 +546,25 @@ final class WPCPM_Sponsor_Tools {
 				}
 				ob_start();
 				self::render_problem_form( $offer, true, 'quiet' );
-				$form = (string) ob_get_clean();
+				$form  = (string) ob_get_clean();
+				$facts = array(
+					array( 'html' => self::code_markup( WPCPM_Sponsor_Claims::code_for( $viewer->ID, $offer ), $offer, true, 'quiet' ) ),
+					array( 'html' => WPCPM_UI::whole( wp_date( (string) get_option( 'date_format', 'F j, Y' ), (int) $claim['at'] ) ) ),
+				);
+				$more  = '';
+				if ( WPCPM_Sponsor_Offers::is_live( $offer ) ) {
+					$more = self::offer_notes( $offer );
+					// Among the facts, which wrap on a phone; a row's actions stand on one line.
+					if ( '' !== (string) $offer['url'] ) {
+						$facts[] = array( 'html' => self::more_link( $offer ) );
+					}
+				}
 				// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Values escaped by the parts and form renderer.
 				echo WPCPM_UI::row(
 					array(
 						'name'    => self::sponsor_name( $offer['sponsor'] ) . ': ' . $offer['title'],
-						'facts'   => array(
-							array( 'html' => self::code_markup( WPCPM_Sponsor_Claims::code_for( $viewer->ID, $offer ) ) ),
-							array( 'html' => WPCPM_UI::whole( wp_date( 'Y-m-d', (int) $claim['at'] ) ) ),
-						),
+						'facts'   => $facts,
+						'more'    => $more,
 						'actions' => array( $form ),
 					)
 				);
@@ -568,12 +598,7 @@ final class WPCPM_Sponsor_Tools {
 		$more      = '';
 		$note      = '';
 		if ( ! $claimed ) {
-			if ( '' !== trim( (string) $offer['text'] ) ) {
-				$more .= WPCPM_UI::note( $offer['text'] );
-			}
-			if ( '' !== trim( (string) $offer['instructions'] ) ) {
-				$more .= WPCPM_UI::note( $offer['instructions'] );
-			}
+			$more .= self::offer_notes( $offer );
 			if ( '' !== (string) $offer['url'] ) {
 				$actions[] = WPCPM_UI::button(
 					array(
@@ -603,7 +628,7 @@ final class WPCPM_Sponsor_Tools {
 		if ( $claimed ) {
 			$claim = WPCPM_Sponsor_Claims::claims_of( $viewer->ID )[ $offer['id'] ];
 			/* translators: %s: the day the offer was claimed, as 2026-09-25. */
-			$more .= WPCPM_UI::intro( '', '', '', sprintf( esc_html__( 'Claimed %s. Your code is below, under Your codes.', 'wpcredits-program-manager' ), WPCPM_UI::whole( wp_date( 'Y-m-d', (int) $claim['at'] ) ) ) );
+			$more .= WPCPM_UI::intro( '', '', '', sprintf( esc_html__( 'Claimed %s. Your code is below, under Your codes.', 'wpcredits-program-manager' ), WPCPM_UI::whole( wp_date( (string) get_option( 'date_format', 'F j, Y' ), (int) $claim['at'] ) ) ) );
 		} elseif ( ! $claimable && WPCPM_Sponsor_Offers::KIND_CODES === $offer['kind'] && WPCPM_Sponsor_Codes::counts( $offer['id'] )['available'] < 1 ) {
 			$note = __( 'No codes left. The sponsor has been told.', 'wpcredits-program-manager' );
 		}
@@ -619,6 +644,24 @@ final class WPCPM_Sponsor_Tools {
 			)
 		);
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * What an offer says, on the shared parts: its text, then its instructions, each a note.
+	 *
+	 * @param array $offer The offer.
+	 * @return string Escaped markup, '' for an offer that says nothing.
+	 */
+	private static function offer_notes( array $offer ): string {
+		$notes = '';
+
+		foreach ( array( 'text', 'instructions' ) as $key ) {
+			if ( '' !== trim( (string) $offer[ $key ] ) ) {
+				$notes .= WPCPM_UI::note( (string) $offer[ $key ] );
+			}
+		}
+
+		return $notes;
 	}
 
 	/**
@@ -663,9 +706,9 @@ final class WPCPM_Sponsor_Tools {
 	 *
 	 * An offer the viewer may claim puts its More information link and its button in one row,
 	 * the link first, so the button reads with the link. An offer the viewer has claimed says
-	 * what it is and the day it was claimed, and nothing more of its own: the text, the
-	 * instructions and the link are for deciding to claim, which is done, and the code, with the
-	 * button to report a problem with it, is under Your codes. The sponsor's guides and the
+	 * what it is and the day it was claimed, and nothing more of its own: the code, with the
+	 * offer's text, instructions and link and the button to report a problem with it, is under
+	 * Your codes (1.123.160), so none of them prints twice. The sponsor's guides and the
 	 * managers' audience line print either way, since neither is about the claim.
 	 *
 	 * @param array   $offer      The offer.
@@ -707,13 +750,7 @@ final class WPCPM_Sponsor_Tools {
 		$claimable = ! $claimed && self::may_claim( $viewer, $offer );
 
 		if ( ! $claimed ) {
-			if ( '' !== trim( (string) $offer['text'] ) ) {
-				printf( '<p class="wpcpm-tools__text">%s</p>', esc_html( $offer['text'] ) );
-			}
-
-			if ( '' !== trim( (string) $offer['instructions'] ) ) {
-				printf( '<p class="wpcpm-tools__instructions">%s</p>', nl2br( esc_html( $offer['instructions'] ) ) );
-			}
+			self::render_words( $offer );
 
 			if ( $claimable ) {
 				// One row, the link first, so the button reads with the link; an offer with no
@@ -757,13 +794,28 @@ final class WPCPM_Sponsor_Tools {
 			printf(
 				'<p class="wpcpm-tools__claimed">%s</p>',
 				/* translators: %s: the day the offer was claimed, as 2026-09-25. */
-				esc_html( sprintf( __( 'Claimed %s. Your code is below, under Your codes.', 'wpcredits-program-manager' ), wp_date( 'Y-m-d', (int) $claim['at'] ) ) )
+				esc_html( sprintf( __( 'Claimed %s. Your code is below, under Your codes.', 'wpcredits-program-manager' ), wp_date( (string) get_option( 'date_format', 'F j, Y' ), (int) $claim['at'] ) ) )
 			);
 		} elseif ( ! $claimable && WPCPM_Sponsor_Offers::KIND_CODES === $offer['kind'] && WPCPM_Sponsor_Codes::counts( $offer['id'] )['available'] < 1 ) {
 			echo '<p class="wpcpm-tools__warning">' . esc_html__( 'No codes left. The sponsor has been told.', 'wpcredits-program-manager' ) . '</p>';
 		}
 
 		echo '</div></li>';
+	}
+
+	/**
+	 * What an offer says: its text, then its instructions, each a paragraph; nothing for one that says nothing.
+	 *
+	 * @param array $offer The offer.
+	 */
+	private static function render_words( array $offer ) {
+		if ( '' !== trim( (string) $offer['text'] ) ) {
+			printf( '<p class="wpcpm-tools__text">%s</p>', esc_html( $offer['text'] ) );
+		}
+
+		if ( '' !== trim( (string) $offer['instructions'] ) ) {
+			printf( '<p class="wpcpm-tools__instructions">%s</p>', nl2br( esc_html( $offer['instructions'] ) ) );
+		}
 	}
 
 	/**
@@ -774,8 +826,18 @@ final class WPCPM_Sponsor_Tools {
 	 */
 	private static function render_more( array $offer ) {
 		if ( '' !== (string) $offer['url'] ) {
-			printf( '<p class="wpcpm-tools__more"><a href="%1$s" rel="external noopener">%2$s</a></p>', esc_url( $offer['url'] ), esc_html__( 'More information', 'wpcredits-program-manager' ) );
+			echo '<p class="wpcpm-tools__more">' . self::more_link( $offer ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in more_link().
 		}
+	}
+
+	/**
+	 * The link to an offer's More information, for an offer that has one.
+	 *
+	 * @param array $offer The offer.
+	 * @return string Escaped markup.
+	 */
+	private static function more_link( array $offer ): string {
+		return sprintf( '<a href="%1$s" rel="external noopener">%2$s</a>', esc_url( $offer['url'] ), esc_html__( 'More information', 'wpcredits-program-manager' ) );
 	}
 
 	/**
@@ -872,8 +934,10 @@ final class WPCPM_Sponsor_Tools {
 	 * Everything the person holds, including from offers since paused or ended: a code once
 	 * given is theirs, and this list is the one place it is shown.
 	 *
-	 * One row per code: the offer, the code, the day it was claimed and the button to report a
-	 * problem with it. A code that is a link is a link; anything else is a button whose contents
+	 * One row per code: the offer, the code with its Copy button, the day it was claimed and the
+	 * button to report a problem with it, then what the offer says (its text, its instructions and
+	 * More information), which is how the code is used, while the offer is live (1.123.160). One that
+	 * is paused, past its last day or ended keeps the row alone. A code that is a link is a link; anything else is a button whose contents
 	 * forms.js selects, described by the section's one hint so that the Enter and Space behavior
 	 * is announced (deep check FFRNT-6). The button carries no aria-label: its accessible name is
 	 * its own visible text, the code, which nothing here may replace (WCAG 2.5.3, Label in Name).
@@ -903,13 +967,19 @@ final class WPCPM_Sponsor_Tools {
 			echo '<li>';
 			printf( '<span class="wpcpm-tools__codes-offer">%1$s: %2$s</span> ', esc_html( self::sponsor_name( $offer['sponsor'] ) ), esc_html( $offer['title'] ) );
 
-			echo self::code_markup( $code ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in code_markup().
+			echo self::code_markup( $code, $offer, $parts ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in code_markup().
 
-			printf( ' <span class="wpcpm-tools__when">%s</span>', esc_html( wp_date( 'Y-m-d', (int) $claim['at'] ) ) );
+			printf( ' <span class="wpcpm-tools__when">%s</span>', esc_html( wp_date( (string) get_option( 'date_format', 'F j, Y' ), (int) $claim['at'] ) ) );
 
 			// The code and its problem button belong together, and this row is the one place every
 			// code is listed: an offer since paused or ended has no card above to carry the button.
 			self::render_problem_form( $offer, $parts );
+
+			if ( WPCPM_Sponsor_Offers::is_live( $offer ) ) {
+				self::render_words( $offer );
+				self::render_more( $offer );
+			}
+
 			echo '</li>';
 		}
 
@@ -918,21 +988,81 @@ final class WPCPM_Sponsor_Tools {
 
 	/**
 	 * A claimed code as both branches draw it: a link when it is one, else a button whose contents forms.js selects,
-	 * described by the section's one hint (deep check FFRNT-6), with no aria-label (WCAG 2.5.3, Label in Name).
+	 * described by the section's one hint (deep check FFRNT-6), with no aria-label (WCAG 2.5.3, Label in Name). Its Copy
+	 * button follows it, with the place where copy.js says how it went.
 	 *
-	 * @param string $code The code.
+	 * @param string $code  The code.
+	 * @param array  $offer The offer it is from.
+	 * @param bool   $parts Whether the surface drawing it is on the shared parts: Copy is then the button part.
+	 * @param string $kind  That button's kind: `secondary`, or `quiet` in a list row.
 	 * @return string Escaped markup.
 	 */
-	private static function code_markup( $code ) {
+	private static function code_markup( $code, array $offer, $parts = false, $kind = 'secondary' ) {
+		$id = 'wpcpm-tools-code-' . (int) $offer['id'];
+
 		if ( preg_match( '#^https?://#i', $code ) ) {
-			return sprintf( '<a class="wpcpm-tools__code" href="%1$s" rel="external noopener">%2$s</a>', esc_url( $code ), esc_html( $code ) );
+			$shown = sprintf( '<a class="wpcpm-tools__code" href="%1$s" rel="external noopener" id="%2$s">%3$s</a>', esc_url( $code ), esc_attr( $id ), esc_html( $code ) );
+		} else {
+			$shown = sprintf(
+				'<button type="button" class="wpcpm-tools__code" data-wpcpm-select id="%1$s" aria-describedby="%2$s">%3$s</button>',
+				esc_attr( $id ),
+				esc_attr( self::HINT_ID ),
+				esc_html( $code )
+			);
 		}
 
-		return sprintf(
-			'<button type="button" class="wpcpm-tools__code" data-wpcpm-select aria-describedby="%1$s">%2$s</button>',
-			esc_attr( self::HINT_ID ),
-			esc_html( $code )
-		);
+		return $shown . self::copy_button( $id, (string) $offer['title'], $parts, $kind );
+	}
+
+	/**
+	 * The Copy button beside a code, as the site's other Copy buttons are made (assets/js/copy.js): it names the code by
+	 * its id and carries the words the script says. Without the script the code is still there to select.
+	 *
+	 * @param string $id    The code's id.
+	 * @param string $title The offer's title, so a screen reader tells one Copy from the next.
+	 * @param bool   $parts As `code_markup()` takes it.
+	 * @param string $kind  As `code_markup()` takes it.
+	 * @return string Escaped markup.
+	 */
+	private static function copy_button( $id, $title, $parts, $kind ) {
+		if ( ! wp_script_is( 'wpcpm-copy', 'registered' ) ) {
+			wp_register_script( 'wpcpm-copy', WPCPM_PLUGIN_URL . 'assets/js/copy.js', array(), WPCPM_VERSION, true );
+		}
+
+		wp_enqueue_script( 'wpcpm-copy' );
+
+		$label  = __( 'Copy', 'wpcredits-program-manager' );
+		$copied = __( 'Copied.', 'wpcredits-program-manager' );
+		$hint   = __( 'Selected. Copy it with your keyboard.', 'wpcredits-program-manager' );
+
+		if ( $parts ) {
+			$button = WPCPM_UI::button(
+				array(
+					'label'   => $label,
+					'kind'    => $kind,
+					'type'    => 'button',
+					// Drawn on the shared parts' surfaces only, never in wp-admin.
+					'side'    => 'front',
+					'context' => $title,
+					'data'    => array(
+						'wpcpm-copy'        => '#' . $id,
+						'wpcpm-copied'      => $copied,
+						'wpcpm-select-hint' => $hint,
+					),
+				)
+			);
+		} else {
+			$button = sprintf(
+				'<button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy="#%1$s" data-wpcpm-copied="%2$s" data-wpcpm-select-hint="%3$s">%4$s<span class="screen-reader-text"> %5$s</span></button>',
+				esc_attr( $id ),
+				esc_attr( $copied ),
+				esc_attr( $hint ),
+				esc_html( $label ),
+				esc_html( $title )
+			);
+		}
+
+		return ' ' . $button . ' <span class="wpcpm-copy__status" role="status" aria-live="polite"></span>';
 	}
 
 	/**

@@ -199,6 +199,7 @@ class WPCPM_Student_Report_Form {
 	public static function status() { return ''; }
 	public static function fields( $track ) { return array(); }
 	public static function hours_unlogged( $s, $p ) { return false; }
+	public static function code_row( $id ) { return null; }
 	public static function render( $s, $p, $heading = '', $proofs = false ) { $GLOBALS['report_proofs'] = $proofs; echo '<!-- report-form -->'; }
 	// Nothing for a row the check marks `no_hours`, as the real box draws nothing for a form with no
 	// Hours question or a record it cannot read.

@@ -202,6 +202,7 @@ If something is wrong, the top of the page says what it is and where to put it r
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
+| **AI Mentor is on** | Ticked | Unticked, nobody can use the AI Mentor. The students' notes are kept, up to 90 days after their last message |
 | **Who can use the AI Mentor** | **Every student** | With **Only the accounts listed below**, the other students lose the AI Mentor, and the next nightly run deletes their AI Mentor notes |
 | **AI Mentor for these accounts** | Empty | While the list is used, empty means no student |
 | **Messages a day for each student** | 30 | From 1 to 200 |
@@ -259,7 +260,7 @@ Step by step: [[See what the site sent to someone]], [[Edit an email]].
 
 ### The Advanced tab
 
-Keep the box under **Students' and mentors' record** ticked. You cannot tick it again on this screen.
+Keep the box under **Records of students and mentors** ticked. You cannot tick it again on this screen. It has a button of its own, **Save this switch**.
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |

@@ -99,6 +99,11 @@ function is_email( $e ) { return (bool) filter_var( (string) $e, FILTER_VALIDATE
 function wp_unslash( $v ) { return $v; }
 function absint( $v ) { return abs( (int) $v ); }
 function add_action( $h, $c, $p = 10, $n = 1 ) { $GLOBALS['actions'][] = $h; }
+define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
+define( 'WPCPM_VERSION', 'test' );
+function wp_script_is( $h, $l = 'enqueued' ) { return false; }
+function wp_register_script( $h, $src, $deps = array(), $ver = false, $footer = false ) {}
+function wp_enqueue_script( $h ) { $GLOBALS['enqueued'][] = $h; }
 function register_post_type( $type, $args ) { $GLOBALS['post_types'][ $type ] = $args; }
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { $changed = ! array_key_exists( $k, $GLOBALS['opts'] ) || $GLOBALS['opts'][ $k ] !== $v; $GLOBALS['opts'][ $k ] = $v; return $changed; }
@@ -550,7 +555,7 @@ WPCPM_Flash::set( WPCPM_Sponsor_Tools::FLASH, array( 'status' => 'claimed' ), 20
 $html = section( 'students', 20 );
 // The code claimed is shown once, under Your codes, and no longer on the offer's card as well.
 $mine = code_items( $html );
-ck( 'the flash prints once with its tone, and the code claimed shows under Your codes, selectable, with the date and a problem form', array( false !== strpos( $html, 'wpcpm-dashboard__message--success' ), false !== strpos( $mine['A-1'] ?? '', '<button type="button" class="wpcpm-tools__code" data-wpcpm-select aria-describedby="wpcpm-tools-code-hint">A-1</button> <span class="wpcpm-tools__when">' . gmdate( 'Y-m-d', (int) WPCPM_Sponsor_Claims::claims_of( 20 )[ $a1 ]['at'] ) . '</span>' ), false !== strpos( $mine['A-1'] ?? '', 'name="action" value="' . WPCPM_Sponsor_Tools::ACTION_PROBLEM . '"' ), substr_count( $html, 'name="action" value="' . WPCPM_Sponsor_Tools::ACTION_CLAIM . '"' ) ), array( true, true, true, 3 ) );
+ck( 'the flash prints once with its tone, and the code claimed shows under Your codes, selectable, with the date and a problem form', array( false !== strpos( $html, 'wpcpm-dashboard__message--success' ), 1 === preg_match( '#<button type="button" class="wpcpm-tools__code" data-wpcpm-select id="wpcpm-tools-code-' . $a1 . '" aria-describedby="wpcpm-tools-code-hint">A-1</button> <button type="button" class="[^"]*" data-wpcpm-copy="\#wpcpm-tools-code-' . $a1 . '"(?:(?!</button>).)*</button> <span class="wpcpm-copy__status" role="status" aria-live="polite"></span> <span class="wpcpm-tools__when">' . gmdate( 'F j, Y', (int) WPCPM_Sponsor_Claims::claims_of( 20 )[ $a1 ]['at'] ) . '</span>#', $mine['A-1'] ?? '' ), false !== strpos( $mine['A-1'] ?? '', 'name="action" value="' . WPCPM_Sponsor_Tools::ACTION_PROBLEM . '"' ), substr_count( $html, 'name="action" value="' . WPCPM_Sponsor_Tools::ACTION_CLAIM . '"' ) ), array( true, true, true, 3 ) );
 // FFRNT-6: a focusable block with no role and no name was announced as ordinary text, and the
 // Enter and Space behavior forms.js gives it was undiscoverable. Every code the section prints
 // is a button that names itself and points at the one hint that says what pressing it does. Its
@@ -601,7 +606,7 @@ update_user_meta( 20, WPCPM_Sponsor_Claims::META_CLAIMS, $held );
 $html  = section( 'students', 20 );
 $mango = offer_card( $html, 'Mango Example' );
 $first = offer_card( $html, 'For mentors too' );
-ck( 'a claimed offer\'s card holds its title and the day it was claimed, and none of the offer\'s text, instructions, link, code or problem form', array( false !== strpos( $mango, '<h4 class="wpcpm-tools__title">Mango Example</h4>' ), false !== strpos( $mango, '<p class="wpcpm-tools__claimed">Claimed 2026-09-25. Your code is below, under Your codes.</p></div></li>' ), strpos( $mango, 'wpcpm-tools__text' ), strpos( $mango, 'wpcpm-tools__instructions' ), strpos( $mango, 'wpcpm-tools__more' ), strpos( $mango, 'wpcpm-tools__code' ), strpos( $mango, 'wpcpm-tools__form--problem' ) ), array( true, true, false, false, false, false, false ) );
+ck( 'a claimed offer\'s card holds its title and the day it was claimed, and none of the offer\'s text, instructions, link, code or problem form', array( false !== strpos( $mango, '<h4 class="wpcpm-tools__title">Mango Example</h4>' ), false !== strpos( $mango, '<p class="wpcpm-tools__claimed">Claimed September 25, 2026. Your code is below, under Your codes.</p></div></li>' ), strpos( $mango, 'wpcpm-tools__text' ), strpos( $mango, 'wpcpm-tools__instructions' ), strpos( $mango, 'wpcpm-tools__more' ), strpos( $mango, 'wpcpm-tools__code' ), strpos( $mango, 'wpcpm-tools__form--problem' ) ), array( true, true, false, false, false, false, false ) );
 // Guides are the sponsor's, not the offer's: C-1's offer leads its sponsor in this list, so it
 // carries them, claimed or not, above the line that says when.
 ck( 'while the sponsor\'s guides still print on a claimed card that leads its sponsor, above that line', array( substr_count( $first, '<div class="wpcpm-tools__posts"></div>' ), strpos( $first, '<div class="wpcpm-tools__posts"></div><p class="wpcpm-tools__claimed">Claimed ' ) > 0, strpos( $first, 'wpcpm-tools__text' ) ), array( 1, true, false ) );
@@ -612,7 +617,7 @@ $items = code_items( $html );
 $rows  = array();
 foreach ( array( 'A-1' => $a1, 'C-1' => $c1, 'D-1' => $d1 ) as $code => $id ) {
 	$item          = $items[ $code ] ?? '';
-	$when          = '<span class="wpcpm-tools__when">' . gmdate( 'Y-m-d', (int) WPCPM_Sponsor_Claims::claims_of( 20 )[ $id ]['at'] ) . '</span>';
+	$when          = '<span class="wpcpm-tools__when">' . gmdate( 'F j, Y', (int) WPCPM_Sponsor_Claims::claims_of( 20 )[ $id ]['at'] ) . '</span>';
 	$rows[ $code ] = array( strpos( $item, '>' . $code . '</button>' ) < strpos( $item, $when ) && strpos( $item, $when ) < strpos( $item, '<form method="post" action="https://example.test/wp-admin/admin-post.php" class="wpcpm-tools__form wpcpm-tools__form--problem"' ), false !== strpos( $item, '<input type="hidden" name="_wpnonce" value="nonce-' . WPCPM_Sponsor_Tools::ACTION_PROBLEM . '_' . $id . '" />' ), false !== strpos( $item, '<input type="hidden" name="wpcpm_offer" value="' . $id . '" />' ), substr_count( $item, '<form ' ), false !== strpos( $item, '>Report a problem with this code</button></form>' ) );
 }
 ksort( $items );
@@ -971,6 +976,10 @@ $tm = $mk( $A, 'Team toolkit', array( 'managers' ), "M-1\nM-2", 'live' );
 $GLOBALS['tools_posts'] = array( $A => array( array( 'url' => 'https://example.test/guide-one/', 'title' => 'Guide <one>', 'date' => '2026-09-01' ), array( 'url' => 'https://example.test/guide-two/', 'title' => 'Guide two', 'date' => '2026-08-20' ) ) );
 $GLOBALS['settings']['tools_mentors'] = true;
 $t16_today = gmdate( 'Y-m-d' );
+// Since 1.123.160 the day of a claim is written in words, as the rest of the site writes a day. The recorded drawings hold it as numbers.
+$t16_days  = static function ( $html ) {
+	return preg_replace_callback( '/\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}\b/', static function ( $day ) { return gmdate( 'Y-m-d', strtotime( $day[0] . ' UTC' ) ); }, $html );
+};
 // Each audience, each state the fixtures have, drawn raw. A flash is set before the draw that takes it.
 $t16_draw = static function () use ( $tm ) {
 	$out = array();
@@ -1025,15 +1034,29 @@ $GLOBALS['uid'] = 1;
 WPCPM_Sponsor_Claims::claim( $tm, $GLOBALS['users'][1] );
 $t16_after = $t16_ways();
 $t16_posts_after = $t16_faithful();
-$t16_blank = static function ( array $draws ) use ( $t16_today ) {
-	return array_map( static function ( $html ) use ( $t16_today ) { return str_replace( $t16_today, 'TODAY', $html ); }, $draws );
+$t16_blank = static function ( array $draws ) use ( $t16_today, $t16_days ) {
+	return array_map( static function ( $html ) use ( $t16_today, $t16_days ) { return str_replace( $t16_today, 'TODAY', $t16_days( $html ) ); }, $draws );
+};
+// What 1.123.160 adds to a row under Your codes, taken out again, so the drawing around it is held to the one pinned below:
+// the code's id, its Copy button with the words said beside it, and the offer's text, instructions and link.
+$t16_bare_codes = static function ( $html ) {
+	$at = strpos( (string) $html, 'Your codes</h4>' );
+	if ( false === $at ) {
+		return $html;
+	}
+	$codes = preg_replace(
+		array( '# id="wpcpm-tools-code-\d+"#', '# <button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy="[^>]*>Copy<span class="screen-reader-text">[^<]*</span></button> <span class="wpcpm-copy__status" role="status" aria-live="polite"></span>#', '#</form>(?:<p class="wpcpm-tools__(?:text|instructions|more)">(?:(?!</p>).)*</p>)+</li>#s' ),
+		array( '', '', '</form></li>' ),
+		substr( $html, $at )
+	);
+	return substr( $html, 0, $at ) . $codes;
 };
 $t16_off_all = $t16_blank( $t16_before['off'] ) + array_combine( array_map( static function ( $k ) { return $k . ', the team\'s code claimed'; }, array_keys( $t16_after['off'] ) ), $t16_blank( $t16_after['off'] ) );
 
 // The digests are of the section as it was drawn at 29b5424d, before Task 16: these same fixtures run on that commit's
 // code. The one moment of the run printed is the day a code claimed during the run was claimed (`time()` when claimed),
 // blanked to TODAY; every other date is fixed.
-ck( 'off, the section is the one drawn before Task 16, byte for byte, for every audience and in every state', array_map( 'md5', $t16_off_all ), array(
+ck( 'off, the section is the one drawn before Task 16, byte for byte, for every audience and in every state', array_map( 'md5', array_map( $t16_bare_codes, $t16_off_all ) ), array(
 	'students 20'                                  => '96e6b081a960499a2bbf9f1c0d437df3',
 	'students 22'                                  => '540954fed92c22eccadcc8bdc3328a42',
 	'students 23'                                  => 'c17d925390960d7d36cb552ef10eeddf',
@@ -1083,7 +1106,7 @@ $t16_offers = WPCPM_Sponsor_Tools::offers_for( 'managers', $GLOBALS['users'][1] 
 // and after the team's code is claimed.
 $t16_as_today = static function ( $html ) {
 	$html = str_replace( '<section class="wpcpm-student__section wpcpm-tools" id="wpcpm-tools"><h3 class="wpcpm-student__heading">Tools from our sponsors</h3>', '<section class="wpcpm-tools" id="wpcpm-tools">', (string) $html );
-	$html = str_replace( array( '<button type="submit" class="wpcpm-button wpcpm-button--secondary">', '<button type="submit" class="wpcpm-button">' ), array( '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">', '<button type="submit" class="wpcpm-btn">' ), $html );
+	$html = str_replace( array( '<button type="submit" class="wpcpm-button wpcpm-button--secondary">', '<button type="submit" class="wpcpm-button">', '<button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy=' ), array( '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">', '<button type="submit" class="wpcpm-btn">', '<button type="button" class="wpcpm-btn wpcpm-btn--secondary" data-wpcpm-copy=' ), $html );
 	return (string) preg_replace( '#<input type="hidden"(?: id="_wpnonce")? name="_wpnonce" value="[^"]*" ?/?>(?:<input type="hidden" name="_wp_http_referer" value="[^"]*" ?/?>)?#', 'NONCE', $html );
 };
 $t16_same = array();
@@ -1157,7 +1180,7 @@ foreach ( array( 'students' => 20, 'mentors' => 30 ) as $rc_audience => $rc_uid 
 	$rc_tools_old[ $rc_audience ] = rc_tools_draw( $rc_audience, $rc_uid, false );
 }
 // Only the date of a claim made during this run varies.
-$rc_tools_hashes = array_map( static function ( $html ) use ( $t16_today ) { return md5( str_replace( $t16_today, 'TODAY', $html ) ); }, $rc_tools_old );
+$rc_tools_hashes = array_map( static function ( $html ) use ( $t16_today, $t16_bare_codes, $t16_days ) { return md5( $t16_bare_codes( str_replace( $t16_today, 'TODAY', $t16_days( $html ) ) ) ); }, $rc_tools_old );
 ck( 'Report Card tools with their surface off keep the base output md5', $rc_tools_hashes, array( 'students' => '96e6b081a960499a2bbf9f1c0d437df3', 'mentors' => 'a284278fd28f2f3a0156fb852f90b226' ) );
 foreach ( array( 'students' => 20, 'mentors' => 30 ) as $rc_audience => $rc_uid ) {
 	$rc_old = $rc_tools_old[ $rc_audience ];
@@ -1243,5 +1266,93 @@ WPCPM_Sponsors_Index::write( $rc_blank_rows, time() );
 $rc_blank_sponsor = rc_tools_draw( 'mentors', 30, true );
 ck( 'a Report Card offer with a blank sponsor name keeps the existing fallback', tools_has( $rc_blank_sponsor, 'A sponsor' ), true );
 WPCPM_Sponsors_Index::write( $rc_sponsor_rows, time() );
+
+echo "\n=== What a claimed offer says stays with its code (1.123.160) ===\n";
+// The text, the instructions and More information are how a person uses the code, so they stand under it once it is
+// claimed, printed as the offer's card printed them. An offer that is over keeps the row it had: the code and its day.
+$kept_id = WPCPM_Sponsor_Offers::create( $A, array( 'title' => 'Example kept offer', 'kind' => 'codes', 'text' => 'Save 10% & <b>more</b>', 'instructions' => "Open the page.\nPaste the <i>code</i>.", 'url' => 'https://example.org/how?a=1&b=2', 'audience' => array( 'mentors', 'managers' ), 'low' => 1, 'expires' => '' ) );
+WPCPM_Sponsor_Offers::add_codes( $kept_id, "KEPT-1\nKEPT-2\nKEPT-3\nKEPT-4" );
+WPCPM_Sponsor_Offers::set_state( $kept_id, 'live' );
+$GLOBALS['settings']['tools_mentors'] = true;
+/** The offer's own words as they are printed in a piece of the page: its text, its instructions and its link. */
+$kept_says = static function ( $html ) {
+	preg_match_all( '#<p class="(?:wpcpm-tools__(?:text|instructions|more)|wpcpm-ui-note)">.*?</p>|<a [^>]*href="https://example\.org/how[^>]*>More information</a>#s', (string) $html, $m );
+	return $m[0];
+};
+/** One row of Your codes on the shared parts, found by its code. */
+$kept_row = static function ( $html, $code ) {
+	foreach ( explode( '<li class="wpcpm-ui-list__row', (string) strstr( (string) $html, 'Your codes</h4>' ) ) as $row ) {
+		if ( false !== strpos( $row, '>' . $code . '<' ) ) { return $row; }
+	}
+	return '';
+};
+$kept_draw = static function ( $audience, $uid, $surface ) {
+	WPCPM_UI::set_live( '' === $surface ? array() : array( $surface ) );
+	WPCPM_UI::enter( $surface );
+	$html = section( $audience, $uid );
+	WPCPM_UI::leave();
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+	return $html;
+};
+$kept_card = $kept_says( offer_card( section( 'mentors', 30 ), 'Example kept offer' ) );
+ck( 'before the claim the card prints the three, escaped', array( count( $kept_card ), $kept_card[0] ?? '', $kept_card[1] ?? '' ), array( 3, '<p class="wpcpm-tools__text">Save 10% &amp; &lt;b&gt;more&lt;/b&gt;</p>', "<p class=\"wpcpm-tools__instructions\">Open the page.<br />\nPaste the &lt;i&gt;code&lt;/i&gt;.</p>" ) );
+$kept_who = array( 'students' => 20, 'mentors' => 30, 'managers' => 1 );
+$kept_got = array();
+foreach ( $kept_who as $kept_audience => $kept_uid ) {
+	WPCPM_Sponsor_Claims::claim( $kept_id, $GLOBALS['users'][ $kept_uid ] );
+	$kept_got[ $kept_audience ] = WPCPM_Sponsor_Claims::code_for( $kept_uid, $offer( $kept_id ) );
+}
+$GLOBALS['enqueued'] = array();
+$kept_rows = array();
+foreach ( $kept_who as $kept_audience => $kept_uid ) {
+	$kept_rows[ $kept_audience ] = $kept_says( code_items( section( $kept_audience, $kept_uid ) )[ $kept_got[ $kept_audience ] ] ?? '' );
+}
+ck( 'claimed, its row under Your codes prints the same three, for a student, a mentor and the program team alike', $kept_rows, array_fill_keys( array_keys( $kept_who ), $kept_card ) );
+ck( 'and so it does on the Administrator Dashboard', $kept_says( code_items( $kept_draw( 'managers', 1, 'administrator' ) )[ $kept_got['managers'] ] ?? '' ), $kept_card );
+$kept_parts = array();
+foreach ( array( 'students' => 20, 'mentors' => 30 ) as $kept_audience => $kept_uid ) {
+	$kept_parts[ $kept_audience ] = $kept_row( $kept_draw( $kept_audience, $kept_uid, 'report-cards' ), $kept_got[ $kept_audience ] );
+}
+$kept_notes = array( '<a href="https://example.org/how?a=1&b=2" rel="external noopener">More information</a>', '<p class="wpcpm-ui-note">Save 10% &amp; &lt;b&gt;more&lt;/b&gt;</p>', "<p class=\"wpcpm-ui-note\">Open the page.\nPaste the &lt;i&gt;code&lt;/i&gt;.</p>" );
+ck( 'on both Report Cards the row holds the link, the text and the instructions, escaped', array_map( $kept_says, $kept_parts ), array( 'students' => $kept_notes, 'mentors' => $kept_notes ) );
+
+// Copy, as the site's other Copy buttons are made: it names the code by its id and carries the words copy.js says in the
+// status beside it. Every code has one, a link among them, and the script is on the page.
+$kept_copy = static function ( $html ) {
+	$x   = new DOMXPath( ( static function () use ( $html ) { $d = new DOMDocument(); libxml_use_internal_errors( true ); $d->loadHTML( '<?xml encoding="utf-8"?><div>' . $html . '</div>' ); libxml_clear_errors(); return $d; } )() );
+	$out = array();
+	foreach ( $x->query( '//*[contains(concat(" ", @class, " ")," wpcpm-tools__code ")]' ) as $code ) {
+		$b     = $x->query( '//button[@type="button" and @data-wpcpm-copy="#' . $code->getAttribute( 'id' ) . '"]' );
+		$out[] = array( trim( $code->textContent ), $b->length, $b->length ? array( $b->item( 0 )->firstChild->textContent, $b->item( 0 )->getAttribute( 'data-wpcpm-copied' ), $b->item( 0 )->getAttribute( 'data-wpcpm-select-hint' ), $x->query( './*[@class="wpcpm-copy__status" and @role="status" and @aria-live="polite"]', $b->item( 0 )->parentNode )->length, $x->query( './*[@id="' . $code->getAttribute( 'id' ) . '"]', $b->item( 0 )->parentNode )->length ) : null );
+	}
+	sort( $out );
+	return $out;
+};
+$kept_words = array( 'Copy', 'Copied.', 'Selected. Copy it with your keyboard.', 1, 1 );
+$kept_want  = static function ( $uid ) use ( $kept_words, $offer ) {
+	$out = array_map( static function ( $id ) use ( $uid, $offer, $kept_words ) { return array( WPCPM_Sponsor_Claims::code_for( $uid, $offer( $id ) ), 1, $kept_words ); }, array_keys( WPCPM_Sponsor_Claims::claims_of( $uid ) ) );
+	sort( $out );
+	return $out;
+};
+ck( 'each code has its own Copy button beside it, which names that code and says how it went', $kept_copy( section( 'students', 20 ) ), $kept_want( 20 ) );
+ck( 'on the Report Cards and on the Administrator Dashboard too', array( $kept_copy( $kept_draw( 'students', 20, 'report-cards' ) ), $kept_copy( $kept_draw( 'managers', 1, 'administrator' ) ) ), array( $kept_want( 20 ), $kept_want( 1 ) ) );
+ck( 'a code that is a link has one as well', $kept_copy( section( 'students', 22 ) ), array( array( 'https://cirrus-example.example/checkout?code=WPCREDITS', 1, $kept_words ) ) );
+ck( 'and the copy script is on the page, which it is not for somebody who holds no code', array( in_array( 'wpcpm-copy', $GLOBALS['enqueued'], true ), ( static function () { $GLOBALS['enqueued'] = array(); section( 'students', 21 ); return $GLOBALS['enqueued']; } )() ), array( true, array() ) );
+
+// An offer that is over: what it shows today stays the rule.
+$kept_over = array( 'ended, live before' => $kept_says( code_items( section( 'students', 20 ) )['D-1'] ?? 'no row' ) );
+foreach ( array( 'paused' => array( 'paused', '' ), 'past its last day' => array( 'live', '2020-01-01' ), 'ended' => array( 'ended', '' ) ) as $kept_label => $kept_state ) {
+	update_post_meta( $kept_id, WPCPM_Sponsor_Offers::META_STATE, $kept_state[0] );
+	update_post_meta( $kept_id, WPCPM_Sponsor_Offers::META_EXPIRES, $kept_state[1] );
+	$kept_item = code_items( section( 'students', 20 ) )[ $kept_got['students'] ] ?? '';
+	$kept_over[ $kept_label ] = array( $kept_says( $kept_item ), $kept_says( $kept_row( $kept_draw( 'students', 20, 'report-cards' ), $kept_got['students'] ) ), false !== strpos( $kept_item, 'Report a problem with this code' ) );
+}
+ck( 'an offer that is paused, past its last day or ended keeps the code, its day and its problem form, and none of the three', $kept_over, array( 'ended, live before' => array(), 'paused' => array( array(), array(), true ), 'past its last day' => array( array(), array(), true ), 'ended' => array( array(), array(), true ) ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	update_post_meta( $kept_id, WPCPM_Sponsor_Offers::META_STATE, 'live' );
+	update_post_meta( $kept_id, WPCPM_Sponsor_Offers::META_EXPIRES, '' );
+	wpcpm_layout_keep( 'Student Tools: a claimed offer with its text', $kept_draw( 'students', 20, 'report-cards' ), 'student' );
+}
+
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

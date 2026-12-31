@@ -189,7 +189,7 @@ class WPCPM_Group_Sessions {
 }
 class WPCPM_Student_Checklist { public static function applies( $user ) { return false; } }
 class WPCPM_Student_Feedback { public static function waiting_forms( $user, $program ) { return $GLOBALS['feedback_forms'][ $user->ID ] ?? array(); } }
-class WPCPM_Student_Report_Form { public static function hours_unlogged( $user, $program ) { return false; } }
+class WPCPM_Student_Report_Form { public static function hours_unlogged( $user, $program ) { return false; } public static function code_row( $id ) { return null; } }
 class WPCPM_Tutor { public static function shows_card( $student, $viewer, $manage ) { return false; } }
 class WPCPM_Sponsor_Event_List { public static function shows( $user ) { return false; } }
 class WPCPM_Sponsor_Tools {

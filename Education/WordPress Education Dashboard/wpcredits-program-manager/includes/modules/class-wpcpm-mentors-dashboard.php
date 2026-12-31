@@ -2440,7 +2440,7 @@ class WPCPM_Mentors_Dashboard {
 	 */
 	private static function render_mentee_list( array $mentees, $mentor_id, $may_say = false, $grouped = true ) {
 		$steps = self::shows_steps();
-		echo '<div class="wpcpm-roster__head' . ( $steps ? ' wpcpm-roster__head--steps' : '' ) . '" aria-hidden="true"><span>' . esc_html__( 'Student', 'wpcredits-program-manager' ) . '</span><span>' . esc_html__( 'Team', 'wpcredits-program-manager' ) . '</span>' . ( $steps ? '<span>' . esc_html__( 'Step', 'wpcredits-program-manager' ) . '</span>' : '' ) . '<span>' . esc_html__( 'Hours', 'wpcredits-program-manager' ) . '</span><span>' . esc_html__( 'Last call', 'wpcredits-program-manager' ) . '</span><span>' . esc_html__( 'Ends', 'wpcredits-program-manager' ) . '</span><span></span></div>';
+		echo '<div class="wpcpm-roster__head' . ( $steps ? ' wpcpm-roster__head--steps' : '' ) . '" aria-hidden="true"><span>' . esc_html__( 'Student', 'wpcredits-program-manager' ) . '</span><span>' . esc_html__( 'Team', 'wpcredits-program-manager' ) . '</span>' . ( $steps ? '<span>' . esc_html__( 'Step', 'wpcredits-program-manager' ) . '</span>' : '' ) . '<span>' . esc_html__( 'Hours', 'wpcredits-program-manager' ) . '</span><span>' . esc_html__( 'Calls', 'wpcredits-program-manager' ) . '</span><span>' . esc_html__( 'Ends', 'wpcredits-program-manager' ) . '</span><span></span></div>';
 		echo '<div class="wpcpm-mentees">';
 
 		$today = (string) wp_date( 'Y-m-d' );
@@ -3012,7 +3012,7 @@ class WPCPM_Mentors_Dashboard {
 			}
 		}
 		self::render_mentee_cell( __( 'Hours', 'wpcredits-program-manager' ), $bar );
-		self::render_mentee_cell( __( 'Last call', 'wpcredits-program-manager' ), self::mentee_call_line( $record ) );
+		self::render_mentee_calls( $record );
 		$end = ! empty( $mentee['end'] ) ? strtotime( $mentee['end'] ) : false;
 		self::render_mentee_cell( __( 'Ends', 'wpcredits-program-manager' ), false !== $end ? WPCPM_UI::whole( date_i18n( 'j M Y', $end ) ) : '' );
 		echo '<span class="wpcpm-roster__action">';
@@ -3058,12 +3058,14 @@ class WPCPM_Mentors_Dashboard {
 	}
 
 	/**
-	 * The next booked call wins; otherwise the newest past call, or the absence of one.
+	 * The student's calls, each under its own name (1.123.160): Next call when one is booked, Last call for the newest
+	 * that has begun, both when there are both. A student with neither has the one line saying so, under Last call.
+	 *
+	 * In the table the two share one cell of the Calls column, or every column after it would move.
 	 *
 	 * @param string $record Student record key.
-	 * @return string Escaped markup.
 	 */
-	private static function mentee_call_line( string $record ): string {
+	private static function render_mentee_calls( string $record ): void {
 		$now  = time();
 		$next = null;
 		$last = null;
@@ -3079,21 +3081,59 @@ class WPCPM_Mentors_Dashboard {
 				$last = null === $last ? $start : max( $last, $start );
 			}
 		}
-		if ( null !== $next ) {
-			/* translators: %s: the booked call's date. */
-			return sprintf( esc_html__( 'Booked %s', 'wpcredits-program-manager' ), WPCPM_UI::whole( wp_date( 'D j M Y', $next, WPCPM_Mentor_Availability::viewer_timezone( get_current_user_id() ) ) ) );
-		}
-		if ( null !== $last ) {
-			$ago = (int) floor( ( $now - $last ) / DAY_IN_SECONDS );
 
-			if ( $ago < 1 ) {
-				return esc_html__( 'Today', 'wpcredits-program-manager' );
+		$shared = null !== $next && null !== $last && ! self::roster_parts();
+
+		if ( $shared ) {
+			echo '<span class="wpcpm-roster__calls">';
+		}
+
+		if ( null !== $next ) {
+			$when = WPCPM_UI::whole( wp_date( 'D j M Y', $next, WPCPM_Mentor_Availability::viewer_timezone( get_current_user_id() ) ) );
+
+			// The table shows no label beside a value, so there the date says that it is a booked one.
+			if ( ! self::roster_parts() ) {
+				/* translators: %s: the booked call's date. */
+				$when = sprintf( esc_html__( 'Booked %s', 'wpcredits-program-manager' ), $when );
 			}
 
-			/* translators: %d: number of days since the last call. */
-			return esc_html( sprintf( _n( '%d day ago', '%d days ago', $ago, 'wpcredits-program-manager' ), $ago ) );
+			self::render_mentee_cell( __( 'Next call', 'wpcredits-program-manager' ), $when );
 		}
-		return esc_html__( 'No call yet', 'wpcredits-program-manager' );
+
+		if ( null !== $last || null === $next ) {
+			self::render_mentee_cell( __( 'Last call', 'wpcredits-program-manager' ), self::last_call_words( $last, $now ) );
+		}
+
+		if ( $shared ) {
+			echo '</span>';
+		}
+	}
+
+	/**
+	 * How long ago the last call was.
+	 *
+	 * @param int|null $last When it began, or null when there has been none.
+	 * @param int      $now  Unix time.
+	 * @return string Escaped.
+	 */
+	private static function last_call_words( ?int $last, int $now ): string {
+		if ( null === $last ) {
+			return esc_html__( 'No call yet', 'wpcredits-program-manager' );
+		}
+
+		// By the reader's calendar, as the next call's day is written: a call late yesterday is not "Today" after midnight.
+		$zone = WPCPM_Mentor_Availability::viewer_timezone( get_current_user_id() );
+		$day  = static function ( int $at ) use ( $zone ): int {
+			return (int) strtotime( wp_date( 'Y-m-d', $at, $zone ) . ' UTC' );
+		};
+		$ago  = (int) round( ( $day( $now ) - $day( $last ) ) / DAY_IN_SECONDS );
+
+		if ( $ago < 1 ) {
+			return esc_html__( 'Today', 'wpcredits-program-manager' );
+		}
+
+		/* translators: %d: number of days since the last call. */
+		return esc_html( sprintf( _n( '%d day ago', '%d days ago', $ago, 'wpcredits-program-manager' ), $ago ) );
 	}
 
 	/**

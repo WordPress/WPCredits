@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.159
+Stable tag: 1.123.160
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,40 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.160 =
+
+Nineteen points from a review of the whole site, for schools, students, mentors, sponsors and Administrators.
+
+Schools:
+
+* A school can correct one detail on its page without filling in the ones the program does not hold.
+* A list of students says what it leaves out, such as a field of study it does not know, and the page shows the nine fields of study. A profile is kept only when it is a WordPress.org username or address.
+* The standard text of the Semester Report no longer says that each student has a mentor.
+* A school whose agreement was returned or revoked can open its document again or generate a new one.
+
+Students:
+
+* The hours box asks for the new total, and asks before a smaller number is saved.
+* A student who has registered reads that the registration is in and what comes next.
+* The page after the registration form says when no second email comes, and whom to write to.
+* **Overview** shows a certificate code that is ready, and a new group session with a free place.
+* A claimed offer keeps its text and instructions, and its code has a **Copy** button.
+* An answer that could not be saved says that the earlier one is still there.
+
+Mentors and sponsors:
+
+* **Places** in a group session starts at the number of the mentor's students, and the page says that the site does not email them.
+* **Availability** is not saved with a day or a meeting link it would have to drop: the page names it.
+* A student can join a group session of a mentor who offers no private calls.
+* A mentor's list tells **Next call** and **Last call** apart.
+* A sponsor sees **Renew** from 30 days before its term ends, and an offer's last day cannot be in the past.
+* **People reached** on the Sponsor Dashboard counts the people who claimed and the students among them apart.
+
+Administrators:
+
+* **Settings**, **Need help? and AI Mentor**: the box **AI Mentor is on** switches it off and keeps the students' notes. A change that would cost students their notes asks first.
+* **Security, mail, advanced**, **Advanced**: the switch of the students' and mentors' records has a Save of its own.
 
 = 1.123.159 =
 

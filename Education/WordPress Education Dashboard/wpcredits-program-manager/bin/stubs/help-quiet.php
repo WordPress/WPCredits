@@ -11,6 +11,9 @@ if ( ! class_exists( 'WPCPM_Handbook' ) ) {
 		public static function is_enabled() { return (bool) WPCPM_Settings::get_value( 'handbook_enabled', true ); }
 	}
 }
+if ( ! class_exists( 'WPCPM_Tutor_Store' ) ) {
+	class WPCPM_Tutor_Store { const KEEP_DAYS = 90; }
+}
 if ( ! class_exists( 'WPCPM_Handbook_Assistant' ) ) {
 	class WPCPM_Handbook_Assistant { const ARG = 'wpcpm_ask', MAX_LENGTH = 400; }
 }

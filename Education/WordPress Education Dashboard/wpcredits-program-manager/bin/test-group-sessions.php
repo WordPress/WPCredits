@@ -1707,20 +1707,20 @@ WPCPM_Mentor_Calls::add_attendee( 9101, 31, 'recSTUDENT0000001' );
 
 $pin_panel_one = next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } );
 
-ck( 'the mentor planner on the old branch stays byte for byte', md5( $pin_planner_clean ), '611df941fc49f08b7f2dd0f9bd766e48' );
-ck( 'the refused mentor planner on the old branch stays byte for byte', md5( $pin_planner_refused ), '93c00f5c31a695afc1bd2d54d3cf0bd0' );
+ck( 'the mentor planner on the old branch stays byte for byte', md5( $pin_planner_clean ), '5858048756dfc78703714395a5e64100' );
+ck( 'the refused mentor planner on the old branch stays byte for byte', md5( $pin_planner_refused ), '41a1bfeaa18338c1db9b026f6558b07b' );
 ck( 'the empty mentor panel on the old branch stays byte for byte', md5( $pin_panel_empty ), '1f42f5d53d260e93fb04c9052ec4c8b7' );
 ck( 'the mentor panel with one session on the old branch stays byte for byte', md5( $pin_panel_one ), 'b24cf77ae201df3484c718adb2aee2fa' );
 
 // Entering report-cards while off, or entering another live surface, still keeps the old branch byte for byte.
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 WPCPM_UI::enter( 'report-cards' );
-ck( 'entering report-cards while off keeps the planner byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $parts_mentor ); } ) ), '611df941fc49f08b7f2dd0f9bd766e48' );
+ck( 'entering report-cards while off keeps the planner byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $parts_mentor ); } ) ), '5858048756dfc78703714395a5e64100' );
 ck( 'entering report-cards while off keeps the panel byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } ) ), 'b24cf77ae201df3484c718adb2aee2fa' );
 WPCPM_UI::leave();
 
 WPCPM_UI::enter( 'institution' );
-ck( 'another live surface still keeps the planner byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $parts_mentor ); } ) ), '611df941fc49f08b7f2dd0f9bd766e48' );
+ck( 'another live surface still keeps the planner byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $parts_mentor ); } ) ), '5858048756dfc78703714395a5e64100' );
 ck( 'another live surface still keeps the panel byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } ) ), 'b24cf77ae201df3484c718adb2aee2fa' );
 WPCPM_UI::leave();
 
@@ -2043,7 +2043,7 @@ $student_draw = static function ( $own = true, $manage = false ) use ( $student_
 	return (string) ob_get_clean();
 };
 $student_old = $student_draw();
-ck( 'student sessions legacy md5', md5( $student_old ), '3542a1c1a6e09e02875a11d3854569eb' );
+ck( 'student sessions legacy md5', md5( $student_old ), '8665ec4601de18a2fcee6cf20e17779a' );
 WPCPM_UI::enter( 'report-cards' );
 ck( 'disabled student sessions keep bytes', $student_draw(), $student_old );
 WPCPM_UI::leave();
@@ -2121,6 +2121,190 @@ WPCPM_UI::set_live( array( 'report-cards' ) );
 WPCPM_UI::enter( 'report-cards' );
 WPCPM_UI::leave();
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+
+echo "\n=== Somebody hears of a new session (1.123.160) ===\n";
+
+$plan_mentor = new WP_User( 9300, 'Example Mentor' );
+$plan_hours  = array( 'timezone' => 'UTC', 'weekly' => array( 1 => array( array( 'start' => '09:00', 'end' => '12:00' ) ) ) );
+
+$GLOBALS['umeta'][9300] = array(
+	WPCPM_Mentor_Availability::META     => $plan_hours,
+	WPCPM_Mentors_Sync::META_RECORD_ID => 'recEXAMPLE0009300',
+);
+
+/**
+ * The places each drawing of the planner offers a mentor with so many students, before anything is typed.
+ *
+ * @param int $current Current students.
+ * @param int $past    Students whose time has finished.
+ * @return string[] The old drawing's, then the shared parts'.
+ */
+$places_for = static function ( $current, $past = 0 ) use ( $plan_mentor ) {
+	$rows = array();
+	for ( $i = 0; $i < $current + $past; ++$i ) {
+		$rows[] = array( 'record_id' => sprintf( 'recEXAMPLE%07d', $i ), 'name' => 'Example Student', 'is_past' => $i >= $current );
+	}
+	$GLOBALS['umeta'][9300][ WPCPM_Mentors_Sync::META_MENTEES ] = $rows;
+	$out = array();
+	foreach ( array( false, true ) as $parts ) {
+		if ( $parts ) {
+			WPCPM_UI::set_live( array( 'report-cards' ) );
+			WPCPM_UI::enter( 'report-cards' );
+		}
+		$html = next_page( 9300, true, static function () use ( $plan_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $plan_mentor ); } );
+		if ( $parts ) {
+			WPCPM_UI::leave();
+			WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+		}
+		$out[] = 1 === preg_match( '/<input[^>]*id="wpcpm-session-capacity"[^>]*>/', $html, $box ) && 1 === preg_match( '/value="([^"]*)"/', $box[0], $held ) ? $held[1] : 'no box';
+	}
+	return $out;
+};
+
+ck( 'Places starts at the number of current students: nine for nine', $places_for( 9 ), array( '9', '9' ) );
+ck( 'students whose time has finished are not counted', $places_for( 9, 4 ), array( '9', '9' ) );
+ck( 'one student still gives the two places a session needs', $places_for( 1 ), array( '2', '2' ) );
+ck( 'more students than the box allows give the most it allows', $places_for( 61 ), array( '50', '50' ) );
+ck( 'a mentor with no current students keeps six', array( $places_for( 0 ), $places_for( 0, 3 ) ), array( array( '6', '6' ), array( '6', '6' ) ) );
+
+$places_for( 9 );
+$GLOBALS['uid'] = 9300;
+WPCPM_Flash::keep( 'planner:9300', array( 'capacity' => '4' ), array( 'wpcpm-session-date' => 'Example refusal.' ) );
+ck( 'a refused plan keeps the places that were typed', $places_for( 9 ), array( '4', '4' ) );
+unset( $GLOBALS['umeta'][9300][ WPCPM_Flash::META ] );
+
+$tell       = 'The site does not email your students. Tell them.';
+$told_old   = next_page( 9300, true, static function () use ( $plan_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $plan_mentor ); } );
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$told_parts = next_page( 9300, true, static function () use ( $plan_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $plan_mentor ); } );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+
+ck( 'both drawings say beside Create the sessions that nobody is emailed',
+	array(
+		1 === preg_match( '#>Create the sessions</button><span class="wpcpm-field__hint">' . preg_quote( $tell, '#' ) . '</span></p>#', $told_old ),
+		substr_count( $told_parts, WPCPM_UI::intro( $tell, 'muted' ) ),
+		strpos( $told_parts, $tell ) > strpos( $told_parts, 'id="wpcpm-session-topic"' ),
+	),
+	array( true, 1, true ) );
+ck( 'and so does the message after it, for one session and for a series',
+	array( WPCPM_Mentor_Calls::message( 'session-created' ), WPCPM_Mentor_Calls::message( 'series-planned', array( 8 ) ) ),
+	array(
+		array( 'success', 'Your group session is created. Your students can see it and join. ' . $tell ),
+		array( 'success', 'Your 8 sessions are planned. Your students can see the series and join it. ' . $tell ),
+	) );
+
+// What a student could still join: their own mentor's, ahead, not joined, with a place.
+$GLOBALS['posts'] = array();
+$GLOBALS['pmeta'] = array();
+$GLOBALS['umeta'][9301] = array(
+	WPCPM_Students_Sync::META_RECORD_ID => 'recEXAMPLE0009301',
+	WPCPM_Students_Sync::META_MENTOR    => array( 'record_id' => 'recEXAMPLE0009300' ),
+);
+$GLOBALS['umeta'][9300][ WPCPM_Mentors_Sync::META_MENTEES ] = array( array( 'record_id' => 'recEXAMPLE0009301', 'name' => 'Example Student', 'is_past' => false ) );
+
+/**
+ * A session of a mentor's.
+ *
+ * @param int    $id     Its ID.
+ * @param int    $start  When it starts.
+ * @param string $topic  What it is about.
+ * @param int    $series The series it belongs to, or 0.
+ * @param int    $mentor Whose it is.
+ */
+$plan_one = static function ( $id, $start, $topic = '', $series = 0, $mentor = 9300 ) {
+	$post               = new WP_Post();
+	$post->ID           = $id;
+	$post->post_type    = WPCPM_Mentor_Calls::POST_TYPE;
+	$post->post_status  = 'private';
+	$post->post_title   = 'Group session';
+	$post->post_content = $topic;
+	$GLOBALS['posts'][ $id ] = $post;
+	update_post_meta( $id, WPCPM_Mentor_Calls::META_START, $start );
+	update_post_meta( $id, WPCPM_Mentor_Calls::META_END, $start + 3600 );
+	update_post_meta( $id, WPCPM_Mentor_Calls::META_MENTOR, $mentor );
+	update_post_meta( $id, WPCPM_Mentor_Calls::META_CAPACITY, 2 );
+	if ( $series > 0 ) { update_post_meta( $id, WPCPM_Group_Sessions::META_SERIES, $series ); }
+};
+$open_for = static function ( $student = 9301 ) {
+	return method_exists( 'WPCPM_Group_Sessions', 'to_join' ) ? WPCPM_Group_Sessions::to_join( WPCPM_Group_Sessions::for_student( $student ), $student ) : 'no reader';
+};
+$soon = time() + 2 * DAY_IN_SECONDS;
+
+$plan_one( 9401, $soon, "Example release cycle\nBring a question." );
+$one_open = array( array( 'id' => 9401, 'name' => 'Example release cycle', 'start' => $soon, 'end' => $soon + 3600, 'series' => false ) );
+ck( 'a new session of the student\'s own mentor is there to join, by the first line of what it is about', $open_for(), $one_open );
+WPCPM_Mentor_Calls::add_attendee( 9401, 9301, 'recEXAMPLE0009301' );
+ck( 'it goes once they join', $open_for(), array() );
+delete_post_meta( 9401, WPCPM_Mentor_Calls::META_STUDENT );
+delete_post_meta( 9401, WPCPM_Mentor_Calls::META_RECORD );
+ck( 'it is back when they leave', $open_for(), $one_open );
+WPCPM_Mentor_Calls::add_attendee( 9401, 9302, 'recEXAMPLE0009302' );
+WPCPM_Mentor_Calls::add_attendee( 9401, 9303, 'recEXAMPLE0009303' );
+ck( 'it goes once the session is full', $open_for(), array() );
+delete_post_meta( 9401, WPCPM_Mentor_Calls::META_STUDENT );
+delete_post_meta( 9401, WPCPM_Mentor_Calls::META_RECORD );
+update_post_meta( 9401, WPCPM_Mentor_Calls::META_START, time() - 60 );
+ck( 'and once it has begun', $open_for(), array() );
+unset( $GLOBALS['posts'][9401], $GLOBALS['pmeta'][9401] );
+
+// A session has its own time, so a mentor who offers no private calls may still have students on it: Join was drawn for
+// them and refused the press, in the words of a calendar with no hours.
+$the_mentor = WPCPM_Mentor_Calls::mentor_for_student( 9301 );
+$their_own  = $GLOBALS['umeta'][ $the_mentor->ID ][ WPCPM_Mentor_Availability::META ] ?? null;
+$GLOBALS['umeta'][ $the_mentor->ID ][ WPCPM_Mentor_Availability::META ] = array( 'timezone' => 'UTC', 'weekly' => array() );
+$plan_one( 9402, $soon, 'Example with no private hours' );
+ck( 'a mentor with no private hours: the session is there to join, and nothing refuses it, while a private call still says that no hours are set',
+    array( count( (array) $open_for() ), WPCPM_Mentor_Availability::is_published( $the_mentor->ID ), WPCPM_Mentor_Calls::why_not_bookable( 9301, $the_mentor, false ), WPCPM_Mentor_Calls::why_not_bookable( 9301, $the_mentor ) ),
+    array( 1, false, '', 'Your mentor has not set their availability yet. This calendar fills in as soon as they do.' ) );
+if ( null === $their_own ) { unset( $GLOBALS['umeta'][ $the_mentor->ID ][ WPCPM_Mentor_Availability::META ] ); } else { $GLOBALS['umeta'][ $the_mentor->ID ][ WPCPM_Mentor_Availability::META ] = $their_own; }
+unset( $GLOBALS['posts'][9402], $GLOBALS['pmeta'][9402] );
+
+// A series is one entry, its next session with a place.
+foreach ( array( 9411, 9412, 9413 ) as $at => $id ) { $plan_one( $id, $soon + $at * 7 * DAY_IN_SECONDS, 'Example office hour', 9411 ); }
+$series_open = static function ( $id, $at ) use ( $soon ) {
+	return array( array( 'id' => $id, 'name' => 'Example office hour', 'start' => $soon + $at * 7 * DAY_IN_SECONDS, 'end' => $soon + $at * 7 * DAY_IN_SECONDS + 3600, 'series' => true ) );
+};
+ck( 'a series is one entry, with its next session', $open_for(), $series_open( 9411, 0 ) );
+WPCPM_Mentor_Calls::add_attendee( 9411, 9302, 'recEXAMPLE0009302' );
+WPCPM_Mentor_Calls::add_attendee( 9411, 9303, 'recEXAMPLE0009303' );
+ck( 'when the next session is full, the one after it is the next', $open_for(), $series_open( 9412, 1 ) );
+foreach ( array( 9412, 9413 ) as $id ) { WPCPM_Mentor_Calls::add_attendee( $id, 9301, 'recEXAMPLE0009301' ); }
+ck( 'a series the student is on wherever there is a place is not there to join', $open_for(), array() );
+foreach ( array( 9411, 9412, 9413 ) as $id ) { unset( $GLOBALS['posts'][ $id ], $GLOBALS['pmeta'][ $id ] ); }
+
+// What Join would refuse is not offered: another mentor's, and a student whose time has finished.
+$plan_one( 9421, $soon, 'Example of another mentor', 0, 20 );
+WPCPM_Mentor_Calls::add_attendee( 9421, 9301, 'recEXAMPLE0009301' );
+ck( 'another mentor\'s session they are on is not there to join', $open_for(), array() );
+delete_post_meta( 9421, WPCPM_Mentor_Calls::META_STUDENT );
+ck( 'nor one of another mentor\'s, whoever hands it over', method_exists( 'WPCPM_Group_Sessions', 'to_join' ) ? WPCPM_Group_Sessions::to_join( array( get_post( 9421 ) ), 9301 ) : 'no reader', array() );
+unset( $GLOBALS['posts'][9421], $GLOBALS['pmeta'][9421] );
+$plan_one( 9431, $soon );
+ck( 'a session with nothing written about it has no name', $open_for(), array( array( 'id' => 9431, 'name' => '', 'start' => $soon, 'end' => $soon + 3600, 'series' => false ) ) );
+$GLOBALS['posts'][9431]->post_content = str_repeat( 'Example ', 40 );
+ck( 'a long description is cut to a name, and says so', array( mb_strlen( $open_for()[0]['name'] ?? '' ) <= 81, "\u{2026}" === mb_substr( $open_for()[0]['name'] ?? '', -1 ) ), array( true, true ) );
+$GLOBALS['umeta'][9300][ WPCPM_Mentors_Sync::META_MENTEES ][0]['is_past'] = true;
+ck( 'a student whose time on the program has finished is offered none, as Join refuses them', $open_for(), array() );
+$GLOBALS['umeta'][9300][ WPCPM_Mentors_Sync::META_MENTEES ][0]['is_past'] = false;
+
+// The list the row leads to carries the id the link names, in both drawings.
+$list_ids = array();
+foreach ( array( false, true ) as $parts ) {
+	if ( $parts ) {
+		WPCPM_UI::set_live( array( 'report-cards' ) );
+		WPCPM_UI::enter( 'report-cards' );
+	}
+	ob_start();
+	WPCPM_Group_Sessions::render_student_list( new WP_User( 9301, 'Example Student' ), true );
+	$list_ids[] = substr_count( (string) ob_get_clean(), ' id="wpcpm-sessions"' );
+	if ( $parts ) {
+		WPCPM_UI::leave();
+		WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+	}
+}
+ck( 'the student\'s list of sessions can be linked to', $list_ids, array( 1, 1 ) );
 
 $GLOBALS['posts'] = $saved_posts;
 $GLOBALS['pmeta'] = $saved_pmeta;

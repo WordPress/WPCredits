@@ -114,11 +114,23 @@ class WPCPM_Student_Report_Form {
 	const FROM_HOURS = 'hours';
 	const FROM_FORM  = 'form';
 
+	/** The total of hours a yes was given to, posted with the yes (`smaller_hours()`). */
+	const HOURS_AGREED = 'wpcpm_hours_agreed';
+
+	/** The saved total that yes was asked about: another tab may have saved a new one since. */
+	const HOURS_ASKED = 'wpcpm_hours_asked';
+
 	/** What the page the form was on showed for each question (`drawn()`), once the site keeps the record. */
 	const DRAWN = 'wpcpm_drawn';
 
 	/** The id of the hours box's own outcome when the count was refused (1.123.58). */
 	const HOURS_MESSAGE_ID = 'wpcpm-hours-message';
+
+	/**
+	 * What the help of a certificate code's question says of the empty row (`WPCPM_Track_Certificate::place_question()`).
+	 * A track keeps its own copy of its help, so it is taken out as the row is drawn once the code stands there.
+	 */
+	const CODE_BEFORE = 'The code appears here once you have done everything the certificate asks.';
 
 	/** The address's argument naming an earlier enrollment to show, read by `shown_key()` alone. */
 	private const ARG_ENROLLMENT = 'wpcpm_enrollment';
@@ -1534,6 +1546,7 @@ class WPCPM_Student_Report_Form {
 			$has_problem = false;
 			$has_typing  = false;
 			$theirs      = false;
+			$had_before  = true;
 			$slice       = array();
 
 			foreach ( $run['names'] as $name ) {
@@ -1550,6 +1563,9 @@ class WPCPM_Student_Report_Form {
 
 				if ( isset( $problems[ $key ] ) && '' !== (string) $problems[ $key ] ) {
 					$has_problem = true;
+
+					// Of several refused answers in one row, each has to have an earlier one for the row to say so.
+					$had_before = $had_before && self::proof_given( $name, $fields, $given, $images, $files );
 				}
 
 				// Typing a refused save kept that differs from what is saved opens its row, as the whole form opened
@@ -1565,7 +1581,14 @@ class WPCPM_Student_Report_Form {
 				$next_seen = true;
 			}
 
-			if ( 'done' === $state ) {
+			// A refused answer was not saved, whatever the row held before: it never reads done, and says whether an
+			// earlier answer is still saved (1.123.160). The count over the rows goes by what is saved.
+			if ( $has_problem ) {
+				$state      = 'refused';
+				$row_class  = 'wpcpm-proof wpcpm-proof--todo' . ( $is_next ? ' wpcpm-proof--next' : '' );
+				$state_word = $had_before ? __( 'Not saved. Your earlier answer is still here.', 'wpcredits-program-manager' ) : __( 'Not saved.', 'wpcredits-program-manager' );
+				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--' . ( $is_next ? 'next' : 'todo' ) . '" aria-hidden="true"></span>';
+			} elseif ( 'done' === $state ) {
 				$row_class  = 'wpcpm-proof wpcpm-proof--done';
 				$state_word = __( 'done', 'wpcredits-program-manager' );
 				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--done" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" focusable="false"><path d="M2 6.2l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.8" /></svg></span>';
@@ -1588,7 +1611,7 @@ class WPCPM_Student_Report_Form {
 					array(
 						'title'  => $run['title'],
 						'second' => $run['section'],
-						'tag'    => WPCPM_UI::state_tag( $is_next ? 'next' : $state, $state_word ),
+						'tag'    => $has_problem ? WPCPM_UI::tag( $state_word, 'red' ) : WPCPM_UI::state_tag( $is_next ? 'next' : $state, $state_word ),
 						'open'   => $has_problem || $has_typing,
 					)
 				);
@@ -2201,6 +2224,13 @@ class WPCPM_Student_Report_Form {
 		// Same id scheme as render_field(), so a screen reader hears this box described the same
 		// way as every other control on the card (phase two of the type review, 1.94.6).
 		$hint_id = $id . '-hint';
+		$hint    = isset( $spec['help'] ) ? trim( (string) $spec['help'] ) : '';
+
+		// Said by the plugin wherever the count can be typed, after the track's own help: each track keeps its own copy
+		// of that help, and a week's hours typed here would take the place of the whole total.
+		if ( $can ) {
+			$hint = trim( $hint . ' ' . __( 'Type your new total, not only this week\'s hours.', 'wpcredits-program-manager' ) );
+		}
 
 		if ( self::hours_parts() ) {
 			$field = WPCPM_UI::field(
@@ -2211,7 +2241,7 @@ class WPCPM_Student_Report_Form {
 					'type'     => self::number_box_type( $value ),
 					'value'    => is_scalar( $value ) ? (string) $value : '',
 					'disabled' => ! $can,
-					'hint'     => isset( $spec['help'] ) ? (string) $spec['help'] : '',
+					'hint'     => $hint,
 					'attrs'    => array(
 						'step'      => isset( $spec['step'] ) ? $spec['step'] : 'any',
 						'min'       => isset( $spec['min'] ) ? (string) $spec['min'] : '',
@@ -2226,7 +2256,7 @@ class WPCPM_Student_Report_Form {
 				$field = (string) preg_replace( '/ aria-describedby="[^"]*"/', '', $field, 1 );
 				$field = (string) preg_replace(
 					'/<input /',
-					'<input aria-invalid="true"' . self::described_by( array( $problem_id, empty( $spec['help'] ) ? '' : $hint_id ) ) . ' ',
+					'<input aria-invalid="true"' . self::described_by( array( $problem_id, '' === $hint ? '' : $hint_id ) ) . ' ',
 					$field,
 					1
 				);
@@ -2269,7 +2299,7 @@ class WPCPM_Student_Report_Form {
 			esc_attr( isset( $spec['min'] ) ? (string) $spec['min'] : '' ),
 			esc_attr( isset( $spec['max'] ) ? (string) $spec['max'] : '' ),
 			$can ? '' : ' disabled="disabled"',
-			self::described_by( array( $problem_id, empty( $spec['help'] ) ? '' : $hint_id ) ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by described_by(), which escapes.
+			self::described_by( array( $problem_id, '' === $hint ? '' : $hint_id ) ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by described_by(), which escapes.
 			$refused ? ' aria-invalid="true"' : '',
 			esc_attr( self::number_box_type( $value ) )
 		);
@@ -2283,8 +2313,8 @@ class WPCPM_Student_Report_Form {
 
 		echo '</span>';
 
-		if ( ! empty( $spec['help'] ) ) {
-			printf( '<span class="wpcpm-field__hint" id="%1$s">%2$s</span>', esc_attr( $hint_id ), esc_html( $spec['help'] ) );
+		if ( '' !== $hint ) {
+			printf( '<span class="wpcpm-field__hint" id="%1$s">%2$s</span>', esc_attr( $hint_id ), esc_html( $hint ) );
 		}
 	}
 
@@ -2486,6 +2516,10 @@ class WPCPM_Student_Report_Form {
 		// arrived, and so wiped it (the test of 28 October 2026). The definition allows the flag on
 		// the controls this row can show alone (`WPCPM_Track_Definition::READ_ONLY_TYPES`).
 		if ( ! empty( $spec['read_only'] ) && ! in_array( $type, array( 'team', 'image' ), true ) ) {
+			if ( self::is_code_column( $name ) && is_scalar( $value ) && '' !== trim( (string) $value ) ) {
+				$spec['help'] = self::shown_code_help( isset( $spec['help'] ) ? (string) $spec['help'] : '', self::certificate_code_use() );
+			}
+
 			self::render_read_only( $id, $spec, $value, $type, true );
 			return;
 		}
@@ -2809,6 +2843,59 @@ class WPCPM_Student_Report_Form {
 		$enrollment = WPCPM_People::enrollment( $key, WPCPM_People::SOURCE_RECORD );
 
 		return null === $enrollment ? '' : WPCPM_Certificate_Codes::for_enrollment( $enrollment, get_current_user_id() );
+	}
+
+	/**
+	 * Where a student finds the certificate code they hold, for the row on Overview that leads there; null for none. The
+	 * enrollment the card draws comes first, then their earlier tracks. A code whose track's form has no place for it is
+	 * passed over, since there would be nothing to open. The code itself is in no answer. Site mode alone: with the
+	 * setting off the code is a cell in Airtable, and the Overview does not read it.
+	 *
+	 * @param int $student_id Student user ID.
+	 * @return array{item: string, args: array}|null The id of the code's row in the form, and the address's arguments
+	 *                                               that open the form it stands on.
+	 */
+	public static function code_row( int $student_id ): ?array {
+		$drawn = self::enrollment_key( $student_id );
+
+		foreach ( array_unique( array_merge( array( $drawn ), array_column( self::tracks_of( $student_id ), 'key' ) ) ) as $key ) {
+			if ( '' === self::code_for( $key ) ) {
+				continue;
+			}
+
+			foreach ( self::fields( self::track_of( array(), $student_id, $key ) ) as $name => $spec ) {
+				if ( ! empty( $spec['read_only'] ) && self::is_code_column( $name ) ) {
+					return array(
+						'item' => 'wpcpm-report-' . self::key( $name ),
+						'args' => $key === $drawn ? array() : array( self::ARG_ENROLLMENT => $key ),
+					);
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Where a student uses the certificate code, printed under a code that is shown. The sentence is the owner's to give:
+	 * while this answers '', nothing is printed.
+	 *
+	 * @return string One translated sentence, or ''.
+	 */
+	public static function certificate_code_use(): string {
+		return '';
+	}
+
+	/**
+	 * The help under a certificate code that is shown: where it is used, then the track's own help without the sentence
+	 * that says when the code appears, which is no longer true.
+	 *
+	 * @param string $help The question's help, as the track keeps it.
+	 * @param string $uses `certificate_code_use()`.
+	 * @return string '' for nothing to print.
+	 */
+	public static function shown_code_help( string $help, string $uses ): string {
+		return trim( $uses . ' ' . trim( str_replace( self::CODE_BEFORE, '', $help ) ) );
 	}
 
 	/**
@@ -3381,12 +3468,27 @@ class WPCPM_Student_Report_Form {
 		$rejected = $cleaned['rejected'];
 		$problems = $cleaned['problems'];
 
+		// A total smaller than the saved one waits for the student's yes; the rest of the save does not wait for it.
+		$smaller = self::smaller_hours( $cells, isset( $cells['Hours'] ) ? self::values( $record ) : array(), $fields );
+
+		if ( null !== $smaller ) {
+			unset( $cells['Hours'], $posted[ self::key( 'Hours' ) ] );
+		}
+
 		// The screenshots, which arrive as files rather than as posted values. Their cells join
 		// the rest, so one PATCH carries the whole save: a second request for the pictures would
 		// be a save that half succeeded whenever the base was slow.
 		$images = self::store_images( $student_id, $fields, $cells );
 
 		if ( empty( $cells ) ) {
+			if ( null !== $smaller ) {
+				if ( ! empty( $rejected ) ) {
+					self::keep( $form, $posted, $problems );
+				}
+
+				self::ask_hours( $smaller, empty( $rejected ) ? $images : 'report-rejected', $from, $student_id );
+			}
+
 			// The unreadable answer first, for the reason given at the other bounce below.
 			if ( '' !== $images && empty( $rejected ) ) {
 				self::bounce( $images, $from, $student_id );
@@ -3435,17 +3537,108 @@ class WPCPM_Student_Report_Form {
 		// naming only the screenshot would drop the rejection in silence, the outcome the
 		// `$rejected` pair exists to prevent. The screenshot refusal is said on its own
 		// whenever it is the only thing that went wrong, which is nearly always.
-		if ( '' !== $images && empty( $rejected ) ) {
-			self::bounce( $images, $from, $student_id );
-		}
+		$status = '' !== $images ? $images : 'report-saved';
 
 		// Saved but for the answers named: they come back as typed, at their fields, beside the
 		// saved ones, which the kept values hold as they were posted.
 		if ( ! empty( $rejected ) ) {
+			$status = 'report-partly';
 			self::keep( $form, $posted, $problems );
 		}
 
-		self::bounce( empty( $rejected ) ? 'report-saved' : 'report-partly', $from, $student_id );
+		// Asked last: the other answers are saved by now, and the way back says so.
+		if ( null !== $smaller ) {
+			self::ask_hours( $smaller, $status, $from, $student_id );
+		}
+
+		self::bounce( $status, $from, $student_id );
+	}
+
+	/**
+	 * The two totals to ask about before a save of the hours goes on: the one saved and a smaller one typed, which is
+	 * most often a week's hours typed over the whole total. Null when there is nothing to ask: no count in this save, no
+	 * total saved, a count as large or larger, or the student's yes to this very number. An emptied box holds no number,
+	 * and empties the count as before.
+	 *
+	 * @param array          $cells  Column => the cleaned answer (`clean_posted()`).
+	 * @param array|WP_Error $held   Column => the stored answer, `Hours` among them; an error when they could not be read.
+	 * @param array          $fields The track's field set.
+	 * @return array{saved: string, typed: string}|null
+	 */
+	private static function smaller_hours( array $cells, $held, array $fields ): ?array {
+		if ( ! isset( $cells['Hours'] ) || ! is_array( $held ) || ! isset( $held['Hours'] ) || ! is_scalar( $held['Hours'] ) ) {
+			return null;
+		}
+
+		$typed = self::as_text( $cells['Hours'] );
+		$saved = self::stored_as_saved( trim( (string) $held['Hours'] ), $fields['Hours'] );
+
+		if ( ! is_numeric( $typed ) || ! is_numeric( $saved ) || (float) $typed >= (float) $saved ) {
+			return null;
+		}
+
+		// A yes counts for the two totals it was given to, and for no others.
+		if ( WPCPM_Request::confirmed() && WPCPM_Request::posted_text( self::HOURS_AGREED ) === $typed && WPCPM_Request::posted_text( self::HOURS_ASKED ) === $saved ) {
+			return null;
+		}
+
+		// What to type to add the number instead, unless the field takes no total that large.
+		$sum = (float) $typed > 0 ? (string) round( (float) $saved + (float) $typed, 2 ) : '';
+		$max = isset( $fields['Hours']['max'] ) && is_numeric( $fields['Hours']['max'] ) ? (float) $fields['Hours']['max'] : null;
+
+		return array(
+			'saved' => $saved,
+			'typed' => $typed,
+			'sum'   => '' !== $sum && null !== $max && (float) $sum > $max ? '' : $sum,
+		);
+	}
+
+	/**
+	 * Ask whether a smaller total is meant, on a page of its own, and stop. The hours are not written; what else the
+	 * press carried is saved by now. The page sends the whole press again with the yes and the number it is for, so an
+	 * answer refused in it is refused and marked again; its link goes back to the card, where the saved total stands.
+	 *
+	 * @param array  $smaller    The two totals, and the one that adds the typed number, `smaller_hours()`.
+	 * @param string $status     The outcome of the rest of the press, said on the way back; '' when it was the hours alone.
+	 * @param string $from       `FROM_HOURS` or `FROM_FORM`.
+	 * @param int    $student_id The student whose card the form is on.
+	 */
+	private static function ask_hours( array $smaller, $status, $from, $student_id ) {
+		if ( '' !== $status ) {
+			WPCPM_Flash::set( 'report', $status );
+			WPCPM_Flash::set( 'report-from', $from );
+		}
+
+		// A yes to other numbers, or none: these are asked about, and the page posts them with the yes.
+		unset( $_POST[ WPCPM_Request::CONFIRMED ] );
+		$_POST[ self::HOURS_AGREED ] = $smaller['typed'];
+		$_POST[ self::HOURS_ASKED ]  = $smaller['saved'];
+
+		$question = sprintf(
+			/* translators: 1: the total of hours saved, 2: the smaller total the student typed. */
+			_n( 'You had %1$s hour. Is %2$s your new total?', 'You had %1$s hours. Is %2$s your new total?', (int) ceil( (float) $smaller['saved'] ), 'wpcredits-program-manager' ),
+			$smaller['saved'],
+			$smaller['typed']
+		);
+
+		if ( '' !== $smaller['sum'] ) {
+			$question .= ' ' . sprintf(
+				/* translators: 1: the number of hours the student typed, 2: the saved total with that number added. */
+				_n( 'To add %1$s hour, go back and type %2$s.', 'To add %1$s hours, go back and type %2$s.', (int) ceil( (float) $smaller['typed'] ), 'wpcredits-program-manager' ),
+				$smaller['typed'],
+				$smaller['sum']
+			);
+		}
+
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => $question,
+				/* translators: %s: the total of hours the student typed. */
+				'button'       => sprintf( __( 'Change my total to %s', 'wpcredits-program-manager' ), $smaller['typed'] ),
+				'nonce_action' => self::ACTION_SAVE . '_' . $student_id,
+				'back'         => self::back_url( $from, $student_id ),
+			)
+		);
 	}
 
 	/**
@@ -3502,10 +3695,16 @@ class WPCPM_Student_Report_Form {
 			if ( $result['ok'] ) {
 				$cells[ $name ] = $result['value'];
 			} else {
-				$rejected[]       = $spec['label'];
-				$problems[ $key ] = self::FROM_HOURS === $from && 'Hours' === $name
-					? self::hours_refused_text()
-					: self::problem_text( $result['problem'], $spec );
+				$rejected[] = $spec['label'];
+
+				if ( self::FROM_HOURS === $from && 'Hours' === $name ) {
+					$problems[ $key ] = self::hours_refused_text();
+				} elseif ( 'bad_url' === $result['problem'] && WPCPM_Mentors_Sync::fields()['report_profile'] === $name ) {
+					// This question takes a username too (`profile_typed()`), so its refusal names both ways (1.123.160).
+					$problems[ $key ] = __( 'Enter the address of your WordPress.org profile page, or your username alone.', 'wpcredits-program-manager' );
+				} else {
+					$problems[ $key ] = self::problem_text( $result['problem'], $spec );
+				}
 			}
 		}
 
@@ -3598,7 +3797,15 @@ class WPCPM_Student_Report_Form {
 
 		// The form posts every question, changed or not. What its writer left as the page showed it is no answer of
 		// this save, whatever the record holds by now.
-		$cells   = self::touched_cells( $cleaned['cells'], $fields, $posted );
+		$cells = self::touched_cells( $cleaned['cells'], $fields, $posted );
+
+		// A total smaller than the saved one waits for the student's yes; the rest of the save does not wait for it.
+		$smaller = self::smaller_hours( $cells, array( 'Hours' => $enrollment['hours'] ), $fields );
+
+		if ( null !== $smaller ) {
+			unset( $cells['Hours'] );
+		}
+
 		$changes = self::changes_on_site( $enrollment, $fields, $cells, $posted, $stored_in );
 
 		// This save's own answers are those of them that differ from the ones stored. A second try and the typing kept
@@ -3675,18 +3882,25 @@ class WPCPM_Student_Report_Form {
 			}
 		}
 
+		// Whether the press carried anything but the hours it is asked about.
+		$rest = $pictures || count( $cleaned['cells'] ) > ( null === $smaller ? 0 : 1 );
+
 		// A screenshot that could not be used is said on its own when it is the only thing that went wrong, as with the
 		// setting off.
-		if ( '' !== $images && empty( $cleaned['rejected'] ) ) {
-			self::bounce( $images, $from, $student_id );
-		}
+		$status = '' !== $images ? $images : ( $rest ? 'report-saved' : '' );
 
 		// The refused answers alone come back as typed: the others are stored, and drawn from there.
 		if ( ! empty( $cleaned['rejected'] ) ) {
+			$status = $rest ? 'report-partly' : 'report-rejected';
 			self::keep( $form, array_intersect_key( $posted, $cleaned['problems'] ), $cleaned['problems'] );
 		}
 
-		self::bounce( empty( $cleaned['rejected'] ) ? 'report-saved' : 'report-partly', $from, $student_id );
+		// Asked last: the other answers are saved by now, and the way back says so.
+		if ( null !== $smaller ) {
+			self::ask_hours( $smaller, $status, $from, $student_id );
+		}
+
+		self::bounce( $status, $from, $student_id );
 	}
 
 	/**
@@ -5155,10 +5369,22 @@ class WPCPM_Student_Report_Form {
 	 * @param int    $student_id The student whose card the form was on.
 	 */
 	private static function bounce( $status, $from, $student_id ) {
-		$hours = self::FROM_HOURS === $from;
-
 		WPCPM_Flash::set( 'report', $status );
-		WPCPM_Flash::set( 'report-from', $hours ? self::FROM_HOURS : self::FROM_FORM );
+		WPCPM_Flash::set( 'report-from', self::FROM_HOURS === $from ? self::FROM_HOURS : self::FROM_FORM );
+
+		wp_safe_redirect( self::back_url( $from, $student_id ) );
+		exit;
+	}
+
+	/**
+	 * The address of the card a save was posted from: *My course* for the hours box, the form for the rest.
+	 *
+	 * @param string $from       `FROM_HOURS` or `FROM_FORM`.
+	 * @param int    $student_id The student whose card the form was on.
+	 * @return string
+	 */
+	private static function back_url( $from, $student_id ): string {
+		$hours = self::FROM_HOURS === $from;
 
 		// Back to the card the form was on: an Administrator keeps the student they were viewing (1.123.99).
 		$managed = WPCPM_Students_Dashboard::managed_student( (int) $student_id );
@@ -5167,8 +5393,7 @@ class WPCPM_Student_Report_Form {
 			: WPCPM_Students_Dashboard::view_card_url( 'report-form', $managed, 'wpcpm-report-form' );
 
 		// A copy with no published page keeps the address the form always went back to.
-		wp_safe_redirect( '' !== $url ? $url : WPCPM_Students_Dashboard::card_url( $student_id ) . ( $hours ? '#wpcpm-module-' . WPCPM_Students_Dashboard::MODULE_COURSE : '#wpcpm-report-form' ) );
-		exit;
+		return '' !== $url ? $url : WPCPM_Students_Dashboard::card_url( $student_id ) . ( $hours ? '#wpcpm-module-' . WPCPM_Students_Dashboard::MODULE_COURSE : '#wpcpm-report-form' );
 	}
 
 	/**

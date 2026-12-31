@@ -211,7 +211,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Semester report drafted** | Administrators | The site drafts a report |
 | **New sponsor application** | Administrators | The application passes the checks |
 | **Collaboration Agreement received** | Its Administrator | The sponsor uploads its agreement |
-| **Sponsor interest** | Its Administrator | The sponsor presses **Talk to your program contact** |
+| **Sponsor interest** | Its Administrator | The sponsor presses **Talk to your program contact** or **Renew** |
 | **Request to sponsor a mentor** | Its Administrator | The sponsor asks for a mentor |
 | **Problem with a claimed code** | Its Administrator | Somebody reports a code |
 | **Sponsor term ending** | Its Administrator | 30 days before the term ends |

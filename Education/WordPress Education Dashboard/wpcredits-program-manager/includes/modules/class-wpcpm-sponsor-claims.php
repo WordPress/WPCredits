@@ -503,7 +503,38 @@ final class WPCPM_Sponsor_Claims {
 	 * @return int
 	 */
 	public static function people_reached( $record, $year = 0 ) {
-		$year   = (int) $year > 0 ? (int) $year : (int) wp_date( 'Y' );
+		return count( self::claimed_by( $record, (int) $year > 0 ? (int) $year : (int) wp_date( 'Y' ) ) );
+	}
+
+	/**
+	 * How many people claimed one of a sponsor's offers, and how many of them are students, since mentors and the
+	 * program team can claim too: each person once, and never who they are.
+	 *
+	 * @param string $record Sponsor key.
+	 * @param int    $year   The year, as four digits; every year when 0.
+	 * @return array{people: int, students: int}
+	 */
+	public static function reach( $record, $year = 0 ) {
+		$people = self::claimed_by( $record, (int) $year );
+
+		// The accounts and their meta, in one query each.
+		cache_users( $people );
+
+		return array(
+			'people'   => count( $people ),
+			'students' => count( array_filter( $people, array( 'WPCPM_Sponsor_Tools', 'counts_as_student' ) ) ),
+		);
+	}
+
+	/**
+	 * Who claimed one of a sponsor's offers, each person once, for the two counts above and never handed out. A
+	 * claim taken back is left out.
+	 *
+	 * @param string $record Sponsor key.
+	 * @param int    $year   The year, as four digits; every year when 0.
+	 * @return int[]
+	 */
+	private static function claimed_by( $record, $year ) {
 		$people = array();
 
 		foreach ( WPCPM_Sponsor_Offers::offers_of( $record ) as $offer ) {
@@ -512,13 +543,13 @@ final class WPCPM_Sponsor_Claims {
 					continue;
 				}
 
-				if ( (int) wp_date( 'Y', (int) $claim['at'] ) === $year ) {
+				if ( 0 === $year || (int) wp_date( 'Y', (int) $claim['at'] ) === $year ) {
 					$people[ (int) $claim['u'] ] = true;
 				}
 			}
 		}
 
-		return count( $people );
+		return array_keys( $people );
 	}
 
 	/**

@@ -6595,8 +6595,10 @@ function confirm_const( $name ) {
 	return defined( $name ) ? constant( $name ) : 'missing';
 }
 
-$check_said     = 'Check your email: we sent a link to confirm your address. It works for three days.';
-$check_html     = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $check_said ) . '</h3></div></div>';
+// One text for everybody (1.123.160): it says when no second email comes, so it never says that one was sent, and never
+// whether this address has registered before.
+$check_said     = 'Check your email. A link to confirm your registration goes to the address you gave, and it works for three days.';
+$check_html     = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $check_said ) . '</h3><p>Did you register in the last three days, and not use the link yet? Then no second email comes: the link in the first one still works.</p><p>No email? Look in your spam folder. If nothing is there, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div></div>';
 $confirmed_said = 'Your address is confirmed. Your registration is sent, and you will hear from us by email.';
 // The registration is in the program's hands then, so the message also leads to the steps for joining Slack. The message
 // before it (`$check_html`) does not: there the one next step is the email.
