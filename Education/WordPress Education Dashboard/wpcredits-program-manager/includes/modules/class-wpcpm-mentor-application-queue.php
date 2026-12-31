@@ -601,6 +601,7 @@ final class WPCPM_Mentor_Application_Queue {
 			WPCPM_Mentor_Application::EVENT_CONFIRMED,
 			WPCPM_Mentor_Application::EVENT_ACKNOWLEDGED,
 			WPCPM_Mentor_Application::EVENT_LINK_RESENT,
+			WPCPM_Mentor_Application::EVENT_INVITE_UNQUEUED,
 		);
 		$last    = null;
 
@@ -825,8 +826,8 @@ final class WPCPM_Mentor_Application_Queue {
 	 * The notice an activation that made a mentor leaves, by what became of the invitation and of the
 	 * Airtable row: sent, to an account made or to one that was there and was linked, held because
 	 * the account was linked by its WordPress.org username alone (ruling R5), held because another
-	 * account also answered for the applicant (ruling P9b), or not sent, as an Administrator's account
-	 * is never sent one; and the row written or refused.
+	 * account also answered for the applicant (ruling P9b), not queued because the queue was busy, or not
+	 * sent, as an Administrator's account is never sent one; and the row written or refused.
 	 *
 	 * @param array $answer What `WPCPM_Mentor_Activation::activate()` answered.
 	 * @return string A key of `messages()`.
@@ -837,6 +838,8 @@ final class WPCPM_Mentor_Application_Queue {
 
 		if ( in_array( $held, array( 'login', 'record' ), true ) ) {
 			$status = 'mapp-activated-' . $held;
+		} elseif ( ! empty( $answer['unqueued'] ) ) {
+			$status = 'mapp-activated-busy';
 		} elseif ( isset( $answer['invited'] ) && false === $answer['invited'] ) {
 			$status = 'mapp-activated-admin';
 		} elseif ( ! empty( $answer['linked'] ) ) {
@@ -1292,8 +1295,9 @@ final class WPCPM_Mentor_Application_Queue {
 	 * What The course is completed, Write the Airtable row again and Send the acknowledgement can
 	 * leave (1.122.33). An activation that made a mentor says whether the account was made or linked
 	 * and what became of the invitation, sent, held for a person to confirm the account (rulings R5
-	 * and P9b) or not sent to an Administrator, then of the Airtable row; an outcome that made none prints the activation's own sentence where
-	 * the press carried it (`notices()`), and these where it did not.
+	 * and P9b), not queued because the queue was busy, or not sent to an Administrator, then of the
+	 * Airtable row; an outcome that made none prints the activation's own sentence where the press
+	 * carried it (`notices()`), and these where it did not.
 	 *
 	 * @return array<string, array{0: string, 1: string}> Status => notice class and sentence.
 	 */
@@ -1304,6 +1308,7 @@ final class WPCPM_Mentor_Application_Queue {
 		$refused = __( 'Airtable refused the row, so Write the Airtable row again waits on it under Made a mentor.', 'wpcredits-program-manager' );
 		$login   = __( 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		$record  = __( 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
+		$busy    = __( 'The applicant is a mentor now, but the invitation with the welcome could not be queued: the queue was busy. Press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		$admin   = __( 'The applicant is a mentor now. No invitation was sent: the account is an Administrator\'s, which signs in already.', 'wpcredits-program-manager' );
 
 		return array(
@@ -1317,6 +1322,8 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-activated-record-refused' => array( 'warning', $record . ' ' . $refused ),
 			'mapp-activated-admin'          => array( 'success', $admin . ' ' . $written ),
 			'mapp-activated-admin-refused'  => array( 'warning', $admin . ' ' . $refused ),
+			'mapp-activated-busy'           => array( 'warning', $busy . ' ' . $written ),
+			'mapp-activated-busy-refused'   => array( 'warning', $busy . ' ' . $refused ),
 			'mapp-already'                  => array( 'warning', __( 'That application was made a mentor already. Nothing was changed.', 'wpcredits-program-manager' ) ),
 			'mapp-already-mentor'           => array( 'success', $site ? __( 'That applicant is a mentor on this site already: the application is filed under Made a mentor with a note, and nothing was sent or changed.', 'wpcredits-program-manager' ) : __( 'That applicant is a mentor on this site already: the application is filed under Made a mentor with a note, and nothing was sent or written to Airtable.', 'wpcredits-program-manager' ) ),
 			'mapp-off'                      => array( 'error', __( 'Nothing was done: Make mentors from applications is off, in Settings under Mentor applications.', 'wpcredits-program-manager' ) ),
@@ -2357,6 +2364,7 @@ final class WPCPM_Mentor_Application_Queue {
 			WPCPM_Mentor_Application::EVENT_LINK_RESENT    => __( 'sent the confirmation link again', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_LAPSED         => __( 'lapsed', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ACTIVATED      => __( 'made a mentor', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_INVITE_UNQUEUED => __( 'the invitation could not be queued', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ALREADY_MENTOR => __( 'filed as already a mentor', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_AIRTABLE_WRITTEN => $site ? __( 'wrote the mentor\'s record', 'wpcredits-program-manager' ) : __( 'wrote the Airtable row', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_AIRTABLE_REFUSED => $site ? __( 'the mentor\'s record could not be written', 'wpcredits-program-manager' ) : __( 'Airtable refused the row', 'wpcredits-program-manager' ),

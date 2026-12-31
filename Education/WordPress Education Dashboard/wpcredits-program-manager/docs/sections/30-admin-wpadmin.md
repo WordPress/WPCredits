@@ -78,13 +78,37 @@ Step by step: [[Invite students]], [[Review a registration]], [[Answer a student
 | What | Rule |
 | --- | --- |
 | The list | Opens with those that need you. **All** has every one, except spam |
-| **Course pending** | The line over the list says if the site makes mentors by itself. That is the **Daily check** in [[Mentor Status Checker]] |
+| **Course pending** | The line over the list says if the site makes mentors by itself. **Let the daily check make mentors** does that, in [[Settings: mentors]] |
 | **Second opinion**, **Withdraw** | Need a note of 10 to 2,000 characters |
 | An applicant whose username matches an account, but not the email address | The invitation waits. Check that it is the same person, then press **Send invite** on their page under **Mentors** |
+| *The invitation could not be queued* | They are a mentor, but no email went out. Press **Send invite** on their page under **Mentors** |
 | An applicant who is an Administrator | Becomes a mentor and gets no invitation |
 | An applicant whose data was erased | Cannot be made a mentor. They have to apply again |
 
 Step by step: [[Review a mentor application]], [[Make the applicant a mentor]], [[Bring back an application]], [[Invite mentors]].
+
+### Mentor Status Checker
+
+This page of the Administrator Dashboard shows who has completed the mentors' course. It reads the WordPress.org profile of everyone under **Course pending**.
+
+| List | Who is in it |
+| --- | --- |
+| **Ready** | The course shows on their profile, so you can make them mentors. With *Not made a mentor*, read the reason, then select them again |
+| **Not ready** | The course does not show yet |
+| **Could not be read** | The reason is beside the name. If WordPress.org has no profile with that username, check the one on the application. If the history is too long, change **Most pages read for one person** in [[Settings: mentors]] |
+| **Already dealt with** | They became mentors, were mentors already, or are no longer selected for the course |
+
+**Check the profiles now** reads again every profile that did not show the course the last time. If you close the page before the check is finished, it stops there. You can start a new one about five minutes later.
+
+While a check runs, the daily one too, the page says how many people it has read. Until it is finished, you cannot start another one, make mentors or clear the results.
+
+The line over the button says when the last check ran and what started it. **Clear the results** empties the lists and changes no application.
+
+Is somebody in none of the lists? They were not selected yet when the check ran. You select people in **Mentor applications**.
+
+The check can also run by itself once a day. You choose that in [[Settings: mentors]], and the line under the page's title says when it runs next. If another check is running at that time, it tries again ten minutes later.
+
+Step by step: [[Check who finished the mentors' course]].
 
 ### Institutions
 

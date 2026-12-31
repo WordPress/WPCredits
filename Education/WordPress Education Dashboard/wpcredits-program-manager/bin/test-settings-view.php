@@ -1,11 +1,11 @@
 <?php
 /**
- * The Settings page of the Administrator Dashboard (1.123.144): the head, the links to its groups, the fifteen cards and
+ * The Settings page of the Administrator Dashboard (1.123.144): the head, the links to its groups, the nineteen cards and
  * what a Save says on its own card.
  *
  * What is pinned here and why:
  *
- * - **The page is whole.** Each of the fifteen cards is drawn once, open, with one Save of its own, under its group's
+ * - **The page is whole.** Each of the nineteen cards is drawn once, open, with one Save of its own, under its group's
  *   heading, and each link at the top leads to a group that is there.
  * - **One address for each card.** `card_url()` and `group_url()` lead to the dashboard while its page is published and to
  *   the same cards in wp-admin while it is not, and a Save comes back to the card it was pressed on.
@@ -41,6 +41,7 @@ define( 'HOUR_IN_SECONDS', 3600 );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'OBJECT', 'OBJECT' );
 define( 'SUBPAGE', 'https://example.test/administrator-dashboard/?wpcpm_view=settings' );
+define( 'WEBHOOK', 'https://hooks.slack' . '.com/services/T0EXAMPLE/B0EXAMPLE/notarealsecretqzxj' );
 define( 'IN_WP_ADMIN', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=program' );
 
 $GLOBALS['opts']       = array();
@@ -200,7 +201,7 @@ foreach ( array(
 	'tracks/class-wpcpm-tracks.php', 'tracks/class-wpcpm-track-definition.php', 'modules/class-wpcpm-countries.php', 'modules/class-wpcpm-institution-areas.php', 'modules/class-wpcpm-institution-agreement.php',
 	'modules/class-wpcpm-institution-talks.php', 'modules/class-wpcpm-institutions-switch.php', 'modules/class-wpcpm-people-switch.php', 'modules/class-wpcpm-sponsor-tiers.php', 'modules/class-wpcpm-sponsors-page.php',
 	'class-wpcpm-form-errors.php', 'class-wpcpm-guide-jobs.php', 'class-wpcpm-icons.php', 'class-wpcpm-ui.php', 'class-wpcpm-dashboard-card.php', 'class-wpcpm-settings-rows.php', 'class-wpcpm-settings-screen.php',
-	'modules/class-wpcpm-settings-cards.php', 'modules/class-wpcpm-settings-view.php',
+	'class-wpcpm-admin-redirects.php', 'class-wpcpm-slack.php', 'tools/class-wpcpm-mentor-checker-slack.php', 'modules/class-wpcpm-mentor-checker-cards.php', 'modules/class-wpcpm-settings-cards.php', 'modules/class-wpcpm-settings-view.php',
 ) as $file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $file;
 }
@@ -332,7 +333,8 @@ $guide_url->setValue( null, false );
 echo "=== The pages ===\n";
 store();
 $html = page( '', array( 'page_name' => '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>', 'messages' => static function () { echo '[the page\'s outcomes]'; } ) );
-$sets = array_keys( WPCPM_Settings_Cards::titles() );
+// The site keeps the record, so the card of Airtable's mentors is on no page.
+$sets = array_values( array_diff( array_keys( WPCPM_Settings_Cards::titles() ), array( 'mentor-check-airtable' ) ) );
 
 /** The cards a page draws, by set, in its order. */
 function cards_on( $html ) {
@@ -361,6 +363,7 @@ $groups = WPCPM_Settings_Cards::GROUPS;
 $pages  = array_combine( array_keys( $groups ), array_map( 'page', array_keys( $groups ) ) );
 $at     = static function ( $group ) { return SUBPAGE . ( 'forms' === $group ? '' : '&wpcpm_settings=' . $group ); };
 
+$groups['mentors'] = array_values( array_diff( $groups['mentors'], array( 'mentor-check-airtable' ) ) );
 ck( 'each group is a page of its own, with its own cards and no other\'s', array_map( 'cards_on', $pages ), $groups );
 ck( 'every card is on one page, in the order of their names', array_merge( ...array_values( $groups ) ), $sets );
 ck( 'the bare address is the first page, and so is one that names a page there is not', array( cards_on( $html ), cards_on( page( 'no-such-page' ) ) ), array( array( 'public-forms' ), array( 'public-forms' ) ) );
@@ -415,9 +418,9 @@ function lists_of( $card ) {
 	return array_combine( array_column( $found, 2 ), array_map( static function ( $list ) { return array( ' open' === $list[1], html_entity_decode( $list[3] ?? '', ENT_QUOTES ) ); }, $found ) );
 }
 
-ck( 'three cards are closed, on the two pages that are long with them open, and each says its values in its head',
+ck( 'four cards are closed, on the three pages that are long with them open, and each says its values in its head',
 	array_filter( array_combine( $sets, array_map( static function ( $set ) use ( $pages ) { $state = closed( card( $pages[ WPCPM_Settings_Cards::group_of( $set ) ], $set ) ); return $state[0] ? $state : null; }, $sets ) ) ),
-	array( 'quiet-students' => array( true, false, 'Daily list: Off' ), 'sponsor-tools' => array( true, false, 'Shown on the Student Report Card' ), 'sponsor-tiers' => array( true, false, 'Not in use' ) ) );
+	array( 'quiet-students' => array( true, false, 'Daily list: Off' ), 'mentor-check-profiles' => array( true, false, 'Course: ' . WPCPM_Settings::defaults()['checker_course_title'] ), 'sponsor-tools' => array( true, false, 'Shown on the Student Report Card' ), 'sponsor-tiers' => array( true, false, 'Not in use' ) ) );
 
 $heads = array();
 foreach ( array( array( 'student_flags_mode' => 'preview', 'student_quiet_days' => 21, 'tools_students' => true, 'tools_mentors' => true, 'sponsor_tiers_live' => true, 'sponsor_tier_grace_until' => '2027-01-31' ), array( 'student_flags_mode' => 'on', 'student_quiet_days' => 7, 'tools_students' => false, 'tools_mentors' => true ), array( 'tools_students' => false, 'tools_mentors' => false ) ) as $kept ) {
@@ -463,7 +466,7 @@ preg_match( '#data-wpcpm-elsewhere="([^"]*)"#', $pages['institutions'], $elsewhe
 $elsewhere = json_decode( html_entity_decode( $elsewhere[1] ?? '', ENT_QUOTES ), true );
 ck( 'a page knows where the cards it does not draw are, by the anchors old links name, and says nothing of its own',
 	array( $elsewhere['wpcpm-areas'] ?? '', $elsewhere['cohort-planning'] ?? '', count( (array) $elsewhere ), array_key_exists( 'wpcpm-settings-school-accounts', (array) $elsewhere ) ),
-	array( WPCPM_Settings_View::card_url( 'areas' ), WPCPM_Settings_View::card_url( 'mentors-on-program' ), 14, false ) );
+	array( WPCPM_Settings_View::card_url( 'areas' ), WPCPM_Settings_View::card_url( 'mentors-on-program' ), 17, false ) );
 
 echo "=== A Save, and what its card says ===\n";
 store( array( 'students_per_mentor' => 3 ) );
@@ -557,13 +560,104 @@ ck( 'and the Save of the lists leaves the two', WPCPM_Settings::get(), array_mer
 echo "=== Every card's Save, pressed with nothing changed ===\n";
 $moved = array();
 foreach ( $sets as $set ) {
-	store( array( 'sponsor_tiers_live' => true, 'send_welcome_email' => true, 'tools_mentors' => true, 'student_flags_mode' => 'on', 'mentor_course_link' => 'https://learn.example.org/invite' ) );
+	store( array( 'sponsor_tiers_live' => true, 'send_welcome_email' => true, 'tools_mentors' => true, 'student_flags_mode' => 'on', 'mentor_course_link' => 'https://learn.example.org/invite', 'checker_cron_enabled' => true, 'checker_skip_airtable' => true, 'checker_slack_webhook' => WEBHOOK, 'checker_max_pages' => 7 ) );
 	$before = WPCPM_Settings::get();
 	$back   = press( $set );
 
 	if ( WPCPM_Settings::get() !== $before || WPCPM_Settings_View::card_url( $set ) !== $back ) { $moved[ $set ] = $back; }
 }
-ck( 'each of the fifteen leaves every setting as it was, and comes back to its card', array( count( $sets ), $moved ), array( 15, array() ) );
+ck( 'each of the eighteen leaves every setting as it was, and comes back to its card', array( count( $sets ), $moved ), array( 18, array() ) );
+
+echo "=== The Mentor Status Checker's cards ===\n";
+store();
+$html = page( 'mentors' );
+$own  = array( 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable' );
+$held = array();
+foreach ( WPCPM_Settings::scopes() as $set => $keys ) {
+	foreach ( preg_grep( '/^checker_/', $keys ) as $key ) { $held[ $key ][] = $set; }
+}
+ck( 'each of the fifteen settings of the checker is on one card and in no other set', array( count( $held ), array_values( array_unique( array_map( 'count', $held ) ) ), array_values( array_unique( array_merge( ...array_values( $held ) ) ) ) ), array( 15, array( 1 ), $own ) );
+$on_the_card = array();
+foreach ( array_diff( $own, array( 'mentor-check-airtable' ) ) as $set ) {
+	$posted = array_intersect( array_keys( browser_post( preg_replace( '/ type="checkbox"/', ' type="hidden"', card( $html, $set ) ) ) ), array_keys( WPCPM_Settings::defaults() ) );
+	sort( $posted );
+	$keys = WPCPM_Settings::scope_keys( $set );
+	sort( $keys );
+	if ( $keys !== $posted ) { $on_the_card[ $set ] = $posted; }
+}
+ck( 'each card holds the control of each setting of its set, and of no other', $on_the_card, array() );
+ck( 'where the site keeps the record nothing on the page speaks of mentors in Airtable, and the card that does is on no page', array( substr_count( $html, 'Airtable' ), in_array( 'mentor-check-airtable', cards_on( $html ), true ) ), array( 0, false ) );
+store( array( 'people_on_site' => false ) );
+ck( 'where Airtable keeps it, the card is on the page, after the other three', array_slice( cards_on( page( 'mentors' ) ), 2 ), $own );
+
+// Each value is put, changed and saved through its own card, with every other setting of the checker left as it was.
+$as_kept = array( 'checker_cron_enabled' => true, 'checker_cron_promotes' => true, 'checker_slack_webhook' => WEBHOOK, 'checker_slack_channel' => '#mentors', 'checker_course_title' => 'Course Example', 'checker_course_slug' => 'course-example', 'checker_completion_phrase' => 'has completed', 'checker_timeline_filter' => 'all', 'checker_max_pages' => 7, 'checker_batch_size' => 3, 'checker_request_delay' => 40, 'checker_cache_ttl' => 60, 'checker_source_status' => 'Vetted - positive', 'checker_target_status' => 'Active', 'checker_skip_airtable' => true );
+$changed = array( 'checker_cron_enabled' => null, 'checker_cron_promotes' => null, 'checker_slack_webhook' => WEBHOOK . 'B', 'checker_slack_channel' => '#new', 'checker_course_title' => 'Another Example', 'checker_course_slug' => 'another-example', 'checker_completion_phrase' => 'finished', 'checker_timeline_filter' => 'meta', 'checker_max_pages' => '8', 'checker_batch_size' => '4', 'checker_request_delay' => '50', 'checker_cache_ttl' => '70', 'checker_source_status' => 'Vetted - other', 'checker_target_status' => 'Mentoring', 'checker_skip_airtable' => null );
+$saved   = array();
+$others  = array();
+foreach ( $held as $key => $sets_of ) {
+	store( array_merge( $as_kept, array( 'people_on_site' => false ) ) );
+	$before = WPCPM_Settings::get();
+	press( $sets_of[0], array( $key => $changed[ $key ] ) );
+	$now           = WPCPM_Settings::get();
+	$saved[ $key ] = $now[ $key ];
+	unset( $before[ $key ], $now[ $key ] );
+	if ( $before !== $now ) { $others[] = $key; }
+}
+ck( 'each of the fifteen is saved by its card', array_map( 'strval', $saved ), array_map( 'strval', array_replace( array_flip( array_keys( $held ) ), $changed ) ) );
+ck( 'and a Save that changes one leaves every other setting of the plugin as it was, the switches of the other cards among them', $others, array() );
+
+// The webhook is a secret: whether one is saved is said, and nothing of it is drawn.
+store( array( 'checker_slack_webhook' => WEBHOOK ) );
+$with = card( page( 'mentors' ), 'mentor-check-slack' );
+store();
+$without = card( page( 'mentors' ), 'mentor-check-slack' );
+ck( 'the Slack card says whether a webhook is saved', array( 1 === preg_match( '#<span class="wpcpm-status[^"]*">Webhook saved</span>#', $with ), 1 === preg_match( '#<span class="wpcpm-status[^"]*">No webhook</span>#', $without ), substr_count( $without, 'Webhook saved' ) ), array( true, true, 0 ) );
+ck( 'and holds no part of it: not the address, not its last letters, not a mask', array( strpos( $with, 'T0EXAMPLE' ), strpos( $with, substr( WEBHOOK, -4 ) ), strpos( $with, "\u{2022}" ), browser_post( $with )['checker_slack_webhook'] ), array( false, false, false, '' ) );
+store( array( 'checker_slack_webhook' => WEBHOOK ) );
+press( 'mentor-check-slack', array( 'checker_slack_webhook' => '' ) );
+$blank = WPCPM_Settings::get()['checker_slack_webhook'];
+press( 'mentor-check-slack', array( 'checker_slack_webhook' => 'https://example.org/hook' ) );
+$wrong = WPCPM_Settings::get()['checker_slack_webhook'];
+$card  = card( page( 'mentors' ), 'mentor-check-slack' );
+press( 'mentor-check-slack', array( 'checker_slack_webhook' => 'remove' ) );
+ck( 'left blank it stays, a wrong address is refused and not drawn back, and the word remove takes it away', array( $blank, $wrong, array_column( said( $card ), 0 ), strpos( $card, 'example.org/hook' ), WPCPM_Settings::get()['checker_slack_webhook'] ), array( WEBHOOK, WEBHOOK, array( 'warning', 'error' ), false, '' ) );
+
+store();
+$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'nonce', 'wpcpm_tab' => 'tool:mentor-status-checker', 'checker_course_title' => 'Typed before the move' );
+try {
+	( new WPCPM_Settings_Screen() )->handle_settings_save();
+	$back = 'no outcome';
+} catch ( Exception $e ) {
+	$back = $e->getMessage();
+}
+$_POST = array();
+ck( 'the form of the checker\'s old screen, pressed after the move, writes nothing and comes to the page Mentors, which says so',
+	array( WPCPM_Settings::get()['checker_course_title'], $back, array_column( said( page( 'mentors' ) ), 0 ) ),
+	array( WPCPM_Settings::defaults()['checker_course_title'], SUBPAGE . '&wpcpm_settings=mentors', array( 'error' ) ) );
+// The old screen's address is no page any more, so WordPress refuses it before any handler of a form runs: the redirect answers.
+$answers = array();
+foreach ( preg_grep( '#^tool:#', array_keys( WPCPM_Settings_Screen::MOVED_TABS ) ) as $scope ) {
+	$_POST                  = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'nonce', 'wpcpm_tab' => $scope, 'checker_course_title' => 'Typed before the move' );
+	$_GET                   = array( 'page' => 'wpcpm-tool-' . substr( $scope, 5 ) );
+	$GLOBALS['plugin_page'] = $_GET['page'];
+	try {
+		WPCPM_Admin_Redirects::handle_denied_page();
+		$back = 'no outcome';
+	} catch ( Exception $e ) {
+		$back = $e->getMessage();
+	}
+	$_POST             = array();
+	$_GET              = array();
+	$answers[ $scope ] = array( $back, said( page( WPCPM_Settings_Screen::MOVED_TABS[ $scope ] ) )[0] ?? array() );
+}
+unset( $GLOBALS['plugin_page'] );
+$why = array( 'error', 'Nothing was saved: that page was opened before its settings moved here. Make your change in the card below and press its Save.' );
+ck( '  and so it is when it is posted to the old address, for every tool whose settings moved', array( $answers, WPCPM_Settings::get()['checker_course_title'] ), array( array( 'tool:mentor-status-checker' => array( SUBPAGE . '&wpcpm_settings=mentors', $why ) ), WPCPM_Settings::defaults()['checker_course_title'] ) );
+ck( 'the first of the four leads to the checker\'s own page', substr_count( card( page( 'mentors' ), 'mentor-check' ), '<a href="' . esc_url( WPCPM_Mentor_Checker_Cards::page_url() ) . '">' ), 1 );
+$way = preg_match( '#href="([^"]+)"#', WPCPM_Settings_View::link( WPCPM_Mentor_Checker_Cards::DAILY, 'Settings of the check' ), $m ) ? wp_parse_url( html_entity_decode( $m[1] ) ) : array();
+parse_str( (string) ( $way['query'] ?? '' ), $asked );
+ck( '  and the checker\'s link comes back to that card, open, on the page the link names', array( $asked[ WPCPM_Settings_View::ARG_PAGE ] ?? '', preg_match( '#<(?!details)[^>]* id="' . preg_quote( (string) ( $way['fragment'] ?? '-' ), '#' ) . '"#', page( 'mentors' ) ), 'wpcpm-settings-mentor-check' === ( $way['fragment'] ?? '' ) ), array( 'mentors', 1, true ) );
 
 echo "=== The sponsor tiers and the Partners page ===\n";
 /** The Partners page, there with a status, or not there at all. */

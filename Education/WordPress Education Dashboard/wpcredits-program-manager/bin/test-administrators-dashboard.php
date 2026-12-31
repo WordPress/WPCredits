@@ -3979,6 +3979,37 @@ $impact_member = WPCPM_Administrators_Dashboard::render( array() );
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
 ck( 'Mentor impact: an account that is no Administrator gets nothing of the view, and the view is not asked', array( has( $impact_member, 'data-mentor-impact-view' ), has( $impact_member, 'wpcpm-frame' ), WPCPM_Mentor_Impact_View::$calls ), array( false, false, array() ) );
 unset( $GLOBALS['impact_shown'] );
+// The Mentor Status Checker (its own suite: bin/test-mentor-checker-view.php); here the page's part. It is a view
+// whoever keeps the record, so its row is in every menu from here on.
+$GLOBALS['uid'] = 3;
+ck( 'is_view(): the Mentor Status Checker is none while its class is not loaded, and the menu has no row for it', array( $drawn( 'mentor-status-checker' ), isset( menu_items( WPCPM_Administrators_Dashboard::render( array() ) )['Mentor Status Checker'] ) ), array( false, false ) );
+if ( ! class_exists( 'WPCPM_Mentor_Checker_View' ) ) {
+	class WPCPM_Mentor_Checker_View {
+		const ARG_SHOW = 'wpcpm_checker_show';
+		public static $calls = array();
+		public static function render( array $frame = array() ): void {
+			self::$calls[] = array( array_keys( $frame ), is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-checker-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+	}
+}
+$GLOBALS['mapps_on'] = true;
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'mentor-status-checker';
+$checker_page        = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+$checker_menu        = menu_items( $checker_page );
+$checker_names       = array_keys( $checker_menu );
+ck( 'Mentor Status Checker: a view of the page whether the site keeps the record or not, in the page\'s root with the frame the other views get', array( $drawn( 'mentor-status-checker' ), has( $checker_page, 'wpcpm-administrator--mentor-status-checker' ), has( $checker_page, 'data-checker-view="1"' ), WPCPM_Mentor_Checker_View::$calls, WPCPM_Administrators_Dashboard::show_arg( 'mentor-status-checker' ) ), array( true, true, true, array( array( array( 'page_name', 'messages' ), true ) ), 'wpcpm_checker_show' ) );
+ck( 'its row stands after Mentor applications, marked as the page the reader is on, with no count and its own icon', array( array_slice( $checker_names, (int) array_search( 'Mentor applications', $checker_names, true ), 2 ), $checker_menu['Mentor Status Checker'] ?? null, has( $checker_page, 'wpcpm_view=mentor-status-checker" aria-current="page">' . WPCPM_Icons::svg( 'search', 20 ) ) ), array( array( 'Mentor applications', 'Mentor Status Checker' ), array( 'url' => $admin_page_url . '?wpcpm_view=mentor-status-checker', 'marked' => true, 'current' => true, 'badge' => '', 'tone' => '', 'external' => false ), true ) );
+unset( $GLOBALS['mapps_on'] );
+$checker_other = WPCPM_Administrators_Dashboard::render( array() );
+ck( 'on another page its row is there and not marked, and nothing of it is drawn', array( menu_items( $checker_other )['Mentor Status Checker']['current'] ?? null, has( $checker_other, 'data-checker-view' ), count( WPCPM_Mentor_Checker_View::$calls ) ), array( false, false, 1 ) );
+$GLOBALS['uid'] = 21;
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'mentor-status-checker';
+$checker_member = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+ck( 'and an account that is no Administrator gets nothing of it', array( has( $checker_member, 'data-checker-view' ), count( WPCPM_Mentor_Checker_View::$calls ) ), array( false, 1 ) );
 // The Settings page (1.123.144; its own suite: bin/test-settings-view.php); here the page's part.
 $GLOBALS['uid'] = 3;
 ck( 'is_view(): Settings is none while its class is not loaded, and wp-admin\'s own is named Settings then', array( $drawn( 'settings' ), menu_items( WPCPM_Administrators_Dashboard::render( array() ) )['Settings']['external'] ?? null ), array( false, true ) );
@@ -4109,7 +4140,7 @@ list( $GLOBALS['uid'], $GLOBALS['manage'], $GLOBALS['talks_due'] ) = $sections_k
 ck( 'the pages about students, mentors and institutions and the screens in wp-admin each stand in a section, between the pages about the whole program', menu_shape( $sections_page ), array(
 	'Overview',
 	array( 'Students', array( 'All students', 'AI Mentor transcripts' ) ),
-	array( 'Mentors', array( 'All mentors', 'Mentor applications' ) ),
+	array( 'Mentors', array( 'All mentors', 'Mentor applications', 'Mentor Status Checker' ) ),
 	array( 'Institutions', array( 'Partnerships', 'Accounts', 'Semester reports', 'Agreements' ) ),
 	'The program',
 	'Tools and resources',
@@ -4160,13 +4191,13 @@ $GLOBALS['tt_shown'] = true;
 $icons_rows          = menu_icons( WPCPM_Administrators_Dashboard::render( array() ) );
 unset( $GLOBALS['talks_on'], $GLOBALS['tt_shown'] );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $icons_kept;
-ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'Tools and resources', 'Settings', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
+ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Mentor Status Checker', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'Tools and resources', 'Settings', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
 ck( 'no row of the menu is drawn without an icon', array_values( array_filter( $icons_rows, static function ( $row ) { return '' === $row[1]; } ) ), array() );
 ck( 'Tools and resources has an icon no other row of this menu has: the globe is In wp-admin\'s', array(
 	array_column( array_filter( $icons_rows, static function ( $row ) { return 'bookmark' === $row[1]; } ), 0 ),
 	array_column( array_filter( $icons_rows, static function ( $row ) { return 'website' === $row[1]; } ), 0 ),
 ), array( array( 'Tools and resources' ), array( 'In wp-admin' ) ) );
-ck( 'a section\'s icon is not the icon of its first page, so the two tell apart where the menu shows icons alone', array( $icons_rows[1] ?? null, $icons_rows[2] ?? null, $icons_rows[4] ?? null, $icons_rows[5] ?? null, $icons_rows[6] ?? null, $icons_rows[7] ?? null ), array( array( 'Students', 'people' ), array( 'All students', 'profile' ), array( 'Mentors', 'award' ), array( 'All mentors', 'profile' ), array( 'Institutions', 'building' ), array( 'Partnerships', 'chat' ) ) );
+ck( 'a section\'s icon is not the icon of its first page, so the two tell apart where the menu shows icons alone', array( $icons_rows[1] ?? null, $icons_rows[2] ?? null, $icons_rows[4] ?? null, $icons_rows[5] ?? null, $icons_rows[7] ?? null, $icons_rows[8] ?? null ), array( array( 'Students', 'people' ), array( 'All students', 'profile' ), array( 'Mentors', 'award' ), array( 'All mentors', 'profile' ), array( 'Institutions', 'building' ), array( 'Partnerships', 'chat' ) ) );
 ck( 'the people icon is a line drawing of the menu\'s set, as its neighbours are: stroked in the text\'s color, not filled, hidden from a screen reader', array(
 	1 === preg_match( '#^<svg class="wpcpm-icon wpcpm-icon--people" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1\.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">(?:<(?:circle|path) [^>]+/>)+</svg>$#', WPCPM_Icons::svg( 'people', 20 ) ),
 	WPCPM_Icons::svg( 'people', 20 ) === WPCPM_Icons::svg( 'users', 20 ),
@@ -6959,7 +6990,7 @@ foreach ( array_merge( array_merge( ...array_column( $updates_args['groups'], 'i
 	$updates_items[ $item['label'] ] = $item;
 }
 ck( 'Program updates follows The program, linking the newest update an Administrator may read, asked of the updates as the Administrator Dashboard\'s own list; with none it is not drawn; on an update it is the one item marked, under the updates\' key', array(
-	array_slice( array_keys( $with_updates ), 0, 5 ),
+	array_slice( array_keys( $with_updates ), 0, 6 ),
 	$with_updates['Program updates']['url'] ?? null,
 	$with_updates['Program updates']['current'] ?? null,
 	$GLOBALS['updates_asked'][0] ?? null,
@@ -6967,7 +6998,7 @@ ck( 'Program updates follows The program, linking the newest update an Administr
 	array_keys( array_filter( array_column( $updates_items, 'current', 'label' ) ) ),
 	$updates_args['page'],
 ), array(
-	array( 'Overview', 'All students', 'All mentors', 'The program', 'Program updates' ),
+	array( 'Overview', 'All students', 'All mentors', 'Mentor Status Checker', 'The program', 'Program updates' ),
 	'https://example.test/site-update-24-oct-to-6-nov/',
 	false,
 	array( 1, 'administrator' ),

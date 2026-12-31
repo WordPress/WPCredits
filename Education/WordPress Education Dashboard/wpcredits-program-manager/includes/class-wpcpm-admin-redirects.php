@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The Institutions screen has moved once the site keeps both records and the dashboard's page is published
  * (`institutions_moved()`), the Students and Mentors screens once the site keeps the students' and mentors' record
- * (`students_moved()`, `mentors_moved()`), the Sponsors screen once the sponsors' move is complete (`sponsors_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
+ * (`students_moved()`, `mentors_moved()`), the Sponsors screen once the sponsors' move is complete (`sponsors_moved()`), and the Mentor Status Checker once the dashboard has its page (`checker_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
  *
  * Nothing in the address is carried as it came: a school's record is checked as a record, an application's ID
  * is read as a number, a search is cleaned as text, and every address is made by the dashboard itself.
@@ -34,6 +34,8 @@ final class WPCPM_Admin_Redirects {
 	const PAGE_MENTORS = 'wpcpm-mentors';
 	/** The Sponsors screen's page, in the menu only until it has moved. */
 	const PAGE_SPONSORS = 'wpcpm-sponsors';
+	/** The Mentor Status Checker's screen. */
+	const PAGE_CHECKER = 'wpcpm-tool-mentor-status-checker';
 	/** The Header notices tool's screen. An address may name one audience by its editor's id, which its row in the list has now. */
 	const PAGE_NOTICES = 'wpcpm-tool-header-notices';
 	/** The argument that opened one application, `WPCPM_Institution_Application::QUERY_QUEUE`. */
@@ -242,6 +244,16 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
+	 * Whether the Mentor Status Checker has moved to the Administrator Dashboard: once the dashboard has a page, whoever
+	 * keeps the record. Until then wp-admin lists the tool and draws the same page.
+	 *
+	 * @return bool
+	 */
+	public static function checker_moved(): bool {
+		return class_exists( 'WPCPM_Mentor_Checker_View' ) && class_exists( 'WPCPM_Administrators_Dashboard' ) && '' !== (string) WPCPM_Administrators_Dashboard::page_url();
+	}
+
+	/**
 	 * The address of a part of the Institutions screen: its new place once the screen has moved, else its own.
 	 *
 	 * @param string $tab    The screen's tab, or '' for the screen as it opened.
@@ -341,6 +353,9 @@ final class WPCPM_Admin_Redirects {
 	 *
 	 * The page is the one WordPress itself named in `$plugin_page`, letter for letter, as
 	 * `WPCPM_Duplicate_Finder::handle_denied_page()` reads it.
+	 *
+	 * A settings form that was open before its tool moved posts to the old address too. It is answered first, so that
+	 * the person reads that nothing was saved, whichever tool it was.
 	 */
 	public static function handle_denied_page(): void {
 		$asked = isset( $GLOBALS['plugin_page'] ) && is_string( $GLOBALS['plugin_page'] ) ? $GLOBALS['plugin_page'] : '';
@@ -349,9 +364,18 @@ final class WPCPM_Admin_Redirects {
 			|| ( self::PAGE_STUDENTS === $asked && self::students_moved() )
 			|| ( self::PAGE_MENTORS === $asked && self::mentors_moved() )
 			|| ( self::PAGE_SPONSORS === $asked && self::sponsors_moved() )
+			|| ( self::PAGE_CHECKER === $asked && self::checker_moved() )
 			|| ( self::PAGE_NOTICES === $asked && self::notices_moved() );
 
-		if ( ! $moved || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			return;
+		}
+
+		if ( '' !== (string) WPCPM_Administrators_Dashboard::page_url() ) {
+			WPCPM_Settings_Screen::answer_moved_form();
+		}
+
+		if ( ! $moved ) {
 			return;
 		}
 
@@ -386,6 +410,8 @@ final class WPCPM_Admin_Redirects {
 				return 'queue' === self::word( $query, 'tab' ) ? self::mentor_forms_target( $query ) : self::mentors_target( $query );
 			case self::PAGE_SPONSORS:
 				return self::sponsors_target( $query );
+			case self::PAGE_CHECKER:
+				return self::checker_moved() ? (string) WPCPM_Administrators_Dashboard::view_url( 'mentor-status-checker' ) : '';
 			case self::PAGE_NOTICES:
 				return self::notices_moved() ? WPCPM_Notices_View::url() : '';
 		}

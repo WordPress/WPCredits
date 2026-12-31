@@ -452,6 +452,30 @@ class WPCPM_Settings {
 				'mentor_home',
 				'students_per_mentor',
 			),
+			// The Mentor Status Checker's four cards (WPCPM_Mentor_Checker_Cards).
+			'mentor-check'               => array(
+				'checker_cron_enabled',
+				'checker_cron_promotes',
+			),
+			'mentor-check-slack'         => array(
+				'checker_slack_webhook',
+				'checker_slack_channel',
+			),
+			'mentor-check-profiles'      => array(
+				'checker_course_title',
+				'checker_course_slug',
+				'checker_completion_phrase',
+				'checker_timeline_filter',
+				'checker_max_pages',
+				'checker_batch_size',
+				'checker_request_delay',
+				'checker_cache_ttl',
+			),
+			'mentor-check-airtable'      => array(
+				'checker_source_status',
+				'checker_target_status',
+				'checker_skip_airtable',
+			),
 			'school-accounts'            => array(
 				'institution_provision',
 				'import_enabled',
@@ -509,23 +533,6 @@ class WPCPM_Settings {
 				'agreement_generations_per_day',
 				'agreement_discard_days',
 				'invite_retention_days',
-			),
-			'tool:mentor-status-checker' => array(
-				'checker_source_status',
-				'checker_target_status',
-				'checker_course_slug',
-				'checker_course_title',
-				'checker_completion_phrase',
-				'checker_timeline_filter',
-				'checker_max_pages',
-				'checker_batch_size',
-				'checker_request_delay',
-				'checker_cache_ttl',
-				'checker_cron_enabled',
-				'checker_cron_promotes',
-				'checker_skip_airtable',
-				'checker_slack_webhook',
-				'checker_slack_channel',
 			),
 			'tool:duplicate-finder'      => array(
 				'duplicate_delete_enabled',
@@ -1384,7 +1391,7 @@ class WPCPM_Settings {
 
 		// Keep the daily schedule in step with the setting that governs it. Only a write that changed
 		// one of the checker's settings can have moved it, so any other leaves it alone.
-		if ( class_exists( 'WPCPM_Mentor_Checker_Runner' ) && self::changed( $current, $clean, self::scope_keys( 'tool:mentor-status-checker' ) ) ) {
+		if ( class_exists( 'WPCPM_Mentor_Checker_Runner' ) && self::changed( $current, $clean, preg_grep( '/^checker_/', array_keys( $clean ) ) ) ) {
 			WPCPM_Mentor_Checker_Runner::sync_cron( $clean['checker_cron_enabled'] );
 		}
 

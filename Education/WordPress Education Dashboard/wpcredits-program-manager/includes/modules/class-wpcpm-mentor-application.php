@@ -206,6 +206,12 @@ final class WPCPM_Mentor_Application {
 	 */
 	const EVENT_AIRTABLE_SETTLED = 'Airtable row settled';
 
+	/**
+	 * The invitation of a mentor just made that the queue did not take, since another request held it. Written by the site
+	 * after the activation. Not a decision, and not counted by the feed.
+	 */
+	const EVENT_INVITE_UNQUEUED = 'invitation not queued';
+
 	/** The daily run: the lapse clock, then retention. */
 	const CRON_DAILY = 'wpcpm_mentor_applications_daily';
 
@@ -1381,8 +1387,8 @@ final class WPCPM_Mentor_Application {
 	 * `EVENT_ALREADY_MENTOR` (an applicant who was a mentor already is filed as one, and was not made
 	 * one, so is no activation), not `EVENT_AIRTABLE_WRITTEN`, `EVENT_AIRTABLE_REFUSED` or
 	 * `EVENT_AIRTABLE_SETTLED` (what became of the Mentors row, which settling closes without a
-	 * write from here), not the acknowledgements, and not the confirming of an address, a question, a
-	 * second opinion or a reopening.
+	 * write from here), not `EVENT_INVITE_UNQUEUED`, not the acknowledgements, and not the confirming of an
+	 * address, a question, a second opinion or a reopening.
 	 *
 	 * @param WP_Post $post The row.
 	 * @return array<string, array{received: int, selected: int, activated: int, declined: int, lapsed: int}> Each figure 0 or 1.

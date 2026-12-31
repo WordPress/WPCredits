@@ -19,8 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the channel it lands in is chosen in Slack and never here.
  *
  * **One message per action, not per mentor.** `WPCPM_Mentor_Checker_Runner::promote()` records each
- * mentor it actually moves, and whatever started the promotions - a run, Promote all, a single
- * Promote - sends what was recorded once it has finished. A run of three batches therefore sends one
+ * mentor it actually moves, and whatever started the promotions - a run, a press for the people
+ * selected - sends what was recorded once it has finished. A run of three batches therefore sends one
  * message, not three; a list longer than `PER_MESSAGE` goes in several.
  *
  * **Each waiting mentor is a row of its own** (`PENDING_PREFIX` and the record ID), added with

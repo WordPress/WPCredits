@@ -150,34 +150,6 @@ See [[Edit an email]] and [[See what the site sent to someone]].
 
 **Contact address in emails** is in the footer of every email. It also gets the replies to emails about enrollments, student registrations, student interests and mentor applications. Other replies go to the person who acted.
 
-### Mentor Status Checker
-
-The checker reads WordPress.org profiles and looks for the mentors' course. It reads only applications under **Course pending**.
-
-| Result | What it means |
-|---|---|
-| *Awaiting promotion* | The course shows. Press **Promote** |
-| *Waiting* | The course shows, but **Make mentors from applications** is off in Settings |
-| *Made a mentor* | Done |
-| *Skipped* | Already a mentor |
-| *Failed* | Read the reason beside it |
-| *Profile not found* | WordPress.org has no profile with that username. Check the one on the application |
-| *Could not check* | The profile's history is too long or did not load |
-
-See [[Make the applicant a mentor]].
-
-#### Settings
-
-Leave the ones that are not in this table as they are.
-
-| Setting | What to know |
-|---|---|
-| **Course slug** | The last part of the course's address on Learn. Change it when the course moves |
-| **Maximum history pages per mentor** | 15 at first, 100 at most. Raise it if you read *Could not check* |
-| **Daily check** | Off at first. **Let the daily check also promote mentors** makes mentors with nobody looking |
-| **Slack webhook** | Posts each new mentor to Slack. Type `remove` to stop it |
-| **Channel to add them to** | The channel the Slack message names |
-
 ### Track Builder
 
 | State | What students see |

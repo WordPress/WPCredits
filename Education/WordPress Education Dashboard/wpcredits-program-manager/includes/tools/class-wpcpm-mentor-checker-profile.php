@@ -25,6 +25,12 @@ class WPCPM_Mentor_Checker_Profile {
 	const CACHE_PREFIX  = 'wpcpm_checker_profile_';
 
 	/**
+	 * For `check()`: go by what the site kept only when that is a completed course. A check a person starts asks so, since
+	 * somebody who had not completed the course may have done so in the meantime; one completed stays completed.
+	 */
+	const KEPT_COMPLETED = 'completed';
+
+	/**
 	 * Plugin settings.
 	 *
 	 * @var array
@@ -93,8 +99,8 @@ class WPCPM_Mentor_Checker_Profile {
 	/**
 	 * Check a mentor's profile for the configured course.
 	 *
-	 * @param string $raw_profile Raw Airtable profile value (URL or username).
-	 * @param bool   $use_cache   Whether a cached result may be returned.
+	 * @param string      $raw_profile Raw Airtable profile value (URL or username).
+	 * @param bool|string $use_cache   Whether a cached result may be returned: true, false, or `KEPT_COMPLETED`.
 	 * @return array {
 	 *     @type bool   $completed  True when the course completion was found.
 	 *     @type string $state      One of: completed, not_completed, no_username, not_found, error.
@@ -122,7 +128,7 @@ class WPCPM_Mentor_Checker_Profile {
 
 		if ( $use_cache && $ttl > 0 ) {
 			$cached = get_transient( $cache_key );
-			if ( is_array( $cached ) ) {
+			if ( is_array( $cached ) && ( self::KEPT_COMPLETED !== $use_cache || ! empty( $cached['completed'] ) ) ) {
 				$cached['cached'] = true;
 				return $cached;
 			}
@@ -209,7 +215,7 @@ class WPCPM_Mentor_Checker_Profile {
 			$username,
 			sprintf(
 				/* translators: %d: configured maximum number of history pages. */
-				__( 'Stopped after the %d-page limit without reaching the end of the history. Raise "Maximum history pages per mentor" and re-check.', 'wpcredits-program-manager' ),
+				__( 'Stopped after the %d-page limit without reaching the end of the history. Raise Most pages read for one person in Settings, and check again.', 'wpcredits-program-manager' ),
 				$max_pages
 			),
 			0,

@@ -1299,6 +1299,28 @@ scenario(
 	}
 );
 
+scenario(
+	'a press with words for one row and for several names how many it is for, and with none says what it does',
+	{ loaded: 'Send invites', one: 'Send 1 invite', two: 'Send 2 invites', none: 'Send invites', plain: 'Send' },
+	() => {
+		const press = ( world ) => world.byId( 'bar-one' ).querySelectorAll( 'button' ).filter( ( button ) => 'submit' === button.getAttribute( 'type' ) )[ 0 ].textContent;
+		const world = build( source, ( body, make ) => parseInto( FIXTURE[ 'bar-names' ], body, make ) );
+		const plain = build( source, ( body, make ) => parseInto( FIXTURE.bar, body, make ) );
+		const got = { loaded: press( world ) };
+
+		world.tick( '201', true );
+		got.one = press( world );
+		world.tick( '202', true );
+		got.two = press( world );
+		world.press( 'Clear selection' );
+		got.none = press( world );
+		plain.tick( '201', true );
+		got.plain = press( plain );
+
+		return got;
+	}
+);
+
 /** A bar with a day typed in its fields, one of its links pressed: where it went, and which boxes are ticked. */
 const barFollows = ( name, link, script ) => {
 	const world = build( script || source, ( body, make ) => parseInto( FIXTURE[ name ], body, make ) );

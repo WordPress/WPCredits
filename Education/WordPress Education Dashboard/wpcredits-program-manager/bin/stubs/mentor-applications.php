@@ -322,6 +322,7 @@ function wp_safe_redirect( $location, $status = 302 ) {
 	throw new WPCPM_Test_Stop( 'redirect: ' . $location );
 }
 function wp_die( $message = '', $title = '', $args = array() ) {
+	$GLOBALS['died_with'] = is_int( $title ) ? $title : (int) ( $args['response'] ?? 500 );
 	throw new WPCPM_Test_Stop( 'wp_die: ' . ( is_scalar( $message ) ? $message : '' ) );
 }
 function nocache_headers() {

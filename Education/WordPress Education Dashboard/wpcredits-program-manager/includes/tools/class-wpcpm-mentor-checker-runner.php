@@ -28,6 +28,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (`WPCPM_People_Freeze::holds()`) nothing promotes: the daily check does nothing, `promote()` and
  * `verify_and_promote()` refuse with the freeze's line, and the activation refuses on its own side. A run already
  * going when the freeze begins reports each row it could not finish as failed, with that line.
+ *
+ * **One check at a time.** A check holds a lock (`LOCK`) from its start to its end and moves it on before each person, so
+ * a long one keeps it and one that died lets it go within `LOCK_TTL`. While it is held no other check starts. A check
+ * that fell silent for longer goes on if nobody took its place, and stops before the next person if somebody did.
+ * A daily check that comes due meanwhile is not lost for the day: it tries once more in `AGAIN_AFTER` (`AGAIN_HOOK`).
  */
 class WPCPM_Mentor_Checker_Runner {
 
@@ -37,6 +42,18 @@ class WPCPM_Mentor_Checker_Runner {
 	const RESULT_KEY   = 'wpcpm_checker_last_run';
 	const QUEUE_TTL    = 3 * HOUR_IN_SECONDS;
 	const MAX_LOG_ROWS = 500;
+
+	/** The lock a check holds, and for how long after the last person it read: more than reading one person can take. */
+	const LOCK     = 'wpcpm_checker_running';
+	const LOCK_TTL = 5 * MINUTE_IN_SECONDS;
+
+	/** One more try of a daily check that met another check, a single event of its own, and how long it waits. */
+	const AGAIN_HOOK  = 'wpcpm_checker_daily_again';
+	const AGAIN_AFTER = 10 * MINUTE_IN_SECONDS;
+
+	/** What started a run, kept with it: the daily check, or a person on the checker's page. Any other start keeps ''. */
+	const BY_DAILY  = 'daily';
+	const BY_PERSON = 'person';
 
 	/** What a site row's key begins with, the application's ID after it (`application_of()`). */
 	const APP_KEY = 'app-';
@@ -78,6 +95,13 @@ class WPCPM_Mentor_Checker_Runner {
 	private $met_freeze = false;
 
 	/**
+	 * What this runner holds the lock with (`WPCPM_Lock`), or ''.
+	 *
+	 * @var string
+	 */
+	private $token = '';
+
+	/**
 	 * Constructor.
 	 *
 	 * @param array|null $settings Optional settings override.
@@ -86,6 +110,40 @@ class WPCPM_Mentor_Checker_Runner {
 		$this->settings = is_array( $settings ) ? $settings : WPCPM_Mentor_Checker::config();
 		$this->airtable = new WPCPM_Airtable( $this->settings );
 		$this->checker  = new WPCPM_Mentor_Checker_Profile( $this->settings );
+	}
+
+	/**
+	 * Until when a check is at work, if it reads nobody else: 0 when none is, or when the last one fell silent.
+	 *
+	 * @return int A Unix time, or 0.
+	 */
+	public static function running(): int {
+		$until = WPCPM_Lock::until( self::LOCK );
+
+		return $until > time() ? $until : 0;
+	}
+
+	/**
+	 * Hold the lock on, for the run this runner works on. A run driven by the page is a request for each batch, so the
+	 * token is read back from its row, by the newest run alone.
+	 *
+	 * @param string $run_id The run.
+	 * @return bool False when another check took its place, or this one is over.
+	 */
+	private function holds( $run_id ): bool {
+		if ( '' === $this->token && ( self::get_last_run()['run_id'] ?? '' ) === $run_id ) {
+			$this->token = (string) WPCPM_Lock::until( self::LOCK );
+		}
+
+		$this->token = WPCPM_Lock::extend( self::LOCK, $this->token, self::LOCK_TTL );
+
+		return '' !== $this->token;
+	}
+
+	/** Let the lock go, if this runner still holds it. */
+	private function let_go(): void {
+		WPCPM_Lock::release( self::LOCK, $this->token );
+		$this->token = '';
 	}
 
 	/**
@@ -120,7 +178,7 @@ class WPCPM_Mentor_Checker_Runner {
 
 	/**
 	 * Whether the record is frozen for the move, read from the freeze's own row (`WPCPM_People_Freeze::holds_fresh()`):
-	 * asked before each mentor a run or a press of Promote all writes, since a request answers `frozen()` from the copy
+	 * asked before each mentor a run or a press for several people writes, since a request answers `frozen()` from the copy
 	 * it read first, and one that began before the freeze would otherwise go on writing after it. Asked only while the class is loaded.
 	 *
 	 * @return bool
@@ -306,13 +364,19 @@ class WPCPM_Mentor_Checker_Runner {
 	 * Read one application of this site fresh, as the row to check, or why it is not one.
 	 *
 	 * @param int $application The application's ID.
-	 * @return array|WP_Error A row as `site_rows()` gives, or `wpcpm_checker_not_selected` for an
-	 *                        application that is none or has left the selected state since the run.
+	 * @return array|WP_Error A row as `site_rows()` gives; `wpcpm_checker_mentor_already` for one made a mentor
+	 *                        since the run; `wpcpm_checker_not_selected` for an application that is none or has
+	 *                        left the selected state some other way.
 	 */
 	private function read_application( $application ) {
-		$post = WPCPM_Mentor_Application::application( $application );
+		$post  = WPCPM_Mentor_Application::application( $application );
+		$state = null === $post || ( class_exists( 'WPCPM_People_Move' ) && WPCPM_People_Move::is_dormant( (int) $post->ID ) ) ? '' : WPCPM_Mentor_Application::state_of( $post );
 
-		if ( null === $post || WPCPM_Mentor_Application::STATE_SELECTED !== WPCPM_Mentor_Application::state_of( $post ) || ( class_exists( 'WPCPM_People_Move' ) && WPCPM_People_Move::is_dormant( (int) $post->ID ) ) ) {
+		if ( WPCPM_Mentor_Application::STATE_ACTIVE === $state ) {
+			return new WP_Error( 'wpcpm_checker_mentor_already', self::already_note() );
+		}
+
+		if ( WPCPM_Mentor_Application::STATE_SELECTED !== $state ) {
 			return new WP_Error( 'wpcpm_checker_not_selected', __( 'That application is no longer waiting for the course.', 'wpcredits-program-manager' ) );
 		}
 
@@ -365,14 +429,27 @@ class WPCPM_Mentor_Checker_Runner {
 	/**
 	 * Build the queue of mentors to check.
 	 *
-	 * @param bool $apply Whether matches should be promoted, or made mentors, as the run proceeds.
+	 * A run a person starts reads anew every profile that was not complete at the last reading, so somebody who has just
+	 * finished the course is found; the others go by all the site kept.
+	 *
+	 * @param bool   $apply Whether matches should be promoted, or made mentors, as the run proceeds.
+	 * @param string $by    What starts it: `BY_DAILY`, `BY_PERSON` for the person signed in, or ''.
 	 * @return array|WP_Error Array with run_id, total, batch_size, queue and airtable_error keys;
-	 *                        the error when Airtable could not be read and no application waits.
+	 *                        `wpcpm_checker_running` while another check is at work, whose results stay as
+	 *                        they are; the error when Airtable could not be read and no application waits.
 	 */
-	public function start( $apply = false ) {
+	public function start( $apply = false, $by = '' ) {
+		$this->token = WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
+
+		if ( '' === $this->token ) {
+			return new WP_Error( 'wpcpm_checker_running', __( 'Nothing was started: a check is running already. Open the Mentor Status Checker again to see how far it is.', 'wpcredits-program-manager' ) );
+		}
+
 		$found = $this->get_mentors_to_check();
 
 		if ( is_wp_error( $found ) ) {
+			$this->let_go();
+
 			return $found;
 		}
 
@@ -387,6 +464,7 @@ class WPCPM_Mentor_Checker_Runner {
 			array(
 				'mentors' => $mentors,
 				'apply'   => (bool) $apply,
+				'fresh'   => self::BY_PERSON === $by,
 			),
 			self::QUEUE_TTL
 		);
@@ -398,6 +476,8 @@ class WPCPM_Mentor_Checker_Runner {
 				'started'        => time(),
 				'finished'       => 0,
 				'apply'          => (bool) $apply,
+				'by'             => $by,
+				'user'           => self::BY_PERSON === $by ? (int) get_current_user_id() : 0,
 				'total'          => count( $mentors ),
 				'source'         => $this->settings['source_status'],
 				'target'         => $this->settings['target_status'],
@@ -440,23 +520,28 @@ class WPCPM_Mentor_Checker_Runner {
 	 *
 	 * @param string $run_id Run identifier from start().
 	 * @param int    $offset Zero-based queue offset.
-	 * @return array|WP_Error Array with rows, next_offset, total and done keys.
+	 * @return array|WP_Error Array with rows, next_offset, total and done keys; the error when the run is over or
+	 *                        another took its place, with nothing written.
 	 */
 	public function process_batch( $run_id, $offset ) {
 		$queue = get_transient( self::QUEUE_PREFIX . $run_id );
+		$over  = new WP_Error( 'wpcpm_checker_queue_missing', __( 'This run has expired. Start the check again.', 'wpcredits-program-manager' ) );
 
-		if ( ! is_array( $queue ) || ! isset( $queue['mentors'] ) ) {
-			return new WP_Error( 'wpcpm_checker_queue_missing', __( 'This run has expired. Start the check again.', 'wpcredits-program-manager' ) );
+		if ( ! $this->holds( $run_id ) || ! is_array( $queue ) || ! isset( $queue['mentors'] ) ) {
+			$this->let_go();
+
+			return $over;
 		}
 
 		$mentors = $queue['mentors'];
 		$apply   = ! empty( $queue['apply'] );
+		$cache   = empty( $queue['fresh'] ) ? true : WPCPM_Mentor_Checker_Profile::KEPT_COMPLETED;
 		$total   = count( $mentors );
 		$offset  = max( 0, (int) $offset );
 		$size    = max( 1, (int) $this->settings['batch_size'] );
 		$batch   = array_slice( $mentors, $offset, $size );
 		$rows    = self::rebuilt_once(
-			function () use ( $batch, $apply ) {
+			function () use ( $batch, $apply, $cache, $run_id ) {
 				$rows = array();
 
 				// Each mentor written asks the freeze's own row first: a freeze met part way refuses that mentor and
@@ -465,7 +550,11 @@ class WPCPM_Mentor_Checker_Runner {
 
 				try {
 					foreach ( $batch as $mentor ) {
-						$rows[] = $this->check_mentor( $mentor, $apply );
+						if ( ! $this->holds( $run_id ) ) {
+							return null;
+						}
+
+						$rows[] = $this->check_mentor( $mentor, $apply, $cache );
 					}
 				} finally {
 					$this->in_loop = false;
@@ -475,6 +564,10 @@ class WPCPM_Mentor_Checker_Runner {
 			}
 		);
 
+		if ( null === $rows ) {
+			return $over;
+		}
+
 		$this->append_rows( $run_id, $rows );
 
 		$next = $offset + count( $batch );
@@ -483,6 +576,7 @@ class WPCPM_Mentor_Checker_Runner {
 		if ( $done ) {
 			$this->finish( $run_id );
 			delete_transient( self::QUEUE_PREFIX . $run_id );
+			$this->let_go();
 
 			// One message for the whole run, whichever started it, and with it anything an earlier
 			// message failed to deliver - so a run that promoted nobody still sends that.
@@ -506,10 +600,10 @@ class WPCPM_Mentor_Checker_Runner {
 	 * `WPCPM_Mentor_Activation::activate()`; while Make mentors from applications is off it is `eligible`
 	 * all the same, and says it waits for the switch.
 	 *
-	 * @param array $mentor   Mentor record (id, name, profile, status), and for an application of this
-	 *                        site `application`, its ID.
-	 * @param bool  $apply    Whether to write the target status, or make a mentor, on a match.
-	 * @param bool  $use_cache Whether a cached profile result may be reused.
+	 * @param array       $mentor    Mentor record (id, name, profile, status), and for an application of this
+	 *                               site `application`, its ID.
+	 * @param bool        $apply     Whether to write the target status, or make a mentor, on a match.
+	 * @param bool|string $use_cache Whether a cached profile result may be reused (`WPCPM_Mentor_Checker_Profile::check()`).
 	 * @return array Result row.
 	 */
 	public function check_mentor( array $mentor, $apply = false, $use_cache = true ) {
@@ -605,15 +699,16 @@ class WPCPM_Mentor_Checker_Runner {
 			// What was held or not written on the way (a held invitation, an Airtable row refused) is
 			// said after it, since the mentor is made all the same and the person pressing has to know.
 			$row['action']      = 'activated';
-			$row['action_note'] = trim( __( 'Made a mentor on this site.', 'wpcredits-program-manager' ) . ' ' . $message );
+			$row['action_note'] = trim( self::made_note() . ' ' . $message );
 			$row['status']      = __( 'Made a mentor', 'wpcredits-program-manager' );
 		} elseif ( in_array( $outcome, array( 'already', 'already-mentor' ), true ) ) {
 			$row['action']      = 'skipped';
-			$row['action_note'] = __( 'Already a mentor on this site; left unchanged.', 'wpcredits-program-manager' );
+			$row['action_note'] = self::already_note();
 			$row['status']      = __( 'Made a mentor', 'wpcredits-program-manager' );
 		} else {
-			$row['action']      = 'failed';
-			$row['action_note'] = '' !== $message ? $message : __( 'The application was not made a mentor.', 'wpcredits-program-manager' );
+			// Busy is no failure: somebody else is making this person a mentor at this moment.
+			$row['action']      = 'busy' === $outcome ? 'busy' : 'failed';
+			$row['action_note'] = '' !== $message ? $message : __( 'The application was not made a mentor. Open it to see why, then try again.', 'wpcredits-program-manager' );
 		}
 
 		return $row;
@@ -709,7 +804,7 @@ class WPCPM_Mentor_Checker_Runner {
 	/**
 	 * Re-check one mentor by key and promote them, or make them a mentor, if they qualify.
 	 *
-	 * Used by the per-row "Promote" button, which must never trust the browser's
+	 * Used by the page's button for the people selected, which must never trust the browser's
 	 * claim that a mentor passed the check. An application is read fresh, never from the
 	 * profile cache, and one that is no longer selected is refused.
 	 *
@@ -741,7 +836,7 @@ class WPCPM_Mentor_Checker_Runner {
 
 		if ( ! $row['completed'] ) {
 			$row['action']      = 'failed';
-			$row['action_note'] = __( 'Re-check did not find the course completion; nothing was changed.', 'wpcredits-program-manager' );
+			$row['action_note'] = self::undone_note( $row );
 		}
 
 		$this->update_stored_row( $row );
@@ -786,11 +881,14 @@ class WPCPM_Mentor_Checker_Runner {
 	}
 
 	/**
-	 * Replace a stored row after a manual promotion.
+	 * Replace a stored row after a press that makes mentors. The run is read past the request's own copy, since another
+	 * press may have written it meanwhile, and nothing is written over a mentor that one made, whose note is theirs.
 	 *
 	 * @param array $row Updated result row.
 	 */
-	private function update_stored_row( array $row ) {
+	public function update_stored_row( array $row ) {
+		wp_cache_delete( self::RESULT_KEY, 'options' );
+
 		$run = self::get_last_run();
 
 		if ( empty( $run ) || empty( $run['rows'] ) ) {
@@ -799,6 +897,10 @@ class WPCPM_Mentor_Checker_Runner {
 
 		foreach ( $run['rows'] as $index => $stored ) {
 			if ( isset( $stored['record_id'] ) && $stored['record_id'] === $row['record_id'] ) {
+				if ( 'activated' === ( $stored['action'] ?? '' ) && 'activated' !== $row['action'] ) {
+					return;
+				}
+
 				$run['rows'][ $index ] = $row;
 				update_option( self::RESULT_KEY, $run, false );
 				return;
@@ -880,6 +982,38 @@ class WPCPM_Mentor_Checker_Runner {
 	}
 
 	/**
+	 * The note of an applicant who is a mentor already.
+	 *
+	 * @return string
+	 */
+	private static function already_note() {
+		return __( 'Already a mentor on this site; left unchanged.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Why the last look at a profile made nobody a mentor: the course is not there, or the profile could not be read.
+	 *
+	 * @param array $row The row of that look.
+	 * @return string
+	 */
+	private static function undone_note( array $row ) {
+		if ( 'not_completed' === $row['state'] || '' === $row['message'] ) {
+			return __( 'Re-check did not find the course completion; nothing was changed.', 'wpcredits-program-manager' );
+		}
+
+		return $row['message'] . ' ' . ( 'error' === $row['state'] ? __( 'Nothing was changed: check the profiles again in a few minutes.', 'wpcredits-program-manager' ) : __( 'Nothing was changed.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * What the row of somebody made a mentor starts with; what a person still has to know comes after it.
+	 *
+	 * @return string
+	 */
+	public static function made_note() {
+		return __( 'Made a mentor on this site.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * Summarize a run's rows into counts: an application that waits for Make mentors from
 	 * applications (`waits_for_switch()`) is counted as `waiting`, never as `eligible`, since nothing
 	 * can promote it until the switch is on.
@@ -939,11 +1073,12 @@ class WPCPM_Mentor_Checker_Runner {
 	 * @param bool          $apply    Whether to promote matches and make mentors of the applications whose
 	 *                                course shows.
 	 * @param callable|null $progress Optional callback receiving each result row.
+	 * @param string        $by       What starts it, as `start()` takes it.
 	 * @return array|WP_Error Array with rows, summary and airtable_error keys (why Airtable's mentors were
 	 *                        left out, or '').
 	 */
-	public function run_all( $apply = false, $progress = null ) {
-		$start = $this->start( $apply );
+	public function run_all( $apply = false, $progress = null, $by = '' ) {
+		$start = $this->start( $apply, $by );
 
 		if ( is_wp_error( $start ) ) {
 			return $start;
@@ -993,10 +1128,11 @@ class WPCPM_Mentor_Checker_Runner {
 	}
 
 	/**
-	 * Hook the daily cron event, and schedule it while the check is switched on.
+	 * Hook the daily cron event and the one more try of it, and schedule the daily one while the check is switched on.
 	 */
 	public static function register_cron() {
 		add_action( self::CRON_HOOK, array( __CLASS__, 'run_cron' ) );
+		add_action( self::AGAIN_HOOK, array( __CLASS__, 'run_cron' ) );
 
 		$settings = WPCPM_Mentor_Checker::config();
 
@@ -1013,9 +1149,29 @@ class WPCPM_Mentor_Checker_Runner {
 	public static function sync_cron( $enabled ) {
 		if ( $enabled ) {
 			self::schedule();
-		} elseif ( wp_next_scheduled( self::CRON_HOOK ) ) {
-			wp_clear_scheduled_hook( self::CRON_HOOK );
+		} else {
+			self::unschedule();
 		}
+	}
+
+	/**
+	 * Take the daily event off the clock, and with it a try that waits: when the check is switched off, when the plugin
+	 * is deactivated, and on uninstall.
+	 */
+	public static function unschedule() {
+		wp_clear_scheduled_hook( self::CRON_HOOK );
+		wp_clear_scheduled_hook( self::AGAIN_HOOK );
+	}
+
+	/**
+	 * When the daily check runs next: at its time of the day, or earlier where it waits to try once more.
+	 *
+	 * @return int A Unix time, or 0 while neither is on the clock.
+	 */
+	public static function next_daily() {
+		$times = array_filter( array( (int) wp_next_scheduled( self::CRON_HOOK ), (int) wp_next_scheduled( self::AGAIN_HOOK ) ) );
+
+		return array() === $times ? 0 : min( $times );
 	}
 
 	/**
@@ -1047,8 +1203,11 @@ class WPCPM_Mentor_Checker_Runner {
 	}
 
 	/**
-	 * The daily cron callback. While the record is frozen for the move it does nothing at all and fires neither
-	 * action, so nothing that listens to them says a run happened; the schedule stays.
+	 * The daily cron callback, of the daily event and of the one more try. While the record is frozen for the move it does
+	 * nothing at all and fires neither action, so nothing that listens to them says a run happened; the schedule stays.
+	 *
+	 * Refused because another check runs, it books one more try and fires neither action: the day's check is late, not
+	 * failed. A try that meets another check books the next, so the check of the day is made once the other one is over.
 	 */
 	public static function run_cron() {
 		if ( self::frozen() ) {
@@ -1064,7 +1223,12 @@ class WPCPM_Mentor_Checker_Runner {
 		}
 
 		$runner = new self( $settings );
-		$result = $runner->run_all( ! empty( $settings['cron_promotes'] ) );
+		$result = $runner->run_all( ! empty( $settings['cron_promotes'] ), null, self::BY_DAILY );
+
+		if ( is_wp_error( $result ) && 'wpcpm_checker_running' === $result->get_error_code() ) {
+			wp_schedule_single_event( time() + self::AGAIN_AFTER, self::AGAIN_HOOK );
+			return;
+		}
 
 		if ( is_wp_error( $result ) ) {
 			/**

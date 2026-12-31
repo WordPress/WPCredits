@@ -1070,7 +1070,7 @@
 <!-- /wp:list -->
 
 <!-- wp:paragraph -->
-<p>The pages for mentors are under <strong>Mentors</strong> in the menu of the Administrator Dashboard: <strong>All mentors</strong>, <strong>Mentor applications</strong>, <strong>Mentor impact</strong> and <strong>Cohort timeline</strong>.</p>
+<p>The pages for mentors are under <strong>Mentors</strong> in the menu of the Administrator Dashboard: <strong>All mentors</strong>, <strong>Mentor applications</strong>, <strong>Mentor Status Checker</strong>, <strong>Mentor impact</strong> and <strong>Cohort timeline</strong>.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"review-a-mentor-application"} -->
@@ -1135,11 +1135,47 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p>To check every applicant's profile at once, open <code>WPCredits Program &gt; Tools &gt; Mentor Status Checker</code>, press <strong>Run check (report only)</strong>, then <strong>Promote all eligible</strong>.</p>
+<p>To check every applicant's profile at once, see <a href="#check-who-finished-the-mentors-course">Check who finished the mentors' course</a>.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
 <p><strong>If it goes wrong:</strong> No button? Tick <strong>Make mentors from applications</strong> in <strong>Settings</strong>, on the page <strong>Mentors</strong>.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"level":3,"anchor":"check-who-finished-the-mentors-course"} -->
+<h3 class="wp-block-heading" id="check-who-finished-the-mentors-course">Check who finished the mentors' course</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p>The site can read every applicant's WordPress.org profile for you.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list {"ordered":true} -->
+<ol class="wp-block-list">
+<!-- wp:list-item -->
+<li>On the Administrator Dashboard, choose <strong>Mentor Status Checker</strong> under <strong>Mentors</strong>.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Press <strong>Check the profiles now</strong>. Keep the page open until the check is finished. It changes nothing.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Under <strong>Ready</strong>, select the people who become mentors.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Press the button above the list. It says how many people it is for, such as <strong>Make 1 person a mentor</strong>.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Read what each of them gets, and confirm.</li>
+<!-- /wp:list-item -->
+</ol>
+<!-- /wp:list -->
+
+<!-- wp:paragraph -->
+<p>Each of them gets an account, if they have none, and an email with their invitation. You cannot recall the email.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p><strong>If it goes wrong:</strong> Nobody can be selected? If a check is running, wait until it is finished. If none is, tick <strong>Make mentors from applications</strong> in <strong>Settings</strong>, on the page <strong>Mentors</strong>. If somebody stays under <strong>Ready</strong> with <em>Not made a mentor</em>, read the reason and what to do beside it.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"bring-back-an-application"} -->
@@ -2395,11 +2431,47 @@
 <!-- /wp:heading -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>What</th><th>Rule</th></tr></thead><tbody><tr><td>The list</td><td>Opens with those that need you. <strong>All</strong> has every one, except spam</td></tr><tr><td><strong>Course pending</strong></td><td>The line over the list says if the site makes mentors by itself. That is the <strong>Daily check</strong> in <a href="#mentor-status-checker">Mentor Status Checker</a></td></tr><tr><td><strong>Second opinion</strong>, <strong>Withdraw</strong></td><td>Need a note of 10 to 2,000 characters</td></tr><tr><td>An applicant whose username matches an account, but not the email address</td><td>The invitation waits. Check that it is the same person, then press <strong>Send invite</strong> on their page under <strong>Mentors</strong></td></tr><tr><td>An applicant who is an Administrator</td><td>Becomes a mentor and gets no invitation</td></tr><tr><td>An applicant whose data was erased</td><td>Cannot be made a mentor. They have to apply again</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>What</th><th>Rule</th></tr></thead><tbody><tr><td>The list</td><td>Opens with those that need you. <strong>All</strong> has every one, except spam</td></tr><tr><td><strong>Course pending</strong></td><td>The line over the list says if the site makes mentors by itself. <strong>Let the daily check make mentors</strong> does that, in <a href="#settings-mentors">Settings: mentors</a></td></tr><tr><td><strong>Second opinion</strong>, <strong>Withdraw</strong></td><td>Need a note of 10 to 2,000 characters</td></tr><tr><td>An applicant whose username matches an account, but not the email address</td><td>The invitation waits. Check that it is the same person, then press <strong>Send invite</strong> on their page under <strong>Mentors</strong></td></tr><tr><td><em>The invitation could not be queued</em></td><td>They are a mentor, but no email went out. Press <strong>Send invite</strong> on their page under <strong>Mentors</strong></td></tr><tr><td>An applicant who is an Administrator</td><td>Becomes a mentor and gets no invitation</td></tr><tr><td>An applicant whose data was erased</td><td>Cannot be made a mentor. They have to apply again</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
 <p>Step by step: <a href="#review-a-mentor-application">Review a mentor application</a>, <a href="#make-the-applicant-a-mentor">Make the applicant a mentor</a>, <a href="#bring-back-an-application">Bring back an application</a>, <a href="#invite-mentors">Invite mentors</a>.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"level":3,"anchor":"mentor-status-checker"} -->
+<h3 class="wp-block-heading" id="mentor-status-checker">Mentor Status Checker</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p>This page of the Administrator Dashboard shows who has completed the mentors' course. It reads the WordPress.org profile of everyone under <strong>Course pending</strong>.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:table -->
+<figure class="wp-block-table"><table><thead><tr><th>List</th><th>Who is in it</th></tr></thead><tbody><tr><td><strong>Ready</strong></td><td>The course shows on their profile, so you can make them mentors. With <em>Not made a mentor</em>, read the reason, then select them again</td></tr><tr><td><strong>Not ready</strong></td><td>The course does not show yet</td></tr><tr><td><strong>Could not be read</strong></td><td>The reason is beside the name. If WordPress.org has no profile with that username, check the one on the application. If the history is too long, change <strong>Most pages read for one person</strong> in <a href="#settings-mentors">Settings: mentors</a></td></tr><tr><td><strong>Already dealt with</strong></td><td>They became mentors, were mentors already, or are no longer selected for the course</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:paragraph -->
+<p><strong>Check the profiles now</strong> reads again every profile that did not show the course the last time. If you close the page before the check is finished, it stops there. You can start a new one about five minutes later.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>While a check runs, the daily one too, the page says how many people it has read. Until it is finished, you cannot start another one, make mentors or clear the results.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>The line over the button says when the last check ran and what started it. <strong>Clear the results</strong> empties the lists and changes no application.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>Is somebody in none of the lists? They were not selected yet when the check ran. You select people in <strong>Mentor applications</strong>.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>The check can also run by itself once a day. You choose that in <a href="#settings-mentors">Settings: mentors</a>, and the line under the page's title says when it runs next. If another check is running at that time, it tries again ten minutes later.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>Step by step: <a href="#check-who-finished-the-mentors-course">Check who finished the mentors' course</a>.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"institutions"} -->
@@ -2601,6 +2673,41 @@
 <!-- wp:table -->
 <figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>Starts as</th></tr></thead><tbody><tr><td><strong>Open the Mentor Report Card when a mentor logs in</strong></td><td>Ticked</td></tr><tr><td><strong>Students per mentor</strong></td><td>3</td></tr><tr><td><strong>When a mentor is no longer active</strong></td><td>Remove the role</td></tr></tbody></table></figure>
 <!-- /wp:table -->
+
+<!-- wp:paragraph -->
+<p><strong>Mentor Status Checker</strong></p>
+<!-- /wp:paragraph -->
+
+<!-- wp:table -->
+<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>Starts as</th><th>Good to know</th></tr></thead><tbody><tr><td><strong>Check every day</strong></td><td>Not ticked</td><td>You can start a check yourself at any time</td></tr><tr><td><strong>Let the daily check make mentors</strong></td><td>Not ticked</td><td>Tick it only if nobody needs to look first. It works only while <strong>Make mentors from applications</strong> is ticked</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:paragraph -->
+<p><strong>Slack messages</strong></p>
+<!-- /wp:paragraph -->
+
+<!-- wp:table -->
+<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>Starts as</th><th>Good to know</th></tr></thead><tbody><tr><td><strong>Slack webhook</strong></td><td>Empty</td><td>The page says if one is saved and never shows it. Type <code>remove</code> to stop the messages</td></tr><tr><td><strong>Channel to add new mentors to</strong></td><td>Empty</td><td>The message only names it. Slack posts to the channel the webhook was made for</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:paragraph -->
+<p><strong>How the check reads a profile</strong></p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>This card is closed. Open it for two reasons:</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list -->
+<ul class="wp-block-list">
+<!-- wp:list-item -->
+<li>The mentors' course has a new title or address. Change <strong>Course title</strong> and <strong>Last part of the course's address</strong>.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li><strong>Could not be read</strong> names somebody with a long history. Raise <strong>Most pages read for one person</strong>, which starts at 15.</li>
+<!-- /wp:list-item -->
+</ul>
+<!-- /wp:list -->
 
 <!-- wp:paragraph -->
 <p>Step by step: <a href="#make-the-applicant-a-mentor">Make the applicant a mentor</a>, <a href="#bring-back-an-application">Bring back an application</a>, <a href="#read-the-cohort-timeline-do-we-need-more-mentors">Read the cohort timeline: do we need more mentors?</a>.</p>
@@ -2882,34 +2989,6 @@
 <p><strong>Contact address in emails</strong> is in the footer of every email. It also gets the replies to emails about enrollments, student registrations, student interests and mentor applications. Other replies go to the person who acted.</p>
 <!-- /wp:paragraph -->
 
-<!-- wp:heading {"level":3,"anchor":"mentor-status-checker"} -->
-<h3 class="wp-block-heading" id="mentor-status-checker">Mentor Status Checker</h3>
-<!-- /wp:heading -->
-
-<!-- wp:paragraph -->
-<p>The checker reads WordPress.org profiles and looks for the mentors' course. It reads only applications under <strong>Course pending</strong>.</p>
-<!-- /wp:paragraph -->
-
-<!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Result</th><th>What it means</th></tr></thead><tbody><tr><td><em>Awaiting promotion</em></td><td>The course shows. Press <strong>Promote</strong></td></tr><tr><td><em>Waiting</em></td><td>The course shows, but <strong>Make mentors from applications</strong> is off in Settings</td></tr><tr><td><em>Made a mentor</em></td><td>Done</td></tr><tr><td><em>Skipped</em></td><td>Already a mentor</td></tr><tr><td><em>Failed</em></td><td>Read the reason beside it</td></tr><tr><td><em>Profile not found</em></td><td>WordPress.org has no profile with that username. Check the one on the application</td></tr><tr><td><em>Could not check</em></td><td>The profile's history is too long or did not load</td></tr></tbody></table></figure>
-<!-- /wp:table -->
-
-<!-- wp:paragraph -->
-<p>See <a href="#make-the-applicant-a-mentor">Make the applicant a mentor</a>.</p>
-<!-- /wp:paragraph -->
-
-<!-- wp:heading {"level":4,"anchor":"settings-3"} -->
-<h4 class="wp-block-heading" id="settings-3">Settings</h4>
-<!-- /wp:heading -->
-
-<!-- wp:paragraph -->
-<p>Leave the ones that are not in this table as they are.</p>
-<!-- /wp:paragraph -->
-
-<!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>What to know</th></tr></thead><tbody><tr><td><strong>Course slug</strong></td><td>The last part of the course's address on Learn. Change it when the course moves</td></tr><tr><td><strong>Maximum history pages per mentor</strong></td><td>15 at first, 100 at most. Raise it if you read <em>Could not check</em></td></tr><tr><td><strong>Daily check</strong></td><td>Off at first. <strong>Let the daily check also promote mentors</strong> makes mentors with nobody looking</td></tr><tr><td><strong>Slack webhook</strong></td><td>Posts each new mentor to Slack. Type <code>remove</code> to stop it</td></tr><tr><td><strong>Channel to add them to</strong></td><td>The channel the Slack message names</td></tr></tbody></table></figure>
-<!-- /wp:table -->
-
 <!-- wp:heading {"level":3,"anchor":"track-builder"} -->
 <h3 class="wp-block-heading" id="track-builder">Track Builder</h3>
 <!-- /wp:heading -->
@@ -2951,7 +3030,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"need-help"} -->
-<h3 class="wp-block-heading" id="need-help">Need help?</h3>
+<h3 class="wp-block-heading" id="need-help"><span id="settings-4"></span>Need help?</h3>
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
@@ -2966,8 +3045,8 @@
 <p>See <a href="#set-up-need-help">Set up Need help?</a>.</p>
 <!-- /wp:paragraph -->
 
-<!-- wp:heading {"level":4,"anchor":"settings-4"} -->
-<h4 class="wp-block-heading" id="settings-4">Settings</h4>
+<!-- wp:heading {"level":4,"anchor":"settings-3"} -->
+<h4 class="wp-block-heading" id="settings-3">Settings</h4>
 <!-- /wp:heading -->
 
 <!-- wp:table -->

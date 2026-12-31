@@ -475,8 +475,8 @@ $institution = array(
 // WPCPM_People_Keys::is_enrollment_key(), and the one remaining call of the old test in each is
 // the fallback for a process that did not load the keys class; and the Students row writer's
 // ids_holding() and create() test the row IDs Airtable sends back, which a registration asks for
-// only with the setting off; and so do the mentor row's rows_by_email() and first_record_id() and the
-// checker's ajax_promote(), whose Mentors row IDs are read, and promoted, with the setting off only; and
+// only with the setting off; and so do the mentor row's rows_by_email() and first_record_id(), whose
+// Mentors row IDs are read with the setting off only; and
 // the feedback forms' handle_save() tests the Mentors row ID of the copies' mentor card with the setting
 // off only, since once the site keeps the record its save leaves before that test and asks
 // WPCPM_People_Keys::is_mentor_key(); and the Institution Dashboard's claim, its cheap subject and its live read
@@ -502,7 +502,6 @@ $not_a_key = array(
 	array( $mod . 'student-airtable-row.php', 'create', 'they test a row ID Airtable sends back and run with the setting off only', 1 ),
 	array( $mod . 'mentor-airtable-row.php', 'rows_by_email', 'a Mentors row ID Airtable sends back, read with the setting off only', 1 ),
 	array( $mod . 'mentor-airtable-row.php', 'first_record_id', 'a Mentors row ID Airtable sends back, read with the setting off only', 1 ),
-	array( $tool . 'mentor-checker.php', 'ajax_promote', 'a Mentors row ID Airtable sends back, read with the setting off only', 1 ),
 	array( $mod . 'student-feedback.php', 'handle_save', 'a Mentors row ID read from the copies\' mentor card, with the setting off only', 1 ),
 	array( $mod . 'institution-roster.php', 'cached_subject', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
 	array( $mod . 'institution-roster.php', 'claim', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
@@ -678,7 +677,7 @@ ck( 'the five functions of plan 5, item 18 call no is_record_id(', $five_calls, 
 // lowers these numbers in the same commit; a new call raises them only with its row.
 ck( 'count( $still ) is 2', count( $still ), 2 );
 ck( 'count( $institution ) is 41', count( $institution ), 41 );
-ck( 'count( $not_a_key ) is 25', count( $not_a_key ), 25 );
+ck( 'count( $not_a_key ) is 24', count( $not_a_key ), 24 );
 
 /**
  * The calls a list's rows own, added up.
@@ -695,8 +694,8 @@ function owned_calls( array $rows ) {
 }
 ck( 'the calls of $still: 2', owned_calls( $still ), 2 );
 ck( 'the calls of $institution: 49', owned_calls( $institution ), 49 );
-ck( 'the calls of $not_a_key: 26', owned_calls( $not_a_key ), 26 );
-ck( 'the calls the scan finds in the files read: 77', array_sum( $found ), 77 );
+ck( 'the calls of $not_a_key: 25', owned_calls( $not_a_key ), 25 );
+ck( 'the calls the scan finds in the files read: 76', array_sum( $found ), 76 );
 ck(
 	'the rows of $still by task',
 	$by_task,

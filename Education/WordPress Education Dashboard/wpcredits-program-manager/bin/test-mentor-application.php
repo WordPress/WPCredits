@@ -463,6 +463,7 @@ $not_decisions = array(
 	WPCPM_Mentor_Application::EVENT_AIRTABLE_REFUSED,
 	WPCPM_Mentor_Application::EVENT_ALREADY_MENTOR,
 	WPCPM_Mentor_Application::EVENT_AIRTABLE_SETTLED,
+	WPCPM_Mentor_Application::EVENT_INVITE_UNQUEUED,
 );
 $quiet         = WPCPM_Mentor_Application::store( answers(), 'new', array(), array() );
 foreach ( $not_decisions as $at => $event ) {

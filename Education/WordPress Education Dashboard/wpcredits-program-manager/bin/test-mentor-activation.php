@@ -78,8 +78,12 @@ class WPCPM_Settings {
 	}
 }
 
-/** The invitation queue, at its contract: an account is queued once. */
+/** The invitation queue, at its contract: an account is queued once, and none while another request holds its lock. */
 class WPCPM_Mail {
+	const QUEUE_BUSY = -1;
+	public static function queue() {
+		return $GLOBALS['queue'];
+	}
 	public static function queue_invite( $user_id ) {
 		// What another request does in the moment an account is queued, as a check plants it: run once.
 		if ( isset( $GLOBALS['on_queue'] ) && is_callable( $GLOBALS['on_queue'] ) ) {
@@ -88,9 +92,17 @@ class WPCPM_Mail {
 			$then();
 		}
 
-		if ( ! in_array( (int) $user_id, $GLOBALS['queue'], true ) ) {
-			$GLOBALS['queue'][] = (int) $user_id;
+		if ( ! empty( $GLOBALS['queue_held'] ) ) {
+			return self::QUEUE_BUSY;
 		}
+
+		if ( in_array( (int) $user_id, $GLOBALS['queue'], true ) ) {
+			return 0;
+		}
+
+		$GLOBALS['queue'][] = (int) $user_id;
+
+		return 1;
 	}
 }
 
@@ -328,6 +340,7 @@ function fresh( array $settings = array() ) {
 	$GLOBALS['next_user']     = 1000;
 	$GLOBALS['insert_error']  = null;
 	$GLOBALS['queue']         = array();
+	$GLOBALS['queue_held']    = false;
 	$GLOBALS['slack']         = array();
 	$GLOBALS['cache_deleted'] = array();
 	$GLOBALS['before_create'] = null;
@@ -1283,6 +1296,11 @@ function off_recording() {
 
 $recording = off_recording();
 
+// Whether the queue did not take the invitation is said since, and is false in each of the four: read here, and taken off
+// so the pin compares the rest.
+ck( 'none of the four misses its invitation because the queue was busy', array_column( array_column( $recording, 'answer' ), 'unqueued' ), array( false, false, false, false ) );
+foreach ( array_keys( $recording ) as $case ) { unset( $recording[ $case ]['answer']['unqueued'] ); }
+
 ck( 'the recording holds each of the four, with the answer today\'s code gives, and no mentor record is asked for',
 	array_map( static function ( $one ) { return array( $one['answer']['outcome'], $one['answer']['airtable'], count( $one['created'] ), count( $one['writes'] ), $one['records'] ); }, $recording ),
 	array(
@@ -1532,7 +1550,7 @@ ck( 'an address whose account is a student\'s, an Administrator\'s or a school m
 		'school member' => array( 'activated', 90, 1, array( 'wpcpm_institution', 'wpcpm_mentor' ), 'mntMINT0000000001', '', 90, true ),
 	) );
 
-$erased_words = 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays selected.';
+$erased_words = 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays selected. If the erasure is not finished, run it again in Tools > Erase Personal Data. If it is, this account cannot be a mentor again: withdraw the application.';
 foreach ( array( 'set_state', 'patch' ) as $where ) {
 	site_world();
 	an_account( 67, 'Erased Example', 'zdzblo@example.org', array( 'subscriber' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000004', 'wpcpm_mentor_active' => 0 ) );
@@ -1691,6 +1709,46 @@ site_world();
 $one = zdzblo_app();
 WPCPM_Mentor_Activation::activate( $one, 0 );
 ck( 'one after the other, the second application of a mentor is filed as already a mentor', array( WPCPM_Mentor_Activation::activate( zdzblo_app(), 0 )['outcome'], count( WPCPM_Mentor_Records::$records ) ), array( 'already-mentor', 1 ) );
+
+echo "\n=== An invitation the queue did not take ===\n";
+
+// Another request holds the queue's lock for as long as the site waits for it: the mentor is made, and nobody was told
+// that no invitation is on its way.
+$unsent = 'The invitation could not be queued: the queue was busy. Press Send invite or Resend invite for them under Mentors.';
+
+foreach ( array( 'the record on the site', 'the record in Airtable' ) as $which ) {
+	'the record on the site' === $which ? site_world() : fresh();
+	$GLOBALS['queue_held'] = true;
+	$qb                    = 'the record on the site' === $which ? zdzblo_app() : selected_app();
+	$r                     = WPCPM_Mentor_Activation::activate( $qb, 7 );
+	$told                  = array_values( array_filter( WPCPM_Mentor_Application::events( $qb ), static function ( $one ) { return 'invitation not queued' === $one['event']; } ) );
+	ck( "$which: the mentor is made and the application filed all the same",
+		array( $r['outcome'], WPCPM_Mentor_Application::state_of( get_post( $qb ) ), $GLOBALS['queue'], count( $GLOBALS['slack'] ) ), array( 'activated', 'active', array(), 1 ) );
+	ck( '  the answer says that it was not queued, which is no invitation held, and what to do',
+		array( $r['invited'], $r['unqueued'] ?? null, $r['held'], $r['message'] ), array( false, true, '', $unsent ) );
+	ck( '  the history says it once, after the mentor was made, as the site\'s own line',
+		array_map( static function ( $one ) { return array( $one['actor'], $one['note'] ); }, $told ), array( array( 0, 'The queue was busy. Press Send invite or Resend invite for them under Mentors.' ) ) );
+	ck( '  nothing holds the account back, so every way to invite them is open', isset( $GLOBALS['umeta'][ $r['user_id'] ][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] ), false );
+}
+
+fresh();
+$GLOBALS['queue_held']    = true;
+$GLOBALS['refuse_create'] = new WP_Error( 'airtable', 'Airtable refused the write.' );
+$r                       = WPCPM_Mentor_Activation::activate( selected_app(), 0 );
+ck( 'an Airtable row refused is said after it', $r['message'], $unsent . ' The Airtable row was not written: Airtable refused the write.' );
+
+site_world();
+an_account( 92, 'Waiting Example', 'zdzblo@example.org', array( 'wpcpm_student' ) );
+$GLOBALS['queue']      = array( 92 );
+$GLOBALS['queue_held'] = true;
+$r                     = WPCPM_Mentor_Activation::activate( zdzblo_app(), 0 );
+ck( 'an account that waits in the queue already gets its invitation, so nothing is said', array( $r['user_id'], $r['invited'], $r['unqueued'] ?? null, $r['message'] ), array( 92, true, false, '' ) );
+
+site_world();
+an_account( 93, 'Admin Example', 'zdzblo@example.org', array( 'administrator' ) );
+$GLOBALS['queue_held'] = true;
+$r                     = WPCPM_Mentor_Activation::activate( zdzblo_app(), 0 );
+ck( 'an Administrator, who is sent none, is not said to miss one', array( $r['user_id'], $r['invited'], $r['unqueued'] ?? null, $r['message'] ), array( 93, false, false, '' ) );
 
 echo "\n=== The record kept on the site: the invitation, another's record, the old rows, the words ===\n";
 

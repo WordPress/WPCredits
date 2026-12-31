@@ -49,14 +49,16 @@ class WPCPM_Settings_Screen {
 	const TAB_SCOPES = array( 'advanced' => 'advanced-options' );
 
 	/**
-	 * The tabs whose settings became cards in 1.123.144, and the page of Settings that holds them now
+	 * The tabs, and the tools' sets, whose settings became cards, and the page of Settings that holds them now
 	 * (`WPCPM_Settings_Cards::GROUPS`): an address that names one opens that page, and a form of one, on a page
-	 * opened before the move, writes nothing and is sent there with why.
+	 * opened before the move, writes nothing and is sent there with why (`answer_moved_form()`). A tool that moves
+	 * with settings adds its set here.
 	 */
 	const MOVED_TABS = array(
-		'people'       => 'students',
-		'institutions' => 'institutions',
-		'sponsors'     => 'sponsors',
+		'people'                     => 'students',
+		'institutions'               => 'institutions',
+		'sponsors'                   => 'sponsors',
+		'tool:mentor-status-checker' => 'mentors',
 	);
 
 	/**
@@ -95,11 +97,11 @@ class WPCPM_Settings_Screen {
 	const MCP_LOG_ROWS = 100;
 
 	/**
-	 * The four tools that keep settings of their own, in the order the first line of the tab the screen
+	 * The three tools that keep settings of their own, in the order the first line of the tab the screen
 	 * opens on names them (`render_tools_lede()`): each keeps them in the Settings section of its own screen.
 	 * bin/test-admin-menu.php holds the list to the registry's tools that keep settings.
 	 */
-	const TOOLS_WITH_SETTINGS = array( 'mentor-status-checker', 'duplicate-finder', 'handbook', 'emails' );
+	const TOOLS_WITH_SETTINGS = array( 'duplicate-finder', 'handbook', 'emails' );
 
 	/**
 	 * Boolean settings that no settings form draws yet, neither a tab of this screen nor a tool's
@@ -396,6 +398,37 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
+	 * Answer a settings form posted to a screen that is no page any more. WordPress refuses such an address before
+	 * `admin_init`, where `handle_settings_save()` is, so `WPCPM_Admin_Redirects` calls this before it sends anybody on:
+	 * otherwise what was typed would be dropped without a word. The caller has checked the right.
+	 */
+	public static function answer_moved_form(): void {
+		if ( ! isset( $_POST[ self::SETTINGS_NONCE ] ) ) {
+			return;
+		}
+
+		check_admin_referer( self::SETTINGS_NONCE, self::SETTINGS_NONCE );
+		self::refuse_moved( WPCPM_Request::posted_text( self::SETTINGS_TAB_FIELD ) );
+	}
+
+	/**
+	 * Refuse a form of a tab or a tool whose settings became cards, on a page opened before they moved. Its set is no
+	 * scope any more, so nothing is written, and the person is taken to the page that holds the settings now, which says so.
+	 *
+	 * @param string $scope The set the form names; any other than a moved one is left to the caller.
+	 */
+	private static function refuse_moved( string $scope ): void {
+		if ( ! isset( self::MOVED_TABS[ $scope ] ) ) {
+			return;
+		}
+
+		self::flash_outcome( 'moved', $scope );
+
+		wp_safe_redirect( WPCPM_Settings_View::group_url( self::MOVED_TABS[ $scope ] ) );
+		exit;
+	}
+
+	/**
 	 * Persist a settings form: the settings of the scope it names and no other, whether the form is a
 	 * tab of this screen or the Settings section a tool draws on its own screen. A form that names no
 	 * scope, or one this version does not have, is refused and writes nothing.
@@ -423,14 +456,7 @@ class WPCPM_Settings_Screen {
 		$scope = WPCPM_Request::posted_text( self::SETTINGS_TAB_FIELD );
 		$keys  = WPCPM_Settings::scope_keys( $scope );
 
-		// A form of a tab whose settings became cards, on a page opened before they moved. Its set is no scope any more,
-		// so nothing is written, and the person is taken to the page that holds the settings now, which says so.
-		if ( isset( self::MOVED_TABS[ $scope ] ) ) {
-			self::flash_outcome( 'moved', $scope );
-
-			wp_safe_redirect( WPCPM_Settings_View::group_url( self::MOVED_TABS[ $scope ] ) );
-			exit;
-		}
+		self::refuse_moved( $scope );
 
 		if ( '' === $scope || null === $keys ) {
 			self::flash_outcome( 'refused' );
@@ -1110,7 +1136,7 @@ class WPCPM_Settings_Screen {
 			/* translators: %s: the name of a card of the Settings page, such as Public forms. */
 			$elsewhere = sprintf( __( 'Some of "%s" was not saved, because it was changed elsewhere meanwhile. It is named here. The rest is saved.', 'wpcredits-program-manager' ), $label );
 		} elseif ( '' !== $label && 0 === strpos( $scope, 'tool:' ) ) {
-			/* translators: %s: a tool's name, such as Mentor Status Checker. */
+			/* translators: %s: a tool's name, such as Emails. */
 			$saved = sprintf( __( 'Settings saved for the %s tool.', 'wpcredits-program-manager' ), $label );
 		} elseif ( '' !== $label ) {
 			/* translators: %s: the name of a Settings tab, such as Sponsors. */
@@ -1738,12 +1764,12 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * The first line of the tab the screen opens on: the four tools that keep settings of their own
+	 * The first line of the tab the screen opens on: the three tools that keep settings of their own
 	 * keep them on their own screens, each named with a link to its Settings section there, for the
 	 * manager who remembers them on this screen and opens it looking for them.
 	 *
 	 * Once the site keeps the students' and mentors' record, the Student Duplicate Finder has no
-	 * screen in the menu (`WPCPM_Duplicate_Finder::listed()`), so the line names the other three.
+	 * screen in the menu (`WPCPM_Duplicate_Finder::listed()`), so the line names the other two.
 	 *
 	 * Drawn only while the registry holds every tool it names: a tool a site's `wpcpm_tools` filter
 	 * took away has no screen to send anybody to, and the sentence names them all.
@@ -1768,20 +1794,18 @@ class WPCPM_Settings_Screen {
 
 		if ( $retired ) {
 			$sentence = sprintf(
-				/* translators: 1: Mentor Status Checker, 2: Need help?, 3: Emails, each a tool's name as a link to the Settings section of its screen. */
+				/* translators: 1: Need help?, 2: Emails, each a tool's name as a link to the Settings section of its screen. */
+				esc_html__( '%1$s and %2$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
+				$links[0],
+				$links[1]
+			);
+		} else {
+			$sentence = sprintf(
+				/* translators: 1: Student Duplicate Finder, 2: Need help?, 3: Emails, each a tool's name as a link to the Settings section of its screen. */
 				esc_html__( 'The %1$s, %2$s and %3$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
 				$links[0],
 				$links[1],
 				$links[2]
-			);
-		} else {
-			$sentence = sprintf(
-				/* translators: 1: Mentor Status Checker, 2: Student Duplicate Finder, 3: Need help?, 4: Emails, each a tool's name as a link to the Settings section of its screen. */
-				esc_html__( 'The %1$s, the %2$s, %3$s and %4$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
-				$links[0],
-				$links[1],
-				$links[2],
-				$links[3]
 			);
 		}
 
@@ -2296,12 +2320,12 @@ class WPCPM_Settings_Screen {
 			array(
 				'scope'    => 'data.records:write',
 				'required' => __( 'Required for anything the site writes to Airtable', 'wpcredits-program-manager' ),
-				'note'     => __( 'Everything the site writes to Airtable needs it, student registrations among them. Changing a mentor\'s status when you promote them: without it the Mentor Status Checker can still run in report-only mode, but promoting fails. It also writes the Mentors row a mentor made from an application gets, a new row or the Status of the row that already holds the person: without it that mentor is made and invited all the same, and Airtable\'s refusal waits on the application. The launch\'s check row, which WP-CLI writes and deletes, needs it too.', 'wpcredits-program-manager' ),
+				'note'     => __( 'Everything the site writes to Airtable needs it, student registrations among them. Making a mentor of somebody the Mentor Status Checker found in Airtable: without it a check still reads the profiles, but nobody\'s status changes there. It also writes the Mentors row a mentor made from an application gets, a new row or the Status of the row that already holds the person: without it that mentor is made and invited all the same, and Airtable\'s refusal waits on the application. The launch\'s check row, which WP-CLI writes and deletes, needs it too.', 'wpcredits-program-manager' ),
 			),
 			array(
 				'scope'    => 'schema.bases:read',
 				'required' => __( 'Required for student registrations, optional otherwise', 'wpcredits-program-manager' ),
-				'note'     => __( 'Student registrations are written to Airtable only with it: without it they wait on this site. Listing the bases, tables, columns, statuses and stages the Settings tabs and the Mentor Status Checker\'s screen offer, and reading each column\'s description from Airtable. Without it each of those settings is typed, and the built-in descriptions are shown instead. It also lets the Mentors row a mentor made from an application gets carry the applicant\'s answers: without it the row holds the name, profile, email and Status alone, and the site never updates it later.', 'wpcredits-program-manager' ),
+				'note'     => __( 'Student registrations are written to Airtable only with it: without it they wait on this site. Listing the bases, tables, columns, statuses and stages Settings offers, and reading each column\'s description from Airtable. Without it each of those settings is typed, and the built-in descriptions are shown instead. It also lets the Mentors row a mentor made from an application gets carry the applicant\'s answers: without it the row holds the name, profile, email and Status alone, and the site never updates it later.', 'wpcredits-program-manager' ),
 			),
 		);
 

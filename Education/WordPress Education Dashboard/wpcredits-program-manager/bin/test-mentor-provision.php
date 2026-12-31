@@ -387,13 +387,13 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 $GLOBALS['settings']['people_on_site'] = true;
 $report                                = array();
 WPCPM_Mentor_Provision::provision( array_merge( mentor( 'mntSITE0000000001' ), array( 'email' => 'not-an-address' ) ), $report );
-ck( 'once the site keeps the record, the address refused names no Airtable', $report['notices'], array( 'Skipped Ada Example: there is no valid email address, and WordPress cannot create an account without one.' ) );
+ck( 'once the site keeps the record, the address refused names no Airtable, and what to do next', $report['notices'], array( 'Skipped Ada Example: there is no valid email address, and WordPress cannot create an account without one. Ask them to apply again with an address that works.' ) );
 fresh();
 $GLOBALS['settings']['people_on_site'] = true;
 account( 45, 'ada-example', 'ada@example.test', array( 'wpcpm_mentor' ), array( 'wpcpm_mentor_record_id' => 'recRETURNING00001' ) );
 $report = array();
 WPCPM_Mentor_Provision::provision( mentor( 'recNEWMENTOR00001' ), $report );
-ck( 'and an account linked to another mentor\'s record is refused with what to check on the site', array( $report['stats']['conflicts'], $report['notices'] ), array( 1, array( 'Skipped Ada Example: the account "ada-example" is already linked to another mentor\'s record. Check which record is theirs, then try again.' ) ) );
+ck( 'and an account linked to another mentor\'s record is refused with where that is put right', array( $report['stats']['conflicts'], $report['notices'] ), array( 1, array( 'Skipped Ada Example: the account "ada-example" is already linked to another mentor\'s record. Look for it under Mentors to see whose it is. If its email address is wrong, correct it under Users in wp-admin, then try again.' ) ) );
 fresh();
 $GLOBALS['settings']['people_on_site'] = true;
 account( 46, 'ada-example', 'other@example.test', array( 'wpcpm_student' ) );
@@ -410,6 +410,11 @@ unset( $GLOBALS['settings']['people_on_site'] );
 $GLOBALS['insert_error'] = new WP_Error( 'existing_user_login', 'Sorry, that username already exists!' );
 $report                  = array();
 ck( 'WordPress refusing the account is skipped with its words', array( WPCPM_Mentor_Provision::provision( mentor( 'recNEWMENTOR00001' ), $report ), $report['notices'] ), array( 0, array( 'Could not create the account "ada-example": Sorry, that username already exists!' ) ) );
+$GLOBALS['settings']['people_on_site'] = true;
+$report                                = array();
+WPCPM_Mentor_Provision::provision( mentor( 'mntSITE0000000003' ), $report );
+ck( 'and once the site keeps the record, with where to look for an account that is in the way', $report['notices'], array( 'Could not create the account "ada-example": Sorry, that username already exists! Look under Users in wp-admin for an account with that username or their email address and correct it, or add one there with their email address. Then try again.' ) );
+unset( $GLOBALS['settings']['people_on_site'] );
 
 echo "\n=== A mentor with no record id yet ===\n";
 fresh();

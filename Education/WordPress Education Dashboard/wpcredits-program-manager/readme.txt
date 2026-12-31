@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.150
+Stable tag: 1.123.151
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,7 +22,7 @@ The plugin is organized around five audiences:
 
 Students, Mentors, Institutions and Sponsors each get a custom role cloned from **Subscriber**, plus one marker capability that controls which content they can read. Administrators can read every level.
 
-Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tools are **Emails**, **Need help?**, the **Mentor Status Checker** and the **Track Builder**.
+Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tools are **Emails**, **Need help?** and the **Track Builder**.
 
 = Roles and capabilities =
 
@@ -211,6 +211,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.151 =
+
+The **Mentor Status Checker** is a page of the Administrator Dashboard, under **Mentors**, and no longer in wp-admin.
+
+* **Check the profiles now** reads every profile that did not show the mentors' course yet, and changes nothing. The page says when the last check ran, what started it, and when the daily check runs next.
+* People who completed the course are under **Ready**. Select them and press the button, which says how many people it makes mentors. Before you confirm, the page says what each of them gets.
+* **Not ready**, **Could not be read** and **Already dealt with** list the others, with the reason beside each name.
+* Nobody can start a second check, make mentors or clear the results while a check runs. A daily check that comes due then tries again ten minutes later.
+* When the invitation of a new mentor could not be queued, the page and **Mentor applications** say so, and which button to press.
+* The settings of the check are in **Settings**, on the page **Mentors**. The old address in wp-admin leads to the new page.
+* The Administrator guide has a new task, **Check who finished the mentors' course**.
 
 = 1.123.150 =
 

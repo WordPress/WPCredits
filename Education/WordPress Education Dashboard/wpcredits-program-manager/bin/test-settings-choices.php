@@ -312,6 +312,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php';
@@ -609,7 +610,6 @@ function draw_settings( $tab ) {
  */
 function draw_tool( $scope ) {
 	$tools = array(
-		'tool:mentor-status-checker' => 'WPCPM_Mentor_Checker',
 		'tool:duplicate-finder'      => 'WPCPM_Duplicate_Finder',
 		'tool:handbook'              => 'WPCPM_Handbook',
 	);
@@ -1541,12 +1541,13 @@ ck( 'the Advanced tab draws the starting stage as a select, and the pipeline sta
         array( '' => array_combine( $stages, array_map( function ( $stage ) use ( $defaults ) { return array( $stage, in_array( $stage, $defaults['institution_active_stages'], true ), false ); }, $stages ) ) ),
     ) );
 
-// The two tools with a choice among their settings draw them in the Settings section of their own
-// screens, from the same lists.
-$checker  = draw_tool( 'tool:mentor-status-checker' );
+// The card of Airtable's mentors chooses its two statuses, and the one tool with a choice among its settings draws it
+// in the Settings section of its own screen, from the same lists.
+$checker  = draw_settings( 'mentor-check-airtable' );
+$profiles = draw_settings( 'mentor-check-profiles' );
 $handbook = draw_tool( 'tool:handbook' );
 
-ck( 'the Mentor Status Checker\'s Settings section draws its two statuses as selects of the Mentors table\'s statuses',
+ck( 'the card Mentors in Airtable draws its two statuses as selects of the Mentors table\'s statuses',
     array( select_options( $checker, 'checker_source_status' ), select_options( $checker, 'checker_target_status' ) ),
     array_fill( 0, 2, array_combine( $mentor_statuses, $mentor_statuses ) ) );
 
@@ -1556,19 +1557,19 @@ ck( 'and Need help?\'s Settings section draws the model as the text input it alw
     array( select_options( $handbook, 'handbook_model' ), false !== strpos( $handbook, '<input type="text" id="wpcpm-handbook_model" name="handbook_model" value="' . esc_attr( $defaults['handbook_model'] ) . '"' ) ),
     array( null, true ) );
 
-ck( 'and the checker\'s course title and slug as the text inputs they were, since learn.wordpress.org has no list to read',
+ck( 'and the course\'s title and address are typed, since learn.wordpress.org has no list to read',
     array(
-        false !== strpos( $checker, '<input type="text" id="wpcpm-checker_course_title" name="checker_course_title" value="' . esc_attr( $defaults['checker_course_title'] ) . '"' ),
-        false !== strpos( $checker, '<input type="text" id="wpcpm-checker_course_slug" name="checker_course_slug" value="' . esc_attr( $defaults['checker_course_slug'] ) . '"' ),
-        select_options( $checker, 'checker_course_title' ),
-        select_options( $checker, 'checker_course_slug' ),
+        drawn_input( $profiles, 'checker_course_title' ),
+        drawn_input( $profiles, 'checker_course_slug' ),
+        select_options( $profiles, 'checker_course_title' ),
+        select_options( $profiles, 'checker_course_slug' ),
     ),
-    array( true, true, null, null ) );
+    array( $defaults['checker_course_title'], $defaults['checker_course_slug'], null, null ) );
 
 $drawn_scopes = array();
 $want_scopes  = array();
 
-foreach ( array_merge( array( 'connection', 'advanced', 'tool:mentor-status-checker', 'tool:handbook' ), array_merge( ...array_values( WPCPM_Settings_Cards::GROUPS ) ) ) as $tab ) {
+foreach ( array_merge( array( 'connection', 'advanced', 'tool:handbook' ), array_merge( ...array_values( WPCPM_Settings_Cards::GROUPS ) ) ) as $tab ) {
 	$own = WPCPM_Settings::scope_keys( 'advanced' === $tab ? 'advanced-options' : $tab );
 	sort( $own );
 
@@ -1603,7 +1604,7 @@ $refused = array(
 	'students-on-program'        => $refused_people,
 	'public-forms'               => form_of( draw_settings( 'public-forms' ) ),
 	'advanced'                   => form_of( draw_settings( 'advanced' ) ),
-	'tool:mentor-status-checker' => form_for( 'tool:mentor-status-checker' ),
+	'mentor-check-airtable'      => form_of( draw_settings( 'mentor-check-airtable' ) ),
 );
 
 $GLOBALS['manage'] = array( 1, 2, 3, 4 );
@@ -1613,7 +1614,7 @@ $typed_fields = array(
 	'students-on-program'        => array( 'student_statuses', 'past_statuses' ),
 	'public-forms'               => array( 'student_registration_stages' ),
 	'advanced'                   => array( 'institution_new_stage', 'institution_active_stages' ),
-	'tool:mentor-status-checker' => array( 'checker_source_status', 'checker_target_status' ),
+	'mentor-check-airtable'      => array( 'checker_source_status', 'checker_target_status' ),
 );
 $as_typed = array();
 $want     = array();
@@ -1654,7 +1655,7 @@ $sentences = array(
 $said = array();
 
 foreach ( array_keys( $sentences ) as $sentence ) {
-	$said[ $sentence ] = preg_match_all( '#<p class="(?:description wpcpm-settings__fallback|wpcpm-ui-intro wpcpm-ui-intro--muted)">' . preg_quote( esc_html( $sentence ), '#' ) . '</p>#', str_replace( "'", '&#039;', implode( '', $refused ) ) );
+	$said[ $sentence ] = preg_match_all( '#<p class="(?:(?:description wpcpm-settings__fallback|wpcpm-ui-intro wpcpm-ui-intro--muted)">|[^"]*__hint"[^>]*>[^<]* )' . preg_quote( esc_html( $sentence ), '#' ) . '</p>#', str_replace( "'", '&#039;', implode( '', $refused ) ) );
 }
 
 ck( 'and each says what to type, and in one sentence why its list is not there: here, a read Airtable refused',
@@ -1673,7 +1674,11 @@ echo "\n=== A list that cannot be read says why, one sentence a cause ===\n";
  * @return string|null
  */
 function fallback_of( $html, $name ) {
-	// On a card the sentence is the line after the box.
+	// On a card it is part of the field's hint, after what the setting is, or the line after a box of several.
+	if ( preg_match( '#<input type="text"[^>]* name="' . preg_quote( $name, '#' ) . '"[^>]*><p class="wpcpm-ui-field__hint"[^>]*>[^<]*?\. ((?:Type )[^<]*)</p>#', $html, $m ) ) {
+		return html_entity_decode( $m[1], ENT_QUOTES );
+	}
+
 	if ( preg_match( '#<textarea[^>]* name="' . preg_quote( $name, '#' ) . '"[^>]*>[^<]*</textarea>.*?<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">([^<]*)</p>#s', $html, $m ) ) {
 		return html_entity_decode( $m[1], ENT_QUOTES );
 	}
@@ -1805,7 +1810,7 @@ foreach ( array(
 		'mentor_status'           => 'Vetted - positive',
 	),
 	'advanced'                   => array( 'institution_new_stage' => 'Info Sent' ),
-	'tool:mentor-status-checker' => array( 'checker_source_status' => 'Interested', 'checker_target_status' => 'Needs second opinion' ),
+	'mentor-check-airtable'      => array( 'checker_source_status' => 'Interested', 'checker_target_status' => 'Needs second opinion' ),
 ) as $tab => $changes ) {
 	store( $stored_now, $live );
 	airtable_answers( true );
@@ -1842,7 +1847,7 @@ ck( 'which is the string itself',
         'checker_target_status'   => 'Needs second opinion',
     ) );
 
-$model_saves = save_tab( 'tool:mentor-status-checker', true, array() );
+$model_saves = save_tab( 'mentor-check-airtable', true, array() );
 
 ck( 'and a Save that changes no select leaves each as it was stored, a model the list does not name included',
     array( save_tab( 'connection', true, array() )['base_id'], save_tab( 'connection', true, array() )['mentor_status'], $model_saves['checker_source_status'] ),
@@ -2313,24 +2318,24 @@ echo "\n=== A read Airtable failed is not asked again for five minutes, unless t
 // hanging rather than refusing, each read waits the client's twenty seconds, on every draw. A read
 // that failed is remembered for five minutes, so each of the four draws answers from it: the
 // Connection tab (the bases and the schema), and the card of the student statuses, the Advanced tab and
-// the Mentor Status Checker's screen, whose statuses and stages are the schema's. The button that reads
+// the card Mentors in Airtable, whose statuses and stages are the schema's. The button that reads
 // the lists again, and a Save of the Connection tab, forget it with the lists.
 
 /**
  * One of the four screens that read Airtable, as a request of its own.
  *
- * @param string $screen A tab of the Settings screen, or the checker's scope.
+ * @param string $screen A tab of the Settings screen, or a card.
  * @return string The markup.
  */
 function draw_reading( $screen ) {
-	return 0 === strpos( $screen, 'tool:' ) ? draw_tool( $screen ) : draw_settings( $screen );
+	return draw_settings( $screen );
 }
 
 $reading_screens = array(
 	'connection'                 => 'base_id',
 	'students-on-program'        => 'student_statuses',
 	'advanced'                   => 'institution_new_stage',
-	'tool:mentor-status-checker' => 'checker_source_status',
+	'mentor-check-airtable'      => 'checker_source_status',
 );
 $asked_again     = array();
 
@@ -2352,7 +2357,7 @@ $typed_sentences = array(
 	'connection'                 => 'Type the ID. The list could not be read from Airtable just now.',
 	'students-on-program'        => 'Type one status per line. The list could not be read from Airtable just now.',
 	'advanced'                   => 'Type the stage. The list could not be read from Airtable just now.',
-	'tool:mentor-status-checker' => 'Type the status. The list could not be read from Airtable just now.',
+	'mentor-check-airtable'      => 'Type the status. The list could not be read from Airtable just now.',
 );
 $asked_want      = array();
 
@@ -2377,7 +2382,7 @@ if ( '' !== $remembered && isset( $GLOBALS['transients'][ $remembered ] ) && is_
 }
 
 $GLOBALS['sent'] = array();
-$later           = draw_reading( 'tool:mentor-status-checker' );
+$later           = draw_reading( 'mentor-check-airtable' );
 
 ck( 'and five minutes on it is asked again, and the list drawn from its answer',
     array( count( $GLOBALS['sent'] ) > 0, select_options( $later, 'checker_source_status' ) ),

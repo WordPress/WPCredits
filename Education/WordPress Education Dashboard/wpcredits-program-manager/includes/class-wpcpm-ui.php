@@ -2253,7 +2253,11 @@ final class WPCPM_UI {
 	 *                    other pages, 0 for none; with some, each link is followed and ticks nothing in place), rest_can
 	 *                    (what those can take, for acts), fields (as field() takes them; one whose `data` has
 	 *                    `wpcpm-carry` keeps its value when a link opens the list again, in the argument it names; a list
-	 *                    with pages gives most of these by `WPCPM_List_State::pick_links()`), button, message (a refusal, escaped markup, '' for none); or, for a
+	 *                    with pages gives most of these by `WPCPM_List_State::pick_links()`), button, button_on and button_one (the button's words with
+	 *                    several rows selected, `%s` for how many, and with one; left out, the button says the same with
+	 *                    any number), once (what the button says while a press is on its way: the form is then posted
+	 *                    once, forms.js; for a bar whose list draws no closed box, since a way back in the browser opens
+	 *                    every control of such a form), message (a refusal, escaped markup, '' for none); or, for a
 	 *                    bar with several acts, no fields and no button but acts_name (the buttons' name) and acts
 	 *                    (groups, each a label and its buttons: value, label, kind), every one drawn from the start and
 	 *                    working once a selected row's `can` holds it.
@@ -2266,18 +2270,28 @@ final class WPCPM_UI {
 		$every = (string) ( $args['every'] ?? '' );
 		$whole = (string) ( $args['all_label'] ?? '' );
 		$words = self::picked_words( $rest );
+		$press = (string) ( $args['button'] ?? '' );
+		$some  = (string) ( $args['button_on'] ?? '' );
+		$one   = (string) ( $args['button_one'] ?? $some );
+		$say   = 1 === $on ? $one : $some;
 
 		$button = empty( $args['acts'] ) ? self::button(
 			array(
-				'label'   => (string) ( $args['button'] ?? '' ),
+				'label'   => '' !== $some && $on > 0 ? sprintf( $say, number_format_i18n( $on ) ) : $press,
 				'type'    => 'submit',
 				'confirm' => (string) ( $args['confirm'] ?? '' ),
+				'data'    => '' === $some ? array() : array(
+					'wpcpm-picked'     => $some,
+					'wpcpm-picked-one' => $one,
+					'wpcpm-unpicked'   => $press,
+				),
 			)
 		) : '';
 		$fields = '';
 		$label  = (string) ( $args['label'] ?? '' );
 		$hint   = (string) ( $args['hint'] ?? '' );
 		$next   = (string) ( $args['next'] ?? '' );
+		$once   = (string) ( $args['once'] ?? '' );
 
 		if ( $rest > 0 ) {
 			// Nothing else at the bar says that a box still works while most of the rows selected are out of sight.
@@ -2292,7 +2306,8 @@ final class WPCPM_UI {
 
 		$out = '<form method="post" action="' . esc_url( (string) ( $args['action'] ?? '' ) ) . '" id="' . esc_attr( (string) ( $args['id'] ?? '' ) ) . '" class="wpcpm-ui-pick-bar' . ( $on > 0 ? ' wpcpm-ui-pick-bar--on' : '' ) . '" aria-label="' . esc_attr( $label ) . '"'
 			. ' data-wpcpm-picks="' . esc_attr( (string) $total ) . '" data-wpcpm-picks-most="' . esc_attr( (string) (int) ( $args['most'] ?? $total ) ) . '"'
-			. ( $rest > 0 ? ' data-wpcpm-rest="' . esc_attr( (string) $rest ) . '" data-wpcpm-rest-can="' . esc_attr( implode( ' ', (array) ( $args['rest_can'] ?? array() ) ) ) . '"' : '' ) . '>' . (string) ( $args['hidden'] ?? '' );
+			. ( $rest > 0 ? ' data-wpcpm-rest="' . esc_attr( (string) $rest ) . '" data-wpcpm-rest-can="' . esc_attr( implode( ' ', (array) ( $args['rest_can'] ?? array() ) ) ) . '"' : '' )
+			. ( '' !== $once ? ' data-wpcpm-once data-wpcpm-busy="' . esc_attr( $once ) . '"' : '' ) . '>' . (string) ( $args['hidden'] ?? '' );
 
 		if ( '' !== (string) ( $args['message'] ?? '' ) ) {
 			$out .= '<div class="wpcpm-ui-pick-bar__message">' . $args['message'] . '</div>';

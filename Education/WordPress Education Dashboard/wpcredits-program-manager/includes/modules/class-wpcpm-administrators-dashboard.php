@@ -119,6 +119,11 @@ final class WPCPM_Administrators_Dashboard {
 	 * nobody has heard from, only while the site looks for them (1.123.148).
 	 */
 	const VIEW_STUDENTS_QUIET = 'students-quiet';
+	/**
+	 * The Mentor Status Checker, at `?wpcpm_view=mentor-status-checker`, drawn by `WPCPM_Mentor_Checker_View`: who has
+	 * completed the mentor course, and the press that makes them mentors.
+	 */
+	const VIEW_CHECKER = 'mentor-status-checker';
 	/** The argument that opens an enrollment's card inside the Students view. */
 	const ARG_ENROLLMENT = 'wpcpm_enrollment';
 	/** A queue's card asked for by its key, so it is drawn while nothing waits in it (`asked_queue()`). */
@@ -478,6 +483,8 @@ final class WPCPM_Administrators_Dashboard {
 				WPCPM_Resources_View::render( self::people_frame() );
 			} elseif ( self::VIEW_MENTOR_APPLICATIONS === $view ) {
 				WPCPM_Mentor_Applications_View::render( self::people_frame() );
+			} elseif ( self::VIEW_CHECKER === $view ) {
+				WPCPM_Mentor_Checker_View::render( self::people_frame() );
 			} elseif ( self::VIEW_SPONSORS === $view ) {
 				WPCPM_Sponsors_View::render(
 					self::people_frame() + array(
@@ -548,6 +555,7 @@ final class WPCPM_Administrators_Dashboard {
 			self::VIEW_REGISTRATIONS       => 'WPCPM_Student_Registrations_View',
 			self::VIEW_STUDENTS_QUIET      => 'WPCPM_Quiet_Students_View',
 			self::VIEW_MENTOR_APPLICATIONS => 'WPCPM_Mentor_Applications_View',
+			self::VIEW_CHECKER             => 'WPCPM_Mentor_Checker_View',
 			self::VIEW_SPONSORS            => 'WPCPM_Sponsors_View',
 			self::VIEW_SPONSOR_OFFERS      => 'WPCPM_Sponsor_Offers_View',
 			self::VIEW_TOOLS               => 'WPCPM_Resources_View',
@@ -596,6 +604,8 @@ final class WPCPM_Administrators_Dashboard {
 				return class_exists( 'WPCPM_Quiet_Students_View' ) && WPCPM_Quiet_Students_View::shown();
 			case self::VIEW_MENTOR_APPLICATIONS:
 				return class_exists( 'WPCPM_Mentor_Applications_View' ) && WPCPM_Mentor_Applications_View::shown();
+			case self::VIEW_CHECKER:
+				return class_exists( 'WPCPM_Mentor_Checker_View' );
 			case self::VIEW_SPONSORS:
 				return class_exists( 'WPCPM_Sponsors_View' ) && WPCPM_Sponsors_View::shown();
 			case self::VIEW_SPONSOR_OFFERS:
@@ -1261,8 +1271,8 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * The menu's Mentors section (1.123.141): the list, Mentor applications, Mentor impact and Cohort timeline, each only
-	 * while its view is drawn. The applications to decide are counted in red, as they were beside the wp-admin screen.
+	 * The menu's Mentors section (1.123.141): the list, Mentor applications, the Mentor Status Checker, Mentor impact and
+	 * Cohort timeline, each only while its view is drawn. The applications to decide are counted in red, as they were beside the wp-admin screen.
 	 *
 	 * @param string $view    The view drawn.
 	 * @param int    $waiting How many applications wait for a decision.
@@ -1286,6 +1296,10 @@ final class WPCPM_Administrators_Dashboard {
 					'tone'    => 'red',
 				)
 			);
+		}
+
+		if ( self::is_view( self::VIEW_CHECKER ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentor Status Checker', 'wpcredits-program-manager' ), self::view_url( self::VIEW_CHECKER ), 'search', array( 'current' => self::VIEW_CHECKER === $view ) );
 		}
 
 		if ( self::mentor_impact_shown() ) {

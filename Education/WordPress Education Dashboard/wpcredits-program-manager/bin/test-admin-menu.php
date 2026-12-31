@@ -179,6 +179,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-checker-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-track-builder.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools.php';
@@ -1034,8 +1035,8 @@ $named_there = defined( 'WPCPM_Settings_Screen::TOOLS_WITH_SETTINGS' ) ? WPCPM_S
 sort( $keeping_own );
 sort( $named_there );
 
-ck( 'the tools the Connection tab names as keeping their settings on their own screens are the registry\'s tools that keep settings, all four of them',
-    array( $named_there, count( $keeping_own ) ), array( $keeping_own, 4 ) );
+ck( 'the tools the Connection tab names as keeping their settings on their own screens are the registry\'s tools that keep settings, all three of them',
+    array( $named_there, count( $keeping_own ) ), array( $keeping_own, 3 ) );
 
 echo "\n=== The Student Duplicate Finder is out of sight once the site keeps the students' and mentors' record ===\n";
 
@@ -1118,6 +1119,15 @@ $moved_pages = static function () {
 	( new WPCPM_Admin() )->register_menu();
 	return array_column( $GLOBALS['submenu'], 2 );
 };
+// The Mentor Status Checker's line goes with the dashboard's page alone, whoever keeps the record; it is still booted.
+$GLOBALS['people_on_site'] = false;
+$checker_was               = $moved_pages();
+$GLOBALS['moved_page']     = 77;
+$GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = 77;
+$checker_now               = $moved_pages();
+$checker_screens           = array( draw( 'render_tools' ), draw( 'render_overview' ), array_key_exists( 'mentor-status-checker', WPCPM_Tools::all() ) );
+$GLOBALS['moved_page']     = 0;
+unset( $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] );
 $GLOBALS['people_on_site'] = true;
 $moved_was                 = $moved_pages();
 $GLOBALS['moved_page']     = 77;
@@ -1135,8 +1145,10 @@ $GLOBALS['moved_page'] = 0;
 $moved_no_page = $moved_pages();
 list( $GLOBALS['menu'], $GLOBALS['submenu'], $GLOBALS['opts'], $GLOBALS['people_on_site'] ) = $moved_kept;
 $moved_three = array( 'wpcpm-institutions', 'wpcpm-students', 'wpcpm-mentors' );
+$checker_page = 'wpcpm-tool-mentor-status-checker';
+ck( 'the Mentor Status Checker\'s line is there while the dashboard has no page and is gone once it has one, no other line moving; the Tools screen and the Overview name it no more, and it stays registered', array( in_array( $checker_page, $checker_was, true ), $checker_now, array_map( static function ( $html ) { return false !== strpos( $html, 'Mentor Status Checker' ); }, array_slice( $checker_screens, 0, 2 ) ), $checker_screens[2] ), array( true, array_values( array_diff( $checker_was, array( $checker_page ) ) ), array( false, false ), true ) );
 ck( 'the Sponsors screen\'s line stays while its record is not wholly on the site, and is gone once it is, no other line moving', array( in_array( 'wpcpm-sponsors', $moved_now, true ), $moved_sponsors ), array( true, array_values( array_diff( $moved_now, array( 'wpcpm-sponsors' ) ) ) ) );
-ck( 'once the Institutions, the Students and the Mentors screens have moved their lines are gone and the others stay as they were; while the dashboard has no page all three are there', array( array_values( array_diff( $moved_three, $moved_was ) ), $moved_now, $moved_no_page ), array( array(), array_values( array_diff( $moved_was, $moved_three ) ), $moved_was ) );
+ck( 'once the Institutions, the Students and the Mentors screens have moved their lines are gone, with the Mentor Status Checker\'s, and the others stay as they were; while the dashboard has no page all of them are there', array( array_values( array_diff( $moved_three, $moved_was ) ), $moved_now, $moved_no_page ), array( array(), array_values( array_diff( $moved_was, $moved_three, array( $checker_page ) ) ), $moved_was ) );
 
 $six_tools  = array( 'wpcpm-tool-header-notices', 'wpcpm-tool-emails', 'wpcpm-tool-handbook', 'wpcpm-tool-mentor-status-checker', $finder_slug, 'wpcpm-tool-track-builder' );
 $six_names  = array( 'Header notices', 'Emails', 'Need help?', 'Mentor Status Checker', 'Student Duplicate Finder', 'Track Builder' );
@@ -1235,10 +1247,11 @@ $GLOBALS['moved_page'] = 77;
 $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = 77;
 $notices_moved = $notices_lists();
 $GLOBALS['moved_page'] = 0;
-$without = static function ( array $list ) { return array_slice( $list, 1 ); };
-ck( 'Header notices leaves the menu, the Tools screen and the Overview once the dashboard\'s page holds it, and no other tool does; while the page is missing it is in all three',
+// The Mentor Status Checker's line goes with the same page.
+$without = static function ( array $list, array $gone ) { return array_values( array_diff( $list, $gone ) ); };
+ck( 'Header notices and the Mentor Status Checker leave the menu, the Tools screen and the Overview once the dashboard\'s page holds them, and no other tool does; while the page is missing both are in all three',
     array( $notices_out, $notices_moved, array_key_exists( 'header-notices', WPCPM_Tools::all() ) ),
-    array( array( $six_tools, $six_names, $six_names ), array( $without( $six_tools ), $without( $six_names ), $without( $six_names ) ), true ) );
+    array( array( $six_tools, $six_names, $six_names ), array( $without( $six_tools, array( 'wpcpm-tool-header-notices', $checker_page ) ), $without( $six_names, array( 'Header notices', 'Mentor Status Checker' ) ), $without( $six_names, array( 'Header notices', 'Mentor Status Checker' ) ) ), true ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 

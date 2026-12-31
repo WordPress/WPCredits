@@ -33,6 +33,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-roles.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-settings.php';
 // Named below for the flag of the Administrator guide's one-time move (1.123.41), whose constant it owns.
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-settings-screen.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-settings-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-notices-view.php';
@@ -243,6 +244,8 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-applications-bulk.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-applications-bulk-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-applications-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-checker-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-checker-press.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-switch.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-changes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-privacy.php';

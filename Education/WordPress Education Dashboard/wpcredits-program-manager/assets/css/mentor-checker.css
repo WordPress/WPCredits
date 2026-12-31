@@ -1,74 +1,101 @@
-/**
- * Mentor Checker admin screen.
+/*
+ * The Mentor Status Checker's page (WPCPM_Mentor_Checker_View): how its blocks stand together, and the progress of a
+ * check. What a button, a table, a fold and the bar over a list look like is the shared parts' (parts.css), which this
+ * sheet is loaded after. It is used on the Administrator Dashboard, and in wp-admin while the dashboard has no page.
  */
 
-.wpcpm-checker-intro {
-	max-width: 60em;
+/* ---------- The head: How to do this stands on one line ---------- */
+
+.wpcpm-head__lede > .wpcpm-job-link {
+	white-space: nowrap;
 }
 
-.wpcpm-checker-controls {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px 12px;
-	align-items: center;
-	margin: 1.5em 0 0.5em;
+/* ---------- What stands in the way, in amber, on the message's own shape ---------- */
+
+.wpcpm-dashboard__message--warning {
+	border-color: var( --wpcpm-f-amber );
 }
 
-.wpcpm-checker-inline-form {
-	display: inline;
+/* ---------- The last check, the button and its progress ---------- */
+
+.wpcpm-checker-run .wpcpm-ui-intro {
 	margin: 0;
 }
 
+.wpcpm-checker-run .wpcpm-ui-intro + .wpcpm-ui-intro {
+	margin-top: 8px;
+}
+
+.wpcpm-checker-start {
+	align-items: start;
+	display: grid;
+	gap: var( --wpcpm-f-block ) var( --wpcpm-f-apart );
+	grid-template-columns: minmax( 0, 1fr );
+	margin-top: var( --wpcpm-f-block );
+}
+
+.wpcpm-checker-start[hidden] {
+	display: none;
+}
+
+.wpcpm-checker-start > .wpcpm-ui-actions {
+	margin-top: 0;
+}
+
+/* The progress of a check stands beside the button; until then the button's sentence has the page's width. */
+
+@media ( min-width: 960px ) {
+	.wpcpm-checker-start:has( > .wpcpm-checker-progress:not( [hidden] ) ) {
+		grid-template-columns: minmax( 0, 2fr ) minmax( 0, 3fr );
+	}
+}
+
+/* Always on the page, so that a screen reader hears what is written into it; empty, it takes no room. */
+
 .wpcpm-checker-status {
-	min-height: 1.5em;
-	margin: 0.5em 0;
-	color: #50575e;
+	color: var( --wpcpm-f-ink-2 );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	margin: 0;
 }
 
-/* The warning that Airtable's mentors were left out sits under the status line at the screen's
-   half-line rhythm, as the status line's own margin does, where a paragraph's whole line opened a
-   gap twice that; below it, the whole line it always had, so nothing under it moves. */
-.wpcpm-checker-left-out {
-	margin: 0.5em 0 1em;
+.wpcpm-checker-status:not( :empty ),
+.wpcpm-checker-run > noscript > .wpcpm-ui-intro {
+	margin-top: var( --wpcpm-f-block );
 }
 
-.wpcpm-checker-progress {
-	max-width: 42em;
-	padding: 12px 16px;
-	margin: 0 0 1em;
-	background: #fff;
-	border: 1px solid #c3c4c7;
-	border-radius: 3px;
-}
-
-.wpcpm-checker-progress__head {
+.wpcpm-checker-progress__line {
+	color: var( --wpcpm-f-ink-2 );
 	display: flex;
-	gap: 12px;
-	align-items: baseline;
+	flex-wrap: wrap;
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	font-variant-numeric: tabular-nums;
+	gap: 2px var( --wpcpm-f-gap );
 	justify-content: space-between;
-	margin-bottom: 8px;
+	margin: 0;
 }
 
 .wpcpm-checker-progress__label {
+	color: var( --wpcpm-f-ink );
 	font-weight: 600;
 }
 
-.wpcpm-checker-progress__count {
-	font-variant-numeric: tabular-nums;
-	color: #50575e;
+.wpcpm-checker-progress__line--meta {
+	color: var( --wpcpm-f-muted );
 }
 
-/* A native <progress> (1.123.87): one rule per browser's name for the fill. */
+/* A native <progress>: one rule per browser's name for the fill. */
+
 .wpcpm-checker-progress__bar {
 	--wpcpm-checker-move: inline-size 240ms ease;
 	appearance: none;
-	display: block;
-	width: 100%;
-	height: 8px;
-	overflow: clip;
+	background: var( --wpcpm-f-line );
 	border: 0 solid;
-	background: #dcdcde;
-	border-radius: 4px;
+	border-radius: 2px;
+	display: block;
+	height: 8px;
+	margin: 6px 0;
+	overflow: clip;
+	width: 100%;
 }
 
 .wpcpm-checker-progress__bar::-webkit-progress-bar {
@@ -76,175 +103,91 @@
 }
 
 .wpcpm-checker-progress__bar::-webkit-progress-value {
-	background: #2271b1;
-	border-radius: 4px;
+	background: var( --wpcpm-f-brand );
 	transition: var( --wpcpm-checker-move );
 }
 
 .wpcpm-checker-progress__bar::-moz-progress-bar {
-	background: #2271b1;
-	border-radius: 4px;
+	background: var( --wpcpm-f-brand );
 	transition: var( --wpcpm-checker-move );
 }
 
-.wpcpm-checker-progress__meta {
-	display: flex;
-	gap: 12px;
-	justify-content: space-between;
-	margin-top: 8px;
-	font-size: 12px;
-	color: #50575e;
-}
-
-.wpcpm-checker-progress__eta {
-	font-style: italic;
-}
-
-/* Each queued row carries both labels; the row's state picks which one shows. */
-.wpcpm-checker-when-checking {
-	display: none;
-}
-
-tr.is-checking .wpcpm-checker-when-queued {
-	display: none;
-}
-
-tr.is-checking .wpcpm-checker-when-checking {
-	display: inline-block;
-}
-
-tr.is-checking {
-	background: #f0f6fc;
-}
-
-.wpcpm-checker-spinner {
-	display: inline-block;
-	width: 10px;
-	height: 10px;
-	margin-right: 4px;
-	vertical-align: -1px;
-	border: 2px solid currentColor;
-	border-top-color: transparent;
-	border-radius: 50%;
-	animation: wpcpm-checker-spin 700ms linear infinite;
-}
-
-@keyframes wpcpm-checker-spin {
-	to {
-		transform: rotate( 360deg );
-	}
-}
-
 @media ( prefers-reduced-motion: reduce ) {
-	.wpcpm-checker-spinner {
-		animation-duration: 2.4s;
-	}
-
 	.wpcpm-checker-progress__bar {
 		--wpcpm-checker-move: none;
 	}
 }
 
-.wpcpm-checker-summary {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px 20px;
-	padding: 12px 16px;
-	margin: 0 0 1em;
+/* ---------- The lists: the ready, then the others in folds that share their hairlines ---------- */
+
+.wpcpm-checker-results > .wpcpm-ui-h:first-child {
+	margin-top: 0;
+}
+
+.wpcpm-checker-folds {
+	margin-top: var( --wpcpm-f-apart );
+}
+
+.wpcpm-checker-folds > .wpcpm-ui-fold--inner:first-child {
+	margin-top: 0;
+}
+
+/* ---------- Under the lists: who is in none of them ---------- */
+
+.wpcpm-checker-none {
+	margin: var( --wpcpm-f-block ) 0 0;
+}
+
+/* ---------- The small control at the page's end ---------- */
+
+.wpcpm-checker-end {
+	margin-block-end: 0;
+}
+
+.wpcpm-checker-end .wpcpm-ui-actions {
+	margin-top: 0;
+}
+
+/* The words of a quiet button start on the line of the sentence under them. */
+
+.wpcpm-checker-end .wpcpm-btn--quiet {
+	margin-inline-start: -8px;
+}
+
+/* ---------- In wp-admin, while the dashboard has no page: its sheets are not there, so the blocks keep their distance and
+   the title and the messages take wp-admin's look. ---------- */
+
+.wpcpm-wrap--checker > * + * {
+	margin-top: var( --wpcpm-f-apart );
+}
+
+.wpcpm-wrap--checker .wpcpm-head__title {
+	color: #1d2327;
+	font-size: 23px;
+	line-height: 1.3;
+	margin: 0 0 8px;
+}
+
+.wpcpm-wrap--checker .wpcpm-head__copy > p:not( .wpcpm-head__title ) {
+	font-size: 13px;
+	margin: 0 0 4px;
+}
+
+.wpcpm-wrap--checker .wpcpm-dashboard__message {
 	background: #fff;
-	border: 1px solid #c3c4c7;
-	border-left: 4px solid #2271b1;
+	border-inline-start: 4px solid var( --wpcpm-f-brand );
+	margin-bottom: 0;
+	padding: 12px;
 }
 
-.wpcpm-checker-stat b {
-	font-size: 1.15em;
+.wpcpm-wrap--checker .wpcpm-dashboard__message--success {
+	border-color: var( --wpcpm-f-green );
 }
 
-.wpcpm-checker-results .wpcpm-checker-col-name {
-	width: 18%;
+.wpcpm-wrap--checker .wpcpm-dashboard__message--warning {
+	border-color: var( --wpcpm-f-amber );
 }
 
-.wpcpm-checker-results .wpcpm-checker-col-profile {
-	width: 16%;
-}
-
-.wpcpm-checker-results .wpcpm-checker-col-status {
-	width: 12%;
-}
-
-.wpcpm-checker-results .wpcpm-checker-col-action {
-	width: 22%;
-}
-
-.wpcpm-checker-pill,
-.wpcpm-checker-action {
-	display: inline-block;
-	padding: 1px 8px;
-	font-size: 12px;
-	font-weight: 600;
-	line-height: 1.7;
-	border-radius: 9px;
-}
-
-.wpcpm-checker-pill--yes {
-	color: #005c2a;
-	background: #d5f2e0;
-}
-
-.wpcpm-checker-pill--no {
-	color: #50575e;
-	background: #f0f0f1;
-}
-
-.wpcpm-checker-pill--warn {
-	color: #8a5700;
-	background: #fcf3d8;
-}
-
-.wpcpm-checker-pill--pending {
-	color: #787c82;
-	background: #f6f7f7;
-}
-
-.wpcpm-checker-pill--checking {
-	color: #0a4b78;
-	background: #d7e9f7;
-}
-
-.wpcpm-checker-action--eligible {
-	color: #0a4b78;
-	background: #d7e9f7;
-}
-
-.wpcpm-checker-action--promoted,
-.wpcpm-checker-action--activated {
-	color: #005c2a;
-	background: #d5f2e0;
-}
-
-.wpcpm-checker-action--skipped,
-.wpcpm-checker-action--waiting {
-	color: #50575e;
-	background: #f0f0f1;
-}
-
-.wpcpm-checker-action--failed {
-	color: #8a1f11;
-	background: #fbe4e2;
-}
-
-.wpcpm-checker-note,
-.wpcpm-checker-date {
-	display: block;
-	margin-top: 3px;
-	font-size: 12px;
-	color: #50575e;
-}
-
-.wpcpm-checker-muted {
-	color: #787c82;
-}
-
-.wpcpm-checker-col-action .button {
-	margin-top: 6px;
+.wpcpm-wrap--checker .wpcpm-dashboard__message--error {
+	border-color: var( --wpcpm-f-red );
 }

@@ -174,6 +174,8 @@ final class WPCPM_Mentor_Applications_Bulk extends WPCPM_Bulk {
 			/* translators: %s: applicants' names, with commas. */
 			'mapp-activated-record' => __( 'No invitation yet: another account also answered for them. Open the mentor, check which account is theirs, and invite them there: %s.', 'wpcredits-program-manager' ),
 			/* translators: %s: applicants' names, with commas. */
+			'mapp-activated-busy'   => __( 'No invitation yet: the queue was busy. Open the mentor and invite them there: %s.', 'wpcredits-program-manager' ),
+			/* translators: %s: applicants' names, with commas. */
 			'mapp-activated-admin'  => __( 'No invitation, because they are Administrators and sign in already: %s.', 'wpcredits-program-manager' ),
 		);
 

@@ -78,8 +78,11 @@ class WPCPM_Settings_Screen {
 	const PROGRAM_TAB = 'program';
 	const MOVED_TABS  = array( 'people' => 'students', 'institutions' => 'institutions', 'sponsors' => 'sponsors' );
 	public static function settings_url( $tab = '' ) { return admin_url( 'admin.php?page=wpcpm-settings' ) . ( '' === $tab ? '' : '&tab=' . $tab ); }
+	/** A settings form of a page that is gone, if one was posted: bin/test-settings-view.php has what it answers. */
+	public static function answer_moved_form(): void { if ( ! empty( $_POST['posted'] ) ) { throw new Went( 'the settings form is answered' ); } }
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
@@ -190,9 +193,12 @@ $handler = array( array( 'WPCPM_Admin_Redirects', 'handle_denied_page' ) );
 ck( 'the hooks are WordPress\'s own, before each refusal: since 7.2 a page the menu does not hold has one of its own', $GLOBALS['hooked'], array( 'wp_admin_page_not_found' => $handler, 'admin_page_access_denied' => $handler ) );
 $tab = array( 'page' => 'wpcpm-institutions', 'tab' => 'agreements' );
 ck( 'an Administrator is taken to the new place', $open( 'wpcpm-institutions', $tab ), '302 ' . $page . '?wpcpm_view=institution-agreements' );
+$_POST = array( 'posted' => '1' );
+ck( 'a settings form posted to it is answered first, so what was typed is not dropped without a word, and whatever screen is gone', array( $open( 'wpcpm-institutions', $tab ), $open( 'wpcpm-tool-that-moved', array() ) ), array( 'the settings form is answered', 'the settings form is answered' ) );
 $GLOBALS['manages'] = false;
 ck( 'anybody else gets WordPress\'s refusal', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );
 $GLOBALS['manages'] = true;
+$_POST              = array();
 ck( 'so does a name that only reads as the screen\'s, and another screen', array( $open( 'WPCPM-institutions', $tab ), $open( 'wpcpm-tools', array( 'page' => 'wpcpm-tools' ) ) ), array( 'left to WordPress', 'left to WordPress' ) );
 $GLOBALS['on_site'] = false;
 ck( 'and the screen itself while it has not moved', $open( 'wpcpm-institutions', $tab ), 'left to WordPress' );

@@ -562,7 +562,9 @@
 		} );
 
 		each( document.querySelectorAll( '#' + bar.id + ' [data-wpcpm-picked], [data-wpcpm-pick-jump="' + bar.id + '"] [data-wpcpm-picked]' ), function ( words ) {
-			var say = ( on ? words.getAttribute( 'data-wpcpm-picked' ) : words.getAttribute( 'data-wpcpm-unpicked' ) || '' ).replace( '%s', String( on ) );
+			// Words that differ for one row, as a button's that names its number, say so in an attribute of their own.
+			var some = ( 1 === on && words.getAttribute( 'data-wpcpm-picked-one' ) ) || words.getAttribute( 'data-wpcpm-picked' );
+			var say = ( on ? some : words.getAttribute( 'data-wpcpm-unpicked' ) || '' ).replace( '%s', String( on ) );
 
 			if ( words.textContent !== say ) {
 				words.textContent = say;

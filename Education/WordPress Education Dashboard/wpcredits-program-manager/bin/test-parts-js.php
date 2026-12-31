@@ -310,6 +310,9 @@ foreach ( array( 'bar-pages' => 0, 'bar-rest' => 25 ) as $name => $rest ) {
 	$pages[ $name ] = WPCPM_UI::pick_bar( array( 'id' => 'bar-one', 'action' => 'https://example.org/', 'label' => 'Change several at once', 'hidden' => '', 'on' => 0, 'total' => 2, 'most' => 2, 'rest' => $rest, 'all' => 'https://example.org/?all=1#bar-one', 'none' => 'https://example.org/?who=all#bar-one', 'all_label' => 'Select page', 'every' => 'https://example.org/?all=every#bar-one', 'every_label' => 'Select every page', 'button' => 'Send', 'fields' => array( array( 'id' => 'f-day', 'name' => 'day', 'label' => 'Day', 'type' => 'date', 'data' => array( 'wpcpm-carry' => 'x_day' ) ), array( 'id' => 'f-who', 'name' => 'to', 'label' => 'To', 'type' => 'text', 'data' => array( 'wpcpm-carry' => 'x_to' ) ) ) ) )
 		. WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => '201', 'label' => 'Select 201', 'on' => false, 'off' => false ) ) . WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => '202', 'label' => 'Select 202', 'on' => false, 'off' => false ) );
 }
+// The same with a press that names how many it is for.
+$pages['bar-names'] = WPCPM_UI::pick_bar( array( 'id' => 'bar-one', 'action' => 'https://example.org/', 'label' => 'Change several at once', 'hidden' => '', 'on' => 0, 'total' => 2, 'most' => 2, 'all' => 'https://example.org/?all=1', 'none' => 'https://example.org/', 'all_label' => 'Select all 2', 'button' => 'Send invites', 'button_on' => 'Send %s invites', 'button_one' => 'Send 1 invite' ) )
+	. WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => '201', 'label' => 'Select 201', 'on' => false, 'off' => false ) ) . WPCPM_UI::pick( array( 'form' => 'bar-one', 'name' => 'who', 'value' => '202', 'label' => 'Select 202', 'on' => false, 'off' => false ) );
 $fixture = $fixture_dir . '/decide.json';
 file_put_contents( $fixture, json_encode( $pages ) );
 

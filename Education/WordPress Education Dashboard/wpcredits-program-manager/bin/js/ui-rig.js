@@ -72,6 +72,7 @@ function scenario( name, want, got ) {
 	scenario( 'the Administrator Dashboard: each view closed and all open, the cohort timeline view included', [], [
 		[ 'overview', 'closed' ], [ 'overview', 'all-open' ], [ 'students-quiet', 'closed' ], [ 'students-quiet', 'all-open' ],
 		[ 'the-program', 'closed' ], [ 'the-program', 'all-open' ], [ 'cohort-timeline', 'closed' ], [ 'cohort-timeline', 'all-open' ],
+		[ 'mentor-status-checker', 'closed' ], [ 'mentor-status-checker', 'all-open' ],
 	].filter( ( [ a, b ] ) => ! has( a, b ) ).map( p => p.join( ' ' ) ) );
 	scenario( 'the cohort timeline view is reached at ?wpcpm_view=cohort-timeline', true, admin.some( s => s.screen === 'cohort-timeline' && s.path.includes( 'wpcpm_view=cohort-timeline' ) ) );
 
@@ -926,7 +927,7 @@ function scenario( name, want, got ) {
 		[ 'wpcpm-students', 'accounts' ], [ 'wpcpm-students', 'registrations' ], [ 'wpcpm-students', 'interests' ], [ 'wpcpm-students', 'sync' ],
 		[ 'wpcpm-administrators', 'accounts' ], [ 'wpcpm-administrators', 'capabilities' ],
 		[ 'wpcpm-tools', '' ], [ 'wpcpm-tool-header-notices', '' ], [ 'wpcpm-tool-emails', 'templates' ], [ 'wpcpm-tool-emails', 'footer' ], [ 'wpcpm-tool-emails', 'log' ],
-		[ 'wpcpm-tool-handbook', '' ], [ 'wpcpm-tool-mentor-status-checker', '' ], [ 'wpcpm-tool-duplicate-finder', '' ], [ 'wpcpm-tool-track-builder', '' ],
+		[ 'wpcpm-tool-handbook', '' ], [ 'wpcpm-tool-duplicate-finder', '' ], [ 'wpcpm-tool-track-builder', '' ],
 		[ 'wpcpm-settings', 'connection' ], [ 'wpcpm-settings', 'security' ], [ 'wpcpm-settings', 'mail' ], [ 'wpcpm-settings', 'advanced' ],
 	];
 	const wpadmin = all.filter( s => s.area === 'wpadmin' ).map( s => {

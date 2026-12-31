@@ -85,6 +85,27 @@ Step by step: [[Switch quiet-student reminders on or off]], [[Follow up students
 | **Students per mentor** | 3 |
 | **When a mentor is no longer active** | Remove the role |
 
+**Mentor Status Checker**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Check every day** | Not ticked | You can start a check yourself at any time |
+| **Let the daily check make mentors** | Not ticked | Tick it only if nobody needs to look first. It works only while **Make mentors from applications** is ticked |
+
+**Slack messages**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Slack webhook** | Empty | The page says if one is saved and never shows it. Type `remove` to stop the messages |
+| **Channel to add new mentors to** | Empty | The message only names it. Slack posts to the channel the webhook was made for |
+
+**How the check reads a profile**
+
+This card is closed. Open it for two reasons:
+
+- The mentors' course has a new title or address. Change **Course title** and **Last part of the course's address**.
+- **Could not be read** names somebody with a long history. Raise **Most pages read for one person**, which starts at 15.
+
 Step by step: [[Make the applicant a mentor]], [[Bring back an application]], [[Read the cohort timeline: do we need more mentors?]].
 
 ### Settings: institutions

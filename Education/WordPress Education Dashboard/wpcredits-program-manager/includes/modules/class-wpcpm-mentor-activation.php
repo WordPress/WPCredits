@@ -35,6 +35,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * record holder made a mentor while another account answered for the applicant (ruling P9b). An
  * Administrator's roles are never touched, nor is an Administrator sent an invitation.
  *
+ * **An invitation the queue does not take**, since another request holds it, is said and never lost in
+ * silence: the mentor is made all the same, and the answer and the application's history both say to
+ * press Send invite or Resend invite.
+ *
  * **The defaults it takes**, each the owner's: nothing activates while Make mentors from
  * applications is off, its default, until the launch (owner item 1); a Mentors row that already
  * holds the address, whatever its Status, is set back to Active and linked (owner item 3); and a
@@ -108,11 +112,13 @@ final class WPCPM_Mentor_Activation {
 	 * @return array `outcome` (`activated`, `already-mentor`, `already`, `off`, `busy`, `not-selected`,
 	 *               `no-account`, `frozen` or `unknown`), `user_id`, `airtable` (`created`,
 	 *               `reactivated`, `adopted`, `refused` or ''; '' in site mode, which writes no row),
-	 *               `invited` (whether the invitation was queued),
+	 *               `invited` (whether the invitation is in the queue), `unqueued` (whether the queue,
+	 *               busy with another request, did not take it),
 	 *               `held` (why it was held for a person to confirm the account: `login` or `record`,
 	 *               else ''), `linked` (whether an account that was there already was linked,
 	 *               rather than one made) and `message` (a sentence for an Administrator for every
-	 *               outcome but `activated`, and for that one what was held or not written, else '').
+	 *               outcome but `activated`, and for that one what was held, not queued or not written,
+	 *               else '').
 	 */
 	public static function activate( $post_id, $actor = 0, $note = '' ) {
 		if ( self::frozen() ) {
@@ -270,8 +276,9 @@ final class WPCPM_Mentor_Activation {
 				'airtable' => $row['ok'] ? $row['how'] : 'refused',
 				'invited'  => $filed['invited'],
 				'held'     => $filed['held'],
+				'unqueued' => $filed['unqueued'],
 				'linked'   => 'created' !== $how,
-				'message'  => self::activated_sentence( $filed['held'], $other_by, $row['ok'] ? '' : (string) $row['error'] ),
+				'message'  => self::activated_sentence( $filed, $other_by, $row['ok'] ? '' : (string) $row['error'] ),
 			)
 		);
 	}
@@ -324,7 +331,8 @@ final class WPCPM_Mentor_Activation {
 	 * @param array    $report  The shared step's report, whose notices join the notes.
 	 * @param string   $name    The applicant's name, as typed.
 	 * @param string   $profile The applicant's profile address.
-	 * @return array `invited` (whether the invitation was queued) and `held` (`login`, `record` or '').
+	 * @return array `invited` (whether the invitation is in the queue), `held` (`login`, `record` or '') and `unqueued`
+	 *               (whether the queue did not take it, which the history then says too).
 	 */
 	private static function file_activated( $post_id, $user_id, $how, $actor, array $notes, array $report, $name, $profile ) {
 		$account  = get_userdata( $user_id );
@@ -357,8 +365,12 @@ final class WPCPM_Mentor_Activation {
 		// made a mentor while another account answered for the applicant (P9b).
 		$invited = ! $is_admin && '' === $held;
 
-		if ( $invited ) {
-			WPCPM_Mail::queue_invite( $user_id );
+		// Not taken while another request holds the queue for longer than this one waits. The account step may have queued
+		// the account before; one that waits there already gets its invitation, and nothing is said.
+		$unqueued = $invited && WPCPM_Mail::QUEUE_BUSY === WPCPM_Mail::queue_invite( $user_id ) && ! in_array( $user_id, WPCPM_Mail::queue(), true );
+
+		if ( $unqueued ) {
+			WPCPM_Mentor_Application::add_event( $post_id, WPCPM_Mentor_Application::EVENT_INVITE_UNQUEUED, 0, __( 'The queue was busy. Press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' ) );
 		}
 
 		if ( class_exists( 'WPCPM_Mentor_Checker_Slack' ) ) {
@@ -373,8 +385,9 @@ final class WPCPM_Mentor_Activation {
 		}
 
 		return array(
-			'invited' => $invited,
-			'held'    => $held,
+			'invited'  => $invited && ! $unqueued,
+			'held'     => $held,
+			'unqueued' => $unqueued,
 		);
 	}
 
@@ -573,7 +586,7 @@ final class WPCPM_Mentor_Activation {
 
 		if ( is_wp_error( $made ) ) {
 			$sentence = 'wpcpm_mrec_erased' === $made->get_error_code()
-				? __( 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays selected.', 'wpcredits-program-manager' )
+				? __( 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays selected. If the erasure is not finished, run it again in Tools > Erase Personal Data. If it is, this account cannot be a mentor again: withdraw the application.', 'wpcredits-program-manager' )
 				: __( 'The mentor record could not be made, so the application stays selected. Try again in a minute.', 'wpcredits-program-manager' );
 
 			update_post_meta(
@@ -613,8 +626,9 @@ final class WPCPM_Mentor_Activation {
 				'airtable' => '',
 				'invited'  => $filed['invited'],
 				'held'     => $filed['held'],
+				'unqueued' => $filed['unqueued'],
 				'linked'   => 'created' !== $how,
-				'message'  => self::activated_sentence( $filed['held'], '', '' ),
+				'message'  => self::activated_sentence( $filed, '', '' ),
 			)
 		);
 	}
@@ -843,16 +857,17 @@ final class WPCPM_Mentor_Activation {
 	}
 
 	/**
-	 * What an activation that made a mentor says to an Administrator: why the invitation was held,
-	 * then why the Airtable row was not written; '' when neither.
+	 * What an activation that made a mentor says to an Administrator: why the invitation was held or is not
+	 * in the queue, then why the Airtable row was not written; '' when neither.
 	 *
-	 * @param string $held     Why the invitation was held: `login`, `record` or ''.
+	 * @param array  $filed    What `file_activated()` answered: its `held` and `unqueued`.
 	 * @param string $other_by For `record`, how the other account answered for the applicant: `email`,
 	 *                         `login` or `profile`.
 	 * @param string $error    Why the Airtable row was not written, or ''.
 	 * @return string
 	 */
-	private static function activated_sentence( $held, $other_by, $error ) {
+	private static function activated_sentence( array $filed, $other_by, $error ) {
+		$held      = $filed['held'];
 		$sentences = array();
 
 		if ( 'login' === $held ) {
@@ -863,6 +878,8 @@ final class WPCPM_Mentor_Activation {
 			$sentences[] = __( 'Made a mentor, but the invitation is held: another account holds the applicant\'s WordPress.org profile. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		} elseif ( 'record' === $held ) {
 			$sentences[] = __( 'Made a mentor, but the invitation is held: another account holds the applicant\'s address. Confirm which account is the person\'s, then press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
+		} elseif ( $filed['unqueued'] ) {
+			$sentences[] = __( 'The invitation could not be queued: the queue was busy. Press Send invite or Resend invite for them under Mentors.', 'wpcredits-program-manager' );
 		}
 
 		if ( '' !== $error && array() === $sentences ) {
@@ -1463,6 +1480,7 @@ final class WPCPM_Mentor_Activation {
 				'airtable' => '',
 				'invited'  => false,
 				'held'     => '',
+				'unqueued' => false,
 				'linked'   => false,
 				'message'  => '',
 			),

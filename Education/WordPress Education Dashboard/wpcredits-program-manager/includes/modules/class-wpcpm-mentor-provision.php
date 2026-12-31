@@ -128,7 +128,7 @@ class WPCPM_Mentor_Provision {
 			$report['notices'][] = sprintf(
 				class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
 					/* translators: %s: mentor name. */
-					? __( 'Skipped %s: there is no valid email address, and WordPress cannot create an account without one.', 'wpcredits-program-manager' )
+					? __( 'Skipped %s: there is no valid email address, and WordPress cannot create an account without one. Ask them to apply again with an address that works.', 'wpcredits-program-manager' )
 					/* translators: %s: mentor name. */
 					: __( 'Skipped %s: Airtable has no valid email address, and WordPress cannot create an account without one.', 'wpcredits-program-manager' ),
 				$mentor['name'] ? $mentor['name'] : $login
@@ -162,7 +162,7 @@ class WPCPM_Mentor_Provision {
 			if ( '' !== $claimed && $claimed !== $mentor['record_id'] ) {
 				$report['notices'][] = sprintf(
 					/* translators: 1: mentor name, 2: WordPress username. */
-					class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? __( 'Skipped %1$s: the account "%2$s" is already linked to another mentor\'s record. Check which record is theirs, then try again.', 'wpcredits-program-manager' ) : __( 'Skipped %1$s: the account "%2$s" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.', 'wpcredits-program-manager' ),
+					class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? __( 'Skipped %1$s: the account "%2$s" is already linked to another mentor\'s record. Look for it under Mentors to see whose it is. If its email address is wrong, correct it under Users in wp-admin, then try again.', 'wpcredits-program-manager' ) : __( 'Skipped %1$s: the account "%2$s" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.', 'wpcredits-program-manager' ),
 					$mentor['name'] ? $mentor['name'] : $login,
 					$user->user_login
 				);
@@ -522,12 +522,17 @@ class WPCPM_Mentor_Provision {
 		);
 
 		if ( is_wp_error( $user_id ) ) {
-			$report['notices'][] = sprintf(
+			$notice = sprintf(
 				/* translators: 1: WordPress username, 2: error message. */
 				__( 'Could not create the account "%1$s": %2$s', 'wpcredits-program-manager' ),
 				$login,
 				$user_id->get_error_message()
 			);
+
+			// Once the site keeps the record this is an application's refusal, and an Administrator reads it beside the name.
+			$report['notices'][] = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				? $notice . ' ' . __( 'Look under Users in wp-admin for an account with that username or their email address and correct it, or add one there with their email address. Then try again.', 'wpcredits-program-manager' )
+				: $notice;
 			++$report['stats']['skipped'];
 
 			return 0;

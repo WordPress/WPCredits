@@ -1,6 +1,6 @@
 <?php
 /**
- * The cards of the Settings page: the program's own settings, fifteen cards with a Save each.
+ * The cards of the Settings page: the program's own settings, nineteen cards with a Save each.
  *
  * @package WPCreditsProgramManager
  */
@@ -33,7 +33,7 @@ final class WPCPM_Settings_Cards {
 		'forms'        => array( 'public-forms' ),
 		'emails'       => array( 'who-is-emailed', 'student-mentor-emails' ),
 		'students'     => array( 'students-on-program', 'student-report-card', 'quiet-students' ),
-		'mentors'      => array( 'mentor-applications', 'mentors-on-program' ),
+		'mentors'      => array( 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable' ),
 		'institutions' => array( 'school-accounts', 'agreements-reports' ),
 		'areas'        => array( 'areas' ),
 		'sponsors'     => array( 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page' ),
@@ -43,7 +43,7 @@ final class WPCPM_Settings_Cards {
 	 * The cards that start closed, each with its values in its head (`phrase()`): their pages are too long with every card
 	 * open. One opens by itself when its last Save has something to say.
 	 */
-	const FOLDED = array( 'quiet-students', 'sponsor-tools', 'sponsor-tiers' );
+	const FOLDED = array( 'quiet-students', 'mentor-check-profiles', 'sponsor-tools', 'sponsor-tiers' );
 
 	/** The anchors old links name that are no card's own, and the card each means now. */
 	const OLD_ANCHORS = array( 'cohort-planning' => 'mentors-on-program' );
@@ -88,6 +88,7 @@ final class WPCPM_Settings_Cards {
 			'quiet-students'        => __( 'Quiet students', 'wpcredits-program-manager' ),
 			'mentor-applications'   => __( 'Mentor applications', 'wpcredits-program-manager' ),
 			'mentors-on-program'    => __( 'Mentors on the program', 'wpcredits-program-manager' ),
+		) + WPCPM_Mentor_Checker_Cards::titles() + array(
 			'school-accounts'       => __( 'Institution accounts', 'wpcredits-program-manager' ),
 			'agreements-reports'    => __( 'Agreements and reports', 'wpcredits-program-manager' ),
 			'areas'                 => __( 'Areas of responsibility', 'wpcredits-program-manager' ),
@@ -142,6 +143,17 @@ final class WPCPM_Settings_Cards {
 	}
 
 	/**
+	 * The cards a group's page draws now: all of the group's, without the one about the mentors in Airtable once the
+	 * site keeps their record.
+	 *
+	 * @param string $group A key of `GROUPS`.
+	 * @return string[]
+	 */
+	public static function sets( $group ) {
+		return array_values( array_diff( self::GROUPS[ $group ], self::site_keeps_people() ? array( WPCPM_Mentor_Checker_Cards::AIRTABLE ) : array() ) );
+	}
+
+	/**
 	 * A card's anchor on the page. The areas keep the one the links to them have always had.
 	 *
 	 * @param string $set A card.
@@ -174,7 +186,7 @@ final class WPCPM_Settings_Cards {
 			'sponsor-tools'         => __( 'Where the sponsors\' live offers are shown, each with its claim button.', 'wpcredits-program-manager' ),
 			'sponsor-tiers'         => __( 'Whether the sponsor tiers count, and from which day.', 'wpcredits-program-manager' ),
 			'partners-page'         => __( 'The page on the site that lists the program\'s sponsors, and whether anybody can read it.', 'wpcredits-program-manager' ),
-		);
+		) + WPCPM_Mentor_Checker_Cards::leads();
 
 		return isset( $leads[ $set ] ) ? $leads[ $set ] : '';
 	}
@@ -227,6 +239,10 @@ final class WPCPM_Settings_Cards {
 
 			/* translators: 1: Preview or On, 2: a number of days, 7 or more. */
 			return sprintf( __( 'Daily list: %1$s, after %2$s days', 'wpcredits-program-manager' ), $modes[ $mode ]['label'], number_format_i18n( (int) $settings['student_quiet_days'] ) );
+		}
+
+		if ( WPCPM_Mentor_Checker_Cards::PROFILES === $set ) {
+			return WPCPM_Mentor_Checker_Cards::phrase( $settings );
 		}
 
 		if ( 'sponsor-tiers' === $set ) {
@@ -306,7 +322,7 @@ final class WPCPM_Settings_Cards {
 		);
 		self::render_moved( $group );
 
-		foreach ( self::GROUPS[ $group ] as $set ) {
+		foreach ( self::sets( $group ) as $set ) {
 			self::render( $set );
 		}
 
@@ -348,8 +364,8 @@ final class WPCPM_Settings_Cards {
 	private static function elsewhere( $shown ) {
 		$places = array();
 
-		foreach ( self::GROUPS as $group => $sets ) {
-			foreach ( $group === $shown ? array() : $sets as $set ) {
+		foreach ( array_keys( self::GROUPS ) as $group ) {
+			foreach ( $group === $shown ? array() : self::sets( $group ) as $set ) {
 				$places[ self::anchor( $set ) ] = WPCPM_Settings_View::card_url( $set );
 			}
 		}
@@ -540,6 +556,8 @@ final class WPCPM_Settings_Cards {
 			case 'partners-page':
 				self::partners_page( $settings );
 				break;
+			default:
+				WPCPM_Mentor_Checker_Cards::render_fields( $set, $settings );
 		}
 	}
 
@@ -885,7 +903,7 @@ final class WPCPM_Settings_Cards {
 		self::box(
 			'mentor_activation_enabled',
 			__( 'Make mentors from applications', 'wpcredits-program-manager' ),
-			__( 'A selected applicant who has completed the course becomes a mentor. While this is off, they wait under Course pending.', 'wpcredits-program-manager' ),
+			__( 'A selected applicant who completed the course can be made a mentor. While this is off, nobody can do it, not even the daily check, whatever its own box says.', 'wpcredits-program-manager' ),
 			$settings
 		);
 		echo '<div class="wpcpm-settings__columns">';
@@ -1230,7 +1248,7 @@ final class WPCPM_Settings_Cards {
 		return array();
 	}
 
-	/* ---- The controls, each noting what a message about it needs ---- */
+	/* ---- The controls, each noting what a message about it needs; the checker's cards draw theirs with them ---- */
 
 	/**
 	 * A setting's control ID, noted with its name for the card's messages.
@@ -1240,7 +1258,7 @@ final class WPCPM_Settings_Cards {
 	 * @param string $id    The control's ID, when a message leads to another control than the setting's own.
 	 * @return string The ID.
 	 */
-	private static function control( $name, $label, $id = '' ) {
+	public static function control( $name, $label, $id = '' ) {
 		$own = 'wpcpm-setting-' . $name;
 
 		self::$drawn[ $name ] = array(
@@ -1257,7 +1275,7 @@ final class WPCPM_Settings_Cards {
 	 * @param string $name The setting.
 	 * @return string The sentence, or ''.
 	 */
-	private static function problem( $name ) {
+	public static function problem( $name ) {
 		return isset( self::$kept['problems'][ $name ] ) && is_string( self::$kept['problems'][ $name ] ) ? self::$kept['problems'][ $name ] : '';
 	}
 
@@ -1279,7 +1297,7 @@ final class WPCPM_Settings_Cards {
 	 * @param string $hint     What it does, in a sentence.
 	 * @param array  $settings Current settings.
 	 */
-	private static function box( $name, $label, $hint, array $settings ) {
+	public static function box( $name, $label, $hint, array $settings ) {
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::choices().
 		echo WPCPM_UI::choices(
 			array(
@@ -1346,7 +1364,7 @@ final class WPCPM_Settings_Cards {
 	 * @param array  $answers  Value => its words, or its words and a hint (`WPCPM_UI::choices()`).
 	 * @param array  $settings Current settings.
 	 */
-	private static function answers( $name, $label, $hint, array $answers, array $settings ) {
+	public static function answers( $name, $label, $hint, array $answers, array $settings ) {
 		$stored = isset( $settings[ $name ] ) ? (string) $settings[ $name ] : '';
 
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::choices().
@@ -1375,7 +1393,7 @@ final class WPCPM_Settings_Cards {
 	 * @param int    $max   The highest.
 	 * @param int    $value The number stored.
 	 */
-	private static function number( $name, $label, $hint, $min, $max, $value ) {
+	public static function number( $name, $label, $hint, $min, $max, $value ) {
 		$typed = self::typed( $name );
 
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field().
@@ -1408,7 +1426,7 @@ final class WPCPM_Settings_Cards {
 	 * @param string $value       What is stored.
 	 * @param string $placeholder The shape of an answer, or ''.
 	 */
-	private static function text( $name, $label, $hint, $type, $value, $placeholder = '' ) {
+	public static function text( $name, $label, $hint, $type, $value, $placeholder = '' ) {
 		$typed = self::typed( $name );
 
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field().
@@ -1680,7 +1698,7 @@ final class WPCPM_Settings_Cards {
 	 * @param string $html The sentence, which may hold tags.
 	 * @return string
 	 */
-	private static function plain( $html ) {
+	public static function plain( $html ) {
 		return html_entity_decode( wp_strip_all_tags( (string) $html ), ENT_QUOTES, 'UTF-8' );
 	}
 

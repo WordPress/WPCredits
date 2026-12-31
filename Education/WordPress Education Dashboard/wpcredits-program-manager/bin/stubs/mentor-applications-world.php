@@ -3,7 +3,7 @@
  * The world of the Administrator Dashboard's Mentor applications view (1.123.141): the applications, their queue class and
  * the lists' shared classes are the plugin's own; the mail, the activation, the record and the dashboard are stand-ins.
  *
- * Used by bin/test-mentor-applications-view.php and bin/test-mentor-applications-bulk.php.
+ * Used by bin/test-mentor-applications-view.php, bin/test-mentor-applications-bulk.php and bin/test-mentor-checker-view.php.
  *
  * @package WPCreditsProgramManager
  */
@@ -17,9 +17,9 @@ function wp_get_referer() { return 'https://example.test/administrator-dashboard
 function wp_referer_field( $echo = true ) { return '<input type="hidden" name="_wp_http_referer" value="/administrator-dashboard/" />'; }
 function _x( $text, $context, $domain = null ) { return $text; }
 function wp_register_style( ...$args ) { return true; }
-function wp_enqueue_style( ...$args ) { return true; }
+function wp_enqueue_style( ...$args ) { $GLOBALS['enqueued'][] = 'css ' . $args[0]; return true; }
 function wp_register_script( ...$args ) { return true; }
-function wp_enqueue_script( ...$args ) { return true; }
+function wp_enqueue_script( ...$args ) { $GLOBALS['enqueued'][] = 'js ' . $args[0]; return true; }
 function wp_style_is( ...$args ) { return true; }
 function wp_script_is( ...$args ) { return true; }
 function get_edit_user_link( $id = null ) { return 'https://example.test/wp-admin/user-edit.php?user_id=' . (int) $id; }
@@ -28,6 +28,7 @@ function get_edit_user_link( $id = null ) { return 'https://example.test/wp-admi
 class WPCPM_Settings {
 	public static function get() { return $GLOBALS['settings']; }
 	public static function get_value( $key, $fallback = null ) { return array_key_exists( $key, $GLOBALS['settings'] ) ? $GLOBALS['settings'][ $key ] : $fallback; }
+	public static function is_connected() { return ! empty( $GLOBALS['settings']['api_token'] ); }
 }
 /** The mail layer: what went, and a host that refuses. */
 class WPCPM_Mail {
@@ -62,8 +63,10 @@ class WPCPM_Mentor_Activation {
 }
 class WPCPM_Mentor_Provision { const USER_ROW_PENDING = 'wpcpm_mentor_row_pending'; }
 class WPCPM_Mentor_Checker_Slack {
+	const RETRY_HOOK = 'wpcpm_checker_slack_retry';
 	public static $flushed = 0;
 	public static function flush() { ++self::$flushed; }
+	public static function status_sentence( $since = 0 ) { return (string) ( $GLOBALS['slack_said'] ?? '' ); }
 }
 /** The record, as far as the view and the bar ask. */
 class WPCPM_People { public static function on_site(): bool { return ! empty( $GLOBALS['settings']['people_on_site'] ); } }
@@ -76,18 +79,20 @@ class WPCPM_People_Freeze {
 	public static function card_line() { return 'The record is frozen.'; }
 	public static function sentence() { return 'The record is frozen, so nothing was changed.'; }
 	public static function kept_for( $seconds ) { return (int) $seconds; }
+	public static function holds_fresh() { return ! empty( $GLOBALS['frozen_since'] ?? $GLOBALS['frozen'] ?? false ); }
 }
 /** The dashboard's addresses. */
 class WPCPM_Administrators_Cards { const SHELL = array( 'prefix' => 'wpcpm-', 'section_class' => 'wpcpm-administrator__card', 'details_class' => 'wpcpm-administrator__disclosure', 'id_on' => 'section', 'title_id' => true ); }
 class WPCPM_Administrators_Dashboard {
 	const VIEW_ARG        = 'wpcpm_view';
 	const VIEW_MENTORS    = 'mentors';
+	const VIEWS           = array( 'mentors', 'mentor-applications', 'mentor-status-checker' );
 	const ARG_MENTOR      = 'wpcpm_mentor';
 	const ARG_INSTITUTION = 'wpcpm_institution';
-	public static function page_url() { return 'https://example.test/administrator-dashboard/'; }
-	public static function is_view( $view ) { return in_array( $view, array( 'mentors', 'mentor-applications' ), true ); }
-	public static function view_url( $view ) { return wpcpm_test_view_address( self::page_url() . '?wpcpm_view=' . $view, (string) $view ); }
-	public static function show_arg( $view ) { return 'mentor-applications' === $view ? 'wpcpm_mentor_applications_show' : ''; }
+	public static function page_url() { return empty( $GLOBALS['no_page'] ) ? 'https://example.test/administrator-dashboard/' : ''; }
+	public static function is_view( $view ) { return in_array( $view, self::VIEWS, true ); }
+	public static function view_url( $view ) { return '' === self::page_url() ? '' : wpcpm_test_view_address( self::page_url() . '?wpcpm_view=' . $view, (string) $view ); }
+	public static function show_arg( $view ) { return array( 'mentor-applications' => 'wpcpm_mentor_applications_show', 'mentor-status-checker' => 'wpcpm_checker_show' )[ $view ] ?? ''; }
 	public static function card_url( $card ) { return self::page_url() . '#wpcpm-' . $card; }
 }
 

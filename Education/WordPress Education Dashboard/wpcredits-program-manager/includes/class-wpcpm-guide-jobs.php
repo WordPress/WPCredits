@@ -105,6 +105,10 @@ class WPCPM_Guide_Jobs {
 			'anchor' => 'review-a-mentor-application',
 			'title'  => 'Review a mentor application',
 		),
+		'mentor-checker'          => array(
+			'anchor' => 'check-who-finished-the-mentors-course',
+			'title'  => "Check who finished the mentors' course",
+		),
 		'student-registration'    => array(
 			'anchor' => 'review-a-registration',
 			'title'  => 'Review a registration',

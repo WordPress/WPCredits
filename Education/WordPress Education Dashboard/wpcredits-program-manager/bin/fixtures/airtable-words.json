@@ -44,7 +44,7 @@
 		"includes/class-wpcpm-settings-screen.php": [
 			"Airtable",
 			"Each students and mentors sync also copies what Airtable holds into the site's own record of students and mentors, and compares the two.",
-			"Everything the site writes to Airtable needs it, student registrations among them. Changing a mentor's status when you promote them: without it the Mentor Status Checker can still run in report-only mode, but promoting fails. It also writes the Mentors row a mentor made from an application gets, a new row or the Status of the row that already holds the person: without it that mentor is made and invited all the same, and Airtable's refusal waits on the application. The launch's check row, which WP-CLI writes and deletes, needs it too.",
+			"Everything the site writes to Airtable needs it, student registrations among them. Making a mentor of somebody the Mentor Status Checker found in Airtable: without it a check still reads the profiles, but nobody's status changes there. It also writes the Mentors row a mentor made from an application gets, a new row or the Status of the row that already holds the person: without it that mentor is made and invited all the same, and Airtable's refusal waits on the application. The launch's check row, which WP-CLI writes and deletes, needs it too.",
 			"Fill the site's record from Airtable at each sync",
 			"From then both syncs stop reading Airtable, every change is made on the site, and the site sends the students' and mentors' emails.",
 			"How the plugin reaches the program's Airtable base: the token it reads and writes with, the token that creates columns, and the base.",
@@ -57,7 +57,7 @@
 			"Read the lists from Airtable again",
 			"Required for anything the site writes to Airtable",
 			"Set the scopes listed under %s on the token itself at airtable.com/create/tokens, and give it access to the WPCredits base.",
-			"Student registrations are written to Airtable only with it: without it they wait on this site. Listing the bases, tables, columns, statuses and stages the Settings tabs and the Mentor Status Checker's screen offer, and reading each column's description from Airtable. Without it each of those settings is typed, and the built-in descriptions are shown instead. It also lets the Mentors row a mentor made from an application gets carry the applicant's answers: without it the row holds the name, profile, email and Status alone, and the site never updates it later.",
+			"Student registrations are written to Airtable only with it: without it they wait on this site. Listing the bases, tables, columns, statuses and stages Settings offers, and reading each column's description from Airtable. Without it each of those settings is typed, and the built-in descriptions are shown instead. It also lets the Mentors row a mentor made from an application gets carry the applicant's answers: without it the row holds the name, profile, email and Status alone, and the site never updates it later.",
 			"The Airtable stages of an institution's pipeline: the one an approved application starts at, and the ones that count as being in it.",
 			"The Current Stage an institution is created at in Airtable when its application is approved; the stage cannot be left blank.",
 			"The record went back to Airtable on %1$s. Account kept: %2$d.",
@@ -202,6 +202,22 @@
 		],
 		"includes/modules/class-wpcpm-mentor-card.php": [
 			"Read only: the site does not keep the record now. Change students and mentors in Airtable."
+		],
+		"includes/modules/class-wpcpm-mentor-checker-cards.php": [
+			"Mentors in Airtable",
+			"Only mentors who hold it in Airtable are checked.",
+			"Stop checking mentors in Airtable",
+			"Tick it once no mentor in Airtable holds the first status. Until then, mentors selected in Airtable are checked too.",
+			"Which mentors in Airtable the check reads, and what it writes there."
+		],
+		"includes/modules/class-wpcpm-mentor-checker-press.php": [
+			"A mentor from Airtable gets the status %s there, and no email."
+		],
+		"includes/modules/class-wpcpm-mentor-checker-view.php": [
+			"A check reads the WordPress.org profile of everyone selected for the mentor course, and of every mentor whose status in Airtable is %s, and finds who has completed it.",
+			"Airtable could not be read, so its mentors were left out of this check: %s",
+			"Airtable is not connected: the applications selected on this site are checked and Airtable's mentors are not. A mentor made from an application gets no Airtable row until it is.",
+			"Status in Airtable"
 		],
 		"includes/modules/class-wpcpm-mentor-provision.php": [
 			"Skipped %1$s: the account \"%2$s\" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.",
@@ -542,18 +558,7 @@
 			"The students' and mentors' record went back to Airtable."
 		],
 		"includes/tools/class-wpcpm-mentor-checker.php": [
-			"Airtable could not be read, so its mentors were left out of this run: %s",
-			"Airtable is not connected: the applications selected on this site are checked, Airtable's mentors are not, and a mentor made from an application gets no Airtable row until it is. %s",
-			"Airtable is not connected: the applications selected on this site are checked, and Airtable's mentors are not.",
-			"Both off by default: an unattended promotion writes to the shared Airtable base and can make mentors on this site, so turn the second one on deliberately.",
-			"Every application selected on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is %1$s, is looked up on WordPress.org. Where the contribution history records completing %2$s, an application is made a mentor on this site, and an Airtable mentor's status is changed to %3$s.",
-			"Mentors in Airtable",
-			"Promoting writes to the shared Airtable base, so the token also needs the \"data.records:write\" scope, and, where Make mentors from applications is on, makes a mentor on this site of each application whose course shows and sends them the invitation with the welcome, unless the account is an Administrator's or is not yet confirmed as the person's. \"Report only\" writes nothing to Airtable and makes nobody a mentor: it notes on each application when it was checked and what was found.",
-			"Re-check this mentor and, if their course shows, update their Airtable status or make them a mentor on this site?",
-			"Stop checking mentors in Airtable",
-			"That does not look like an Airtable record ID or an application.",
-			"This changes mentor statuses to \"%s\" in the shared Airtable base and, where Make mentors from applications is on, makes a mentor on this site of each selected application whose course shows. Continue?",
-			"Tick it once no mentor in Airtable holds the status above: until then the mentors selected in Airtable before applications moved to this site are checked too."
+			"Airtable is not connected: the applications selected on this site are checked, and Airtable's mentors are not."
 		]
 	}
 }

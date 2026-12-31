@@ -306,6 +306,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
 // Writes the day in the head of the card Sponsor tiers.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-tiers.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 
@@ -607,10 +608,9 @@ function ck( $label, $actual, $expected ) {
 echo "=== Nothing the form renders is discarded ===\n";
 
 // Every form that saves settings: the Settings screen's tabs, the cards of the Settings page, and the Settings
-// section each of three tools draws on its own screen, all posting to the same handler.
+// section each of two tools draws on its own screen, all posting to the same handler.
 $screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php' );
 $tool_files    = array(
-	'mentor-status-checker' => 'includes/tools/class-wpcpm-mentor-checker.php',
 	'duplicate-finder'      => 'includes/tools/class-wpcpm-duplicate-finder.php',
 	'handbook'              => 'includes/tools/class-wpcpm-handbook.php',
 );
@@ -911,29 +911,29 @@ ck( 'a posted AI key and provider are ignored: neither is a setting, nor in the 
 // mask, blank and the mask keep it, the word "remove" takes it away, and only an incoming webhook
 // on hooks.slack.com is taken - the message names mentors, so a typo must not send it elsewhere.
 $hook  = 'https://hooks.slack.com/services/' . 'T00000000/B00000000/' . 'therealsecretpart';
-$saved = WPCPM_Settings::save( array( 'checker_slack_webhook' => '  ' . $hook . ' ' ), 'tool:mentor-status-checker' );
+$saved = WPCPM_Settings::save( array( 'checker_slack_webhook' => '  ' . $hook . ' ' ), 'mentor-check-slack' );
 ck( 'a Slack incoming webhook is saved, trimmed', $saved['checker_slack_webhook'], $hook );
 ck( 'and the screen is only ever given a mask of it, ending as it ends',
     array( false === strpos( WPCPM_Settings::masked_slack_webhook(), 'services' ), substr( WPCPM_Settings::masked_slack_webhook(), -4 ) ),
     array( true, 'part' ) );
 
-$saved = WPCPM_Settings::save( array( 'checker_slack_webhook' => WPCPM_Settings::masked_slack_webhook() ), 'tool:mentor-status-checker' );
-$blank = WPCPM_Settings::save( array( 'checker_slack_webhook' => '' ), 'tool:mentor-status-checker' );
+$saved = WPCPM_Settings::save( array( 'checker_slack_webhook' => WPCPM_Settings::masked_slack_webhook() ), 'mentor-check-slack' );
+$blank = WPCPM_Settings::save( array( 'checker_slack_webhook' => '' ), 'mentor-check-slack' );
 ck( 'posting the mask back, or nothing, keeps it', array( $saved['checker_slack_webhook'], $blank['checker_slack_webhook'] ), array( $hook, $hook ) );
 
-$refused = WPCPM_Settings::save( array( 'checker_slack_webhook' => 'https://example.test/services/T0/B0/x' ), 'tool:mentor-status-checker' );
+$refused = WPCPM_Settings::save( array( 'checker_slack_webhook' => 'https://example.test/services/T0/B0/x' ), 'mentor-check-slack' );
 ck( 'an address that is not a Slack incoming webhook is refused: the one saved stays, and the sentence says why',
     array( $refused['checker_slack_webhook'], WPCPM_Settings::last_refused() ), array( $hook, array( 'checker_slack_webhook' => 'Give the address Slack showed when the incoming webhook was made, or type remove to clear it. The webhook saved before was kept.' ) ) );
 
-$listed = WPCPM_Settings::save( array( 'checker_slack_webhook' => array( $hook . 'x' ) ), 'tool:mentor-status-checker' );
+$listed = WPCPM_Settings::save( array( 'checker_slack_webhook' => array( $hook . 'x' ) ), 'mentor-check-slack' );
 ck( 'a webhook posted as a list, which no form of the plugin\'s sends, is refused like any other bad value rather than ending the save',
     array( $listed['checker_slack_webhook'], array_keys( WPCPM_Settings::last_refused() ) ), array( $hook, array( 'checker_slack_webhook' ) ) );
 
-$removed = WPCPM_Settings::save( array( 'checker_slack_webhook' => 'Remove' ), 'tool:mentor-status-checker' );
+$removed = WPCPM_Settings::save( array( 'checker_slack_webhook' => 'Remove' ), 'mentor-check-slack' );
 ck( 'the word remove takes it away, and then there is no mask to show',
     array( $removed['checker_slack_webhook'], WPCPM_Settings::masked_slack_webhook() ), array( '', '' ) );
 
-$channel = WPCPM_Settings::save( array( 'checker_slack_channel' => ' #mentors ' ), 'tool:mentor-status-checker' );
+$channel = WPCPM_Settings::save( array( 'checker_slack_channel' => ' #mentors ' ), 'mentor-check-slack' );
 ck( 'the channel the message names is saved as typed, trimmed', $channel['checker_slack_channel'], '#mentors' );
 
 // The Emails tool's Contact address in emails, which every email's footer names (1.122.19): an
@@ -1637,13 +1637,13 @@ $opts_before_stop  = $GLOBALS['opts'];
 $umeta_before_stop = $GLOBALS['umeta'];
 store_settings( WPCPM_Settings::defaults() );
 $stop_default  = WPCPM_Settings::defaults()['checker_skip_airtable'];
-$stop_ticked   = WPCPM_Settings::save( array( 'checker_skip_airtable' => '1' ), 'tool:mentor-status-checker' )['checker_skip_airtable'];
-$stop_unticked = WPCPM_Settings::save( array( 'checker_batch_size' => '5' ), 'tool:mentor-status-checker' )['checker_skip_airtable'];
-ck( 'Stop checking mentors in Airtable is unticked by default, saved by the checker\'s own form and in its settings keys, and a save of that form without it keeps Airtable\'s mentors checked',
-	array( $stop_default, in_array( 'checker_skip_airtable', WPCPM_Settings::scope_keys( 'tool:mentor-status-checker' ), true ), in_array( 'checker_skip_airtable', ( new WPCPM_Mentor_Checker() )->settings_keys(), true ), $stop_ticked, $stop_unticked ),
-	array( false, true, true, true, false ) );
-ck( 'and the checker\'s own settings keys are the keys of its scope, no more and no fewer',
-	( function () { $own = ( new WPCPM_Mentor_Checker() )->settings_keys(); sort( $own ); $scope = WPCPM_Settings::scope_keys( 'tool:mentor-status-checker' ); sort( $scope ); return $own === $scope; } )(), true );
+$stop_ticked   = WPCPM_Settings::save( array( 'checker_skip_airtable' => '1' ), 'mentor-check-airtable' )['checker_skip_airtable'];
+$stop_unticked = WPCPM_Settings::save( array( 'checker_source_status' => 'Vetted - positive' ), 'mentor-check-airtable' )['checker_skip_airtable'];
+ck( 'Stop checking mentors in Airtable is unticked by default, saved by its own card, and a save of that card without it keeps Airtable\'s mentors checked',
+	array( $stop_default, in_array( 'checker_skip_airtable', WPCPM_Settings::scope_keys( 'mentor-check-airtable' ), true ), $stop_ticked, $stop_unticked ),
+	array( false, true, true, false ) );
+ck( 'and the checker keeps no settings on its own screen: they are the four cards\', and its old set is none',
+	array( ( new WPCPM_Mentor_Checker() )->settings_keys(), WPCPM_Settings::scope_keys( 'tool:mentor-status-checker' ) ), array( array(), null ) );
 store_settings( array_merge( WPCPM_Settings::defaults(), array( 'checker_skip_airtable' => true ) ) );
 ck( 'while a save of another card, or a patch of another setting, leaves it ticked',
 	array( WPCPM_Settings::save( array(), 'sponsor-tools' )['checker_skip_airtable'], WPCPM_Settings::save( array( 'mentor_lapse_days' => '30' ), 'mentor-applications' )['checker_skip_airtable'], WPCPM_Settings::patch( array( 'checker_batch_size' => '4' ) )['checker_skip_airtable'] ),
@@ -2234,20 +2234,20 @@ foreach ( array_keys( $defaults ) as $key ) {
 
 ck( 'every setting is in exactly one scope, so a setting added without one, or put in two, fails here', $not_once, array() );
 ck( 'and no scope names a setting that does not exist', array_values( array_diff( $in_scope, array_keys( $defaults ) ) ), array() );
-$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page' );
+$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page' );
 // The Partners page's card holds no setting, and a form only while its box can publish: bin/test-settings-view.php has it.
 $with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) ) );
 
-ck( 'the scopes are Connection, the fifteen cards of the Settings page in their order, Security and Advanced, then the four tools that keep settings; Mail saves nothing of its own',
+ck( 'the scopes are Connection, the nineteen cards of the Settings page in their order, Security and Advanced, then the three tools that keep settings; Mail saves nothing of its own',
     array_keys( $scopes ),
-    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-options', 'tool:mentor-status-checker', 'tool:duplicate-finder', 'tool:handbook', 'tool:emails' ) ) );
-ck( 'the fifteen cards hold the 44 settings that moved, and no card has the name of a tab that saved another set, so a page opened before the move saves nothing',
+    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-options', 'tool:duplicate-finder', 'tool:handbook', 'tool:emails' ) ) );
+ck( 'the nineteen cards hold the 59 settings that moved, and no card has the name of a tab that saved another set, so a page opened before the move saves nothing',
     array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced' ), array_keys( $scopes ) ) ) ),
-    array( 44, array() ) );
+    array( 59, array() ) );
 
 $tool_scopes = array();
 
-foreach ( array( new WPCPM_Mentor_Checker(), new WPCPM_Duplicate_Finder(), new WPCPM_Handbook(), new WPCPM_Emails() ) as $tool ) {
+foreach ( array( new WPCPM_Duplicate_Finder(), new WPCPM_Handbook(), new WPCPM_Emails() ) as $tool ) {
 	$tool_scopes[] = 'tool:' . $tool->id();
 }
 
@@ -2267,6 +2267,10 @@ $by_design = array(
 	'quiet-students'             => array( 'student_flags_mode', 'student_quiet_days' ),
 	'mentor-applications'        => array( 'mentor_activation_enabled', 'mentor_course_link', 'mentor_lapse_days' ),
 	'mentors-on-program'         => array( 'on_inactive', 'mentor_home', 'students_per_mentor' ),
+	'mentor-check'               => array( 'checker_cron_enabled', 'checker_cron_promotes' ),
+	'mentor-check-slack'         => array( 'checker_slack_webhook', 'checker_slack_channel' ),
+	'mentor-check-profiles'      => array( 'checker_course_title', 'checker_course_slug', 'checker_completion_phrase', 'checker_timeline_filter', 'checker_max_pages', 'checker_batch_size', 'checker_request_delay', 'checker_cache_ttl' ),
+	'mentor-check-airtable'      => array( 'checker_source_status', 'checker_target_status', 'checker_skip_airtable' ),
 	'school-accounts'            => array( 'institution_provision', 'import_enabled', 'institution_home', 'institution_on_inactive' ),
 	'agreements-reports'         => array( 'agreement_review_days', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ),
 	'areas'                      => array( 'institution_areas', 'institution_regions' ),
@@ -2276,7 +2280,6 @@ $by_design = array(
 	'partners-page'              => array(),
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
 	'advanced-options'           => array( 'institutions_on_site', 'people_shadow', 'people_on_site', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
-	'tool:mentor-status-checker' => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ),
 	'tool:duplicate-finder'      => array( 'duplicate_delete_enabled' ),
 	'tool:handbook'              => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'handbook_' ) || 0 === strpos( $key, 'tutor_' ); } ) ),
 	'tool:emails'                => array( 'mail_contact' ),
@@ -2291,8 +2294,8 @@ $sorted = static function ( array $map ) {
 	return $map;
 };
 
-ck( 'each scope holds the settings the design gives its tab or tool, fifteen for the Mentor Status Checker (its Slack webhook and channel since 1.122.4, Stop checking mentors in Airtable since 1.122.33) and eleven for Need help? (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
-    array( $sorted( $scopes ), count( $by_design['tool:mentor-status-checker'] ), count( $by_design['tool:handbook'] ) ),
+ck( 'each scope holds the settings the design gives its tab or tool, fifteen on the Mentor Status Checker\'s four cards and eleven for Need help? (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
+    array( $sorted( $scopes ), count( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ), count( $by_design['tool:handbook'] ) ),
     array( $sorted( $by_design ), 15, 11 ) );
 
 // Every setting stored at its default with every switch on, and a save handed the round-trip probe
@@ -2335,9 +2338,9 @@ $ten = array(
 	'student_on_inactive'     => 'students-on-program',
 	'institution_on_inactive' => 'school-accounts',
 	'sponsor_on_inactive'     => 'sponsor-accounts',
-	'checker_cron_enabled'    => 'tool:mentor-status-checker',
-	'checker_cron_promotes'   => 'tool:mentor-status-checker',
-	'checker_skip_airtable'   => 'tool:mentor-status-checker',
+	'checker_cron_enabled'    => 'mentor-check',
+	'checker_cron_promotes'   => 'mentor-check',
+	'checker_skip_airtable'   => 'mentor-check-airtable',
 );
 
 $other_answers = array_merge(
@@ -2470,11 +2473,11 @@ $synced_then = count( WPCPM_Mentor_Checker_Runner::$synced );
 WPCPM_Settings::save( array( 'logo_max_kb' => '2048', 'sponsor_home' => '1' ), 'sponsor-accounts' );
 WPCPM_Settings::save( array( 'base_id' => 'appPROBE0000000005' ) );
 $synced_by_others = count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then;
-WPCPM_Settings::save( array( 'checker_batch_size' => '5' ), 'tool:mentor-status-checker' );
+WPCPM_Settings::save( array( 'checker_batch_size' => '5' ), 'mentor-check-profiles' );
 $synced_by_batch = count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then;
-WPCPM_Settings::save( array( 'checker_batch_size' => '5' ), 'tool:mentor-status-checker' );
+WPCPM_Settings::save( array( 'checker_batch_size' => '5' ), 'mentor-check-profiles' );
 $synced_by_same = count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then;
-WPCPM_Settings::save( array( 'checker_batch_size' => '5', 'checker_cron_enabled' => '1' ), 'tool:mentor-status-checker' );
+WPCPM_Settings::save( array( 'checker_cron_enabled' => '1' ), 'mentor-check' );
 
 ck( 'the weekly check is rescheduled only by a save that changed one of the checker\'s settings, not by another form\'s or by one that changed none of them, and with the switch as saved',
     array( $synced_by_others, $synced_by_batch, $synced_by_same, count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then, end( WPCPM_Mentor_Checker_Runner::$synced ) ),
@@ -2692,6 +2695,10 @@ ck( 'the notice names the card, the tab or the tool that was saved',
         'quiet-students'             => array( 'success', '"Quiet students" is saved. It counts from now on.' ),
         'mentor-applications'        => array( 'success', '"Mentor applications" is saved. It counts from now on.' ),
         'mentors-on-program'         => array( 'success', '"Mentors on the program" is saved. It counts from now on.' ),
+        'mentor-check'               => array( 'success', '"Mentor Status Checker" is saved. It counts from now on.' ),
+        'mentor-check-slack'         => array( 'success', '"Slack messages" is saved. It counts from now on.' ),
+        'mentor-check-profiles'      => array( 'success', '"How the check reads a profile" is saved. It counts from now on.' ),
+        'mentor-check-airtable'      => array( 'success', '"Mentors in Airtable" is saved. It counts from now on.' ),
         'school-accounts'            => array( 'success', '"Institution accounts" is saved. It counts from now on.' ),
         'agreements-reports'         => array( 'success', '"Agreements and reports" is saved. It counts from now on.' ),
         'areas'                      => array( 'success', '"Areas of responsibility" is saved. It counts from now on.' ),
@@ -2701,7 +2708,6 @@ ck( 'the notice names the card, the tab or the tool that was saved',
         'partners-page'              => array( 'success', '"Partners page" is saved. It counts from now on.' ),
         'security'                   => array( 'success', 'Security settings saved.' ),
         'advanced-options'           => array( 'success', 'Advanced settings saved.' ),
-        'tool:mentor-status-checker' => array( 'success', 'Settings saved for the Mentor Status Checker tool.' ),
         'tool:duplicate-finder'      => array( 'success', 'Settings saved for the Student Duplicate Finder tool.' ),
         'tool:handbook'              => array( 'success', 'Settings saved for the Need help? tool.' ),
         'tool:emails'                => array( 'success', 'Settings saved for the Emails tool.' ),
@@ -2958,7 +2964,7 @@ $noted       = array_keys( array_filter( $cards_apart, static function ( $card )
 
 ck( 'over all the pages, what a Save did stands on its own card and on no other, nor over a page',
     array( count( $cards_apart ) - 1, count( $noted ), false !== strpos( $cards_apart[ $noted[0] ], 'id="wpcpm-settings-mentor-applications"' ), substr_count( $whole_page, $kept_note ), substr_count( $whole_page, $rest_beside ) ),
-    array( 15, 1, true, 1, 1 ) );
+    array( 19, 1, true, 1, 1 ) );
 
 // And a Save of another card before the page is drawn leaves this one's warning waiting.
 $GLOBALS['signed_in'] = 86;
@@ -3466,11 +3472,10 @@ $want_tabs = array(
 $saving        = array( 'connection' => 'connection', 'security' => 'security', 'advanced' => 'advanced-options' );
 $settings_home = 'https://example.test/wp-admin/admin.php?page=wpcpm-settings';
 
-// The four tools that keep settings, each by its ID, its scope and the address of its Settings
+// The three tools that keep settings, each by its ID, its scope and the address of its Settings
 // section: its screen, or for the Emails tool the Signature and footer tab, where the footer that
 // names its contact address is.
 $keeping = array(
-	'mentor-status-checker' => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-mentor-status-checker',
 	'duplicate-finder'      => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder',
 	'handbook'              => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook',
 	'emails'                => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=footer',
@@ -3722,7 +3727,7 @@ foreach ( $with_settings as $set ) {
 
 $GLOBALS['users'] = array();
 
-ck( 'the Save of each of the fourteen cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
+ck( 'the Save of each of the eighteen cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
     $cards_kept, array_fill_keys( $with_settings, array( 'untouched' => true, 'without fingerprints' => true, 'every setting changed' => true ) ) );
 ck( 'and a Save with nothing changed writes nothing on its own card either, with the fingerprints and without them, while one with changes does',
     $cards_wrote, array_fill_keys( $with_settings, array( 0, 0, true ) ) );
@@ -5508,7 +5513,6 @@ unset( $GLOBALS['signed_in'] );
 ck( 'and the notice a tool\'s Save leaves is printed on the tool\'s screen, above its Settings section, naming the tool',
     $notices,
     array(
-        'mentor-status-checker' => 'Settings saved for the Mentor Status Checker tool.',
         'duplicate-finder'      => 'Settings saved for the Student Duplicate Finder tool.',
         'handbook'              => 'Settings saved for the Need help? tool.',
         'emails'                => 'Settings saved for the Emails tool.',
@@ -5533,12 +5537,12 @@ foreach ( array( 'text_row', 'select_row', 'checklist_row' ) as $helper ) {
 	sort( $drawn_by[ $helper ] );
 }
 
-$chosen = array( 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'teams_table', 'tutors_table', 'feedback_table', 'countries_table', 'institutions_name_field', 'teams_name_field', 'countries_name_field', 'mentor_status', 'checker_source_status', 'checker_target_status', 'institution_new_stage' );
+$chosen = array( 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'teams_table', 'tutors_table', 'feedback_table', 'countries_table', 'institutions_name_field', 'teams_name_field', 'countries_name_field', 'mentor_status', 'institution_new_stage' );
 $offered_by_select = array_merge( $chosen, array( 'handbook_model', 'handbook_backup_model' ) );
 sort( $chosen );
 sort( $offered_by_select );
 
-ck( 'the base, the eight tables, the three name columns, the three statuses and the starting stage are each one choice of a select, and the model too once the provider lists models to choose from',
+ck( 'the base, the eight tables, the three name columns, the status and the starting stage are each one choice of a select, and the model too once the provider lists models to choose from',
     $drawn_by['select_row'], $offered_by_select );
 
 // The provider lists no models, so the only list there could be is the default beside the model
@@ -5554,9 +5558,9 @@ ck( 'the model is typed while the provider lists no models, the field holding th
 ck( 'the pipeline stages are a checkbox list',
     $drawn_by['checklist_row'], array( 'institution_active_stages' ) );
 
-ck( 'and the course title and slug are still typed, since learn.wordpress.org has no list to read them from',
-    array( in_array( 'checker_course_title', $drawn_by['text_row'], true ), in_array( 'checker_course_slug', $drawn_by['text_row'], true ) ),
-    array( true, true ) );
+ck( 'and the course\'s title and address are still typed, since learn.wordpress.org has no list to read them from',
+    array( preg_match( '#<input type="text"[^>]*name="checker_course_title"#', draw_card( 'mentor-check-profiles' ) ), preg_match( '#<input type="text"[^>]*name="checker_course_slug"#', draw_card( 'mentor-check-profiles' ) ) ),
+    array( 1, 1 ) );
 
 // The save's side of the boxes. A checkbox list posts its ticked boxes as an array, in the order the
 // lists draw them, which is not the order the list is stored in; a textarea posts its lines in the
@@ -6190,9 +6194,9 @@ ck( 'a first account comes from the institution\'s contact email once its agreem
 ck( 'the days for review count for an agreement and for an application, and the reminder is about the agreement',
     $card_said['agreements-reports']['agreement_review_days']['hint'],
     'From 1 to 60. A signed agreement or an application that waits longer is marked overdue, and a reminder about the agreement goes out every night.' );
-ck( 'an applicant waits under Course pending while the box that makes mentors is off, as it is by default',
+ck( 'while the box that makes mentors is off, as it is by default, its hint says that nobody can make one, the daily check included',
     array( $card_said['mentor-applications']['mentor_activation_enabled']['hint'], $card_said['mentor-applications']['mentor_activation_enabled']['answers'][0][2] ),
-    array( 'A selected applicant who has completed the course becomes a mentor. While this is off, they wait under Course pending.', false ) );
+    array( 'A selected applicant who completed the course can be made a mentor. While this is off, nobody can do it, not even the daily check, whatever its own box says.', false ) );
 
 // The Check against the Doc button the agreement's address was once said to feed is drawn on no screen.
 $settings_guide = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/31-admin-settings.md' ) );
@@ -6214,7 +6218,7 @@ preg_match( '#<tr><th scope="row">Automatic sync</th>.*?</tr>#s', $states['advan
 
 ck( 'the Token scopes row says one sentence, and its fold holds the scopes, each with what it is for, the schema scope with every list the screens draw from Airtable, and the line saying the list is the reference',
     isset( $scopes_row[0] ) ? $scopes_row[0] : null,
-    '<tr><th scope="row">Token scopes</th><td><p class="description">Set the scopes listed under Details on the token itself at airtable.com/create/tokens, and give it access to the WPCredits base.</p><details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Token scopes</span></summary><ul class="wpcpm-scopes"><li><code>data.records:read</code> <strong>Required</strong><br /><span class="description">Reading mentors, students and tutors.</span></li><li><code>data.records:write</code> <strong>Required for anything the site writes to Airtable</strong><br /><span class="description">Everything the site writes to Airtable needs it, student registrations among them. Changing a mentor&#039;s status when you promote them: without it the Mentor Status Checker can still run in report-only mode, but promoting fails. It also writes the Mentors row a mentor made from an application gets, a new row or the Status of the row that already holds the person: without it that mentor is made and invited all the same, and Airtable&#039;s refusal waits on the application. The launch&#039;s check row, which WP-CLI writes and deletes, needs it too.</span></li><li><code>schema.bases:read</code> <strong>Required for student registrations, optional otherwise</strong><br /><span class="description">Student registrations are written to Airtable only with it: without it they wait on this site. Listing the bases, tables, columns, statuses and stages the Settings tabs and the Mentor Status Checker&#039;s screen offer, and reading each column&#039;s description from Airtable. Without it each of those settings is typed, and the built-in descriptions are shown instead. It also lets the Mentors row a mentor made from an application gets carry the applicant&#039;s answers: without it the row holds the name, profile, email and Status alone, and the site never updates it later.</span></li></ul><p>Scopes cannot be checked from here without writing to the base, so this list is the reference.</p></details></td></tr>' );
+    '<tr><th scope="row">Token scopes</th><td><p class="description">Set the scopes listed under Details on the token itself at airtable.com/create/tokens, and give it access to the WPCredits base.</p><details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Token scopes</span></summary><ul class="wpcpm-scopes"><li><code>data.records:read</code> <strong>Required</strong><br /><span class="description">Reading mentors, students and tutors.</span></li><li><code>data.records:write</code> <strong>Required for anything the site writes to Airtable</strong><br /><span class="description">Everything the site writes to Airtable needs it, student registrations among them. Making a mentor of somebody the Mentor Status Checker found in Airtable: without it a check still reads the profiles, but nobody&#039;s status changes there. It also writes the Mentors row a mentor made from an application gets, a new row or the Status of the row that already holds the person: without it that mentor is made and invited all the same, and Airtable&#039;s refusal waits on the application. The launch&#039;s check row, which WP-CLI writes and deletes, needs it too.</span></li><li><code>schema.bases:read</code> <strong>Required for student registrations, optional otherwise</strong><br /><span class="description">Student registrations are written to Airtable only with it: without it they wait on this site. Listing the bases, tables, columns, statuses and stages Settings offers, and reading each column&#039;s description from Airtable. Without it each of those settings is typed, and the built-in descriptions are shown instead. It also lets the Mentors row a mentor made from an application gets carry the applicant&#039;s answers: without it the row holds the name, profile, email and Status alone, and the site never updates it later.</span></li></ul><p>Scopes cannot be checked from here without writing to the base, so this list is the reference.</p></details></td></tr>' );
 ck( 'and the Automatic sync row its switch, one sentence, and its fold',
     isset( $sync_row[0] ) ? $sync_row[0] : null,
     '<tr><th scope="row">Automatic sync</th><td><label><input type="checkbox" name="auto_sync" value="1" checked=\'checked\'> Read Airtable on a schedule</label><p class="description">Runs the students, mentors and institutions syncs every three hours, the mentors half an hour after the students.</p><details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Automatic sync</span></summary><p>The student rows carry what people are shown on their cards, and the students run is the expensive one, reading a WordPress.org profile per mentor, cached for twelve hours; the mentors run reads the Mentors, Students Reports and Students tables and the names in the tables they link to, and no WordPress.org profile. A run already in progress is left to finish rather than restarted. The students and mentors runs can also be run by hand from the Students and Mentors screens.</p></details></td></tr>' );
@@ -6447,78 +6451,19 @@ ck( 'and the link that sent a manager to the Settings section opens it on this s
     ),
     array( 1, 1, 0, 1 ) );
 
-// The Mentor Status Checker, with Airtable not connected yet.
+// The Mentor Status Checker's page and its cards are bin/test-mentor-checker-view.php's; its three settings about the
+// mentors in Airtable are held here, where every setting is.
 store_settings( $defaults );
-$GLOBALS['signed_in'] = 31;
-$checker_screen       = draw_tool_screen( 'mentor-status-checker' );
-
-ck( 'the Mentor Status Checker\'s screen opens on its Settings section: after its title, its notice and its lede, and before what a run writes, its buttons and its results',
-    in_order( offsets_of( $checker_screen, array( '<h1>Mentor Status Checker</h1>', 'Airtable is not connected: the applications selected on this site are checked', '<p class="wpcpm-lede">', '<h2 id="settings">Settings</h2>', 'Promoting writes to the shared Airtable base', '<div class="wpcpm-checker-controls">', 'wpcpm-checker-results' ) ) ),
-    true );
-
-// The token is not one of the checker's settings: that link still opens the Settings screen, where
-// the token is, and nothing else on the screen does.
-ck( 'and its one link to the Settings screen is the token\'s, which is kept there',
-    array( preg_match_all( '#href="[^"]*page=wpcpm-settings\b#', $checker_screen ), substr_count( $checker_screen, '<a href="' . esc_url( WPCPM_Settings_Screen::settings_url( 'connection' ) ) . '">Open settings</a>' ), substr_count( $checker_screen, 'id="settings"' ) ),
-    array( 1, 1, 1 ) );
-
-// Since 1.122.33 the applications selected on this site are checked without Airtable.
-preg_match( '#<button type="button" class="button button-primary" id="wpcpm-checker-run-dry"[^>]*>#', $checker_screen, $run_dry_button );
-preg_match( '#<button type="button" class="button" id="wpcpm-checker-run-apply"[^>]*>#', $checker_screen, $run_apply_button );
-preg_match( '#<button type="button" class="button" id="wpcpm-checker-promote-all"[^>]*>#', $checker_screen, $promote_all_button );
-ck( 'the Mentor Status Checker\'s screen with Airtable not connected says what is checked and what is not, and its run buttons are enabled; Promote all eligible waits for a row to promote',
+$airtable_card = text_of( draw_card( 'mentor-check-airtable' ) );
+ck( 'the card Mentors in Airtable holds the status looked for, the status written and the box that stops it, with when to tick it',
     array(
-        1 === substr_count( $checker_screen, 'Airtable is not connected: the applications selected on this site are checked, Airtable&#039;s mentors are not, and a mentor made from an application gets no Airtable row until it is. <a href="' . esc_url( WPCPM_Settings_Screen::settings_url( 'connection' ) ) . '">Open settings</a>' ),
-        false === strpos( $run_dry_button[0], 'disabled' ),
-        false === strpos( $run_apply_button[0], 'disabled' ),
-        false !== strpos( $promote_all_button[0], 'disabled' ),
+        in_order( offsets_of( $airtable_card, array( 'Check mentors with the status', 'Give new mentors the status', 'Stop checking mentors in Airtable' ) ) ),
+        substr_count( $airtable_card, 'Tick it once no mentor in Airtable holds the first status. Until then, mentors selected in Airtable are checked too.' ),
+        preg_match( '#<input type="checkbox"[^>]*name="checker_skip_airtable"[^>]*checked#', draw_card( 'mentor-check-airtable' ) ),
     ),
-    array( true, true, true, true ) );
-ck( 'what a run writes is said truly: promoting makes a mentor of an application and invites them, except an Administrator or an account not yet confirmed, and Report only writes nothing to Airtable and makes nobody a mentor, while it notes each look on the application',
-    1 === substr_count( $checker_screen, 'Promoting writes to the shared Airtable base, so the token also needs the &quot;data.records:write&quot; scope, and, where Make mentors from applications is on, makes a mentor on this site of each application whose course shows and sends them the invitation with the welcome, unless the account is an Administrator&#039;s or is not yet confirmed as the person&#039;s. &quot;Report only&quot; writes nothing to Airtable and makes nobody a mentor: it notes on each application when it was checked and what was found.' ) && false === strpos( $checker_screen, 'never writes anything' ),
-    true );
-ck( 'its lede names both sources, and the box that stops Airtable\'s',
-    false !== strpos( $checker_screen, '<p class="wpcpm-lede">' ) && false !== strpos( $checker_screen, 'Every application selected on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is <code>Vetted - positive</code>, is looked up on WordPress.org. Where the contribution history records completing <em>WordPress Credits Mentor&#039;s Course</em>, an application is made a mentor on this site, and an Airtable mentor&#039;s status is changed to <code>Active</code>.' ),
-    true );
-ck( 'the box that stops Airtable\'s mentors is drawn under Check mentors with status and above Promote them to, unticked, with the sentence saying when to tick it',
-    array(
-        in_order( offsets_of( $checker_screen, array( 'Check mentors with status', '<th scope="row">Mentors in Airtable</th>', '<input type="checkbox" name="checker_skip_airtable" value="1"> Stop checking mentors in Airtable', 'Promote them to' ) ) ),
-        false !== strpos( $checker_screen, '<p class="description">Tick it once no mentor in Airtable holds the status above: until then the mentors selected in Airtable before applications moved to this site are checked too.</p>' ),
-    ),
-    array( true, true ) );
+    array( true, 1, 0 ) );
 store_settings( array_merge( $defaults, array( 'checker_skip_airtable' => true ) ) );
-ck( 'and ticked once a person has ticked it', false !== strpos( draw_tool_screen( 'mentor-status-checker' ), '<input type="checkbox" name="checker_skip_airtable" value="1" checked=\'checked\'> Stop checking mentors in Airtable' ), true );
-WPCPM_Mentor_Checker_Runner::$last_run = array( 'started' => 5, 'rows' => array(), 'airtable_error' => 'Airtable is out of reach.' );
-$left_out_screen                       = draw_tool_screen( 'mentor-status-checker' );
-WPCPM_Mentor_Checker_Runner::$last_run = array( 'started' => 5, 'rows' => array() );
-$no_left_out_screen                    = draw_tool_screen( 'mentor-status-checker' );
-ck( 'a run that left Airtable\'s mentors out says so above the results, and one that did not leaves the line hidden',
-    array(
-        1 === substr_count( $left_out_screen, '<p class="wpcpm-warning wpcpm-checker-left-out" id="wpcpm-checker-left-out" role="status">Airtable could not be read, so its mentors were left out of this run: Airtable is out of reach.</p>' ),
-        in_order( offsets_of( $left_out_screen, array( 'id="wpcpm-checker-left-out"', 'id="wpcpm-checker-progress"', 'wpcpm-checker-results' ) ) ),
-        1 === substr_count( $no_left_out_screen, '<p class="wpcpm-warning wpcpm-checker-left-out" id="wpcpm-checker-left-out" role="status" hidden></p>' ),
-    ),
-    array( true, true, true ) );
-
-// The owner's spacing rule (the trial of 17 October 2026): the status line keeps half a line, 6.5
-// pixels at 13, above and below it, and the warning under it had a paragraph's whole line, 13, which
-// opened a gap of 13 where the screen's rhythm is 6.5. Its own class takes half a line above it, and
-// keeps the whole line it had below it, so no other gap moves; a class outranks wp-admin's `p` rule.
-$left_out_css = array();
-
-foreach ( css_rules( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/mentor-checker.css' ) ) as $rule ) {
-	if ( false !== strpos( $rule[0], 'wpcpm-checker-left-out' ) || false !== strpos( $rule[0], 'wpcpm-checker-status' ) ) {
-		$left_out_css[ $rule[0] ] = array( $rule[1]['margin'] ?? null, specificity( $rule[0] ) > specificity( 'p' ) );
-	}
-}
-
-ck( 'the left-out warning sits half a line under the status line, as the status line\'s own margin does, and keeps its whole line below',
-    $left_out_css,
-    array(
-        '.wpcpm-checker-status'   => array( '0.5em 0', true ),
-        '.wpcpm-checker-left-out' => array( '0.5em 0 1em', true ),
-    ) );
-WPCPM_Mentor_Checker_Runner::$last_run = array();
+ck( 'and ticked once a person has ticked it', preg_match( '#<input type="checkbox"[^>]*name="checker_skip_airtable"[^>]*checked#', draw_card( 'mentor-check-airtable' ) ), 1 );
 store_settings( $defaults );
 
 unset( $GLOBALS['signed_in'] );
@@ -6535,7 +6480,7 @@ $GLOBALS['signed_in'] = 63;
 
 press_tab( 'tool:emails', array( 'mail_contact' => 'name@' ) );
 $contact_refusal = array( WPCPM_Settings::get()['mail_contact'], WPCPM_Settings::last_refused(), $GLOBALS['umeta'][63][ WPCPM_Flash::META ]['settings'] ?? null );
-press_tab( 'tool:mentor-status-checker', array( 'checker_slack_webhook' => $webhook_typed ) );
+press_tab( 'mentor-check-slack', array( 'checker_slack_webhook' => $webhook_typed ) );
 $webhook_refusal = array( WPCPM_Settings::get()['checker_slack_webhook'], WPCPM_Settings::last_refused(), $GLOBALS['umeta'][63][ WPCPM_Flash::META ]['settings'] ?? null );
 $old_flashes     = array_intersect_key( $GLOBALS['umeta'][63][ WPCPM_Flash::META ] ?? array(), array( 'emails-contact-refused' => 1, 'checker-webhook-refused' => 1 ) );
 
@@ -6544,68 +6489,28 @@ ck( 'a contact address that is no address is refused through the map: the stored
 ck( 'and a webhook that is not Slack\'s the same, and neither old flash is set any more',
     array( $webhook_refusal, $old_flashes ), array( array( $hook, array( 'checker_slack_webhook' => $webhook_said ), 'saved-except' ), array() ) );
 
-$webhook_screen = next_request( static function () { return draw_tool_settings( 'mentor-status-checker' ); } );
+$webhook_screen = next_request( static function () { return draw_card( 'mentor-check-slack' ); } );
 
-ck( 'the checker\'s Settings section draws the webhook\'s sentence at its field, and not the typing: a secret is never drawn back',
+ck( 'its card names the webhook\'s sentence at its field, and not the typing or the one saved: a secret is never drawn',
     array(
-        false !== strpos( $webhook_screen, '<p class="wpcpm-field__problem" id="wpcpm-checker_slack_webhook-problem">' . $webhook_said . '</p>' ),
+        substr_count( $webhook_screen, $webhook_said ) > 0,
         false !== strpos( $webhook_screen, $webhook_typed ),
-        false !== strpos( $webhook_screen, 'aria-invalid="true" aria-describedby="wpcpm-checker_slack_webhook-problem"' ),
+        false !== strpos( $webhook_screen, 'hooks.slack' . '.com/services/T' ),
+        preg_match( '#<input type="text"[^>]*name="checker_slack_webhook"[^>]*aria-invalid="true"[^>]*value=""#', $webhook_screen ),
     ),
-    array( true, false, true ) );
+    array( true, false, false, 1 ) );
 
 unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );
 
 // A tool is called by its name, as the menu and the Overview call it, and its section by what it is.
-ck( 'on each tool\'s screen the title is the tool\'s name, the section is called Settings, with no "Tool:" and no "Tool" pill, and none of the section\'s ids is another element\'s',
+ck( 'on a tool\'s screen the title is the tool\'s name, the section is called Settings, with no "Tool:" and no "Tool" pill, and none of the section\'s ids is another element\'s',
     array(
-        array( substr_count( $handbook_screen, '<h1>Need help?</h1>' ), substr_count( $checker_screen, '<h1>Mentor Status Checker</h1>' ) ),
-        array( substr_count( $handbook_screen . $checker_screen, 'Tool:' ), substr_count( $handbook_screen . $checker_screen, 'wpcpm-count' ) ),
-        array( section_ids_shared( $handbook_screen ), section_ids_shared( $checker_screen ) ),
+        substr_count( $handbook_screen, '<h1>Need help?</h1>' ),
+        array( substr_count( $handbook_screen, 'Tool:' ), substr_count( $handbook_screen, 'wpcpm-count' ) ),
+        section_ids_shared( $handbook_screen ),
     ),
-    array( array( 1, 1 ), array( 0, 0 ), array( array(), array() ) ) );
-
-// With results on the screen, the checker draws both of its small forms, Clear cached profile results
-// and Clear results: each carries its nonce under the name its handler reads, in a field with an id
-// of its own, where core's field takes its id from its name and gave two elements of the screen one.
-WPCPM_Mentor_Checker_Runner::$last_run = array(
-	'started' => 1757000000,
-	'rows'    => array( array( 'record_id' => 'recPROBE0000000001', 'name' => 'Probe Mentor', 'state' => 'not_completed' ) ),
-);
-$GLOBALS['signed_in']                  = 33;
-$checker_with_rows                     = draw_tool_screen( 'mentor-status-checker' );
-WPCPM_Mentor_Checker_Runner::$last_run = array();
-
-unset( $GLOBALS['signed_in'] );
-
-preg_match_all( '#\sid="([^"]*)"#', $checker_with_rows, $checker_ids );
-preg_match_all( '#<input type="hidden" id="([^"]*)" name="_wpnonce" value="([^"]*)" />#', $checker_with_rows, $checker_nonces, PREG_SET_ORDER );
-
-$checker_twice = array();
-
-foreach ( array_count_values( $checker_ids[1] ) as $id => $times ) {
-	if ( $times > 1 ) {
-		$checker_twice[ $id ] = $times;
-	}
-}
-
-$checker_nonce_fields = array();
-
-foreach ( $checker_nonces as $nonce ) {
-	$checker_nonce_fields[] = array( $nonce[1], $nonce[2] );
-}
-
-ck( 'the checker\'s two small forms each carry the nonce their handler checks, in a field with an id of its own, and no element of the screen shares an id',
-    array( false !== strpos( $checker_with_rows, 'Probe Mentor' ), $checker_nonce_fields, $checker_twice ),
-    array(
-        true,
-        array(
-            array( 'wpcpm-checker-flush-nonce', 'nonce:wpcpm_checker_flush_cache' ),
-            array( 'wpcpm-checker-clear-nonce', 'nonce:wpcpm_checker_clear_results' ),
-        ),
-        array(),
-    ) );
+    array( 1, array( 0, 0 ), array() ) );
 
 // Every settings form opens the one way, through the screen's one opener: the form, the nonce under
 // its own name, which is also how the save handler tells a settings form was posted, and the scope.
@@ -6626,7 +6531,7 @@ $GLOBALS['umeta'] = array();
 
 echo "\n=== The Connection tab says where the tools' own settings are ===\n";
 
-// A manager who remembers the three tools' settings on this screen opens it looking for them, and it
+// A manager who remembers the tools' settings on this screen opens it looking for them, and it
 // opens on Connection: the tab's first line, under the tab bar and above Airtable, names the three
 // and links each to the Settings section of its own screen. No other tab says it again.
 $connection_lede = preg_match( '#</nav>\s*<form\b[^>]*>.*?<p class="wpcpm-lede">(.*?)</p>\s*<h2>Airtable</h2>#s', draw_settings( 'connection' ), $found ) ? $found[1] : '';
@@ -6653,12 +6558,11 @@ foreach ( array_keys( $want_tabs ) as $slug ) {
 	}
 }
 
-ck( 'the Connection tab opens on one sentence naming the four tools that keep their settings on their own screens, each a link to its Settings section there, and no other tab says it',
+ck( 'the Connection tab opens on one sentence naming the three tools that keep their settings on their own screens, each a link to its Settings section there, and no other tab says it',
     array( html_entity_decode( strip_tags( $connection_lede ), ENT_QUOTES ), $linked, $keeps, $ledes_elsewhere ),
     array(
-        'The Mentor Status Checker, the Student Duplicate Finder, Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.',
+        'The Student Duplicate Finder, Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.',
         array(
-            array( 'Mentor Status Checker', $keeping['mentor-status-checker'] . '#settings' ),
             array( 'Student Duplicate Finder', $keeping['duplicate-finder'] . '#settings' ),
             array( 'Need help?', $keeping['handbook'] . '#settings' ),
             array( 'Emails', $keeping['emails'] . '#settings' ),
@@ -6685,14 +6589,14 @@ $guide_32 = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/32-adm
 
 $tool_parts = array();
 
-foreach ( array( 'Mentor Status Checker', 'Need help?', 'Emails' ) as $tool_name ) {
+foreach ( array( 'Need help?', 'Emails' ) as $tool_name ) {
 	$part                     = preg_match( '/^### ' . preg_quote( $tool_name, '/' ) . '\n(.*?)(?=^### |\z)/ms', $guide_32, $found ) ? $found[1] : '';
 	$tool_parts[ $tool_name ] = 1 === preg_match( '/^#### Settings$/m', $part );
 }
 
 ck( 'guide 31 has no Tools tab and says the tools keep their settings on their own screens, and guide 32 gives each tool with settings a Settings section',
     array( 1 === preg_match( '/^### The Tools tab$/m', $guide_31 ), false !== strpos( $guide_31, 'eighth' ), false !== strpos( $guide_31, 'The tools keep their own settings on their screens' ), $tool_parts ),
-    array( false, false, true, array_fill_keys( array( 'Mentor Status Checker', 'Need help?', 'Emails' ), true ) ) );
+    array( false, false, true, array_fill_keys( array( 'Need help?', 'Emails' ), true ) ) );
 
 echo "\n=== The Sponsor tiers card holds the switch and the grace date, and saves them alone ===\n";
 
@@ -7389,9 +7293,9 @@ ck( 'an account no longer on the site is said so, never left blank', $persona_li
 WPCPM_Institution_Audit::$persona_saves = array();
 unset( $GLOBALS['users'][77] );
 
-/* ---- the Mentor Status Checker's screen once the site keeps the record ----------------------------- */
+/* ---- the Mentor Status Checker's settings once the site keeps the record ----------------------------- */
 
-echo "\n=== The Mentor Status Checker's screen once the site keeps the record ===\n";
+echo "\n=== The Mentor Status Checker's settings once the site keeps the record ===\n";
 
 /**
  * What a browser posts for the first form of a drawn section when nothing in it is touched: every field with its
@@ -7433,51 +7337,29 @@ function posted_untouched( $html ) {
 }
 
 $GLOBALS['signed_in'] = 71;
-$checker_kept         = array();
+$checker_cards        = array();
 
 foreach ( array( 'ticked' => true, 'unticked' => false ) as $checker_case => $checker_skip ) {
 	store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'checker_skip_airtable' => $checker_skip, 'checker_source_status' => 'Vetted - probe', 'checker_target_status' => 'Active probe' ) ) );
+	ob_start();
+	WPCPM_Settings_Cards::render_page( 'mentors' );
+	$checker_page   = (string) ob_get_clean();
 	$checker_before = WPCPM_Settings::get();
-	$checker_form   = draw_tool_settings( 'mentor-status-checker' );
-	$checker_post   = posted_untouched( $checker_form );
-	press_tab( null, $checker_post );
-	$checker_untouched = settings_changed_since( $checker_before );
-	press_tab( null, array_merge( posted_untouched( draw_tool_settings( 'mentor-status-checker' ) ), array( 'checker_course_title' => 'Another course' ) ) );
-	$checker_kept[ $checker_case ] = array(
-		'hidden'    => substr_count( $checker_form, '<input type="hidden" name="checker_skip_airtable" value="1" />' ),
-		'drawn'     => array( substr_count( $checker_form, 'type="checkbox" name="checker_skip_airtable"' ), substr_count( $checker_form, 'name="checker_source_status"' ), substr_count( $checker_form, 'name="checker_target_status"' ), substr_count( $checker_form, 'Airtable' ) ),
-		'untouched' => $checker_untouched,
-		'title'     => settings_changed_since( $checker_before ),
-		'stored'    => array( WPCPM_Settings::get()['checker_skip_airtable'], WPCPM_Settings::get()['checker_source_status'], WPCPM_Settings::get()['checker_target_status'] ),
+
+	foreach ( array( 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles' ) as $checker_set ) {
+		press_tab( null, posted_untouched( draw_card( $checker_set ) ) );
+	}
+
+	$checker_cards[ $checker_case ] = array(
+		substr_count( $checker_page, WPCPM_Settings_Cards::anchor( 'mentor-check-airtable' ) ),
+		substr_count( $checker_page, 'Airtable' ),
+		settings_changed_since( $checker_before ),
 	);
 }
 
-$checker_none = array( 0, 0, 0, 0 );
-ck( 'in site mode the checker\'s Settings section draws none of its three rows about Airtable\'s mentors and no word of Airtable, and a Save, untouched or with another course typed, changes none of the three: a ticked box goes with the form unseen',
-	$checker_kept,
-	array(
-		'ticked'   => array( 'hidden' => 1, 'drawn' => $checker_none, 'untouched' => array(), 'title' => array( 'checker_course_title' ), 'stored' => array( true, 'Vetted - probe', 'Active probe' ) ),
-		'unticked' => array( 'hidden' => 0, 'drawn' => $checker_none, 'untouched' => array(), 'title' => array( 'checker_course_title' ), 'stored' => array( false, 'Vetted - probe', 'Active probe' ) ),
-	) );
+ck( 'in site mode the page Mentors has no card about Airtable\'s mentors and no word of Airtable, and the Saves of the checker\'s three other cards change none of the three settings that card holds',
+	$checker_cards, array_fill_keys( array( 'ticked', 'unticked' ), array( 0, 0, array() ) ) );
 
-store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-$GLOBALS['signed_in']                  = 72;
-WPCPM_Mentor_Checker_Runner::$last_run = array(
-	'started'        => 1757000000,
-	'airtable_error' => 'Airtable is out of reach.',
-	'rows'           => array(),
-);
-$checker_site                          = draw_tool_screen( 'mentor-status-checker' );
-WPCPM_Mentor_Checker_Runner::$last_run = array();
-ck( 'in site mode the whole screen names no Airtable, connected or not: its lede, what promoting does and the empty list are about the applications, letter for letter',
-	array(
-		substr_count( $checker_site, 'Airtable' ),
-		substr_count( $checker_site, 'Everyone whose mentor application is selected is looked up on WordPress.org. When their contribution history shows that they completed <em>' . esc_html( $defaults['checker_course_title'] ) . '</em>, they can be made a mentor on this site.' ),
-		substr_count( $checker_site, 'Where Make mentors from applications is on, promoting makes a mentor on this site of each applicant whose course shows. It also sends them the invitation with the welcome, unless the account is an Administrator&#039;s or is not yet confirmed as the person&#039;s. &quot;Report only&quot; makes nobody a mentor: it notes on each application when it was checked and what was found.' ),
-		substr_count( $checker_site, 'Both are off by default. With the second one on, the daily check can make mentors on this site while nobody is watching, so turn it on deliberately.' ),
-		substr_count( $checker_site, 'No results yet. Run a check to see where each selected application stands.' ),
-	),
-	array( 0, 1, 1, 1, 1 ) );
 store_settings( $defaults );
 unset( $GLOBALS['signed_in'] );
 
@@ -7723,16 +7605,16 @@ ck( 'an address that names no tab, or one the screen does not have, opens Connec
 		'both'        => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Program' ), array( 'public-forms' ) ) ),
 	) );
 
-$sight_four  = 'The Mentor Status Checker, the Student Duplicate Finder, Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
-$sight_three = 'The Mentor Status Checker, Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
+$sight_three = 'The Student Duplicate Finder, Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
+$sight_two   = 'Need help? and Emails keep their settings on their own screens, under WPCredits Program > Tools.';
 
 ck( 'the line on the tools\' settings opens the first tab of the bar, once, and names the Student Duplicate Finder only while the site does not keep the students\' and mentors\' record',
 	array( $sight_ledes, $sight_first ),
 	array(
 		array(
-			'neither'     => array( 'connection' => array( $sight_four ) ),
-			'people only' => array( 'connection' => array( $sight_three ) ),
-			'both'        => array( 'connection' => array( $sight_three ), 'program' => array( $sight_three ) ),
+			'neither'     => array( 'connection' => array( $sight_three ) ),
+			'people only' => array( 'connection' => array( $sight_two ) ),
+			'both'        => array( 'connection' => array( $sight_two ), 'program' => array( $sight_two ) ),
 		),
 		array(
 			'neither'     => array( 'connection' => true ),
@@ -7741,14 +7623,14 @@ ck( 'the line on the tools\' settings opens the first tab of the bar, once, and 
 		),
 	) );
 
-$sight_three_links = array( $keeping['mentor-status-checker'] . '#settings', $keeping['handbook'] . '#settings', $keeping['emails'] . '#settings' );
+$sight_two_links = array( $keeping['handbook'] . '#settings', $keeping['emails'] . '#settings' );
 
 ck( 'and each tool it names is a link to the Settings section of its screen, the Student Duplicate Finder\'s among them only while it is named',
 	$sight_links,
 	array(
-		'neither'     => array( 'connection' => array( $keeping['mentor-status-checker'] . '#settings', $keeping['duplicate-finder'] . '#settings', $keeping['handbook'] . '#settings', $keeping['emails'] . '#settings' ) ),
-		'people only' => array( 'connection' => $sight_three_links ),
-		'both'        => array( 'connection' => $sight_three_links, 'program' => $sight_three_links ),
+		'neither'     => array( 'connection' => array( $keeping['duplicate-finder'] . '#settings', $keeping['handbook'] . '#settings', $keeping['emails'] . '#settings' ) ),
+		'people only' => array( 'connection' => $sight_two_links ),
+		'both'        => array( 'connection' => $sight_two_links, 'program' => $sight_two_links ),
 	) );
 ck( 'once the site keeps both records, the Details of the students\' and mentors\' record end with where the old connection\'s token and base ID are, a link to the Connection tab; before, they say nothing of it',
 	$sight_back,
@@ -7859,10 +7741,6 @@ ck( 'the finder\'s Save, the setting on: back to the Tools screen, which says it
 ck( 'the finder\'s Save, the setting off: back to the finder\'s own screen, and the Tools screen says nothing of it',
 	save_then_tools( false, 'tool:duplicate-finder' ),
 	array( 'redirect', $keeping['duplicate-finder'], array( array(), array() ), true ) );
-ck( 'another tool\'s Save goes back to its own screen with the setting on too, and the Tools screen leaves its notice for it',
-	save_then_tools( true, 'tool:mentor-status-checker' ),
-	array( 'redirect', $keeping['mentor-status-checker'], array( array(), array() ), false ) );
-
 WPCPM_Tools::$removed = array();
 
 store_settings( $defaults );

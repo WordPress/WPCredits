@@ -697,6 +697,31 @@ ck( 'use_cache=false bypasses cached not_completed and updates cache on fresh hi
 	count( $GLOBALS['http_requests'] ),
 ), array( 'not_completed', 'completed', false, 555, 2 ) );
 
+// A check a person starts: what the site kept is used only when it says the course is completed.
+reset_checker_profile_state();
+$miss = array(
+	'response' => array( 'code' => 200 ),
+	'body'     => '<div class="wp-p2-tlrow">No course</div>',
+);
+$hit  = array(
+	'response' => array( 'code' => 200 ),
+	'body'     => '<div class="wp-p2-tlrow" data-ts="777">Completed the course <a href="https://learn.wordpress.org/course/wp-credits-mentors/">Now</a></div>',
+);
+$gone = array(
+	'response' => array( 'code' => 404 ),
+	'body'     => '',
+);
+$GLOBALS['http_queue'] = array( $miss, $hit, $gone, $miss );
+$only                  = WPCPM_Mentor_Checker_Profile::KEPT_COMPLETED;
+$profile->check( 'finished-example' );
+$daily = $profile->check( 'finished-example' );
+$fresh = $profile->check( 'finished-example', $only );
+$again = $profile->check( 'finished-example', $only );
+ck( 'somebody who has just finished the course: the daily check goes by the answer kept, and a check a person starts reads the profile anew', array( $daily['state'], $daily['cached'], $fresh['state'], $fresh['cached'] ), array( 'not_completed', true, 'completed', false ) );
+ck( '  whoever has completed it is not read again', array( $again['state'], $again['timestamp'], $again['cached'], count( $GLOBALS['http_requests'] ) ), array( 'completed', 777, true, 2 ) );
+$profile->check( 'renamed-example' );
+ck( '  a profile that was not there is looked for again, and the daily check goes by what was read last', array( $profile->check( 'renamed-example', $only )['state'], $profile->check( 'renamed-example' )['state'], count( $GLOBALS['http_requests'] ) ), array( 'not_completed', 'not_completed', 4 ) );
+
 reset_checker_profile_state();
 $other_course                = default_checker_settings();
 $other_course['course_slug'] = 'other-course';

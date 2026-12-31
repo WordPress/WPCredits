@@ -5,7 +5,7 @@
 3. They finish the course, and you make them a mentor. The site makes the account and sends the invitation.
 4. You choose them on a student's card.
 
-The pages for mentors are under **Mentors** in the menu of the Administrator Dashboard: **All mentors**, **Mentor applications**, **Mentor impact** and **Cohort timeline**.
+The pages for mentors are under **Mentors** in the menu of the Administrator Dashboard: **All mentors**, **Mentor applications**, **Mentor Status Checker**, **Mentor impact** and **Cohort timeline**.
 
 ### Review a mentor application
 
@@ -38,9 +38,23 @@ For several applicants, select them in the list one by one or with **Select all*
 
 If an applicant writes that they are not going on, open the application and press **Withdraw**.
 
-To check every applicant's profile at once, open `WPCredits Program > Tools > Mentor Status Checker`, press **Run check (report only)**, then **Promote all eligible**.
+To check every applicant's profile at once, see [[Check who finished the mentors' course]].
 
 **If it goes wrong:** No button? Tick **Make mentors from applications** in **Settings**, on the page **Mentors**.
+
+### Check who finished the mentors' course
+
+The site can read every applicant's WordPress.org profile for you.
+
+1. On the Administrator Dashboard, choose **Mentor Status Checker** under **Mentors**.
+2. Press **Check the profiles now**. Keep the page open until the check is finished. It changes nothing.
+3. Under **Ready**, select the people who become mentors.
+4. Press the button above the list. It says how many people it is for, such as **Make 1 person a mentor**.
+5. Read what each of them gets, and confirm.
+
+Each of them gets an account, if they have none, and an email with their invitation. You cannot recall the email.
+
+**If it goes wrong:** Nobody can be selected? If a check is running, wait until it is finished. If none is, tick **Make mentors from applications** in **Settings**, on the page **Mentors**. If somebody stays under **Ready** with *Not made a mentor*, read the reason and what to do beside it.
 
 ### Bring back an application
 

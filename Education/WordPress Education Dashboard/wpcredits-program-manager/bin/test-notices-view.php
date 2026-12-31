@@ -217,6 +217,7 @@ foreach ( array(
 	'tools/class-wpcpm-header-notices.php',
 	'modules/class-wpcpm-notices-view.php',
 	'class-wpcpm-admin-redirects.php',
+	'class-wpcpm-settings-screen.php',
 ) as $file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $file;
 }

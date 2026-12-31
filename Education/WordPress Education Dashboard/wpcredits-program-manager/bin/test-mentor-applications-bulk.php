@@ -104,6 +104,15 @@ ck( 'whose invitation is held, who needs none, and who could not be made one: ea
 ) );
 
 $ids = waiting();
+$GLOBALS['answers'] = array( $ids['Ana'] => array( 'outcome' => 'activated', 'airtable' => 'site', 'held' => '', 'invited' => false, 'unqueued' => true ), $ids['Ben'] => array( 'outcome' => 'activated', 'airtable' => 'site', 'held' => '', 'invited' => true, 'unqueued' => false ) );
+list( $page ) = check( array( $ids['Ana'], $ids['Ben'] ) );
+press( $page, 'Make 2 applicants mentors' );
+ck( 'whose invitation the queue did not take: named with what to do, and not among those it is on its way to', told_in( course() ), array(
+	'success: 2 applicants are mentors now: Example Ana, Example Ben. The invitation with the welcome is on its way to Example Ben.',
+	'warning: No invitation yet: the queue was busy. Open the mentor and invite them there: Example Ana.',
+) );
+
+$ids = waiting();
 $GLOBALS['answers'] = array( $ids['Ana'] => array( 'outcome' => 'already-mentor' ), $ids['Ben'] => array( 'outcome' => 'busy' ) );
 list( $page ) = check( array( $ids['Ana'], $ids['Ben'] ) );
 press( $page, 'Make 2 applicants mentors' );

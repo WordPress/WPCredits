@@ -789,6 +789,8 @@ export function scenes({ graduation = false } = {}) {
   add('admin-dashboard', 'overview', 'all-open', DASH, { act: { open: 'main' }, ...mid() });
   add('admin-dashboard', 'students-quiet', 'closed', DASH + '?wpcpm_view=students-quiet', mid());
   add('admin-dashboard', 'students-quiet', 'all-open', DASH + '?wpcpm_view=students-quiet', { act: { open: 'main' }, ...mid(LIST_WIDTHS) });
+  add('admin-dashboard', 'mentor-status-checker', 'closed', DASH + '?wpcpm_view=mentor-status-checker');
+  add('admin-dashboard', 'mentor-status-checker', 'all-open', DASH + '?wpcpm_view=mentor-status-checker', { act: { open: 'main' } });
   add('admin-dashboard', 'the-program', 'closed', CARDS['the-program'].path, mid());
   add('admin-dashboard', 'the-program', 'all-open', CARDS['the-program'].path, { act: { open: 'main' }, ...mid(STACK_WIDTHS) });
   add('admin-dashboard', 'the-program', 'all-open-menu-folded', CARDS['the-program'].path, { act: { open: 'main' }, onlyWidths: FOLDED_WIDTHS, folded: true, note: 'the side menu folded (Collapse menu)' });
@@ -1007,7 +1009,6 @@ export function scenes({ graduation = false } = {}) {
   add('wpadmin', 'tools-emails-footer', 'default', ADMIN('wpcpm-tool-emails', 'footer'));
   add('wpadmin', 'tools-emails-log', 'default', ADMIN('wpcpm-tool-emails', 'log'));
   add('wpadmin', 'tools-need-help', 'default', ADMIN('wpcpm-tool-handbook'));
-  add('wpadmin', 'tools-mentor-status-checker', 'default', ADMIN('wpcpm-tool-mentor-status-checker'));
   add('wpadmin', 'tools-duplicate-finder', 'default', ADMIN('wpcpm-tool-duplicate-finder'));
   add('wpadmin', 'tools-track-builder', 'default', ADMIN('wpcpm-tool-track-builder'));
   for (const t of ['connection', 'security', 'mail', 'advanced']) add('wpadmin', `settings-${t}`, 'details-open', ADMIN('wpcpm-settings', t), { act: { openFirst: '#wpbody-content' }, note: 'the first Details fold open' });

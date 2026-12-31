@@ -462,7 +462,7 @@ The student gets an email that removes it from their calendar.
 3. They finish the course, and you make them a mentor. The site makes the account and sends the invitation.
 4. You choose them on a student's card.
 
-The pages for mentors are under **Mentors** in the menu of the Administrator Dashboard: **All mentors**, **Mentor applications**, **Mentor impact** and **Cohort timeline**.
+The pages for mentors are under **Mentors** in the menu of the Administrator Dashboard: **All mentors**, **Mentor applications**, **Mentor Status Checker**, **Mentor impact** and **Cohort timeline**.
 
 ### Review a mentor application
 
@@ -495,9 +495,23 @@ For several applicants, select them in the list one by one or with **Select all*
 
 If an applicant writes that they are not going on, open the application and press **Withdraw**.
 
-To check every applicant's profile at once, open `WPCredits Program > Tools > Mentor Status Checker`, press **Run check (report only)**, then **Promote all eligible**.
+To check every applicant's profile at once, see [Check who finished the mentors' course](#check-who-finished-the-mentors-course).
 
 **If it goes wrong:** No button? Tick **Make mentors from applications** in **Settings**, on the page **Mentors**.
+
+### Check who finished the mentors' course
+
+The site can read every applicant's WordPress.org profile for you.
+
+1. On the Administrator Dashboard, choose **Mentor Status Checker** under **Mentors**.
+2. Press **Check the profiles now**. Keep the page open until the check is finished. It changes nothing.
+3. Under **Ready**, select the people who become mentors.
+4. Press the button above the list. It says how many people it is for, such as **Make 1 person a mentor**.
+5. Read what each of them gets, and confirm.
+
+Each of them gets an account, if they have none, and an email with their invitation. You cannot recall the email.
+
+**If it goes wrong:** Nobody can be selected? If a check is running, wait until it is finished. If none is, tick **Make mentors from applications** in **Settings**, on the page **Mentors**. If somebody stays under **Ready** with *Not made a mentor*, read the reason and what to do beside it.
 
 ### Bring back an application
 
@@ -1017,13 +1031,37 @@ Step by step: [Invite students](#invite-students), [Review a registration](#revi
 | What | Rule |
 | --- | --- |
 | The list | Opens with those that need you. **All** has every one, except spam |
-| **Course pending** | The line over the list says if the site makes mentors by itself. That is the **Daily check** in [Mentor Status Checker](#mentor-status-checker) |
+| **Course pending** | The line over the list says if the site makes mentors by itself. **Let the daily check make mentors** does that, in [Settings: mentors](#settings-mentors) |
 | **Second opinion**, **Withdraw** | Need a note of 10 to 2,000 characters |
 | An applicant whose username matches an account, but not the email address | The invitation waits. Check that it is the same person, then press **Send invite** on their page under **Mentors** |
+| *The invitation could not be queued* | They are a mentor, but no email went out. Press **Send invite** on their page under **Mentors** |
 | An applicant who is an Administrator | Becomes a mentor and gets no invitation |
 | An applicant whose data was erased | Cannot be made a mentor. They have to apply again |
 
 Step by step: [Review a mentor application](#review-a-mentor-application), [Make the applicant a mentor](#make-the-applicant-a-mentor), [Bring back an application](#bring-back-an-application), [Invite mentors](#invite-mentors).
+
+### Mentor Status Checker
+
+This page of the Administrator Dashboard shows who has completed the mentors' course. It reads the WordPress.org profile of everyone under **Course pending**.
+
+| List | Who is in it |
+| --- | --- |
+| **Ready** | The course shows on their profile, so you can make them mentors. With *Not made a mentor*, read the reason, then select them again |
+| **Not ready** | The course does not show yet |
+| **Could not be read** | The reason is beside the name. If WordPress.org has no profile with that username, check the one on the application. If the history is too long, change **Most pages read for one person** in [Settings: mentors](#settings-mentors) |
+| **Already dealt with** | They became mentors, were mentors already, or are no longer selected for the course |
+
+**Check the profiles now** reads again every profile that did not show the course the last time. If you close the page before the check is finished, it stops there. You can start a new one about five minutes later.
+
+While a check runs, the daily one too, the page says how many people it has read. Until it is finished, you cannot start another one, make mentors or clear the results.
+
+The line over the button says when the last check ran and what started it. **Clear the results** empties the lists and changes no application.
+
+Is somebody in none of the lists? They were not selected yet when the check ran. You select people in **Mentor applications**.
+
+The check can also run by itself once a day. You choose that in [Settings: mentors](#settings-mentors), and the line under the page's title says when it runs next. If another check is running at that time, it tries again ten minutes later.
+
+Step by step: [Check who finished the mentors' course](#check-who-finished-the-mentors-course).
 
 ### Institutions
 
@@ -1158,6 +1196,27 @@ Step by step: [Switch quiet-student reminders on or off](#switch-quiet-student-r
 | **Open the Mentor Report Card when a mentor logs in** | Ticked |
 | **Students per mentor** | 3 |
 | **When a mentor is no longer active** | Remove the role |
+
+**Mentor Status Checker**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Check every day** | Not ticked | You can start a check yourself at any time |
+| **Let the daily check make mentors** | Not ticked | Tick it only if nobody needs to look first. It works only while **Make mentors from applications** is ticked |
+
+**Slack messages**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Slack webhook** | Empty | The page says if one is saved and never shows it. Type `remove` to stop the messages |
+| **Channel to add new mentors to** | Empty | The message only names it. Slack posts to the channel the webhook was made for |
+
+**How the check reads a profile**
+
+This card is closed. Open it for two reasons:
+
+- The mentors' course has a new title or address. Change **Course title** and **Last part of the course's address**.
+- **Could not be read** names somebody with a long history. Raise **Most pages read for one person**, which starts at 15.
 
 Step by step: [Make the applicant a mentor](#make-the-applicant-a-mentor), [Bring back an application](#bring-back-an-application), [Read the cohort timeline: do we need more mentors?](#read-the-cohort-timeline-do-we-need-more-mentors).
 
@@ -1432,34 +1491,6 @@ See [Edit an email](#edit-an-email) and [See what the site sent to someone](#see
 #### Settings
 
 **Contact address in emails** is in the footer of every email. It also gets the replies to emails about enrollments, student registrations, student interests and mentor applications. Other replies go to the person who acted.
-
-### Mentor Status Checker
-
-The checker reads WordPress.org profiles and looks for the mentors' course. It reads only applications under **Course pending**.
-
-| Result | What it means |
-|---|---|
-| *Awaiting promotion* | The course shows. Press **Promote** |
-| *Waiting* | The course shows, but **Make mentors from applications** is off in Settings |
-| *Made a mentor* | Done |
-| *Skipped* | Already a mentor |
-| *Failed* | Read the reason beside it |
-| *Profile not found* | WordPress.org has no profile with that username. Check the one on the application |
-| *Could not check* | The profile's history is too long or did not load |
-
-See [Make the applicant a mentor](#make-the-applicant-a-mentor).
-
-#### Settings
-
-Leave the ones that are not in this table as they are.
-
-| Setting | What to know |
-|---|---|
-| **Course slug** | The last part of the course's address on Learn. Change it when the course moves |
-| **Maximum history pages per mentor** | 15 at first, 100 at most. Raise it if you read *Could not check* |
-| **Daily check** | Off at first. **Let the daily check also promote mentors** makes mentors with nobody looking |
-| **Slack webhook** | Posts each new mentor to Slack. Type `remove` to stop it |
-| **Channel to add them to** | The channel the Slack message names |
 
 ### Track Builder
 

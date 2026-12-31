@@ -1564,6 +1564,7 @@ $names = array(
 	'WPCPM_Sponsor_Badge::OPT_REWRITE'              => 'wpcpm_badge_rewrite',
 	'WPCPM_Manager_Booking::META'                   => 'wpcpm_booking_url',
 	'WPCPM_Mentor_Checker_Runner::CRON_HOOK'        => 'wpcpm_checker_weekly_check',
+	'WPCPM_Mentor_Checker_Runner::AGAIN_HOOK'       => 'wpcpm_checker_daily_again',
 	'WPCPM_Mentor_Checker_Slack::RETRY_HOOK'        => 'wpcpm_checker_slack_retry',
 	'WPCPM_Duplicates_Scan::CRON_SCAN'              => 'wpcpm_duplicates_scan',
 	'WPCPM_Duplicates_Scan::CRON_TICK'              => 'wpcpm_duplicates_tick',
