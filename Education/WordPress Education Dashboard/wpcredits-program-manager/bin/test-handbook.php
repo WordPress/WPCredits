@@ -3619,6 +3619,14 @@ ck( 'the fold names the provider, or says there is none, with the link to Settin
 
 set_providers( $google );
 $GLOBALS['opts'][ WPCPM_Guide_Sources::OPT_HANDBOOK ] = array( 'synced_at' => 1700000000, 'ok' => true, 'error' => '', 'pages' => 12 );
+// One moment for every source: they were indexed a few steps apart, and a minute that changed in between gave the two
+// lists two times, so this check failed once in a while.
+$indexed_state = WPCPM_Guide_Index::state();
+foreach ( array_keys( $indexed_state['sources'] ) as $indexed_source ) {
+	$indexed_state['sources'][ $indexed_source ]['indexed_at'] = 1700086400;
+}
+update_option( WPCPM_Guide_Index::OPT_STATE, $indexed_state, false );
+
 $html = how_card();
 $when = gmdate( 'j F Y H:i', 1700000000 );
 

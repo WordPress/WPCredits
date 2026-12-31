@@ -21,9 +21,10 @@
  *   Report Card. No entry for a view the reader cannot open.
  * - **The tag is data, encoded safely**: one script tag of type `application/json`, class `wpcpm-anchor-views`, encoded
  *   with `JSON_HEX_TAG | JSON_HEX_AMP`, and no tag when the map is empty.
- * - **The Overview loads the opener, and no other view prints a map**: `WPCPM_Dashboard_Card::OPENER` is registered to
- *   `assets/js/dashboard-open.js` and enqueued on each Overview; every other view and each Administrator choice state
- *   prints no map tag and does not enqueue the opener.
+ * - **Every view loads the opener, and only the Overview prints a map**: `WPCPM_Dashboard_Card::OPENER` is registered to
+ *   `assets/js/dashboard-open.js` and enqueued on every view, since it also opens the closed row that holds an answer
+ *   the browser refuses: without it Save does nothing there and says nothing. Every other view prints no map tag, and
+ *   an Administrator's choice state, which holds no form with rows, neither prints one nor enqueues the opener.
  * - **The opener moves the old anchors using the printed maps**: `bin/js/report-card-anchors.js` runs
  *   `assets/js/dashboard-open.js` in node on a stand-in page with the tag texts taken directly from the rendered
  *   Overviews' printed markup.
@@ -816,7 +817,7 @@ ck( 'when a card page has no published URL, neither Overview prints an anchor-vi
 ), array( 0, false, 0, false ) );
 ck( 'and the Institution Dashboard\'s own tag is as it was when it is handed no map', WPCPM_Institutions_Dashboard::anchor_views_script( array( 'overview' ), '' ), '' );
 
-echo "\n=== The Overview loads the opener, and every other view prints no map ===\n";
+echo "\n=== Every view loads the opener, and only the Overview prints a map ===\n";
 
 ck( 'each of the four rendered Overviews enqueues the dashboards\' opener', array(
 	in_array( WPCPM_Dashboard_Card::OPENER, $overviews['mentor']['scripts'], true ),
@@ -840,7 +841,7 @@ foreach ( $mentor_other_views as $view ) {
 		in_array( WPCPM_Dashboard_Card::OPENER, $page['scripts'], true ),
 	);
 }
-ck( 'every non-Overview view of the Mentor Report Card renders its view with no map tag and no opener', $mentor_other, array_fill_keys( $mentor_other_views, array( true, 0, false, false ) ) );
+ck( 'every non-Overview view of the Mentor Report Card renders its view with the opener and no map tag', $mentor_other, array_fill_keys( $mentor_other_views, array( true, 0, false, true ) ) );
 
 $mentor_admin_views = array( 'students', 'calls', 'availability' );
 $mentor_admin_other = array();
@@ -853,7 +854,7 @@ foreach ( $mentor_admin_views as $view ) {
 		in_array( WPCPM_Dashboard_Card::OPENER, $page['scripts'], true ),
 	);
 }
-ck( 'and the same for an Administrator viewing each non-Overview Mentor view', $mentor_admin_other, array_fill_keys( $mentor_admin_views, array( true, 0, false, false ) ) );
+ck( 'and the same for an Administrator viewing each non-Overview Mentor view', $mentor_admin_other, array_fill_keys( $mentor_admin_views, array( true, 0, false, true ) ) );
 
 $mentor_choice = render_mentor_page( $admin );
 ck( 'the Mentor Report Card\'s Administrator choice state prints no map tag and no opener', array(
@@ -874,7 +875,7 @@ foreach ( $student_other_views as $view ) {
 		in_array( WPCPM_Dashboard_Card::OPENER, $page['scripts'], true ),
 	);
 }
-ck( 'every non-Overview view of the Student Report Card renders its view with no map tag and no opener', $student_other, array_fill_keys( $student_other_views, array( true, 0, false, false ) ) );
+ck( 'every non-Overview view of the Student Report Card renders its view with the opener and no map tag', $student_other, array_fill_keys( $student_other_views, array( true, 0, false, true ) ) );
 
 $student_admin_views = array( 'program', 'report', 'mentor', 'ai-mentor' );
 $student_admin_other = array();
@@ -887,7 +888,7 @@ foreach ( $student_admin_views as $view ) {
 		in_array( WPCPM_Dashboard_Card::OPENER, $page['scripts'], true ),
 	);
 }
-ck( 'and the same for an Administrator viewing each non-Overview Student view', $student_admin_other, array_fill_keys( $student_admin_views, array( true, 0, false, false ) ) );
+ck( 'and the same for an Administrator viewing each non-Overview Student view', $student_admin_other, array_fill_keys( $student_admin_views, array( true, 0, false, true ) ) );
 
 $student_choice = render_student_page( $admin );
 ck( 'the Student Report Card\'s Administrator choice state prints no map tag and no opener', array(

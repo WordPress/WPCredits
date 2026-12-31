@@ -1114,6 +1114,11 @@ class WPCPM_Students_Dashboard {
 		$program = WPCPM_Students_Sync::get_program( $student->ID );
 		$frozen  = class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line( $viewer ) : '';
 
+		// On every view: it opens the card a link lands on, and the closed row that holds an answer the browser refuses.
+		if ( class_exists( 'WPCPM_Dashboard_Card' ) ) {
+			WPCPM_Dashboard_Card::enqueue_opener();
+		}
+
 		if ( self::VIEW_OVERVIEW === $view ) {
 			// A refused save can return here when there is no report view for the student yet.
 			if ( 'report-no-record' === WPCPM_Flash::peek( 'report' ) ) {
@@ -1209,10 +1214,6 @@ class WPCPM_Students_Dashboard {
 
 			if ( class_exists( 'WPCPM_Institutions_Dashboard' ) ) {
 				echo WPCPM_Institutions_Dashboard::anchor_views_script( $views, '', self::anchor_views( $views, self::managed_student( $student->ID ), $program ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded with JSON_HEX_TAG and JSON_HEX_AMP by anchor_views_script().
-			}
-
-			if ( class_exists( 'WPCPM_Dashboard_Card' ) ) {
-				WPCPM_Dashboard_Card::enqueue_opener();
 			}
 
 			return;

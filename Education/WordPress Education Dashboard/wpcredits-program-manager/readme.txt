@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.153
+Stable tag: 1.123.154
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,11 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.154 =
+
+* **Report form** on the Student Report Card: when an answer in a closed row needs a change, **Save my report** opens that row and shows what to change. Until now the button did nothing and said nothing.
+* A link to one feedback form opens that form.
 
 = 1.123.153 =
 

@@ -1279,6 +1279,11 @@ class WPCPM_Mentors_Dashboard {
 			} else {
 				$viewing = $can_manage ? self::prepare_mentor_viewing( $mentor, $view ) : '';
 
+				// On every view: it opens the card a link lands on, and the closed row that holds an answer the browser refuses.
+				if ( class_exists( 'WPCPM_Dashboard_Card' ) ) {
+					WPCPM_Dashboard_Card::enqueue_opener();
+				}
+
 				if ( self::VIEW_OVERVIEW === $view ) {
 					self::render_overview( $mentor, $viewer, $can_manage, $viewing );
 				} else {
@@ -1500,10 +1505,6 @@ class WPCPM_Mentors_Dashboard {
 
 		if ( class_exists( 'WPCPM_Institutions_Dashboard' ) ) {
 			echo WPCPM_Institutions_Dashboard::anchor_views_script( $views, '', self::anchor_views( $views, $who, $mentor ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded with JSON_HEX_TAG and JSON_HEX_AMP by anchor_views_script().
-		}
-
-		if ( class_exists( 'WPCPM_Dashboard_Card' ) ) {
-			WPCPM_Dashboard_Card::enqueue_opener();
 		}
 	}
 
