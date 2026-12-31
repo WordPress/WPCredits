@@ -482,6 +482,7 @@ class WPCPM_Updates {
 }
 
 class WPCPM_Start_Pages {
+	public static function matcher_url() { return ''; }
 	public static function start_url() { return ''; }
 }
 
@@ -523,6 +524,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
@@ -713,19 +715,20 @@ ck( 'an Administrator\'s rendered Mentor Overview prints its root and exactly on
 	false !== strpos( $overviews['mentor_admin']['html'], 'wpcpm-mentor--overview' ),
 	count( $overviews['mentor_admin']['tags'] ),
 ), array( true, 1 ) );
-ck( 'an Administrator viewing the mentor: My students, Calls and Availability, each at the mentor, and no Events and no Tools, which their views never hold', $maps['mentor_admin'], array(
+ck( 'an Administrator viewing the mentor: My students, Calls, Availability and Tools and resources, each at the mentor, and no Events, which their views never hold', $maps['mentor_admin'], array(
 	'wpcpm-student'                   => $mentor_page . '?wpcpm_view=students&wpcpm_mentor=7',
 	'wpcpm-mentees'                   => $mentor_page . '?wpcpm_view=students&wpcpm_mentor=7',
 	'wpcpm-student-recEXAMENTEE00001' => $mentor_page . '?wpcpm_view=students&wpcpm_student=recEXAMENTEE00001&wpcpm_mentor=7',
 	'wpcpm-student-recEXAMENTEE00002' => $mentor_page . '?wpcpm_view=students&wpcpm_student=recEXAMENTEE00002&wpcpm_mentor=7',
 	'wpcpm-calls'                     => $mentor_page . '?wpcpm_view=calls&wpcpm_mentor=7',
 	'wpcpm-availability'              => $mentor_page . '?wpcpm_view=availability&wpcpm_mentor=7',
+	'wpcpm-tools'                     => $mentor_page . '?wpcpm_view=tools&wpcpm_mentor=7',
 ) );
 
 $GLOBALS['events_show'] = false;
 $GLOBALS['offers']      = array();
 $quiet                  = render_mentor_page( $mentor )['map'];
-ck( 'a mentor with no event and no offer: no Events and no Tools in the map their Overview prints', is_array( $quiet ) ? array( isset( $quiet['wpcpm-sevents'] ), isset( $quiet['wpcpm-tools'] ), isset( $quiet['wpcpm-availability'] ) ) : null, array( false, false, true ) );
+ck( 'a mentor with no event and no offer: no Events in the map their Overview prints, and #wpcpm-tools still at Tools and resources', is_array( $quiet ) ? array( isset( $quiet['wpcpm-sevents'] ), isset( $quiet['wpcpm-tools'] ), isset( $quiet['wpcpm-availability'] ) ) : null, array( false, true, true ) );
 $GLOBALS['events_show'] = true;
 $GLOBALS['offers']      = array( array( 'id' => 1, 'title' => 'Example Offer' ) );
 
@@ -760,7 +763,7 @@ ck( 'an Administrator\'s rendered Student Overview prints its root and exactly o
 	false !== strpos( $overviews['student_admin']['html'], 'wpcpm-student--overview' ),
 	count( $overviews['student_admin']['tags'] ),
 ), array( true, 1 ) );
-ck( 'an Administrator viewing the student: each address at the student, and no Events and no Tools, which their views never hold', $maps['student_admin'], array(
+ck( 'an Administrator viewing the student: each address at the student, and no Events, which their views never hold', $maps['student_admin'], array(
 	'wpcpm-module-course' => $student_page . '?wpcpm_view=program&wpcpm_student_view=21',
 	'wpcpm-report-form'   => $student_page . '?wpcpm_view=report&wpcpm_student_view=21',
 	'wpcpm-module-forms'  => $student_page . '?wpcpm_view=report&wpcpm_student_view=21',
@@ -772,6 +775,8 @@ ck( 'an Administrator viewing the student: each address at the student, and no E
 	'wpcpm-module-calls'  => $student_page . '?wpcpm_view=mentor&wpcpm_student_view=21',
 	'wpcpm-tutor'         => $student_page . '?wpcpm_view=ai-mentor&wpcpm_student_view=21',
 	'wpcpm-module-tutor'  => $student_page . '?wpcpm_view=ai-mentor&wpcpm_student_view=21',
+	'wpcpm-tools'         => $student_page . '?wpcpm_view=tools&wpcpm_student_view=21',
+	'wpcpm-module-tools'  => $student_page . '?wpcpm_view=tools&wpcpm_student_view=21',
 ) );
 
 $GLOBALS['tutor'] = false;
@@ -781,7 +786,7 @@ $GLOBALS['tutor']       = true;
 $GLOBALS['tools_on']    = false;
 $GLOBALS['events_show'] = false;
 $plain                  = render_student_page( $student )['map'];
-ck( 'the students\' tools switched off and no event: no Tools and no Events in the map the student\'s Overview prints', is_array( $plain ) ? array( isset( $plain['wpcpm-tools'] ), isset( $plain['wpcpm-module-tools'] ), isset( $plain['wpcpm-sevents'] ) ) : null, array( false, false, false ) );
+ck( 'the students\' offers switched off and no event: no Events in the map the student\'s Overview prints, and the old ways to the tools still at Tools and resources', is_array( $plain ) ? array( isset( $plain['wpcpm-tools'] ), isset( $plain['wpcpm-module-tools'] ), isset( $plain['wpcpm-sevents'] ) ) : null, array( true, true, false ) );
 $GLOBALS['tools_on']    = true;
 $GLOBALS['events_show'] = true;
 

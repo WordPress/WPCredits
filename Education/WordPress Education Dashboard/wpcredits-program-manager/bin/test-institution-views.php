@@ -399,13 +399,13 @@ if ( ! class_exists( 'WPCPM_Semester_Report' ) ) {
 }
 $GLOBALS['shows_asked'] = array();
 $GLOBALS['card_calls']  = array();
-ck( 'a representative', quiet_views( $rec, $rep, false ), array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'events' ) );
+ck( 'a representative', quiet_views( $rec, $rep, false ), array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'events', 'tools' ) );
 // Review Focus 4.
-ck( 'a tutor: no Enroll students, no Events', quiet_views( $rec, $tutor, false ), array( 'overview', 'students', 'reports', 'institution', 'agreement' ) );
+ck( 'a tutor: no Enroll students, no Events', quiet_views( $rec, $tutor, false ), array( 'overview', 'students', 'reports', 'institution', 'agreement', 'tools' ) );
 // Review Focus 3.
-ck( 'a locked school: Overview and Agreement', quiet_views( $rec_locked, $locked, false ), array( 'overview', 'agreement' ) );
-ck( 'an Administrator viewing a school', quiet_views( $rec, $admin, true ), array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators' ) );
-ck( 'an Administrator viewing a locked school', quiet_views( $rec_locked, $admin, true ), array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators' ) );
+ck( 'a locked school: Overview and Agreement, and Tools and resources, which holds nothing of the school\'s', quiet_views( $rec_locked, $locked, false ), array( 'overview', 'agreement', 'tools' ) );
+ck( 'an Administrator viewing a school', quiet_views( $rec, $admin, true ), array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators', 'tools' ) );
+ck( 'an Administrator viewing a locked school', quiet_views( $rec_locked, $admin, true ), array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators', 'tools' ) );
 ck( 'the events list is asked on the reader\'s own settled page alone', $GLOBALS['shows_asked'], array( 'rep' ) );
 $GLOBALS['events_show'] = false;
 ck( 'no event: no Events view', in_array( 'events', quiet_views( $rec, $rep, false ), true ), false );
@@ -417,9 +417,9 @@ ck( 'another school\'s page: no Events view', in_array( 'events', quiet_views( $
 $GLOBALS['import_on'] = false;
 ck( 'enrollment switched off: no Enroll students view', in_array( 'enroll', quiet_views( $rec, $rep, false ), true ), false );
 ck( 'enrollment switched off: an Administrator has no Enroll students view either', in_array( 'enroll', quiet_views( $rec, $admin, true ), true ), false );
-ck( 'the choice lists, enrollment off', quiet_choice(), array( 'overview', 'students', 'reports', 'institution', 'agreement', 'administrators' ) );
+ck( 'the choice lists, enrollment off', quiet_choice(), array( 'overview', 'students', 'reports', 'institution', 'agreement', 'administrators', 'tools' ) );
 $GLOBALS['import_on'] = true;
-ck( 'the choice lists, enrollment on', quiet_choice(), array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators' ) );
+ck( 'the choice lists, enrollment on', quiet_choice(), array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators', 'tools' ) );
 ck( 'views_for draws no card', $GLOBALS['card_calls'], array() );
 ck( 'views_for and choice_views print nothing', $GLOBALS['printed'], '' );
 ck( 'every view a reader gets is a menu view of the page', array_values( array_diff( quiet_views( $rec, $admin, true ), array_merge( array( 'overview' ), array_keys( WPCPM_Institutions_Dashboard::VIEW_CARDS ) ) ) ), array() );
@@ -480,7 +480,7 @@ ck( 'a representative asking for For Administrators is drawn the Overview', quie
 foreach ( array( array( 'wpcpm_view' => 'students' ), array( 'wpcpm_view' => 'enroll' ), array( 'wpcpm_institution_student' => '12' ), array( 'wpcpm_report' => '2026-H1' ), array( 'wpcpm_batch' => '7' ) ) as $q ) {
 	ck( 'a locked school asking ' . http_build_query( $q ) . ' is drawn the Overview', quiet_view( $q, $rec_locked, $locked, false ), 'overview' );
 }
-ck( 'a locked school asking for the Agreement is drawn it', quiet_view( array( 'wpcpm_view' => 'agreement' ), $rec_locked, $locked, false ), 'agreement' );
+ck( 'a locked school asking for the Agreement is drawn it, and Tools and resources too', array( quiet_view( array( 'wpcpm_view' => 'agreement' ), $rec_locked, $locked, false ), quiet_view( array( 'wpcpm_view' => 'tools' ), $rec_locked, $locked, false ) ), array( 'agreement', 'tools' ) );
 // Review Focus 4.
 ck( 'a tutor asking for Enroll students or Events is drawn the Overview', array( quiet_view( array( 'wpcpm_view' => 'enroll' ), $rec, $tutor, false ), quiet_view( array( 'wpcpm_view' => 'events' ), $rec, $tutor, false ), quiet_view( array( 'wpcpm_batch' => '7' ), $rec, $tutor, false ) ), array( 'overview', 'overview', 'overview' ) );
 ck( 'a tutor asking for Semester reports is drawn it', quiet_view( array( 'wpcpm_view' => 'reports' ), $rec, $tutor, false ), 'reports' );
@@ -500,6 +500,8 @@ function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
 function number_format_i18n( $n, $d = 0 ) { return (string) $n; }
 function apply_filters( $tag, $value ) { return $value; }
 function get_page_by_path( $path, $output = null, $type = 'page' ) { return null; }
+function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); }
+function home_url( $path = '' ) { return 'https://example.org' . $path; }
 if ( ! defined( 'DAY_IN_SECONDS' ) ) {
 	define( 'DAY_IN_SECONDS', 86400 );
 }
@@ -516,9 +518,10 @@ class WPCPM_Institution_Assignment { public static function contact_of( $record 
 class WPCPM_Test_Institutions { public static function label( $name, $judged ) { return (string) $name; } }
 class WPCPM_Handbook_Assistant {
 	const INSTITUTION_GUIDE_PATH = 'institution-guide';
-	public static function guides() { return array( 'institution' => array( 'url' => 'https://example.org/institution-guide/', 'slack' => 'https://example.org/slack' ) ); }
+	public static function guides() { return array( 'institution' => array( 'label' => 'Institution guide', 'url' => 'https://example.org/institution-guide/', 'slack' => 'https://example.org/slack', 'chat' => 'Ask in the WordPress Credits Slack channel' ) ); }
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 
 /** `menu_args( $view )` as one reader, with one address's arguments; anything printed kept apart. */
 function menu_of( $view, $user, $manage, array $get = array() ) {
@@ -541,7 +544,7 @@ function menu_rows( array $args ) {
 function help_current( array $args ) {
 	return array_column( array_filter( $args['help'], function ( $i ) { return ! empty( $i['current'] ); } ), 'label' );
 }
-$labels = array( 'overview' => 'Overview', 'students' => 'Students', 'enroll' => 'Enroll students', 'reports' => 'Semester reports', 'institution' => 'Your institution', 'agreement' => 'Agreement', 'events' => 'Events', 'administrators' => 'For Administrators' );
+$labels = array( 'overview' => 'Overview', 'students' => 'Students', 'enroll' => 'Enroll students', 'reports' => 'Semester reports', 'institution' => 'Your institution', 'agreement' => 'Agreement', 'events' => 'Events', 'administrators' => 'For Administrators', 'tools' => 'Tools and resources' );
 /** What `menu_rows()` gives for these views, none counted and none current. */
 function rows_for( array $views ) {
 	global $labels;
@@ -555,16 +558,16 @@ $GLOBALS['printed']     = '';
 
 $guide = menu_of( 'guide', $rep, false );
 ck( 'menu_args( guide ): the page is institution-guide', $guide['page'], 'institution-guide' );
-ck( 'a representative\'s guide menu: their views, nothing waiting, no view current', menu_rows( $guide ), rows_for( array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'events' ) ) );
+ck( 'a representative\'s guide menu: their views, nothing waiting, no view current', menu_rows( $guide ), rows_for( array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'events', 'tools' ) ) );
 ck( 'and the Institution guide is the current item', help_current( $guide ), array( 'Institution guide' ) );
 ck( 'a representative\'s links name no school', count( array_filter( array_column( $guide['groups'][0]['items'], 'url' ), function ( $u ) { return false !== strpos( $u, 'wpcpm_institution_view' ); } ) ), 0 );
 ck( 'a member whose address names another school gets their own school\'s menu', menu_rows( menu_of( 'guide', $rep, false, array( 'wpcpm_institution_view' => $other ) ) ), menu_rows( $guide ) );
-ck( 'a tutor\'s guide menu is a tutor\'s views', menu_rows( menu_of( 'guide', $tutor, false ) ), rows_for( array( 'overview', 'students', 'reports', 'institution', 'agreement' ) ) );
-ck( 'a locked school\'s guide menu is the Overview and the Agreement', menu_rows( menu_of( 'guide', $locked, false ) ), rows_for( array( 'overview', 'agreement' ) ) );
+ck( 'a tutor\'s guide menu is a tutor\'s views', menu_rows( menu_of( 'guide', $tutor, false ) ), rows_for( array( 'overview', 'students', 'reports', 'institution', 'agreement', 'tools' ) ) );
+ck( 'a locked school\'s guide menu is the Overview, the Agreement and Tools and resources', menu_rows( menu_of( 'guide', $locked, false ) ), rows_for( array( 'overview', 'agreement', 'tools' ) ) );
 
 $named = menu_of( 'guide', $admin, true, array( 'wpcpm_institution_view' => $rec ) );
 $urls  = array_column( $named['groups'][0]['items'], 'url' );
-ck( 'an Administrator whose address names the school: its views', menu_rows( $named ), rows_for( array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators' ) ) );
+ck( 'an Administrator whose address names the school: its views', menu_rows( $named ), rows_for( array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators', 'tools' ) ) );
 ck( 'and every item keeps the school', array( count( $urls ) > 0, count( array_filter( $urls, function ( $u ) use ( $rec ) { return false !== strpos( $u, 'wpcpm_institution_view=' . $rec ); } ) ) === count( $urls ) ), array( true, true ) );
 
 $none = menu_of( 'guide', $admin, true );

@@ -3199,6 +3199,12 @@ blockquote.wpcpm-ui-note {
 	min-width: 0;
 }
 
+/* The mark of a link that leaves the site, after the name (1.123.149): centered on the name's line, which keeps its 20px. */
+.wpcpm-ui-list__name > svg {
+	margin-inline-start: 6px;
+	vertical-align: -3px;
+}
+
 .wpcpm-ui-list__facts {
 	color: var( --wpcpm-f-muted );
 	font: 400 14px/20px var( --wpcpm-f-sans );

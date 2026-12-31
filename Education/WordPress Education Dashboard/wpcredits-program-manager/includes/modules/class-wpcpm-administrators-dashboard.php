@@ -96,6 +96,8 @@ final class WPCPM_Administrators_Dashboard {
 	 * thing they are about, whether the site keeps the record or not (1.123.144).
 	 */
 	const VIEW_SETTINGS = 'settings';
+	/** Tools and resources, `WPCPM_Resources`: at the same address on all five dashboards. */
+	const VIEW_TOOLS = 'tools';
 	/**
 	 * The Mentor applications view, at `?wpcpm_view=mentor-applications`, drawn by `WPCPM_Mentor_Applications_View`: what
 	 * people who want to mentor wrote, and the decision on each, once the site keeps the record (1.123.141).
@@ -469,6 +471,8 @@ final class WPCPM_Administrators_Dashboard {
 						},
 					)
 				);
+			} elseif ( self::VIEW_TOOLS === $view ) {
+				WPCPM_Resources_View::render( self::people_frame() );
 			} elseif ( self::VIEW_MENTOR_APPLICATIONS === $view ) {
 				WPCPM_Mentor_Applications_View::render( self::people_frame() );
 			} elseif ( self::VIEW_SPONSORS === $view ) {
@@ -543,6 +547,7 @@ final class WPCPM_Administrators_Dashboard {
 			self::VIEW_MENTOR_APPLICATIONS => 'WPCPM_Mentor_Applications_View',
 			self::VIEW_SPONSORS            => 'WPCPM_Sponsors_View',
 			self::VIEW_SPONSOR_OFFERS      => 'WPCPM_Sponsor_Offers_View',
+			self::VIEW_TOOLS               => 'WPCPM_Resources_View',
 		);
 		$class = $views[ (string) $view ] ?? '';
 
@@ -562,6 +567,7 @@ final class WPCPM_Administrators_Dashboard {
 		switch ( (string) $view ) {
 			case self::VIEW_REFERENCE:
 			case self::VIEW_STUDENTS:
+			case self::VIEW_TOOLS:
 				return true;
 			case 'cohort-timeline':
 				return class_exists( 'WPCPM_Cohort_Timeline_View' );
@@ -1136,6 +1142,11 @@ final class WPCPM_Administrators_Dashboard {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), (string) get_permalink( $newest[0] ), 'inbox', array( 'current' => self::VIEW_UPDATES === $view ) );
 		}
 
+		// Not on the guide or an update while the dashboard has no page: the page being read would be the address then.
+		if ( '' !== self::page_url() || ! in_array( $view, array( self::VIEW_GUIDE, self::VIEW_UPDATES ), true ) ) {
+			$items[] = WPCPM_Resources::item( self::view_url( self::VIEW_TOOLS ), self::VIEW_TOOLS === $view );
+		}
+
 		// Settings, the last of the dashboard's own pages (1.123.144). What stays in wp-admin is then named by its three tabs,
 		// so that no two rows are called Settings.
 		$settings = self::is_view( self::VIEW_SETTINGS );
@@ -1186,18 +1197,13 @@ final class WPCPM_Administrators_Dashboard {
 		// What the page is for, at length, is in the Administrator guide, which bin/build-docs.php builds from
 		// docs/sections/ and which is published as the site's own /administrator-guide/ page: the menu's help
 		// links it while it is published.
-		$help  = array();
-		$guide = get_page_by_path( 'administrator-guide' );
-
-		if ( $guide instanceof WP_Post && 'publish' === $guide->post_status ) {
-			$help[] = WPCPM_Dashboard_Frame::item( __( 'Administrator guide', 'wpcredits-program-manager' ), (string) get_permalink( $guide ), 'book', array( 'current' => self::VIEW_GUIDE === $view ) );
-		}
-
-		$help[] = WPCPM_Dashboard_Frame::item( __( 'WordPress Credits handbook', 'wpcredits-program-manager' ), 'https://make.wordpress.org/community/handbook/education/credits/', 'file' );
-
-		$guides = class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array();
-		$slack  = isset( $guides['administrator']['slack'] ) ? trim( (string) $guides['administrator']['slack'] ) : '';
-		$help   = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( __( '#wpcredits on Slack', 'wpcredits-program-manager' ), $slack ) );
+		$help = WPCPM_Resources::help(
+			'administrator',
+			array(
+				'on_guide' => self::VIEW_GUIDE === $view,
+				'channel'  => __( '#wpcredits on Slack', 'wpcredits-program-manager' ),
+			)
+		);
 
 		// No `context`: it named the page again above the menu, under the page's own H1 (the owner, 11
 		// November 2026: "Duplicated"). The menu's label still names it for a screen reader.

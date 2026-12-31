@@ -339,6 +339,37 @@ class WPCPM_Roles {
 	const CAP_MANAGE       = 'wpcpm_manage_program';
 }
 
+/** Who a person is. Here an account's role says it; bin/test-resources.php holds the real answer and who differs. */
+class WPCPM_Notices {
+	public static function applies_to( $slug, $user = null ) {
+		return in_array( 'wpcpm_' . $slug, (array) $user->roles, true );
+	}
+}
+
+class WPCPM_Mentors_Dashboard {
+	public static function is_active_mentor( $user = null ) {
+		return WPCPM_Notices::applies_to( 'mentor', $user );
+	}
+}
+
+class WPCPM_Institution_Members {
+	public static function institution_of( $user = null ) {
+		return 'recEXA00000000001';
+	}
+}
+
+class WPCPM_Institution_Agreement {
+	public static function is_settled( $record ) {
+		return true;
+	}
+}
+
+class WPCPM_Sponsor_Members {
+	public static function is_member( $user = null ) {
+		return in_array( WPCPM_Roles::ROLE_SPONSOR, (array) $user->roles, true );
+	}
+}
+
 /**
  * The AI Mentor's gate: `$GLOBALS['chat']` lists the accounts it lets in; `$GLOBALS['tutor_on']` says Need help? started
  * it. The suite's provider check has lapsed: `may_chat()` asks the provider for its models then, as the real one does
@@ -515,6 +546,7 @@ class WPCPM_Updates {
 }
 
 require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-text.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center-content.php';
 require WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center-routes.php';
 require WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center.php';
@@ -650,9 +682,9 @@ $unread              = array( holds( 2 ), holds( 6 ), holds( 3 ) );
 world();
 ck( 'F5: the own guide is one the account may read, its role\'s first, then the first it may read: a student who cannot read the Student guide gets none, an Administrator who cannot read the Administrator guide the Student guide, a mentor who reads only the Institution guide that one',
     array_column( $unread, 'guide' ), array( '', 'student', 'institution' ) );
-ck( 'and with none, no guide link: not in More resources, not in More, not on the button',
+ck( 'and with none, no guide link: not in More resources, which keeps the student\'s other lines, not in More, not on the button',
     array( labels( $unread[0]['resources'] ), labels( $unread[0]['more'] ), $unread[0]['guide_url'] ?? 'no guide_url' ),
-    array( array( 'Frequently asked questions' ), array(), '' ) );
+    array( array( 'Program updates', 'Frequently asked questions', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack' ), array(), '' ) );
 
 echo "\n=== The AI Mentor, Need help? and the button's label ===\n";
 

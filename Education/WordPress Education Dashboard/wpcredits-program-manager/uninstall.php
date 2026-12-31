@@ -48,6 +48,8 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-presence.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-plain-text.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-list-state.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-slack.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-resources-store.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-resources.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-wporg-profile.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-program.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-icons.php';
@@ -310,6 +312,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-record-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-record-form.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-offers-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-resources-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-administrators-cards.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-cohort-timeline.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-cohort-timeline-view.php';
@@ -407,6 +410,9 @@ delete_option( WPCPM_Settings_Screen::OPT_GUIDE_MOVED );
 delete_option( WPCPM_Privacy_Guard::OPT_VERSION );
 // Each track's private course invitation link (#298).
 delete_option( WPCPM_Track_Invites::OPTION );
+// What Administrators added to Tools and resources and hid there (1.123.149).
+delete_option( WPCPM_Resources_Store::OPTION );
+delete_option( WPCPM_Resources_Store::LOCK );
 
 // A student's last report save, last Airtable edit and "we've already talked" stamp.
 delete_metadata( 'user', 0, WPCPM_Student_Activity::META_REPORT, '', true );

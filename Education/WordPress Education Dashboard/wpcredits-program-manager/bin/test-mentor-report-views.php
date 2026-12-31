@@ -164,7 +164,7 @@ foreach ( array( 'overview', 'students', 'calls', 'availability', 'events', 'too
 }
 
 $base = array( 'overview', 'students', 'calls', 'availability' );
-ck( 'optional classes can be absent', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), $base );
+ck( 'optional classes can be absent', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), array_merge( $base, array( 'tools' ) ) );
 
 // Conditional declarations let the earlier case run without the optional classes.
 if ( true ) {
@@ -183,33 +183,40 @@ if ( true ) {
 	}
 }
 WPCPM_Mentors_Dashboard::forget();
-$all = array_merge( $base, array( 'events', 'tools' ) );
+$all    = array_merge( $base, array( 'events', 'tools' ) );
+$shared = array_merge( $base, array( 'tools' ) );
 ck( 'the mentor\'s own views', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), $all );
 ck( 'the mentor\'s own views are memoized', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), $all );
 ck( 'events are asked once for the viewer', WPCPM_Sponsor_Event_List::$asked, array( 7 ) );
-ck( 'offers are asked once for the mentor audience and viewer', WPCPM_Sponsor_Tools::$asked, array( array( 'mentors', 7 ) ) );
-ck( 'an Administrator gets no Events and no Tools', WPCPM_Mentors_Dashboard::views_for( $mentor, $admin, true ), $base );
-ck( 'another mentor gets only the base views', WPCPM_Mentors_Dashboard::views_for( $mentor, $other, false ), $base );
-ck( 'the memo separates mentors for the same viewer', WPCPM_Mentors_Dashboard::views_for( $other, $mentor, false ), $base );
+ck( 'no offer is asked for: Tools and resources is there with or without one', WPCPM_Sponsor_Tools::$asked, array() );
+ck( 'an Administrator gets no Events, and Tools and resources', WPCPM_Mentors_Dashboard::views_for( $mentor, $admin, true ), $shared );
+ck( 'another mentor gets only the shared views', WPCPM_Mentors_Dashboard::views_for( $mentor, $other, false ), $shared );
+ck( 'the memo separates mentors for the same viewer', WPCPM_Mentors_Dashboard::views_for( $other, $mentor, false ), $shared );
 ck( 'an Administrator who mentors has their own optional views', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, true ), $all );
 WPCPM_Sponsor_Event_List::$show = false;
 WPCPM_Mentors_Dashboard::forget();
 ck( 'no event listed, no Events', in_array( 'events', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), true ), false );
-ck( 'an event change keeps the offers view', in_array( 'tools', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), true ), true );
+ck( 'an event change keeps Tools and resources', in_array( 'tools', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), true ), true );
 WPCPM_Sponsor_Event_List::$show = true;
-// The mentors' switch off: offers may be live for the Administrators, but the view would print nothing, so the menu
-// does not list it (owner's demo copy, 14 Dec 2026: the item opened on "Nothing to show here yet.").
+// Tools and resources holds the mentor's guide, FAQ and channel, so it never opens on "Nothing to show here yet.", with
+// the offers switched off or with none listed (1.123.149).
 WPCPM_Sponsor_Tools::$on = false;
 WPCPM_Mentors_Dashboard::forget();
-ck( 'offers listed but the mentors\' section switched off, no Tools', in_array( 'tools', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), true ), false );
+ck( 'the mentors\' offers switched off leave it in', in_array( 'tools', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), true ), true );
 WPCPM_Sponsor_Tools::$on = true;
 WPCPM_Sponsor_Tools::$offers = array();
 WPCPM_Mentors_Dashboard::forget();
-ck( 'no offer listed, no Tools', in_array( 'tools', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), true ), false );
+ck( 'and so does no offer listed', in_array( 'tools', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), true ), true );
 ck( 'an offer change keeps the events view', in_array( 'events', WPCPM_Mentors_Dashboard::views_for( $mentor, $mentor, false ), true ), true );
 $_GET = array( 'wpcpm_view' => 'tools' );
+ck( 'an Administrator opens Tools and resources as the mentor has it', WPCPM_Mentors_Dashboard::view( $mentor, $admin, true ), 'tools' );
+$_GET = array( 'wpcpm_view' => 'events' );
 ck( 'a view the reader may not open is the Overview', WPCPM_Mentors_Dashboard::view( $mentor, $admin, true ), 'overview' );
+WPCPM_Sponsor_Event_List::$show = false;
+WPCPM_Mentors_Dashboard::forget();
 ck( 'an unavailable own view is the Overview', WPCPM_Mentors_Dashboard::view( $mentor, $mentor, false ), 'overview' );
+WPCPM_Sponsor_Event_List::$show = true;
+WPCPM_Mentors_Dashboard::forget();
 $_GET = array( 'wpcpm_student' => 'recEXA00000000001' );
 ck( 'an inferred allowed view opens', WPCPM_Mentors_Dashboard::view( $mentor, $mentor, false ), 'students' );
 $_GET = array( 'wpcpm_view' => 'calls' );

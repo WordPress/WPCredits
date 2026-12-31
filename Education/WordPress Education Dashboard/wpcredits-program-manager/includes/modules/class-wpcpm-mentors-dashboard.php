@@ -777,6 +777,19 @@ class WPCPM_Mentors_Dashboard {
 	}
 
 	/**
+	 * What keeps the mentor an Administrator is looking at in the address of a page of its own that draws in this page's
+	 * frame: the Mentor guide and the program's updates. The Student Report Card's twin is its `keeper()`.
+	 *
+	 * @param int $who Mentor ID for somebody else's card, or 0.
+	 * @return callable An address => the same with the mentor. Not escaped.
+	 */
+	private static function keeper( int $who ): callable {
+		return static function ( string $url ) use ( $who ): string {
+			return $who > 0 ? (string) add_query_arg( self::MENTOR_ARG, $who, $url ) : $url;
+		};
+	}
+
+	/**
 	 * The reader's views in menu order, memoized for the mentor and viewer until forget().
 	 * The Institution's twin is WPCPM_Institutions_Dashboard::views_for().
 	 *
@@ -791,17 +804,12 @@ class WPCPM_Mentors_Dashboard {
 		if ( ! isset( self::$memo[ $key ] ) ) {
 			$views = array( self::VIEW_OVERVIEW, self::VIEW_STUDENTS, self::VIEW_CALLS, self::VIEW_AVAILABILITY );
 
-			if ( (int) $mentor->ID === (int) $viewer->ID ) {
-				if ( class_exists( 'WPCPM_Sponsor_Event_List' ) && WPCPM_Sponsor_Event_List::shows( $viewer ) ) {
-					$views[] = self::VIEW_EVENTS;
-				}
-
-				// Listed only when the view will print something: the mentors' section switched on (render() asks the
-				// same) and an offer listed for this mentor.
-				if ( class_exists( 'WPCPM_Sponsor_Tools' ) && WPCPM_Sponsor_Tools::enabled( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS ) && ! empty( WPCPM_Sponsor_Tools::offers_for( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, $viewer ) ) ) {
-					$views[] = self::VIEW_TOOLS;
-				}
+			if ( (int) $mentor->ID === (int) $viewer->ID && class_exists( 'WPCPM_Sponsor_Event_List' ) && WPCPM_Sponsor_Event_List::shows( $viewer ) ) {
+				$views[] = self::VIEW_EVENTS;
 			}
+
+			// Tools and resources, at the address the sponsors' tools had, is everybody's, whether offers are open or not.
+			$views[] = self::VIEW_TOOLS;
 
 			self::$memo[ $key ] = $views;
 		}
@@ -1335,7 +1343,6 @@ class WPCPM_Mentors_Dashboard {
 			self::VIEW_CALLS        => array( __( 'Calls', 'wpcredits-program-manager' ), 'chat' ),
 			self::VIEW_AVAILABILITY => array( __( 'Availability', 'wpcredits-program-manager' ), 'timeline' ),
 			self::VIEW_EVENTS       => array( __( 'Events', 'wpcredits-program-manager' ), 'calendar' ),
-			self::VIEW_TOOLS        => array( __( 'Tools', 'wpcredits-program-manager' ), 'tag' ),
 		);
 		$items  = array();
 
@@ -1363,28 +1370,20 @@ class WPCPM_Mentors_Dashboard {
 		$newest = class_exists( 'WPCPM_Updates' ) ? WPCPM_Updates::posts( 1, 'mentor' ) : array();
 
 		if ( ! empty( $newest ) ) {
-			$url = (string) get_permalink( $newest[0] );
-
-			if ( $who > 0 ) {
-				$url = (string) add_query_arg( self::MENTOR_ARG, $who, $url );
-			}
-
-			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), $url, 'inbox', array( 'current' => self::VIEW_UPDATES === $current ) );
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), self::keeper( $who )( (string) get_permalink( $newest[0] ) ), 'inbox', array( 'current' => self::VIEW_UPDATES === $current ) );
 		}
 
-		$help   = array();
-		$guides = class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array();
-		$guide  = isset( $guides['mentor'] ) && is_array( $guides['mentor'] ) ? $guides['mentor'] : array();
-		$url    = isset( $guide['url'] ) ? trim( (string) $guide['url'] ) : '';
-
-		if ( '' !== $url ) {
-			$help[] = WPCPM_Dashboard_Frame::item( __( 'Mentor guide', 'wpcredits-program-manager' ), $url, 'book', array( 'current' => self::VIEW_GUIDE === $current ) );
+		if ( in_array( self::VIEW_TOOLS, $views, true ) ) {
+			$items[] = WPCPM_Resources::item( self::view_url( self::VIEW_TOOLS, $who ), self::VIEW_TOOLS === $current );
 		}
 
-		$slack = isset( $guide['slack'] ) ? trim( (string) $guide['slack'] ) : '';
-		$chat  = isset( $guide['chat'] ) ? trim( (string) $guide['chat'] ) : '';
-
-		$help = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( $chat, $slack ) );
+		$help = WPCPM_Resources::help(
+			'mentor',
+			array(
+				'on_guide' => self::VIEW_GUIDE === $current,
+				'keep'     => self::keeper( $who ),
+			)
+		);
 
 		$pages = array(
 			self::VIEW_GUIDE   => self::FRAME_PAGE . '-guide',
@@ -1917,7 +1916,7 @@ class WPCPM_Mentors_Dashboard {
 			self::VIEW_CALLS        => array( __( 'Calls', 'wpcredits-program-manager' ), __( 'Upcoming calls and group sessions, and the planner for new sessions.', 'wpcredits-program-manager' ) ),
 			self::VIEW_AVAILABILITY => array( __( 'Availability', 'wpcredits-program-manager' ), __( 'The hours students can pick for a call.', 'wpcredits-program-manager' ) ),
 			self::VIEW_EVENTS       => array( __( 'Events', 'wpcredits-program-manager' ), __( 'Events the program\'s sponsors host for mentors.', 'wpcredits-program-manager' ) ),
-			self::VIEW_TOOLS        => array( __( 'Tools', 'wpcredits-program-manager' ), __( 'Offers from the program\'s sponsors for mentors.', 'wpcredits-program-manager' ) ),
+			self::VIEW_TOOLS        => array( WPCPM_Resources::title(), WPCPM_Resources::lede() ),
 		);
 
 		if ( isset( $heads[ $view ] ) ) {
@@ -1956,11 +1955,18 @@ class WPCPM_Mentors_Dashboard {
 				break;
 
 			case self::VIEW_TOOLS:
-				// Tools from our sponsors, when the program switched the mentors' section on and the viewer is the
-				// mentor whose card this is (spec 6.5): never on a manager's view.
-				if ( class_exists( 'WPCPM_Sponsor_Tools' ) && $viewer->ID === $mentor->ID ) {
-					WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, $viewer );
-				}
+				// The sponsors' offers and the codes are the mentor's own: never drawn on a manager's view (spec 6.5).
+				$offers = static function ( string $level ) use ( $viewer, $mentor ): string {
+					ob_start();
+
+					if ( class_exists( 'WPCPM_Sponsor_Tools' ) && $viewer->ID === $mentor->ID ) {
+						WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, $viewer, $level );
+					}
+
+					return (string) ob_get_clean();
+				};
+
+				echo WPCPM_Resources::page( 'mentor', $viewer, (int) $viewer->ID === (int) $mentor->ID, self::keeper( self::managed_mentor( (int) $mentor->ID ) ), $offers ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class, and by the offers' own drawing.
 				break;
 		}
 

@@ -59,6 +59,8 @@ class WPCPM_Institutions_Dashboard {
 	const VIEW_AGREEMENT      = 'agreement';
 	const VIEW_EVENTS         = 'events';
 	const VIEW_ADMINISTRATORS = 'administrators';
+	/** Tools and resources, `WPCPM_Resources`: at the same address on all five dashboards. */
+	const VIEW_TOOLS = 'tools';
 	/** The guide and the program's updates, pages of their own drawn in this page's frame. */
 	const VIEW_GUIDE   = 'guide';
 	const VIEW_UPDATES = 'updates';
@@ -115,6 +117,7 @@ class WPCPM_Institutions_Dashboard {
 		'agreement'      => array( 'agreement' ),
 		'events'         => array( 'sevents' ),
 		'administrators' => array( 'talks', 'for-administrators', 'admin-answers', 'admin-history' ),
+		'tools'          => array(),
 	);
 
 	/**
@@ -876,6 +879,8 @@ class WPCPM_Institutions_Dashboard {
 			$views[] = self::VIEW_ADMINISTRATORS;
 		}
 
+		$views[] = self::VIEW_TOOLS;
+
 		return $views;
 	}
 
@@ -897,7 +902,7 @@ class WPCPM_Institutions_Dashboard {
 			$views[] = self::VIEW_REPORTS;
 		}
 
-		return array_merge( $views, array( self::VIEW_INSTITUTION, self::VIEW_AGREEMENT, self::VIEW_ADMINISTRATORS ) );
+		return array_merge( $views, array( self::VIEW_INSTITUTION, self::VIEW_AGREEMENT, self::VIEW_ADMINISTRATORS, self::VIEW_TOOLS ) );
 	}
 
 	/**
@@ -1791,8 +1796,9 @@ class WPCPM_Institutions_Dashboard {
 		$views = self::views_for( $record, $viewer, $can_manage );
 
 		// The locked branch, whatever the menu worked out: a school whose agreement is not settled is drawn the
-		// Overview or the Agreement and nothing else (Review Focus 3).
-		if ( $locked && ! in_array( $view, array( self::VIEW_OVERVIEW, self::VIEW_AGREEMENT ), true ) ) {
+		// Overview or the Agreement and nothing else of its own (Review Focus 3). Tools and resources holds nothing of a
+		// school's: its links are the built-in ones alone until the agreement is accepted (`WPCPM_Resources::groups()`).
+		if ( $locked && ! in_array( $view, array( self::VIEW_OVERVIEW, self::VIEW_AGREEMENT, self::VIEW_TOOLS ), true ) ) {
 			$view = self::VIEW_OVERVIEW;
 		}
 
@@ -1845,7 +1851,7 @@ class WPCPM_Institutions_Dashboard {
 
 	/**
 	 * The menu: the reader's views in their order (`views_for()`), each beside the count of what waits in it as the
-	 * frame's red tag, the Overview's the sum; then Program updates while institutions may read one; under Help the
+	 * frame's red tag, the Overview's the sum; then Program updates while institutions may read one, and Tools and resources; under Help the
 	 * Institution guide, the program's Slack channel with how to join it, and the assigned Administrator's address.
 	 * The Ask box is the frame's own. An Administrator's links keep the school they look at; a member's name none.
 	 * The Sponsor Dashboard's twin is `WPCPM_Sponsors_Dashboard::frame_args()`.
@@ -1905,26 +1911,20 @@ class WPCPM_Institutions_Dashboard {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), self::keep_institution( (string) get_permalink( $newest[0] ), $managed ), 'inbox', array( 'current' => self::VIEW_UPDATES === $view ) );
 		}
 
-		$help   = array();
-		$guides = class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array();
-		$guide  = isset( $guides['institution'] ) && is_array( $guides['institution'] ) ? $guides['institution'] : array();
-		$url    = isset( $guide['url'] ) ? trim( (string) $guide['url'] ) : '';
-
-		if ( '' !== $url ) {
-			// The site's own Institution guide draws in this page's frame, so it keeps the school; the handbook's
-			// page, the address until this site publishes its own, is another site's and is linked as it is.
-			$own = get_page_by_path( WPCPM_Handbook_Assistant::INSTITUTION_GUIDE_PATH );
-
-			if ( $own instanceof WP_Post && 'publish' === $own->post_status && (string) get_permalink( $own ) === $url ) {
-				$url = self::keep_institution( $url, $managed );
-			}
-
-			$help[] = WPCPM_Dashboard_Frame::item( __( 'Institution guide', 'wpcredits-program-manager' ), $url, 'book', array( 'current' => self::VIEW_GUIDE === $view ) );
+		if ( in_array( self::VIEW_TOOLS, $views, true ) ) {
+			$items[] = WPCPM_Resources::item( self::view_url( self::VIEW_TOOLS, $managed ), self::VIEW_TOOLS === $view );
 		}
 
-		$slack = isset( $guide['slack'] ) ? trim( (string) $guide['slack'] ) : '';
-
-		$help = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( __( '#wpcredits on Slack', 'wpcredits-program-manager' ), $slack ) );
+		$help = WPCPM_Resources::help(
+			'institution',
+			array(
+				'on_guide' => self::VIEW_GUIDE === $view,
+				'channel'  => __( '#wpcredits on Slack', 'wpcredits-program-manager' ),
+				'keep'     => static function ( string $url ) use ( $managed ): string {
+					return self::keep_institution( $url, $managed );
+				},
+			)
+		);
 
 		// Write to the program: the Administrator the school is assigned to, while one is and has an address.
 		$contact = '' !== $record ? WPCPM_Institution_Assignment::contact_of( $record ) : null;
@@ -2470,6 +2470,27 @@ class WPCPM_Institutions_Dashboard {
 	 * @param WP_User $viewer  The person looking.
 	 */
 	private static function render_view( string $view, string $record, array $context, WP_User $viewer ): void {
+		if ( self::VIEW_TOOLS === $view ) {
+			$managed = ! empty( $context['can_manage'] ) ? $record : '';
+
+			self::render_head( esc_html( WPCPM_Resources::title() ), WPCPM_Resources::lede() );
+
+			$rows = WPCPM_Resources::page(
+				'institution',
+				$viewer,
+				(string) WPCPM_Institution_Members::institution_of( $viewer ) === $record,
+				static function ( string $url ) use ( $managed ): string {
+					return self::keep_institution( $url, $managed );
+				},
+				null,
+				$record
+			);
+
+			echo $rows; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class.
+
+			return;
+		}
+
 		$leads = self::leads();
 		$heads = array(
 			self::VIEW_STUDENTS       => array( __( 'Students', 'wpcredits-program-manager' ), __( 'Your students on the program, by cohort and by where they are, with the list you can download.', 'wpcredits-program-manager' ) ),

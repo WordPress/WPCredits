@@ -215,9 +215,8 @@ final class WPCPM_Sponsor_Tools {
 
 		// 3. The section is switched on for the audience they claim as: `tools_students` for a
 		// student, `tools_mentors` for a mentor, and always on for a manager, who has no switch.
-		// Nothing asked this before, so a form drawn while the switch was on still took a code
-		// after it was turned off, and the section then rendered nothing at all: the person could
-		// never read the code they had just been given (deep check FOFFR-2).
+		// Asked where the code is taken as well as where the offers are listed, since a form drawn
+		// while the switch was on still posts after it was turned off (deep check FOFFR-2).
 		if ( ! self::enabled( $kind ) ) {
 			return 'off';
 		}
@@ -390,26 +389,26 @@ final class WPCPM_Sponsor_Tools {
 	}
 
 	/**
-	 * The section, on a person's own card. Echoes nothing when the audience's switch is off or
-	 * there is nothing to show: no live offer open to them, no claim of theirs, no flash. On a
+	 * The section, on a person's own card. Echoes nothing when there is nothing to show: no live offer
+	 * open to them, no claim of theirs, no flash. While the audience's switch is off no offer is listed,
+	 * and the codes they already claimed stay (1.123.149). On a
 	 * surface that is on it draws today's offers under its view's group title, its buttons the button part.
-	 * The Report Cards also draw the offers and codes as shared rows while their surface is on.
+	 * The Report Cards also draw the offers and codes as shared rows while their surface is on, and the section's address
+	 * (`ANCHOR`) is then on the heading over it, which `WPCPM_Resources::page()` draws.
 	 *
 	 * @param string           $audience One of the AUDIENCE_* constants: whose card this is.
 	 * @param int|WP_User|null $viewer   The person whose card it is.
+	 * @param string           $level    The level of the heading Your codes on the Report Cards, one step under the heading
+	 *                                   over the section.
 	 */
-	public static function render( $audience, $viewer ) {
-		if ( ! self::enabled( $audience ) ) {
-			return;
-		}
-
+	public static function render( $audience, $viewer, $level = 'h4' ) {
 		$viewer = WPCPM_Roles::resolve_user( $viewer );
 
 		if ( ! $viewer instanceof WP_User || ! $viewer->exists() ) {
 			return;
 		}
 
-		$offers = self::offers_for( $audience, $viewer );
+		$offers = self::enabled( $audience ) ? self::offers_for( $audience, $viewer ) : array();
 		$claims = WPCPM_Sponsor_Claims::claims_of( $viewer->ID );
 		$flash  = WPCPM_Flash::take( self::FLASH, $viewer->ID );
 
@@ -418,7 +417,7 @@ final class WPCPM_Sponsor_Tools {
 		}
 
 		if ( class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface() ) {
-			self::render_card_parts( $offers, $claims, $flash, $viewer );
+			self::render_card_parts( $offers, $claims, $flash, $viewer, (string) $level );
 			return;
 		}
 
@@ -493,17 +492,11 @@ final class WPCPM_Sponsor_Tools {
 	 * @param array   $claims Their claims, including ended offers.
 	 * @param mixed   $flash  The outcome taken for this person.
 	 * @param WP_User $viewer The person looking.
+	 * @param string  $level  As `render()` takes it.
 	 */
-	private static function render_card_parts( array $offers, array $claims, $flash, WP_User $viewer ) {
-		echo '<section class="wpcpm-ui-block" id="wpcpm-tools">';
+	private static function render_card_parts( array $offers, array $claims, $flash, WP_User $viewer, string $level ) {
+		echo '<section class="wpcpm-ui-block">';
 		self::render_message( $flash );
-		foreach ( array_keys( $claims ) as $offer_id ) {
-			$code = WPCPM_Sponsor_Claims::code_for( $viewer->ID, array( 'id' => (int) $offer_id ) );
-			if ( '' !== $code && ! preg_match( '#^https?://#i', $code ) ) {
-				echo WPCPM_UI::intro( __( 'Press a code, or press Enter or Space on it, to select the whole code.', 'wpcredits-program-manager' ), 'muted', self::HINT_ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the part.
-				break;
-			}
-		}
 		if ( empty( $offers ) ) {
 			echo WPCPM_UI::note( __( 'No offer is open to you right now. What you already claimed is below.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the part.
 		} else {
@@ -516,7 +509,15 @@ final class WPCPM_Sponsor_Tools {
 			echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
 		}
 		if ( ! empty( $claims ) ) {
-			echo WPCPM_UI::heading( __( 'Your codes', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the part.
+			echo WPCPM_UI::heading( __( 'Your codes', 'wpcredits-program-manager' ), $level ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the part.
+			// How to select a code, once and right over the codes, while one of them is a button and not a link.
+			foreach ( array_keys( $claims ) as $offer_id ) {
+				$code = WPCPM_Sponsor_Claims::code_for( $viewer->ID, array( 'id' => (int) $offer_id ) );
+				if ( '' !== $code && ! preg_match( '#^https?://#i', $code ) ) {
+					echo WPCPM_UI::intro( __( 'Press a code, or press Enter or Space on it, to select the whole code.', 'wpcredits-program-manager' ), 'muted', self::HINT_ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the part.
+					break;
+				}
+			}
 			echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
 			foreach ( $claims as $offer_id => $claim ) {
 				$offer = WPCPM_Sponsor_Offers::read( (int) $offer_id );

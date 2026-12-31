@@ -396,15 +396,12 @@ class WPCPM_Students_Dashboard {
 			$views[] = self::VIEW_AI_MENTOR;
 		}
 
-		if ( (int) $viewer->ID === (int) $student->ID ) {
-			if ( WPCPM_Sponsor_Event_List::shows( $viewer ) ) {
-				$views[] = self::VIEW_EVENTS;
-			}
-
-			if ( WPCPM_Sponsor_Tools::enabled( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS ) ) {
-				$views[] = self::VIEW_TOOLS;
-			}
+		if ( (int) $viewer->ID === (int) $student->ID && WPCPM_Sponsor_Event_List::shows( $viewer ) ) {
+			$views[] = self::VIEW_EVENTS;
 		}
+
+		// Tools and resources, at the address the sponsors' tools had, is everybody's, whether offers are open or not.
+		$views[] = self::VIEW_TOOLS;
 
 		self::$memo[ $key ] = $views;
 
@@ -768,7 +765,7 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
-	 * Each view's menu words and icon.
+	 * Each view's menu words and icon; Tools and resources has its own (`WPCPM_Resources::item()`).
 	 *
 	 * @return array<string, array{0:string,1:string}> View key to the words and the icon's key.
 	 */
@@ -780,7 +777,6 @@ class WPCPM_Students_Dashboard {
 			self::VIEW_MENTOR    => array( __( 'My mentor', 'wpcredits-program-manager' ), 'users' ),
 			self::VIEW_AI_MENTOR => array( __( 'AI Mentor', 'wpcredits-program-manager' ), 'chat' ),
 			self::VIEW_EVENTS    => array( __( 'Events', 'wpcredits-program-manager' ), 'calendar' ),
-			self::VIEW_TOOLS     => array( __( 'Tools', 'wpcredits-program-manager' ), 'tag' ),
 		);
 	}
 
@@ -801,7 +797,7 @@ class WPCPM_Students_Dashboard {
 			case self::VIEW_EVENTS:
 				return __( 'Events the program\'s sponsors host for students.', 'wpcredits-program-manager' );
 			case self::VIEW_TOOLS:
-				return __( 'Offers from the program\'s sponsors for students.', 'wpcredits-program-manager' );
+				return WPCPM_Resources::lede();
 		}
 
 		return '';
@@ -844,7 +840,7 @@ class WPCPM_Students_Dashboard {
 
 	/**
 	 * The menu: the reader's views in their order beside the count of what waits in each, in the frame's red tag, the
-	 * Overview's the sum; then Program updates while students have one; under Help the Student guide, Start here
+	 * Overview's the sum; then Program updates while students have one, and Tools and resources; under Help the Student guide, Start here
 	 * while that page is published, and the program's Slack channel in the guide's own words with how to join it. The
 	 * Ask box is the frame's. An Administrator's links keep the student they look at; a student's name none.
 	 *
@@ -887,34 +883,17 @@ class WPCPM_Students_Dashboard {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), self::keep_student( (string) get_permalink( $newest[0] ), $managed ), 'inbox', array( 'current' => self::VIEW_UPDATES === $current ) );
 		}
 
-		$help   = array();
-		$guides = class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array();
-		$guide  = isset( $guides['student'] ) && is_array( $guides['student'] ) ? $guides['student'] : array();
-		$url    = isset( $guide['url'] ) ? trim( (string) $guide['url'] ) : '';
-
-		if ( '' !== $url ) {
-			// This site's own Student guide draws in this page's frame, so it keeps the student; the handbook's page, the
-			// address until this site publishes its own, is another site's and is linked as it is.
-			$own = get_page_by_path( WPCPM_Handbook_Assistant::STUDENT_GUIDE_PATH );
-
-			if ( $own instanceof WP_Post && 'publish' === $own->post_status && (string) get_permalink( $own ) === $url ) {
-				$url = self::keep_student( $url, $managed );
-			}
-
-			$label  = isset( $guide['label'] ) && '' !== (string) $guide['label'] ? (string) $guide['label'] : __( 'Student guide', 'wpcredits-program-manager' );
-			$help[] = WPCPM_Dashboard_Frame::item( $label, $url, 'book', array( 'current' => self::VIEW_GUIDE === $current ) );
+		if ( in_array( self::VIEW_TOOLS, $views, true ) ) {
+			$items[] = WPCPM_Resources::item( self::view_url( self::VIEW_TOOLS, $managed ), self::VIEW_TOOLS === $current );
 		}
 
-		$start = class_exists( 'WPCPM_Start_Pages' ) ? (string) WPCPM_Start_Pages::start_url() : '';
-
-		if ( '' !== $start ) {
-			$help[] = WPCPM_Dashboard_Frame::item( __( 'Start here', 'wpcredits-program-manager' ), $start, 'route' );
-		}
-
-		$slack = isset( $guide['slack'] ) ? trim( (string) $guide['slack'] ) : '';
-
-		$chat = isset( $guide['chat'] ) && '' !== (string) $guide['chat'] ? (string) $guide['chat'] : __( 'Ask in the WordPress Credits Slack channel', 'wpcredits-program-manager' );
-		$help = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( $chat, $slack ) );
+		$help = WPCPM_Resources::help(
+			'student',
+			array(
+				'on_guide' => self::VIEW_GUIDE === $current,
+				'keep'     => self::keeper( $managed ),
+			)
+		);
 
 		$pages = array(
 			self::VIEW_GUIDE   => self::FRAME_PAGE . '-guide',
@@ -945,6 +924,18 @@ class WPCPM_Students_Dashboard {
 	 */
 	private static function keep_student( string $url, int $managed ): string {
 		return $managed > 0 ? (string) add_query_arg( self::STUDENT_ARG, $managed, $url ) : $url;
+	}
+
+	/**
+	 * `keep_student()` for the rows of `WPCPM_Resources`.
+	 *
+	 * @param int $managed Student ID for somebody else's card, or 0.
+	 * @return callable An address => the same with the student.
+	 */
+	private static function keeper( int $managed ): callable {
+		return static function ( string $url ) use ( $managed ): string {
+			return self::keep_student( $url, $managed );
+		};
 	}
 
 	/**
@@ -1233,7 +1224,7 @@ class WPCPM_Students_Dashboard {
 			array(
 				'frame_page' => self::FRAME_PAGE,
 				'page_title' => self::title(),
-				'title_html' => esc_html( isset( $names[ $view ] ) ? $names[ $view ][0] : '' ),
+				'title_html' => esc_html( self::VIEW_TOOLS === $view ? WPCPM_Resources::title() : ( $names[ $view ][0] ?? '' ) ),
 				'lede'       => self::view_lede( $view ),
 				'viewing'    => $viewing,
 			)
@@ -1285,15 +1276,15 @@ class WPCPM_Students_Dashboard {
 				break;
 
 			case self::VIEW_TOOLS:
-				ob_start();
-				self::render_modules( array( self::MODULE_TOOLS ), $program, $student, $viewer, $can_manage );
-				$tools = (string) ob_get_clean();
+				// The sponsors' offers and the codes are the student's own, so on somebody else's card the module is empty.
+				$offers = static function ( string $level ) use ( $program, $student, $viewer, $can_manage ): string {
+					ob_start();
+					self::render_modules( array( self::MODULE_TOOLS ), $program, $student, $viewer, $can_manage, true, $level );
 
-				if ( '' === trim( $tools ) ) {
-					printf( '<p class="wpcpm-overview__quiet">%s</p>', esc_html__( 'Nothing to show here yet.', 'wpcredits-program-manager' ) );
-				} else {
-					echo $tools; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by render_modules(), which escapes what it interpolates.
-				}
+					return (string) ob_get_clean();
+				};
+
+				echo WPCPM_Resources::page( 'student', $viewer, (int) $viewer->ID === (int) $student->ID, self::keeper( self::managed_student( (int) $student->ID ) ), $offers ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class; the module escapes what it interpolates.
 				break;
 		}
 	}
@@ -1930,11 +1921,12 @@ class WPCPM_Students_Dashboard {
 	 * @param WP_User  $viewer     The reader.
 	 * @param bool     $can_manage Whether the reader is a program manager.
 	 * @param bool     $events     Whether the calls module draws the sponsor events list.
+	 * @param string   $level      The level of the heading Your codes in the tools module.
 	 */
-	private static function render_modules( array $keys, array $program, WP_User $student, WP_User $viewer, bool $can_manage, bool $events = true ): void {
+	private static function render_modules( array $keys, array $program, WP_User $student, WP_User $viewer, bool $can_manage, bool $events = true, string $level = 'h4' ): void {
 		foreach ( $keys as $key ) {
 			ob_start();
-			self::render_module_body( $key, $program, $student, $viewer, $can_manage, $events );
+			self::render_module_body( $key, $program, $student, $viewer, $can_manage, $events, $level );
 			$body = trim( (string) ob_get_clean() );
 
 			if ( '' !== $body ) {
@@ -2098,8 +2090,9 @@ class WPCPM_Students_Dashboard {
 	 * @param WP_User $viewer     The reader.
 	 * @param bool    $can_manage Whether the reader is a program manager.
 	 * @param bool    $events     Whether the calls module draws the sponsor events list.
+	 * @param string  $level      The level of the heading Your codes in the tools module.
 	 */
-	private static function render_module_body( $key, array $program, WP_User $student, WP_User $viewer, $can_manage, bool $events = true ): void {
+	private static function render_module_body( $key, array $program, WP_User $student, WP_User $viewer, $can_manage, bool $events = true, string $level = 'h4' ): void {
 		switch ( $key ) {
 			case self::MODULE_START:
 				// The first-week checklist: only for a new student while its switch is on, else nothing
@@ -2140,11 +2133,11 @@ class WPCPM_Students_Dashboard {
 				break;
 
 			case self::MODULE_TOOLS:
-				// Tools from our sponsors (spec 6.5): on the student's own card only, and the Tools view is listed
-				// for no one else, so an Administrator on somebody else's card is never drawn it. Guarded so this
-				// page renders without the module - and then the module is not printed at all.
+				// Tools from our sponsors (spec 6.5), at the end of Tools and resources: on the student's own card only, so
+				// an Administrator on somebody else's card is never drawn an offer or a code. Guarded so this page
+				// renders without the module - and then the module is not printed at all.
 				if ( class_exists( 'WPCPM_Sponsor_Tools' ) && $viewer->ID === $student->ID ) {
-					WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer );
+					WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer, $level );
 				}
 				break;
 

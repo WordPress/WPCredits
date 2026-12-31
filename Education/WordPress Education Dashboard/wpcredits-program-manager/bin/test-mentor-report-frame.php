@@ -73,7 +73,7 @@ class WP_Error {
 	public function get_error_message() { return ''; }
 }
 class WP_Post {
-	public $ID = 0, $post_status = 'publish';
+	public $ID = 0, $post_status = 'publish', $url = null;
 }
 
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
@@ -114,7 +114,7 @@ function wp_logout_url( $to = '' ) { return 'https://example.test/wp-login.php?a
 function rest_url( $p = '' ) { return 'https://example.test/wp-json/' . $p; }
 function get_post_status( $id ) { return 'publish'; }
 function get_permalink( $id = 0 ) { return is_object( $id ) && isset( $id->url ) ? $id->url : 'https://example.test/mentor/'; }
-function get_page_by_path( $path ) { return null; }
+function get_page_by_path( $path ) { return $GLOBALS['site_pages'][ $path ] ?? null; }
 function get_queried_object_id() { return 0; }
 function get_theme_support( $f ) { return 'wpcpm-dashboard-frame' === $f && array() !== $GLOBALS['support'] ? array( $GLOBALS['support'] ) : false; }
 function get_avatar( $id, $size = 96, $d = '', $alt = '', $args = array() ) { return '<img class="wpcpm-frame__avatar" alt="" src="https://example.test/avatar.png">'; }
@@ -304,7 +304,7 @@ function get_post( $id ) { return null; }
 class WPCPM_Sponsor_Event_List {
 	const BACK_MENTOR = 'mentor';
 	public static function shows( WP_User $viewer ): bool { return (bool) $GLOBALS['events']; }
-	public static function render( $viewer, $back ) { if ( $GLOBALS['events'] ) { echo '<section id="wpcpm-sevents">Events</section>'; } }
+	public static function render( $viewer, $back ) { if ( $GLOBALS['events'] && empty( $GLOBALS['silent'] ) ) { echo '<section id="wpcpm-sevents">Events</section>'; } }
 }
 class WPCPM_Sponsor_Tools {
 	const AUDIENCE_MENTORS = 'mentors';
@@ -321,6 +321,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-contribution-teams.php';
@@ -489,14 +490,14 @@ $out                = page( 100 );
 ck(
 	'the labels in order, for a mentor with an event and an offer',
 	menu_labels( $out ),
-	array( 'Overview', 'My students', 'Calls', 'Availability', 'Events', 'Tools', 'Program updates', 'Mentor guide', 'Ask in the mentors Slack channel', 'Join the WordPress Slack' )
+	array( 'Overview', 'My students', 'Calls', 'Availability', 'Events', 'Program updates', 'Tools and resources', 'Mentor guide', 'Ask in the mentors Slack channel', 'Join the WordPress Slack' )
 );
 ck( 'Availability is named exactly that, which the calendar\'s editor sentence points to', in_array( 'Availability', menu_labels( $out ), true ) );
 ck( 'the Ask box is in the menu, under Help', has( $out, 'class="wpcpm-frame__ask"' ) && strpos( $out, 'wpcpm-frame__ask"' ) > strpos( $out, 'wpcpm-frame-menu-help' ) );
 ck( 'the Ask box sends the mentor\'s guide along', has( $out, 'name="wpcpm_ask_for" value="mentor"' ) );
 $hrefs = menu_hrefs( $out );
 ck( 'the Overview goes to the bare page', $hrefs['Overview'], 'https://example.test/mentor/' );
-ck( 'each view goes to its own address', array( $hrefs['My students'], $hrefs['Calls'], $hrefs['Availability'], $hrefs['Events'], $hrefs['Tools'] ), array(
+ck( 'each view goes to its own address', array( $hrefs['My students'], $hrefs['Calls'], $hrefs['Availability'], $hrefs['Events'], $hrefs['Tools and resources'] ), array(
 	'https://example.test/mentor/?wpcpm_view=students',
 	'https://example.test/mentor/?wpcpm_view=calls',
 	'https://example.test/mentor/?wpcpm_view=availability',
@@ -513,7 +514,7 @@ ck( 'the Overview carries the sum of what waits, in words', array( $sum > 0, has
 
 world();
 $out = page( 100 );
-ck( 'with no event, no offer and no update the labels shrink to match', menu_labels( $out ), array( 'Overview', 'My students', 'Calls', 'Availability', 'Mentor guide', 'Ask in the mentors Slack channel', 'Join the WordPress Slack' ) );
+ck( 'with no event, no offer and no update the labels shrink to match', menu_labels( $out ), array( 'Overview', 'My students', 'Calls', 'Availability', 'Tools and resources', 'Mentor guide', 'Ask in the mentors Slack channel', 'Join the WordPress Slack' ) );
 
 echo "\n=== The badges ===\n";
 $counts = $M::waiting_by_view( $GLOBALS['users'][100], $GLOBALS['users'][100], false );
@@ -532,9 +533,9 @@ ck( 'and each view carries its own count', array( $by['My students'], $by['Calls
 $note = new ReflectionMethod( 'WPCPM_Dashboards', 'viewing_note' );
 $note->setAccessible( true );
 ck( 'the compact control\'s screen-reader sentence is chosen by the field: a mentor, a student, else the Institution\'s', array( $note->invoke( null, 'wpcpm_mentor' ), $note->invoke( null, 'wpcpm_student_view' ), $note->invoke( null, 'wpcpm_institution' ) ), array( 'Only Administrators see this control. Choosing a mentor opens their page.', 'Only Administrators see this control. Choosing a student opens their page.', 'Only Administrators see this control. Choosing an institution opens its page.' ) );
-ck( 'every view\'s count is drawn in the red tone', array_values( array_unique( array_column( $items, 'tone' ) ) ), array( 'red' ) );
+ck( 'every view\'s count is drawn in the red tone', array_values( array_unique( array_column( array_slice( $items, 0, 4 ), 'tone' ) ) ), array( 'red' ) );
 ck( 'the page is the mentor\'s and the label the card\'s full name', array( $args['page'], $args['label'], $args['audience'] ), array( 'mentor', 'Mentor Report Card', 'mentor' ) );
-ck( 'a view is current only when it is asked for', array_column( $items, 'current', 'label' ), array( 'Overview' => true, 'My students' => false, 'Calls' => false, 'Availability' => false ) );
+ck( 'a view is current only when it is asked for', array_column( $items, 'current', 'label' ), array( 'Overview' => true, 'My students' => false, 'Calls' => false, 'Availability' => false, 'Tools and resources' => false ) );
 
 echo "\n=== A view each ===\n";
 world( true, true );
@@ -591,15 +592,17 @@ ck( 'Events draws the events and its head', array( has( $events_page, 'id="wpcpm
 keep( 'Mentor Report Card in the frame: Events', $events_page );
 
 $tools = page( 100, array( 'wpcpm_view' => 'tools' ) );
-ck( 'Tools draws the offers and its head', array( has( $tools, 'id="wpcpm-tools"' ), has( $tools, 'Offers from the program&#039;s sponsors for mentors.' ) ), array( true, true ) );
-keep( 'Mentor Report Card in the frame: Tools', $tools );
+ck( 'Tools and resources, at the address the Tools view had, draws its head, the mentor\'s rows and the offers under Tools', array( has( $tools, '<h2 class="wpcpm-head__title">Tools and resources</h2>' ), has( $tools, 'Where to ask, what to read and what you can use.' ), has( $tools, '>Slack</h3>' ), has( $tools, '>Guides and answers</h3>' ), 1 === preg_match( '#>Tools</h3><section[^>]*id="wpcpm-tools"#', $tools ) ), array( true, true, true, true, true ) );
+keep( 'Mentor Report Card in the frame: Tools and resources', $tools );
 
 $unknown = page( 100, array( 'wpcpm_view' => 'nonsense' ) );
 ck( 'a view nobody knows draws the Overview', has( $unknown, 'wpcpm-mentor--overview' ) );
 
 world();
 $no_tools = page( 100, array( 'wpcpm_view' => 'tools' ) );
-ck( 'a view the mentor may not open draws the Overview', has( $no_tools, 'wpcpm-mentor--overview' ) );
+ck( 'with no offer and none claimed the page is the mentor\'s all the same, with no Tools group', array( has( $no_tools, 'wpcpm-mentor--tools' ), has( $no_tools, '>Guides and answers</h3>' ), has( $no_tools, '>Tools</h3>' ) ), array( true, true, false ) );
+$no_events = page( 100, array( 'wpcpm_view' => 'events' ) );
+ck( 'a view the mentor may not open draws the Overview', has( $no_events, 'wpcpm-mentor--overview' ) );
 
 world( true, true );
 $old_student = page( 100, array( 'wpcpm_student' => 'recEXAMPLE001' ) );
@@ -615,18 +618,18 @@ ck( 'a mentor with no students is told so on My students', has( $empty_students,
 echo "\n=== A view that prints nothing ===\n";
 world( true, true );
 $GLOBALS['silent'] = true;
-$quiet_page        = page( 100, array( 'wpcpm_view' => 'tools' ) );
+$quiet_page        = page( 100, array( 'wpcpm_view' => 'events' ) );
 $GLOBALS['silent'] = false;
 ck( 'the sentence for an empty view is the existing one, in a quiet line under the head', has( $quiet_page, '<p class="wpcpm-overview__quiet">Nothing to show here yet.</p>' ) );
-ck( 'and the head is still drawn', has( $quiet_page, '<h2 class="wpcpm-head__title">Tools</h2>' ) );
-$full = page( 100, array( 'wpcpm_view' => 'tools' ) );
+ck( 'and the head is still drawn', has( $quiet_page, '<h2 class="wpcpm-head__title">Events</h2>' ) );
+$full = page( 100, array( 'wpcpm_view' => 'events' ) );
 ck( 'a view that prints says no such thing', has( $full, 'Nothing to show here yet.' ), false );
 
 echo "\n=== An Administrator viewing a mentor ===\n";
 world( true, true );
 $out    = page( 60, array( 'wpcpm_mentor' => '100' ) );
 $labels = menu_labels( $out );
-ck( 'no Events and no Tools in the menu', array( in_array( 'Events', $labels, true ), in_array( 'Tools', $labels, true ) ), array( false, false ) );
+ck( 'no Events in the menu, and Tools and resources in it', array( in_array( 'Events', $labels, true ), in_array( 'Tools and resources', $labels, true ) ), array( false, true ) );
 ck( 'the labels are the views of the card', array_slice( $labels, 0, 4 ), array( 'Overview', 'My students', 'Calls', 'Availability' ) );
 $hrefs = menu_hrefs( $out );
 ck( 'every view address holds wpcpm_mentor=100', array( has( $hrefs['Overview'], 'wpcpm_mentor=100' ), has( $hrefs['My students'], 'wpcpm_mentor=100' ), has( $hrefs['Calls'], 'wpcpm_mentor=100' ), has( $hrefs['Availability'], 'wpcpm_mentor=100' ) ), array( true, true, true, true ) );
@@ -636,7 +639,14 @@ $GLOBALS['updates'] = array( (object) array( 'ID' => 9, 'url' => 'https://exampl
 $out                = page( 60, array( 'wpcpm_mentor' => '100' ) );
 ck( 'Program updates keeps the mentor an Administrator looks at', menu_hrefs( $out )['Program updates'], 'https://example.test/updates/newest/?wpcpm_mentor=100' );
 $tools = page( 60, array( 'wpcpm_mentor' => '100', 'wpcpm_view' => 'tools' ) );
-ck( 'an Administrator asking for Tools gets the Overview', has( $tools, 'wpcpm-mentor--overview' ) );
+ck( 'an Administrator gets the mentor\'s rows of Tools and resources, the update keeping the mentor, with no offer and no code', array( has( $tools, 'wpcpm-mentor--tools' ), 2 === substr_count( $tools, 'https://example.test/mentor-guide/' ), 2 === substr_count( $tools, 'https://example.test/updates/newest/?wpcpm_mentor=100' ), has( $tools, 'id="wpcpm-tools"' ) ), array( true, true, true, false ) );
+// This site publishes the Mentor guide, which draws in the card's frame: its link keeps whose card it is, as the updates' does.
+$GLOBALS['site_pages']['mentor-guide']      = new WP_Post();
+$GLOBALS['site_pages']['mentor-guide']->url = 'https://example.test/mentor-guide/';
+$kept_guide = menu_hrefs( page( 60, array( 'wpcpm_mentor' => '100' ) ) );
+ck( 'and Mentor guide under Help keeps the mentor too, the Slack link does not', array( $kept_guide['Mentor guide'], $kept_guide['Ask in the mentors Slack channel'] ), array( 'https://example.test/mentor-guide/?wpcpm_mentor=100', 'https://example.test/slack/mentors' ) );
+ck( 'on the mentor\'s own card it is the bare guide', menu_hrefs( page( 100 ) )['Mentor guide'], 'https://example.test/mentor-guide/' );
+unset( $GLOBALS['site_pages'] );
 ck( 'an Administrator asking for My students keeps the mentor in the switcher\'s hidden field', has( page( 60, array( 'wpcpm_mentor' => '100', 'wpcpm_view' => 'students' ) ), 'name="wpcpm_view" value="students"' ) );
 ck( 'the head names the mentor and never says "you"', has( $out, '<h2 class="wpcpm-head__title">Example Mentor One</h2>' ) && ! has( $out, ' you ' ) );
 
@@ -711,7 +721,7 @@ foreach ( array_merge( $upd_args['groups'][0]['items'], $upd_args['help'] ) as $
 	}
 }
 ck( 'the updates\' frame page is mentor-updates, with Program updates current', array( $upd_args['page'], $current ), array( 'mentor-updates', array( 'Program updates' ) ) );
-ck( 'the menu of the reader\'s own page, with no mentor given, lists the same views', array_column( $guide['groups'][0]['items'], 'label' ), array( 'Overview', 'My students', 'Calls', 'Availability', 'Program updates' ) );
+ck( 'the menu of the reader\'s own page, with no mentor given, lists the same views', array_column( $guide['groups'][0]['items'], 'label' ), array( 'Overview', 'My students', 'Calls', 'Availability', 'Program updates', 'Tools and resources' ) );
 $GLOBALS['uid'] = 60;
 $_GET           = array();
 $chosen         = $M::menu_args( 'guide' );
@@ -826,15 +836,15 @@ wpcpm_check_report_card_viewing(
 			'choice'        => '92a6b50a323525a81abaec7f91f50ba7',
 		),
 		'draw_pins'         => static function (): array {
-			$overview = without_join_slack( page( 60, array( 'wpcpm_mentor' => '100' ) ) );
-			$students = without_join_slack( page( 60, array( 'wpcpm_view' => 'students', 'wpcpm_mentor' => '100' ) ) );
+			$overview = without_resources( without_join_slack( page( 60, array( 'wpcpm_mentor' => '100' ) ) ) );
+			$students = without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'students', 'wpcpm_mentor' => '100' ) ) ) );
 			return array(
 				'overview_head' => md5( substr( $overview, 0, (int) strpos( $overview, '</header>' ) + 9 ) ),
 				'students_head' => md5( substr( $students, 0, (int) strpos( $students, '</header>' ) + 9 ) ),
-				'calls'         => md5( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ) ) ) ),
-				'availability'  => md5( without_join_slack( page( 60, array( 'wpcpm_view' => 'availability', 'wpcpm_mentor' => '100' ) ) ) ),
-				'bare_calls'    => md5( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ), array() ) ) ),
-				'choice'        => md5( without_join_slack( page( 60, array( 'wpcpm_view' => 'students' ) ) ) ),
+				'calls'         => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ) ) ) ) ),
+				'availability'  => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'availability', 'wpcpm_mentor' => '100' ) ) ) ) ),
+				'bare_calls'    => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ), array() ) ) ) ),
+				'choice'        => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'students' ) ) ) ) ),
 			);
 		},
 		'subject'           => static function () {

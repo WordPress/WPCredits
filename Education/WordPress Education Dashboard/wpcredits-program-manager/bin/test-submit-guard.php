@@ -792,6 +792,8 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-sponsor-event-queue.php'               => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-logo.php'                      => array( 'sponsor-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-offers.php'                    => array( 'sponsor-dashboard' ),
+	// Remove, on a row's page of Tools and resources (1.123.149).
+	'includes/modules/class-wpcpm-resources-view.php'                    => array( 'administrator-dashboard' ),
 	// Void, on an offer's page of the Offers and codes view (1.123.143).
 	'includes/modules/class-wpcpm-sponsor-offers-view.php'               => array( 'administrator-dashboard' ),
 	// The report editor's Remove the PDF, Mark final and Regenerate, and Not a renewal's form, are drawn on

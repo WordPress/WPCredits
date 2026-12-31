@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.148
+Stable tag: 1.123.149
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -78,7 +78,7 @@ Gating is applied in six places: front-end listings (restricted posts are filter
 
 **The mentor page.** Activation creates a page called *Mentor Report Card* at `/mentor-dashboard/`, gated to Mentor level, containing the *Mentor Report Card* block. There is one page, not one per mentor: it renders against the logged-in user, so every mentor sees only their own students and no mentor can reach another's list by guessing a URL. Administrators can inspect any mentor's view with the *Viewing as mentor* control. An administrator who is also an active mentor sees their own students by default and appears in that switcher like anyone else - the site never gives an administrator the Mentor role, so they are recognized by their link to a mentor's record instead.
 
-A side menu opens one view at a time: **Overview**, **My students**, **Calls**, **Availability**, **Events**, **Tools** and **Program updates**. Each student gets a card with their photo, name and status, and the details, report and notes that belong to them.
+A side menu opens one view at a time: **Overview**, **My students**, **Calls**, **Availability**, **Events**, **Program updates** and **Tools and resources**. Each student gets a card with their photo, name and status, and the details, report and notes that belong to them.
 
 = Current and past students =
 
@@ -148,7 +148,7 @@ This surfaces real data problems. For instance, a student whose WordPress.org pr
 
 = Students =
 
-**The student page.** Activation creates a page called *Student Report Card* at `/student-dashboard/`, gated to Student level. It renders against the logged-in user, so each student sees only their own. A side menu opens one view at a time: **Overview**, **My programs**, **Report form**, **My mentor**, **AI Mentor** when the program offers it, **Events**, **Tools** and **Program updates**.
+**The student page.** Activation creates a page called *Student Report Card* at `/student-dashboard/`, gated to Student level. It renders against the logged-in user, so each student sees only their own. A side menu opens one view at a time: **Overview**, **My programs**, **Report form**, **My mentor**, **AI Mentor** when the program offers it, **Events**, **Program updates** and **Tools and resources**.
 
 What a student can change about themselves is asked on the report form, so no detail is written from two places.
 
@@ -211,6 +211,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.149 =
+
+Everybody has one page with the program's links, guides and tools.
+
+* **Tools and resources** is in the menu of all five dashboards. It has up to three groups: **Slack**, **Guides and answers** and **Tools**. Each link has one sentence on what it is for.
+* On the **Student Report Card** and the **Mentor Report Card** it takes the place of **Tools**. The sponsors' offers are on it, and every old link to them still works.
+* When the offers are switched off, the codes people already claimed stay on the page.
+* On the **Administrator Dashboard**, **All links** has every link and who sees it. An Administrator can add a link, choose who gets it, move it, hide it and remove it, and can hide a link that is built in.
+* A school gets the links an Administrator adds once its agreement is accepted. The built-in ones are there before that.
+* **More resources** in the Help Center and the links under **Help** in the menus come from the same list, so a link that is hidden is gone from all of them.
+* The five guides describe the page, and the Administrator guide explains how to add a link.
 
 = 1.123.148 =
 

@@ -76,6 +76,8 @@ final class WPCPM_Sponsors_Dashboard {
 	const VIEW_MENTORS     = 'mentors';
 	const VIEW_COMPANY     = 'company';
 	const VIEW_AGREEMENT   = 'agreement';
+	/** Tools and resources, `WPCPM_Resources`: at the same address on all five dashboards. */
+	const VIEW_TOOLS = 'tools';
 	/** The Sponsor guide and the program's updates, pages of their own drawn in this page's frame. */
 	const VIEW_GUIDE   = 'guide';
 	const VIEW_UPDATES = 'updates';
@@ -95,6 +97,7 @@ final class WPCPM_Sponsors_Dashboard {
 		'mentors'     => array( 'mentors', 'looking' ),
 		'company'     => array( 'profile', 'people' ),
 		'agreement'   => array( 'agreement' ),
+		'tools'       => array(),
 	);
 
 	/**
@@ -689,7 +692,7 @@ final class WPCPM_Sponsors_Dashboard {
 	/**
 	 * The menu (1.123.78): Overview, Your sponsorship while the tiers are launched, Offers, Students reached,
 	 * Mentors to sponsor, Your company and Agreement, each its own view, and Program updates while a sponsor
-	 * may read one; under Help the Sponsor guide, the program's Slack channel with how to join it, and the
+	 * may read one, and Tools and resources; under Help the Sponsor guide, the program's Slack channel with how to join it, and the
 	 * company's contact at the program. A view's count is the status tag of what waits in it, as the
 	 * Administrator Dashboard's.
 	 *
@@ -749,19 +752,18 @@ final class WPCPM_Sponsors_Dashboard {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), self::keep_sponsor( (string) get_permalink( $newest[0] ), $managed ), 'inbox', array( 'current' => self::VIEW_UPDATES === $view ) );
 		}
 
-		$help  = array();
-		$guide = self::guide_page();
+		$items[] = WPCPM_Resources::item( self::view_url( self::VIEW_TOOLS, $managed ), self::VIEW_TOOLS === $view );
 
-		if ( $guide instanceof WP_Post ) {
-			// The sponsor an Administrator is looking at travels to the guide too, so its menu leads back to it.
-			$help[] = WPCPM_Dashboard_Frame::item( __( 'Sponsor guide', 'wpcredits-program-manager' ), self::keep_sponsor( (string) get_permalink( $guide ), $managed ), 'book', array( 'current' => self::VIEW_GUIDE === $view ) );
-		}
-
-		$guides = class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array();
-		$entry  = isset( $guides['sponsor'] ) && is_array( $guides['sponsor'] ) ? $guides['sponsor'] : array();
-		$slack  = isset( $entry['slack'] ) ? trim( (string) $entry['slack'] ) : '';
-		$chat   = isset( $entry['chat'] ) ? trim( (string) $entry['chat'] ) : '';
-		$help   = array_merge( $help, WPCPM_Dashboard_Frame::slack_items( $chat, $slack ) );
+		$help = WPCPM_Resources::help(
+			'sponsor',
+			array(
+				'on_guide' => self::VIEW_GUIDE === $view,
+				// The sponsor an Administrator is looking at travels to the guide too, so its menu leads back to it.
+				'keep'     => static function ( string $url ) use ( $managed ): string {
+					return self::keep_sponsor( $url, $managed );
+				},
+			)
+		);
 
 		// Write to the program: the company's own contact there, when one is assigned and has an address.
 		$manager = '' !== $record ? WPCPM_Sponsors_Index::manager_of( $record ) : null;
@@ -852,18 +854,6 @@ final class WPCPM_Sponsors_Dashboard {
 	}
 
 	/**
-	 * The Sponsor guide's page, while it is published: the page `bin/build-docs.php` builds and the release
-	 * publishes at /sponsor-guide/.
-	 *
-	 * @return WP_Post|null
-	 */
-	public static function guide_page() {
-		$guide = get_page_by_path( 'sponsor-guide' );
-
-		return $guide instanceof WP_Post && 'publish' === $guide->post_status ? $guide : null;
-	}
-
-	/**
 	 * The page's name, the page's one H1, when the theme leaves the page to the frame; the theme's own
 	 * template prints it otherwise. With the day the company became a sponsor after it, when the record
 	 * holds one.
@@ -910,6 +900,25 @@ final class WPCPM_Sponsors_Dashboard {
 	 * @param array  $context What every card is handed; `page` is the page being read.
 	 */
 	private static function render_view( $view, $record, array $row, array $pages, array $context ) {
+		if ( self::VIEW_TOOLS === $view ) {
+			$managed = ! empty( $context['can_manage'] ) ? $record : '';
+
+			self::render_head( $row, WPCPM_Resources::title(), WPCPM_Resources::lede() );
+
+			$rows = WPCPM_Resources::page(
+				'sponsor',
+				$context['viewer'],
+				(string) WPCPM_Sponsor_Members::sponsor_of( $context['viewer'] ) === (string) $record,
+				static function ( string $url ) use ( $managed ): string {
+					return self::keep_sponsor( $url, $managed );
+				}
+			);
+
+			echo $rows; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class.
+
+			return;
+		}
+
 		$heads = array(
 			self::VIEW_SPONSORSHIP => array( __( 'Your sponsorship', 'wpcredits-program-manager' ), self::sponsorship_lead( $pages ) ),
 			self::VIEW_OFFERS      => array( __( 'Offers', 'wpcredits-program-manager' ), self::offers_lead( $record ) ),

@@ -6,8 +6,8 @@
  * - The page of the WordPress community about its Slack is in `WPCPM_Help_Center_Content::join_slack()`, which answers
  *   how to join. The student's first-week checklist and the Start here page still write it out themselves: they are
  *   rebuilt with the onboarding of students, so the count allows them by name, once each.
- * - The five dashboards draw the two lines about Slack through one method, so none can have the channel without the
- *   way in. Each dashboard's own suite draws its menu and reads the lines there.
+ * - The five dashboards take the two lines about Slack from one list (`WPCPM_Resources::help()`), so none can have the
+ *   channel without the way in. Each dashboard's own suite draws its menu and reads the lines there.
  *
  * Run: php bin/test-slack-addresses.php
  *
@@ -89,10 +89,10 @@ $drawn = array();
 
 foreach ( array( 'students', 'mentors', 'institutions', 'administrators', 'sponsors' ) as $dashboard ) {
 	$code                = (string) file_get_contents( $root . '/includes/modules/class-wpcpm-' . $dashboard . '-dashboard.php' );
-	$drawn[ $dashboard ] = array( substr_count( $code, 'WPCPM_Dashboard_Frame::slack_items(' ), preg_match_all( "~'slack' \);~", $code ) );
+	$drawn[ $dashboard ] = array( substr_count( $code, 'WPCPM_Resources::help(' ), preg_match_all( "~'slack' \);~", $code ) );
 }
 
-ck( 'every dashboard draws the two lines about Slack through the one method, and none draws the channel on its own', $drawn, array_fill_keys( array( 'students', 'mentors', 'institutions', 'administrators', 'sponsors' ), array( 1, 0 ) ) );
+ck( 'every dashboard takes the two lines about Slack from the one list, and none draws the channel on its own', $drawn, array_fill_keys( array( 'students', 'mentors', 'institutions', 'administrators', 'sponsors' ), array( 1, 0 ) ) );
 
 echo $bad ? "\n$bad FAILED ($run checks)\n" : "\nall $run checks passed\n";
 exit( $bad ? 1 : 0 );

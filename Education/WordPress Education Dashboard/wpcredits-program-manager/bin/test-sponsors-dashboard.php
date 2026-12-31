@@ -507,6 +507,7 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-institutions-dashboard.
 require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
 require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-frame.php';
+require_once __DIR__ . '/../includes/class-wpcpm-resources.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once __DIR__ . '/stubs/sponsor-card-url.php';
 function wp_json_encode( $data, $options = 0, $depth = 512 ) { return json_encode( $data, $options, $depth ); }
@@ -870,6 +871,8 @@ ck( 'the views are the menu\'s, each with the cards it draws by their anchor key
 		'mentors'     => array( 'mentors', 'looking' ),
 		'company'     => array( 'profile', 'people' ),
 		'agreement'   => array( 'agreement' ),
+		// Tools and resources (1.123.149) draws rows of links and no card.
+		'tools'       => array(),
 	),
 	array( 'sponsorship', 'sponsorship', 'sponsorship', 'sponsorship', 'offers', 'offers', 'reached', 'mentors', 'mentors', 'company', 'company', 'agreement', 'overview', 'overview' ),
 ) );
@@ -987,7 +990,7 @@ $lk_keep = static function ( $label, array $views ) {
 	if ( ! function_exists( 'wpcpm_layout_keep' ) ) {
 		return;
 	}
-	$names = array( 'overview' => 'Overview', 'sponsorship' => 'Your sponsorship', 'offers' => 'Offers', 'reached' => 'Students reached', 'mentors' => 'Mentors to sponsor', 'company' => 'Your company', 'agreement' => 'Agreement' );
+	$names = array( 'overview' => 'Overview', 'sponsorship' => 'Your sponsorship', 'offers' => 'Offers', 'reached' => 'Students reached', 'mentors' => 'Mentors to sponsor', 'company' => 'Your company', 'agreement' => 'Agreement', 'tools' => 'Tools and resources' );
 	foreach ( $views as $view => $html ) {
 		$at   = strpos( (string) $html, '<div class="wpcpm-frame__main">' );
 		$main = false === $at ? '' : substr( (string) $html, $at + strlen( '<div class="wpcpm-frame__main">' ), -strlen( '</div></div></div>' ) );
@@ -1789,7 +1792,7 @@ foreach ( $card_lists[2] as $at => $card_list ) {
 	preg_match_all( "/'([A-Za-z_]+)'/", $card_list, $names );
 	$group_cards[ strtolower( $card_lists[1][ $at ] ) ] = $names[1];
 }
-ck( 'six views of cards, in the menu\'s order and the order VIEW_CARDS lists them: the sponsorship, the offers and posts, the claims, the mentors, the company and the agreement', array( $group_cards, array_keys( $group_cards ) === array_keys( $D::VIEW_CARDS ) ), array( array(
+ck( 'six views of cards, in the menu\'s order and the order VIEW_CARDS lists them: the sponsorship, the offers and posts, the claims, the mentors, the company and the agreement', array( $group_cards, array_keys( $group_cards ) === array_keys( array_filter( $D::VIEW_CARDS ) ) ), array( array(
 	'sponsorship' => array( 'WPCPM_Sponsor_Tier_Card', 'WPCPM_Sponsor_Report_Card', 'WPCPM_Sponsor_Badge' ),
 	'offers'      => array( 'WPCPM_Sponsor_Offers', 'WPCPM_Sponsor_Posts' ),
 	'reached'     => array( 'WPCPM_Sponsor_Usage' ),
@@ -2554,7 +2557,7 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	$lk_keep( 'all eight waits, a forty-letter word for a name, a sixty-character address', every_view() );
 	WPCPM_Sponsors_Index::patch( $A, array( 'name' => $lk_row['name'], 'website' => $lk_row['website'] ) );
 }
-ck( 'each view draws only the cards VIEW_CARDS lists for it, in that order, so every card\'s address is the view that draws it', $drawn_by_view, array( 'overview' => array(), 'sponsorship' => array( 'sponsorship', 'events', 'reports', 'badge' ), 'offers' => array( 'offers', 'posts' ), 'reached' => array(), 'mentors' => array( 'mentors', 'looking' ), 'company' => array( 'profile', 'people' ), 'agreement' => array( 'agreement' ) ) );
+ck( 'each view draws only the cards VIEW_CARDS lists for it, in that order, so every card\'s address is the view that draws it', $drawn_by_view, array( 'overview' => array(), 'sponsorship' => array( 'sponsorship', 'events', 'reports', 'badge' ), 'offers' => array( 'offers', 'posts' ), 'reached' => array(), 'mentors' => array( 'mentors', 'looking' ), 'company' => array( 'profile', 'people' ), 'agreement' => array( 'agreement' ), 'tools' => array() ) );
 ck( 'and with every card drawn no student is named on any view', preg_match( '/Student(?! Report Card|s reached)/', $eight_views ), 0 );
 
 // What waits is the sponsor's, not the viewer's: a program manager reading the page through the switcher
@@ -2658,7 +2661,7 @@ function menu_counts( $html ) {
 	}
 	return $counts;
 }
-$view_labels = array( 'overview' => 'Overview', 'sponsorship' => 'Your sponsorship', 'offers' => 'Offers', 'reached' => 'Students reached', 'mentors' => 'Mentors to sponsor', 'company' => 'Your company', 'agreement' => 'Agreement' );
+$view_labels = array( 'overview' => 'Overview', 'sponsorship' => 'Your sponsorship', 'offers' => 'Offers', 'reached' => 'Students reached', 'mentors' => 'Mentors to sponsor', 'company' => 'Your company', 'agreement' => 'Agreement', 'tools' => 'Tools and resources' );
 $GLOBALS['settings']['sponsor_tiers_live'] = true;
 $framed = every_view();
 $frames = array();
@@ -2667,8 +2670,8 @@ foreach ( $framed as $view => $html ) {
 }
 ck( 'every view is drawn in the frame, the sponsor\'s, its own box once in the main area, named for the view, and closed with the main area, the body and the frame', $frames, array_map( static function ( $view ) { return array( true, explode( ' ', $view )[0], 1, '</div></div></div></div>' ); }, array_combine( array_keys( $framed ), array_keys( $framed ) ) ) );
 ck( 'the member\'s menu lists the views in the concept\'s order, then the help: Your sponsorship after Overview only while the tiers are launched, and Slack, how to join it and Write to the program under Help', array( array_keys( menu_items( $framed['overview'] ) ), array_keys( menu_items( $views_off['overview'] ) ), array_keys( help_items( $framed['overview'] ) ) ), array(
-	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
-	array( 'Overview', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Tools and resources', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Overview', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Tools and resources', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
 	array( 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
 ) );
 $marked = array();
@@ -2690,6 +2693,7 @@ ck( 'each view is at the page\'s own address, the Overview at the page itself an
 	'Mentors to sponsor'   => $page . '?wpcpm_view=mentors',
 	'Your company'         => $page . '?wpcpm_view=company',
 	'Agreement'            => $page . '?wpcpm_view=agreement',
+	'Tools and resources'  => $page . '?wpcpm_view=tools',
 	'Ask in the WordPress Credits Slack channel' => 'https://example.test/slack/program',
 	'Join the WordPress Slack' => 'https://example.test/faq/#join-slack',
 	'Write to the program' => 'mailto:administrator@example.test',
@@ -2708,6 +2712,7 @@ ck( 'an Administrator\'s menu carries the sponsor being viewed on every view\'s 
 	'Mentors to sponsor'   => $page . '?wpcpm_view=mentors&wpcpm_sponsor_view=' . $A,
 	'Your company'         => $page . '?wpcpm_view=company&wpcpm_sponsor_view=' . $A,
 	'Agreement'            => $page . '?wpcpm_view=agreement&wpcpm_sponsor_view=' . $A,
+	'Tools and resources'  => $page . '?wpcpm_view=tools&wpcpm_sponsor_view=' . $A,
 	'Ask in the WordPress Credits Slack channel' => 'https://example.test/slack/program',
 	'Join the WordPress Slack' => 'https://example.test/faq/#join-slack',
 	'Write to the program' => 'mailto:administrator@example.test',
@@ -2810,11 +2815,34 @@ $with_updates               = menu_items( $D::render() );
 $GLOBALS['sponsor_updates'] = array();
 unset( $GLOBALS['posts'][778] );
 ck( 'Program updates follows the views only while a sponsor may read an update, at the newest one\'s address and not marked current, and not at all before the updates exist', array( $no_updates_class, $no_updates, array_keys( $with_updates ), $with_updates['Program updates'] ?? null ), array(
-	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
-	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
-	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Program updates', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Tools and resources', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Tools and resources', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
+	array( 'Overview', 'Your sponsorship', 'Offers', 'Students reached', 'Mentors to sponsor', 'Your company', 'Agreement', 'Program updates', 'Tools and resources', 'Ask in the WordPress Credits Slack channel', 'Join the WordPress Slack', 'Write to the program' ),
 	array( 'url' => 'https://example.test/a-word-for-sponsors/', 'marked' => false, 'current' => false, 'badge' => '', 'tone' => '' ),
 ) );
+// Tools and resources (1.123.149): the last of the views, after Program updates; a member's page and an Administrator's
+// hold the sponsors' rows, and no offer.
+$GLOBALS['sponsor_updates'] = array( $update_post );
+$GLOBALS['posts'][778]      = $update_post;
+$tools_member               = in_view( 'tools' );
+$GLOBALS['uid']             = 1;
+$GLOBALS['get']             = array( WPCPM_Sponsor_Roster::ARG_VIEW => $A );
+$tools_admin                = in_view( 'tools' );
+$GLOBALS['uid']             = 5;
+$GLOBALS['get']             = array();
+$GLOBALS['sponsor_updates'] = array();
+unset( $GLOBALS['posts'][778] );
+$resources_of = static function ( $html ) {
+	$main = (string) strstr( (string) $html, '<div class="wpcpm-frame__main">' );
+	preg_match_all( '#<h3[^>]*>([^<]*)</h3>#', $main, $groups );
+	preg_match_all( '#<span class="wpcpm-ui-list__name"><a href="([^"]*)"#', $main, $rows );
+	$menu = menu_items( $html );
+	return array( view_head( $html ), $menu['Tools and resources']['url'] ?? null, $menu['Tools and resources']['current'] ?? null, array_slice( array_keys( $menu ), 7, 2 ), $groups[1], array_map( 'html_entity_decode', $rows[1] ) );
+};
+$tools_head   = array( 'title' => 'Tools and resources', 'lede' => 'Where to ask, what to read and what you can use.' );
+ck( 'a sponsor\'s Tools and resources: the item after Program updates, the head, and the sponsors\' rows', $resources_of( $tools_member ), array( $tools_head, $page . '?wpcpm_view=tools', true, array( 'Program updates', 'Tools and resources' ), array( 'Slack', 'Guides and answers' ), array( 'https://example.test/faq/#join-slack', 'https://example.test/slack/program', 'https://example.test/sponsor-guide/', 'https://example.test/faq/', 'https://example.test/a-word-for-sponsors/' ) ) );
+// The guide's own page is not published here, so its address is the handbook's stand-in and carries no sponsor.
+ck( 'an Administrator looking at a sponsor has the same rows, the update and the item keeping the sponsor', $resources_of( $tools_admin ), array( $tools_head, $page . '?wpcpm_view=tools&wpcpm_sponsor_view=' . $A, true, array( 'Program updates', 'Tools and resources' ), array( 'Slack', 'Guides and answers' ), array( 'https://example.test/faq/#join-slack', 'https://example.test/slack/program', 'https://example.test/sponsor-guide/', 'https://example.test/faq/', 'https://example.test/a-word-for-sponsors/?wpcpm_sponsor_view=' . $A ) ) );
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );
 
 // Sponsor records live on the site, so the page has nothing to say about where it was read from: no
@@ -3005,9 +3033,9 @@ WPCPM_UI::set_live( array( 'administrator' ) );
 $admin_on_views = array_map( static function ( $view ) { return in_view( $view ); }, the_views() );
 $surface_after  = WPCPM_UI::surface();
 WPCPM_UI::set_live( null );
-ck( 'with the Administrator Dashboard on, every view of the Sponsor Dashboard is today\'s, byte for byte, with no switch class and no part, and the page leaves its surface once drawn', array(
+ck( 'with the Administrator Dashboard on, every view of the Sponsor Dashboard is its off drawing, byte for byte, with no switch class, no part but Tools and resources\' lists, and the page leaves its surface once drawn', array(
 	$admin_on_views === $switch_off_views,
-	preg_match( '/wpcpm-ui-/', implode( '', $admin_on_views ) ),
+	preg_match( '/wpcpm-ui-/', implode( '', array_slice( $admin_on_views, 0, -1 ) ) ) + substr_count( end( $admin_on_views ), 'wpcpm-ui-on' ),
 	$surface_after,
 ), array( true, 0, '' ) );
 WPCPM_UI::set_live( array( 'sponsor' ) );
@@ -3021,11 +3049,11 @@ ck( 'and the page does name itself: with its own switch on, its root and the fra
 // Under the real switch, with no set_live() at all (Task 18a): every view of the Sponsor Dashboard is its off drawing
 // of this run, byte for byte, with no switch class and no part.
 $real_views = array_map( static function ( $view ) { return in_view( $view ); }, the_views() );
-ck( 'under the real switch (the Administrator Dashboard on) every view of the Sponsor Dashboard is its off drawing, byte for byte, with no switch class and no part', array(
+ck( 'under the real switch (the Administrator Dashboard on) every view of the Sponsor Dashboard is its off drawing, byte for byte, with no switch class and no part but Tools and resources\' lists', array(
 	WPCPM_UI::live(),
 	$real_views === $switch_off_views,
 	count( $real_views ) > 0,
-	preg_match( '/wpcpm-ui-/', implode( '', $real_views ) ),
+	preg_match( '/wpcpm-ui-/', implode( '', array_slice( $real_views, 0, -1 ) ) ) + substr_count( end( $real_views ), 'wpcpm-ui-on' ),
 ), array( array( 'administrator', 'institution', 'report-cards' ), true, true, 0 ) );
 
 

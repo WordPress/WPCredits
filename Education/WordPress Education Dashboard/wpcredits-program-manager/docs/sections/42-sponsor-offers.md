@@ -7,7 +7,7 @@
 3. Add your codes, one on each line, or type the one code or link.
 4. Press **Create offer**, read it again and press **Send for review**.
 
-When it is **Live**, students find it under **Tools** on their Student Report Card.
+When it is **Live**, students find it under **Tools and resources** on their Student Report Card.
 
 ### Change, pause or end an offer
 
@@ -33,7 +33,7 @@ An Administrator checks the new codes first. Nobody can get them until then.
 1. Open **Offers**, find **Posts** and press **Write a post**. You see the button when the program has turned posting on for your company.
 2. Write it in the WordPress editor and send it for review.
 
-When it is published, it shows under your offer in **Tools**.
+When it is published, it shows under your offer in **Tools and resources**.
 
 ### Correct something that was returned
 

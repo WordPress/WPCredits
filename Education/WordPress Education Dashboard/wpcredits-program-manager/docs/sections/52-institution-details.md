@@ -37,6 +37,12 @@ Your pages change to it, and so do the site's emails to you. Dates and a few new
 
 If your language is not in the list, or a sentence could be better, help us translate the site. Choose **Help translate this site** at the end of the list, or open the [translation page](https://translate.wordpress.org/projects/meta/credits/). Sign in with your WordPress.org account, pick your language and suggest a translation. An editor for that language checks it. A new language joins the list once at least 80 percent of the text is translated and approved.
 
+### Find a link or a guide
+
+Open **Tools and resources**. Under **Slack** you find how to join and the channel where you can ask the program. Under **Guides and answers** you find this guide, the frequently asked questions and the program's news.
+
+A link with a small arrow opens another site in a new tab.
+
 ### Get help
 
 1. Press the round **Help Center** button at the bottom right of any page.

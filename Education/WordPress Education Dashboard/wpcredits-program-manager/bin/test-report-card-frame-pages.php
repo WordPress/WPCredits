@@ -149,8 +149,8 @@ class WPCPM_Handbook_Assistant {
 	const INSTITUTION_GUIDE_PATH = 'institution-guide';
 	public static function guides() {
 		return array(
-			'mentor' => array( 'url' => 'https://example.test/mentor-guide/' ),
-			'student' => array( 'url' => 'https://example.test/student-guide/' ),
+			'mentor' => array( 'label' => 'Mentor guide', 'url' => 'https://example.test/mentor-guide/' ),
+			'student' => array( 'label' => 'Student guide', 'url' => 'https://example.test/student-guide/' ),
 		);
 	}
 	public static function is_available() { return false; }
@@ -235,6 +235,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-gates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-updates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-dashboard.php';

@@ -80,6 +80,7 @@ function is_user_logged_in() { return $GLOBALS['uid'] > 0; }
 function wp_get_current_user() { return isset( $GLOBALS['users'][ $GLOBALS['uid'] ] ) ? $GLOBALS['users'][ $GLOBALS['uid'] ] : new WP_User( 0 ); }
 function get_current_user_id() { return (int) $GLOBALS['uid']; }
 function current_user_can( $cap ) { return (bool) $GLOBALS['caps']; }
+function user_can( $user, $cap ) { return current_user_can( $cap ); }
 function get_user_by( $f, $v ) { return isset( $GLOBALS['users'][ (int) $v ] ) ? $GLOBALS['users'][ (int) $v ] : false; }
 function get_user_meta( $id, $k, $single = false ) { return isset( $GLOBALS['umeta'][ (int) $id ][ $k ] ) ? $GLOBALS['umeta'][ (int) $id ][ $k ] : ''; }
 function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ (int) $id ][ $k ] = $v; return true; }
@@ -125,7 +126,7 @@ function add_filter() {}
 function add_shortcode( $tag, $callback ) {}
 function apply_filters( $t, $v ) { return $v; }
 
-class WPCPM_Roles {
+class WPCPM_Roles { const ROLE_MENTOR = 'wpcpm_mentor', ROLE_INSTITUTION = 'wpcpm_institution', ROLE_SPONSOR = 'wpcpm_sponsor';
 	const CAP_MANAGE   = 'wpcpm_manage';
 	const ROLE_STUDENT = 'wpcpm_student';
 	public static function user_has_role( $user, $role ) { return $user instanceof WP_User && in_array( $role, $user->roles, true ); }
@@ -279,6 +280,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-start-pages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
@@ -419,7 +421,7 @@ ck( 'each module wears its own class, and an id the anchors of mails and guides 
 ck( 'a manager gets no mover, no form that posts a move, and no moving script, on any view', array_map( 'has_mover', $pages ), array_fill_keys( array( 'program', 'report', 'mentor' ), array( 0, 0, false ) ) );
 ck( 'the resources and the updates are not drawn: the module is not on any view, and the frame holds the guide', array( substr_count( implode( '', $pages ), '<!-- resources -->' ), module_ids( implode( '', $pages ) ) ), array( 0, array( 'course', 'forms', 'calls' ) ) );
 $tools_page = view_page( 'tools', array( 'wpcpm_student_view' => '30' ) );
-ck( 'on a manager\'s view of somebody else\'s card there is no Tools view and no count line: it is the Overview', array( module_ids( $tools_page ), substr_count( $tools_page, 'tools-count' ), substr_count( $tools_page, 'wpcpm-student--overview' ) ), array( array(), 0, 1 ) );
+ck( 'on a manager\'s view of somebody else\'s card Tools and resources holds no offer, no code and no count line', array( module_ids( $tools_page ), substr_count( $tools_page, 'tools-count' ), substr_count( $tools_page, '<!-- tools -->' ), substr_count( $tools_page, 'wpcpm-student--tools' ) ), array( array(), 0, 0, 1 ) );
 ck( 'the forms module holds the report and the feedback forms', 1 === preg_match( '/id="wpcpm-module-forms">.*?<!-- report-form -->.*?<!-- feedback -->/s', $pages['report'] ), true );
 ck( 'the Report form view asks the report form for the proof list', $GLOBALS['report_proofs'], true );
 ck( 'the Overview leaves the old updated fact and the old line out', array( substr_count( $html, 'Last updated 2 hours ago.' ), substr_count( $html, 'wpcpm-dashboard__updated' ) ), array( 0, 0 ) );
@@ -967,6 +969,24 @@ function count_before_141( $html ) {
 	);
 }
 
+/**
+ * The page with the menu it had before 1.123.149: the student's Tools in the place of Tools and resources, and nothing
+ * there for an Administrator, who had no Tools. So each hash still says that nothing else on the page moved.
+ *
+ * @param string $html The page.
+ * @param bool   $own  True for the student's own page.
+ * @return string
+ */
+function tools_before_149( $html, $own = true ) {
+	return (string) preg_replace_callback(
+		'~<li><a class="wpcpm-frame__item" href="[^"]*wpcpm_view=tools[^"]*">(?:(?!</a>).)*</a></li>~s',
+		static function ( $m ) use ( $own ) {
+			return $own ? str_replace( array( '>Tools and resources<', WPCPM_Icons::svg( 'bookmark', 20 ) ), array( '>Tools<', WPCPM_Icons::svg( 'tag', 20 ) ), $m[0] ) : '';
+		},
+		(string) $html
+	);
+}
+
 echo "\n=== My program on the shared parts and legacy pin ===\n";
 $GLOBALS['people_on_site']  = true;
 $GLOBALS['drawn_key'][30]   = 'enrLUEXAMPLECUR30';
@@ -977,23 +997,23 @@ $GLOBALS['partners_line']   = array();
 
 WPCPM_UI::set_live( $report_cards_off );
 $site_before = freeze_pages( 'program' );
-ck( 'My program legacy bytes for student match base', md5( count_before_141( $site_before['student'] ) ), '9043333a7fc2f0f57ff1290da4d71c4b' );
-ck( 'My program legacy bytes for Administrator match base', md5( count_before_141( $site_before['manager'] ) ), '13b194a7ebfac7da9fd20c13824b201d' );
+ck( 'My program legacy bytes for student match base', md5( tools_before_149( count_before_141( $site_before['student'] ) ) ), '9043333a7fc2f0f57ff1290da4d71c4b' );
+ck( 'My program legacy bytes for Administrator match base', md5( tools_before_149( count_before_141( $site_before['manager'] ), false ) ), '13b194a7ebfac7da9fd20c13824b201d' );
 
 $GLOBALS['people_on_site'] = false;
 $off_before                = freeze_pages( 'program' );
-ck( 'My program off site mode legacy bytes match base', md5( count_before_141( $off_before['student'] ) ), '800c430339ba989e56b057c51a481bf5' );
+ck( 'My program off site mode legacy bytes match base', md5( tools_before_149( count_before_141( $off_before['student'] ) ) ), '800c430339ba989e56b057c51a481bf5' );
 
 $GLOBALS['people_on_site'] = true;
 $GLOBALS['program']        = array( 'status' => 'Marketing Track', 'link' => 'https://airtable.example.org/form' );
 $hours_before              = freeze_pages( 'program' );
-ck( 'My hours legacy bytes match base', md5( count_before_141( $hours_before['student'] ) ), '5bf0ae04654c05f1c811f38ce325d334' );
+ck( 'My hours legacy bytes match base', md5( tools_before_149( count_before_141( $hours_before['student'] ) ) ), '5bf0ae04654c05f1c811f38ce325d334' );
 
 $GLOBALS['program']       = array( 'status' => 'Marketing Track', 'no_hours' => true );
 $GLOBALS['tiers_live']    = true;
 $GLOBALS['partners_line'] = array( 'marketing' => '<div class="wpcpm-student__partners"><p class="wpcpm-student__partners-lead">In partnership with</p></div>' );
 $partners_before          = freeze_pages( 'program' );
-ck( 'Partners of your track legacy bytes match base', md5( count_before_141( $partners_before['student'] ) ), '1d010fe5af5c3dd303df457377342c84' );
+ck( 'Partners of your track legacy bytes match base', md5( tools_before_149( count_before_141( $partners_before['student'] ) ) ), '1d010fe5af5c3dd303df457377342c84' );
 
 // Restore full site-mode fixture with course, hours and three enrollments.
 $GLOBALS['program']       = array( 'status' => 'WordPress Credits Program 150h', 'link' => 'https://airtable.example.org/form', 'email' => 'lu.example@example.org', 'username' => 'luexample' );

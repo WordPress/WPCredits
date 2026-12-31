@@ -471,7 +471,8 @@ ck( 'and a shared offer with nothing to show is unshared', WPCPM_Sponsor_Tools::
 WPCPM_Sponsor_Codes::set_shared( $b1, 'https://cirrus-example.example/checkout?code=WPCREDITS' );
 
 echo "\n=== The section on a student's own card ===\n";
-function section( $audience, $uid ) { $GLOBALS['uid'] = $uid; ob_start(); WPCPM_Sponsor_Tools::render( $audience, $GLOBALS['users'][ $uid ] ); return ob_get_clean(); }
+function has_line( $html, $line ) { return false !== strpos( (string) $html, $line ); }
+function section( $audience, $uid, $level = 'h4' ) { $GLOBALS['uid'] = $uid; ob_start(); WPCPM_Sponsor_Tools::render( $audience, $GLOBALS['users'][ $uid ], $level ); return ob_get_clean(); }
 /** One offer's card out of a section, found by its title: from its `<li>` to the `</div></li>` that closes it; '' when no card has that title. */
 function offer_card( $html, $title ) {
 	foreach ( array_slice( explode( '<li class="wpcpm-tools__offer">', $html ), 1 ) as $chunk ) {
@@ -630,7 +631,11 @@ $GLOBALS['referer'] = false; $GLOBALS['uid'] = 20;
 
 echo "\n=== Not on somebody else's card ===\n";
 $GLOBALS['settings']['tools_students'] = false;
-ck( 'the switch off draws nothing', section( 'students', 20 ), '' );
+// The codes a person already holds stay theirs when the program switches the offers off (1.123.149): the page Tools and
+// resources stands without them, so the switch closes the offers and hides no code.
+$off = section( 'students', 20 );
+ck( 'the switch off lists no offer and no claim form, and keeps the codes already claimed, each with its problem form', array( substr_count( $off, '<li class="wpcpm-tools__offer">' ), substr_count( $off, 'value="' . WPCPM_Sponsor_Tools::ACTION_CLAIM . '"' ), array_keys( code_items( $off ) ), substr_count( $off, 'value="' . WPCPM_Sponsor_Tools::ACTION_PROBLEM . '"' ), has_line( $off, 'No offer is open to you right now. What you already claimed is below.' ) ), array( 0, 0, array( 'D-1', 'A-1', 'C-1' ), 3, true ) );
+ck( 'and draws nothing for somebody who holds none', section( 'students', 21 ), '' );
 $GLOBALS['settings']['tools_students'] = true;
 ck( 'a person with nothing open and nothing claimed gets no section at all', section( 'students', 21 ), '' );
 ob_start(); WPCPM_Sponsor_Tools::render_count_line( $GLOBALS['users'][20] ); $line = ob_get_clean();
@@ -656,10 +661,8 @@ ck( 'an offer that is neither claimable nor claimed prints its More information 
 ck( 'and the empty pool\'s warning is still its card\'s last line, after the audience, with no row', array( false !== strpos( $empty_card, '<p class="wpcpm-tools__audience wpcpm-student__note">Open to: students</p><p class="wpcpm-tools__warning">No codes left. The sponsor has been told.</p></div></li>' ), strpos( $empty_card, 'wpcpm-tools__actions' ) ), array( true, false ) );
 
 echo "\n=== A form drawn before the switch flipped (FOFFR-2) ===\n";
-// The switch hiding codes people already hold is what the switch means (spec rule 5 and section
-// 6.5), and the check above pins it. What it did not do is refuse a form drawn while it was on:
-// the mentor pressed Get my code, a code was taken and recorded, and the section then rendered
-// nothing at all, so nobody could ever read the code.
+// A form drawn while the switch was on is refused once it is off: no code is taken from an offer the
+// program has closed.
 ck( 'a manager has no switch of their own, so a manager is never refused for one', array( WPCPM_Sponsor_Tools::enabled( WPCPM_Sponsor_Tools::AUDIENCE_MANAGERS ), WPCPM_Sponsor_Tools::may_claim_reason( $GLOBALS['users'][1], $offer( $f1 ) ) ), array( true, '' ) );
 $GLOBALS['settings']['tools_mentors'] = false;
 ck( 'the section switched off for mentors is a refusal of its own', WPCPM_Sponsor_Tools::may_claim_reason( $GLOBALS['users'][30], $offer( $c1 ) ), 'off' );
@@ -781,7 +784,7 @@ $GLOBALS['track_partners']                 = array();
 
 echo "\n=== The call sites ===\n";
 $students = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-students-dashboard.php' );
-$own      = strpos( $students, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, \$viewer )" );
+$own      = strpos( $students, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, \$viewer, \$level )" );
 $count    = strpos( $students, 'WPCPM_Sponsor_Tools::render_count_line( $student )' );
 ck( 'the Student Report Card draws the section as a module of its own (1.95.12)', $own > strpos( $students, 'case self::MODULE_TOOLS:' ) && $own < strpos( $students, 'private static function render_switcher(' ), true );
 ck( 'on the student\'s own card only, and no count line for a manager viewing somebody else', false === $count && false !== strpos( $students, '$viewer->ID === $student->ID' ), true );
@@ -794,7 +797,7 @@ ck( 'the Student Report Card\'s partnership line and this section read a student
 	),
 	array( 1, 1, 0 ) );
 $mentors = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-mentors-dashboard.php' );
-$call    = strpos( $mentors, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, \$viewer )" );
+$call    = strpos( $mentors, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, \$viewer, \$level )" );
 ck( 'the Mentor Report Card draws it on its Tools from our sponsors view, for the mentor themself, and no Resources column prints (the guide and the updates are in its menu)', $call > strpos( $mentors, 'case self::VIEW_TOOLS:' ) && $call < strpos( $mentors, 'private static function render_students(' ) && false === strpos( $mentors, "WPCPM_Handbook_Assistant::render_resources( 'mentor' )" ) && false !== strpos( $mentors, '$viewer->ID === $mentor->ID' ), true );
 $admin = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-administrators-dashboard.php' );
 $acall = strpos( $admin, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MANAGERS, \$viewer )" );
@@ -1138,11 +1141,11 @@ ck( 'the inventory: the old classes printed inside the parts are exactly the one
 /* ---- Report Card tools on the shared parts ---- */
 
 /** Draw one person's tools with an explicit surface and switch. */
-function rc_tools_draw( $audience, $uid, $live, $surface = 'report-cards' ) {
+function rc_tools_draw( $audience, $uid, $live, $surface = 'report-cards', $level = 'h4' ) {
 	WPCPM_UI::set_live( $live ? array( 'administrator', 'institution', 'report-cards' ) : array( 'administrator', 'institution' ) );
 	WPCPM_UI::enter( $surface );
 	try {
-		return section( $audience, $uid );
+		return section( $audience, $uid, $level );
 	} finally {
 		WPCPM_UI::leave();
 		WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
@@ -1160,7 +1163,7 @@ foreach ( array( 'students' => 20, 'mentors' => 30 ) as $rc_audience => $rc_uid 
 	$rc_old = $rc_tools_old[ $rc_audience ];
 	$rc_new = rc_tools_draw( $rc_audience, $rc_uid, true );
 	ck( $rc_audience . ' tools use a headless shared block and list rows only on the enabled Report Cards surface', array(
-		0 === strpos( $rc_new, '<section class="wpcpm-ui-block" id="wpcpm-tools">' ),
+		0 === strpos( $rc_new, '<section class="wpcpm-ui-block">' ),
 		tools_has( $rc_new, 'wpcpm-ui-list__row' ),
 		tools_has( $rc_new, 'wpcpm-tools__offer' ),
 		tools_has( $rc_new, 'wpcpm-student__heading' ),
@@ -1189,10 +1192,24 @@ ck( 'a mentor claimed code uses a shared row with its whole date and problem for
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Mentor Tools: long claimed code', $rc_long_html, 'mentor' );
 }
+// The page that holds the section puts the section's address on the heading over it, and says how deep Your codes stands.
+foreach ( array( 'students' => 20, 'mentors' => 30 ) as $rc_audience => $rc_uid ) {
+	$rc_held = rc_tools_draw( $rc_audience, $rc_uid, true );
+	ck( $rc_audience . ' tools leave the address to the heading over them, and Your codes is one step under that heading', array(
+		substr_count( $rc_held, 'id="' . WPCPM_Sponsor_Tools::ANCHOR . '"' ),
+		tools_has( $rc_held, '<h4 class="wpcpm-ui-h">Your codes</h4>' ),
+		tools_has( rc_tools_draw( $rc_audience, $rc_uid, true, 'report-cards', 'h5' ), '<h5 class="wpcpm-ui-h">Your codes</h5>' ),
+	), array( 0, true, true ) );
+	ck( $rc_audience . ' tools say how to select a code under Your codes, right over the codes, and not over the offers', array(
+		1 === preg_match( '#>Your codes</h4><p class="wpcpm-ui-intro wpcpm-ui-intro--muted" id="wpcpm-tools-code-hint">Press a code, or press Enter or Space on it, to select the whole code\.</p><ul #', $rc_held ),
+		tools_has( (string) strstr( $rc_held, '>Your codes<', true ), 'Press a code' ),
+	), array( true, false ) );
+}
+ck( 'the list of links and this section name one address', (bool) preg_match( "#const OFFERS = '" . WPCPM_Sponsor_Tools::ANCHOR . "';#", (string) file_get_contents( __DIR__ . '/../includes/class-wpcpm-resources.php' ) ), true );
 // Your codes, drawn with nonces as WordPress prints them: each row's problem form is the parts form (no core nonce id,
 // the quiet row action of the parts) and each row's claim date is whole.
 $GLOBALS['faithful_nonces'] = true;
-$rc_codes = (string) strstr( rc_tools_draw( 'mentors', 30, true ), '>Your codes</h3>' );
+$rc_codes = (string) strstr( rc_tools_draw( 'mentors', 30, true ), '>Your codes</h4>' );
 unset( $GLOBALS['faithful_nonces'] );
 ck( 'Report Card Your codes rows post the parts problem form with the quiet row action and a whole date', array(
 	substr_count( $rc_codes, '<form ' ) > 0,
@@ -1204,7 +1221,7 @@ ck( 'Report Card Your codes rows post the parts problem form with the quiet row 
 // Gate B, 18 Dec (owner: "Make it match the rest of the UI design to match its importance"): in a list row the action
 // is the quiet button (design 2.1, the row action rule), so on the Report Cards an offer's claim is quiet beside its
 // quiet More information, and no row holds a primary or a secondary; the Administrator Dashboard keeps its drawing (below).
-$rc_offers_html = (string) strstr( rc_tools_draw( 'mentors', 30, true ), '>Your codes</h3>', true );
+$rc_offers_html = (string) strstr( rc_tools_draw( 'mentors', 30, true ), '>Your codes</h4>', true );
 ck( 'Report Card offers claim with the quiet row action, and their rows hold no bordered button', array(
 	1 <= preg_match_all( '#<button type="submit" class="wpcpm-btn wpcpm-btn--quiet">(Show me the code|Get my code)</button>#', $rc_offers_html ),
 	preg_match_all( '#class="wpcpm-btn"|wpcpm-btn--secondary|wpcpm-btn--primary#', rc_tools_draw( 'mentors', 30, true ) ),

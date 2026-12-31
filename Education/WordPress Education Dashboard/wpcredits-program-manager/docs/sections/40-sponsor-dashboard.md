@@ -14,5 +14,6 @@ The program makes your account and sends you an email, **Your sponsor account is
 | **Your company** | Change your details and logo, and see who has an account |
 | **Agreement** | Upload the signed agreement |
 | **Program updates** | Read the program's news |
+| **Tools and resources** | Find the program's Slack channel, this guide and other links |
 
 An Administrator checks new offers, posts and events before anybody else sees them.

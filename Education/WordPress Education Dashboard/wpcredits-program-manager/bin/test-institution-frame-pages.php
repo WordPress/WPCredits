@@ -236,7 +236,7 @@ class WPCPM_Institution_Assignment { public static function contact_of( $record 
 class WPCPM_Test_Institutions { public static function label( $name, $judged ) { return (string) $name; } }
 class WPCPM_Handbook_Assistant {
 	const INSTITUTION_GUIDE_PATH = 'institution-guide';
-	public static function guides() { return array( 'institution' => array( 'url' => 'https://example.test/institution-guide/', 'slack' => 'https://example.org/slack' ) ); }
+	public static function guides() { return array( 'institution' => array( 'label' => 'Institution guide', 'url' => 'https://example.test/institution-guide/', 'slack' => 'https://example.org/slack', 'chat' => 'Ask in the WordPress Credits Slack channel' ) ); }
 }
 
 // Every icon the frame draws notes the surface named while it draws: what the frame reads inside it.
@@ -296,6 +296,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-dashb
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 WPCPM_UI::set_live( array() );
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrator-guide-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrator-updates-view.php';
 
@@ -573,11 +574,11 @@ as_reader( $lrep );
 $locked_guide = WPCPM_Administrator_Guide_View::render( $body, '', 'institution-guide' );
 as_reader( $lrep );
 $locked_update = WPCPM_Administrator_Updates_View::render( '<p>News.</p>', $for_schools, 'institution' );
-ck( 'a representative of that school: the Overview and the Agreement, then the fixed items, on the guide and on an update, no link holding the school', array(
+ck( 'a representative of that school: the Overview and the Agreement, then the fixed items and Tools and resources, on the guide and on an update, no link holding the school', array(
 	frame_labels( $locked_guide ),
 	frame_labels( $locked_update ),
 	strpos( $locked_guide . $locked_update, $held ),
-), array( array_merge( array( 'Overview', 'Agreement' ), $fixed ), array_merge( array( 'Overview', 'Agreement' ), $fixed ), false ) );
+), array_fill( 0, 2, array( 'Overview', 'Agreement', 'Program updates', 'Tools and resources', 'Institution guide', '#wpcredits on Slack', 'Collapse menu' ) ) + array( 2 => false ) );
 
 // The Administrator's and the Sponsor's guides still name their own surfaces (ruling 1).
 as_reader( $admin );

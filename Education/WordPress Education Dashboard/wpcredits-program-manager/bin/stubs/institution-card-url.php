@@ -23,6 +23,7 @@ if ( ! function_exists( 'wpcpm_test_institution_view_url' ) ) {
 			'agreement'      => array( 'agreement' ),
 			'events'         => array( 'sevents' ),
 			'administrators' => array( 'talks', 'for-administrators', 'admin-answers', 'admin-history' ),
+			'tools'          => array(),
 		);
 	}
 

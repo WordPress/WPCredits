@@ -19,5 +19,6 @@ A **Representative** can add and change things. A **Tutor** can only read.
 | **Agreement** | Sign the Collaboration Agreement |
 | **Events** | Join an event, when there is one |
 | **Program updates** | Read the program's news |
+| **Tools and resources** | Find the program's Slack channel, this guide and other links |
 
-Until your agreement is accepted, a Representative sees only **Overview** and **Agreement**, and a Tutor sees no page.
+Until your agreement is accepted, a Representative sees only **Overview**, **Agreement** and **Tools and resources**, and a Tutor sees no page.

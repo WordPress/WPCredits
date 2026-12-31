@@ -138,8 +138,9 @@ function esc_html( $text ) {
 function esc_html__( $text, $domain = null ) {
 	return esc_html( $text );
 }
+/** WordPress's own leaves an entity it finds as it is; a suite that checks typed entities asks for that. */
 function esc_attr( $text ) {
-	return htmlspecialchars( (string) $text, ENT_QUOTES );
+	return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8', empty( $GLOBALS['escapes_as_core'] ) );
 }
 function esc_attr__( $text, $domain = null ) {
 	return esc_attr( $text );

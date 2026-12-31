@@ -20,6 +20,7 @@ The program makes your account and sends you an email, **Your sponsor account is
 | **Your company** | Change your details and logo, and see who has an account |
 | **Agreement** | Upload the signed agreement |
 | **Program updates** | Read the program's news |
+| **Tools and resources** | Find the program's Slack channel, this guide and other links |
 
 An Administrator checks new offers, posts and events before anybody else sees them.
 
@@ -32,7 +33,7 @@ An Administrator checks new offers, posts and events before anybody else sees th
 3. Add your codes, one on each line, or type the one code or link.
 4. Press **Create offer**, read it again and press **Send for review**.
 
-When it is **Live**, students find it under **Tools** on their Student Report Card.
+When it is **Live**, students find it under **Tools and resources** on their Student Report Card.
 
 ### Change, pause or end an offer
 
@@ -58,7 +59,7 @@ An Administrator checks the new codes first. Nobody can get them until then.
 1. Open **Offers**, find **Posts** and press **Write a post**. You see the button when the program has turned posting on for your company.
 2. Write it in the WordPress editor and send it for review.
 
-When it is published, it shows under your offer in **Tools**.
+When it is published, it shows under your offer in **Tools and resources**.
 
 ### Correct something that was returned
 
@@ -121,6 +122,12 @@ Write to your contact at the program. Give the person's name and work email addr
 Your pages change to it, and so do the site's emails to you. Dates and a few new sentences can stay in English. To go back, choose English in the same list.
 
 If your language is not in the list, or a sentence could be better, help us translate the site. Choose **Help translate this site** at the end of the list, or open the [translation page](https://translate.wordpress.org/projects/meta/credits/). Sign in with your WordPress.org account, pick your language and suggest a translation. An editor for that language checks it. A new language joins the list once at least 80 percent of the text is translated and approved.
+
+### Find a link or a guide
+
+Open **Tools and resources**. Under **Slack** you find how to join and the channel where you can ask the program. Under **Guides and answers** you find this guide, the frequently asked questions and the program's news.
+
+A link with a small arrow opens another site in a new tab.
 
 ### Get help
 

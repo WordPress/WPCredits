@@ -1290,6 +1290,9 @@ if ( ! class_exists( 'WPCPM_Form_Errors' ) ) {
 // after (Task 18a), and the suite's last block draws under the real switch, with no set_live() at all.
 WPCPM_UI::set_live( array() );
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources-store.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-resources-view.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 if ( ! function_exists( 'get_theme_support' ) ) {
 	function get_theme_support( $feature ) { return $GLOBALS['theme_support'][ $feature ] ?? false; }
@@ -3637,7 +3640,7 @@ ck( 'Students: the view\'s item, All students, opens the section after Overview 
 	$students_menu['All students']['external'] ?? null,
 	array( $students_menu['Students']['external'] ?? null, $students_menu['Mentors']['external'] ?? null ),
 	has( $out, '<li><a class="wpcpm-frame__item" href="' . $admin_page_url . '?wpcpm_view=students">' . WPCPM_Icons::svg( 'profile', 20 ) . '<span class="wpcpm-frame__label">All students</span></a></li>' ),
-), array( array( 'Overview', 'All students', 'The program', 'Students' ), $admin_page_url . '?wpcpm_view=students', '', false, false, array( true, true ), true ) );
+), array( array( 'Overview', 'All students', 'The program', 'Tools and resources' ), $admin_page_url . '?wpcpm_view=students', '', false, false, array( true, true ), true ) );
 ck( 'Mentors: while the Mentors view\'s class is not loaded, the menu has no item for it, and ?wpcpm_view=mentors draws the Overview', array(
 	class_exists( 'WPCPM_Mentors_View' ),
 	array_keys( array_filter( $students_menu, static function ( $item ) { return ! $item['external'] && false !== strpos( $item['url'], 'wpcpm_view=mentors' ); } ) ),
@@ -3873,7 +3876,7 @@ if ( ! class_exists( 'WPCPM_Sponsors_View' ) ) {
 if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
 	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_on'] ) ); } }
 }
-ck( 'show_arg(): the argument of a view with several lists, none for the others', array_map( array( 'WPCPM_Administrators_Dashboard', 'show_arg' ), array( 'institution-agreements', 'institution-reports', 'institution-accounts', 'student-registrations', 'mentor-applications', 'sponsors', 'sponsor-offers', 'students', 'nope' ) ), array( 'wpcpm_agreements_show', 'wpcpm_reports_show', 'wpcpm_accounts_show', 'wpcpm_registrations_show', 'wpcpm_mentor_applications_show', 'wpcpm_sponsors_show', 'wpcpm_sponsor_offers_show', '', '' ) );
+ck( 'show_arg(): the argument of a view with several lists, none for the others', array_map( array( 'WPCPM_Administrators_Dashboard', 'show_arg' ), array( 'institution-agreements', 'institution-reports', 'institution-accounts', 'student-registrations', 'mentor-applications', 'sponsors', 'sponsor-offers', 'tools', 'students', 'nope' ) ), array( 'wpcpm_agreements_show', 'wpcpm_reports_show', 'wpcpm_accounts_show', 'wpcpm_registrations_show', 'wpcpm_mentor_applications_show', 'wpcpm_sponsors_show', 'wpcpm_sponsor_offers_show', 'wpcpm_resources_show', '', '' ) );
 unset( $GLOBALS['talks_on'] );
 $GLOBALS['talks_on']  = true;
 $GLOBALS['talks_due'] = 0;
@@ -4109,6 +4112,7 @@ ck( 'the pages about students, mentors and institutions and the screens in wp-ad
 	array( 'Mentors', array( 'All mentors', 'Mentor applications' ) ),
 	array( 'Institutions', array( 'Partnerships', 'Accounts', 'Semester reports', 'Agreements' ) ),
 	'The program',
+	'Tools and resources',
 	'Settings',
 	array( 'In wp-admin', array( 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced' ) ),
 ) );
@@ -4156,8 +4160,12 @@ $GLOBALS['tt_shown'] = true;
 $icons_rows          = menu_icons( WPCPM_Administrators_Dashboard::render( array() ) );
 unset( $GLOBALS['talks_on'], $GLOBALS['tt_shown'] );
 list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $icons_kept;
-ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'Settings', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
+ck( 'the menu\'s rows as drawn with Partnerships, Mentors and AI Mentor transcripts shown: the views in their sections, the screens in wp-admin in theirs, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Students', 'All students', 'AI Mentor transcripts', 'Mentors', 'All mentors', 'Institutions', 'Partnerships', 'Accounts', 'Semester reports', 'Agreements', 'The program', 'Tools and resources', 'Settings', 'In wp-admin', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Security, mail, advanced', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
 ck( 'no row of the menu is drawn without an icon', array_values( array_filter( $icons_rows, static function ( $row ) { return '' === $row[1]; } ) ), array() );
+ck( 'Tools and resources has an icon no other row of this menu has: the globe is In wp-admin\'s', array(
+	array_column( array_filter( $icons_rows, static function ( $row ) { return 'bookmark' === $row[1]; } ), 0 ),
+	array_column( array_filter( $icons_rows, static function ( $row ) { return 'website' === $row[1]; } ), 0 ),
+), array( array( 'Tools and resources' ), array( 'In wp-admin' ) ) );
 ck( 'a section\'s icon is not the icon of its first page, so the two tell apart where the menu shows icons alone', array( $icons_rows[1] ?? null, $icons_rows[2] ?? null, $icons_rows[4] ?? null, $icons_rows[5] ?? null, $icons_rows[6] ?? null, $icons_rows[7] ?? null ), array( array( 'Students', 'people' ), array( 'All students', 'profile' ), array( 'Mentors', 'award' ), array( 'All mentors', 'profile' ), array( 'Institutions', 'building' ), array( 'Partnerships', 'chat' ) ) );
 ck( 'the people icon is a line drawing of the menu\'s set, as its neighbours are: stroked in the text\'s color, not filled, hidden from a screen reader', array(
 	1 === preg_match( '#^<svg class="wpcpm-icon wpcpm-icon--people" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1\.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">(?:<(?:circle|path) [^>]+/>)+</svg>$#', WPCPM_Icons::svg( 'people', 20 ) ),
@@ -4454,7 +4462,7 @@ ck( 'the menu lists the page\'s views, Overview, Students and Reference (the Stu
 	array_keys( $menu ),
 	array_keys( array_filter( $menu, static function ( $item ) { return $item['external']; } ) ),
 ), array(
-	array( 'Overview', 'All students', 'The program', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ),
+	array( 'Overview', 'All students', 'The program', 'Tools and resources', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack', 'Join the WordPress Slack' ),
 	array( 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings' ),
 ) );
 ck( 'the help\'s last two lines: the program\'s Slack channel, and directly under it the steps for joining Slack', array( $menu['#wpcredits on Slack']['url'] ?? null, $menu['Join the WordPress Slack']['url'] ?? null ), array( 'https://wordpress.slack.com/archives/C0959D2M3T8', 'https://example.test/faq/#join-slack' ) );
@@ -6967,7 +6975,39 @@ ck( 'Program updates follows The program, linking the newest update an Administr
 	array( 'Program updates' ),
 	'administrator-updates',
 ) );
+// Tools and resources (1.123.149): after Program updates and before Settings, a page of the dashboard with the
+// Administrators' rows.
+$GLOBALS['updates_posts'] = array( $update );
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'tools';
+$tools_html = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+$tools_menu = menu_items( $tools_html );
+$tools_keys = array_keys( $tools_menu );
+$tools_at   = array_search( 'Tools and resources', $tools_keys, true );
+$tools_main = (string) strstr( $tools_html, '<div class="wpcpm-frame__main">' );
+preg_match_all( '#<h3[^>]*>([^<]*)</h3>#', $tools_main, $tools_groups );
+ck( 'Tools and resources follows Program updates, a view of the page, with its head and the Administrators\' groups', array(
+	false !== $tools_at ? $tools_keys[ $tools_at - 1 ] : null,
+	$tools_menu['Tools and resources']['url'] ?? null,
+	$tools_menu['Tools and resources']['current'] ?? null,
+	WPCPM_Administrators_Dashboard::is_view( 'tools' ),
+	false !== strpos( $tools_main, '<p class="wpcpm-head__title">Tools and resources</p><p class="wpcpm-head__lede">Where to ask, what to read and what you can use.</p>' ),
+	$tools_groups[1],
+), array( 'Program updates', $admin_page_url . '?wpcpm_view=tools', true, true, true, array( 'Slack', 'Guides and answers' ) ) );
 unset( $GLOBALS['updates_posts'], $GLOBALS['updates_asked'] );
+// The guide and an update are pages of their own: the address of the page being read is not the dashboard's.
+$tools_labels = static function ( string $view ): array {
+	return array_column( array_filter( WPCPM_Administrators_Dashboard::menu_args( $view )['groups'][0]['items'], static function ( $item ) { return 'Tools and resources' === $item['label']; } ), 'url' );
+};
+$tools_kept = $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] ?? null;
+$tools_with = array( $tools_labels( WPCPM_Administrators_Dashboard::VIEW_GUIDE ), $tools_labels( WPCPM_Administrators_Dashboard::VIEW_UPDATES ) );
+$GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = 0;
+$GLOBALS['posts'][0] = new WP_Post();
+$GLOBALS['posts'][0]->post_name = 'administrator-guide';
+$tools_none = array( $tools_labels( WPCPM_Administrators_Dashboard::VIEW_GUIDE ), $tools_labels( WPCPM_Administrators_Dashboard::VIEW_UPDATES ) );
+unset( $GLOBALS['posts'][0] );
+if ( null === $tools_kept ) { unset( $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] ); } else { $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = $tools_kept; }
+ck( 'the menu of the guide and of an update leads to Tools and resources on the dashboard, and has no such row while the dashboard has no page', array( $tools_with, $tools_none ), array( array_fill( 0, 2, array( $admin_page_url . '?wpcpm_view=tools' ) ), array( array(), array() ) ) );
 
 echo "=== The shared parts behind the switch (Task 9) ===\n";
 // The page names itself to the switch while it draws (design 3.5), so a renderer it calls asks `WPCPM_UI::on()`;

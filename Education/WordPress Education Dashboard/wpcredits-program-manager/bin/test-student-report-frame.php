@@ -94,6 +94,7 @@ function is_user_logged_in() { return $GLOBALS['uid'] > 0; }
 function wp_get_current_user() { return isset( $GLOBALS['users'][ $GLOBALS['uid'] ] ) ? $GLOBALS['users'][ $GLOBALS['uid'] ] : new WP_User( 0 ); }
 function get_current_user_id() { return (int) $GLOBALS['uid']; }
 function current_user_can( $cap ) { return (bool) $GLOBALS['caps']; }
+function user_can( $user, $cap ) { return current_user_can( $cap ); }
 function get_user_by( $f, $v ) { return isset( $GLOBALS['users'][ (int) $v ] ) ? $GLOBALS['users'][ (int) $v ] : false; }
 function get_user_meta( $id, $k, $single = false ) { return isset( $GLOBALS['umeta'][ (int) $id ][ $k ] ) ? $GLOBALS['umeta'][ (int) $id ][ $k ] : ( 'first_name' === $k ? 'Example' : '' ); }
 function get_users( $args = array() ) { $GLOBALS['get_users_calls'] = ( $GLOBALS['get_users_calls'] ?? 0 ) + 1; return array_values( array_filter( $GLOBALS['users'], function ( $u ) { return in_array( 'wpcpm_student', $u->roles, true ); } ) ); }
@@ -145,7 +146,7 @@ function add_query_arg( ...$args ) {
 	return $url . ( $pairs ? '?' . implode( '&', $pairs ) : '' ) . $fragment;
 }
 
-class WPCPM_Roles {
+class WPCPM_Roles { const ROLE_MENTOR = 'wpcpm_mentor', ROLE_INSTITUTION = 'wpcpm_institution', ROLE_SPONSOR = 'wpcpm_sponsor';
 	const CAP_MANAGE   = 'wpcpm_manage';
 	const ROLE_STUDENT = 'wpcpm_student';
 	public static function user_has_role( $user, $role ) { return $user instanceof WP_User && in_array( $role, $user->roles, true ); }
@@ -287,7 +288,7 @@ class WPCPM_Tutor {
 class WPCPM_Updates {
 	public static function posts( $max = 5, $audience = '' ) { return $GLOBALS['updates_on'] ? array( new WP_Post( 600 ) ) : array(); }
 }
-class WPCPM_Start_Pages { public static function start_url() { return $GLOBALS['start_url']; } }
+class WPCPM_Start_Pages { public static function start_url() { return $GLOBALS['start_url']; } public static function matcher_url() { return 'https://example.test/team-matcher/'; } }
 class WPCPM_People_Freeze { public static function card_line( $user = null ): string { return $GLOBALS['frozen']; } }
 class WPCPM_People { const SOURCE_RECORD = 'record'; public static function enrollment( $key, $source = '' ) { return null; } public static function on_site() { return $GLOBALS['site']; } }
 class WPCPM_Administrators_Dashboard {
@@ -300,6 +301,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
@@ -408,7 +410,8 @@ $expect = array(
 	'mentor'    => array( 'ids' => array( 'calls' ), 'in' => array( '<!-- calendar -->' => true, 'My mentor</h3>' => true, 'wpcpm-sevents' => false ), 'lede' => 'The mentor, then the calendar to book a call.', 'title' => 'My mentor' ),
 	'ai-mentor' => array( 'ids' => array( 'tutor' ), 'in' => array( '<!-- tutor -->' => true ), 'lede' => '', 'title' => 'AI Mentor' ),
 	'events'    => array( 'ids' => array(), 'in' => array( 'id="wpcpm-sevents"' => true, '<!-- calendar -->' => false ), 'lede' => 'Events the program\'s sponsors host for students.', 'title' => 'Events' ),
-	'tools'     => array( 'ids' => array( 'tools' ), 'in' => array( '<!-- tools -->' => true, 'tools-count' => false ), 'lede' => 'Offers from the program\'s sponsors for students.', 'title' => 'Tools' ),
+	// Tools and resources (1.123.149), at the address the Tools view had: the student's rows, then the sponsors' offers.
+	'tools'     => array( 'ids' => array( 'tools' ), 'in' => array( '>Slack</h3>' => true, '>Guides and answers</h3>' => true, '>Tools</h3>' => true, 'https://example.test/team-matcher/' => true, '<!-- tools -->' => true, 'tools-count' => false ), 'lede' => 'Where to ask, what to read and what you can use.', 'title' => 'Tools and resources' ),
 );
 foreach ( $expect as $view => $want ) {
 	$html = page( 30, false, array( 'wpcpm_view' => $view ) );
@@ -437,7 +440,11 @@ ck( 'Events draws the sponsors\' events for the student', array( has( $html, 'id
 $GLOBALS['tools_empty'] = true;
 $html                   = page( 30, false, array( 'wpcpm_view' => 'tools' ) );
 $GLOBALS['tools_empty'] = false;
-ck( 'Tools on with no offer and no claim draws the same quiet line as the mentor\'s empty view', array( root( $html ), has( $html, '<!-- tools -->' ), has( $html, '<p class="wpcpm-overview__quiet">Nothing to show here yet.</p>' ) ), array( 'wpcpm-student--tools wpcpm-ui-on', false, true ) );
+ck( 'with no offer and no code the page keeps its rows and names no sponsor', array( root( $html ), has( $html, '<!-- tools -->' ), has( $html, 'Tools from our sponsors' ), has( $html, 'https://example.test/team-matcher/' ) ), array( 'wpcpm-student--tools wpcpm-ui-on', false, false, true ) );
+$GLOBALS['tools_on'] = false;
+$html                = page( 30, false, array( 'wpcpm_view' => 'tools' ) );
+$GLOBALS['tools_on'] = true;
+ck( 'the switch of the offers closes no page: the student\'s codes are still asked for', array( root( $html ), has( $html, '<!-- tools -->' ) ), array( 'wpcpm-student--tools wpcpm-ui-on', true ) );
 
 echo "\n=== Every module anchor is on the view that holds it ===\n";
 $on_view = true;
@@ -456,7 +463,7 @@ $html                = page( 30, false, array( 'wpcpm_view' => 'ai-mentor' ) );
 ck( 'AI Mentor for a reader the card is not for', array( root( $html ), has( $html, '<!-- tutor -->' ) ), array( 'wpcpm-student--overview wpcpm-ui-on', false ) );
 $GLOBALS['tutor_on'] = true;
 $html                = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'tools' ) );
-ck( 'an Administrator asking for Tools gets the Overview, with no offers and no count line', array( root( $html ), has( $html, 'tools-count' ), has( $html, '<!-- tools -->' ), has( $html, 'wpcpm_view=tools' ) ), array( 'wpcpm-student--overview wpcpm-ui-on', false, false, false ) );
+ck( 'an Administrator gets the student\'s rows of Tools and resources, with no offer, no code and no count, the guide keeping the student', array( root( $html ), has( $html, 'tools-count' ), has( $html, '<!-- tools -->' ), module_ids( $html ), has( $html, 'https://example.test/team-matcher/' ), substr_count( $html, 'https://example.test/student-guide/?wpcpm_student_view=30' ) ), array( 'wpcpm-student--tools wpcpm-ui-on', false, false, array(), true, 2 ) );
 $html = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'events' ) );
 ck( 'and Events', array( root( $html ), has( $html, 'wpcpm-sevents' ) ), array( 'wpcpm-student--overview wpcpm-ui-on', false ) );
 $GLOBALS['program'] = array();
@@ -476,17 +483,17 @@ $GLOBALS['open_items']  = 2;
 $GLOBALS['report_done'] = false;
 $args                   = as_student();
 ck( 'the frame is the student page, named in full, for the student guide\'s Ask box', array( $args['page'] ?? null, $args['label'] ?? null, $args['audience'] ?? null ), array( 'student', 'Student Report Card', 'student' ) );
-ck( 'the views in order, then the updates', labels( $args ), array( 'Overview', 'My programs', 'Report form', 'My mentor', 'Events', 'Tools', 'Program updates' ) );
+ck( 'the views in order, then the updates', labels( $args ), array( 'Overview', 'My programs', 'Report form', 'My mentor', 'Events', 'Program updates', 'Tools and resources' ) );
 $items = isset( $args['groups'][0]['items'] ) ? $args['groups'][0]['items'] : array();
-ck( 'each with its icon', col( $items, 'icon' ), array( 'home', 'profile', 'file', 'users', 'calendar', 'tag', 'inbox' ) );
+ck( 'each with its icon', col( $items, 'icon' ), array( 'home', 'profile', 'file', 'users', 'calendar', 'inbox', 'bookmark' ) );
 ck( 'and its address, the Overview the bare page', col( $items, 'url' ), array(
 	'https://example.test/student-dashboard/',
 	'https://example.test/student-dashboard/?wpcpm_view=program',
 	'https://example.test/student-dashboard/?wpcpm_view=report',
 	'https://example.test/student-dashboard/?wpcpm_view=mentor',
 	'https://example.test/student-dashboard/?wpcpm_view=events',
-	'https://example.test/student-dashboard/?wpcpm_view=tools',
 	'https://example.test/updates/student-welcome/',
+	'https://example.test/student-dashboard/?wpcpm_view=tools',
 ) );
 ck( 'the Overview is where the reader is', col( $items, 'current' ), array( true, false, false, false, false, false, false ) );
 ck( 'counts in words: the Overview holds all that waits, a view what waits in it', col( $items, 'badge' ), array( '3 pending', '', '1 pending', '', '', '', '' ) );
@@ -500,32 +507,34 @@ $GLOBALS['updates_on'] = false;
 ck( 'no Program updates while there is none', in_array( 'Program updates', labels( as_student() ), true ), false );
 $GLOBALS['updates_on'] = true;
 $GLOBALS['tutor_on']   = true;
-ck( 'AI Mentor is listed while the card prints, after My mentor', labels( as_student() ), array( 'Overview', 'My programs', 'Report form', 'My mentor', 'AI Mentor', 'Events', 'Tools', 'Program updates' ) );
+ck( 'AI Mentor is listed while the card prints, after My mentor', labels( as_student() ), array( 'Overview', 'My programs', 'Report form', 'My mentor', 'AI Mentor', 'Events', 'Program updates', 'Tools and resources' ) );
 ck( 'and its icon is the chat one', array_column( as_student()['groups'][0]['items'] ?? array(), 'icon', 'label' )['AI Mentor'] ?? null, 'chat' );
 $GLOBALS['tutor_on']  = false;
 $GLOBALS['events_on'] = false;
 $GLOBALS['tools_on']  = false;
-ck( 'Events and Tools only while they are on', labels( as_student() ), array( 'Overview', 'My programs', 'Report form', 'My mentor', 'Program updates' ) );
+ck( 'Events only while it is on; Tools and resources whether the offers are on or not', labels( as_student() ), array( 'Overview', 'My programs', 'Report form', 'My mentor', 'Program updates', 'Tools and resources' ) );
 $GLOBALS['events_on'] = true;
 $GLOBALS['tools_on']  = true;
 $guide = as_student( 'guide' );
 ck( 'the guide\'s menu is the student guide\'s page, no view is current, the guide is', array( $guide['page'] ?? null, array_values( array_unique( col( items_of( $guide ), 'current' ) ) ), col( help_of( $guide ), 'current' ) ), array( 'student-guide', array( false ), array( true, false, false, false ) ) );
+ck( 'and Tools and resources is the current one on its page', array_column( items_of( as_student( 'tools' ) ), 'current', 'label' )['Tools and resources'] ?? null, true );
 $updates = as_student( 'updates' );
-ck( 'the updates\' menu is the student updates page, with the updates item the current one', array( $updates['page'] ?? null, col( items_of( $updates ), 'current' ) ), array( 'student-updates', array( false, false, false, false, false, false, true ) ) );
+ck( 'the updates\' menu is the student updates page, with the updates item the current one', array( $updates['page'] ?? null, col( items_of( $updates ), 'current' ) ), array( 'student-updates', array( false, false, false, false, false, true, false ) ) );
 $GLOBALS['uid']  = 1;
 $GLOBALS['caps'] = true;
 $_GET            = array( 'wpcpm_student_view' => '30' );
 WPCPM_Students_Dashboard::forget();
 $admin_args = answer( 'menu_args', 'overview', null );
 $admin_items = items_of( $admin_args );
-ck( 'an Administrator viewing a student: no Events, no Tools, and every link keeps the student', array( col( $admin_items, 'label' ), col( $admin_items, 'url' ) ), array(
-	array( 'Overview', 'My programs', 'Report form', 'My mentor', 'Program updates' ),
+ck( 'an Administrator viewing a student: no Events, and every link keeps the student', array( col( $admin_items, 'label' ), col( $admin_items, 'url' ) ), array(
+	array( 'Overview', 'My programs', 'Report form', 'My mentor', 'Program updates', 'Tools and resources' ),
 	array(
 		'https://example.test/student-dashboard/?wpcpm_student_view=30',
 		'https://example.test/student-dashboard/?wpcpm_view=program&wpcpm_student_view=30',
 		'https://example.test/student-dashboard/?wpcpm_view=report&wpcpm_student_view=30',
 		'https://example.test/student-dashboard/?wpcpm_view=mentor&wpcpm_student_view=30',
 		'https://example.test/updates/student-welcome/?wpcpm_student_view=30',
+		'https://example.test/student-dashboard/?wpcpm_view=tools&wpcpm_student_view=30',
 	),
 ) );
 ck( 'and the guide too, while this site\'s own page is the guide', col( help_of( $admin_args ), 'url' ), array( 'https://example.test/student-guide/?wpcpm_student_view=30', 'https://example.test/start-here/', 'https://example.test/slack/students', 'https://example.test/faq/#join-slack' ) );
@@ -698,12 +707,12 @@ wpcpm_check_report_card_viewing(
 		),
 		'draw_pins'         => static function (): array {
 			return array(
-				'overview' => md5( without_join_slack( page( 1, true, array( 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ),
-				'program'  => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'program', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ),
-				'report'   => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ),
-				'mentor'   => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'mentor', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ),
-				'bare'     => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report', 'wpcpm_student_view' => '40' ), array() ) ) ),
-				'choice'   => md5( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report' ), array( 'student' ) ) ) ),
+				'overview' => md5( without_resources( without_join_slack( page( 1, true, array( 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ) ),
+				'program'  => md5( without_resources( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'program', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ) ),
+				'report'   => md5( without_resources( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ) ),
+				'mentor'   => md5( without_resources( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'mentor', 'wpcpm_student_view' => '40' ), array( 'student' ) ) ) ) ),
+				'bare'     => md5( without_resources( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report', 'wpcpm_student_view' => '40' ), array() ) ) ) ),
+				'choice'   => md5( without_resources( without_join_slack( page( 1, true, array( 'wpcpm_view' => 'report' ), array( 'student' ) ) ) ) ),
 			);
 		},
 		'subject'           => static function () {

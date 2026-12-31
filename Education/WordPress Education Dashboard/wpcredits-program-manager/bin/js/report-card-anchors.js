@@ -294,11 +294,11 @@ if ( null === maps ) {
 	);
 
 	scenario(
-		'the map printed by an Administrator viewing that mentor: #wpcpm-availability and #wpcpm-calls move at the mentor, #wpcpm-tools moves nowhere',
+		'the map printed by an Administrator viewing that mentor: #wpcpm-availability, #wpcpm-calls and #wpcpm-tools move at the mentor',
 		{
 			availability: [ MENTOR + '?wpcpm_view=availability&wpcpm_mentor=7#wpcpm-availability' ],
 			calls: [ MENTOR + '?wpcpm_view=calls&wpcpm_mentor=7#wpcpm-calls' ],
-			tools: [],
+			tools: [ MENTOR + '?wpcpm_view=tools&wpcpm_mentor=7#wpcpm-tools' ],
 		},
 		() => ( {
 			availability: moved( source, MENTOR + '?wpcpm_mentor=7#wpcpm-availability', own( 'mentor_admin' ) ),
@@ -308,28 +308,32 @@ if ( null === maps ) {
 	);
 
 	scenario(
-		'the map printed by the student\'s Overview: #wpcpm-report-form, #wpcpm-module-calls, #wpcpm-calls and a feedback form each move to their view',
+		'the map printed by the student\'s Overview: #wpcpm-report-form, #wpcpm-module-calls, #wpcpm-calls, a feedback form and the two old ways to the tools each move to their view',
 		{
 			report: [ STUDENT + '?wpcpm_view=report#wpcpm-report-form' ],
 			module: [ STUDENT + '?wpcpm_view=mentor#wpcpm-module-calls' ],
 			calls: [ STUDENT + '?wpcpm_view=mentor#wpcpm-calls' ],
 			feedback: [ STUDENT + '?wpcpm_view=report#wpcpm-feedback-f2' ],
+			tools: [ STUDENT + '?wpcpm_view=tools#wpcpm-tools' ],
+			moduleTools: [ STUDENT + '?wpcpm_view=tools#wpcpm-module-tools' ],
 		},
 		() => ( {
 			report: moved( source, STUDENT + '#wpcpm-report-form', own( 'student' ) ),
 			module: moved( source, STUDENT + '#wpcpm-module-calls', own( 'student' ) ),
 			calls: moved( source, STUDENT + '#wpcpm-calls', own( 'student' ) ),
 			feedback: moved( source, STUDENT + '#wpcpm-feedback-f2', own( 'student' ) ),
+			tools: moved( source, STUDENT + '#wpcpm-tools', own( 'student' ) ),
+			moduleTools: moved( source, STUDENT + '#wpcpm-module-tools', own( 'student' ) ),
 		} )
 	);
 
 	scenario(
-		'the map printed by an Administrator viewing that student: #wpcpm-report-form, #wpcpm-module-calls and #wpcpm-calls move at the student, #wpcpm-tools moves nowhere',
+		'the map printed by an Administrator viewing that student: #wpcpm-report-form, #wpcpm-module-calls, #wpcpm-calls and #wpcpm-tools move at the student',
 		{
 			report: [ STUDENT + '?wpcpm_view=report&wpcpm_student_view=21#wpcpm-report-form' ],
 			module: [ STUDENT + '?wpcpm_view=mentor&wpcpm_student_view=21#wpcpm-module-calls' ],
 			calls: [ STUDENT + '?wpcpm_view=mentor&wpcpm_student_view=21#wpcpm-calls' ],
-			tools: [],
+			tools: [ STUDENT + '?wpcpm_view=tools&wpcpm_student_view=21#wpcpm-tools' ],
 		},
 		() => ( {
 			report: moved( source, STUDENT + '?wpcpm_student_view=21#wpcpm-report-form', own( 'student_admin' ) ),

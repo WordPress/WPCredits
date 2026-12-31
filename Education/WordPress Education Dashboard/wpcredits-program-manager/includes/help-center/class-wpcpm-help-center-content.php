@@ -90,7 +90,8 @@ class WPCPM_Help_Center_Content {
 			'label'       => $ai ? __( 'Help and AI Mentor', 'wpcredits-program-manager' ) : __( 'Help', 'wpcredits-program-manager' ),
 			'card'        => self::card( $user ),
 			'recommended' => in_array( $guide, $reads, true ) ? self::recommended( $guide ) : array(),
-			'resources'   => self::resources( $guide, $reads, $user, $guides ),
+			// The lines of the one list the dashboards' page and menus take theirs from.
+			'resources'   => WPCPM_Resources::for_help_center( $guide, $user ),
 			'more'        => self::more( $user, $guide, $ai, $guides ),
 		);
 	}
@@ -131,11 +132,11 @@ class WPCPM_Help_Center_Content {
 	 * A guide's entry in `WPCPM_Handbook_Assistant::guides()`: its label and its address, both '' while it has none.
 	 * The Administrators' entry there is the WordPress Credits handbook, which Need help? keeps; the Help Center's
 	 * own guide for an Administrator is this site's Administrator guide page, the guide its Recommended sections
-	 * open, with the entry's Slack channel.
+	 * open.
 	 *
 	 * @param array  $guides The guides.
 	 * @param string $guide  An audience, or ''.
-	 * @return array{label: string, url: string, slack: string, chat: string}
+	 * @return array{label: string, url: string}
 	 */
 	private static function guide_entry( array $guides, string $guide ): array {
 		$entry = '' !== $guide && isset( $guides[ $guide ] ) && is_array( $guides[ $guide ] ) ? $guides[ $guide ] : array();
@@ -151,8 +152,6 @@ class WPCPM_Help_Center_Content {
 		return array(
 			'label' => '' !== $url ? $label : '',
 			'url'   => '' !== $label ? $url : '',
-			'slack' => esc_url_raw( trim( (string) ( $entry['slack'] ?? '' ) ) ),
-			'chat'  => trim( (string) ( $entry['chat'] ?? '' ) ),
 		);
 	}
 
@@ -280,57 +279,6 @@ class WPCPM_Help_Center_Content {
 		}
 
 		return array_slice( $out, 0, self::RECOMMENDED_MAX );
-	}
-
-	/**
-	 * The More resources: the account's own guide, Program updates (students and mentors, while there is one),
-	 * Frequently asked questions (while the FAQ page is published and the account may read it), the account's Slack
-	 * channel, as `WPCPM_Handbook_Assistant::guides()` names them, and under the channel how to join Slack.
-	 *
-	 * @param string     $guide  The account's own guide, an audience or ''.
-	 * @param string[]   $reads  The audiences it reads.
-	 * @param WP_User    $user   The account.
-	 * @param array|null $guides `WPCPM_Handbook_Assistant::guides()`, when the caller has them already.
-	 * @return array<int, array{label: string, url: string, external: bool}>
-	 */
-	public static function resources( string $guide, array $reads, WP_User $user, ?array $guides = null ): array {
-		$guides = null !== $guides ? $guides : ( class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array() );
-		$entry  = self::guide_entry( $guides, $guide );
-		$out    = array();
-
-		if ( '' !== $entry['url'] ) {
-			$out[] = self::link( $entry['label'], $entry['url'], false );
-		}
-
-		// An account that manages the program also gets the WordPress Credits handbook, which leaves the site.
-		$handbook = isset( $guides['administrator'] ) && is_array( $guides['administrator'] ) ? $guides['administrator'] : array();
-		$book_url = esc_url_raw( trim( (string) ( $handbook['url'] ?? '' ) ) );
-
-		if ( $user->exists() && user_can( $user, WPCPM_Roles::CAP_MANAGE ) && '' !== $book_url && '' !== (string) ( $handbook['label'] ?? '' ) ) {
-			$out[] = self::link( (string) $handbook['label'], $book_url, true );
-		}
-
-		if ( in_array( $guide, array( 'student', 'mentor' ), true ) && class_exists( 'WPCPM_Updates' ) ) {
-			$newest = WPCPM_Updates::posts( 1, $guide );
-			$update = ! empty( $newest ) ? esc_url_raw( (string) get_permalink( $newest[0] ) ) : '';
-
-			if ( '' !== $update ) {
-				$out[] = self::link( __( 'Program updates', 'wpcredits-program-manager' ), $update, false );
-			}
-		}
-
-		$faq = self::faq_url( $user );
-
-		if ( '' !== $faq ) {
-			$out[] = self::link( __( 'Frequently asked questions', 'wpcredits-program-manager' ), $faq, false );
-		}
-
-		if ( '' !== $entry['slack'] && '' !== $entry['chat'] ) {
-			$out[] = self::link( $entry['chat'], $entry['slack'], true );
-			$out[] = self::join_slack( $user );
-		}
-
-		return $out;
 	}
 
 	/**
@@ -495,6 +443,18 @@ class WPCPM_Help_Center_Content {
 		}
 
 		return '';
+	}
+
+	/**
+	 * The FAQ page as a link, for a reader who may open it.
+	 *
+	 * @param WP_User $user The reader.
+	 * @return array{label: string, url: string, external: bool}|null
+	 */
+	public static function faq( WP_User $user ): ?array {
+		$url = self::faq_url( $user );
+
+		return '' === $url ? null : self::link( __( 'Frequently asked questions', 'wpcredits-program-manager' ), $url, false );
 	}
 
 	/**

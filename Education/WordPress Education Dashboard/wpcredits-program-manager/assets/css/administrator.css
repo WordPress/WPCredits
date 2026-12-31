@@ -472,13 +472,35 @@
 	margin-top: 0;
 }
 
+/* All links of Tools and resources: a row ends with one to three presses on one line, Hide under Hide. */
+.wpcpm-frame .wpcpm-administrator--tools td.wpcpm-ui-cell--action .wpcpm-ui-actions {
+	flex-wrap: nowrap;
+	justify-content: flex-end;
+	margin-top: 0;
+	white-space: nowrap;
+}
+
+/* Its groups, here and on the Sponsor Dashboard, stand as far apart as the view's rows do: the room between those is theirs. */
+.wpcpm-frame .wpcpm-administrator--tools > .wpcpm-ui-block,
+.wpcpm-frame .wpcpm-sponsor--tools > .wpcpm-ui-block {
+	margin-bottom: 0;
+}
+
+/* Remove, a form of its own under the row's, stands as far from it as the view's parts do from each other. */
+.wpcpm-frame .wpcpm-administrator--tools > form > input[type="hidden"] + .wpcpm-ui-actions {
+	margin-top: 0;
+}
+
 /* A text button that stands alone starts where the page's words start. */
 .wpcpm-frame .wpcpm-sponsor-head .wpcpm-head__actions > .wpcpm-btn--quiet:only-child,
-.wpcpm-frame .wpcpm-sponsor-part > .wpcpm-ui-actions > .wpcpm-btn--quiet:only-child {
+.wpcpm-frame .wpcpm-administrator--tools .wpcpm-head__actions > .wpcpm-btn--quiet:only-child,
+.wpcpm-frame .wpcpm-sponsor-part > .wpcpm-ui-actions > .wpcpm-btn--quiet:only-child,
+.wpcpm-frame .wpcpm-administrator--tools > form > .wpcpm-ui-actions > .wpcpm-btn--quiet:only-child {
 	margin-inline-start: -8px;
 }
 
-.wpcpm-frame .wpcpm-sponsor-head .wpcpm-head__actions > .wpcpm-btn--quiet:only-child {
+.wpcpm-frame .wpcpm-sponsor-head .wpcpm-head__actions > .wpcpm-btn--quiet:only-child,
+.wpcpm-frame .wpcpm-administrator--tools .wpcpm-head__actions > .wpcpm-btn--quiet:only-child {
 	flex: 0 0 auto;
 }
 

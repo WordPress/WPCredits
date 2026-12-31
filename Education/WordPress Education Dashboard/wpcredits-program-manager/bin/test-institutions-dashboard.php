@@ -502,6 +502,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 // The frame the page is drawn in (Task 5), its icons, and the flash its cards take their messages from.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources-store.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
@@ -777,6 +779,7 @@ if ( ! class_exists( 'WPCPM_Handbook_Assistant' ) ) {
 					'label' => 'Institution guide',
 					'url'   => $own instanceof WP_Post && 'publish' === $own->post_status ? get_permalink( $own->ID ) : 'https://make.wordpress.org/community/handbook/education/credits/institutions/',
 					'slack' => 'https://wordpress.slack.com/archives/C0959D2M3T8',
+					'chat'  => 'Ask in the WordPress Credits Slack channel',
 				),
 			);
 		}
@@ -2093,7 +2096,7 @@ $tutor_page         = render_as( 10 );
 ck( 'a tutor of a school whose agreement is settled is drawn the page: the same cards a representative is drawn, view by view, but the details', cards_by_view( 10 ), array_replace( cards_by_view( 2 ), array( 'institution' => array( 'people' ) ) ) );
 ck( 'with the school\'s name in the head, from the index, as a member\'s is', false !== strpos( $tutor_page, '<h2 class="wpcpm-head__title">Politechnika Example</h2>' ), true );
 ck( 'who else has the school open is not asked for on a tutor\'s page', wpcpm_test_presence( function () { return render_as( 10 ); } )[0], array() );
-ck( 'and a menu without Enroll students and Events', menu_labels( $tutor_page ), array( 'Overview', 'Students', 'Semester reports', 'Your institution', 'Agreement' ) );
+ck( 'and a menu without Enroll students and Events', menu_labels( $tutor_page ), array( 'Overview', 'Students', 'Semester reports', 'Your institution', 'Agreement', 'Tools and resources' ) );
 $GLOBALS['sevents'] = array();
 $asked              = render_as( 10, array( 'wpcpm_view' => 'events' ) );
 ck( 'and the sponsors\' events, which a Join would put them on, are not drawn for a tutor who asks for them', array( strpos( $asked, 'data-stub="sevents"' ), $GLOBALS['sevents'], current_item( $asked ) ), array( false, array(), 'Overview' ) );
@@ -2489,15 +2492,15 @@ $GLOBALS['sevents_on'] = true;
 
 $html = page_as( $rep, array() );
 ck( 'the page is in the frame', substr_count( $html, 'class="wpcpm-frame wpcpm-frame--institution' ), 1 );
-ck( 'menu items, in order', menu_labels( $html ), array( 'Overview', 'Students', 'Enroll students', 'Semester reports', 'Your institution', 'Agreement', 'Events' ) );
+ck( 'menu items, in order', menu_labels( $html ), array( 'Overview', 'Students', 'Enroll students', 'Semester reports', 'Your institution', 'Agreement', 'Events', 'Tools and resources' ) );
 // Task 25, fix round 1, B4: the arrows' action by its name, now that the constant is gone.
 ck( 'no arrows', array( strpos( $html, 'Move Students up' ), strpos( $html, 'wpcpm_institution_module_move' ) ), array( false, false ) );
 ck( 'the move handler is gone', has_hook_call( 'admin_post_wpcpm_institution_module_move' ), false );
 ck( 'the Overview calls no card', $GLOBALS['card_calls'], array() );
 ck( 'the Overview is the current item, inside the page\'s root, in the frame\'s main', array( current_item( $html ), 0 === strpos( main_html( $html ), '<div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on"><!-- 2fa -->' ) ), array( 'Overview', true ) );
 ck( 'its head is the school\'s name, and no H1 while the theme draws the page', array( h2s( $html ), false !== strpos( $html, '<h1' ) ), array( array( 'Exampleinstituteforappliedwebengineerings', 'Waiting for you', 'Your contact at the program' ), false ) );
-ck( 'every view item is the view\'s own address, the Overview the bare page', array_column( menu_items( $html ), 'url' ), array( $page, $page . '?wpcpm_view=students', $page . '?wpcpm_view=enroll', $page . '?wpcpm_view=reports', $page . '?wpcpm_view=institution', $page . '?wpcpm_view=agreement', $page . '?wpcpm_view=events' ) );
-ck( 'the icons, as design 15 names them, the open book twice: the guide, and the steps for joining Slack', array( substr_count( menu_html( $html ), 'wpcpm-icon--home' ), substr_count( menu_html( $html ), 'wpcpm-icon--users' ), substr_count( menu_html( $html ), 'wpcpm-icon--profile' ), substr_count( menu_html( $html ), 'wpcpm-icon--chart' ), substr_count( menu_html( $html ), 'wpcpm-icon--building' ), substr_count( menu_html( $html ), 'wpcpm-icon--file' ), substr_count( menu_html( $html ), 'wpcpm-icon--calendar' ), substr_count( menu_html( $html ), 'wpcpm-icon--book' ), substr_count( menu_html( $html ), 'wpcpm-icon--slack' ), substr_count( menu_html( $html ), 'wpcpm-icon--email' ) ), array( 1, 1, 1, 1, 1, 1, 1, 2, 1, 1 ) );
+ck( 'every view item is the view\'s own address, the Overview the bare page', array_column( menu_items( $html ), 'url' ), array( $page, $page . '?wpcpm_view=students', $page . '?wpcpm_view=enroll', $page . '?wpcpm_view=reports', $page . '?wpcpm_view=institution', $page . '?wpcpm_view=agreement', $page . '?wpcpm_view=events', $page . '?wpcpm_view=tools' ) );
+ck( 'the icons, as design 15 names them, the open book twice: the guide, and the steps for joining Slack; the bookmark is Tools and resources', array( substr_count( menu_html( $html ), 'wpcpm-icon--home' ), substr_count( menu_html( $html ), 'wpcpm-icon--users' ), substr_count( menu_html( $html ), 'wpcpm-icon--profile' ), substr_count( menu_html( $html ), 'wpcpm-icon--chart' ), substr_count( menu_html( $html ), 'wpcpm-icon--building' ), substr_count( menu_html( $html ), 'wpcpm-icon--file' ), substr_count( menu_html( $html ), 'wpcpm-icon--calendar' ), substr_count( menu_html( $html ), 'wpcpm-icon--book"' ), substr_count( menu_html( $html ), 'wpcpm-icon--slack' ), substr_count( menu_html( $html ), 'wpcpm-icon--email' ), substr_count( menu_html( $html ), 'wpcpm-icon--bookmark' ) ), array( 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1 ) );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Institution Dashboard, representative: menu', menu_case( $html ) );
 	wpcpm_layout_keep( 'Institution Dashboard, representative: Overview', main_html( $html ) );
@@ -2563,7 +2566,7 @@ foreach ( array( array( 'wpcpm_view' => 'students' ), array( 'wpcpm_view' => 'en
 	ck( 'locked, ' . http_build_query( $q ) . ': the Overview, no card', array( current_item( $html ), $GLOBALS['card_calls'] ), array( 'Overview', array() ) );
 }
 $html = page_as( $locked, array() );
-ck( 'a locked menu', menu_labels( $html ), array( 'Overview', 'Agreement' ) );
+ck( 'a locked menu', menu_labels( $html ), array( 'Overview', 'Agreement', 'Tools and resources' ) );
 $agreement = page_as( $locked, array( 'wpcpm_view' => 'agreement' ) );
 ck( 'a locked school\'s Agreement view draws the panel', array( current_item( $agreement ), $GLOBALS['card_calls'] ), array( 'Agreement', array( 'WPCPM_Institution_Panel', 'WPCPM_Institution_Agreement_Card' ) ) );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
@@ -2577,7 +2580,7 @@ foreach ( array( 'enroll', 'events' ) as $v ) {
 	ck( "a tutor asking for $v gets the Overview", current_item( page_as( $tutor, array( 'wpcpm_view' => $v ) ) ), 'Overview' );
 }
 $html = page_as( $tutor, array() );
-ck( 'a tutor\'s menu', menu_labels( $html ), array( 'Overview', 'Students', 'Semester reports', 'Your institution', 'Agreement' ) );
+ck( 'a tutor\'s menu', menu_labels( $html ), array( 'Overview', 'Students', 'Semester reports', 'Your institution', 'Agreement', 'Tools and resources' ) );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Institution Dashboard, tutor: menu', menu_case( $html ) );
 	wpcpm_layout_keep( 'Institution Dashboard, tutor: Overview', main_html( $html ) );
@@ -2690,10 +2693,10 @@ ck( 'Help', help_labels( page_as( $rep, array() ) ), array( 'Institution guide',
 ck( 'Help\'s addresses: the handbook\'s guide while the site has none, the channel, the steps for joining Slack, the assigned Administrator', array( menu_url( $html = page_as( $rep, array() ), 'Institution guide' ), menu_url( $html, '#wpcredits on Slack' ), menu_url( $html, 'Join the WordPress Slack' ), menu_url( $html, 'Write to the program' ) ), array( 'https://make.wordpress.org/community/handbook/education/credits/institutions/', 'https://wordpress.slack.com/archives/C0959D2M3T8', 'https://example.test/faq/#join-slack', 'mailto:ola@example.org' ) );
 $html = page_as_with_update( $rep );
 ck( 'Program updates while one exists', in_array( 'Program updates', menu_labels( $html ), true ), true );
-ck( 'the newest update for institutions, after the views', array( $GLOBALS['updates_asked'], array_slice( menu_labels( $html ), -1 ), menu_url( $html, 'Program updates' ) ), array( array( 'institution' ), array( 'Program updates' ), 'https://example.test/an-update/' ) );
+ck( 'the newest update for institutions, after the views', array( $GLOBALS['updates_asked'], array_slice( menu_labels( $html ), -2 ), menu_url( $html, 'Program updates' ) ), array( array( 'institution' ), array( 'Program updates', 'Tools and resources' ), 'https://example.test/an-update/' ) );
 ck( 'and none while there is none', in_array( 'Program updates', menu_labels( page_as( $rep, array() ) ), true ), false );
 $html = page_as( $admin, array( 'wpcpm_institution_view' => $rec ) );
-ck( 'an Administrator\'s menu: every view but Events, and For Administrators', menu_labels( $html ), array( 'Overview', 'Students', 'Enroll students', 'Semester reports', 'Your institution', 'Agreement', 'For Administrators' ) );
+ck( 'an Administrator\'s menu: every view but Events, and For Administrators', menu_labels( $html ), array( 'Overview', 'Students', 'Enroll students', 'Semester reports', 'Your institution', 'Agreement', 'For Administrators', 'Tools and resources' ) );
 ck( 'an Administrator\'s links keep the school', all_menu_urls_hold( $html, 'wpcpm_institution_view=' . $rec ), true );
 ck( 'a member\'s links name none', any_menu_url_holds( page_as( $rep, array() ), 'wpcpm_institution_view' ), false );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
@@ -2763,10 +2766,10 @@ ck( 'its lede', lede( $html ), 'Pick the school whose page you want to see. Only
 ck( 'the first school is not drawn', $GLOBALS['card_calls'], array() );
 ck( 'resolve_institution is not asked', $GLOBALS['resolve_calls'], 0 );
 ck( 'no school\'s name is printed', array( strpos( main_html( $html ), '<h2 class="wpcpm-head__title">Exampleinstitute' ), strpos( $html, 'wpcpm-ui-figures' ), strpos( $html, 'Waiting for you' ) ), array( false, false, false ) );
-ck( 'the menu, no counts', array( menu_labels( $html ), menu_badges( $html ) ), array( array( 'Overview', 'Students', 'Enroll students', 'Semester reports', 'Your institution', 'Agreement', 'For Administrators' ), array() ) );
+ck( 'the menu, no counts', array( menu_labels( $html ), menu_badges( $html ) ), array( array( 'Overview', 'Students', 'Enroll students', 'Semester reports', 'Your institution', 'Agreement', 'For Administrators', 'Tools and resources' ), array() ) );
 ck( 'the Overview is the current item', current_item( $html ), 'Overview' );
 ck( 'each lands on the choice', menu_urls_name_no_school( $html ), true );
-ck( 'the views\' addresses', array_column( menu_items( $html ), 'url' ), array( $page, $page . '?wpcpm_view=students', $page . '?wpcpm_view=enroll', $page . '?wpcpm_view=reports', $page . '?wpcpm_view=institution', $page . '?wpcpm_view=agreement', $page . '?wpcpm_view=administrators' ) );
+ck( 'the views\' addresses', array_column( menu_items( $html ), 'url' ), array( $page, $page . '?wpcpm_view=students', $page . '?wpcpm_view=enroll', $page . '?wpcpm_view=reports', $page . '?wpcpm_view=institution', $page . '?wpcpm_view=agreement', $page . '?wpcpm_view=administrators', $page . '?wpcpm_view=tools' ) );
 ck( 'no Write to the program, since no school is assigned to anybody here', help_labels( $html ), array( 'Institution guide', '#wpcredits on Slack', 'Join the WordPress Slack' ) );
 ck( 'the switcher is the main area\'s one field, after the head', array( substr_count( $html, 'id="wpcpm-institution-switcher"' ), strpos( $html, '</header>' ) < strpos( $html, 'class="wpcpm-ui-viewing"' ) ), array( 1, true ) );
 ck( 'it posts the field the roster reads, nothing selected but the empty first choice', array( false !== strpos( $html, 'name="wpcpm_institution_view" id="wpcpm-institution-switcher"' ), substr_count( $html, 'selected=' ), false !== strpos( $html, '<option value="" data-wpcpm-blank selected=\'selected\'>Choose an institution</option>' ) ), array( true, 1, true ) );
@@ -4048,6 +4051,55 @@ ck( 'Ruling 5: the action fired with no list of checks, or with something that i
 	array( $escaped, $said, $drawn, $checks(), $listening() ),
 	array( null, array(), true, array( array( -1 => 1, 0 => 1 ), array( -1 => 1, 0 => 1 ) ), 0 ) );
 $GLOBALS['http'] = array();
+
+echo "\n=== Tools and resources (1.123.149) ===\n";
+/**
+ * Tools and resources as the page draws it: whether the view is the current item, its head, its groups and the
+ * addresses of its rows.
+ *
+ * @param string $html The page.
+ * @return array
+ */
+function resources_of( $html ) {
+	$main = (string) strstr( (string) $html, '<div class="wpcpm-frame__main">' );
+	preg_match( '#<h2 class="wpcpm-head__title">([^<]*)</h2><p class="wpcpm-head__lede">([^<]*)</p>#', $main, $head );
+	preg_match_all( '#<h3[^>]*>([^<]*)</h3>#', $main, $groups );
+	preg_match_all( '#<span class="wpcpm-ui-list__name"><a href="([^"]*)"#', $main, $rows );
+	return array(
+		1 === preg_match( '#<a class="wpcpm-frame__item is-current" href="[^"]*" aria-current="page">(?:(?!</a>).)*Tools and resources#s', (string) $html ),
+		array_slice( $head, 1 ),
+		$groups[1],
+		array_map( 'html_entity_decode', $rows[1] ),
+	);
+}
+$GLOBALS['opts'][ 'wpcpm_agreement_' . $rec ]  = array( 'v' => 1, 'settled' => true, 'site_state' => WPCPM_Institution_Agreement::SUMMARY_ACCEPTED, 'airtable_status' => 'Accepted' );
+$GLOBALS['opts'][ 'wpcpm_agreement_' . $rec2 ] = array( 'v' => 1, 'settled' => false, 'site_state' => '', 'airtable_status' => '' );
+$tr_rows = array( 'https://example.test/faq/#join-slack', 'https://wordpress.slack.com/archives/C0959D2M3T8', 'https://make.wordpress.org/community/handbook/education/credits/institutions/', 'https://example.test/faq/' );
+$tr_page = array( true, array( 'Tools and resources', 'Where to ask, what to read and what you can use.' ), array( 'Slack', 'Guides and answers' ), $tr_rows );
+ck( 'a representative and a tutor each have the page, with the institutions\' rows', array( resources_of( page_as( $rep, array( 'wpcpm_view' => 'tools' ) ) ), resources_of( page_as( $tutor, array( 'wpcpm_view' => 'tools' ) ) ) ), array( $tr_page, $tr_page ) );
+ck( 'a school whose agreement is not settled has it too: the menu\'s Help gives it the same links today', resources_of( page_as( $locked, array( 'wpcpm_view' => 'tools' ) ) ), $tr_page );
+$tr_admin = page_as_with_update( $admin, array( 'wpcpm_view' => 'tools', 'wpcpm_institution_view' => $rec ) );
+ck( 'an Administrator looking at a school has the institutions\' rows, the update keeping the school, and no row of their own', resources_of( $tr_admin ), array( true, $tr_page[1], $tr_page[2], array_merge( $tr_rows, array( 'https://example.test/an-update/?wpcpm_institution_view=' . $rec ) ) ) );
+// What Administrators added for Institutions waits for the school's agreement; the built-in links do not.
+$GLOBALS['opts'][ WPCPM_Resources_Store::OPTION ] = array( 'hidden' => array(), 'rows' => array( 'row-00000001' => array( 'name' => 'Example glossary', 'about' => 'Words the program uses.', 'url' => 'https://example.net/glossary/', 'group' => 'guides', 'roles' => array( 'institution' ), 'shown' => true ) ), 'by' => 10, 'at' => 1767139200 );
+$tr_added = static function ( $uid, $school = '' ) {
+	return in_array( 'https://example.net/glossary/', resources_of( page_as( $uid, array( 'wpcpm_view' => 'tools' ) + ( '' === $school ? array() : array( 'wpcpm_institution_view' => $school ) ) ) )[3], true );
+};
+ck( 'a link added for Institutions: the Representative and a tutor of a school whose agreement is accepted have it, the Representative of one whose is not does not', array( $tr_added( $rep ), $tr_added( $tutor ), $tr_added( $locked ) ), array( true, true, false ) );
+ck( 'an Administrator looking at each school sees what it has', array( $tr_added( $admin, $rec ), $tr_added( $admin, $rec2 ) ), array( true, false ) );
+ck( 'the school without it keeps every built-in link', resources_of( page_as( $locked, array( 'wpcpm_view' => 'tools' ) ) ), $tr_page );
+update_user_meta( $locked, WPCPM_Institution_Members::META_LEVEL, 'tutor' );
+$tr_refused = page_as( $locked, array( 'wpcpm_view' => 'tools' ) );
+ck( 'a tutor of it has no page at all, so no link', array( false !== strpos( $tr_refused, 'Your account does not act for an institution.' ), substr_count( $tr_refused, 'example.net/glossary' ) ), array( true, 0 ) );
+delete_user_meta( $locked, WPCPM_Institution_Members::META_LEVEL );
+$GLOBALS['opts'][ 'wpcpm_agreement_' . $rec2 ]['settled'] = true;
+ck( 'once the agreement is accepted the added link is there', $tr_added( $locked ), true );
+$GLOBALS['opts'][ 'wpcpm_agreement_' . $rec2 ]['settled'] = false;
+unset( $GLOBALS['opts'][ WPCPM_Resources_Store::OPTION ] );
+ck( 'the item stands last of the views, after Program updates, and keeps the school', array( array_slice( menu_labels( $tr_admin ), -2 ), menu_url( $tr_admin, 'Tools and resources' ) ), array( array( 'Program updates', 'Tools and resources' ), 'https://example.test/institution-dashboard/?wpcpm_view=tools&wpcpm_institution_view=' . $rec ) );
+$tr_choice = page_as( $admin, array( 'wpcpm_view' => 'tools' ) );
+ck( 'an Administrator with no school chosen is asked for one, the item in the menu and the view kept', array( false !== strpos( $tr_choice, 'Tools and resources</span>' ), hidden_inputs( $tr_choice, 'wpcpm-institution-switcher' ) ), array( true, array( 'wpcpm_view' => 'tools' ) ) );
+ck( 'and the Overview says nothing of it', substr_count( (string) strstr( page_as( $rep, array() ), '<div class="wpcpm-frame__main">' ), 'Tools and resources' ), 0 );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

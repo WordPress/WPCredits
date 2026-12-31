@@ -11,8 +11,8 @@ The program makes your account and sends you an email, **Your mentor account is 
 | **Calls** | See your calls and plan group sessions |
 | **Availability** | Choose the hours when students can book you |
 | **Events** | Join an event, when there is one |
-| **Tools** | Take an offer from a sponsor, when there is one |
 | **Program updates** | Read the program's news |
+| **Tools and resources** | Find the mentors' Slack channel, the guide and the offers from sponsors |
 
 ## Your tasks
 
@@ -99,6 +99,16 @@ You get an email, **Your students gone quiet**, or see it on **Overview**.
 An Administrator confirms that the student graduated. You both get an email about it.
 
 If a student wants to stop or take a break, tell the Administrators. You cannot record it yourself.
+
+### Find a link, a guide or an offer
+
+Open **Tools and resources**. It has up to three groups:
+
+- **Slack**: how to join, and the mentors' own channel.
+- **Guides and answers**: this guide, the frequently asked questions and the program's news.
+- **Tools**: offers from sponsors, when there are some for mentors.
+
+A link with a small arrow opens another site in a new tab.
 
 ### Get help
 

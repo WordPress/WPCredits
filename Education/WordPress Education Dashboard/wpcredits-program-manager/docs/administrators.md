@@ -29,6 +29,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions**, *
 | **Sponsors** | **All sponsors** | Find a company, add one, give it an account, and record its tier and agreement. |
 | **Sponsors** | **Offers and codes** | Find an offer, see who claimed a code, and void a claim. |
 | None | **The program** | See sponsors, tracks and mentor engagement. |
+| None | **Tools and resources** | Find the program's links, and choose who gets which. |
 | None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
 
 The links under **In wp-admin** open the screens for tracks and tools, and the settings **Security**, **Mail** and **Advanced**.
@@ -779,6 +780,30 @@ People in that group see it at the top of every page. Nobody is emailed.
 
 It shows under **Program updates** on those people's page.
 
+### Find a link or a guide
+
+Open **Tools and resources**. **For Administrators** has the program's Slack channel, this guide, the handbook, the frequently asked questions and the program's news. **All links** has the links of everybody: students, mentors, institutions, sponsors and Administrators.
+
+### Add a link to Tools and resources
+
+Everybody has this page in the menu of their dashboard.
+
+1. On the Administrator Dashboard, open **Tools and resources**, then **All links**.
+2. Press **Add a link**.
+3. Type the name, one sentence on what it is for, and the address. The address starts with https, or is a page of this site.
+4. Choose the group and who sees it, and press **Add the link**.
+
+They see it at once, on the page and under **More resources** in the Help Center. A school gets it once its agreement is accepted.
+
+Anybody who has the address can open it, so do not add a link that must stay private.
+
+- To change or remove a link you added, press its name.
+- To change its place, press **Move up** or **Move down**.
+- To take a link away from everybody who has it, press **Hide**. **Show again** brings it back. A link marked **Built in** can only be hidden.
+- To see the links of one group of people, choose them under **Who** and press **Show**. The links made for everybody are there too.
+
+**If it goes wrong:** The page says at each field what to change, and keeps what you typed.
+
 ### Make a post or a page readable by one group
 
 1. Open it in the WordPress editor.
@@ -1474,7 +1499,7 @@ Every signed-in person has a round **Help Center** button at the bottom right of
 |---|---|
 | **Search the guides** | The guides, the FAQ and the handbook the person may read. The search runs on this site and asks no AI service |
 | **Recommended guides** | Five tasks of the person's own guide |
-| **More resources** | Their guide, Program updates, the FAQ, their Slack channel and how to join Slack |
+| **More resources** | Their guide, Program updates, the FAQ, their Slack channel, how to join Slack and the links you added for them |
 | **Ask the AI Mentor** | For a student who can use the AI Mentor, and for Administrators. Other people who may ask get **Ask about the program**, which opens Need help? |
 
 A student with a mentor also sees **Book a call with your mentor** at the top.
@@ -1590,7 +1615,7 @@ The list holds the languages in which at least 80 percent of the text is transla
 
 - **Enroll students** shows only while **Let an institution enroll its students** is ticked in **Settings**.
 - **Events** shows only while there is an event to join.
-- Before you accept or record the school's agreement, its representatives see only **Overview** and **Agreement**. Its tutors see no page.
+- Before you accept or record the school's agreement, its representatives see only **Overview**, **Agreement** and **Tools and resources**, without the links you added. Its tutors see no page.
 
 Step by step: [Open someone's page as they see it](#open-someone-s-page-as-they-see-it).
 

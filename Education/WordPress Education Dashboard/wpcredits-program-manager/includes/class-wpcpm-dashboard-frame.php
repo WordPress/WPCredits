@@ -228,31 +228,6 @@ final class WPCPM_Dashboard_Frame {
 	}
 
 	/**
-	 * The menu's two lines about Slack: the reader's channel, and directly under it how to join. The channel alone
-	 * opens a sign-in page for somebody who has no Slack account yet, and nothing there says how to get one. The
-	 * words name the WordPress Slack, since many people have a Slack account from work, which does not open it. A
-	 * dashboard with no channel to offer gets neither line.
-	 *
-	 * @param string $label   The channel's words, as the dashboard says them.
-	 * @param string $channel The channel's address, from `WPCPM_Handbook_Assistant::guides()`.
-	 * @return array[] Menu items, none to two.
-	 */
-	public static function slack_items( $label, $channel ) {
-		if ( '' === (string) $label || '' === (string) $channel ) {
-			return array();
-		}
-
-		$items = array( self::item( $label, $channel, 'slack' ) );
-
-		if ( class_exists( 'WPCPM_Help_Center_Content' ) ) {
-			$join    = WPCPM_Help_Center_Content::join_slack();
-			$items[] = self::item( $join['label'], $join['url'], 'book' );
-		}
-
-		return $items;
-	}
-
-	/**
 	 * A section of the menu: a row that opens and closes the rows under it, for a menu with several pages about one
 	 * thing (the owner, 30 December 2026: "organized into collapsible sections related to modules"). It stands among a
 	 * group's `items`, as an item does. The section of the page the reader is on is drawn open; the browser remembers

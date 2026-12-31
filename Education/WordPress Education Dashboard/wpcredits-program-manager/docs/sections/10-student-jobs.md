@@ -12,8 +12,8 @@ The program makes your account and sends you an email, **Welcome to the WordPres
 | **My mentor** | Contact your mentor and book calls |
 | **AI Mentor** | Ask a chat, if the program offers it to you |
 | **Events** | Join an event, when there is one |
-| **Tools** | Take an offer from a sponsor, when there is one |
 | **Program updates** | Read the program's news |
+| **Tools and resources** | Find the Slack channel, the guides, the tools and the offers from sponsors |
 
 ## Your tasks
 
@@ -70,6 +70,16 @@ Open **My mentor** and press **Email** or **Slack**. Say what you tried and what
 
 No mentor yet? Press **Ask in the WordPress Credits Slack channel** under **Help**.
 
+### Find a link, a guide or a tool
+
+Open **Tools and resources**. It has up to three groups:
+
+- **Slack**: how to join, and the channel where you can ask the program.
+- **Guides and answers**: this guide, the frequently asked questions and the program's news.
+- **Tools**: tools for your work on the program, and offers from sponsors.
+
+A link with a small arrow opens another site in a new tab.
+
 ### Get help
 
 1. Press the round **Help Center** button at the bottom right of any page.
@@ -121,6 +131,6 @@ Tell your mentor. If you leave and want to come back, reply to the email about l
 
 ### Take an offer or join an event
 
-- Open **Tools** and press **Get my code** or **Show me the code**. If it does not work, press **Report a problem with this code**. The program gets an email and can reply to you.
+- Open **Tools and resources** and press **Get my code** or **Show me the code**. If it does not work, press **Report a problem with this code**. The program gets an email and can reply to you.
 - Open **Events** and press **Join**. You get an email with a file for your calendar.
 

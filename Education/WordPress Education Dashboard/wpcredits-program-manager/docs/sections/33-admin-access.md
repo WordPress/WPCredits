@@ -81,6 +81,6 @@ The list holds the languages in which at least 80 percent of the text is transla
 
 - **Enroll students** shows only while **Let an institution enroll its students** is ticked in **Settings**.
 - **Events** shows only while there is an event to join.
-- Before you accept or record the school's agreement, its representatives see only **Overview** and **Agreement**. Its tutors see no page.
+- Before you accept or record the school's agreement, its representatives see only **Overview**, **Agreement** and **Tools and resources**, without the links you added. Its tutors see no page.
 
 Step by step: [[Open someone's page as they see it]].
