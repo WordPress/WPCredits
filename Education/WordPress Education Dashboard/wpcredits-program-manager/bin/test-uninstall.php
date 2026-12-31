@@ -310,6 +310,8 @@ function wp_upload_dir( $time = null, $create = true ) { return array( 'basedir'
 function wp_delete_file( $file ) { $GLOBALS['forgotten'][] = $file; if ( file_exists( $file ) ) { unlink( $file ); } }
 
 function get_option( $name, $default = false ) { return array_key_exists( $name, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $name ] : $default; }
+function get_site_option( $name, $default = false ) { return get_option( $name, $default ); } // One site, as WordPress answers there.
+function is_multisite() { global $argv; return isset( $argv[1] ) && 'on-a-network' === $argv[1]; }
 function delete_option( $name ) {
 	if ( ! array_key_exists( $name, $GLOBALS['opts'] ) ) {
 		return false; // WordPress answers false for an option that is not there.
@@ -1157,6 +1159,18 @@ function left_of( $types ) {
 
 echo "=== It runs to its end, from inside a function, as WordPress includes it ===\n";
 
+// The must-use file that limits Presence API to Administrators, copied into place at a release, beside one of
+// somebody else's. The suite runs itself again with Presence API active, because a function cannot be taken back, and
+// as one site of a network, where the file is every site's.
+$with_presence_api = isset( $argv[1] ) && 'with-presence-api' === $argv[1];
+if ( $with_presence_api ) {
+	function wp_presence_recording_enabled() { return true; }
+}
+define( 'WPMU_PLUGIN_DIR', wpcpm_test_temp_dir() . 'mu-plugins' );
+mkdir( WPMU_PLUGIN_DIR );
+copy( dirname( __DIR__ ) . '/mu/wpcpm-presence-check.php', WPMU_PLUGIN_DIR . '/wpcpm-presence-check.php' );
+file_put_contents( WPMU_PLUGIN_DIR . '/somebody-elses.php', '<?php' );
+
 $raised = array();
 
 set_error_handler(
@@ -1199,11 +1213,20 @@ ck(
 		get_post_meta( $report, '_wpcpm_sreport_sections', true ),
 		get_post_meta( $report, '_wpcpm_sreport_state', true ),
 		get_post_meta( $report, '_wpcpm_sreport_file', true ),
-		$GLOBALS['forgotten'],
+		array_values( array_diff( $GLOBALS['forgotten'], array( WPMU_PLUGIN_DIR . '/wpcpm-presence-check.php' ) ) ),
 		file_exists( $report_absolute ),
 		null !== get_post( $page ),
 	),
 	array( null, '', '', '', '', '', '', array( $report_absolute ), false, true )
+);
+
+// While Presence API is active the file stays: without it that plugin's own check lets in anybody who may edit a kind of
+// post, and with it and this plugin gone nobody holds the right it asks for. On a network another site may have it active.
+$file_stays = $with_presence_api || is_multisite();
+ck(
+	$file_stays ? 'the must-use file that limits Presence API stays while that plugin is active, and on a network' : 'the must-use file that limits Presence API to Administrators goes, and nobody else\'s must-use file does',
+	array_map( 'basename', glob( WPMU_PLUGIN_DIR . '/*' ) ),
+	$file_stays ? array( 'somebody-elses.php', 'wpcpm-presence-check.php' ) : array( 'somebody-elses.php' )
 );
 ck( 'the lock a request that died drafting a report left behind goes too', get_option( 'wpcpm_sreport_lock_recSEED0000000004', 'gone' ), 'gone' );
 ck(
@@ -1616,6 +1639,17 @@ ck( 'module_uninstall_removes_activity_records: the module\'s clean-up removes t
 $learn = (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-wpcpm-learn.php' );
 
 ck( 'and the Learn class still names its copies with the prefix the sweep reads', array( false !== strpos( $learn, "'wpcpm_learn_course_' . \$slug" ), false !== strpos( $learn, "'wpcpm_learn_structure_' . \$course_id" ) ), array( true, true ) );
+
+if ( ! isset( $argv[1] ) ) {
+	foreach ( array( 'with-presence-api' => 'with Presence API active', 'on-a-network' => 'on a site of a network' ) as $run => $said ) {
+		$out    = array();
+		$status = 0;
+		exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' ' . escapeshellarg( $run ) . ' 2>&1', $out, $status );
+		$differs = preg_grep( '/FAIL|Fatal/', $out );
+		echo implode( "\n", $differs ) . ( $differs ? "\n" : '' );
+		ck( 'nothing else differs ' . $said, array( $status, 1 === preg_match( '/^ALL PASS/', (string) end( $out ) ) ), array( 0, true ) );
+	}
+}
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.146
+ * Version:           1.123.147
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.146' );
+define( 'WPCPM_VERSION', '1.123.147' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -74,6 +74,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-agreement-template.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-two-factor.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-language.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-sign-ins.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-presence.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
@@ -378,6 +379,9 @@ function wpcpm_bootstrap() {
 	WPCPM_Language::init();
 	// When each account last signed in and last used the site (1.122.26), on every request.
 	WPCPM_Sign_Ins::init();
+	// Who else has a record open, for Administrators. Booted here rather than by a module: it also switches Presence
+	// API's recording off while the must-use file that limits it to Administrators is missing.
+	WPCPM_Presence::init();
 	WPCPM_Content_Access::init();
 	WPCPM_Privacy_Guard::init();
 	WPCPM_Notices::init();

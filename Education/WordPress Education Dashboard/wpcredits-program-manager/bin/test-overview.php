@@ -282,6 +282,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-outcome-figures.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-presence.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-dashboard.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';

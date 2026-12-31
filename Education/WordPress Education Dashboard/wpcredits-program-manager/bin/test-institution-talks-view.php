@@ -353,6 +353,7 @@ class WPCPM_Institution_Details_Card {
 	}
 }
 
+require_once __DIR__ . '/stubs/presence.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';
@@ -982,6 +983,8 @@ preg_match_all( '#<input type="hidden" name="([a-z_]+)" value="([^"]*)"#', $foot
 ck( 'the file is one GET form to admin-post.php that carries the view\'s choices and the nonce of its action', array( preg_match_all( $foot_pat, $foot_page ), array_combine( $m[1], $m[2] ) ), array( 1, array( 'action' => 'wpcpm_talks_csv', 'wpcpm_talks_who' => 'all', 'wpcpm_talks_find' => 'szkoła', 'wpcpm_talks_admin' => '7', 'wpcpm_talks_country' => 'Polska', 'wpcpm_talks_stage' => 'info-sent', '_wpnonce' => 'nonce-wpcpm_talks_csv' ) ) );
 ck( 'one quiet "Download as CSV" ends it, over the follow-ups and the lists', array( 1 === preg_match( '#<button type="submit" class="wpcpm-btn wpcpm-btn--quiet">Download as CSV</button>$#', $foot ), strpos( $opens, 'admin-post.php">' ) < strpos( $opens, 'id="wpcpm-talks-stage-' ) ), array( true, true ) );
 ck( 'a lead\'s page has no file', preg_match( $foot_pat, view( 7, array( 'wpcpm_lead' => $GLOBALS['lead_open'] ) ) ), 0 );
+ck( 'who else has this lead open is asked for, once, and stands above its card', wpcpm_test_presence( static function () { return view( 7, array( 'wpcpm_lead' => $GLOBALS['lead_open'] ) ); } ), array( array( 'school:' . $GLOBALS['lead_open'] ), 1, true ) );
+ck( 'and not for a lead that is not in the talks, nor on the list', array( wpcpm_test_presence( static function () { return view( 7, array( 'wpcpm_lead' => 'lead-99999' ) ); } )[0], wpcpm_test_presence( static function () { return view( 7 ); } )[0] ), array( array(), array() ) );
 
 $runs = array();
 foreach ( array(

@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.146
+Stable tag: 1.123.147
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.147 =
+
+Administrators see who else has the same record open.
+
+* Student, mentor and school pages: when another Administrator has the same record open, a line at the top says who. It does not lock the page. It needs the Presence API plugin (0.22.0 or later) and the file `wpcpm-presence-check.php` in `wp-content/mu-plugins`.
+* Presence API shows and records Administrators only, also on a post that a sponsor may edit, and nobody at all while this plugin is switched off.
+* **Watch**: when the file that limits the list of who is online is missing or out of date, the list is switched off and emptied at once, and the **Scheduled tasks and health** card says so and who can put it right.
+* Administrator guide: **Start here** explains the line.
 
 = 1.123.146 =
 

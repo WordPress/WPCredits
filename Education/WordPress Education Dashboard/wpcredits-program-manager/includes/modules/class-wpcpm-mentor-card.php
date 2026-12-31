@@ -1070,6 +1070,7 @@ final class WPCPM_Mentor_Card {
 		}
 
 		echo self::header( $key, $found ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		echo WPCPM_Presence::line( 'mentor', $key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
 		echo self::details( $found ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 		if ( WPCPM_People::on_site() ) {

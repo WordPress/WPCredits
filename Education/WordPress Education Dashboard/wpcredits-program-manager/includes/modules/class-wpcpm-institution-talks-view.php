@@ -1679,6 +1679,7 @@ final class WPCPM_Institution_Talks_View {
 		self::messages( $frame );
 
 		if ( null !== $facts ) {
+			echo WPCPM_Presence::line( 'school', (string) $key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
 			WPCPM_Institution_Talks::render( $key, array( 'named' => false ) );
 		}
 	}

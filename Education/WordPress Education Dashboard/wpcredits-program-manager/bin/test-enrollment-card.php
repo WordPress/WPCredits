@@ -1119,6 +1119,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tutors
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/stubs/presence.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
@@ -1944,6 +1945,9 @@ foreach ( array( 'a key nobody holds' => 'enrSITE0000009999', 'a removed one' =>
 	ck( 'not found, ' . $why . ': the head with the sentence, the messages, the line, and no article', array( draw( $missing_key, 7, true ), draw( $missing_key, 7, false ) ), array( $gone, $gone . $line_p ) );
 }
 ck( 'a not-found card for an account that may not manage: nothing', draw( 'abc', 31, true ), '' );
+ck( 'who else has this student open is asked for, once, with the enrollment\'s own key, and stands under the record\'s name and facts, above its details', wpcpm_test_presence( static function () { return draw( ' ' . $GLOBALS['e1'] . ' ' ); }, 'wpcpm-ui-item__facts', '<table' ), array( array( 'student:' . $e1 ), 1, true ) );
+ck( 'read only as well: two may be reading it', wpcpm_test_presence( static function () { return draw( $GLOBALS['e1'], 7, false ); } )[0], array( 'student:' . $e1 ) );
+ck( 'and not for a student who is not there, nor for an account that may not manage', array( wpcpm_test_presence( static function () { return draw( 'abc' ); } )[0], wpcpm_test_presence( static function () { return draw( $GLOBALS['e1'], 31 ); } )[0] ), array( array(), array() ) );
 $GLOBALS['uid'] = 7;
 
 // ------------------------------------------------------------------ what a drawing must never hold

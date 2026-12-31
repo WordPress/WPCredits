@@ -252,6 +252,13 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-export.php';
 
+// A temporary folder of its own, asked for before PHP reads where that is: the shared one is written by every suite that
+// runs at the same time, and a list of it is no proof about this class.
+$own_tmp = rtrim( (string) ( getenv( 'TMPDIR' ) ?: '/tmp' ), '/' ) . '/wpcpm-people-changes-' . getmypid();
+mkdir( $own_tmp );
+putenv( 'TMPDIR=' . $own_tmp );
+register_shutdown_function( static function () use ( $own_tmp ) { @rmdir( $own_tmp ); } );
+
 $total = 0;
 $fails = 0;
 
@@ -671,14 +678,16 @@ function disk_listing( array $paths ) {
 	return $seen;
 }
 
-$watched = array( sys_get_temp_dir(), getcwd(), WPCPM_PLUGIN_DIR . 'includes', WPCPM_PLUGIN_DIR . 'bin/fixtures', WPCPM_PLUGIN_DIR . 'docs' );
+$watched = array( $own_tmp, getcwd(), WPCPM_PLUGIN_DIR . 'includes', WPCPM_PLUGIN_DIR . 'bin/fixtures', WPCPM_PLUGIN_DIR . 'docs' );
 $before  = disk_listing( $watched );
 $said    = run_command( array( 'since' => '2026-12-28 02:00' ) );
 $after   = disk_listing( $watched );
 
 ck( 'with --since="2026-12-28 02:00" one line is printed, the header first', array( 1, 0 === strpos( $said[0], 'line: ' . "\xEF\xBB\xBF" . '"When (UTC)",Kind,Key,"Airtable IDs",Field,From,To,By,Ground' ) ), array( count( $said ), true ) );
 ck( 'what is printed is the csv of the rows, whole', $said, array( 'line: ' . WPCPM_People_Changes::csv( WPCPM_People_Changes::rows( SINCE ) ) ) );
-ck( 'no file was written anywhere the suite looks: the temporary folder, the working folder, the plugin\'s folders', $after, $before );
+ck( 'the temporary folder PHP writes to is this suite\'s own', realpath( sys_get_temp_dir() ), realpath( $own_tmp ) );
+ck( 'no file was written anywhere the suite looks: the temporary folder, the working folder, the plugin\'s folders',
+	array( array_diff_assoc( $after, $before ), array_diff_assoc( $before, $after ) ), array( array(), array() ) );
 ck( 'with seconds, a time that reads back to itself is taken', run_command( array( 'since' => '2026-12-28 02:00:00' ) ), $said );
 ck( 'with digits, a Unix time is taken', run_command( array( 'since' => '1798423200' ) ), $said );
 ck( 'a later time lists fewer lines', strlen( run_command( array( 'since' => '1798431000' ) )[0] ) < strlen( $said[0] ), true );

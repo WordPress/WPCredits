@@ -5747,8 +5747,9 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The Syncs and health card's last lines, each escaped markup: the private storage's probe, the latest email and
-	 * the last day's failures, each with its link to the Emails tool's Log, and a run of invitations still going.
+	 * The Syncs and health card's last lines, each escaped markup: a missing check on who is online, the private
+	 * storage's probe, the latest email and the last day's failures, each with its link to the Emails tool's Log, and a
+	 * run of invitations still going.
 	 *
 	 * @param array $health What `health()` returned.
 	 * @return string[]
@@ -5768,6 +5769,12 @@ final class WPCPM_Administrators_Cards {
 
 		if ( ! WPCPM_Private_Files::can_encrypt() ) {
 			$lines[] = esc_html__( 'This site cannot encrypt files, so it refuses every upload of an agreement. Ask the web host to turn on OpenSSL with AES-256-GCM.', 'wpcredits-program-manager' );
+		}
+
+		$presence = WPCPM_Presence::health_line();
+
+		if ( '' !== $presence ) {
+			$lines[] = esc_html( $presence );
 		}
 
 		if ( ! empty( $probe['runs'] ) && '' !== self::storage_line( $probe ) ) {
@@ -6160,7 +6167,9 @@ final class WPCPM_Administrators_Cards {
 	 * The Syncs and health card's row, as `health()` read the syncs and the setting: the badge's
 	 * number and the phrase, which the strip's syncs tile counts too. Automatic sync is on when
 	 * `health()` did not say, as the setting is by default. A failed storage test is one more to look at, and a red tag
-	 * says it on the closed row: stored agreements can be downloaded until the web host blocks the folder.
+	 * says it on the closed row: stored agreements can be downloaded until the web host blocks the folder. A missing
+	 * check on who is online is one more too, in an amber tag, since what it switches off is not open to anybody. A row
+	 * holds one tag, and the storage test's comes first.
 	 *
 	 * @param array $health What `health()` returned.
 	 * @return array{count: int, state: string, tag: array|null} As `syncs_row()` answers, with the row's tag.
@@ -6170,6 +6179,14 @@ final class WPCPM_Administrators_Cards {
 			isset( $health['syncs'] ) ? (array) $health['syncs'] : array(),
 			! isset( $health['auto_sync'] ) || ! empty( $health['auto_sync'] )
 		);
+
+		if ( '' !== WPCPM_Presence::health_line() ) {
+			++$row['count'];
+			$row['tag'] = array(
+				'words' => __( 'Online list is off', 'wpcredits-program-manager' ),
+				'tone'  => 'amber',
+			);
+		}
 
 		if ( ! empty( $health['probe']['runs'] ) && ! empty( $health['probe']['time'] ) && 'served' === ( $health['probe']['verdict'] ?? '' ) ) {
 			++$row['count'];

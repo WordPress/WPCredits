@@ -98,6 +98,14 @@ class WPCPM_Institutions_Dashboard {
 	 */
 	private static $viewing = '';
 
+	/**
+	 * Who else has the school open, for an Administrator, waiting for the end of the view's head: drawn by `render()` and
+	 * printed once by `render_head()`; '' otherwise.
+	 *
+	 * @var string
+	 */
+	private static $presence = '';
+
 	/** The cards each view draws, by their anchors without `wpcpm-`: what `card_url()` routes by. */
 	const VIEW_CARDS = array(
 		'students'       => array( 'roster', 'student-status', 'student-form', 'student-invite' ),
@@ -1582,8 +1590,9 @@ class WPCPM_Institutions_Dashboard {
 		$profile = (array) $school['profile'];
 		$context = (array) $school['context'];
 
-		// No control from an earlier render waits for this page's head.
-		self::$viewing = '';
+		// Nothing from an earlier render waits for this page's head.
+		self::$viewing  = '';
+		self::$presence = '';
 
 		// The page names itself to the switch of the shared parts while it draws (design 3.5), which lists it as live.
 		WPCPM_UI::enter( 'institution' );
@@ -1617,6 +1626,9 @@ class WPCPM_Institutions_Dashboard {
 					ob_start();
 					self::render_switcher( $record, $view );
 					self::$viewing = (string) ob_get_clean();
+
+					// One place for the school, whichever of its views is open.
+					self::$presence = WPCPM_Presence::line( 'school', $record );
 				}
 
 				if ( self::VIEW_OVERVIEW === $view ) {
@@ -1983,7 +1995,8 @@ class WPCPM_Institutions_Dashboard {
 	/**
 	 * The head of a view: the site icon or nothing beside it, then the page's H1, the title, one sentence under it,
 	 * the facts and the actions. While an Administrator's compact Viewing as institution waits (`$viewing`, the parts
-	 * on), the head's first row is the H1 and, at its end, that control, printed once.
+	 * on), the head's first row is the H1 and, at its end, that control, printed once. Under the head, once too, who
+	 * else has the school open (`$presence`).
 	 *
 	 * @param string $title   The title, as markup the caller escaped (`esc_html()`, or `WPCPM_UI::breakable()` for a
 	 *                        name somebody typed).
@@ -2011,6 +2024,9 @@ class WPCPM_Institutions_Dashboard {
 
 		echo $facts . $actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
 		echo '</div></header>';
+
+		echo self::$presence; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
+		self::$presence = '';
 	}
 
 	/**

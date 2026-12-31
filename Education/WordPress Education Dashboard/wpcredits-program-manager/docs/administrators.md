@@ -35,6 +35,8 @@ The links under **In wp-admin** open the screens for tracks and tools, and the s
 
 Most cards have a **How to do this** link, which opens the right task in this guide.
 
+When another Administrator has the same student, mentor or school open, a line at the top of the page says who. It does not lock the page: agree with them who saves.
+
 ### See only your work, or one country's
 
 1. Open **Overview** and choose an **Administrator**, a **Country**, or both. **You** is your own schools.

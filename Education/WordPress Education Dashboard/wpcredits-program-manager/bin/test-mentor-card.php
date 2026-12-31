@@ -846,6 +846,7 @@ function _doing_it_wrong( $function, $message, $version ) { $GLOBALS['wrong'][] 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/stubs/presence.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
@@ -1545,6 +1546,8 @@ $GLOBALS['posts'][ $last_history ] = $last_history_post;
 // ------------------------------------------------------------------ which mentor
 echo "--- which mentor\n";
 ck( 'a padded key opens the same card', array( '' !== $site, draw( ' ' . $m1 . ' ' ) ), array( true, $site ) );
+ck( 'who else has this mentor open is asked for, once, with the mentor\'s own key, and stands under the record\'s name and facts, above its details', wpcpm_test_presence( static function () use ( $m1 ) { return draw( ' ' . $m1 . ' ' ); }, 'wpcpm-ui-item__facts', '<table' ), array( array( 'mentor:' . $m1 ), 1, true ) );
+ck( 'and not for a mentor who is not there, nor for an account that may not manage', array( wpcpm_test_presence( static function () { return draw( 'abc' ); } )[0], wpcpm_test_presence( static function () use ( $m1 ) { return draw( $m1, 31 ); } )[0] ), array( array(), array() ) );
 ck( 'a key as a line break and a tab, trimmed, too', array( '' !== $site, draw( "\t" . $m1 . "\n" ) ), array( true, $site ) );
 foreach ( array( $m4 => 'a removed mentor', $m9 => 'a key no record holds', 'abc' => 'a string that is no key', '' => 'no key', strtoupper( $m1 ) => 'the key in another letter case' ) as $ask => $why ) {
 	$not = draw( $ask );

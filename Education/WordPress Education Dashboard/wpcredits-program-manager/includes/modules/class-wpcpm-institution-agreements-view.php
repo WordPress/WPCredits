@@ -1090,6 +1090,7 @@ final class WPCPM_Institution_Agreements_View {
 			return;
 		}
 
+		echo WPCPM_Presence::line( 'school', $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
 		echo WPCPM_UI::item_open( 'wpcpm-agreement' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
 		self::render_facts( $row );
 		self::render_decide( $row );

@@ -193,6 +193,7 @@ final class WPCPM_Enrollment_Card {
 
 		echo WPCPM_UI::item_open( 'wpcpm-enrollment-record', 'wpcpm-enrollment-record' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
 		echo self::header( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		echo WPCPM_Presence::line( 'student', (string) $record['key'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
 		echo self::details( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 		if ( WPCPM_People::on_site() ) {

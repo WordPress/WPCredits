@@ -44,6 +44,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-learn.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-content-access.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-privacy-guard.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-sign-ins.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-presence.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-list-state.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-slack.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-wporg-profile.php';
@@ -430,6 +431,13 @@ delete_metadata( 'user', 0, WPCPM_Sign_Ins::META_SIGN_IN, '', true );
 delete_metadata( 'user', 0, WPCPM_Sign_Ins::META_VISIT, '', true );
 delete_option( WPCPM_Sign_Ins::OPT_VERSION );
 delete_option( WPCPM_Sign_Ins::OPT_SINCE );
+
+// The must-use file that limits Presence API to Administrators, when a release put it there. It stays while Presence
+// API is active: the capability it asks for is gone by now, so it shows nobody who is online, where that plugin's own
+// check would show anybody who may edit a kind of post. On a network it stays too: every site there reads the same file.
+if ( ! is_multisite() && ! WPCPM_Presence::api_active() && file_exists( WPMU_PLUGIN_DIR . '/' . WPCPM_Presence::FILE ) ) {
+	wp_delete_file( WPMU_PLUGIN_DIR . '/' . WPCPM_Presence::FILE );
+}
 
 // The institutions already announced on Slack (WPCredits#282), and the lock one announcer holds
 // while it reads that set, sends and writes it back (1.123.57), which a request that dies sending

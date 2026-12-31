@@ -829,6 +829,24 @@
 	margin-top: 8px;
 }
 
+/* ---------- Who else has a record open, under the page's head, for an Administrator ---------- */
+
+/* Alone, the box is empty and out of the flow, so the page's rows keep their distances. Never `display: none`: a screen
+   reader has to know the box before the first name comes. */
+.wpcpm-frame .wpcpm-presence:empty {
+	position: absolute;
+}
+
+.wpcpm-frame .wpcpm-presence > .wpcpm-ui-intro {
+	margin: 0;
+}
+
+/* On a student's and a mentor's page it stands under the record's own name and facts, which say what is open. */
+.wpcpm-frame .wpcpm-ui-item__facts + .wpcpm-presence:not( :empty ),
+.wpcpm-frame .wpcpm-ui-item__facts + .wpcpm-presence + .wpcpm-ui-table {
+	margin-top: var( --wpcpm-f-block );
+}
+
 /* ---------- A card alone on its page (1.123.145, WPCPM_Dashboard_Card::view()) ---------- */
 
 /* No box, no row and no room of a box: the page is the card. What stands in its body keeps every rule of a card's body

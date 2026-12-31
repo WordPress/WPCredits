@@ -493,6 +493,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 // The switch of the shared parts, which each screen and dashboard names itself to while it draws, as the plugin
 // loads it before its modules.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/stubs/presence.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
@@ -1430,6 +1431,12 @@ unset( $GLOBALS['opts']['permalink_structure'] );
 $GLOBALS['queried'] = 0;
 
 // The switcher, honored.
+ck( 'an Administrator on a school\'s page: who else has the school open is asked for, once, under the head of every view',
+	array_map( function ( $view ) use ( $krakow ) { return wpcpm_test_presence( function () use ( $view, $krakow ) { return render_as( 4, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => $view ) ); } ); }, array( '', 'students', 'agreement', 'institution' ) ),
+	array_fill( 0, 4, array( array( 'school:' . $krakow ), 1, true ) ) );
+ck( 'the school\'s own reader is not told, and it is not asked for; nor is it for an Administrator who is still choosing a school, or a visitor',
+	array( wpcpm_test_presence( function () { return render_as( 2 ); } )[0], wpcpm_test_presence( function () { return render_as( 2, array( 'wpcpm_view' => 'students' ) ); } )[0], wpcpm_test_presence( function () { return render_as( 4 ); } )[0], wpcpm_test_presence( function () { return render_as( 0 ); } )[0] ),
+	array( array(), array(), array(), array() ) );
 $out = render_as( 4, array( 'wpcpm_institution_view' => $institute, 'wpcpm_view' => 'students' ) );
 ck( 'the switcher moves a manager to another institution', false !== strpos( $out, 'Institute Example' ), true );
 ck( 'and the roster it is handed is that institution\'s', $GLOBALS['cards'][0][1], $institute );
@@ -2085,6 +2092,7 @@ $tutor_page         = render_as( 10 );
 // tutor nothing.
 ck( 'a tutor of a school whose agreement is settled is drawn the page: the same cards a representative is drawn, view by view, but the details', cards_by_view( 10 ), array_replace( cards_by_view( 2 ), array( 'institution' => array( 'people' ) ) ) );
 ck( 'with the school\'s name in the head, from the index, as a member\'s is', false !== strpos( $tutor_page, '<h2 class="wpcpm-head__title">Politechnika Example</h2>' ), true );
+ck( 'who else has the school open is not asked for on a tutor\'s page', wpcpm_test_presence( function () { return render_as( 10 ); } )[0], array() );
 ck( 'and a menu without Enroll students and Events', menu_labels( $tutor_page ), array( 'Overview', 'Students', 'Semester reports', 'Your institution', 'Agreement' ) );
 $GLOBALS['sevents'] = array();
 $asked              = render_as( 10, array( 'wpcpm_view' => 'events' ) );

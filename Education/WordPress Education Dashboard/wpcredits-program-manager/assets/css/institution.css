@@ -319,8 +319,10 @@
 /* What follows the head, at the frame's own room between its rows (`.wpcpm-frame__main`'s gap: 28px, 24px in a window
    of 782px or less), as the Administrator and Sponsor Dashboards' views stand under theirs: every view's first block
    (Gate B, B4: the Students, Enroll students, Semester reports and student card views touched the lede), and the
-   Overview's blocks under the head and under each other. One rule, so every view takes the head alike. */
+   Overview's blocks under the head and under each other. One rule, so every view takes the head alike. For an
+   Administrator the box that says who else has the school open stands between the two. */
 .wpcpm-frame .wpcpm-institution > .wpcpm-head + *,
+.wpcpm-frame .wpcpm-institution > .wpcpm-presence + *,
 .wpcpm-frame .wpcpm-institution > .wpcpm-figures,
 .wpcpm-frame .wpcpm-institution > .wpcpm-overview__quiet,
 .wpcpm-frame .wpcpm-institution > .wpcpm-institution__waiting,
@@ -331,6 +333,7 @@
 
 @media ( max-width: 782px ) {
 	.wpcpm-frame .wpcpm-institution > .wpcpm-head + *,
+	.wpcpm-frame .wpcpm-institution > .wpcpm-presence + *,
 	.wpcpm-frame .wpcpm-institution > .wpcpm-figures,
 	.wpcpm-frame .wpcpm-institution > .wpcpm-overview__quiet,
 	.wpcpm-frame .wpcpm-institution > .wpcpm-institution__waiting,

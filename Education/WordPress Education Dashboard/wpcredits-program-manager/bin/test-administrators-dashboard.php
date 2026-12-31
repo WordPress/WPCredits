@@ -1271,6 +1271,7 @@ if ( ! class_exists( 'WPCPM_Icons' ) ) {
 }
 if ( ! class_exists( 'WPCPM_UI' ) ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+	require_once __DIR__ . '/stubs/presence.php';
 	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 }
 // The refusal markup the parts' boxes are drawn with, which the plugin loads on every request: the cards whose old
@@ -9239,6 +9240,12 @@ $wh_data   = static function ( $mail ) use ( $health_ready_data ) {
 	WPCPM_UI::set_live( array() );
 	return $html;
 };
+// Presence, Release A: a site whose check on who is online is missing says so here, once, before the storage and the
+// email; what the sentence is and when there is one is bin/test-presence.php's.
+WPCPM_Presence::$health = 'The check <is> missing.';
+$wh_presence            = (array) $wh_lines( $wh_data( array() ) );
+WPCPM_Presence::$health = '';
+ck( 'a missing check on who is online is told once, escaped, before the storage and the email lines, and a site where all is well has no such line', array( array_keys( $wh_presence, 'The check &lt;is&gt; missing.', true ), array_slice( $wh_presence, 1 ) === (array) $wh_lines( $wh_data( array() ) ) ), array( array( 0 ), true ) );
 $wh_missing = $wh_data( $health_missing_data['mail'] );
 $wh_ready   = $wh_data( array( 'latest' => array(), 'failed' => 0 ) );
 $wh_mail    = static function ( $html ) use ( $wh_lines ) {
@@ -10996,6 +11003,15 @@ ck( 'and what to do about it, only when a file can be fetched', array(
 ), array( true, false ) );
 $hr_head = static function ( $html ) { return trim( preg_replace( '#\s+#', ' ', html_entity_decode( strip_tags( (string) strstr( $html, '</summary>', true ) ), ENT_QUOTES ) ) ); };
 ck( 'the closed card says a failed storage test in a red tag, counts it, and says of the runs what it said', array( has( (string) strstr( $hr_fetched, '</summary>', true ), 'wpcpm-status--red">Storage test failed<' ), array( $hr_head( $hr_fetched ), $hr_head( $hr_idle ) ) === array( 'Scheduled tasks and health 21 scheduled task needs a lookStorage test failed', 'Scheduled tasks and health 11 scheduled task needs a look' ), has( $hr_head( $hr_idle ) . $hr_head( $hr_unclear ), 'torage' ) ), array( true, true, false ) );
+// Presence, Release A: a missing check on who is online is one more to look at, as a failed storage test is. A row has
+// room for one tag, so the storage test's, which stands for files anybody can fetch, comes first.
+WPCPM_Presence::$health = 'The check is missing.';
+$hr_no_check            = $hr_draw( array(), $hr_blocked );
+$hr_both                = $hr_draw( array(), array( 'status' => 200, 'time' => time(), 'blocked' => false, 'error' => '' ) );
+$hr_before              = $hr_draw( array(), $hr_blocked, false );
+WPCPM_Presence::$health = '';
+ck( 'the closed card says a missing check on who is online in an amber tag and counts it; beside a failed storage test both are counted and the red tag stays', array( $hr_head( $hr_no_check ), has( (string) strstr( $hr_no_check, '</summary>', true ), 'wpcpm-status--amber">Online list is off<' ), $hr_head( $hr_both ), has( (string) strstr( $hr_both, '</summary>', true ), 'wpcpm-status--red">Storage test failed<' ) ), array( 'Scheduled tasks and health 21 scheduled task needs a lookOnline list is off', true, 'Scheduled tasks and health 31 scheduled task needs a lookStorage test failed', true ) );
+ck( 'where the storage test has no row the card says it too, and a site where all is well says nothing of it', array( has( (string) strstr( $hr_before, '</summary>', true ), 'Online list is off' ), has( $hr_idle, 'Online list is off' ) ), array( true, false ) );
 $GLOBALS['no_encryption'] = true;
 $hr_plain                 = $hr_draw( array(), $hr_blocked );
 unset( $GLOBALS['no_encryption'] );
