@@ -599,8 +599,8 @@ class WPCPM_Institutions_Dashboard {
 
 	/**
 	 * The pages of a view this reader is shown, in their order, each with its words and, for a page with a list, how many
-	 * the list holds. A page whose card would draw this reader nothing is not one of theirs: a tutor reads Your
-	 * institution as its People alone. Empty for a view that is one page, for the report, whose own screen knows whether it
+	 * the list holds. A page whose card would draw this reader nothing is not one of theirs; a tutor's Details holds the
+	 * tracks the school offers alone. Empty for a view that is one page, for the report, whose own screen knows whether it
 	 * is being written, and for Enroll students, whose form knows whether it is drawn or a list waits in its place.
 	 *
 	 * @param string $view       A `VIEW_*` key.
@@ -925,13 +925,16 @@ class WPCPM_Institutions_Dashboard {
 	 *   row for the school, and a tutor, whom the agreement does not ask, gets none;
 	 * - a checked list of students not yet created waits; a creation in progress carries on by itself and is
 	 *   "In progress";
+	 * - which tracks the school offers (1.123.165) waits for a representative until the school has said it once (and again
+	 *   when the site runs none of its tracks any more), and is "With the school" for an Administrator; a tutor gets no
+	 *   such row, nor a school whose agreement is not settled;
 	 * - the school's facts (1.123.98), with the news and only when `$news` asks: the students who wait for an
 	 *   Administrator's decision (1.123.162), those who have not signed in yet, those who finish within 30 days, the
 	 *   placements that ended and are still open and the students waiting to graduate, each `kind` 'neutral' with no tag,
 	 *   counted nowhere, for a reader offered its list (`only_offered()`), an Administrator looking at the school included;
 	 * - news, for a reader who is not an Administrator: each semester report approved in the last 30 days,
 	 *   newest first, and the details request approved or declined in the last 30 days while no newer one is
-	 *   sent, for a reader the details card is drawn for (`ACT_EDIT_DETAILS`: never a tutor). A stamp later than now
+	 *   sent, for a reader who may correct the details (`ACT_EDIT_DETAILS`: never a tutor). A stamp later than now
 	 *   is not news.
 	 *
 	 * The reader's views are worked out first, and nothing is read for a view the reader does not have. Worked
@@ -1049,6 +1052,24 @@ class WPCPM_Institutions_Dashboard {
 			);
 		}
 
+		// Which tracks the school offers (1.123.165), until the school itself has said it once, and again when the site runs
+		// none of the tracks on its list any more: a representative's to answer, and for an Administrator something that is
+		// with the school. The way leads to the form.
+		$tracks = $first && class_exists( 'WPCPM_Institution_Tracks' ) && $has( self::VIEW_INSTITUTION ) && self::settled( $record ) && self::edits_details( $record, $viewer )
+			? WPCPM_Institution_Tracks::waiting( $record, $can_manage )
+			: array();
+
+		if ( array() !== $tracks ) {
+			$items[] = array( 'item' => 'wpcpm-details-tracks' ) + $row(
+				'details',
+				$tracks['title'],
+				$tracks['why'],
+				$tracks['action'],
+				$can_manage ? self::KIND_NEUTRAL : self::KIND_WAITS,
+				$can_manage ? __( 'With the school', 'wpcredits-program-manager' ) : $waits
+			);
+		}
+
 		if ( $first ) {
 			return $items;
 		}
@@ -1151,10 +1172,7 @@ class WPCPM_Institutions_Dashboard {
 			}
 		}
 
-		// The details card's own question: a tutor has Your institution and is not drawn the card the row opens.
-		$details = $has( self::VIEW_INSTITUTION ) ? WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, WPCPM_Institution_Policy::subject_institution( $record ), $viewer ) : array();
-
-		if ( ! empty( $details['allowed'] ) ) {
+		if ( $has( self::VIEW_INSTITUTION ) && self::edits_details( $record, $viewer ) ) {
 			$outcome = WPCPM_Institution_Request::latest_details_outcome( $record );
 			$decided = isset( $outcome['state'] ) && in_array( $outcome['state'], array( WPCPM_Institution_Request::STATE_DONE, WPCPM_Institution_Request::STATE_DECLINED ), true );
 
@@ -1304,6 +1322,26 @@ class WPCPM_Institutions_Dashboard {
 		$decision = WPCPM_Institution_Policy::decide( $acts[ $key ], WPCPM_Institution_Policy::subject_institution( $record ), $viewer );
 
 		return ! empty( $decision['allowed'] );
+	}
+
+	/**
+	 * Whether a reader may correct the school's details, the details card's own question: a tutor reads the tracks on that
+	 * card, and has no form and no request. Asked once a request for a school and a reader (`forget()` clears it).
+	 *
+	 * @param string  $record The school's Institutions record ID.
+	 * @param WP_User $viewer The person looking.
+	 * @return bool
+	 */
+	private static function edits_details( string $record, WP_User $viewer ): bool {
+		$memo = 'details|' . $record . '|' . (int) $viewer->ID;
+
+		if ( ! isset( self::$memo[ $memo ] ) ) {
+			$decision = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, WPCPM_Institution_Policy::subject_institution( $record ), $viewer );
+
+			self::$memo[ $memo ] = array( ! empty( $decision['allowed'] ) );
+		}
+
+		return self::$memo[ $memo ][0];
 	}
 
 	/**

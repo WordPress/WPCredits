@@ -23,8 +23,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Pipeline listed every school, and this is the list that took its place. A closed lead is in no group: Find finds it, in
  * all the talks.
  *
- * **Narrow the list**, three fields under Find, always in view: an Administrator (the schools their own Mine shows, over Mine and All), a
- * country and a stage. Everything the view says of the schools shown is then of the ones left: the head's count, the
+ * **Narrow the list**, four fields under Find, always in view: an Administrator (the schools their own Mine shows, over Mine and All), a
+ * country, a stage and what is known of the tracks offered (1.123.165: none ticked, ticked by an Administrator, the
+ * school has answered), by which an Administrator finds the schools that still have to be asked. Everything the view says of the schools shown is then of the ones left: the head's count, the
  * follow-ups due, the lists by stage, what Find found and the file. **Download as CSV** (`handle_csv()`) sends the
  * schools shown, in the view's order.
  *
@@ -58,6 +59,9 @@ final class WPCPM_Institution_Talks_View {
 	/** Narrow to a stage, by its slug (`slug()`). */
 	const ARG_STAGE = 'wpcpm_talks_stage';
 
+	/** Narrow to what is said of the tracks offered, by a key of `WPCPM_Institution_Tracks::standing_words()`. */
+	const ARG_TRACKS = 'wpcpm_talks_tracks';
+
 	/** The action that sends the schools shown as a CSV file, and the action of its nonce. */
 	const ACTION_CSV = 'wpcpm_talks_csv';
 
@@ -87,6 +91,13 @@ final class WPCPM_Institution_Talks_View {
 	 * @var array<string, int>|null
 	 */
 	private static $students = null;
+
+	/**
+	 * What is said of each school's tracks, by its record, read with the first asked for (`tracks_of()`).
+	 *
+	 * @var array<string, array>|null
+	 */
+	private static $tracks = null;
 
 	/**
 	 * The test institutions' record IDs as a set, read once (`is_test()`).
@@ -153,6 +164,26 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
+	 * What is said of a school's tracks (1.123.165). Every school's is read together at the first asked for, so only a
+	 * list narrowed by them and the file read any. A lead is no school yet, so nothing is said of it.
+	 *
+	 * @param array $one `facts()`.
+	 * @return array{says: string, tracks: array<string, string>, who: string} As `WPCPM_Institution_Tracks::standings()`
+	 *               gives them, each empty for a lead.
+	 */
+	private static function tracks_of( array $one ) {
+		if ( null === self::$tracks ) {
+			self::$tracks = WPCPM_Institution_Tracks::standings( array_keys( self::facts() ) );
+		}
+
+		return self::$tracks[ (string) $one['key'] ] ?? array(
+			'says'   => '',
+			'tracks' => array(),
+			'who'    => '',
+		);
+	}
+
+	/**
 	 * Whether a school is a test one, which the lists show and no figure holds.
 	 *
 	 * @param array $one `facts()`.
@@ -204,6 +235,7 @@ final class WPCPM_Institution_Talks_View {
 	public static function forget() {
 		self::$facts    = null;
 		self::$students = null;
+		self::$tracks   = null;
 		self::$tests    = null;
 	}
 
@@ -228,7 +260,8 @@ final class WPCPM_Institution_Talks_View {
 	 * @param string $find      Words to find, or ''.
 	 * @param array  $narrow    `admin` (an Administrator's user ID: the schools their Mine shows, whatever `$who` is;
 	 *                          an account that does not manage the program has none), `country` (a country's name, or
-	 *                          `none`) and `stage` (a stage's slug); each '' or left out for none.
+	 *                          `none`), `stage` (a stage's slug) and `tracks` (what is said of the tracks offered); each
+	 *                          '' or left out for none.
 	 * @return array[] The schools' facts.
 	 */
 	public static function rows( array $facts, $who, $viewer_id, $find, array $narrow = array() ) {
@@ -236,6 +269,7 @@ final class WPCPM_Institution_Talks_View {
 		$admin   = self::narrow_value( $narrow, 'admin' );
 		$country = self::narrow_value( $narrow, 'country' );
 		$stage   = self::narrow_value( $narrow, 'stage' );
+		$tracks  = self::narrow_value( $narrow, 'tracks' );
 		$holder  = self::account( $admin );
 		$out     = array();
 
@@ -256,6 +290,10 @@ final class WPCPM_Institution_Talks_View {
 			}
 
 			if ( '' !== $stage && self::slug( $one['stage'] ) !== $stage ) {
+				continue;
+			}
+
+			if ( '' !== $tracks && self::tracks_of( $one )['says'] !== $tracks ) {
 				continue;
 			}
 
@@ -488,7 +526,7 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
-	 * The file's cells: the headings, then a row for each school. No contact, no next step and no note: the nine columns
+	 * The file's cells: the headings, then a row for each school. No contact, no next step and no note: the eleven columns
 	 * below and nothing else. What is not recorded is an empty cell; a school with no name is named by its key, as in the
 	 * lists.
 	 *
@@ -507,6 +545,8 @@ final class WPCPM_Institution_Talks_View {
 				__( 'Estimated students', 'wpcredits-program-manager' ),
 				__( 'Students now', 'wpcredits-program-manager' ),
 				__( 'Privacy consent', 'wpcredits-program-manager' ),
+				__( 'Tracks offered', 'wpcredits-program-manager' ),
+				__( 'Who set the tracks', 'wpcredits-program-manager' ),
 			),
 		);
 
@@ -519,8 +559,9 @@ final class WPCPM_Institution_Talks_View {
 				$stage = sprintf( __( '%s (closed)', 'wpcredits-program-manager' ), $stage );
 			}
 
-			$now   = self::students_now( $one );
-			$out[] = array(
+			$now    = self::students_now( $one );
+			$tracks = self::tracks_of( $one );
+			$out[]  = array(
 				self::is_test( $one ) ? WPCPM_Test_Institutions::labeled( self::name_of( $one ) ) : self::name_of( $one ),
 				'' !== $part ? WPCPM_Institution_Groups::label( $part ) : '',
 				$stage,
@@ -530,6 +571,8 @@ final class WPCPM_Institution_Talks_View {
 				trim( (string) $one['estimated_students'] ),
 				null === $now ? '' : (string) $now,
 				WPCPM_Institution_Talks::consent_words( $one ),
+				implode( ', ', $tracks['tracks'] ),
+				$tracks['who'],
 			);
 		}
 
@@ -584,16 +627,18 @@ final class WPCPM_Institution_Talks_View {
 	/**
 	 * The narrowing asked for.
 	 *
-	 * @return string[] `admin`, `country` and `stage`, each '' for none asked; a stage the field does not offer is none
-	 *                  asked.
+	 * @return string[] `admin`, `country`, `stage` and `tracks`, each '' for none asked; a stage, or a word on the
+	 *                  tracks, that its field does not offer is none asked.
 	 */
 	private static function narrowed() {
-		$stage = self::asked( self::ARG_STAGE );
+		$stage  = self::asked( self::ARG_STAGE );
+		$tracks = self::asked( self::ARG_TRACKS );
 
 		return array(
 			'admin'   => self::asked( self::ARG_ADMIN ),
 			'country' => self::asked( self::ARG_COUNTRY, true ),
 			'stage'   => isset( self::stage_choices()[ $stage ] ) ? $stage : '',
+			'tracks'  => isset( WPCPM_Institution_Tracks::standing_words()[ $tracks ] ) ? $tracks : '',
 		);
 	}
 
@@ -601,7 +646,7 @@ final class WPCPM_Institution_Talks_View {
 	 * One value of a narrowing: its words, trimmed; '' for none, and for a value that is no word.
 	 *
 	 * @param array  $narrow The narrowing given to `rows()`.
-	 * @param string $name   `admin`, `country` or `stage`.
+	 * @param string $name   `admin`, `country`, `stage` or `tracks`.
 	 * @return string
 	 */
 	private static function narrow_value( array $narrow, $name ) {
@@ -792,6 +837,7 @@ final class WPCPM_Institution_Talks_View {
 				self::ARG_ADMIN   => $narrow['admin'],
 				self::ARG_COUNTRY => $narrow['country'],
 				self::ARG_STAGE   => $narrow['stage'],
+				self::ARG_TRACKS  => $narrow['tracks'],
 			) + $more
 		);
 	}
@@ -805,7 +851,7 @@ final class WPCPM_Institution_Talks_View {
 	public static function choices_of( array $request ): array {
 		$out = array();
 
-		foreach ( array( self::ARG_WHO, self::ARG_FIND, self::ARG_ADMIN, self::ARG_COUNTRY, self::ARG_STAGE ) as $name ) {
+		foreach ( array( self::ARG_WHO, self::ARG_FIND, self::ARG_ADMIN, self::ARG_COUNTRY, self::ARG_STAGE, self::ARG_TRACKS ) as $name ) {
 			$value = isset( $request[ $name ] ) && is_scalar( $request[ $name ] ) ? trim( sanitize_text_field( (string) $request[ $name ] ) ) : '';
 
 			if ( '' !== $value ) {
@@ -961,7 +1007,7 @@ final class WPCPM_Institution_Talks_View {
 	 *
 	 * @param string   $who       `mine` or `all`.
 	 * @param string   $find      Words to find, kept.
-	 * @param string[] $narrow    `narrowed()`; the country and the stage are kept, the Administrator is not.
+	 * @param string[] $narrow    `narrowed()`; the Administrator is not kept, the rest is.
 	 * @param int      $viewer_id The viewer.
 	 * @return string Escaped markup.
 	 */
@@ -1019,8 +1065,8 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
-	 * The list's fields, each once: the search, then an Administrator, a country and a stage. `WPCPM_UI::narrow()` prints
-	 * them and `WPCPM_UI::chosen()` says which hold a choice. The Administrator field's first choice is what the list
+	 * The list's fields, each once: the search, then an Administrator, a country, a stage and what is said of the tracks
+	 * offered. `WPCPM_UI::narrow()` prints them and `WPCPM_UI::chosen()` says which hold a choice. The Administrator field's first choice is what the list
 	 * shows with none picked: You while it holds the viewer's schools, All (then You) while it holds everyone's.
 	 *
 	 * @param string   $who       `mine` or `all`.
@@ -1068,6 +1114,15 @@ final class WPCPM_Institution_Talks_View {
 				'type'    => 'select',
 				'options' => array( '' => $all ) + self::stage_choices(),
 				'value'   => $narrow['stage'],
+			),
+			array(
+				'key'     => 'tracks',
+				'id'      => 'wpcpm-talks-tracks',
+				'name'    => self::ARG_TRACKS,
+				'label'   => __( 'Tracks offered', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'options' => array( '' => $all ) + WPCPM_Institution_Tracks::standing_words(),
+				'value'   => $narrow['tracks'],
 			),
 		);
 	}
@@ -1160,6 +1215,7 @@ final class WPCPM_Institution_Talks_View {
 			self::ARG_ADMIN   => $narrow['admin'],
 			self::ARG_COUNTRY => $narrow['country'],
 			self::ARG_STAGE   => $narrow['stage'],
+			self::ARG_TRACKS  => $narrow['tracks'],
 		) as $name => $value ) {
 			$out .= sprintf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $name ), esc_attr( $value ) );
 		}

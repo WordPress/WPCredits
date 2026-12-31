@@ -269,7 +269,7 @@ final class WPCPM_Track_View {
 			'type'    => 'radio',
 			'options' => WPCPM_Track_Choice::words(),
 			'checked' => $chosen,
-			'hint'    => __( 'This decides what the registration form shows. Schools and Administrators can still enroll a student on any track.', 'wpcredits-program-manager' ),
+			'hint'    => __( 'This decides what the registration form shows. A school that has said which tracks it offers shows its students only those. Schools and Administrators can still enroll a student on any track.', 'wpcredits-program-manager' ),
 		);
 		$save   = array(
 			'label' => __( 'Save', 'wpcredits-program-manager' ),

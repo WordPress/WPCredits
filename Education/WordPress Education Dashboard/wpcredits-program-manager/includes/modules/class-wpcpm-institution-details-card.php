@@ -30,7 +30,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * card draws what it reports and posts to its handlers.
  *
  * **Who may use it is the policy's answer** (`ACT_EDIT_DETAILS`): the members of a school whose agreement
- * is settled, and an Administrator. The members of a school whose agreement is not settled never reach the
+ * is settled, and an Administrator. A tutor of the school reads one section of it, the tracks offered, and is offered
+ * nothing to press (1.123.165). The members of a school whose agreement is not settled never reach the
  * module, and should the card be asked for theirs the policy refuses it: they correct nothing here, and
  * set the school's name on the agreement document in the panel. The policy is asked again by each handler,
  * against the institution the form names and never trusting it.
@@ -121,6 +122,8 @@ class WPCPM_Institution_Details_Card {
 			'refused-now'     => array( 'error', __( 'Nothing was saved. Correct what is marked below and save again.', 'wpcredits-program-manager' ) ),
 			'refused-checked' => array( 'error', __( 'Nothing was sent. Correct what is marked below and send it again.', 'wpcredits-program-manager' ) ),
 			'tracks-saved'    => array( 'success', __( 'The tracks offered are saved.', 'wpcredits-program-manager' ) ),
+			// A representative's save that changed no track: it is the school's answer too.
+			'tracks-kept'        => array( 'success', __( 'The tracks are kept as they are. This is your institution\'s answer.', 'wpcredits-program-manager' ) ),
 			'assignment-emailed' => array( 'success', __( 'The assigned Administrator is saved, and they have been emailed.', 'wpcredits-program-manager' ) ),
 			'assignment-saved'   => array( 'success', __( 'The assigned Administrator is saved.', 'wpcredits-program-manager' ) ),
 			// A save at once that found the school's lock held: the store's words for a raise that found it so.
@@ -148,21 +151,35 @@ class WPCPM_Institution_Details_Card {
 	}
 
 	/**
+	 * Whether the reader is a tutor of the school, who reads the tracks it offers and no other part of the card. The
+	 * question is the one the roster and the people card ask of a tutor, so it is closed to a school whose agreement is not
+	 * settled as those are.
+	 *
+	 * @param string $record_id Airtable institution record ID.
+	 * @return bool
+	 */
+	private static function reads_tracks( $record_id ) {
+		$decision = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_VIEW_ROSTER, WPCPM_Institution_Policy::subject_institution( trim( (string) $record_id ) ) );
+
+		return ! empty( $decision['allowed'] ) && WPCPM_Institution_Policy::GROUND_TUTOR === $decision['ground'];
+	}
+
+	/**
 	 * Whether the card is drawn at all for this reader, for the dashboard's row of links, which names no page the reader
-	 * would find empty: a tutor has no details to correct, so Your institution is its people alone for them.
+	 * would find empty: a tutor is drawn it for the tracks offered.
 	 *
 	 * @param string $record_id Airtable institution record ID.
 	 * @return bool
 	 */
 	public static function draws( $record_id ) {
-		return ! empty( self::decision( $record_id )['allowed'] );
+		return ! empty( self::decision( $record_id )['allowed'] ) || self::reads_tracks( $record_id );
 	}
 
 	/**
 	 * Draw the card.
 	 *
 	 * Nothing at all for a reader the policy refuses: an empty card would itself be an answer about
-	 * whose school this is. The flash and the typing a refused form kept are taken here whether or not
+	 * whose school this is. A tutor of the school is drawn the tracks offered alone. The flash and the typing a refused form kept are taken here whether or not
 	 * they are printed, so none waits in the account's meta until it surprises somebody.
 	 *
 	 * @param string $record_id Airtable institution record ID.
@@ -177,6 +194,12 @@ class WPCPM_Institution_Details_Card {
 		$decision = self::decision( $record );
 
 		if ( empty( $decision['allowed'] ) ) {
+			if ( self::reads_tracks( $record ) ) {
+				self::open_card();
+				WPCPM_Institution_Tracks::render( $record, WPCPM_Institution_Policy::GROUND_TUTOR );
+				WPCPM_Dashboard_Card::close();
+			}
+
 			return;
 		}
 
@@ -518,6 +541,23 @@ class WPCPM_Institution_Details_Card {
 	 */
 
 	/**
+	 * Open the card's shell, for every reader who is drawn a part of it.
+	 */
+	private static function open_card() {
+		WPCPM_Dashboard_Card::open(
+			array(
+				'key'           => 'details',
+				// The name alone: the view's lede already says what the program has on record (Task 19, fix round 1).
+				'title'         => __( 'Your institution\'s details', 'wpcredits-program-manager' ),
+				'open'          => true,
+				'prefix'        => 'wpcpm-',
+				'id_on'         => 'section',
+				'section_class' => '',
+			)
+		);
+	}
+
+	/**
 	 * The card on the parts: the shell's card fold, open, its anchor on the section; its name and the phrase "What the
 	 * program has on record." in its head (the view is "Your institution" and holds other cards, so the card keeps a
 	 * head of its own: design 6, 6.4); the outcome first; then each group's in-card heading, its key and value table and
@@ -534,17 +574,7 @@ class WPCPM_Institution_Details_Card {
 	 * @param bool   $checker Whether the reader is an Administrator.
 	 */
 	private static function render_parts( $record, array $current, $open, array $facts, array $flash, array $kept, $checker ) {
-		WPCPM_Dashboard_Card::open(
-			array(
-				'key'           => 'details',
-				// The name alone: the view's lede already says what the program has on record (Task 19, fix round 1).
-				'title'         => __( 'Your institution\'s details', 'wpcredits-program-manager' ),
-				'open'          => true,
-				'prefix'        => 'wpcpm-',
-				'id_on'         => 'section',
-				'section_class' => '',
-			)
-		);
+		self::open_card();
 
 		$message = self::card_message( $flash );
 		$at_form = self::refused_form( $message, $flash, $open );
@@ -582,7 +612,7 @@ class WPCPM_Institution_Details_Card {
 			self::render_form_parts( $record, $group, $current, $kept[ $group ], $group === $flash['group'] ? $flash['problems'] : array(), $checker, $group === $at_form ? WPCPM_Dashboard_Card::message( $message[0], $message[1], 'wpcpm-details__message' ) : '' );
 		}
 
-		WPCPM_Institution_Tracks::render( $record, $checker, self::section_message( $flash, 'tracks' ) );
+		WPCPM_Institution_Tracks::render( $record, $checker ? WPCPM_Institution_Policy::GROUND_MANAGER : WPCPM_Institution_Policy::GROUND_MEMBER, self::section_message( $flash, 'tracks' ) );
 
 		// Once the site keeps the record (Institutions off Airtable, release 2), who follows the school up is changed on its
 		// Partnership card, with the rest of the talks.
@@ -949,6 +979,10 @@ class WPCPM_Institution_Details_Card {
 			$out['message'] = array( 'error', $text );
 		} elseif ( isset( $messages[ $status ] ) ) {
 			$out['message'] = $messages[ $status ];
+
+			if ( ! empty( $flash['more'] ) && is_string( $flash['more'] ) ) {
+				$out['message'][1] .= ' ' . $flash['more'];
+			}
 		}
 
 		if ( isset( $flash['section'] ) && in_array( $flash['section'], array( 'tracks', 'assignment' ), true ) ) {
@@ -1300,8 +1334,9 @@ class WPCPM_Institution_Details_Card {
 	 *
 	 * @param string $record Institutions record ID the outcome is about.
 	 * @param string $status A key of `messages()`, or `said` with the sentence in `$extra['text']`.
-	 * @param array  $extra  `group` and `problems` of a refused post, or `text`; `section` set to `tracks` or
-	 *                       `assignment` for the section's form, whose outcome is read under its own heading.
+	 * @param array  $extra  `group` and `problems` of a refused post, or `text`; `more`, a sentence to say after the
+	 *                       status's own words; `section` set to `tracks` or `assignment` for the section's form, whose
+	 *                       outcome is read under its own heading.
 	 * @param string $anchor The id to land on, the card's own by default: a section's form lands on its outcome line, and
 	 *                       a refusal that kept a group's typing on that group's fold, where the refusal is drawn
 	 *                       (Gate B round 2, F3), the group named in the flash for the card to place it.

@@ -174,6 +174,9 @@ ck( 'and every kind when none is named', count( WPCPM_Institution_Audit::sponsor
 ck( 'capped', count( WPCPM_Institution_Audit::sponsor_entries( '', 2 ) ), 2 );
 ck( 'and none of them is the institution row', in_array( $I, array_column( WPCPM_Institution_Audit::sponsor_entries(), 'institution' ), true ), false );
 
+$of_schools = WPCPM_Institution_Audit::institution_entries( WPCPM_Institution_Audit::entries_for( $I )[0]['kind'] );
+ck( 'institution_entries() lists one kind across every institution, and no sponsor\'s row', array( in_array( $I, array_column( $of_schools, 'institution' ), true ), in_array( '', array_column( $of_schools, 'institution' ), true ), array_unique( array_column( $of_schools, 'kind' ) ) ), array( true, false, array( WPCPM_Institution_Audit::entries_for( $I )[0]['kind'] ) ) );
+
 echo "\n=== A minted key is accepted everywhere a record id was ===\n";
 // WPCPM_Sponsors_Index is never loaded in this suite, so this also proves the fallback pattern
 // works with the real class absent, not only the real is_key().

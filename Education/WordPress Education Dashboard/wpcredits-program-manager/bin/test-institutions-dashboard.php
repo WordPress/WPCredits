@@ -119,7 +119,7 @@ function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolo
 function remove_accents( $s, $locale = '' ) { return (string) $s; }
 function wp_unslash( $v ) { return $v; }
 function absint( $v ) { return abs( (int) $v ); }
-function apply_filters( $t, $v ) { return $v; }
+function apply_filters( $t, $v ) { return 'wpcpm_program_labels' === $t && isset( $GLOBALS['track_labels'] ) ? $GLOBALS['track_labels'] : $v; }
 // Kept as well as recorded, so that a stand-in request can run the listeners of an action.
 function add_action( $h, $c, $p = 10, $n = 1 ) {
 	$GLOBALS['calls'][]           = array( 'add_action', $h, $p );
@@ -1144,9 +1144,10 @@ if ( ! class_exists( 'WPCPM_Institution_Student_Track' ) ) {
 }
 if ( ! class_exists( 'WPCPM_Institution_Details_Card' ) ) {
 	class WPCPM_Institution_Details_Card {
-		// As the real card: drawn for who may correct the details, never for a tutor (1.123.145).
+		// As the real card: drawn for who may correct the details, and for a tutor, who reads the tracks on it (1.123.165).
 		public static function draws( $record_id ) {
-			return ! empty( WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, WPCPM_Institution_Policy::subject_institution( $record_id ) )['allowed'] );
+			$subject = WPCPM_Institution_Policy::subject_institution( $record_id );
+			return ! empty( WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, $subject )['allowed'] ) || 'tutor' === WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_VIEW_ROSTER, $subject )['ground'];
 		}
 		public static function render( $record_id, array $context ) {
 			$GLOBALS['cards'][]      = array( 'details', $record_id, $context );
@@ -2101,9 +2102,8 @@ $GLOBALS['opts'][ 'wpcpm_agreement_' . $krakow ] = array( 'v' => 1, 'settled' =>
 $GLOBALS['sevents'] = array();
 $GLOBALS['scripts'] = array();
 $tutor_page         = render_as( 10 );
-// Your institution is its People alone for them: the details are a representative's to correct, and the real card draws a
-// tutor nothing.
-ck( 'a tutor of a school whose agreement is settled is drawn the page: the same cards a representative is drawn, view by view, but the details', cards_by_view( 10 ), array_replace( cards_by_view( 2 ), array( 'institution' => array( 'people' ) ) ) );
+// The details are a representative's to correct; the real card draws a tutor the tracks offered alone (1.123.165).
+ck( 'a tutor of a school whose agreement is settled is drawn the page: the same cards a representative is drawn, view by view', cards_by_view( 10 ), cards_by_view( 2 ) );
 ck( 'with the school\'s name in the head, from the index, as a member\'s is', false !== strpos( $tutor_page, '<h2 class="wpcpm-head__title">Politechnika Example</h2>' ), true );
 ck( 'who else has the school open is not asked for on a tutor\'s page', wpcpm_test_presence( function () { return render_as( 10 ); } )[0], array() );
 ck( 'and a menu without Enroll students and Events', menu_labels( $tutor_page ), array( 'Overview', 'Students', 'Semester reports', 'Your institution', 'Agreement', 'Tools and resources' ) );
@@ -3684,7 +3684,10 @@ foreach ( array( '', 'details', 'people', 'history' ) as $asked ) {
 	$sp_html    = page_as( $tutor, array_filter( array( 'wpcpm_view' => 'institution', 'wpcpm_page' => $asked ) ) );
 	$sp_tutor[] = array( row_words( $sp_html ), $GLOBALS['card_calls'] );
 }
-ck( 'a tutor has one page, the People, whatever the address asks, and no row of one link', $sp_tutor, array_fill( 0, 4, array( array(), array( 'WPCPM_Institution_People' ) ) ) );
+// Since 1.123.165 a tutor's Details holds the tracks the school offers, so the view has the two pages for them too.
+$sp_first  = array( array( '[Details]', 'People ' . $sp_people ), array( 'WPCPM_Institution_Details_Card' ) );
+$sp_second = array( array( 'Details', '[People] ' . $sp_people ), array( 'WPCPM_Institution_People' ) );
+ck( 'a tutor has the two pages, and an address that asks for another opens the first', $sp_tutor, array( $sp_first, $sp_first, $sp_second, $sp_first ) );
 
 $sp_admin = array();
 foreach ( array( '', 'partnership', 'notes', 'application', 'history' ) as $asked ) {
@@ -4143,6 +4146,45 @@ ck( 'the item stands last of the views, after Program updates, and keeps the sch
 $tr_choice = page_as( $admin, array( 'wpcpm_view' => 'tools' ) );
 ck( 'an Administrator with no school chosen is asked for one, the item in the menu and the view kept', array( false !== strpos( $tr_choice, 'Tools and resources</span>' ), hidden_inputs( $tr_choice, 'wpcpm-institution-switcher' ) ), array( true, array( 'wpcpm_view' => 'tools' ) ) );
 ck( 'and the Overview says nothing of it', substr_count( (string) strstr( page_as( $rep, array() ), '<div class="wpcpm-frame__main">' ), 'Tools and resources' ), 0 );
+
+echo "\n=== The school says which tracks it offers, on the Overview (1.123.165) ===\n";
+
+// The real class, loaded here: every drawing above is the page without it, and none of them may gain a row.
+$GLOBALS['track_labels'] = array( 'In Sensei' => 'WordPress Credits Program 150h', 'Designer Track' => 'Designer Track' );
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+$tracks_had  = $GLOBALS['kept'][ $rec ] ?? null;
+$tracks_kept = static function ( array $record ) use ( $rec ) { $GLOBALS['kept'][ $rec ] = $record; };
+/** The Overview's row about the tracks for a reader: its group, its tag, its name, and its link's words and address; and what the menu counts beside Your institution. */
+$tracks_row = static function ( $uid, $menu ) use ( $school ) {
+	$html = overview_as( $uid, $school );
+	$row  = null;
+	foreach ( array( 'waiting', 'news' ) as $group ) {
+		foreach ( group_rows( $html, $group ) as $found ) {
+			if ( false !== strpos( $found, '#wpcpm-details-tracks' ) ) {
+				preg_match( '#<span class="wpcpm-status[^"]*">(.*?)</span>#s', $found, $tag );
+				preg_match( '#<span class="wpcpm-ui-list__name">(.*?)</span>#s', $found, $name );
+				preg_match( '#href="([^"]+)">(.*?)</a>#', $found, $link );
+				$row = array( $group, $tag[1] ?? '', $name[1] ?? '', $link[2] ?? '', html_entity_decode( $link[1] ?? '', ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) );
+			}
+		}
+	}
+	return array( $row, menu_badges( $html )[ $menu ] ?? '' );
+};
+$tracks_kept( array() );
+ck( 'nothing ticked: a representative has it among what waits, counted beside Your institution, and its link opens the form\'s page at the form', $tracks_row( $rep, 'Your institution' ), array( array( 'waiting', 'Pending', 'Your institution has not said which tracks it offers', 'Tick the tracks', 'https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details#wpcpm-details-tracks' ), '1 pending' ) );
+ck( 'an Administrator looking at the school reads the same fact with what is good to know, with no count, and the link keeps the school', $tracks_row( $admin, 'Institution' ), array( array( 'news', 'With the school', 'The school has not said which tracks it offers', 'Open the tracks', 'https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . $rec . '#wpcpm-details-tracks' ), '' ) );
+ck( 'a tutor has no such row', $tracks_row( $tutor, 'Your institution' ), array( null, '' ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Institution Dashboard Overview, 1.123.165: the tracks are not said, an Administrator', main_html( overview_as( $admin, $school ) ) );
+}
+$tracks_kept( array( 'tracks_offered' => array( 'In Sensei', 'Designer Track' ) ) );
+ck( 'ticked by an Administrator before this release: the school is asked to check them', array_slice( (array) $tracks_row( $rep, 'Your institution' )[0], 0, 4 ), array( 'waiting', 'Pending', 'Check the tracks your institution offers', 'Check the tracks' ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Institution Dashboard Overview, 1.123.165: the tracks are to be checked, a representative', main_html( overview_as( $rep, $school ) ) );
+}
+$tracks_kept( array( 'tracks_offered' => array( 'In Sensei' ), 'tracks_said' => array( 'by' => 'administrator', 'on' => '2026-12-31', 'answered' => true ) ) );
+ck( 'once the school has answered neither has the row, also after an Administrator changed the list', array( $tracks_row( $rep, 'Your institution' ), $tracks_row( $admin, 'Institution' ) ), array( array( null, '' ), array( null, '' ) ) );
+if ( null === $tracks_had ) { unset( $GLOBALS['kept'][ $rec ] ); } else { $GLOBALS['kept'][ $rec ] = $tracks_had; }
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

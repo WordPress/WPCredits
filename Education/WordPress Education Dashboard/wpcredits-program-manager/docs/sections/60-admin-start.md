@@ -60,7 +60,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
 | **Registrations** | Name or email address |
 | **Students gone quiet** | Administrator, country |
-| **Partnerships** | Administrator, country, stage |
+| **Partnerships** | Administrator, country, stage, tracks offered |
 | **All mentors** | Country, language, with or without current students, invitation, follow up |
 | **Mentor applications** | Name, email address or reference |
 | **Mentor impact** | Name |

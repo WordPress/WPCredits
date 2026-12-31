@@ -15,7 +15,7 @@ A **Representative** can add and change things. A **Tutor** can only read.
 | **Students** | See your students and open a page for each one |
 | **Enroll students** | Add one student or a list |
 | **Semester reports** | Read the reports the program makes for you |
-| **Your institution** | Change your details, and invite colleagues |
+| **Your institution** | Change your details, say which tracks you offer, and invite colleagues |
 | **Agreement** | Sign the Collaboration Agreement |
 | **Events** | Join an event, when there is one |
 | **Program updates** | Read the program's news |

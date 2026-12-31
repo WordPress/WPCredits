@@ -84,7 +84,7 @@
 <!-- /wp:list -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>List</th><th>You can narrow it by</th></tr></thead><tbody><tr><td><strong>All students</strong></td><td>Track, institution, mentor, country, Administrator, invitation, start date</td></tr><tr><td><strong>Registrations</strong></td><td>Name or email address</td></tr><tr><td><strong>Students gone quiet</strong></td><td>Administrator, country</td></tr><tr><td><strong>Partnerships</strong></td><td>Administrator, country, stage</td></tr><tr><td><strong>All mentors</strong></td><td>Country, language, with or without current students, invitation, follow up</td></tr><tr><td><strong>Mentor applications</strong></td><td>Name, email address or reference</td></tr><tr><td><strong>Mentor impact</strong></td><td>Name</td></tr><tr><td><strong>Accounts</strong></td><td>Administrator, country, and the state of the account</td></tr><tr><td><strong>Semester reports</strong></td><td>Administrator, country, semester</td></tr><tr><td><strong>Agreements</strong></td><td>Administrator, country</td></tr><tr><td><strong>All sponsors</strong></td><td>Company, person, status, account, agreement, Administrator</td></tr><tr><td><strong>Offers and codes</strong></td><td>Company, offer, person, state</td></tr><tr><td><strong>Email log</strong>, under <strong>Emails</strong></td><td>Person or subject, email, status, area, recipient type, dates</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>List</th><th>You can narrow it by</th></tr></thead><tbody><tr><td><strong>All students</strong></td><td>Track, institution, mentor, country, Administrator, invitation, start date</td></tr><tr><td><strong>Registrations</strong></td><td>Name or email address</td></tr><tr><td><strong>Students gone quiet</strong></td><td>Administrator, country</td></tr><tr><td><strong>Partnerships</strong></td><td>Administrator, country, stage, tracks offered</td></tr><tr><td><strong>All mentors</strong></td><td>Country, language, with or without current students, invitation, follow up</td></tr><tr><td><strong>Mentor applications</strong></td><td>Name, email address or reference</td></tr><tr><td><strong>Mentor impact</strong></td><td>Name</td></tr><tr><td><strong>Accounts</strong></td><td>Administrator, country, and the state of the account</td></tr><tr><td><strong>Semester reports</strong></td><td>Administrator, country, semester</td></tr><tr><td><strong>Agreements</strong></td><td>Administrator, country</td></tr><tr><td><strong>All sponsors</strong></td><td>Company, person, status, account, agreement, Administrator</td></tr><tr><td><strong>Offers and codes</strong></td><td>Company, offer, person, state</td></tr><tr><td><strong>Email log</strong>, under <strong>Emails</strong></td><td>Person or subject, email, status, area, recipient type, dates</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
@@ -540,7 +540,54 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p>The registration form asks every student which track they would like. With two or more tracks ticked, the school's students choose among those. Otherwise they see every track that is open to all schools, and the one that is ticked.</p>
+<p>The registration form asks every student which track they would like. What the school's students can choose depends on its list:</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list -->
+<ul class="wp-block-list">
+<!-- wp:list-item -->
+<li>The school has saved its tracks: they choose among those only.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>An Administrator ticked two or more: they choose among those.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>One or none is ticked: they see every track that is open to all schools, and the ticked one.</li>
+<!-- /wp:list-item -->
+</ul>
+<!-- /wp:list -->
+
+<!-- wp:paragraph -->
+<p>If no track on the list is on the site any more, they see every track that is open to all schools, and <strong>Overview</strong> asks the school again. The line under the list says who set it.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>A track that goes off the site leaves the list at the school's next save, or when you change a tick. If it comes back after that, tick it again.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"level":3,"anchor":"find-the-schools-that-have-not-said-which-tracks-they-offer"} -->
+<h3 class="wp-block-heading" id="find-the-schools-that-have-not-said-which-tracks-they-offer">Find the schools that have not said which tracks they offer</h3>
+<!-- /wp:heading -->
+
+<!-- wp:list {"ordered":true} -->
+<ol class="wp-block-list">
+<!-- wp:list-item -->
+<li>On the Administrator Dashboard, choose <strong>Partnerships</strong>.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Under <strong>Tracks offered</strong>, choose <strong>None ticked</strong> or <strong>Ticked by an Administrator</strong>, and press <strong>Show</strong>. Schools that have answered are under <strong>The school has answered</strong>. One whose tracks are all off the site, or whose list was emptied, is under <strong>None ticked</strong>.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Ask the school to answer. A representative finds the list under <strong>Your institution</strong>.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>If they tell you instead, open the school's page, choose <strong>Your institution</strong>, press <strong>Change the tracks</strong>, tick them and press <strong>Save tracks</strong>.</li>
+<!-- /wp:list-item -->
+</ol>
+<!-- /wp:list -->
+
+<!-- wp:paragraph -->
+<p>For a file with each school's tracks and who set them, press <strong>Download as CSV</strong>.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"invite-a-representative-or-a-tutor"} -->
@@ -2231,7 +2278,7 @@
 <!-- /wp:list -->
 
 <!-- wp:paragraph -->
-<p>This changes the registration form only. Schools and Administrators can still put any student on the track.</p>
+<p>This changes the registration form only. Schools and Administrators can still put any student on the track. A school that has said which tracks it offers shows its students only those.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"set-a-track-s-certificate"} -->

@@ -370,12 +370,12 @@ $others = static function () {
 	return serialize( array( $GLOBALS['posts'], $pmeta, $opts ) );
 };
 $says_only  = 'Saved. Students can choose this track only at schools that have it ticked under Tracks offered.';
-$says_every = 'Saved. Students at every school can choose this track.';
+$says_every = 'Saved. Students at every school can choose this track, except where the school has a list of its own and this track is not on it.';
 
 $ids   = five_tracks();
 $id    = $ids['every'];
 $draft = a_draft( 'Example draft', 'Example Status', 'example-key' );
-$words = 'Who can choose this track Shown to This decides what the registration form shows. Schools and Administrators can still enroll a student on any track. Students at every school Only students at schools that have it ticked Save';
+$words = 'Who can choose this track Shown to This decides what the registration form shows. A school that has said which tracks it offers shows its students only those. Schools and Administrators can still enroll a student on any track. Students at every school Only students at schools that have it ticked Save';
 ck( 'every track has the part, live or a draft, with its two radios, its help and a Save', array( array_unique( array_map( static function ( $id ) use ( $part ) { return plain( $part( $id ) ); }, array_merge( array_values( $ids ), array( $draft ) ) ) ), substr_count( $part( $id ), 'type="radio"' ), substr_count( $part( $id ), '<fieldset' ) ), array( array( $words ), 2, 1 ) );
 ck( 'and starts with every school, with nothing stored', array( $choice( $id )[ WPCPM_Track_Choice::FIELD ] ?? '', $choice( $draft )[ WPCPM_Track_Choice::FIELD ] ?? '', isset( $GLOBALS['opts'][ WPCPM_Track_Choice::OPTION ] ), WPCPM_Track_Choice::ticked_only() ), array( 'every', 'every', false, array() ) );
 $before = stored();

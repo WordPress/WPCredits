@@ -2855,6 +2855,63 @@ ck( 'posted with no institution it is not said to be missing at theirs: the form
 	array( $unnamed['stash']['problems'] ?? null, form_problem_drawn( form_redraw( $unnamed ), 'track' ) ),
 	array( array( 'track' => 'track_before_school', 'institution' => 'required' ), 'Pick your institution first, then choose a track, or Not sure yet.' ) );
 
+// Once the school itself has answered (1.123.165), its list is complete, one track included; the Designer Track is still
+// for ticked schools only. One school of each kind, all on one page.
+track_world();
+update_option( WPCPM_Track_Choice::OPTION, array( 903 ), false );
+$said_so            = static function ( array $tracks ) { return array( WPCPM_Institution_Tracks::RECORD_KEY => $tracks, WPCPM_Institution_Tracks::SAID_KEY => array( 'by' => 'school', 'on' => '2026-12-31', 'answered' => true ) ); };
+$ticked_there       = static function ( array $tracks ) { return array( WPCPM_Institution_Tracks::RECORD_KEY => $tracks ); };
+$at_schools         = static function ( array $records ) use ( $script ) {
+	$out = array();
+	foreach ( $records as $kind => $record ) {
+		$GLOBALS['records'] = array( 'recINSTITUTION003' => $record );
+		$map                = $script( WPCPM_Student_Registration_Form::render() );
+		$redrawn            = track_drawn( form_redraw( form_submit( form_posted( array( 'institution' => 'recINSTITUTION003', 'name' => '', 'track' => 'not-sure' ) ) ) ) );
+		$taken              = array();
+		foreach ( array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track', 'not-sure' ) as $track ) {
+			if ( ! isset( track_clean( form_posted( array( 'institution' => 'recINSTITUTION003', 'track' => $track ) ) )['problems']['track'] ) ) { $taken[] = $track; }
+		}
+		// What the server draws once the school is known, what the script draws as it is picked, and what the check takes.
+		$own          = $map['own']['recINSTITUTION003'] ?? null;
+		$out[ $kind ] = array( $redrawn['values'], array_merge( null === $own ? array( 'In Sensei', 'In Sensei 50h', 'Developer Track' ) : $own, array( 'not-sure' ) ), $taken );
+	}
+	return $out;
+};
+ck( 'the form, its script and its check agree, for a school with no answer, one ticked, two ticked, and one or two said by the school, with a track for ticked schools only among them',
+	$at_schools(
+		array(
+			'nothing ticked'                     => array(),
+			'one ticked by an Administrator'     => $ticked_there( array( 'In Sensei' ) ),
+			'the ticked-only one, by an Administrator' => $ticked_there( array( 'Designer Track' ) ),
+			'two ticked by an Administrator'     => $ticked_there( array( 'In Sensei', 'Designer Track' ) ),
+			'one said by the school'             => $said_so( array( 'In Sensei' ) ),
+			'the ticked-only one, by the school' => $said_so( array( 'Designer Track' ) ),
+			'two said by the school'             => $said_so( array( 'Designer Track', 'Developer Track' ) ),
+		)
+	),
+	array_map(
+		static function ( $list ) { return array_fill( 0, 3, array_merge( $list, array( 'not-sure' ) ) ); },
+		array(
+			'nothing ticked'                     => array( 'In Sensei', 'In Sensei 50h', 'Developer Track' ),
+			'one ticked by an Administrator'     => array( 'In Sensei', 'In Sensei 50h', 'Developer Track' ),
+			'the ticked-only one, by an Administrator' => array( 'In Sensei', 'In Sensei 50h', 'Designer Track', 'Developer Track' ),
+			'two ticked by an Administrator'     => array( 'In Sensei', 'Designer Track' ),
+			'one said by the school'             => array( 'In Sensei' ),
+			'the ticked-only one, by the school' => array( 'Designer Track' ),
+			'two said by the school'             => array( 'Designer Track', 'Developer Track' ),
+		)
+	) );
+$GLOBALS['records'] = array( 'recINSTITUTION003' => $said_so( array( 'In Sensei' ) ) );
+$refused            = form_submit( form_posted( array( 'institution' => 'recINSTITUTION003', 'track' => 'Developer Track' ) ) );
+ck( 'a track the school did not say, picked on the first page without a script, is refused at the question, with the school\'s own to pick from',
+	array( $refused['stash']['problems'] ?? null, form_problem_drawn( form_redraw( $refused ), 'track' ), track_drawn( form_redraw( $refused ) )['values'] ),
+	array( array( 'track' => 'track_not_offered' ), 'Your institution does not offer that track. Choose one of the tracks listed, or Not sure yet.', array( 'In Sensei', 'not-sure' ) ) );
+track_world();
+$GLOBALS['records']['recINSTITUTION003'] = $said_so( array( 'In Sensei' ) );
+$GLOBALS['record_reads']                 = array();
+WPCPM_Student_Registration_Form::render();
+ck( 'and the form still reads the schools once', count( $GLOBALS['record_reads'] ), 1 );
+
 // At how many schools it is ticked, as the track's page tells an Administrator: the schools a visitor is offered.
 track_world();
 $GLOBALS['uid']    = 1;

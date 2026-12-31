@@ -948,6 +948,17 @@ class WPCPM_Institution_Audit {
 	}
 
 	/**
+	 * The rows about an institution across every institution, newest first, from one query: for a list of schools.
+	 *
+	 * @param string $kind  One kind, or '' for every kind.
+	 * @param int    $limit How many at most; 0 or less for all of them.
+	 * @return array[] As `entries_for()` returns them.
+	 */
+	public static function institution_entries( $kind = '', $limit = 50 ) {
+		return self::entries_with_key( self::META_INSTITUTION, $kind, $limit );
+	}
+
+	/**
 	 * Every row about a sponsor, newest first.
 	 *
 	 * @param string $sponsor Sponsor key.
@@ -1041,7 +1052,7 @@ class WPCPM_Institution_Audit {
 	/**
 	 * The rows that carry a key, whatever it holds, across every record, newest first.
 	 *
-	 * @param string $meta_key `META_SPONSOR`, `META_MCP` or `META_TUTOR_PERSONA`.
+	 * @param string $meta_key `META_INSTITUTION`, `META_SPONSOR`, `META_MCP` or `META_TUTOR_PERSONA`.
 	 * @param string $kind     One kind, or '' for every kind.
 	 * @param int    $limit    How many at most; 0 or less for all of them.
 	 * @return array[]

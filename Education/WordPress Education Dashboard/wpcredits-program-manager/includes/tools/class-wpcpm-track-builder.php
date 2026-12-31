@@ -1552,7 +1552,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		} elseif ( WPCPM_Track_Choice::TICKED === $choice ) {
 			$message = __( 'Saved. Students can choose this track only at schools that have it ticked under Tracks offered.', 'wpcredits-program-manager' );
 		} else {
-			$message = __( 'Saved. Students at every school can choose this track.', 'wpcredits-program-manager' );
+			$message = __( 'Saved. Students at every school can choose this track, except where the school has a list of its own and this track is not on it.', 'wpcredits-program-manager' );
 		}
 
 		if ( $saved ) {

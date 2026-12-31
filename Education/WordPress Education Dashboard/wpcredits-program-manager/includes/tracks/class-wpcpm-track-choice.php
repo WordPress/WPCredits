@@ -3,8 +3,9 @@
  * Who can choose a track on the registration form: students at every school, or only students at schools that have it
  * ticked under Tracks offered.
  *
- * Some tracks are made for one school. Every other track is offered to each student who registers, so an Administrator
- * says on the track's page which of the two a track is. Kept apart from the track's definition, as its course invitation
+ * Some tracks are made for one school. Every other track is offered to each student who registers, unless their school has
+ * a list of its own (`WPCPM_Institution_Tracks::choices()`), so an Administrator says on the track's page which of the
+ * two a track is. Kept apart from the track's definition, as its course invitation
  * link is: it changes no question, so it counts at once, with nothing to publish, and a copy of the track starts with
  * every school. A track taken off the site keeps it for when it comes back.
  *

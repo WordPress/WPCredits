@@ -16,6 +16,10 @@ require __DIR__ . '/stubs/talks-world.php';
 require_once __DIR__ . '/stubs/settings-link.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-export.php';
+if ( ! class_exists( 'WPCPM_Program' ) ) {
+	class WPCPM_Program { public static function labels() { return array( 'In Sensei' => 'WordPress Credits Program 150h' ); } }
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-bulk.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-bulk-view.php';
@@ -165,6 +169,9 @@ ck( 'the site not keeping the record: refused too', 0 === strpos( $off, 'wp_die:
 $end  = press( $html, Bulk_View::ACTION_REVIEW, array( 'assigned' => '12', 'follow_up' => '2026-12-15' ) );
 $back = land( $end );
 ck( 'no school ticked: back at the bar, the list as it was, the two choices kept', array( has( $end, 'wpcpm_talks_country=Polska' ), has( $end, '#wpcpm-talks-bulk' ), has( plain( bar_of( $back ) ), 'Select at least one school.' ), has( bar_of( $back ), '<option value="12" selected>' ), has( bar_of( $back ), 'value="2026-12-15"' ) ), array( true, true, true, true, true ) );
+$end_tracks = press( page( array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_tracks' => 'none' ) ), Bulk_View::ACTION_REVIEW );
+ck( 'a list narrowed by the tracks offered is kept as well (1.123.165)', has( $end_tracks, 'wpcpm_talks_tracks=none' ), true );
+land( $end_tracks );
 $back = land( press( $html, Bulk_View::ACTION_REVIEW, array( Bulk_View::FIELD => array( S, $lead ) ) ) );
 ck( 'nothing chosen for them: said, and the ticks kept', array( has( plain( bar_of( $back ) ), 'Choose a new Administrator, a new follow-up date, or both.' ), ticked( $back ) ), array( true, array( $lead, S ) ) );
 ck( 'said once', has( page(), 'Choose a new Administrator, a new follow-up date, or both.' ), false );

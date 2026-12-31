@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.164
+Stable tag: 1.123.165
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.165 =
+
+Schools say themselves which tracks they offer.
+
+* A representative ticks the tracks under **Your institution** and presses **Save tracks**. Saving a list that is right already counts as the answer. A tutor can read the list.
+* The page says who set the list, the school or an Administrator, and on which day.
+* Once a school has answered, its students choose only among its ticked tracks, or say that they are not sure yet.
+* **Overview** reminds a school that has not answered, and asks again when no track on its list is on the site any more. An Administrator sees both lines on the school's page.
+* **Partnerships** has the filter **Tracks offered**, and its file has two more columns: the tracks, and who set them.
+* A track that is off the site leaves the list at the school's next save, and the page and the history say so.
+* The list is not saved over somebody else's change, or when a ticked track has gone off the site while the page was open.
 
 = 1.123.164 =
 

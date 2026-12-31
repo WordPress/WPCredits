@@ -50,9 +50,11 @@ function wp_date( $f, $t = null, $z = null ) { return gmdate( $f, null === $t ? 
 function get_post( $id ) { return null; }
 function get_post_meta( $id, $key = '', $single = false ) { return ''; }
 
-/** The suite's clock: `wpcpm_institution_now` is the fixed `NOW`; every other hook hands its value back. */
+/** The suite's clock: `wpcpm_institution_now` is the fixed `NOW`; the tracks the site runs are the suite's, none until it
+ * says otherwise; every other hook hands its value back. */
 function apply_filters( $hook, $value, ...$args ) {
 	$GLOBALS['filters'][] = $hook;
+	if ( 'wpcpm_program_labels' === $hook ) { return $GLOBALS['labels'] ?? $value; }
 	return 'wpcpm_institution_now' === $hook ? NOW : $value;
 }
 
@@ -422,7 +424,7 @@ ck( 'two calls and the menu\'s views: one set of queries, the same rows', array(
 // that wait on the Students view), each asked once, and whether the agreement is settled, asked once for the new rows;
 // the roster is empty here, so nothing else is read.
 ck( 'the one set asks each thing once', $first, array( 'decide' => 6, 'is_settled' => 3, 'active_for' => 1, 'batch' => 1, 'reports_of' => 1, 'latest_details_outcome' => 1, 'open_details_for' => 1 ) );
-// Task 25, fix round 1, B2: a tutor is not drawn the details card, so a tutor has no request row.
+// Task 25, fix round 1, B2: a tutor corrects no detail, so a tutor has no request row.
 ck( 'another reader is worked out on their own', array_column( WPCPM_Institutions_Dashboard::waiting_items( $rec, $tutor, false ), 'card' ), array( 'report' ) );
 $GLOBALS['active_batch'] = 0;
 ck( 'until forget(), a change is not seen: the memo holds', array_column( WPCPM_Institutions_Dashboard::waiting_items( $rec, $rep, false ), 'card' ), array( 'import', 'report', 'details' ) );
@@ -736,6 +738,58 @@ foreach ( array( 'none', 'generated', 'submitted', 'returned', 'revoked', 'accep
 	$sweep_tutor       += count( items( $rec_locked, $tutor_locked, false ) );
 }
 ck( 'a tutor of a school with no settled agreement is given no row in any state', $sweep_tutor, 0 );
+
+echo "\n=== The school says which tracks it offers (1.123.165) ===\n";
+
+// The real class over a record of the suite's own. Declared here, so every row above was worked out without the class.
+$GLOBALS['kept']   = array();
+$GLOBALS['labels'] = array( 'In Sensei' => 'WordPress Credits Program 150h', 'Designer Track' => 'Designer Track' );
+if ( ! class_exists( 'WPCPM_Institution_Record' ) ) {
+	class WPCPM_Institution_Record { public static function get( $record ) { asked( 'record' ); return $GLOBALS['kept'][ $record ] ?? array(); } }
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+
+$GLOBALS['settled']      = true;
+$GLOBALS['summary']      = array( 'state' => 'accepted', 'airtable_status' => '' );
+$GLOBALS['active_batch'] = 0;
+$GLOBALS['reports']      = array();
+$GLOBALS['outcome']      = array();
+$GLOBALS['opts'][ 'wpcpm_roster_' . $rec ] = wpcpm_test_roster( array() );
+/** The rows about the tracks, for each reader: the kind, the tag, the tone, the view it counts in, and the way. */
+$tracks_rows = static function ( $record ) use ( $rep, $tutor, $admin, $locked, $rec, $rec_locked ) {
+	$out = array();
+	foreach ( array( 'representative' => array( $rec_locked === $record ? $locked : $rep, false ), 'tutor' => array( $tutor, false ), 'Administrator' => array( $admin, true ) ) as $who => $reader ) {
+		$rows        = array_values( array_filter( items( $record, $reader[0], $reader[1] ), static function ( $row ) { return 'details' === $row['card']; } ) );
+		$out[ $who ] = array_map( static function ( $row ) { return array( $row['title'], $row['kind'], $row['tag'], $row['tone'], WPCPM_Institutions_Dashboard::waiting_by_view( array( $row ) ), $row['item'] ?? '', $row['args'] ); }, $rows );
+	}
+	return $out;
+};
+$for_school = static function ( $title ) { return array( array( $title, 'waits', 'Pending', 'red', array( 'institution' => 1 ), 'wpcpm-details-tracks', array() ) ); };
+$for_admin  = static function ( $title ) { return array( array( $title, 'neutral', 'With the school', '', array(), 'wpcpm-details-tracks', array() ) ); };
+ck( 'nothing ticked: it waits for a representative, an Administrator reads it as something that is with the school, and a tutor reads nothing', $tracks_rows( $rec ), array( 'representative' => $for_school( 'Your institution has not said which tracks it offers' ), 'tutor' => array(), 'Administrator' => $for_admin( 'The school has not said which tracks it offers' ) ) );
+$GLOBALS['kept'][ $rec ] = array( 'tracks_offered' => array( 'Designer Track' ), 'tracks_said' => array( 'by' => 'administrator', 'on' => '2026-12-31', 'answered' => false ) );
+ck( 'ticked by an Administrator: to be checked, the same way', $tracks_rows( $rec ), array( 'representative' => $for_school( 'Check the tracks your institution offers' ), 'tutor' => array(), 'Administrator' => $for_admin( 'The school has not checked the tracks it offers' ) ) );
+$tracks_row = array_values( array_filter( items( $rec, $rep, false ), static function ( $row ) { return 'details' === $row['card']; } ) )[0];
+ck( 'its why and its link\'s words are the tracks\' own', array( $tracks_row['why'], $tracks_row['action'] ), array( WPCPM_Institution_Tracks::waiting( $rec, false )['why'], WPCPM_Institution_Tracks::waiting( $rec, false )['action'] ) );
+ck( 'and the menu counts it without the news too', WPCPM_Institutions_Dashboard::waiting_by_view( WPCPM_Institutions_Dashboard::waiting_items( $rec, $rep, false, false ) ), array( 'institution' => 1 ) );
+$GLOBALS['kept'][ $rec ] = array( 'tracks_offered' => array(), 'tracks_said' => array( 'by' => 'administrator', 'on' => '2026-12-31', 'answered' => true ) );
+ck( 'once the school has answered nobody is told, whatever an Administrator did to the list after it', $tracks_rows( $rec ), array( 'representative' => array(), 'tutor' => array(), 'Administrator' => array() ) );
+$GLOBALS['kept'][ $rec ] = array( 'tracks_offered' => array( 'Retired Track' ), 'tracks_said' => array( 'by' => 'school', 'on' => '2026-12-31', 'answered' => true ) );
+ck( 'but once no track on its list is on the site any more, the school is asked again, as one that has not answered', $tracks_rows( $rec ), array( 'representative' => $for_school( 'Say again which tracks your institution offers' ), 'tutor' => array(), 'Administrator' => $for_admin( 'The school has to say again which tracks it offers' ) ) );
+$GLOBALS['settled'] = false;
+ck( 'a school whose agreement is not settled has no form, so nothing is asked of it, nor said to an Administrator', $tracks_rows( $rec_locked ), array( 'representative' => array(), 'tutor' => array(), 'Administrator' => array() ) );
+$GLOBALS['settled'] = true;
+unset( $GLOBALS['kept'][ $rec ] );
+$GLOBALS['members'][1] = array( $rec, 'representative' );
+ck( 'an Administrator who is also a member of the school reads it as an Administrator', $tracks_rows( $rec )['Administrator'], $for_admin( 'The school has not said which tracks it offers' ) );
+unset( $GLOBALS['members'][1] );
+ck( 'the anchor is one the Details page holds, so the link opens that page', WPCPM_Institutions_Dashboard::page_of( 'details-tracks' ), WPCPM_Institutions_Dashboard::PAGE_DETAILS );
+WPCPM_Institutions_Dashboard::forget();
+$GLOBALS['q'] = array();
+WPCPM_Institutions_Dashboard::waiting_items( $rec, $rep, false, false );
+WPCPM_Institutions_Dashboard::waiting_items( $rec, $rep, false );
+$tracks_asked = $GLOBALS['q'];
+ck( 'the rows are worked out once a request, the menu and the Overview together', array( $tracks_asked['record'] ?? 0, ( static function () use ( $rec, $rep ) { WPCPM_Institutions_Dashboard::waiting_items( $rec, $rep, false ); return $GLOBALS['q']; } )() ), array( $tracks_asked['record'] ?? -1, $tracks_asked ) );
 
 echo $GLOBALS['failed'] ? "\n{$GLOBALS['failed']} FAILURE(S)\n" : "\nall passed\n";
 exit( $GLOBALS['failed'] ? 1 : 0 );

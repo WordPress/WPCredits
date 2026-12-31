@@ -129,6 +129,7 @@ function register_post_type( $type, $args = array() ) {}
 function number_format_i18n( $n, $d = 0 ) { return (string) $n; }
 function human_time_diff( $a, $b = 0 ) { return '4 days'; }
 function wp_date( $f, $t = null ) { return gmdate( $f, null === $t ? time() : $t ); }
+function date_i18n( $f, $t = null ) { return gmdate( $f, null === $t ? time() : (int) $t ); }
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
 function get_user_meta( $id, $k, $single = false ) { return $GLOBALS['umeta'][ (int) $id ][ $k ] ?? ''; }
@@ -503,6 +504,11 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-roster
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-choice.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
+/** The Track Builder's tracks, on the site or off it: the retired one, whose name is not its key. */
+final class WPCPM_Track_Store {
+	public static function all_ids() { return array( 31 ); }
+	public static function get( $post_id ) { return array( 'key' => 'retired', 'status' => 'Retired Track', 'label' => 'Example Track of 2025' ); }
+}
 /** The live tracks, status => row, as a check sets them. */
 final class WPCPM_Tracks {
 	public static function live() { return $GLOBALS['live_tracks'] ?? array(); }
@@ -1420,7 +1426,13 @@ $opts_before            = serialize( $GLOBALS['opts'] );
 $records_before         = serialize( $GLOBALS['records'] );
 ck( 'a tutor of the school is refused with the one refusal, in both groups', array( post_as( 14, 'now', array( 'wpcpm_details_contact_role' => 'Hijack', 'wpcpm_details_student_languages' => array( 'French' ) ), A ), post_as( 14, 'checked', array( 'wpcpm_details_name' => 'Hijack' ), A ) ), array( $refusal, $refusal ) );
 ck( 'and nothing was written, asked, mailed, logged, stored or sent to Airtable', array( serialize( $GLOBALS['records'] ) === $records_before, $GLOBALS['index'][ A ]['name'], $GLOBALS['patched'], requests(), $GLOBALS['mail'], count( audit( A, 'details_saved' ) ), $GLOBALS['posts'], serialize( $GLOBALS['opts'] ) === $opts_before ), array( true, 'Universidad Ejemplo ', array(), array(), array(), 0, array(), true ) );
-ck( 'and the card is not drawn for a tutor: no read view, no form, no request to approve', draw( 14, A ), '' );
+$GLOBALS['labels']                         = array( 'In Sensei' => 'WordPress Credits Program 150h', 'Designer Track' => 'Designer Track' );
+$GLOBALS['records'][ A ]['tracks_offered'] = array( 'In Sensei' );
+$tutor_page                                = draw( 14, A );
+preg_match_all( '#<h4 class="wpcpm-ui-h"[^>]*>(.*?)</h4>#', $tutor_page, $tutor_heads );
+ck( 'the card a tutor is drawn holds the tracks offered alone: no other detail, no form, no request to approve', array( $tutor_heads[1], has( $tutor_page, '<span class="wpcpm-ui-list__name">WordPress Credits Program 150h</span>' ), has( $tutor_page, 'Designer Track' ), has( $tutor_page, '<form' ), has( $tutor_page, '<table' ), has( $tutor_page, 'contact@example.test' ), has( $tutor_page, 'Signer One' ), WPCPM_Institution_Details_Card::draws( A ) ), array( array( 'Tracks offered' ), true, false, false, false, false, false, true ) );
+$GLOBALS['uid'] = 14;
+ck( 'a tutor is drawn nothing of another school, or of a school whose agreement is not settled', array( draw( 14, B ), WPCPM_Institution_Details_Card::draws( B ), ( static function () { $GLOBALS['memberships'][14] = array( C ); $out = array( draw( 14, C ), WPCPM_Institution_Details_Card::draws( C ) ); $GLOBALS['memberships'][14] = array( A ); return $out; } )() ), array( '', false, array( '', false ) ) );
 $GLOBALS['levels'] = array();
 ck( 'while a representative of the same school is drawn it', has( draw( 7, A ), 'id="wpcpm-details"' ), true );
 fresh();
@@ -1470,7 +1482,8 @@ function section_at( $html, $words ) {
 /** Post the Tracks offered form as one account. */
 function post_tracks( $uid, array $statuses, $record = A, array $extra = array() ) {
 	$GLOBALS['uid'] = (int) $uid;
-	$_POST          = array_merge( array( 'record' => $record, 'action' => 'wpcpm_institution_tracks_save', TRACK_FIELD => $statuses ), $extra );
+	// The form posts the list as the page showed it (1.123.165); unless a check says otherwise, the page is the one of now.
+	$_POST          = array_merge( array( 'record' => $record, 'action' => 'wpcpm_institution_tracks_save', TRACK_FIELD => $statuses, 'wpcpm_tracks_drawn' => WPCPM_Institution_Tracks::drawn( $record ) ), $extra );
 	try {
 		WPCPM_Institution_Tracks::handle_save();
 	} catch ( Exception $e ) {
@@ -1485,18 +1498,15 @@ fresh();
 $GLOBALS['records'][ A ]['tracks_offered'] = array( 'Developer Track', 'In Sensei', 'Retired Track' );
 
 $member = tracks_part( draw( 7 ) );
-ck( 'and is drawn no form, no checkbox and no action to post, under the section\'s heading', array( has( $member, '>Tracks offered</h4>' ), has( $member, '<form' ), has( $member, 'checkbox' ), has( $member, 'wpcpm_institution_tracks_save' ), has( $member, TRACK_FIELD ) ), array( true, false, false, false, false ) );
-$GLOBALS['settings']['mail_contact'] = 'help@example.test';
-ck( 'the contact address is the setting while it holds one', has( plain( draw( 7 ) ), 'help@example.test' ), true );
-$GLOBALS['settings']['mail_contact'] = '';
+ck( 'a representative is drawn the form an Administrator has, under the section\'s heading: a box for each track the site runs, its own ticked, and Save tracks', array( has( $member, '>Tracks offered</h4>' ), substr_count( $member, '<form' ), substr_count( $member, 'name="wpcpm_tracks_offered[]"' ), substr_count( $member, ' checked>' ), has( $member, 'name="wpcpm_tracks_offered[]" value="In Sensei" checked>' ), has( $member, 'name="wpcpm_tracks_offered[]" value="Developer Track" checked>' ), has( $member, '>Save tracks</button>' ), has( $member, 'Retired Track' ) ), array( true, 1, 4, 2, true, true, true, false ) );
+ck( 'its fields are the action, the school and the list as the page shows it, as an Administrator\'s form posts them', array( hidden_fields( draw( 7 ), 'wpcpm_institution_tracks_save' ), hidden_fields( draw( 1 ), 'wpcpm_institution_tracks_save' ) ), array_fill( 0, 2, array( 'action' => 'wpcpm_institution_tracks_save', 'record' => A, 'wpcpm_tracks_drawn' => WPCPM_Institution_Tracks::drawn( A ) ) ) );
+ck( 'its words speak to the school and say what a tick does; the sentence that said the program sets the tracks is gone', array( has( plain( $member ), 'Tick every track your institution offers. Students who register for your institution then choose among the ticked tracks only, or say that they are not sure yet.' ), has( plain( draw( 7 ) ), 'The program sets the tracks' ), has( plain( draw( 1 ) ), 'your institution offers. Students who register' ) ), array( true, false, false ) );
+$runs              = $GLOBALS['labels'];
+$GLOBALS['labels'] = array();
+ck( 'while the site runs no track there is nothing to tick, so a representative is drawn no form', array( has( tracks_part( draw( 7 ) ), 'None listed yet.' ), has( tracks_part( draw( 7 ) ), '<form' ) ), array( true, false ) );
+$GLOBALS['labels'] = $runs;
 
-$GLOBALS['records'][ A ]['tracks_offered'] = array();
-$GLOBALS['records'][ A ]['tracks_offered'] = array( 'Developer Track', 'In Sensei', 'Retired Track' );
-
-ck( 'the form is not drawn to a reader the policy refuses', draw( 9, A ), '' );
-
-$GLOBALS['records'][ A ]['tracks_offered'] = array();
-$GLOBALS['records'][ A ]['tracks_offered'] = array( 'Developer Track', 'In Sensei', 'Retired Track' );
+ck( 'the form is not drawn to a reader the policy refuses: another school\'s member, or a member whose agreement is not settled', array( draw( 9, A ), draw( 10, C ) ), array( '', '' ) );
 
 echo "\n-- the handler --\n";
 
@@ -1504,19 +1514,23 @@ fresh();
 $GLOBALS['records'][ A ]['tracks_offered'] = array( 'In Sensei', 'Retired Track' );
 $before                                    = $GLOBALS['records'][ A ];
 $refusal                                   = 'wp_die:' . WPCPM_Institution_Policy::refusal()->get_error_message();
-ck( 'a member\'s hand-made post with a valid nonce is refused with the policy\'s 403', post_tracks( 7, array( 'Designer Track' ) ), $refusal );
-ck( 'and nothing was kept or audited', array( $GLOBALS['records'][ A ], count( audit( A, 'tracks_saved' ) ), $GLOBALS['umeta'] ), array( $before, 0, array() ) );
-ck( 'another school\'s member, a stranger, a signed-out post and a bad record are refused alike', array( post_tracks( 9, array( 'Designer Track' ) ), post_tracks( 5, array( 'Designer Track' ) ), post_tracks( 0, array( 'Designer Track' ) ), post_tracks( 1, array( 'Designer Track' ), 'not-a-record' ) ), array( $refusal, $refusal, $refusal, $refusal ) );
+$GLOBALS['users'][14]                      = new WP_User( 14, 'Tess Tutor', 'tess@example.test', array( 'subscriber' ) );
+$GLOBALS['memberships'][14]                = array( A );
+$GLOBALS['levels']                         = array( 14 => 'tutor' );
+ck( 'a hand-made post with a valid nonce is refused with the policy\'s 403 from a tutor of the school, a representative of another school, a former member and a representative whose agreement is not settled', array( post_tracks( 14, array( 'Designer Track' ) ), post_tracks( 9, array( 'Designer Track' ) ), post_tracks( 5, array( 'Designer Track' ) ), post_tracks( 10, array( 'Designer Track' ), C ) ), array( $refusal, $refusal, $refusal, $refusal ) );
+ck( 'and nothing was kept or audited', array( $GLOBALS['records'][ A ], count( audit( A, 'tracks_saved' ) ), count( audit( C, 'tracks_saved' ) ), $GLOBALS['umeta'] ), array( $before, 0, 0, array() ) );
+$GLOBALS['levels'] = array();
+ck( 'a signed-out post and a bad record are refused alike', array( post_tracks( 0, array( 'Designer Track' ) ), post_tracks( 1, array( 'Designer Track' ), 'not-a-record' ), post_tracks( 7, array( 'Designer Track' ), 'not-a-record' ) ), array( $refusal, $refusal, $refusal ) );
 ck( 'still nothing written', $GLOBALS['records'][ A ], $before );
 
 $GLOBALS['nonce_ok'] = false;
-ck( 'a nonce for another record is refused by check_admin_referer, keyed to the posted record', post_tracks( 1, array( 'Designer Track' ), B ), 'nonce:wpcpm_institution_tracks_save_' . B );
+ck( 'a nonce for another record is refused by check_admin_referer, keyed to the posted record, for a representative too', array( post_tracks( 1, array( 'Designer Track' ), B ), post_tracks( 7, array( 'Designer Track' ) ) ), array( 'nonce:wpcpm_institution_tracks_save_' . B, 'nonce:wpcpm_institution_tracks_save_' . A ) );
 $GLOBALS['nonce_ok'] = true;
 ck( 'and nothing was written', array( $GLOBALS['records'][ A ], isset( $GLOBALS['records'][ B ]['tracks_offered'] ) ), array( $before, false ) );
 
 $GLOBALS['events'] = array();
 ck( 'an Administrator\'s post saves, and goes back to the card on the school they were viewing', post_tracks( 1, array( 'Developer Track', 'In Sensei 50h' ) ), tracks_back( A ) );
-ck( 'the list is kept in the Track Builder\'s order, with the retired track kept', $GLOBALS['records'][ A ]['tracks_offered'], array( 'In Sensei 50h', 'Developer Track', 'Retired Track' ) );
+ck( 'the list is kept in the Track Builder\'s order, what is ticked and nothing else: not the retired track', $GLOBALS['records'][ A ]['tracks_offered'], array( 'In Sensei 50h', 'Developer Track' ) );
 $flash = flash_of( 1 );
 ck( 'the outcome is flashed on the card\'s channel, for the tracks section', array( $flash['status'], $flash['record'], $flash['section'] ), array( 'tracks-saved', A, 'tracks' ) );
 ck( 'one audit row', count( audit( A, 'tracks_saved' ) ), 1 );
@@ -1526,10 +1540,10 @@ ck( 'the line is read once, under the Tracks heading and not at the top of the c
 
 ck( 'the same list again changes nothing, and says so', array( post_tracks( 1, array( 'In Sensei 50h', 'Developer Track' ) ), flash_of( 1 )['status'], count( audit( A, 'tracks_saved' ) ) ), array( tracks_back( A ), 'nothing', 1 ) );
 draw( 1 );
-ck( 'a status the site does not run is not saved', array( post_tracks( 1, array( 'In Sensei 50h', 'Made Up Track' ) ), $GLOBALS['records'][ A ]['tracks_offered'] ), array( tracks_back( A ), array( 'In Sensei 50h', 'Retired Track' ) ) );
-draw( 1 );
-ck( 'no list posted clears the runnable ones', array( post_tracks( 1, array() ), $GLOBALS['records'][ A ]['tracks_offered'] ), array( tracks_back( A ), array( 'Retired Track' ) ) );
-draw( 1 );
+ck( 'a status the site does not run is not saved, nor is what was ticked beside it, and the page says why', array( post_tracks( 1, array( 'In Sensei 50h', 'Made Up Track' ) ), $GLOBALS['records'][ A ]['tracks_offered'], has( tracks_part( draw( 1 ) ), 'Nothing was saved, because a track you ticked is no longer on the site. The tracks are shown here as they are now. Check them and save again.' ) ), array( tracks_back( A ), array( 'In Sensei 50h', 'Developer Track' ), true ) );
+$GLOBALS['records'][ A ]['tracks_offered'][] = 'Retired Track';
+ck( 'no list posted clears the list, a retired track included, and the page says cleared, and which track was not on it', array( post_tracks( 1, array() ), $GLOBALS['records'][ A ]['tracks_offered'], has( $page = tracks_part( draw( 1 ) ), 'None listed yet.' ), has( $page, 'An Administrator cleared this list on ' ), has( $page, '>The tracks offered are saved. Example Track of 2025 was off the site, so it is no longer on the list.<' ) ), array( tracks_back( A ), array(), true, true, true ) );
+ck( 'the next save says nothing of it', array( post_tracks( 1, array( 'In Sensei' ) ), has( $page = tracks_part( draw( 1 ) ), 'The tracks offered are saved.' ), has( $page, 'off the site' ) ), array( tracks_back( A ), true, false ) );
 
 // The school's lock: the tracks save is one more writer of the record's whole answers.
 fresh();
@@ -1544,6 +1558,132 @@ ck( 'and the card reads the busy sentence', has( plain( $page ), WPCPM_Instituti
 WPCPM_Lock::release( 'wpcpm_req_lock_details_' . A, $token );
 ck( 'the lock free, the same post saves', array( post_tracks( 1, array( 'In Sensei', 'Developer Track' ) ), $GLOBALS['records'][ A ]['tracks_offered'], count( audit( A, 'tracks_saved' ) ), WPCPM_Lock::take( 'wpcpm_req_lock_details_' . A, 300 ) !== '' ), array( tracks_back( A ), array( 'In Sensei', 'Developer Track' ), 1, true ) );
 
+// A representative's own save (1.123.165).
+fresh();
+$GLOBALS['records'][ A ]['tracks_offered'] = array( 'In Sensei', 'Retired Track' );
+$before                                    = $GLOBALS['records'][ A ];
+$member_tracks_back                        = 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details#wpcpm-details-tracks-outcome';
+ck( 'with no track ticked nothing is saved, and the page says what to do when the school does not know yet', array( post_tracks( 7, array() ), $GLOBALS['records'][ A ], count( audit( A, 'tracks_saved' ) ), has( tracks_part( $page = draw( 7 ) ), 'Nothing was saved, because no track is ticked. Tick at least one. If you do not know yet which tracks your institution offers, write to education@wordpressfoundation.org.' ), strpos( $page, 'Nothing was saved, because' ) > strpos( $page, 'id="wpcpm-details-tracks"' ) ), array( $member_tracks_back, $before, 0, true, true ) );
+ck( 'nor does a track that is not live, or not known, count as a tick, and the page does not say that none was ticked', array( post_tracks( 7, array( 'Retired Track', 'Made Up Track' ) ), $GLOBALS['records'][ A ], count( audit( A, 'tracks_saved' ) ), has( $page = tracks_part( draw( 7 ) ), 'because a track you ticked is no longer on the site.' ), has( $page, 'no track is ticked' ) ), array( $member_tracks_back, $before, 0, true, false ) );
+ck( 'the list as it is counts as the school\'s answer, without the retired track it could not see, and the page and the history say so by its name, never by its key', array( post_tracks( 7, array( 'In Sensei' ) ), $GLOBALS['records'][ A ]['tracks_offered'], WPCPM_Institution_Tracks::said( A )['answered'], has( $page = tracks_part( draw( 7 ) ), '>The tracks offered are saved. Example Track of 2025 was off the site, so it is no longer on the list.<' ), has( $page, 'Retired Track' ), has( audit( A, 'tracks_saved' )[0]['message'], ' Example Track of 2025 was off the site, so it is no longer on the list.' ) ), array( $member_tracks_back, array( 'In Sensei' ), true, true, false, true ) );
+$GLOBALS['records'][ A ] = array( 'tracks_offered' => array( 'In Sensei' ) );
+ck( 'a list that loses nothing is kept, and the page says so', array( post_tracks( 7, array( 'In Sensei' ) ), $GLOBALS['records'][ A ]['tracks_offered'], has( tracks_part( draw( 7 ) ), 'The tracks are kept as they are. This is your institution&#039;s answer.' ) ), array( $member_tracks_back, array( 'In Sensei' ), true ) );
+$GLOBALS['mail'] = array();
+ck( 'a new list counts at once, and nobody is emailed', array( post_tracks( 8, array( 'Developer Track', 'Designer Track' ) ), $GLOBALS['records'][ A ]['tracks_offered'], has( tracks_part( draw( 8 ) ), 'The tracks offered are saved.' ), $GLOBALS['mail'] ), array( $member_tracks_back, array( 'Designer Track', 'Developer Track' ), true, array() ) );
+$rows = audit( A, 'tracks_saved' );
+ck( 'the history has a row for each, under the member ground, with who made it', array_map( static function ( $row ) { return array( $row['ground'], $row['actor'] ); }, $rows ), array( array( 'member', 8 ), array( 'member', 7 ), array( 'member', 7 ) ) );
+
+// Two people at once: the page of one was drawn before the other's save.
+$drawn  = array( 'wpcpm_tracks_drawn' => WPCPM_Institution_Tracks::drawn( A ) );
+post_tracks( 1, array( 'In Sensei' ) );
+draw( 1 );
+$before = $GLOBALS['records'][ A ];
+$says   = 'Nothing was saved, because this list was changed or confirmed, or the tracks on the site changed, after you opened the page. It is shown here as it is now. Check it and save again.';
+ck( 'the list changed after the page was opened: nothing is saved, the page says so and shows the present list, for the school and for an Administrator', array( post_tracks( 7, array( 'Developer Track' ), A, $drawn ), has( $page = tracks_part( draw( 7 ) ), $says ), substr_count( $page, ' checked>' ), has( $page, 'value="In Sensei" checked>' ), post_tracks( 12, array( 'Developer Track' ), A, $drawn ), has( tracks_part( draw( 12 ) ), $says ), $GLOBALS['records'][ A ] ), array( $member_tracks_back, true, 1, true, tracks_back( A ), true, $before ) );
+ck( 'a post without the page\'s list is not saved either', array( post_tracks( 7, array( 'Developer Track' ), A, array( 'wpcpm_tracks_drawn' => '' ) ), post_tracks( 7, array( 'Developer Track' ), A, array( 'wpcpm_tracks_drawn' => array( 'x' ) ) ), $GLOBALS['records'][ A ] ), array( $member_tracks_back, $member_tracks_back, $before ) );
+draw( 7 );
+$GLOBALS['wpdb']->before_insert = static function () {
+	// The other save lands after this post was sent and before it holds the lock.
+	$GLOBALS['wpdb']->before_insert = null;
+	$GLOBALS['records'][ A ]['tracks_offered'] = array( 'Designer Track' );
+};
+ck( 'and what the other save left is read under the lock: a save that lands in the same moment is not overwritten', array( post_tracks( 7, array( 'Developer Track' ) ), $GLOBALS['records'][ A ]['tracks_offered'], has( tracks_part( draw( 7 ) ), $says ) ), array( $member_tracks_back, array( 'Designer Track' ), true ) );
+$GLOBALS['wpdb']->before_insert = null;
+
+// The Administrator's page was opened before the school answered with the same tracks: the answer stands.
+$GLOBALS['records'][ A ] = array( 'tracks_offered' => array( 'In Sensei', 'Designer Track' ) );
+$drawn                   = array( 'wpcpm_tracks_drawn' => hidden_fields( draw( 1 ), 'wpcpm_institution_tracks_save' )['wpcpm_tracks_drawn'] );
+post_tracks( 7, array( 'In Sensei', 'Designer Track' ) );
+draw( 7 );
+$before = $GLOBALS['records'][ A ];
+ck( 'a page an Administrator opened before the school answered does not change the answer, and says why', array( post_tracks( 1, array( 'In Sensei' ), A, $drawn ), has( tracks_part( draw( 1 ) ), $says ), $GLOBALS['records'][ A ] ), array( tracks_back( A ), true, $before ) );
+
+// An Administrator who is also a member of the school is an Administrator here.
+$GLOBALS['memberships'][1] = array( A );
+ck( 'an Administrator who is also a member of the school saves as an Administrator, and may clear the list', array( post_tracks( 1, array() ), audit( A, 'tracks_saved' )[0]['ground'], WPCPM_Institution_Tracks::said( A )['by'], $GLOBALS['records'][ A ]['tracks_offered'] ), array( tracks_back( A ), 'manager', 'administrator', array() ) );
+unset( $GLOBALS['memberships'][1] );
+draw( 1 );
+
+// Who set the list, and on which day, under it (1.123.165). The line names nobody: the history does, for Administrators.
+fresh();
+$GLOBALS['users'][14]                      = new WP_User( 14, 'Tess Tutor', 'tess@example.test', array( 'subscriber' ) );
+$GLOBALS['memberships'][14]                = array( A );
+$GLOBALS['levels']                         = array( 14 => 'tutor' );
+$set_lines                                 = static function () {
+	return array_map(
+		static function ( $uid ) {
+			preg_match_all( '#</ul><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">([^<]*)</p>|list__empty">[^<]*</p><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">([^<]*)</p>#', tracks_part( draw( $uid ) ), $m );
+			return implode( '', $m[1] ) . implode( '', $m[2] );
+		},
+		array( 'representative' => 7, 'tutor' => 14, 'Administrator' => 1 )
+	);
+};
+ck( 'a list nobody ever set has no line', $set_lines(), array( 'representative' => '', 'tutor' => '', 'Administrator' => '' ) );
+$GLOBALS['records'][ A ]['tracks_offered'] = array( 'In Sensei' );
+ck( 'a list from before this release, with no row in the history: set by an Administrator, and no day', $set_lines(), array_fill_keys( array( 'representative', 'tutor', 'Administrator' ), 'An Administrator set this list.' ) );
+post_tracks( 7, array( 'In Sensei', 'Designer Track' ) );
+draw( 7 );
+$set_day = WPCPM_Dates::day( WPCPM_Institution_Tracks::said( A )['on'] );
+ck( 'the school\'s own: the day, in words to the reader', array( '' !== $set_day, $set_lines() ), array( true, array( 'representative' => 'Your institution set this list on ' . $set_day . '.', 'tutor' => 'Your institution set this list on ' . $set_day . '.', 'Administrator' => 'The school set this list on ' . $set_day . '.' ) ) );
+post_tracks( 1, array( 'Designer Track' ) );
+draw( 1 );
+ck( 'an Administrator\'s after it, the same for all three, and it names nobody', array( $set_lines(), has( tracks_part( draw( 7 ) ), 'Ada' ) || has( tracks_part( draw( 7 ) ), $GLOBALS['users'][1]->display_name ) ), array( array_fill_keys( array( 'representative', 'tutor', 'Administrator' ), 'An Administrator set this list on ' . $set_day . '.' ), false ) );
+post_tracks( 1, array() );
+draw( 1 );
+ck( 'and a list an Administrator cleared', $set_lines(), array_fill_keys( array( 'representative', 'tutor', 'Administrator' ), 'An Administrator cleared this list on ' . $set_day . '.' ) );
+$GLOBALS['levels'] = array();
+
+// The Overview's row leads to the form, open: drawn open for a representative until the school has answered, so without
+// a script too. The dashboards' opener opens it for an Administrator, as every part a link leads to.
+fresh();
+$GLOBALS['records'][ A ]['tracks_offered'] = array( 'In Sensei' );
+$form_open                                 = static function () { return array_map( static function ( $uid ) { return has( draw( $uid ), '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-details-tracks">' ); }, array( 'representative' => 7, 'Administrator' => 1 ) ); };
+$opens                                     = array( $form_open() );
+post_tracks( 7, array( 'In Sensei' ) );
+draw( 7 );
+$opens[]                                   = $form_open();
+ck( 'the form stands open for a representative until the school has answered, and closed after; an Administrator\'s is closed', $opens, array( array( 'representative' => true, 'Administrator' => false ), array( 'representative' => false, 'Administrator' => false ) ) );
+
+// Every track of an answered school is off the site (review of 1.123.165): the page says so to all three readers, over who
+// set the list, and the form stands open again for a representative, whom the Overview sends to it.
+$gone_line = '<p class="wpcpm-ui-list__empty">No track on this list is on the site now, so students who register see every track that is open to all schools.</p>';
+$GLOBALS['records'][ A ]['tracks_offered'] = array( 'Retired Track' );
+$GLOBALS['users'][14]                      = new WP_User( 14, 'Tess Tutor', 'tess@example.test', array( 'subscriber' ) );
+$GLOBALS['memberships'][14]                = array( A );
+$GLOBALS['levels']                         = array( 14 => 'tutor' );
+$gone_says = array_map( static function ( $uid ) use ( $gone_line ) { $part = tracks_part( draw( $uid ) ); return array( has( $part, $gone_line . '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">' ), has( $part, 'None listed yet.' ), has( $part, ' set this list on ' ) ); }, array( 7, 14, 1 ) );
+$GLOBALS['levels'] = array();
+ck( 'no track of the school\'s list is on the site any more: the page says so, over who set the list, to a representative, a tutor and an Administrator', array( $gone_says, $form_open() ), array( array_fill( 0, 3, array( true, false, true ) ), array( 'representative' => true, 'Administrator' => false ) ) );
+$GLOBALS['records'][ A ]['tracks_offered'] = array();
+ck( 'an empty list is none listed, as before, and the form is closed', array( has( tracks_part( draw( 7 ) ), 'None listed yet.' ), has( draw( 7 ), 'on the site now' ), $form_open() ), array( true, false, array( 'representative' => false, 'Administrator' => false ) ) );
+
+// Whichever of the site and Airtable keeps the record of institutions, and for a test school as for any other: the list
+// is the site's own, so the same is kept, nothing is sent to Airtable and nobody is emailed. No account is kept with it.
+$edge_name  = $GLOBALS['index'][ A ]['name'] ?? '';
+$edge_saves = array();
+foreach ( array( 'Airtable keeps the record' => array( false, $edge_name ), 'the site keeps it' => array( true, $edge_name ), 'a test school' => array( true, 'TEST - Example University' ) ) as $edge => list( $edge_mode, $edge_called ) ) {
+	fresh();
+	$GLOBALS['on_site']            = $edge_mode;
+	$GLOBALS['index'][ A ]['name'] = $edge_called;
+	$edge_form                     = has( draw( 7 ), 'value="wpcpm_institution_tracks_save"' );
+	post_tracks( 7, array( 'In Sensei' ) );
+	$edge_saves[ $edge ] = array( $edge_form, $GLOBALS['records'][ A ]['tracks_offered'], $GLOBALS['records'][ A ]['tracks_said'], $GLOBALS['patched'], $GLOBALS['mail'], has( draw( 7 ), 'Your institution set this list on ' ) );
+}
+$GLOBALS['on_site'] = false;
+ck( 'the form, what is kept and the line under it are the same in both modes and for a test school; nothing is sent to Airtable, nobody is emailed, and no account is kept with the list', $edge_saves, array_fill_keys( array( 'Airtable keeps the record', 'the site keeps it', 'a test school' ), array( true, array( 'In Sensei' ), array( 'by' => 'school', 'on' => gmdate( 'Y-m-d' ), 'answered' => true ), array(), array(), true ) ) );
+
+// What an Administrator reads over the boxes: the rule as it is for this school now.
+fresh();
+$rule_now   = 'With two or more ticked, students who register choose among those only. With one or none, they see every track that is open to all schools, and the ticked one. Once the school itself saves its tracks, its students see only those.';
+$rule_then  = 'The school has said which tracks it offers, so students who register choose among the ticked ones only, or say that they are not sure yet. With none ticked, they see every track that is open to all schools.';
+$rules_said = static function () use ( $rule_now, $rule_then ) { $page = plain( tracks_part( draw( 1 ) ) ); return array( has( $page, $rule_now ), has( $page, $rule_then ) ); };
+$rules      = array( $rules_said() );
+post_tracks( 7, array( 'In Sensei' ) );
+draw( 7 );
+$rules[]    = $rules_said();
+ck( 'an Administrator reads the rule that holds for this school: until it has answered, and after', $rules, array( array( true, false ), array( false, true ) ) );
+fresh();
+
 // A track for ticked schools only (1.123.162): the one box that says why it matters to tick it. The first drawing
 // takes the last save's message with it.
 draw( 1 );
@@ -1552,22 +1692,26 @@ $GLOBALS['live_tracks']                    = array( 'Designer Track' => array( '
 $GLOBALS['opts']['wpcpm_track_ticked_only'] = array( 903 );
 $tracks_marked                             = array( tracks_part( draw( 1 ) ), tracks_part( draw( 7 ) ) );
 $tracks_word                               = '<span class="wpcpm-ui-choice__hint" id="wpcpm-details-tracks-offered-DesignerTrack-hint">only shown to students where ticked</span>';
-ck( 'a track for ticked schools only says so under its name, muted, for the Administrator who ticks it; no other track does, and nothing else on the section changes', array(
+ck( 'a track for ticked schools only says so under its name, muted, for the Administrator who ticks it; no other track does, and nothing else on the section changes; the school\'s form, where every track is shown only where ticked, does not', array(
 	substr_count( $tracks_marked[0], $tracks_word ),
 	substr_count( $tracks_marked[0], 'only shown to students' ),
 	str_replace( array( $tracks_word, ' aria-labelledby="wpcpm-details-tracks-offered-DesignerTrack-words" aria-describedby="wpcpm-details-tracks-offered-DesignerTrack-hint"' ), '', $tracks_marked[0] ) === $tracks_plain[0],
 	'' !== $tracks_plain[1] && $tracks_marked[1] === $tracks_plain[1],
 ), array( 1, 1, true, true ) );
+post_tracks( 7, array( 'Designer Track' ) );
+draw( 7 );
+ck( 'once the school has answered every track is shown only where ticked, so none says it alone', array( WPCPM_Institution_Tracks::said( A )['answered'], has( tracks_part( draw( 1 ) ), 'only shown to students' ) ), array( true, false ) );
 unset( $GLOBALS['live_tracks'], $GLOBALS['opts']['wpcpm_track_ticked_only'] );
 
 $tracks_src                                = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php' );
 $handler                                   = (string) method_body( $tracks_src, 'handle_save' );
-ck( 'the handler checks the nonce, the record, the policy, the manager ground, and only then saves', array(
+ck( 'the handler checks the nonce, the record and the policy, takes the school\'s lock, and only then saves, on the policy\'s ground', array(
 	before( $handler, 'check_admin_referer(', 'is_record_id(' ),
 	before( $handler, 'is_record_id(', 'WPCPM_Institution_Policy::decide(' ),
-	before( $handler, 'WPCPM_Institution_Policy::decide(', 'GROUND_MANAGER' ),
-	before( $handler, 'GROUND_MANAGER', 'self::save(' ),
-), array( true, true, true, true ) );
+	before( $handler, 'WPCPM_Institution_Policy::decide(', 'WPCPM_Lock::take(' ),
+	before( $handler, 'WPCPM_Lock::take(', 'self::save(' ),
+	has( $handler, "\$decision['ground']" ),
+), array( true, true, true, true, true ) );
 
 echo "\n=== Assigned Administrator: the section and its handler ===\n";
 
@@ -2007,111 +2151,124 @@ ck( 'and the view\'s three cards together, every details state with every people
 // lede says it), each of the drawing with the request ID and the days masked. The parts are held to them. The
 // words digests were taken again when Greek joined the language list: each is the old one with that word added.
 // The digests of the 16 states that draw Change the tracks were taken again in 1.123.162, when its hint changed: with
-// the old hint put back, each is the old one.
+// the old hint put back, each is the old one. And in 1.123.165, when a representative was given that form, every form of
+// it the list it was drawn from, a tutor the list, the list the line of who set it, and an Administrator's hint the rule
+// as it is now: outside Tracks offered each state is the same bytes as before. The forms' alone once more after its
+// review, when the list a page was drawn from took in who set it and whether the school has answered, and again after the
+// second, when that value became two halves: with that one posted value masked, every form of every state is the old one.
 $t19_old_pins = array(
 	'forms' => array(
-		'representative, filled' => '06c1491e857dc09ac600cde5a3795c4a',
-		'representative, nothing recorded' => 'da86ac67f33cd9bd310452eb0cce7965',
-		'representative, long words, six languages, four tracks' => '3c7bb56a9554c49ca833ffeb78dbe3b0',
-		'representative, the first group refused, typing kept' => 'ea3e9ae3a787b9827bbce25f7ef163e7',
-		'representative, the second group refused, typing kept' => '711ce9becd8bb55c3227b6301bd4ca7b',
-		'representative, a request waiting' => '2e5338a7098f933351148db9d2e31090',
-		'representative, long words, a request waiting' => '9497039477453ecb4a6ff4ef08c827b9',
-		'Administrator, a request waiting' => '5f7863510d8d621cb61c004d821975f5',
-		'Administrator, a request waiting, no Administrator Dashboard' => '5f7863510d8d621cb61c004d821975f5',
-		'representative, an approved request' => '06c1491e857dc09ac600cde5a3795c4a',
-		'representative, a declined request with a note' => '06c1491e857dc09ac600cde5a3795c4a',
-		'representative, a declined request' => '06c1491e857dc09ac600cde5a3795c4a',
-		'Administrator, filled' => 'dea811c778645465528c7c61accc40da',
-		'Administrator, long words, four tracks' => 'd0bec213fecee451f961b6bd3470e197',
-		'Administrator, nothing recorded, nobody assigned, no track' => '038e2db0ad2d356ec7f15e3c7fb79ad5',
-		'Administrator, an account no longer an Administrator' => '67639193cd7774f611011da306adfda3',
-		'Administrator, the second group refused' => '6dc8ea2850ca8491ba56f9befcb132b1',
-		'Administrator, a school whose agreement is not settled' => '245e9bdc540791e1c759b960c77f1e0d',
-		'Administrator, the tracks saved' => 'dea811c778645465528c7c61accc40da',
-		'Administrator, the tracks refused' => 'dea811c778645465528c7c61accc40da',
-		'Administrator, the assignment saved' => 'dea811c778645465528c7c61accc40da',
-		'Administrator, the assignment refused' => 'dea811c778645465528c7c61accc40da',
-		'representative, a sentence said' => '06c1491e857dc09ac600cde5a3795c4a',
+		'representative, filled' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'representative, nothing recorded' => '5147b69704839622c702eceedb0b1a42',
+		'representative, long words, six languages, four tracks' => '6cef608b4bfc41b3213ef27400be93f3',
+		'representative, the first group refused, typing kept' => 'f13a8013618aa7bc2570392651ecf77b',
+		'representative, the second group refused, typing kept' => '3d3449092f25ec1d9be05e7498bd7bdf',
+		'representative, a request waiting' => '90eb591741dcd6775a4c168f76d4161f',
+		'representative, long words, a request waiting' => 'cc256966964e1d37c1e756c4dfc93796',
+		'Administrator, a request waiting' => '34e939e2d8911af98473ffbd3c47ff9d',
+		'Administrator, a request waiting, no Administrator Dashboard' => '34e939e2d8911af98473ffbd3c47ff9d',
+		'representative, an approved request' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'representative, a declined request with a note' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'representative, a declined request' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'Administrator, filled' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'Administrator, long words, four tracks' => '6c77d274cda88190a5c2289a953bb797',
+		'Administrator, nothing recorded, nobody assigned, no track' => '27f9f7ddb7900344373b44efed69bf91',
+		'Administrator, an account no longer an Administrator' => 'f3af8652ae65ac7936b730e99fb20f93',
+		'Administrator, the second group refused' => 'cf9798dcb46f975da73735c003375e64',
+		'Administrator, a school whose agreement is not settled' => 'fab7591b58b644a51b7735d19546d8e4',
+		'Administrator, the tracks saved' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'Administrator, the tracks refused' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'Administrator, the assignment saved' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'Administrator, the assignment refused' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'representative, a sentence said' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'tutor' => '40cd750bba9870f18aada2478b24840a',
 		'representative of a school whose agreement is not settled' => '40cd750bba9870f18aada2478b24840a',
 		'member of another school' => '40cd750bba9870f18aada2478b24840a',
-		'hostile, an Administrator' => '17fa58ca17a1a87e5f64a6fa1cc0a607',
-		'hostile, a representative' => 'a6b0284f81a1ad64f761c3f6a8300334',
-		'hostile, a declined request' => '06c1491e857dc09ac600cde5a3795c4a',
-		'hostile, a request waiting' => '09f990e6e4eac46a9cd638d7eae3e03f',
-		'hostile, a request waiting with a tag' => '09f990e6e4eac46a9cd638d7eae3e03f',
-		'message: saved' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: asked' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: nothing' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: airtable' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: refused-now' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: refused-checked' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: tracks-saved' => 'dea811c778645465528c7c61accc40da',
-		'message: assignment-emailed' => 'dea811c778645465528c7c61accc40da',
-		'message: assignment-saved' => 'dea811c778645465528c7c61accc40da',
-		'message: saving-busy' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: withdrawn' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: withdrawn-already' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: closed' => '06c1491e857dc09ac600cde5a3795c4a',
-		'message: busy' => '06c1491e857dc09ac600cde5a3795c4a',
+		'hostile, an Administrator' => '065b4af022ad3afbb014ada9ff6fd37f',
+		'hostile, a representative' => '26dd9924a765b2aebd2a3d5d605f0858',
+		'hostile, a declined request' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'hostile, a request waiting' => '29d142bdd7386fb2aff6a095d252c255',
+		'hostile, a request waiting with a tag' => '29d142bdd7386fb2aff6a095d252c255',
+		'message: saved' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: asked' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: nothing' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: airtable' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: refused-now' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: refused-checked' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: tracks-saved' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'message: tracks-kept' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'message: assignment-emailed' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'message: assignment-saved' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'message: saving-busy' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: withdrawn' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: withdrawn-already' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: closed' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
+		'message: busy' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 	),
 	'words' => array(
-		'representative, filled' => '5f84d22fa763fc31c21a72cb7390a95e',
-		'representative, nothing recorded' => 'af7b866bd5bf3c6173fb6ece3e378308',
-		'representative, long words, six languages, four tracks' => 'f0689d56d6d7b880deb185e4a1bc981a',
-		'representative, the first group refused, typing kept' => 'c8e19573745d54a1b4f43ca44c8b6af8', // 1.123.160: "Tick at least one language." under the languages.
-		'representative, the second group refused, typing kept' => '44be165ba0514639bd9109ee6f8aca40',
-		'representative, a request waiting' => 'e6f1ad0f43560ffde2b48f4892c3c6e3',
-		'representative, long words, a request waiting' => 'eb179dcc4d3df9e7b31dac5819231da8',
-		'Administrator, a request waiting' => '0384b80c2bb8f0ba277d024127fe91eb',
-		'Administrator, a request waiting, no Administrator Dashboard' => '09f281d221681aa4b882069c48a45174',
-		'representative, an approved request' => '72b6787b9ef89301ddc98e79e939960c',
-		'representative, a declined request with a note' => 'dfffffaba1725c19201e6ffaa6d44d12',
-		'representative, a declined request' => 'aea07b4cf6ad2a67ae2bac2f457cd7ed',
-		'Administrator, filled' => 'c010ed8d966a0b91d967828b40a7a3dd',
-		'Administrator, long words, four tracks' => 'd7e8d48566e5c2eb383695ab83765045',
-		'Administrator, nothing recorded, nobody assigned, no track' => 'a657b455fc2ba8ca084955253596665d',
-		'Administrator, an account no longer an Administrator' => '5636c823c9fb5cf4cb5536047853a99b',
-		'Administrator, the second group refused' => '42c8770903ea7baa0d6128e200995f4a',
-		'Administrator, a school whose agreement is not settled' => '06b386b5c1e8b0bffa188daf2425d04f',
-		'Administrator, the tracks saved' => 'c010ed8d966a0b91d967828b40a7a3dd',
-		'Administrator, the tracks refused' => '7bdd83b973e660265860b50432a6549b',
-		'Administrator, the assignment saved' => '9603d1130d57aa43acf151f6e1768ac5',
-		'Administrator, the assignment refused' => '4d154f2bfbaebedb86c431760b545212',
-		'representative, a sentence said' => 'e0b320616d3c801f2a364dc05042ffd4',
-		'tutor' => '40cd750bba9870f18aada2478b24840a',
+		'representative, filled' => 'd180dffc4bfe51054b51ca244a00505d',
+		'representative, nothing recorded' => 'b5eb38ba5c8725e531d1d1580c97149f',
+		'representative, long words, six languages, four tracks' => 'fa43a76743e73591ec8f976c9d41263c',
+		'representative, the first group refused, typing kept' => '5362ee32a6787b0787d66adf5bc6b93b', // 1.123.160: "Tick at least one language." under the languages.
+		'representative, the second group refused, typing kept' => 'f33eb36db5874de9e3e4fd21abbab1ae',
+		'representative, a request waiting' => 'f0f06eebec43fc57312217b93cbcf8fa',
+		'representative, long words, a request waiting' => 'c8ac66906c252752054087e2c0900367',
+		'Administrator, a request waiting' => '814b796e5cfd830986b73400d9464cf8',
+		'Administrator, a request waiting, no Administrator Dashboard' => '561ef118c2e9d91ff3eb7f687ce8deaa',
+		'representative, an approved request' => '906cc19c3a8dd4a8db75db79ff7b5338',
+		'representative, a declined request with a note' => 'cd5e7dfe00667ec92cb9c52c28e395e7',
+		'representative, a declined request' => 'c972af2b3ccb1beff4f9d28da7e84b1c',
+		'Administrator, filled' => 'b0a86f39e6374cf5aff84e5542e66f59',
+		'Administrator, long words, four tracks' => 'c0d2332cd1b1c445cb9e0e63b1753392',
+		'Administrator, nothing recorded, nobody assigned, no track' => '87b34455e1f4c794e53825bbb9fd1cd4',
+		'Administrator, an account no longer an Administrator' => '33c5f4bfe5d84df94c11ff743ac297f7',
+		'Administrator, the second group refused' => '91447acc2851d2c2a84a585d8d6218d8',
+		'Administrator, a school whose agreement is not settled' => '35f7d98053b9e61f11d8ea0361cc37a0',
+		'Administrator, the tracks saved' => 'b0a86f39e6374cf5aff84e5542e66f59',
+		'Administrator, the tracks refused' => '2b392cfe3bab3611a03f81c11fb0633b',
+		'Administrator, the assignment saved' => '1072b742ffc94891a02f907e9a01dcf0',
+		'Administrator, the assignment refused' => 'd23c4c31943075840133c29f85eb6863',
+		'representative, a sentence said' => 'c4772171d055dea406c93f045ac10b6a',
+		'tutor' => '2a4fc41ac572617525993e5ce78bdc54',
 		'representative of a school whose agreement is not settled' => '40cd750bba9870f18aada2478b24840a',
 		'member of another school' => '40cd750bba9870f18aada2478b24840a',
-		'hostile, an Administrator' => '6b30ef6c069a84d8ec8dded2a63e5e99',
-		'hostile, a representative' => 'ac99059c63cfa2eb4d478ae738076f18',
-		'hostile, a declined request' => '1f5620552f828f2a959570bb69119a0c',
-		'hostile, a request waiting' => '724f4342c94c2390fa12dff82e0443fc',
-		'hostile, a request waiting with a tag' => '4958e7ba5eaeb39bd45a877dc394c8fb',
-		'message: saved' => '624ffdbd49ecac6d4301b42349110b92',
-		'message: asked' => '8cf62d7931ab14642b50a9d8d4ae2369',
-		'message: nothing' => '44c8351971f32aa0f13e284a1f003ab1',
-		'message: airtable' => '19450a1592134553755d673ad20e47d2',
-		'message: refused-now' => '74984b086779108fc95c7d112ea4961a',
-		'message: refused-checked' => '52439d71c9c0ba13639f57ba325b63df',
-		'message: tracks-saved' => 'c010ed8d966a0b91d967828b40a7a3dd',
-		'message: assignment-emailed' => '9603d1130d57aa43acf151f6e1768ac5',
-		'message: assignment-saved' => '3aa3fad03acc061265e22458ce29fafe',
-		'message: saving-busy' => '83e47283fed8ee40af6e0d3b71249b8c',
-		'message: withdrawn' => '283368bab7d58cb20249a65cf5fd4474',
-		'message: withdrawn-already' => '9badf88f1bfcad3b898dfe226b5a5eaa',
-		'message: closed' => 'ac0aac11cd66fbafda9e43b900c419a5',
-		'message: busy' => '2361b07deee9c842755b5bc84404c74d',
+		'hostile, an Administrator' => '4ea0f0ab86819a3efefec85855614d87',
+		'hostile, a representative' => 'd24833672b9531eb0b20a0b304d0b72c',
+		'hostile, a declined request' => '0522bd9eeaffa60d7d9e578bd46ab25a',
+		'hostile, a request waiting' => '1738237d8735b3b0380c6be0340f6aec',
+		'hostile, a request waiting with a tag' => 'b516b660dac264d8ff0f0e3201797459',
+		'message: saved' => 'd180dffc4bfe51054b51ca244a00505d',
+		'message: asked' => '3f666a3a6a032e9fbface8e1e8deef2c',
+		'message: nothing' => '70d7c2f161f74762675bc4b3ce9f8d30',
+		'message: airtable' => '15cb034c0e5be12c15a0168b7c4eea7d',
+		'message: refused-now' => '159033fccb214268b313bf0a2a303c8e',
+		'message: refused-checked' => 'cb4e6ea6bceece9472887882ce7af960',
+		'message: tracks-saved' => 'b0a86f39e6374cf5aff84e5542e66f59',
+		'message: tracks-kept' => '8c4b1f4df1ffd2e754ccd8044b88a386',
+		'message: assignment-emailed' => '1072b742ffc94891a02f907e9a01dcf0',
+		'message: assignment-saved' => '13ca19c3ec69f0f440ba04c83dcd85df',
+		'message: saving-busy' => 'cc3ab09feae2f5303294ea3b901b903a',
+		'message: withdrawn' => 'ea37012461a870d2e632470c85029766',
+		'message: withdrawn-already' => '400a37ed34095021a70ca845b608e6c8',
+		'message: closed' => 'c52b76f71c9fecc71015f17838ea6a8a',
+		'message: busy' => '73aed4a89ba18d5f4bcebc17b3d427c3',
 	),
 );
 
 // ---- 2. Who is drawn the card: the same readers on both branches (standing rule 3) ----
 
-ck( 'a tutor, a locked school\'s representative and another school\'s member are drawn nothing, as the old card drew them nothing', array(
-	$t19_new['tutor'],
+ck( 'a locked school\'s representative and another school\'s member are drawn nothing, as the old card drew them nothing', array(
 	$t19_new['representative of a school whose agreement is not settled'],
 	$t19_new['member of another school'],
-), array( '', '', '' ) );
+), array( '', '' ) );
+// 1.123.165: a tutor reads the tracks offered, on the same card, and nothing else of it.
+preg_match_all( '#<h4 class="wpcpm-ui-h"[^>]*>(.*?)</h4>#', $t19_new['tutor'], $t19_h );
+ck( 'a tutor\'s card is the shell\'s, with the tracks offered as a representative reads them and nothing to press', array(
+	0 === strpos( $t19_new['tutor'], '<section class="wpcpm-ui-fold-card" id="wpcpm-details"><details class="wpcpm-ui-fold" open><summary class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title">Your institution&#039;s details</h3>' ),
+	$t19_h[1],
+	substr_count( $t19_new['tutor'], '<li class="wpcpm-ui-list__row">' ),
+	has( $t19_new['tutor'], '<form' ) || has( $t19_new['tutor'], '<button' ) || has( $t19_new['tutor'], '<input' ),
+), array( true, array( 'Tracks offered' ), 2, false ) );
 $t19_card_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-details-card.php' );
 $t19_render   = (string) method_body( $t19_card_src, 'render' );
 // 1.123.145: the question is decision()'s, which draws() asks too, for the row of links to the view's pages.
@@ -2223,7 +2380,7 @@ $t19_kinds = array();
 foreach ( t19_forms( $t19_new['representative, a request waiting'] . $t19_new['Administrator, filled'] ) as $t19_form ) {
 	$t19_kinds[] = preg_replace( '/^action=/', '', (string) current( array_filter( $t19_form['fields'], static function ( $f ) { return 0 === strpos( $f, 'action=' ); } ) ) );
 }
-ck( 'the five forms the card draws: save, withdraw (one to each waiting row), ask, tracks, assignment', array_values( array_unique( $t19_kinds ) ), array( 'wpcpm_save_details', 'wpcpm_withdraw_details', 'wpcpm_ask_details', 'wpcpm_institution_tracks_save', 'wpcpm_institution_assign' ) );
+ck( 'the five forms the card draws: save, withdraw (one to each waiting row), ask, tracks, assignment', array_values( array_unique( $t19_kinds ) ), array( 'wpcpm_save_details', 'wpcpm_withdraw_details', 'wpcpm_institution_tracks_save', 'wpcpm_ask_details', 'wpcpm_institution_assign' ) );
 $t19_referer = array();
 foreach ( array( 'representative, a request waiting', 'Administrator, filled' ) as $t19_name ) {
 	$t19_referer[] = substr_count( $t19_new[ $t19_name ], 'name="_wp_http_referer"' ) === substr_count( $t19_new[ $t19_name ], '<form ' );
@@ -2316,14 +2473,16 @@ ck( 'the assignment refused: its outcome, with the way back\'s id, is the open f
 ), array( true, true, 1 ) );
 
 // Gate B round 3, R3: Tracks offered's refusal, the assigned Administrator's twin: in its open fold, over its form, its
-// way back's id with it; for a member, who is drawn no form, no refusal.
-$r3_tracks = t19_play( static function () { t19_fresh(); t19_flash( 1, array( 'status' => 'saving-busy', 'section' => 'tracks' ) ); return array( 1, A ); }, true );
+// way back's id with it; a representative's, who has the form since 1.123.165, in the same place.
+foreach ( array( 1 => 'an Administrator', 7 => 'a representative' ) as $r3_uid => $r3_who ) {
+$r3_tracks = t19_play( static function () use ( $r3_uid ) { t19_fresh(); t19_flash( $r3_uid, array( 'status' => 'saving-busy', 'section' => 'tracks' ) ); return array( $r3_uid, A ); }, true );
 $r3_fold   = substr( $r3_tracks, (int) strpos( $r3_tracks, 'id="wpcpm-details-tracks"' ) );
-ck( 'Tracks offered refused: its outcome, with the way back\'s id, is the open fold\'s first block, directly over the form, once', array(
+ck( 'Tracks offered refused, ' . $r3_who . ': its outcome, with the way back\'s id, is the open fold\'s first block, directly over the form, once', array(
 	1 === preg_match( '#^id="wpcpm-details-tracks"><summary.*?</summary><div class="wpcpm-ui-fold__body"><div id="wpcpm-details-tracks-outcome"><p class="wpcpm-details__message wpcpm-details__message--error[^>]*>[^<]*</p></div><form #s', $r3_fold ),
 	1 === preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-details-tracks"#', $r3_tracks ),
 	substr_count( $r3_tracks, 'id="wpcpm-details-tracks-outcome"' ),
 ), array( true, true, 1 ) );
+}
 
 // ---- 7. A request waiting, and its outcome ----
 
@@ -2385,17 +2544,18 @@ ck( 'the tracks\' and the assignment\'s are not printed at the card\'s head, and
 // ---- 9. Tracks offered, and who follows it up ----
 
 $t19_tr_member = t19_between( $t19_filled, '>Tracks offered</h4>' );
-ck( 'Tracks offered: a heading and a list of the runnable tracks; a representative is told who sets them, and drawn no form', array(
+ck( 'Tracks offered: a heading and a list of the runnable tracks; a representative has the fold Change the tracks with the form, open until the school has answered, and is told no more that the program sets them', array(
 	has( $t19_tr_member, '<ul class="wpcpm-ui-list"><li class="wpcpm-ui-list__row"><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">WordPress Credits Program 150h</span><span class="wpcpm-ui-list__facts"></span></div></li><li class="wpcpm-ui-list__row"><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">Developer Track</span><span class="wpcpm-ui-list__facts"></span></div></li></ul>' ),
-	has( $t19_tr_member, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">The program sets the tracks your institution offers. To change them, write to education@wordpressfoundation.org.</p>' ),
-	has( $t19_tr_member, '<form' ),
+	has( $t19_tr_member, 'The program sets the tracks' ),
+	0 === strpos( t19_fold( $t19_filled, 'wpcpm-details-tracks' ), '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-details-tracks"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Change the tracks</span></span>' ),
+	has( $t19_tr_member, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Save tracks</button></div>' ),
 	has( $t19_tr_member, 'Assigned Administrator' ),
-), array( true, true, false, false ) );
+), array( true, false, true, true, false ) );
 ck( 'four tracks, four rows; none, the one muted line', array( substr_count( t19_between( $t19_long_html, '>Tracks offered</h4>' ), 'wpcpm-ui-list__row' ), has( $t19_new['Administrator, nothing recorded, nobody assigned, no track'], '<p class="wpcpm-ui-list__empty">None listed yet.</p>' ) ), array( 4, true ) );
 $t19_tr_fold = t19_fold( $t19_new['Administrator, filled'], 'wpcpm-details-tracks' );
 ck( 'an Administrator\'s Change the tracks: an inner fold, closed, a choice group of every track the site runs, its hint, one primary', array(
 	0 === strpos( $t19_tr_fold, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-details-tracks"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Change the tracks</span></span>' ),
-	has( $t19_tr_fold, '<fieldset class="wpcpm-ui-choices" aria-describedby="wpcpm-details-tracks-offered-hint"><legend class="wpcpm-ui-choices__legend">Tracks offered</legend><p class="wpcpm-ui-field__hint" id="wpcpm-details-tracks-offered-hint">With two or more ticked, students who register choose among those only. Otherwise they see every track that is open to all schools, and the one that is ticked.</p>' ),
+	has( $t19_tr_fold, '<fieldset class="wpcpm-ui-choices" aria-describedby="wpcpm-details-tracks-offered-hint"><legend class="wpcpm-ui-choices__legend">Tracks offered</legend><p class="wpcpm-ui-field__hint" id="wpcpm-details-tracks-offered-hint">With two or more ticked, students who register choose among those only. With one or none, they see every track that is open to all schools, and the ticked one. Once the school itself saves its tracks, its students see only those.</p>' ),
 	substr_count( $t19_tr_fold, 'name="wpcpm_tracks_offered[]"' ),
 	substr_count( $t19_tr_fold, 'name="wpcpm_tracks_offered[]" value="In Sensei" checked>' ) + substr_count( $t19_tr_fold, 'name="wpcpm_tracks_offered[]" value="Developer Track" checked>' ),
 	has( $t19_tr_fold, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Save tracks</button></div>' ),
@@ -2447,7 +2607,7 @@ foreach ( array( 'hostile, an Administrator', 'hostile, a representative', 'host
 				}
 			}
 		}
-		$t19_values = 'hostile, an Administrator' === $t19_name ? $GLOBALS['t19_hostile_values'] : ( 'hostile, a representative' === $t19_name ? array_slice( $GLOBALS['t19_hostile_values'], 0, 9 ) : array( 'hostile, a declined request' === $t19_name ? 'Note ' . T19_BAD : ( 'hostile, a request waiting with a tag' === $t19_name ? 'Waiting for an Administrator: Ort ' . T19_BAD : 'Ort "q" & Co' ) ) );
+		$t19_values = 'hostile, an Administrator' === $t19_name ? $GLOBALS['t19_hostile_values'] : ( 'hostile, a representative' === $t19_name ? $GLOBALS['t19_hostile_values'] : array( 'hostile, a declined request' === $t19_name ? 'Note ' . T19_BAD : ( 'hostile, a request waiting with a tag' === $t19_name ? 'Waiting for an Administrator: Ort ' . T19_BAD : 'Ort "q" & Co' ) ) );
 		if ( 'hostile, an Administrator' === $t19_name ) {
 			$t19_values[] = 'Admin ' . T19_BAD;
 		}
@@ -2494,6 +2654,9 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 		'Administrator, the assignment refused',
 		'representative, nothing recorded',
 		'message: saved',
+		'message: tracks-kept',
+		'Administrator, the tracks refused',
+		'tutor',
 	) as $t19_name ) {
 		// Every fold open: both correction folds, and an Administrator's two.
 		wpcpm_layout_keep( 'Your institution\'s details: ' . $t19_name, str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id=', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id=', $t19_new[ $t19_name ] ) );

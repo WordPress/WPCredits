@@ -66,7 +66,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
 | **Registrations** | Name or email address |
 | **Students gone quiet** | Administrator, country |
-| **Partnerships** | Administrator, country, stage |
+| **Partnerships** | Administrator, country, stage, tracks offered |
 | **All mentors** | Country, language, with or without current students, invitation, follow up |
 | **Mentor applications** | Name, email address or reference |
 | **Mentor impact** | Name |
@@ -258,7 +258,24 @@ The school is not emailed.
 
 The school is not emailed.
 
-The registration form asks every student which track they would like. With two or more tracks ticked, the school's students choose among those. Otherwise they see every track that is open to all schools, and the one that is ticked.
+The registration form asks every student which track they would like. What the school's students can choose depends on its list:
+
+- The school has saved its tracks: they choose among those only.
+- An Administrator ticked two or more: they choose among those.
+- One or none is ticked: they see every track that is open to all schools, and the ticked one.
+
+If no track on the list is on the site any more, they see every track that is open to all schools, and **Overview** asks the school again. The line under the list says who set it.
+
+A track that goes off the site leaves the list at the school's next save, or when you change a tick. If it comes back after that, tick it again.
+
+### Find the schools that have not said which tracks they offer
+
+1. On the Administrator Dashboard, choose **Partnerships**.
+2. Under **Tracks offered**, choose **None ticked** or **Ticked by an Administrator**, and press **Show**. Schools that have answered are under **The school has answered**. One whose tracks are all off the site, or whose list was emptied, is under **None ticked**.
+3. Ask the school to answer. A representative finds the list under **Your institution**.
+4. If they tell you instead, open the school's page, choose **Your institution**, press **Change the tracks**, tick them and press **Save tracks**.
+
+For a file with each school's tracks and who set them, press **Download as CSV**.
 
 ### Invite a representative or a tutor
 
@@ -946,7 +963,7 @@ A link counts for the course the track had when you saved it. If you give the tr
 2. Under **Who can choose this track**, choose **Only students at schools that have it ticked** and press **Save**. It counts at once.
 3. Tick the track on the details of each of those schools. See [Correct a school's details and its tracks](#correct-a-school-s-details-and-its-tracks).
 
-This changes the registration form only. Schools and Administrators can still put any student on the track.
+This changes the registration form only. Schools and Administrators can still put any student on the track. A school that has said which tracks it offers shows its students only those.
 
 ### Set a track's certificate
 

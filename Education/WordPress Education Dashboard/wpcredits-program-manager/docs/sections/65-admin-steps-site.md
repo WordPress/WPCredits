@@ -167,7 +167,7 @@ A link counts for the course the track had when you saved it. If you give the tr
 2. Under **Who can choose this track**, choose **Only students at schools that have it ticked** and press **Save**. It counts at once.
 3. Tick the track on the details of each of those schools. See [[Correct a school's details and its tracks]].
 
-This changes the registration form only. Schools and Administrators can still put any student on the track.
+This changes the registration form only. Schools and Administrators can still put any student on the track. A school that has said which tracks it offers shows its students only those.
 
 ### Set a track's certificate
 

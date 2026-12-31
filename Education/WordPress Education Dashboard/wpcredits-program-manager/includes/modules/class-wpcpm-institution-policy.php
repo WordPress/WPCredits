@@ -82,8 +82,8 @@ final class WPCPM_Institution_Policy {
 	const ACT_AGREEMENT = 'agreement';
 
 	/**
-	 * A school's own details: correct them, ask to correct the checked ones, withdraw that request,
-	 * and, for an Administrator, decide it (Institutions release 2). Gated like every action but the
+	 * A school's own details: correct them, tick the tracks it offers, ask to correct the checked ones, withdraw that
+	 * request, and, for an Administrator, decide it (Institutions release 2). Gated like every action but the
 	 * agreement: a school whose agreement is not settled has no details card to act from.
 	 */
 	const ACT_EDIT_DETAILS = 'edit_details';

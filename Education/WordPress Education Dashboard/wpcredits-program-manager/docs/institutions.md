@@ -21,7 +21,7 @@ A **Representative** can add and change things. A **Tutor** can only read.
 | **Students** | See your students and open a page for each one |
 | **Enroll students** | Add one student or a list |
 | **Semester reports** | Read the reports the program makes for you |
-| **Your institution** | Change your details, and invite colleagues |
+| **Your institution** | Change your details, say which tracks you offer, and invite colleagues |
 | **Agreement** | Sign the Collaboration Agreement |
 | **Events** | Join an event, when there is one |
 | **Program updates** | Read the program's news |
@@ -115,6 +115,18 @@ You get an email with the answer. If the agreement comes back with a note, corre
 3. For the name, website, city, country or contact's email, press **Ask to correct these**, then **Send to an Administrator**.
 
 An Administrator checks the second kind and emails you the answer.
+
+### Say which tracks your institution offers
+
+1. Open **Your institution** and find **Tracks offered**.
+2. Under **Change the tracks**, tick every track your institution offers.
+3. Press **Save tracks**. If the list is right already, press it too: that is your answer.
+
+Students who register for your institution then choose among the ticked tracks, or say that they are not sure yet. Until you answer, **Overview** reminds you. It asks you again if no track on your list is on the site any more.
+
+If a track goes off the site, it leaves your list the next time you save. Tick it again if it comes back.
+
+If you do not know which tracks you offer, write to the program. A tutor can read the list but not change it.
 
 ### Invite a colleague, or end their access
 
