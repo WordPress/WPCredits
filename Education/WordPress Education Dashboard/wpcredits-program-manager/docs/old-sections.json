@@ -25,7 +25,9 @@
 		"a-student-s-or-a-mentor-s-own-language": "a-person-s-own-language",
 		"the-students-and-mentors-tab": "settings-students",
 		"the-institutions-tab": "settings-institutions",
-		"the-sponsors-tab": "settings-sponsors"
+		"the-sponsors-tab": "settings-sponsors",
+		"write-or-end-a-header-notice": "write-or-end-a-notice",
+		"header-notices": "write-or-end-a-notice"
 	},
 	"institutions": {
 		"enrolling-students": "enroll-students",

@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.149
+Stable tag: 1.123.150
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,7 +22,7 @@ The plugin is organized around five audiences:
 
 Students, Mentors, Institutions and Sponsors each get a custom role cloned from **Subscriber**, plus one marker capability that controls which content they can read. Administrators can read every level.
 
-Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tools are **Header notices**, **Emails**, **Need help?**, the **Mentor Status Checker** and the **Track Builder**.
+Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tools are **Emails**, **Need help?**, the **Mentor Status Checker** and the **Track Builder**.
 
 = Roles and capabilities =
 
@@ -211,6 +211,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.150 =
+
+**Header notices** are on the Administrator Dashboard, and no longer in wp-admin.
+
+* Choose **Program updates**, then **Notices**. The page lists the five groups and says which notices are showing.
+* **Edit** or **Write** opens one notice: what its people see now, the editor, **Save this notice** and **Remove this notice**.
+* A notice that somebody else, or a scheduled task, changes at the same moment is never written over.
+* The old address in wp-admin leads to the new page. What people see at the top of their pages does not change.
+* The Administrator guide describes the new page.
 
 = 1.123.149 =
 

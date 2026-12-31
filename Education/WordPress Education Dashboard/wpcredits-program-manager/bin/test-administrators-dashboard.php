@@ -11261,6 +11261,54 @@ foreach ( array( 'on' => true, 'off' => false ) as $op_when => $op_site ) {
 		'checks'   => page_cards( checks_view() ),
 	);
 }
+// Program updates as a view, which holds Notices (its own suite: bin/test-notices-view.php); here the page's part, while the
+// page can be drawn whole. Every check above ran without its class.
+ck( 'Program updates is no view while its class is not loaded, and its address draws the Overview', array( WPCPM_Administrators_Dashboard::is_view( 'updates' ), has( ( static function () { $_GET['wpcpm_view'] = 'updates'; $html = WPCPM_Administrators_Dashboard::render( array() ); unset( $_GET['wpcpm_view'] ); return $html; } )(), 'wpcpm-administrator--overview' ) ), array( false, true ) );
+eval( 'final class WPCPM_Notices_View { public static $calls = array(); public static function render( array $frame = array() ) { self::$calls[] = array_keys( $frame ); echo "<p data-notices-view>" . $frame["page_name"] . "</p>"; } }' );
+$GLOBALS['updates_posts'] = array();
+$notices_menu             = menu_items( WPCPM_Administrators_Dashboard::render( array() ) );
+$_GET['wpcpm_view']       = 'updates';
+$notices_page             = WPCPM_Administrators_Dashboard::render( array() );
+ck( 'with it, Program updates is in the menu with no update published too, and opens the view: the dashboard\'s own page, in its own frame, the row marked', array(
+	$notices_menu['Program updates']['url'] ?? null,
+	$notices_menu['Program updates']['current'] ?? null,
+	menu_items( $notices_page )['Program updates']['current'] ?? null,
+	substr_count( $notices_page, 'data-notices-view' ),
+	has( $notices_page, 'wpcpm-administrator--updates' ),
+	1 === preg_match( '/class="wpcpm-frame wpcpm-frame--administrator[" ]/', $notices_page ),
+	WPCPM_Notices_View::$calls,
+), array( $admin_page_url . '?wpcpm_view=updates', false, true, 1, true, true, array( array( 'page_name', 'messages' ) ) ) );
+/** The addresses the guide's menu gives Program updates: none, or one. */
+function updates_row_on_guide() {
+	$rows = array();
+	foreach ( WPCPM_Administrators_Dashboard::menu_args( WPCPM_Administrators_Dashboard::VIEW_GUIDE )['groups'] as $group ) {
+		foreach ( $group['items'] as $item ) {
+			if ( 'Program updates' === $item['label'] ) { $rows[] = $item['url']; }
+		}
+	}
+	return $rows;
+}
+$notices_rows = array( updates_row_on_guide() );
+$notices_opt  = $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ];
+unset( $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] );
+$notices_rows[] = updates_row_on_guide();
+$update                   = new WP_Post();
+$update->ID               = 99701;
+$update->post_name        = 'an-update';
+$update->post_type        = 'post';
+$GLOBALS['updates_posts'] = array( $update );
+$notices_rows[]           = updates_row_on_guide();
+$GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = $notices_opt;
+ck( 'the guide\'s menu has the row while there is something to open: the view, or with no dashboard page an update, and with neither no row', $notices_rows, array( array( $admin_page_url . '?wpcpm_view=updates' ), array(), array( 'https://example.test/an-update/' ) ) );
+$notices_page             = WPCPM_Administrators_Dashboard::render( array() );
+ck( 'and once one is, the row opens the newest update, as before', menu_items( $notices_page )['Program updates']['url'] ?? null, 'https://example.test/an-update/' );
+$notices_uid               = $GLOBALS['uid'];
+$GLOBALS['uid']            = 21;
+WPCPM_Notices_View::$calls = array();
+$notices_page              = WPCPM_Administrators_Dashboard::render( array() );
+ck( 'an account that is no Administrator gets nothing of it, and the view is not asked', array( has( $notices_page, 'data-notices-view' ), WPCPM_Notices_View::$calls ), array( false, array() ) );
+unset( $_GET['wpcpm_view'], $GLOBALS['updates_posts'] );
+$GLOBALS['uid'] = $notices_uid;
 // What Overview spends on the emails and codes: on live the three lists took 531 ms a load (31 December 2026).
 $GLOBALS['people_on_site'] = true;
 $op_cost = static function ( callable $draw ) {

@@ -91,6 +91,8 @@ class WPCPM_Dashboard_Frame {
 class WPCPM_Administrators_Dashboard {
 	const VIEW_UPDATES = 'updates';
 	public static function menu_args( $view ) { return array( 'page' => 'administrator-updates', 'from' => 'menu_args:' . $view ); }
+	public static function page_url() { return $GLOBALS['dashboard'] ?? 'https://example.test/administrator-dashboard/'; }
+	public static function view_url( $view ) { return self::page_url() . '?wpcpm_view=' . $view; }
 }
 
 // The Sponsor Dashboard's menu and who acts for a sponsor (1.123.78), standing in: a switch for the reader.
@@ -408,6 +410,23 @@ ck( 'under the real switch the Administrator Dashboard\'s updates frame is on an
 	true,
 	true,
 ) );
+
+// The page's two links, Updates and Notices, under the title: for an Administrator in their own dashboard's frame, and nobody
+// else. Every drawing above ran before the view that holds Notices was loaded.
+require_once __DIR__ . '/stubs/add-query-arg.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-notices-view.php';
+$links        = '<nav class="wpcpm-ui-pages" aria-label="Program updates"><ul role="list"><li><a href="https://example.test/site-update-2/" aria-current="page">Updates</a></li><li><a href="https://example.test/administrator-dashboard/?wpcpm_view=updates&wpcpm_updates=notices">Notices</a></li></ul></nav>';
+$with_links   = WPCPM_Administrator_Updates_View::render( '<p>The update.</p>', $older );
+$sponsor_same = WPCPM_Administrator_Updates_View::render( '<p>Welcome.</p>', $older, 'sponsor' );
+$GLOBALS['dashboard'] = '';
+$no_page              = WPCPM_Administrator_Updates_View::render( '<p>The update.</p>', $older );
+unset( $GLOBALS['dashboard'] );
+ck( 'an update an Administrator reads has the page\'s two links under its title and date, Updates marked, and is otherwise as it was; an update in a sponsor\'s frame, and any while the dashboard\'s page is missing, has none', array(
+	false !== strpos( $with_links, '</time></p>' . $links . '</div></header>' ),
+	str_replace( $links, '', $with_links ) === $updates_real,
+	$sponsor_same === $sponsor_real,
+	$no_page === $updates_real,
+), array( true, true, true, true ) );
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

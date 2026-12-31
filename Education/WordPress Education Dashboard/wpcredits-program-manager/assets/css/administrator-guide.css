@@ -38,6 +38,11 @@
 	overflow-wrap: anywhere;
 }
 
+/* An update's two links, Updates and Notices, end the head: the page's own gap is all there is under them. */
+.wpcpm-guide__head .wpcpm-ui-pages {
+	margin-bottom: 0;
+}
+
 /* ---------- The list of sections ---------- */
 
 .wpcpm-guide__contents {

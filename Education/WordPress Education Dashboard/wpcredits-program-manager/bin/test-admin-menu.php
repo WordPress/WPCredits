@@ -1218,6 +1218,28 @@ ck( 'with no tool listed, the Tools screen and the Overview\'s card say there ar
     $none_listed,
     array( 'No tools are registered.', 'No tools are registered.' ) );
 
+// Header notices is written on the Administrator Dashboard (`WPCPM_Notices_View`): its line, its card and its row go once the
+// dashboard's page is there, no other tool's moves, and all three are back while the page is missing.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-notices-view.php';
+$notices_lists = static function () {
+	$GLOBALS['submenu'] = array();
+	( new WPCPM_Admin() )->register_menu();
+	return array(
+		array_values( array_filter( array_column( $GLOBALS['submenu'], 2 ), static function ( $slug ) { return 0 === strpos( $slug, 'wpcpm-tool-' ); } ) ),
+		array_keys( card_lines( draw( 'render_tools' ) ) ),
+		array_keys( overview_lines( draw( 'render_overview' ) ) ),
+	);
+};
+$notices_out = $notices_lists();
+$GLOBALS['moved_page'] = 77;
+$GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = 77;
+$notices_moved = $notices_lists();
+$GLOBALS['moved_page'] = 0;
+$without = static function ( array $list ) { return array_slice( $list, 1 ); };
+ck( 'Header notices leaves the menu, the Tools screen and the Overview once the dashboard\'s page holds it, and no other tool does; while the page is missing it is in all three',
+    array( $notices_out, $notices_moved, array_key_exists( 'header-notices', WPCPM_Tools::all() ) ),
+    array( array( $six_tools, $six_names, $six_names ), array( $without( $six_tools ), $without( $six_names ), $without( $six_names ) ), true ) );
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 
 exit( $fail ? 1 : 0 );

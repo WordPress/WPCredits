@@ -764,13 +764,13 @@ To go back to the first text, press **Restore the original**.
 
 The log goes back 30 days.
 
-### Write or end a header notice
+### Write or end a notice
 
-1. Go to `WPCredits Program > Tools > Header notices` and find the group.
-2. Write the notice, or delete the text to end it.
-3. Press **Save this notice**.
+1. On the Administrator Dashboard, choose **Program updates**, then **Notices**.
+2. Press **Edit** beside the group, or **Write** if it has no notice.
+3. Write the notice and press **Save this notice**. To end it, press **Remove this notice**: its words are deleted.
 
-People in that group see it at the top of every page. Nobody is emailed.
+People in that group see it at the top of every page. Nobody is emailed. A person in two groups sees both notices.
 
 ### Publish a program update
 
@@ -1284,12 +1284,6 @@ Step by step: [Choose how long things are kept](#choose-how-long-things-are-kept
 ## Tools you run on their own
 
 Every tool is under `WPCredits Program > Tools`. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
-
-### Header notices
-
-A person in two groups sees both notices.
-
-See [Write or end a header notice](#write-or-end-a-header-notice).
 
 ### Emails
 

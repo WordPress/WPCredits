@@ -2,12 +2,6 @@
 
 Every tool is under `WPCredits Program > Tools`. For a student with two records, see [[Handle two records for one person]].
 
-### Header notices
-
-A person in two groups sees both notices.
-
-See [[Write or end a header notice]].
-
 ### Emails
 
 The tables list every email the program sends. On the screen, most names also end with the reader, such as **Call booked, to the mentor**.

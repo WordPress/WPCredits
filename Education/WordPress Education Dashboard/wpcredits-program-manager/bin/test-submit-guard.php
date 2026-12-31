@@ -792,6 +792,8 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-sponsor-event-queue.php'               => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-logo.php'                      => array( 'sponsor-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-offers.php'                    => array( 'sponsor-dashboard' ),
+	// Remove this notice, on a notice's page of Program updates.
+	'includes/modules/class-wpcpm-notices-view.php'                      => array( 'administrator-dashboard' ),
 	// Remove, on a row's page of Tools and resources (1.123.149).
 	'includes/modules/class-wpcpm-resources-view.php'                    => array( 'administrator-dashboard' ),
 	// Void, on an offer's page of the Offers and codes view (1.123.143).

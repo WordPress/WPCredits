@@ -34,6 +34,8 @@ final class WPCPM_Admin_Redirects {
 	const PAGE_MENTORS = 'wpcpm-mentors';
 	/** The Sponsors screen's page, in the menu only until it has moved. */
 	const PAGE_SPONSORS = 'wpcpm-sponsors';
+	/** The Header notices tool's screen. An address may name one audience by its editor's id, which its row in the list has now. */
+	const PAGE_NOTICES = 'wpcpm-tool-header-notices';
 	/** The argument that opened one application, `WPCPM_Institution_Application::QUERY_QUEUE`. */
 	const ARG_APPLICATION = 'wpcpm_app_id';
 	/** The argument that searched the Accounts tab. */
@@ -177,6 +179,16 @@ final class WPCPM_Admin_Redirects {
 	 */
 	public static function settings_moved(): bool {
 		return class_exists( 'WPCPM_Settings_View' ) && WPCPM_Settings_View::on_dashboard();
+	}
+
+	/**
+	 * Whether the Header notices tool has moved to the Administrator Dashboard, to Notices under Program updates: its page
+	 * is there to hold them.
+	 *
+	 * @return bool
+	 */
+	public static function notices_moved(): bool {
+		return class_exists( 'WPCPM_Notices_View' ) && WPCPM_Notices_View::on_dashboard();
 	}
 
 	/**
@@ -336,7 +348,8 @@ final class WPCPM_Admin_Redirects {
 		$moved = ( self::PAGE_INSTITUTIONS === $asked && self::institutions_moved() )
 			|| ( self::PAGE_STUDENTS === $asked && self::students_moved() )
 			|| ( self::PAGE_MENTORS === $asked && self::mentors_moved() )
-			|| ( self::PAGE_SPONSORS === $asked && self::sponsors_moved() );
+			|| ( self::PAGE_SPONSORS === $asked && self::sponsors_moved() )
+			|| ( self::PAGE_NOTICES === $asked && self::notices_moved() );
 
 		if ( ! $moved || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
@@ -373,6 +386,8 @@ final class WPCPM_Admin_Redirects {
 				return 'queue' === self::word( $query, 'tab' ) ? self::mentor_forms_target( $query ) : self::mentors_target( $query );
 			case self::PAGE_SPONSORS:
 				return self::sponsors_target( $query );
+			case self::PAGE_NOTICES:
+				return self::notices_moved() ? WPCPM_Notices_View::url() : '';
 		}
 
 		return '';

@@ -804,6 +804,10 @@ export function scenes({ graduation = false } = {}) {
     add('admin-dashboard', `settings-${name}`, 'closed', DASH + '?wpcpm_view=settings' + at);
     add('admin-dashboard', `settings-${name}`, 'all-open', DASH + '?wpcpm_view=settings' + at, { act: { open: 'main' }, ...(name === 'checks' ? { widths: LIST_WIDTHS } : {}) });
   }
+  // Program updates: the list of updates, Notices, and one notice's own page.
+  for (const [name, at] of [['updates', ''], ['updates-notices', '&wpcpm_updates=notices'], ['updates-notice', '&wpcpm_updates=notices&wpcpm_notice_for=mentor']]) {
+    add('admin-dashboard', name, 'closed', DASH + '?wpcpm_view=updates' + at);
+  }
   for (const [view, { path, keys }] of Object.entries(CARDS)) {
     for (const key of keys) {
       // The mentor applications are a row with no fold: its picture is the row as drawn.

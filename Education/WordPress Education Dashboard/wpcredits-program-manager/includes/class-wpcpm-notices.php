@@ -61,6 +61,14 @@ class WPCPM_Notices {
 
 	const STYLE = 'wpcpm-notices';
 
+	/** What `replace()` answers: the notice is stored, somebody else changed it since, or the site could not write it. */
+	const STORED  = 'stored';
+	const CHANGED = 'changed';
+	const BUSY    = 'busy';
+
+	/** How often `replace()` reads again when the notices change under it. */
+	const TRIES = 5;
+
 	/**
 	 * Audience slug → label, in the order notices are shown.
 	 *
@@ -229,7 +237,8 @@ class WPCPM_Notices {
 	}
 
 	/**
-	 * A body as it is stored: filtered through `wp_kses_post()` and trimmed.
+	 * A body as it is stored: filtered through `wp_kses_post()` and trimmed, its lines ended in one way. A browser posts a
+	 * box's lines with two characters at the end of each, and they must not make the same words other words.
 	 *
 	 * The one place the store's cleaning is written, so a screen that compares a posted body with
 	 * the stored one (`WPCPM_Header_Notices::handle_save()`) compares what would be written.
@@ -238,7 +247,7 @@ class WPCPM_Notices {
 	 * @return string
 	 */
 	public static function clean( $body ) {
-		return trim( wp_kses_post( (string) $body ) );
+		return trim( str_replace( array( "\r\n", "\r" ), "\n", wp_kses_post( (string) $body ) ) );
 	}
 
 	/**
@@ -263,31 +272,105 @@ class WPCPM_Notices {
 	}
 
 	/**
-	 * Replace one audience's notice and leave the others as stored (1.123.58).
+	 * A notice's fingerprint: of its words as they are stored, so two bodies that `clean()` makes the same have one.
 	 *
-	 * The option is read fresh, one key is replaced and the option is written, so a save from a page
-	 * drawn before another audience's notice changed cannot put that notice back. An audience there
-	 * is not writes nothing.
+	 * @param string $body Markup, unslashed.
+	 * @return string
+	 */
+	public static function fingerprint( $body ) {
+		return WPCPM_Settings::fingerprint( self::clean( $body ) );
+	}
+
+	/**
+	 * Replace one audience's notice, only while it is still the one a page was drawn with, and leave the others as stored.
+	 *
+	 * The five notices are one option, and more than one hand writes it: two Administrators, and a scheduled task outside
+	 * the plugin that ends a notice. A lock of the plugin's own would not hold that task back. So the write is one statement
+	 * that names the value read, as `WPCPM_Lock` and the sponsor codes take a row over: it changes nothing when the row is no
+	 * longer that value. Then the row is read again, and the press goes on only while this audience's notice is still the one
+	 * drawn. The other notices are always the ones just read, never an older copy.
+	 *
+	 * The row is read from the table, since the options cache may answer with a value from before another request's write. It
+	 * is compared by a checksum the database makes, letter for letter: the column's own comparison takes "Reports" and
+	 * "reports" for the same.
 	 *
 	 * @param string $audience Audience slug.
-	 * @param string $body     Markup, unslashed.
+	 * @param string $body     Markup, unslashed; '' ends the notice.
+	 * @param string $drawn    The fingerprint of the notice the page was drawn with.
+	 * @return string `STORED` when the notice now is this body, or reads the same, `CHANGED` when somebody else changed it since, and nothing
+	 *                was written, `BUSY` when the site could not read or write it.
 	 */
-	public static function save_one( $audience, $body ) {
+	public static function replace( $audience, $body, $drawn ) {
+		global $wpdb;
+
 		$audience = (string) $audience;
+		$body     = self::clean( $body );
+		$result   = self::BUSY;
 
 		if ( ! array_key_exists( $audience, self::audiences() ) ) {
-			return;
+			return $result;
 		}
 
-		$stored = get_option( self::OPT_NAME, array() );
+		for ( $try = 0; $try < self::TRIES && self::BUSY === $result; $try++ ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The row itself, which the options cache must not answer.
+			$row = $wpdb->get_row( $wpdb->prepare( "SELECT option_value, MD5( option_value ) AS checksum FROM {$wpdb->options} WHERE option_name = %s", self::OPT_NAME ) );
 
-		if ( ! is_array( $stored ) ) {
-			$stored = array();
+			if ( '' !== (string) $wpdb->last_error ) {
+				break;
+			}
+
+			$stored = $row ? maybe_unserialize( $row->option_value ) : array();
+			$stored = is_array( $stored ) ? $stored : array();
+			$now    = self::clean( isset( $stored[ $audience ] ) ? $stored[ $audience ] : '' );
+
+			// The visual editor drops the paragraphs' tags, which `html()` puts back: words that read the same are no change.
+			if ( $now === $body || ( '' !== $body && self::html( $now ) === self::html( $body ) ) ) {
+				$result = self::STORED;
+				break;
+			}
+
+			if ( WPCPM_Settings::fingerprint( $now ) !== (string) $drawn ) {
+				$result = self::CHANGED;
+				break;
+			}
+
+			$stored[ $audience ] = $body;
+			$value               = maybe_serialize( $stored );
+
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A compare-and-write in one statement; the cached copies are dropped below.
+			$written = $row
+				? $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND MD5( option_value ) = %s", $value, self::OPT_NAME, $row->checksum ) )
+				: $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'yes')", self::OPT_NAME, $value ) );
+			// phpcs:enable
+
+			if ( false === $written ) {
+				break;
+			}
+
+			if ( 1 === (int) $written ) {
+				$result = self::STORED;
+			}
 		}
 
-		$stored[ $audience ] = self::clean( $body );
+		self::forget_cached();
 
-		update_option( self::OPT_NAME, $stored, true );
+		return $result;
+	}
+
+	/**
+	 * Drop every cached copy of the option, so the next read is the table's: its own, and the two lists WordPress asks
+	 * first, the options loaded at the start and the names known absent, when they name it.
+	 */
+	private static function forget_cached() {
+		wp_cache_delete( self::OPT_NAME, 'options' );
+
+		foreach ( array( 'notoptions', 'alloptions' ) as $list ) {
+			$cached = wp_cache_get( $list, 'options' );
+
+			if ( is_array( $cached ) && array_key_exists( self::OPT_NAME, $cached ) ) {
+				wp_cache_delete( $list, 'options' );
+			}
+		}
 	}
 
 	/**
@@ -378,10 +461,7 @@ class WPCPM_Notices {
 				continue;
 			}
 
-			// `wpautop()` for the case where somebody used the Text tab and typed bare lines;
-			// `wp_kses_post()` after it, because that is the last thing to touch the markup
-			// before it goes on the page.
-			$out[ $slug ] = wp_kses_post( wpautop( $body ) );
+			$out[ $slug ] = self::html( $body );
 		}
 
 		/**
@@ -392,6 +472,19 @@ class WPCPM_Notices {
 		$cached = (array) apply_filters( 'wpcpm_current_notices', $out );
 
 		return $cached;
+	}
+
+	/**
+	 * One stored notice as the page shows it.
+	 *
+	 * `wpautop()` for the case where somebody used the Text tab and typed bare lines; `wp_kses_post()` after it, because
+	 * that is the last thing to touch the markup before it goes on the page.
+	 *
+	 * @param string $body A stored notice.
+	 * @return string Filtered markup.
+	 */
+	private static function html( $body ) {
+		return wp_kses_post( wpautop( $body ) );
 	}
 
 	/**
@@ -426,8 +519,38 @@ class WPCPM_Notices {
 	 * @return string
 	 */
 	public static function markup() {
-		$notices = self::current();
+		return self::wrap( self::current() );
+	}
 
+	/**
+	 * One audience's saved notice as its people see it, for the page an Administrator edits it on: drawn by the code that
+	 * draws it on theirs, whoever is looking. A theme that leaves a notice off the page it links to
+	 * (`wpcpm_current_notices`) is not asked: what it would answer is about this page, not about theirs.
+	 *
+	 * Two things are for this page alone. The tags are balanced, so a notice with a closing tag too many cannot close the
+	 * page's own parts. And an opening bracket goes out as its number: this is page content, in which WordPress would run a
+	 * shortcode, while its people read it as text.
+	 *
+	 * @param string $slug Audience slug.
+	 * @return string '' for an empty notice.
+	 */
+	public static function preview( $slug ) {
+		$body = self::body( $slug );
+
+		if ( '' === $body ) {
+			return '';
+		}
+
+		return self::wrap( array( $slug => str_replace( '[', '&#91;', force_balance_tags( self::html( $body ) ) ) ) );
+	}
+
+	/**
+	 * Notices in their strip, or an empty string for none.
+	 *
+	 * @param array<string, string> $notices Audience slug → filtered markup.
+	 * @return string
+	 */
+	private static function wrap( array $notices ) {
 		if ( empty( $notices ) ) {
 			return '';
 		}

@@ -628,3 +628,17 @@
 		grid-template-columns: minmax( 0, 1fr );
 	}
 }
+
+/* ==========================================================================
+   Notices, under Program updates: the page of one notice, with WordPress's own editor on it.
+   ========================================================================== */
+
+/* The theme sets the dashboard's typeface on everything inside it, the editor's icons too, which are characters of these
+   two fonts. Its selector outweighs any this sheet could write, so this one line is marked important. */
+.wpcpm-frame .wpcpm-administrator .mce-ico {
+	font-family: dashicons, tinymce, sans-serif !important;
+}
+
+.wpcpm-frame .wpcpm-sponsor-part > .wpcpm-notices {
+	margin-top: 16px;
+}

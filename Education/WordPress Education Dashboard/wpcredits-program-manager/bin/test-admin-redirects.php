@@ -83,6 +83,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-notices-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 
 $fail  = 0;
@@ -416,6 +417,21 @@ ck( 'and the Sponsors screen: the texts that send an Administrator to it, each d
 	"class-wpcpm-sponsor-application.php: 'These sponsors match on the name or on the website host. Approving creates a second record: if this is the same company, reject the application and attach the person\\'s account from Manage accounts on the Sponsors screen\\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.'",
 	"class-wpcpm-sponsor-posts.php: 'Posting is off for this sponsor. Switch it on from Manage accounts on the Sponsors screen\\'s Accounts tab.'",
 ) );
+
+// Header notices, the tool that became Notices under Program updates. Its own suite, bin/test-notices-view.php, opens the address.
+$notices_at = $page . '?wpcpm_view=updates&wpcpm_updates=notices';
+$GLOBALS['on_site'] = $GLOBALS['people'] = $GLOBALS['sponsors_here'] = false;
+$notices_to = array( WPCPM_Admin_Redirects::notices_moved(), WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-header-notices' ) ) );
+$GLOBALS['admin_page'] = '';
+$notices_to = array_merge( $notices_to, array( WPCPM_Admin_Redirects::notices_moved(), WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-header-notices' ) ) ) );
+$GLOBALS['admin_page'] = $page;
+ck( 'the Header notices tool is Notices, whichever records the site keeps; while the dashboard\'s page is missing its address leads nowhere', $notices_to, array( true, $notices_at, false, '' ) );
+ck( 'the other tools\' addresses are left alone', WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-emails' ) ), '' );
+$notices_named = array();
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+	if ( 'php' === $file->getExtension() && false !== strpos( (string) file_get_contents( $file->getPathname() ), 'wpcpm-tool-header-notices' ) ) { $notices_named[] = $file->getBasename(); }
+}
+ck( 'and no other file writes its old address', $notices_named, array( 'class-wpcpm-admin-redirects.php' ) );
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

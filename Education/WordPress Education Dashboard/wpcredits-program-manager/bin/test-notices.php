@@ -106,16 +106,15 @@ function wp_safe_redirect( $u ) { throw new WPCPM_Test_Stop( 'redirect' ); }
 function wp_slash( $v ) { return $v; }
 function delete_user_meta( $id, $k ) { unset( $GLOBALS['umeta'][ (int) $id ][ $k ] ); return true; }
 
+require_once __DIR__ . '/stubs/notices-table.php';
+
 /**
- * Just enough `$wpdb` for the recovery's one query.
+ * Just enough `$wpdb` for the recovery's one query, beside the option's own row that a Save writes.
  *
  * `$GLOBALS['notice_posts']` is the audience => post content the block-editor version left
  * behind; an audience missing from it has no post at all, which is the case that mattered.
  */
-class WPCPM_Fake_WPDB {
-	public $posts = 'wp_posts';
-	public $postmeta = 'wp_postmeta';
-	public function prepare( $sql, ...$args ) { return array( 'sql' => $sql, 'args' => $args ); }
+class WPCPM_Fake_WPDB extends WPCPM_Test_Notices_Table {
 	public function get_var( $query ) {
 		$slug = $query['args'][2] ?? '';
 

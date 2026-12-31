@@ -145,7 +145,7 @@ final class WPCPM_Administrators_Dashboard {
 	);
 	/** What the menu marks as current on the Administrator guide (1.123.70), which is a page of its own, not a view. */
 	const VIEW_GUIDE = 'guide';
-	/** What the menu marks as current on a program update (1.123.71), each a post of its own. */
+	/** Program updates: what the menu marks as current on an update (1.123.71), a post of its own, and the view that holds Notices (`WPCPM_Notices_View`). */
 	const VIEW_UPDATES = 'updates';
 	/**
 	 * What this page's groups ask of the dashboards' group printer, `WPCPM_Dashboard_Card::group()`,
@@ -428,8 +428,9 @@ final class WPCPM_Administrators_Dashboard {
 
 			// The frame of the version 3 concepts (1.123.69): the top bar, the menu and the main area. The
 			// page's own wrapper and classes stay inside the main area, so every rule the cards were dressed
-			// by still reaches them.
-			WPCPM_Dashboard_Frame::open( self::frame_args( $view, $wait, $counts ) );
+			// by still reaches them. Every view here is the dashboard's own page, so the frame has its name: an update's
+			// post and the guide, which are pages of their own, open the frame themselves with theirs.
+			WPCPM_Dashboard_Frame::open( array( 'page' => 'administrator' ) + self::frame_args( $view, $wait, $counts ) );
 
 			printf( '<div class="wpcpm-dashboard wpcpm-administrator wpcpm-administrator--%1$s%2$s">', esc_attr( $view ), esc_attr( WPCPM_UI::root_class() ) );
 
@@ -471,6 +472,8 @@ final class WPCPM_Administrators_Dashboard {
 						},
 					)
 				);
+			} elseif ( self::VIEW_UPDATES === $view ) {
+				WPCPM_Notices_View::render( self::people_frame() );
 			} elseif ( self::VIEW_TOOLS === $view ) {
 				WPCPM_Resources_View::render( self::people_frame() );
 			} elseif ( self::VIEW_MENTOR_APPLICATIONS === $view ) {
@@ -573,6 +576,8 @@ final class WPCPM_Administrators_Dashboard {
 				return class_exists( 'WPCPM_Cohort_Timeline_View' );
 			case self::VIEW_SETTINGS:
 				return class_exists( 'WPCPM_Settings_View' );
+			case self::VIEW_UPDATES:
+				return class_exists( 'WPCPM_Notices_View' );
 			case self::VIEW_TALKS:
 				return self::talks_shown();
 			case self::VIEW_MENTORS:
@@ -1135,11 +1140,13 @@ final class WPCPM_Administrators_Dashboard {
 
 		// The program's updates (1.123.71), after The program: the newest an Administrator may read, which opens in the frame
 		// with the others listed beside it (the owner, 11 November 2026: "Move to sidebar, posts should open
-		// like the Administrator guide"). Only while there is one.
+		// like the Administrator guide").
+		// With none yet it opens the view, whose second page is Notices. The view is the dashboard's page: while there is no such
+		// page, the menu on the Administrator guide would lead to the guide itself, so it has no row.
 		$newest = class_exists( 'WPCPM_Updates' ) ? WPCPM_Updates::posts( 1, 'administrator' ) : array();
 
-		if ( ! empty( $newest ) ) {
-			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), (string) get_permalink( $newest[0] ), 'inbox', array( 'current' => self::VIEW_UPDATES === $view ) );
+		if ( ! empty( $newest ) || ( self::is_view( self::VIEW_UPDATES ) && ( self::VIEW_UPDATES === $view || '' !== self::page_url() ) ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), ! empty( $newest ) ? (string) get_permalink( $newest[0] ) : self::view_url( self::VIEW_UPDATES ), 'inbox', array( 'current' => self::VIEW_UPDATES === $view ) );
 		}
 
 		// Not on the guide or an update while the dashboard has no page: the page being read would be the address then.

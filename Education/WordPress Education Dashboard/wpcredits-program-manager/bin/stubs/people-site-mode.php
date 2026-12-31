@@ -156,6 +156,7 @@ function esc_attr_e( $text, $domain = null ) { echo esc_attr( $text ); }
 function wp_get_referer() { return ''; }
 function get_avatar_url( $id, $args = array() ) { return 'https://example.test/avatar.png'; }
 function wp_allowed_protocols() { return array( 'https', 'http', 'mailto' ); }
+function wp_kses_post( $html ) { return (string) $html; }
 
 function apply_filters( $hook, $value, ...$args ) {
 	foreach ( $GLOBALS['hooks'][ $hook ] ?? array() as $callback ) { $value = call_user_func( $callback, $value, ...$args ); }

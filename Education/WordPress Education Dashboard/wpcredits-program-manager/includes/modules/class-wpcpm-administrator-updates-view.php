@@ -255,10 +255,12 @@ class WPCPM_Administrator_Updates_View {
 			// The post's own title, not get_the_title(): core prefixes a private post's with "Private:", and
 			// every update here is one an Administrator may read.
 			printf(
-				'<header class="wpcpm-head wpcpm-guide__head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__title">%1$s</h1><p class="wpcpm-head__facts"><time datetime="%2$s">%3$s</time></p></div></header>',
+				'<header class="wpcpm-head wpcpm-guide__head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__title">%1$s</h1><p class="wpcpm-head__facts"><time datetime="%2$s">%3$s</time></p>%4$s</div></header>',
 				esc_html( '' !== trim( $post->post_title ) ? $post->post_title : __( 'Program update', 'wpcredits-program-manager' ) ),
 				esc_attr( (string) get_post_time( 'c', true, $post ) ),
-				esc_html( (string) get_the_date( '', $post ) )
+				esc_html( (string) get_the_date( '', $post ) ),
+				// The page's two links, Updates and Notices: an Administrator writes the notices, so only on their page.
+				'administrator' === $audience && class_exists( 'WPCPM_Notices_View' ) && WPCPM_Notices_View::on_dashboard() ? WPCPM_Notices_View::links() : '' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::pages().
 			);
 
 			if ( ! in_array( $audience, array( 'mentor', 'student' ), true ) ) {
