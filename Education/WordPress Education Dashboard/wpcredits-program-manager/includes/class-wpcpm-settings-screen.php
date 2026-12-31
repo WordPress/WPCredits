@@ -2188,7 +2188,8 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * The accounts the Security tab offers to let connect: every one that holds the management
-	 * capability, by display name.
+	 * capability, by display name. Claude access compares a name it is given with theirs
+	 * (`WPCPM_Ability_Answers::assigned()`).
 	 *
 	 * The query narrows by capability, and `user_can()` then decides per account, as
 	 * `WPCPM_Institutions::managers()` does, so a capability another plugin took from a role or gave to
@@ -2197,7 +2198,7 @@ class WPCPM_Settings_Screen {
 	 *
 	 * @return WP_User[]
 	 */
-	private static function accounts_that_manage() {
+	public static function accounts_that_manage() {
 		$users    = get_users(
 			array(
 				'capability' => WPCPM_Roles::CAP_MANAGE,

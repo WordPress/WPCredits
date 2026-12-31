@@ -137,7 +137,18 @@ class WPCPM_Institution_Assignment {
 		$user = get_userdata( $user_id );
 		$name = $user instanceof WP_User ? self::name_of( $user ) : (string) $user_id;
 
-		if ( self::is_administrator( $user_id ) ) {
+		return self::noted( $user_id, $name );
+	}
+
+	/**
+	 * A name as it is printed for an assigned Administrator: with a note beside it once the capability is gone.
+	 *
+	 * @param int    $user_id The stored ID.
+	 * @param string $name    The name to print.
+	 * @return string
+	 */
+	public static function noted( $user_id, $name ) {
+		if ( self::is_administrator( (int) $user_id ) ) {
 			return $name;
 		}
 

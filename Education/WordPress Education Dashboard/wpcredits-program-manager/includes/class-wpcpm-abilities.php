@@ -91,6 +91,18 @@ class WPCPM_Abilities {
 		'wpcpm/mentor-applications',
 	);
 
+	/**
+	 * The abilities that may be given a person's name or address: the lookups of people, and the schools of one Administrator.
+	 * Their log row keeps each string only in its short form (`short_form()`). An Administrator is nobody of the program's
+	 * students, mentors or applicants, so their schools do not count against the hour's ceiling of `PEOPLE`.
+	 */
+	const NAME_ASKED = array(
+		'wpcpm/find-student',
+		'wpcpm/mentor-students',
+		'wpcpm/mentor-applications',
+		'wpcpm/assigned-institutions',
+	);
+
 	/** The most people one lookup of people names, with `more` set when there were more. */
 	const PEOPLE_MAX = 10;
 
@@ -112,8 +124,8 @@ class WPCPM_Abilities {
 	const TYPED = array(
 		'wpcpm/program-counts'        => array( 'keys of students.tracks', 'keys of institutions.by_stage', 'keys of sponsors.tiers' ),
 		'wpcpm/waiting-for-decision'  => array( 'tiles[].label', 'syncs[].label' ),
-		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer', 'matches[].contact.name', 'matches[].contact.email' ),
-		'wpcpm/assigned-institutions' => array( 'institutions[].name', 'institutions[].stage', 'institutions[].country', 'institutions[].city', 'institutions[].next_step' ),
+		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.administrator', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer', 'matches[].contact.name', 'matches[].contact.email' ),
+		'wpcpm/assigned-institutions' => array( 'institutions[].name', 'institutions[].stage', 'institutions[].country', 'institutions[].city', 'institutions[].next_step', 'administrator', 'administrators[].name' ),
 		'wpcpm/find-student'          => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course', 'people[].tracks[].preferred_language', 'people[].tracks[].course_asked', 'people[].tracks[].school_courses[]' ),
 		'wpcpm/mentor-students'       => array( 'students[].status' ),
 		'wpcpm/mentor-applications'   => array( 'applications[].country', 'applications[].areas[]' ),
@@ -269,12 +281,12 @@ class WPCPM_Abilities {
 			),
 			'wpcpm/institution-summary'       => array(
 				__( 'One institution', 'wpcredits-program-manager' ),
-				__( 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its partnership: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many partnership notes it has, and its newest partnership notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its signer or the contact\'s role, with email addresses and phone numbers hidden. It gives its contact person and their email address too, not hidden, from its Partnership card or else its sign-up form. A record marked Spam is never a match.', 'wpcredits-program-manager' ),
+				__( 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its partnership: the Administrator it is assigned to, by name, and whether that is you, its next step, its follow-up, last contact and first students dates, its estimated students and how many partnership notes it has, and its newest partnership notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its signer or the contact\'s role, with email addresses and phone numbers hidden. It gives its contact person and their email address too, not hidden, from its Partnership card or else its sign-up form. A record marked Spam is never a match.', 'wpcredits-program-manager' ),
 				'institutions',
 			),
 			'wpcpm/assigned-institutions'     => array(
-				__( 'Schools assigned to you', 'wpcredits-program-manager' ),
-				__( 'Every institution whose Partnership card is assigned to you, 25 a page, the soonest follow-up first and those with none last: each one\'s record id, name, stage, country, city, next step, follow-up, last contact and first students dates, estimated students, how many partnership notes it has and the day of the newest, with the address of its page on the site. Open leads assigned to you are counted, not listed. Ask One institution by record id for its notes and sign-up answers. A record marked Spam is never listed.', 'wpcredits-program-manager' ),
+				__( 'Schools assigned to an Administrator', 'wpcredits-program-manager' ),
+				__( 'Every institution whose Partnership card is assigned to you or, when you give a name, to that Administrator, 25 a page, the soonest follow-up first and those with none last: each one\'s record id, name, stage, country, city, next step, follow-up, last contact and first students dates, estimated students, how many partnership notes it has and the day of the newest, with the address of its page on the site. Open leads are counted, not listed. It also names every Administrator with a school or an open lead, with how many. Ask One institution by record id for its notes and sign-up answers. A record marked Spam is never listed.', 'wpcredits-program-manager' ),
 				'assigned',
 			),
 			'wpcpm/find-student'              => array(
@@ -800,7 +812,7 @@ class WPCPM_Abilities {
 			'outcome'     => $outcome,
 			'reason'      => $reason,
 			// A lookup of people keeps no text it was given, on any outcome: only each string's short form.
-			'input'       => null === $input ? array() : self::clean_input( $input, in_array( $ability, self::PEOPLE, true ), self::input_schema_of( $ability ) ),
+			'input'       => null === $input ? array() : self::clean_input( $input, in_array( $ability, self::NAME_ASKED, true ), self::input_schema_of( $ability ) ),
 			'rows'        => count( $ids ),
 			'records'     => array_slice( $ids, 0, self::LIST_MAX ),
 			'ms'          => null === $begin ? 0 : max( 0, (int) round( ( microtime( true ) - $begin ) * 1000 ) ),
@@ -841,7 +853,7 @@ class WPCPM_Abilities {
 	 * at the depth it allows.
 	 *
 	 * @param mixed $value  The input, or a part of it.
-	 * @param bool  $people Whether the call looks people up (`PEOPLE`).
+	 * @param bool  $people Whether the call may be given a person's name or address (`NAME_ASKED`).
 	 * @param array $schema The input schema of this part, so one of its fixed words (an enum) is kept as it is.
 	 * @return mixed
 	 */
@@ -851,6 +863,11 @@ class WPCPM_Abilities {
 			// person, so a lookup of people keeps it as it is and the row still says what was asked.
 			if ( $people && isset( $schema['enum'] ) && is_array( $schema['enum'] ) && in_array( $value, $schema['enum'], true ) ) {
 				return self::text( $value );
+			}
+
+			// Nor is a number sent as text where the input takes a number, such as a page.
+			if ( $people && isset( $schema['type'] ) && 'integer' === $schema['type'] && 1 === preg_match( '/^[0-9]{1,9}$/D', $value ) ) {
+				return $value;
 			}
 
 			return $people ? self::short_form( $value ) : self::text( $value );

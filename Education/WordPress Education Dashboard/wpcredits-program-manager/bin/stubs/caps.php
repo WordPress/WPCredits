@@ -23,6 +23,13 @@
 function wpcpm_stub_is_manager( $user ) {
 	$id = is_object( $user ) ? (int) $user->ID : (int) $user;
 
+	// A suite that names its Administrators, and those who are none now (`ability-readers.php`), means exactly them.
+	foreach ( array( 'former_names' => false, 'admin_names' => true ) as $list => $answer ) {
+		if ( isset( $GLOBALS[ $list ] ) && is_array( $GLOBALS[ $list ] ) && isset( $GLOBALS[ $list ][ $id ] ) ) {
+			return $answer;
+		}
+	}
+
 	if ( isset( $GLOBALS['manage'] ) ) {
 		if ( is_array( $GLOBALS['manage'] ) ) {
 			return in_array( $id, $GLOBALS['manage'], true );

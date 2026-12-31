@@ -87,6 +87,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class WPCPM_Ability_Answers {
 
+	/** The longest name an account can have, in characters: the length of WordPress's own column. */
+	const NAME_MAX = 250;
+
+	/** The longest name a question may give: an account's, with the card's note beside it. */
+	const ASKED_MAX = 300;
+
 	/** The outcome figures an answer may carry, as the homepage shows them. */
 	const FIGURES = array( 'graduation', 'recommend', 'keep' );
 
@@ -1119,6 +1125,7 @@ class WPCPM_Ability_Answers {
 				'students'      => $students,
 				'talks'         => array(
 					'assigned'           => 0 < $assigned ? ( get_current_user_id() === $assigned ? 'you' : 'another' ) : 'nobody',
+					'administrator'      => self::administrator( $assigned )['name'],
 					'next_step'          => WPCPM_Abilities::text( self::masked( isset( $facts['next_step'] ) ? $facts['next_step'] : '' ), 200 ),
 					'follow_up'          => self::day( isset( $facts['follow_up'] ) ? $facts['follow_up'] : '' ),
 					'last_contact'       => self::day( isset( $facts['last_contact'] ) ? $facts['last_contact'] : '' ),
@@ -1303,14 +1310,95 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
-	 * `wpcpm/assigned-institutions`: the asking account's institutions, 25 a page, ordered by the
-	 * Talks reader's follow-up comparator, then record ID A to Z for ties. Pages accept positive whole
+	 * An Administrator schools are assigned to, by name and by nothing else of their account: the name as a Partnership card
+	 * prints it, with its note when they are no Administrator now, and their own name, which is what a name asked for is
+	 * compared with. The card has a number for an account that is gone and a login for one without a name: neither leaves
+	 * here. A name is typed by its owner, so tags, links, addresses and phone numbers are taken out of it, and what is left
+	 * has to hold a letter.
+	 *
+	 * @param int $user_id The assigned account, 0 for nobody.
+	 * @return array{name: string|null, own: string} Null and '' for nobody, and for an account that is gone or has no name.
+	 */
+	private static function administrator( $user_id ) {
+		$user = 0 < $user_id ? get_userdata( $user_id ) : false;
+		$own  = $user instanceof WP_User ? wp_strip_all_tags( (string) $user->display_name ) : '';
+		$own  = (string) preg_replace( '~\b(?:https?://|www\.|mailto:)\S+~iu', ' ', $own );
+		$own  = str_replace( array( '[email hidden]', '[phone hidden]' ), ' ', self::masked( $own ) );
+		$own  = WPCPM_Abilities::text( $own, self::NAME_MAX );
+		$has  = 1 === preg_match( '/\p{L}/u', $own );
+
+		return array(
+			'name' => $has ? WPCPM_Institution_Assignment::noted( $user_id, $own ) : null,
+			'own'  => $has ? $own : '',
+		);
+	}
+
+	/**
+	 * The one Administrator a name means: the only one with exactly that name, their own or with the card's note, else the
+	 * only one whose name holds it, three characters or more of it. Names are compared as schools' names are
+	 * (`WPCPM_Institutions_Index::fold()`): in any case, and with an accent written either way.
+	 *
+	 * @param array  $people User ID => `administrator()`.
+	 * @param string $asked  The name, or a part of it.
+	 * @return int The user ID; 0 when it means nobody, or more than one.
+	 */
+	private static function one_named( array $people, $asked ) {
+		$asked = WPCPM_Institutions_Index::fold( $asked );
+		$exact = array();
+		$part  = array();
+
+		if ( '' === $asked ) {
+			return 0;
+		}
+
+		foreach ( $people as $user_id => $person ) {
+			$own = WPCPM_Institutions_Index::fold( $person['own'] );
+
+			if ( $asked === $own || WPCPM_Institutions_Index::fold( $person['name'] ) === $asked ) {
+				$exact[] = (int) $user_id;
+			} elseif ( 3 <= mb_strlen( $asked, 'UTF-8' ) && false !== strpos( $own, $asked ) ) {
+				$part[] = (int) $user_id;
+			}
+		}
+
+		$found = array() === $exact ? $part : $exact;
+
+		return 1 === count( $found ) ? $found[0] : 0;
+	}
+
+	/**
+	 * The Administrators who have no school and no open lead.
+	 *
+	 * @param array $people Those who have, user ID => `administrator()`.
+	 * @param int   $me     The asking account; 0 is told of nobody.
+	 * @return array User ID => `administrator()`.
+	 */
+	private static function others( array $people, $me ) {
+		$others = array();
+
+		foreach ( 0 < $me ? WPCPM_Settings_Screen::accounts_that_manage() : array() as $user ) {
+			if ( ! array_key_exists( $user->ID, $people ) ) {
+				$others[ $user->ID ] = self::administrator( $user->ID );
+			}
+		}
+
+		return $others;
+	}
+
+	/**
+	 * `wpcpm/assigned-institutions`: one Administrator's institutions, 25 a page, ordered by the
+	 * Talks reader's follow-up comparator, then record ID A to Z for ties. The Administrator is the asking account, or
+	 * the one a name means (`one_named()`), among those with a school or an open lead and every other Administrator, so
+	 * that the name of somebody with none never gives a longer name's schools. Those are compared and never named, but for
+	 * the asking account itself. A name that means one of them, nobody, or more than one, lists nothing, never the asking
+	 * account's own. Everybody with a school or an open lead is named beside it, with how many, so that a name can be
+	 * chosen. A call without an account is told nothing. Pages accept positive whole
 	 * integers, strings or floats; anything else uses page one. Next steps are cleaned, masked by
 	 * `masked()` and then cut at 200 characters. Open leads are counted only. The newest note's UTC day
 	 * and note count accompany each row; note text and sign-up answers belong to `institutions()`. A record
 	 * marked Spam (`is_spam()`) is never listed.
 	 *
-	 * @param mixed $input Optional page, a whole number from one.
+	 * @param mixed $input Optional page, a whole number from one, and an Administrator's name.
 	 * @return array `answer` and `records` (only the listed institutions' record IDs).
 	 */
 	public static function assigned( $input = null ) {
@@ -1318,13 +1406,21 @@ class WPCPM_Ability_Answers {
 		$page  = isset( $input['page'] ) ? $input['page'] : 1;
 		$whole = is_int( $page ) || ( is_string( $page ) && 1 === preg_match( '/^[0-9]+$/D', $page ) ) || ( is_float( $page ) && is_finite( $page ) && floor( $page ) === $page );
 		$page  = $whole && $page >= 1 ? (int) min( $page, 1000000 ) : 1;
-		$user  = get_current_user_id();
-		$found = array();
-		$leads = 0;
+		$me    = get_current_user_id();
+		$asked = null;
+		$lists = array();
+		$leads = array();
 
-		foreach ( WPCPM_Institution_Talks::all_facts() as $record_id => $facts ) {
-			// No account is no one's: a school assigned to nobody holds 0, so a call without one lists nothing.
-			if ( 0 >= $user || (int) $facts['assigned'] !== $user ) {
+		// Cleaned as the names it is compared with are. Anything but a text means nobody, and is never read as no name asked for.
+		if ( array_key_exists( 'administrator', $input ) ) {
+			$asked = is_string( $input['administrator'] ) ? WPCPM_Abilities::text( $input['administrator'], self::ASKED_MAX ) : '';
+		}
+
+		foreach ( 0 < $me ? WPCPM_Institution_Talks::all_facts() : array() as $record_id => $facts ) {
+			$whose = (int) $facts['assigned'];
+
+			// A school assigned to nobody holds 0, and is on nobody's list.
+			if ( 0 >= $whose ) {
 				continue;
 			}
 
@@ -1335,12 +1431,38 @@ class WPCPM_Ability_Answers {
 
 			if ( ! empty( $facts['lead'] ) ) {
 				if ( empty( $facts['closed'] ) ) {
-					++$leads;
+					$leads[ $whose ] = ( isset( $leads[ $whose ] ) ? $leads[ $whose ] : 0 ) + 1;
 				}
 				continue;
 			}
 
-			$found[ $record_id ] = $facts;
+			$lists[ $whose ][ $record_id ] = $facts;
+		}
+
+		$people = array();
+
+		foreach ( array_keys( $lists + $leads ) as $whose ) {
+			$people[ $whose ] = self::administrator( $whose );
+		}
+
+		uasort(
+			$people,
+			static function ( $a, $b ) {
+				return strnatcasecmp( (string) $a['name'], (string) $b['name'] );
+			}
+		);
+
+		$user  = null === $asked ? $me : self::one_named( $people + self::others( $people, $me ), $asked );
+		$user  = $me === $user || isset( $people[ $user ] ) ? $user : 0;
+		$found = isset( $lists[ $user ] ) ? $lists[ $user ] : array();
+		$all   = array();
+
+		foreach ( $people as $whose => $person ) {
+			$all[] = array(
+				'name'           => $person['name'],
+				'institutions'   => isset( $lists[ $whose ] ) ? count( $lists[ $whose ] ) : 0,
+				'leads_assigned' => isset( $leads[ $whose ] ) ? $leads[ $whose ] : 0,
+			);
 		}
 
 		uksort(
@@ -1384,8 +1506,10 @@ class WPCPM_Ability_Answers {
 				'total'                => $total,
 				'page'                 => $page,
 				'pages'                => $pages,
-				'leads_assigned'       => $leads,
+				'leads_assigned'       => isset( $leads[ $user ] ) ? $leads[ $user ] : 0,
 				'institutions_read_at' => WPCPM_Abilities::time( WPCPM_Institutions_Index::read()['read'] ),
+				'administrator'        => self::administrator( $user )['name'],
+				'administrators'       => $all,
 			),
 			'records' => array_column( $rows, 'record_id' ),
 		);
@@ -2517,6 +2641,12 @@ class WPCPM_Ability_Answers {
 						'default'     => 1,
 						'description' => __( 'The page to read, from one; 25 assigned institutions per page.', 'wpcredits-program-manager' ),
 					),
+					'administrator' => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'maxLength'   => self::ASKED_MAX,
+						'description' => __( 'The Administrator whose schools to list: the full name, or three or more characters of it. Leave it out for your own schools.', 'wpcredits-program-manager' ),
+					),
 				),
 				'additionalProperties' => false,
 				'default'              => array(),
@@ -2906,8 +3036,9 @@ class WPCPM_Ability_Answers {
 									'assigned'           => array(
 										'type'        => 'string',
 										'enum'        => array( 'you', 'another', 'nobody' ),
-										'description' => __( 'Whether the school is assigned to you, another account or nobody. No account is named.', 'wpcredits-program-manager' ),
+										'description' => __( 'Whether the school is assigned to you, another account or nobody.', 'wpcredits-program-manager' ),
 									),
+									'administrator'      => self::name_or_none( __( 'The name of the Administrator the school is assigned to, as on its Partnership card, which says so when the person is no Administrator now; null for nobody, and for an account that is gone or has no name.', 'wpcredits-program-manager' ) ),
 									'next_step'          => self::text_of( __( 'Its next step, with email addresses and phone numbers hidden, cleaned and cut at 200 characters; empty when none is recorded.', 'wpcredits-program-manager' ) ),
 									'follow_up'          => self::date_of_day( __( 'The follow-up day as Y-m-d; null when absent or invalid.', 'wpcredits-program-manager' ) ),
 									'last_contact'       => self::date_of_day( __( 'The last contact day as Y-m-d; null when absent or invalid.', 'wpcredits-program-manager' ) ),
@@ -3003,10 +3134,13 @@ class WPCPM_Ability_Answers {
 		}
 
 		foreach ( $summary['talks']['properties'] as $key => $schema ) {
-			if ( 'assigned' !== $key ) {
+			if ( ! in_array( $key, array( 'assigned', 'administrator' ), true ) ) {
 				$row[ $key ] = $schema;
 			}
 		}
+
+		// The other answers leave a test school out of their counts. This one is a person's list of work, and holds it.
+		$row['test']['description'] = __( 'True for a test institution, whose name starts with the word TEST: the figures of the program leave it out, while this list and its counts hold it.', 'wpcredits-program-manager' );
 
 		$row['newest_note_on'] = self::date_of_day( __( 'The UTC day of the newest partnership note, as Y-m-d; null when there is none.', 'wpcredits-program-manager' ) );
 		$row['dashboard_url']  = $summary['dashboard_url'];
@@ -3016,10 +3150,10 @@ class WPCPM_Ability_Answers {
 				'institutions'         => array(
 					'type'        => 'array',
 					'maxItems'    => 25,
-					'description' => __( 'The institutions assigned to you on this page, with the soonest follow-up first.', 'wpcredits-program-manager' ),
+					'description' => __( 'The Administrator\'s institutions on this page, with the soonest follow-up first.', 'wpcredits-program-manager' ),
 					'items'       => self::object( $row ),
 				),
-				'total'                => self::integer( __( 'How many institutions are assigned to you across all pages.', 'wpcredits-program-manager' ) ),
+				'total'                => self::integer( __( 'How many institutions are assigned to the Administrator across all pages.', 'wpcredits-program-manager' ) ),
 				'page'                 => array(
 					'type'        => 'integer',
 					'minimum'     => 1,
@@ -3030,8 +3164,20 @@ class WPCPM_Ability_Answers {
 					'minimum'     => 1,
 					'description' => __( 'How many pages of assigned institutions there are; at least one.', 'wpcredits-program-manager' ),
 				),
-				'leads_assigned'       => self::integer( __( 'How many open leads are assigned to you. They are counted, never listed.', 'wpcredits-program-manager' ) ),
+				'leads_assigned'       => self::integer( __( 'How many open leads are assigned to the Administrator. They are counted, never listed.', 'wpcredits-program-manager' ) ),
 				'institutions_read_at' => self::when( __( 'When the institutions were last read, ISO 8601 in UTC; null when they never were.', 'wpcredits-program-manager' ) ),
+				'administrator'        => self::name_or_none( __( 'Whose institutions these are. When a name was asked for, null means that it fits nobody with an institution or an open lead, or more than one person: choose a full name from `administrators` and ask again. Two people with the same name cannot be told apart here. When no name was asked for, null means only that your own account has no name.', 'wpcredits-program-manager' ) ),
+				'administrators'       => array(
+					'type'        => 'array',
+					'description' => __( 'Everybody an institution or an open lead is assigned to, in the order of their names.', 'wpcredits-program-manager' ),
+					'items'       => self::object(
+						array(
+							'name'           => self::name_or_none( __( 'The person\'s name as on a Partnership card, which says so when they are no Administrator now; null for an account that is gone or has no name.', 'wpcredits-program-manager' ) ),
+							'institutions'   => self::integer( __( 'How many institutions are assigned to them.', 'wpcredits-program-manager' ) ),
+							'leads_assigned' => self::integer( __( 'How many open leads are assigned to them.', 'wpcredits-program-manager' ) ),
+						)
+					),
+				),
 			)
 		);
 	}
@@ -3429,6 +3575,16 @@ class WPCPM_Ability_Answers {
 	 */
 	private static function text_of( $description ) {
 		return self::described( array( 'type' => 'string' ), $description );
+	}
+
+	/**
+	 * A name, or null when there is none.
+	 *
+	 * @param string $description Whose name it is, and what null means.
+	 * @return array
+	 */
+	private static function name_or_none( $description ) {
+		return self::described( array( 'type' => array( 'string', 'null' ) ), $description );
 	}
 
 	/**

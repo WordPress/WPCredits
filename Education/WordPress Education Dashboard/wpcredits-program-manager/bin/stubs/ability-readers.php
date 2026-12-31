@@ -1104,6 +1104,16 @@ class WPCPM_Mentor_Engagement {
 }
 
 class WPCPM_Institutions_Index {
+	public static function fold( $name ) {
+		$name = is_scalar( $name ) ? trim( (string) preg_replace( '/\s+/u', ' ', (string) $name ) ) : '';
+
+		if ( '' !== $name && function_exists( 'normalizer_normalize' ) ) {
+			$normal = normalizer_normalize( $name, Normalizer::FORM_C );
+			$name   = is_string( $normal ) ? $normal : $name;
+		}
+
+		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $name, 'UTF-8' ) : strtolower( $name );
+	}
 	/** The institutions' own switch: off unless a check turns it on. */
 	public static function on_site() { return ! empty( $GLOBALS['institutions_on_site'] ); }
 	public static function read() { return array( 'v' => 1, 'read' => $GLOBALS['readers']['institutions']['read'], 'rows' => $GLOBALS['readers']['institutions']['rows'] ); }
@@ -2056,6 +2066,29 @@ function readers_application_fixture() {
 }
 
 /** Twenty-seven schools, another account, nobody, and open and closed leads. */
+/**
+ * Who a school is assigned to is named by the real class. `$GLOBALS['admin_names']` holds the Administrators' names by
+ * account, `$GLOBALS['former_names']` those of accounts that are no Administrator now.
+ */
+if ( ! function_exists( 'user_can' ) ) {
+	function user_can( $user, $capability ) { return isset( $GLOBALS['admin_names'][ $user instanceof WP_User ? $user->ID : (int) $user ] ); }
+}
+require_once dirname( __DIR__, 2 ) . '/includes/modules/class-wpcpm-institution-assignment.php';
+/** Everybody with the Administrators' right, with an address or without, as the Security tab lists them. */
+class WPCPM_Settings_Screen {
+	public static function accounts_that_manage() { return array_map( 'get_userdata', array_keys( $GLOBALS['admin_names'] ) ); }
+}
+$GLOBALS['admin_names'] = array( 31 => 'Ada Example', 32 => 'Bo Example', 33 => 'Cy Example' );
+$GLOBALS['former_names']         = array();
+if ( ! function_exists( 'wp_strip_all_tags' ) ) {
+	/** Core's own, without its handling of scripts and styles. */
+	function wp_strip_all_tags( $text ) { return trim( strip_tags( (string) $text ) ); }
+}
+/** Core's get_userdata(), over those two lists first, then the fixtures' accounts. */
+function get_userdata( $id ) {
+	$name = $GLOBALS['admin_names'][ (int) $id ] ?? ( $GLOBALS['former_names'][ (int) $id ] ?? null );
+	return null === $name ? get_user_by( 'id', $id ) : new WP_User( $id, array( 'display_name' => $name, 'user_login' => 'login-of-' . (int) $id ) );
+}
 function readers_assigned_fixture() {
 	$rows = array();
 	for ( $n = 27; $n >= 1; --$n ) {

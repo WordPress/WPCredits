@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.155
+Stable tag: 1.123.156
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.156 =
+
+Claude access names the Administrator a school is assigned to.
+
+* **One institution** gives the name of the Administrator the school is assigned to, as on its Partnership card (WordPress/WPCredits#350).
+* **Schools assigned to an Administrator** was **Schools assigned to you**. It lists your own schools, or those of another Administrator when you give a name.
+* It also names every Administrator with a school or an open lead, with how many, so you can choose a name. A name that fits none of them, or more than one person, lists no school.
+* An Administrator is given by the name they show on the site, never by an email address or an account number. **Latest calls** does not keep the name you asked for.
+* The site can be read in Lao too. Thank you to the translators and the reviewers on translate.wordpress.org.
 
 = 1.123.155 =
 
