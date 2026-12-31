@@ -8,13 +8,13 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-31T19:51:48+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.160\n"
+"POT-Creation-Date: 2026-12-31T20:22:09+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.161\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
 
-#: includes/class-wpcpm-abilities.php:317
+#: includes/class-wpcpm-abilities.php:336
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2317
 #: includes/modules/class-wpcpm-mentors-view.php:1088
 msgid "Find a mentor"
@@ -4246,8 +4246,7 @@ msgid "Give a number of hours."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-form.php:1518
-#: includes/modules/class-wpcpm-student-registration-form.php:1924
-msgid "Give at least one hour."
+msgid "Give at least two hours."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-form.php:1519
@@ -6570,6 +6569,10 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-student-registration-form.php:1922
 msgid "The end date has to be on or after the start date."
+msgstr ""
+
+#: includes/modules/class-wpcpm-student-registration-form.php:1924
+msgid "Give at least one hour."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-registration-form.php:1925
