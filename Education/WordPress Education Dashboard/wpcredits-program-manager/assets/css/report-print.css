@@ -34,15 +34,9 @@
  * The card on the dashboard.
  * ---------------------------------------------------------------------- */
 
-/* A message from a handler that has just run: the same shape as the panel's and the People
-   card's, so the page has one way of saying something out of band. */
+/* A message from a handler that has just run: its look is every outcome's (parts.css). */
 .wpcpm-report-card__message {
-	background: var( --wpcpm-surface, rgba( 128, 128, 128, 0.08 ) );
-	border: 1px solid var( --wpcpm-border, rgba( 128, 128, 128, 0.4 ) );
-	border-inline-start-width: 4px;
-	border-radius: var( --wpcpm-radius, 8px );
 	margin: 0 0 1.5em;
-	padding: 0.6em 0.9em;
 }
 
 /* What the program records add to a section, shown under its box where a report is written (1.123.145): the document's own

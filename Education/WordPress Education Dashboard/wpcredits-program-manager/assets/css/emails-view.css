@@ -197,20 +197,6 @@
 }
 
 .wpcpm-wrap--emails .wpcpm-dashboard__message {
-	background: #fff;
-	border-inline-start: 4px solid var( --wpcpm-f-brand );
 	margin-bottom: 0;
-	padding: 12px;
 }
 
-.wpcpm-wrap--emails .wpcpm-dashboard__message--success {
-	border-color: var( --wpcpm-f-green );
-}
-
-.wpcpm-wrap--emails .wpcpm-dashboard__message--warning {
-	border-color: var( --wpcpm-f-amber );
-}
-
-.wpcpm-wrap--emails .wpcpm-dashboard__message--error {
-	border-color: var( --wpcpm-f-red );
-}

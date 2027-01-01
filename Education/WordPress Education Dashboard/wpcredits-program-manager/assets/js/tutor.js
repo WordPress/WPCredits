@@ -83,14 +83,22 @@
 		 * @param {string} className `wpcpm-tutor__message` or `wpcpm-tutor__reply`.
 		 * @param {string} who       The name for a screen reader.
 		 * @param {string} text      What was said.
+		 * @param {Array}  pieces    The same in pieces, `text` and `url`, when it names pages of the site: those are links.
 		 * @return {Element}
 		 */
-		function said( className, who, text ) {
+		function said( className, who, text, pieces ) {
 			var box = make( 'div', className, '' );
+			// A pre, as the server draws it, which keeps the line breaks and which core's texturizing skips.
+			var words = make( 'pre', 'wpcpm-tutor__text', pieces && pieces.length ? '' : String( text ).replace( /\r\n|\r/g, '\n' ) );
+
+			( pieces || [] ).forEach( function ( piece ) {
+				var plain = String( piece.text || '' ).replace( /\r\n|\r/g, '\n' );
+
+				words.appendChild( link( piece.url, plain ) || document.createTextNode( plain ) );
+			} );
 
 			box.appendChild( make( 'span', 'screen-reader-text', who ) );
-			// A pre, as the server draws it, which keeps the line breaks and which core's texturizing skips.
-			box.appendChild( make( 'pre', 'wpcpm-tutor__text', String( text ).replace( /\r\n|\r/g, '\n' ) ) );
+			box.appendChild( words );
 
 			return box;
 		}
@@ -161,7 +169,7 @@
 		 * @param {Object}  data The route's reply.
 		 */
 		function drawReply( turn, data ) {
-			var reply = said( 'wpcpm-tutor__reply', strings.mentor || '', data.text || '' );
+			var reply = said( 'wpcpm-tutor__reply', strings.mentor || '', data.text || '', data.pieces );
 			var items = [];
 
 			// Source i is the reply's marker [i], so the list is numbered, and one left out keeps the next at its own number.
@@ -399,7 +407,7 @@
 			turns.appendChild( turn );
 			log.hidden = false;
 
-			var drawn = window.wpcpmWaiting ? window.wpcpmWaiting.start( turn, strings.waiting ) : null;
+			var drawn = window.wpcpmWaiting ? window.wpcpmWaiting.start( turn, strings.waiting, { sky: card, seat: card.querySelector( '.wpcpm-tutor__intro' ) } ) : null;
 
 			stopWaiting = drawn || function () {};
 

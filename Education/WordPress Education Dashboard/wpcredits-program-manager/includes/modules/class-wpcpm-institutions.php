@@ -3069,8 +3069,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'app-no-email'         => array( 'error', __( 'Nothing was sent. This application carries no usable address, so there is nobody to ask.', 'wpcredits-program-manager' ) ),
 			'app-not-sent'         => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the question to its mail server, so the application is exactly where it was and the question is still yours to ask. Try again. If it keeps failing, the Email log, under Emails on the Administrator Dashboard, says why.', 'wpcredits-program-manager' ) ),
 			'app-info'             => array( 'success', __( 'The question is on its way, with your address to reply to. The application waits in the queue for their answer.', 'wpcredits-program-manager' ) ),
-			'app-rejected'         => array( 'success', __( 'The application is rejected and the applicant has a neutral acknowledgement with no reason in it. Your reason is on the application\'s own history, where the next Administrator can read it.', 'wpcredits-program-manager' ) ),
-			'app-rejected-unsent'  => array( 'warning', __( 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
+			'app-rejected'         => array( 'success', __( 'The application is rejected, and the applicant gets a short email with no reason in it. Your reason is in the application\'s history, where the next Administrator can read it.', 'wpcredits-program-manager' ) ),
+			'app-rejected-unsent'  => array( 'warning', __( 'The application is rejected. No email could be sent: the application has no usable address, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
 			'app-spam'             => array( 'info', __( 'The application is marked as spam. Nothing was sent: the address is forged or is somebody else\'s, and either way a reply is wrong.', 'wpcredits-program-manager' ) ),
 			'app-half-done'        => array(
 				'error',
@@ -3080,7 +3080,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			),
 			'app-half-done-undo'   => array( 'error', __( 'Nothing happened. This approval was started earlier and cannot be finished. Press Undo the approval first.', 'wpcredits-program-manager' ) ),
 			'app-reopened'         => array( 'info', __( 'The application is open again and back in the queue.', 'wpcredits-program-manager' ) ),
-			'app-reopened-sent'    => array( 'info', __( 'The application is open again and back in the queue. It was never acknowledged, so the applicant was sent the acknowledgement now, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
+			'app-reopened-sent'    => array( 'info', __( 'The application is open again and back in the queue. The applicant never had the confirmation link, so it is sent now.', 'wpcredits-program-manager' ) ),
 			'app-link-sent'        => array( 'success', __( 'The confirmation link was sent again.', 'wpcredits-program-manager' ) ),
 			'app-language-added'   => array( 'success', WPCPM_Spoken_Languages::said( 'added' ) ),
 			'app-language-listed'  => array( 'warning', WPCPM_Spoken_Languages::said( 'listed' ) ),
@@ -3097,7 +3097,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					WPCPM_Institution_Application::RESEND_PER_DAY
 				),
 			),
-			'app-ack-not-sent'     => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the acknowledgement to its mail server, so the application is exactly where it was. Try again. If it keeps failing, the Email log, under Emails on the Administrator Dashboard, says why.', 'wpcredits-program-manager' ) ),
+			'app-ack-not-sent'     => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the email to its mail server, so the application is exactly where it was. Try again. If it keeps failing, the Email log, under Emails on the Administrator Dashboard, says why.', 'wpcredits-program-manager' ) ),
 			'app-purged'           => array( 'success', __( 'The application is deleted. The log keeps its reference and the date, and nothing else.', 'wpcredits-program-manager' ) ),
 		);
 	}
@@ -4231,11 +4231,11 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		// Once an Administrator has sent the link since, the check says what happened when the row
 		// arrived and asks for nothing more, by the test the address line uses.
 		if ( in_array( 'mail-ceiling', $signals, true ) && self::acknowledged( $post ) ) {
-			$labels['mail-ceiling'] = __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached.', 'wpcredits-program-manager' );
+			$labels['mail-ceiling'] = __( 'No confirmation link was sent when it arrived: the day\'s limit for this form or for this address was reached.', 'wpcredits-program-manager' );
 		}
 
 		if ( in_array( 'mail-failed', $signals, true ) && self::acknowledged( $post ) ) {
-			$labels['mail-failed'] = __( 'No acknowledgement was sent when it arrived: the email could not be handed off.', 'wpcredits-program-manager' );
+			$labels['mail-failed'] = __( 'No confirmation link was sent when it arrived: the email could not be handed off.', 'wpcredits-program-manager' );
 		}
 
 		printf(
@@ -4253,13 +4253,13 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			// acknowledged like anybody else and holds the link that confirms their address,
 			// so this row can be approved. Saying otherwise would steer the decision, which
 			// is what the old wording here did.
-			echo '<p>' . esc_html__( 'Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and holds the link that confirms their address, so this application can be approved once that link is used. None of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' ) . '</p>';
+			echo '<p>' . esc_html__( 'Holding spares the Administrators a message and nothing more. The applicant got the confirmation link as any other does, so this application can be approved once they open it. None of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' ) . '</p>';
 
 			if ( in_array( 'mail-ceiling', $signals, true ) && ! self::acknowledged( $post ) ) {
 				// The two exceptions, and the only cases where nobody wrote to them, until the link is sent again.
-				echo '<p>' . esc_html__( 'Except this one: the day\'s limit on acknowledgements had been reached when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.', 'wpcredits-program-manager' ) . '</p>';
+				echo '<p>' . esc_html__( 'Except this one: the day\'s limit on these emails had been reached when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.', 'wpcredits-program-manager' ) . '</p>';
 			} elseif ( in_array( 'mail-failed', $signals, true ) && ! self::acknowledged( $post ) ) {
-				echo '<p>' . esc_html__( 'Except this one: the acknowledgement could not be handed off when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.', 'wpcredits-program-manager' ) . '</p>';
+				echo '<p>' . esc_html__( 'Except this one: the email could not be handed off when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.', 'wpcredits-program-manager' ) . '</p>';
 			}
 		}
 
@@ -4375,8 +4375,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$out    = array();
 
 		// The address line says whether the link was sent since, so these two say only what happened on arrival.
-		$labels['mail-ceiling'] = __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached.', 'wpcredits-program-manager' );
-		$labels['mail-failed']  = __( 'No acknowledgement was sent when it arrived: the email could not be handed off.', 'wpcredits-program-manager' );
+		$labels['mail-ceiling'] = __( 'No confirmation link was sent when it arrived: the day\'s limit for this form or for this address was reached.', 'wpcredits-program-manager' );
+		$labels['mail-failed']  = __( 'No confirmation link was sent when it arrived: the email could not be handed off.', 'wpcredits-program-manager' );
 
 		foreach ( self::signals( $post ) as $signal ) {
 			if ( self::SIGNAL_DUPLICATE === $signal && array() !== $twins ) {
@@ -4517,8 +4517,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			),
 			'no-mx'                => __( 'Nothing at the domain of the address they gave looks able to receive mail, so a reply may reach nobody.', 'wpcredits-program-manager' ),
 			'name-is-contact'      => __( 'The institution and the contact person have the same name, as in much spam.', 'wpcredits-program-manager' ),
-			'mail-ceiling'         => __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached. Send the confirmation link again.', 'wpcredits-program-manager' ),
-			'mail-failed'          => __( 'No acknowledgement was sent when it arrived: the email could not be handed off. Send the confirmation link again.', 'wpcredits-program-manager' ),
+			'mail-ceiling'         => __( 'No confirmation link was sent when it arrived: the day\'s limit for this form or for this address was reached. Send the confirmation link again.', 'wpcredits-program-manager' ),
+			'mail-failed'          => __( 'No confirmation link was sent when it arrived: the email could not be handed off. Send the confirmation link again.', 'wpcredits-program-manager' ),
 			'site-ceiling'         => sprintf(
 				/* translators: %s: how many applications a day the site accepts before it starts holding them. */
 				__( 'The site had already taken %s applications that day, so this one was kept and held instead of being refused. It says nothing about the application itself.', 'wpcredits-program-manager' ),
@@ -4565,8 +4565,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 		if ( '' === trim( (string) $verified ) ) {
 			return self::acknowledged( $post )
-				? __( 'The address has not been confirmed yet. The acknowledgement carried the link that confirms it, and approving mails a password-set link, so approval is refused until the applicant follows that link.', 'wpcredits-program-manager' )
-				: __( 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.', 'wpcredits-program-manager' );
+				? __( 'The address has not been confirmed yet. Approving emails the applicant a link to set a password, so you can approve only once they have opened the confirmation link.', 'wpcredits-program-manager' )
+				: __( 'No confirmation link was sent, so the applicant cannot confirm the address yet.', 'wpcredits-program-manager' );
 		}
 
 		if ( is_numeric( $verified ) ) {
@@ -5227,7 +5227,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					'kind'    => $refused ? 'secondary' : 'primary',
 					'confirm' => sprintf(
 						/* translators: %s: the contact email address on the application. */
-						__( 'Email the acknowledgement to %s again, with the link that confirms the address?', 'wpcredits-program-manager' ),
+						__( 'Email the confirmation link to %s again?', 'wpcredits-program-manager' ),
 						$email
 					),
 				)
@@ -5337,7 +5337,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				'refused'       => self::REASON_REFUSALS,
 				'confirm'       => sprintf(
 					/* translators: %s: institution name. */
-					__( 'Reject the application from %s? They get a short acknowledgement with no reason in it, and your note stays on this site.', 'wpcredits-program-manager' ),
+					__( 'Reject the application from %s? They get a short email with no reason in it, and your note stays on this site.', 'wpcredits-program-manager' ),
 					$name
 				),
 			)

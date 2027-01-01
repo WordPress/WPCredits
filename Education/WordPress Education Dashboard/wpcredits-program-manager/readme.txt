@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.176
+Stable tag: 1.123.177
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.177 =
+
+What a press came to is said in plain words and in one look on every page, an answer links the pages it names, and the owl flies to it.
+
+* After a press, the message stands in a tinted box with a sign: green for done, orange for something left to do, red for refused, blue for a note. The colored bar at its side and the black frame around it are gone, on every dashboard and on the public forms.
+* On the Administrators' pages the email an applicant gets first is called by what it holds, the confirmation link. The button, the question before it, the message after it and the history all say so.
+* In the AI Mentor and in Need help?, a page of the site that an answer names is a link to that page. So is an address on WordPress.org. The AI Mentor and Need help? also know the addresses of the public forms and the dashboards, so an answer can send a person straight there.
+* When a question is asked, the owl flies from its seat to the line where the answer will appear, and in the AI Mentor back again once the answer is there. Nothing flies for a person who asked their device for less movement.
 
 = 1.123.176 =
 

@@ -99,7 +99,29 @@ ck( 'the owl and the line stand side by side, the owl never squeezed, and a long
 	array( false !== strpos( $line, 'display: flex;' ), false !== strpos( $line, 'overflow-wrap: anywhere;' ), 1 === preg_match( '/flex: 0 0 auto;.*width: 44px;/s', rule( $still, $seat ) ) ),
 	array( true, true, true ) );
 ck( 'while it reads for an answer its seat beside the first line is empty, and the line stays where it is',
-	trim( rule( $still, '.wpcpm-tutor:has( .wpcpm-waiting ) .wpcpm-tutor__intro::before' ) ), 'visibility: hidden;' );
+	trim( rule( $still, '.wpcpm-owl-away .wpcpm-tutor__intro::before, .wpcpm-tutor:has( .wpcpm-waiting ) .wpcpm-tutor__intro::before' ) ), 'visibility: hidden;' );
+
+// The flight down to the answer and back (1.123.177): the picture, and the script run in node.
+$flying = (string) file_get_contents( dirname( __DIR__ ) . '/assets/images/owl-flying.svg' );
+ck( 'on the wing it is as large as in its seat: the picture is half as wide again, and the sheet gives it as much more room, half on each side',
+	array( false !== strpos( $flying, 'viewBox="-16 0 96 64"' ), 1 === preg_match( '/height: 44px;\s*margin: 0 -11px;.*position: absolute;\s*width: 66px;/s', rule( $still, '.wpcpm-owl-flight' ) ) ),
+	array( true, true ) );
+ck( 'nobody presses it by mistake, and its wings are still for a reader who asked for less movement',
+	array( false !== strpos( rule( $still, '.wpcpm-owl-flight' ), 'pointer-events: none;' ), 1 === preg_match( '/@media \( prefers-reduced-motion: no-preference \) \{(?:[^{}]*\{[^{}]*\})*[^{}]*\}\s*@keyframes left/', $flying ), substr_count( $flying, 'animation:' ) ),
+	array( true, true, 3 ) );
+ck( 'the line\'s owl waits out of sight until the one on the wing has landed', trim( rule( $still, '.wpcpm-waiting.is-coming .wpcpm-waiting__owl' ) ), 'visibility: hidden;' );
+
+$node = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
+
+if ( '' === $node ) {
+	echo "skip the flight's script was not run: node is not on the path\n";
+} else {
+	$lines = array();
+	$ended = 0;
+	exec( escapeshellarg( $node ) . ' ' . escapeshellarg( __DIR__ . '/js/owl-flight.js' ) . ' ' . escapeshellarg( dirname( __DIR__ ) . '/assets/js/waiting.js' ) . ' 2>&1', $lines, $ended );
+	echo implode( "\n", $lines ) . "\n";
+	ck( 'the flight\'s script ran its eight scenarios, and none differs', array( $ended, count( preg_grep( '/^ok   /', $lines ) ) ), array( 0, 8 ) );
+}
 
 echo "\n" . ( $passed + $failed ) . " checks, $failed failed\n";
 exit( $failed > 0 ? 1 : 0 );

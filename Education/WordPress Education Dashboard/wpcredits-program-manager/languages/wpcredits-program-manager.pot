@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T14:55:42+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.176\n"
+"POT-Creation-Date: 2027-01-01T16:13:17+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.177\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -1191,7 +1191,7 @@ msgid "The answer to the question whether the applicant is a teacher from a Word
 msgstr ""
 
 #: includes/class-wpcpm-ability-answers.php:4502
-msgid "Whether the applicant has confirmed the email address by following the link in the acknowledgement."
+msgid "Whether the applicant has confirmed the email address by opening the confirmation link."
 msgstr ""
 
 #: includes/class-wpcpm-ability-answers.php:4505
@@ -1538,7 +1538,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:3707
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:1132
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:1263
-#: includes/modules/class-wpcpm-sponsor-posts.php:2341
+#: includes/modules/class-wpcpm-sponsor-posts.php:2342
 #: includes/modules/class-wpcpm-sponsor-report-files.php:151
 #: includes/modules/class-wpcpm-sponsor-report-files.php:245
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1701
@@ -2948,7 +2948,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-resources-view.php:165
 #: includes/modules/class-wpcpm-settings-cards.php:126
 #: includes/modules/class-wpcpm-settings-cards.php:817
-#: includes/modules/class-wpcpm-sponsor-posts.php:892
+#: includes/modules/class-wpcpm-sponsor-posts.php:893
 #: includes/modules/class-wpcpm-sponsors-view.php:922
 #: includes/modules/class-wpcpm-sponsors.php:231
 #: includes/modules/class-wpcpm-sponsors.php:2971
@@ -3494,7 +3494,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-students-view.php:809
 #: includes/modules/class-wpcpm-students-view.php:1607
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:254
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:669
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:670
 msgid "Student"
 msgstr ""
 
@@ -4932,7 +4932,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-email-page-view.php:558
 #: includes/modules/class-wpcpm-mentor-hours-card.php:443
 #: includes/modules/class-wpcpm-sponsors.php:4116
-#: includes/modules/class-wpcpm-tutor-card.php:663
+#: includes/modules/class-wpcpm-tutor-card.php:664
 #: includes/tools/class-wpcpm-handbook-assistant.php:163
 msgid "Cancel"
 msgstr ""
@@ -5241,7 +5241,7 @@ msgid "Join the WordPress Slack"
 msgstr ""
 
 #: includes/help-center/class-wpcpm-help-center-routes.php:106
-#: includes/modules/class-wpcpm-tutor.php:1730
+#: includes/modules/class-wpcpm-tutor.php:1736
 msgid "The AI Mentor is not available to you."
 msgstr ""
 
@@ -5304,9 +5304,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-tutor-card.php:88
 #: includes/modules/class-wpcpm-tutor-card.php:143
 #: includes/modules/class-wpcpm-tutor-card.php:539
-#: includes/modules/class-wpcpm-tutor-card.php:652
+#: includes/modules/class-wpcpm-tutor-card.php:653
 #: includes/modules/class-wpcpm-tutor-store.php:492
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:666
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:667
 msgid "AI Mentor"
 msgstr ""
 
@@ -5395,7 +5395,7 @@ msgid "Quiet students"
 msgstr ""
 
 #: includes/mail/class-wpcpm-mail-catalog.php:87
-#: includes/modules/class-wpcpm-mentor-notes.php:1178
+#: includes/modules/class-wpcpm-mentor-notes.php:1174
 #: includes/modules/class-wpcpm-settings-cards.php:107
 #: includes/tools/class-wpcpm-handbook-assistant.php:623
 #: includes/tools/class-wpcpm-handbook-assistant.php:663
@@ -7111,8 +7111,8 @@ msgstr ""
 #: includes/mail/templates/events.php:87
 #: includes/modules/class-wpcpm-call-calendar.php:1359
 #: includes/modules/class-wpcpm-call-calendar.php:1513
-#: includes/modules/class-wpcpm-mentor-availability.php:1424
-#: includes/modules/class-wpcpm-mentor-availability.php:1812
+#: includes/modules/class-wpcpm-mentor-availability.php:1421
+#: includes/modules/class-wpcpm-mentor-availability.php:1809
 #: includes/modules/class-wpcpm-sponsor-event.php:1493
 #, php-format
 msgid "%s minute"
@@ -10195,7 +10195,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions.php:3727
 #: includes/modules/class-wpcpm-mentors.php:432
 #: includes/modules/class-wpcpm-sponsor-offers.php:1912
-#: includes/modules/class-wpcpm-sponsor-posts.php:1253
+#: includes/modules/class-wpcpm-sponsor-posts.php:1254
 #: includes/modules/class-wpcpm-sponsors-view.php:826
 #: includes/modules/class-wpcpm-sponsors.php:2970
 msgid "Waiting for review"
@@ -12417,8 +12417,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-group-sessions.php:2512
 #: includes/modules/class-wpcpm-group-sessions.php:3152
 #: includes/modules/class-wpcpm-group-sessions.php:3207
-#: includes/modules/class-wpcpm-mentor-availability.php:1212
-#: includes/modules/class-wpcpm-mentor-availability.php:1598
+#: includes/modules/class-wpcpm-mentor-availability.php:1209
+#: includes/modules/class-wpcpm-mentor-availability.php:1595
 #: includes/modules/class-wpcpm-mentor-hours-card.php:383
 #: includes/modules/class-wpcpm-student-report-form.php:893
 #: includes/modules/class-wpcpm-student-report-form.php:2228
@@ -13079,7 +13079,7 @@ msgstr ""
 
 #. translators: Label that heads the second day list in the copy-hours row, after "Copy hours from".
 #: includes/modules/class-wpcpm-email-log-view.php:442
-#: includes/modules/class-wpcpm-mentor-availability.php:1769
+#: includes/modules/class-wpcpm-mentor-availability.php:1766
 #: includes/modules/class-wpcpm-people-changes.php:129
 msgid "To"
 msgstr ""
@@ -13934,8 +13934,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:1615
 #: includes/modules/class-wpcpm-institution-talks.php:3094
 #: includes/modules/class-wpcpm-mentor-card.php:1941
-#: includes/modules/class-wpcpm-mentor-notes.php:1251
-#: includes/modules/class-wpcpm-mentor-notes.php:1279
+#: includes/modules/class-wpcpm-mentor-notes.php:1247
+#: includes/modules/class-wpcpm-mentor-notes.php:1275
 #: includes/modules/class-wpcpm-mentors-dashboard.php:953
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1495
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3130
@@ -15956,8 +15956,8 @@ msgid "Why there is no written answer: %s."
 msgstr ""
 
 #: includes/modules/class-wpcpm-help-settings.php:448
-#: includes/modules/class-wpcpm-tutor-card.php:585
-#: includes/modules/class-wpcpm-tutor-card.php:653
+#: includes/modules/class-wpcpm-tutor-card.php:586
+#: includes/modules/class-wpcpm-tutor-card.php:654
 #: includes/tools/class-wpcpm-handbook-assistant.php:170
 #: includes/tools/class-wpcpm-handbook-assistant.php:1327
 msgid "Sources"
@@ -17563,7 +17563,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:1849
 #: includes/modules/class-wpcpm-student-interest-form.php:1327
 #: includes/modules/class-wpcpm-student-registration-form.php:1978
-#: includes/modules/class-wpcpm-student-report-form.php:4678
+#: includes/modules/class-wpcpm-student-report-form.php:4674
 msgid "That does not look like an email address."
 msgstr ""
 
@@ -17599,7 +17599,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:1892
 #: includes/modules/class-wpcpm-student-interest-form.php:1333
 #: includes/modules/class-wpcpm-student-registration-form.php:1994
-#: includes/modules/class-wpcpm-student-report-form.php:4690
+#: includes/modules/class-wpcpm-student-report-form.php:4686
 msgid "That answer could not be read. Write it again."
 msgstr ""
 
@@ -17625,7 +17625,7 @@ msgid "That application has already been decided. Reopen it first."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-approval.php:181
-msgid "That address has not been confirmed yet: the applicant has not used the link in their acknowledgement. Send the confirmation link again, and approve once they have followed it."
+msgid "That address has not been confirmed yet: the applicant has not opened the confirmation link. Press Send the confirmation link again, and approve once they have opened it."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-approval.php:187
@@ -18055,7 +18055,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-record-view.php:771
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:696
 #: includes/modules/class-wpcpm-sponsor-tools.php:903
-#: includes/modules/class-wpcpm-tutor-card.php:664
+#: includes/modules/class-wpcpm-tutor-card.php:665
 #: includes/tools/class-wpcpm-handbook-assistant.php:164
 #: includes/tools/class-wpcpm-handbook-assistant.php:1409
 msgid "Sending"
@@ -20035,7 +20035,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-agreement.php:662
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:682
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:516
-#: includes/modules/class-wpcpm-sponsor-posts.php:1966
+#: includes/modules/class-wpcpm-sponsor-posts.php:1967
 msgid "Return with a note"
 msgstr ""
 
@@ -20043,7 +20043,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-agreement.php:685
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:695
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:538
-#: includes/modules/class-wpcpm-sponsor-posts.php:1988
+#: includes/modules/class-wpcpm-sponsor-posts.php:1989
 msgid "Return it with this note"
 msgstr ""
 
@@ -22503,7 +22503,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsors-view.php:860
 #: includes/modules/class-wpcpm-students-view.php:1429
 #: includes/modules/class-wpcpm-tutor-card.php:530
-#: includes/modules/class-wpcpm-tutor-card.php:651
+#: includes/modules/class-wpcpm-tutor-card.php:652
 #: includes/modules/class-wpcpm-tutor-store.php:489
 #: includes/modules/class-wpcpm-work-filter.php:182
 msgid "You"
@@ -25136,12 +25136,12 @@ msgid "The question is on its way, with your address to reply to. The applicatio
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:3072
-msgid "The application is rejected and the applicant has a neutral acknowledgement with no reason in it. Your reason is on the application's own history, where the next Administrator can read it."
+msgid "The application is rejected, and the applicant gets a short email with no reason in it. Your reason is in the application's history, where the next Administrator can read it."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:3073
 #: includes/modules/class-wpcpm-sponsor-application.php:3486
-msgid "The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message."
+msgid "The application is rejected. No email could be sent: the application has no usable address, or the mail host refused the message."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:3074
@@ -25165,7 +25165,7 @@ msgid "The application is open again and back in the queue."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:3083
-msgid "The application is open again and back in the queue. It was never acknowledged, so the applicant was sent the acknowledgement now, with the link that confirms the address."
+msgid "The application is open again and back in the queue. The applicant never had the confirmation link, so it is sent now."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:3084
@@ -25187,7 +25187,7 @@ msgid "Nothing was sent and nothing moved. Administrators can send the confirmat
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:3100
-msgid "Nothing was sent and nothing moved. This site could not hand the acknowledgement to its mail server, so the application is exactly where it was. Try again. If it keeps failing, the Email log, under Emails on the Administrator Dashboard, says why."
+msgid "Nothing was sent and nothing moved. This site could not hand the email to its mail server, so the application is exactly where it was. Try again. If it keeps failing, the Email log, under Emails on the Administrator Dashboard, says why."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:3101
@@ -25570,12 +25570,12 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4234
 #: includes/modules/class-wpcpm-institutions.php:4378
-msgid "No acknowledgement was sent when it arrived: the day's limit for this form or for this address was reached."
+msgid "No confirmation link was sent when it arrived: the day's limit for this form or for this address was reached."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4238
 #: includes/modules/class-wpcpm-institutions.php:4379
-msgid "No acknowledgement was sent when it arrived: the email could not be handed off."
+msgid "No confirmation link was sent when it arrived: the email could not be handed off."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4245
@@ -25589,15 +25589,15 @@ msgid "What the checks made of it"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4256
-msgid "Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and holds the link that confirms their address, so this application can be approved once that link is used. None of these checks refused anything: each one holds a row for a person to look at, which is what this is."
+msgid "Holding spares the Administrators a message and nothing more. The applicant got the confirmation link as any other does, so this application can be approved once they open it. None of these checks refused anything: each one holds a row for a person to look at, which is what this is."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4260
-msgid "Except this one: the day's limit on acknowledgements had been reached when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving."
+msgid "Except this one: the day's limit on these emails had been reached when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4262
-msgid "Except this one: the acknowledgement could not be handed off when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving."
+msgid "Except this one: the email could not be handed off when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4269
@@ -25736,11 +25736,11 @@ msgid "The institution and the contact person have the same name, as in much spa
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4520
-msgid "No acknowledgement was sent when it arrived: the day's limit for this form or for this address was reached. Send the confirmation link again."
+msgid "No confirmation link was sent when it arrived: the day's limit for this form or for this address was reached. Send the confirmation link again."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4521
-msgid "No acknowledgement was sent when it arrived: the email could not be handed off. Send the confirmation link again."
+msgid "No confirmation link was sent when it arrived: the email could not be handed off. Send the confirmation link again."
 msgstr ""
 
 #. translators: %s: how many applications a day the site accepts before it starts holding them.
@@ -25760,11 +25760,11 @@ msgid "A check this screen has no words for yet, recorded as \"%s\"."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4568
-msgid "The address has not been confirmed yet. The acknowledgement carried the link that confirms it, and approving mails a password-set link, so approval is refused until the applicant follows that link."
+msgid "The address has not been confirmed yet. Approving emails the applicant a link to set a password, so you can approve only once they have opened the confirmation link."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:4569
-msgid "No acknowledgement was sent, so the applicant has no link to confirm the address yet."
+msgid "No confirmation link was sent, so the applicant cannot confirm the address yet."
 msgstr ""
 
 #. translators: %s: date and time.
@@ -25928,7 +25928,7 @@ msgstr ""
 #. translators: %s: the contact email address on the application.
 #: includes/modules/class-wpcpm-institutions.php:5230
 #, php-format
-msgid "Email the acknowledgement to %s again, with the link that confirms the address?"
+msgid "Email the confirmation link to %s again?"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:5237
@@ -26019,7 +26019,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions.php:5340
 #: includes/modules/class-wpcpm-sponsor-application.php:4315
 #, php-format
-msgid "Reject the application from %s? They get a short acknowledgement with no reason in it, and your note stays on this site."
+msgid "Reject the application from %s? They get a short email with no reason in it, and your note stays on this site."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:5351
@@ -27742,23 +27742,23 @@ msgstr ""
 #. translators: %s: the applicant's name.
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1077
 #, php-format
-msgid "Send %s the acknowledgement again, with the link that confirms the address?"
+msgid "Send %s the confirmation link again?"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1135
-msgid "The acknowledgement was not sent, because the email could not be handed off."
+msgid "The confirmation link was not sent, because the email could not be handed off."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1137
-msgid "The acknowledgement was not sent, because the day's limit on acknowledgements had been reached."
+msgid "The confirmation link was not sent, because the day's limit on these emails had been reached."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1139
-msgid "The acknowledgement was not sent, because the form's checks filed the application as spam."
+msgid "The confirmation link was not sent, because the form's checks filed the application as spam."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1142
-msgid "The applicant has no link to confirm the address with, so Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does."
+msgid "The applicant cannot confirm the address without it, so Ask for more information and Decline wait. Press Send the confirmation link to send it now. For an application filed as spam, press Put back in the queue."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1156
@@ -27856,7 +27856,7 @@ msgid "Airtable refused the row again. The reason is on the application; nothing
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1394
-msgid "The acknowledgement is sent, with the link that confirms the address. The application stays where it was."
+msgid "The confirmation link is sent. Their email address is confirmed once they open it. The application stays where it was."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1406
@@ -27889,7 +27889,7 @@ msgid "The application is back under Needs you. Nothing was sent to the address 
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1413
-msgid "Sent: the acknowledgement went again, with the link that confirms the address."
+msgid "The confirmation link is sent again. Their email address is confirmed once they open it."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1414
@@ -27903,7 +27903,7 @@ msgid "Nothing was sent. Administrators can send the confirmation link again %d 
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1423
-msgid "The application is back under Needs you, and the acknowledgement it never had is sent, with the link that confirms the address."
+msgid "The application is back under Needs you, and the applicant is sent the confirmation link, which they never had."
 msgstr ""
 
 #. translators: 1: the Administrator's display name, 2: the decision as the history prints it, such as "selected", 3: the date and time in the site's formats.
@@ -27997,11 +27997,11 @@ msgstr ""
 #. translators: %s: how many rows are listed.
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1648
 #, php-format
-msgid "The %s most recent applications filed as spam or declined, newest first. Older ones are listed again as these are put back in the queue or deleted. Put back in the queue returns one filed as spam to Needs you, and sends the acknowledgement to one that never had it; Approve is offered on a declined one, for an applicant who appeals."
+msgid "The %s most recent applications filed as spam or declined, newest first. Older ones are listed again as these are put back in the queue or deleted. Put back in the queue returns one filed as spam to Needs you, and sends the confirmation link to one that never had it; Approve is offered on a declined one, for an applicant who appeals."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1651
-msgid "The applications filed as spam and the declined ones, newest first, until they are deleted. Put back in the queue returns one filed as spam to Needs you, and sends the acknowledgement to one that never had it; Approve is offered on a declined one, for an applicant who appeals."
+msgid "The applications filed as spam and the declined ones, newest first, until they are deleted. Put back in the queue returns one filed as spam to Needs you, and sends the confirmation link to one that never had it; Approve is offered on a declined one, for an applicant who appeals."
 msgstr ""
 
 #. translators: %s: the day the applicant was selected.
@@ -28055,7 +28055,7 @@ msgid "Filed as spam on %s."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1818
-msgid "The form's checks held it for a person to read first. Nobody was refused, and the applicant was acknowledged."
+msgid "The form's checks held it for a person to read first. Nobody was refused, and the applicant got the confirmation link."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1819
@@ -28083,7 +28083,7 @@ msgid "They have not opened the link that confirms their email address. Ask for 
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1839
-msgid "acknowledgement not sent"
+msgid "confirmation link not sent"
 msgstr ""
 
 #. translators: %s: the day more information was asked for.
@@ -28300,11 +28300,11 @@ msgid "put back in the queue"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:2440
-msgid "put back in the queue, acknowledgement sent"
+msgid "put back in the queue, confirmation link sent"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:2441
-msgid "sent the acknowledgement"
+msgid "sent the confirmation link"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:2442
@@ -28373,13 +28373,13 @@ msgid "the row was linked by the mentors sync or by hand"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:2482
-msgid "Send the acknowledgement"
+msgid "Send the confirmation link"
 msgstr ""
 
 #. translators: %s: the applicant's name.
 #: includes/modules/class-wpcpm-mentor-application-queue.php:2485
 #, php-format
-msgid "Send %s the acknowledgement, with the link that confirms the address?"
+msgid "Send %s the confirmation link?"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:2499
@@ -28783,7 +28783,7 @@ msgid "Already a mentor"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-applications-view.php:731
-msgid "Acknowledgement not sent"
+msgid "Confirmation link not sent"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-applications-view.php:799
@@ -28904,7 +28904,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1349
 #: includes/modules/class-wpcpm-student-feedback.php:1713
-#: includes/modules/class-wpcpm-student-feedback.php:2154
+#: includes/modules/class-wpcpm-student-feedback.php:2150
 #: includes/modules/class-wpcpm-student-registrations-view.php:1283
 msgid "No answer"
 msgstr ""
@@ -28996,7 +28996,7 @@ msgid "Approve takes the application up again: the applicant gets an email with 
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1606
-msgid "Put back in the queue returns the application to Needs you. An applicant who never had the acknowledgement gets it then."
+msgid "Put back in the queue returns the application to Needs you. An applicant who never had the confirmation link gets it then."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1622
@@ -29061,8 +29061,8 @@ msgid "This link cannot be used. Paste one that starts with https://."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-availability.php:884
-#: includes/modules/class-wpcpm-mentor-availability.php:1482
-#: includes/modules/class-wpcpm-mentor-availability.php:1885
+#: includes/modules/class-wpcpm-mentor-availability.php:1479
+#: includes/modules/class-wpcpm-mentor-availability.php:1882
 msgid "Where we meet"
 msgstr ""
 
@@ -29085,8 +29085,8 @@ msgid "%1$s-minute calls: %2$s (%3$s)"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-availability.php:1033
-#: includes/modules/class-wpcpm-mentor-availability.php:1325
-#: includes/modules/class-wpcpm-mentor-availability.php:1736
+#: includes/modules/class-wpcpm-mentor-availability.php:1322
+#: includes/modules/class-wpcpm-mentor-availability.php:1733
 msgid "every day"
 msgstr ""
 
@@ -29132,90 +29132,90 @@ msgstr ""
 msgid "Times are in your time zone, %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1173
-#: includes/modules/class-wpcpm-mentor-availability.php:1558
+#: includes/modules/class-wpcpm-mentor-availability.php:1171
+#: includes/modules/class-wpcpm-mentor-availability.php:1555
 msgid "Availability saved. Students can book the slots it opens."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1194
-#: includes/modules/class-wpcpm-mentor-availability.php:1579
+#: includes/modules/class-wpcpm-mentor-availability.php:1191
+#: includes/modules/class-wpcpm-mentor-availability.php:1576
 msgid "Your availability for calls"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1204
-#: includes/modules/class-wpcpm-mentor-availability.php:1590
+#: includes/modules/class-wpcpm-mentor-availability.php:1201
+#: includes/modules/class-wpcpm-mentor-availability.php:1587
 msgid "Set the hours you are free each week. Students assigned to you pick a slot inside them, and you keep every booking on this page."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1205
-#: includes/modules/class-wpcpm-mentor-availability.php:1591
+#: includes/modules/class-wpcpm-mentor-availability.php:1202
+#: includes/modules/class-wpcpm-mentor-availability.php:1588
 msgid "Set the hours this mentor is free each week. Their students pick a slot inside them."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1223
-#: includes/modules/class-wpcpm-mentor-availability.php:1612
+#: includes/modules/class-wpcpm-mentor-availability.php:1220
+#: includes/modules/class-wpcpm-mentor-availability.php:1609
 msgid "Save availability"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1243
-#: includes/modules/class-wpcpm-mentor-availability.php:1649
+#: includes/modules/class-wpcpm-mentor-availability.php:1240
+#: includes/modules/class-wpcpm-mentor-availability.php:1646
 msgid "Weekly hours"
 msgstr ""
 
 #. translators: %s: weekday name.
-#: includes/modules/class-wpcpm-mentor-availability.php:1266
-#: includes/modules/class-wpcpm-mentor-availability.php:1674
+#: includes/modules/class-wpcpm-mentor-availability.php:1263
+#: includes/modules/class-wpcpm-mentor-availability.php:1671
 #, php-format
 msgid "Start time on %s"
 msgstr ""
 
 #. translators: %s: weekday name.
-#: includes/modules/class-wpcpm-mentor-availability.php:1280
-#: includes/modules/class-wpcpm-mentor-availability.php:1688
+#: includes/modules/class-wpcpm-mentor-availability.php:1277
+#: includes/modules/class-wpcpm-mentor-availability.php:1685
 #, php-format
 msgid "End time on %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1303
-#: includes/modules/class-wpcpm-mentor-availability.php:1715
+#: includes/modules/class-wpcpm-mentor-availability.php:1300
+#: includes/modules/class-wpcpm-mentor-availability.php:1712
 msgid "Leave a day blank to take no calls that day. Two ranges per day let you split a morning from an afternoon."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1326
-#: includes/modules/class-wpcpm-mentor-availability.php:1737
+#: includes/modules/class-wpcpm-mentor-availability.php:1323
+#: includes/modules/class-wpcpm-mentor-availability.php:1734
 msgid "weekdays"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1327
-#: includes/modules/class-wpcpm-mentor-availability.php:1738
+#: includes/modules/class-wpcpm-mentor-availability.php:1324
+#: includes/modules/class-wpcpm-mentor-availability.php:1735
 msgid "the weekend"
 msgstr ""
 
 #. translators: 1: weekday name, 2: which days it was copied to.
-#: includes/modules/class-wpcpm-mentor-availability.php:1334
-#: includes/modules/class-wpcpm-mentor-availability.php:1745
+#: includes/modules/class-wpcpm-mentor-availability.php:1331
+#: includes/modules/class-wpcpm-mentor-availability.php:1742
 #, php-format
 msgid "Copied %1$s to %2$s. Press Save availability to keep it."
 msgstr ""
 
 #. translators: %s: weekday name.
-#: includes/modules/class-wpcpm-mentor-availability.php:1336
-#: includes/modules/class-wpcpm-mentor-availability.php:1747
+#: includes/modules/class-wpcpm-mentor-availability.php:1333
+#: includes/modules/class-wpcpm-mentor-availability.php:1744
 #, php-format
 msgid "%s has no hours set, so there was nothing to copy."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1341
-#: includes/modules/class-wpcpm-mentor-availability.php:1756
+#: includes/modules/class-wpcpm-mentor-availability.php:1338
+#: includes/modules/class-wpcpm-mentor-availability.php:1753
 msgid "Copy hours from"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1352
+#: includes/modules/class-wpcpm-mentor-availability.php:1349
 msgid "to"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1365
-#: includes/modules/class-wpcpm-mentor-availability.php:1778
+#: includes/modules/class-wpcpm-mentor-availability.php:1362
+#: includes/modules/class-wpcpm-mentor-availability.php:1775
 #: includes/modules/class-wpcpm-sponsor-tools.php:1034
 #: includes/modules/class-wpcpm-sponsors-view.php:1273
 #: includes/modules/class-wpcpm-sponsors.php:4896
@@ -29223,98 +29223,98 @@ msgstr ""
 msgid "Copy"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1386
-#: includes/modules/class-wpcpm-mentor-availability.php:1820
+#: includes/modules/class-wpcpm-mentor-availability.php:1383
+#: includes/modules/class-wpcpm-mentor-availability.php:1817
 msgid "How calls are offered"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1392
-#: includes/modules/class-wpcpm-mentor-availability.php:1828
+#: includes/modules/class-wpcpm-mentor-availability.php:1389
+#: includes/modules/class-wpcpm-mentor-availability.php:1825
 msgid "Your timezone"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1406
-#: includes/modules/class-wpcpm-mentor-availability.php:1833
+#: includes/modules/class-wpcpm-mentor-availability.php:1403
+#: includes/modules/class-wpcpm-mentor-availability.php:1830
 msgid "The hours above are in this timezone. Students see the same slots on their own clock."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1413
-#: includes/modules/class-wpcpm-mentor-availability.php:1838
+#: includes/modules/class-wpcpm-mentor-availability.php:1410
+#: includes/modules/class-wpcpm-mentor-availability.php:1835
 msgid "Call length"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1436
-#: includes/modules/class-wpcpm-mentor-availability.php:1846
+#: includes/modules/class-wpcpm-mentor-availability.php:1433
+#: includes/modules/class-wpcpm-mentor-availability.php:1843
 msgid "Shortest notice"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1444
-#: includes/modules/class-wpcpm-mentor-availability.php:1849
+#: includes/modules/class-wpcpm-mentor-availability.php:1441
+#: includes/modules/class-wpcpm-mentor-availability.php:1846
 msgid "Hours. Slots closer than this are not offered."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1451
-#: includes/modules/class-wpcpm-mentor-availability.php:1859
+#: includes/modules/class-wpcpm-mentor-availability.php:1448
+#: includes/modules/class-wpcpm-mentor-availability.php:1856
 msgid "How far ahead"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1460
-#: includes/modules/class-wpcpm-mentor-availability.php:1862
+#: includes/modules/class-wpcpm-mentor-availability.php:1457
+#: includes/modules/class-wpcpm-mentor-availability.php:1859
 msgid "Days. How far into the future students can book."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1467
-#: includes/modules/class-wpcpm-mentor-availability.php:1872
+#: includes/modules/class-wpcpm-mentor-availability.php:1464
+#: includes/modules/class-wpcpm-mentor-availability.php:1869
 msgid "Bookings per student"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1475
-#: includes/modules/class-wpcpm-mentor-availability.php:1875
+#: includes/modules/class-wpcpm-mentor-availability.php:1472
+#: includes/modules/class-wpcpm-mentor-availability.php:1872
 msgid "How many upcoming one-to-one calls one student may hold at once. Group sessions do not count."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1494
-#: includes/modules/class-wpcpm-mentor-availability.php:1891
+#: includes/modules/class-wpcpm-mentor-availability.php:1491
+#: includes/modules/class-wpcpm-mentor-availability.php:1888
 msgid "Your video room. It goes in the booking confirmation and the calendar invitation, so neither of you has to arrange it afterward."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1502
-#: includes/modules/class-wpcpm-mentor-availability.php:1901
+#: includes/modules/class-wpcpm-mentor-availability.php:1499
+#: includes/modules/class-wpcpm-mentor-availability.php:1898
 msgid "Note for students"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1506
-#: includes/modules/class-wpcpm-mentor-availability.php:1909
+#: includes/modules/class-wpcpm-mentor-availability.php:1503
+#: includes/modules/class-wpcpm-mentor-availability.php:1906
 msgid "Bring a link to whatever you are working on."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1511
-#: includes/modules/class-wpcpm-mentor-availability.php:1906
+#: includes/modules/class-wpcpm-mentor-availability.php:1508
+#: includes/modules/class-wpcpm-mentor-availability.php:1903
 msgid "Shown on the booking calendar, above the slots."
 msgstr ""
 
 #. translators: %s: number of slots.
-#: includes/modules/class-wpcpm-mentor-availability.php:1526
-#: includes/modules/class-wpcpm-mentor-availability.php:1926
+#: includes/modules/class-wpcpm-mentor-availability.php:1523
+#: includes/modules/class-wpcpm-mentor-availability.php:1923
 #, php-format
 msgid "%s slot is open for booking right now."
 msgid_plural "%s slots are open for booking right now."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1580
+#: includes/modules/class-wpcpm-mentor-availability.php:1577
 msgid "Their availability for calls"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1716
+#: includes/modules/class-wpcpm-mentor-availability.php:1713
 msgid "Leave a day blank to take no calls that day. Two ranges per day split a morning from an afternoon."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1829
+#: includes/modules/class-wpcpm-mentor-availability.php:1826
 msgid "Their timezone"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-availability.php:1892
+#: includes/modules/class-wpcpm-mentor-availability.php:1889
 msgid "Their video room. It goes in the booking confirmation and the calendar invitation, so neither person has to arrange it afterward."
 msgstr ""
 
@@ -31303,64 +31303,64 @@ msgstr ""
 msgid "Note deleted."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1071
+#: includes/modules/class-wpcpm-mentor-notes.php:1067
 msgid "No notes yet. Add one after your next call."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1072
+#: includes/modules/class-wpcpm-mentor-notes.php:1068
 msgid "No notes were recorded for this student."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1099
+#: includes/modules/class-wpcpm-mentor-notes.php:1095
 msgid "Mentoring has finished, so no new notes can be added. The history above is kept for reference."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1130
+#: includes/modules/class-wpcpm-mentor-notes.php:1126
 msgid "Unknown author"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1143
-#: includes/modules/class-wpcpm-mentor-notes.php:1189
+#: includes/modules/class-wpcpm-mentor-notes.php:1139
+#: includes/modules/class-wpcpm-mentor-notes.php:1185
 msgid "Deleting the note"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1151
-#: includes/modules/class-wpcpm-mentor-notes.php:1197
+#: includes/modules/class-wpcpm-mentor-notes.php:1147
+#: includes/modules/class-wpcpm-mentor-notes.php:1193
 msgid "Delete this note? This cannot be undone."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1152
-#: includes/modules/class-wpcpm-mentor-notes.php:1198
+#: includes/modules/class-wpcpm-mentor-notes.php:1148
+#: includes/modules/class-wpcpm-mentor-notes.php:1194
 #: includes/modules/class-wpcpm-student-interests-tab.php:672
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:776
 #: includes/tools/class-wpcpm-track-builder-screen.php:184
 msgid "Delete"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1214
+#: includes/modules/class-wpcpm-mentor-notes.php:1210
 msgid "Only a student's mentor and the Administrators can read notes here. A student who asks the program for a copy of their data gets them too."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1233
+#: includes/modules/class-wpcpm-mentor-notes.php:1229
 msgid "Saving the note"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1257
-#: includes/modules/class-wpcpm-mentor-notes.php:1286
+#: includes/modules/class-wpcpm-mentor-notes.php:1253
+#: includes/modules/class-wpcpm-mentor-notes.php:1282
 msgid "What did you discuss on this call?"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1265
-#: includes/modules/class-wpcpm-mentor-notes.php:1291
+#: includes/modules/class-wpcpm-mentor-notes.php:1261
+#: includes/modules/class-wpcpm-mentor-notes.php:1287
 msgid "Save note"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-notes.php:1331
+#: includes/modules/class-wpcpm-mentor-notes.php:1327
 msgid "Nothing was saved: the note was too short."
 msgstr ""
 
 #. translators: %s: date and time.
-#: includes/modules/class-wpcpm-mentor-notes.php:1382
+#: includes/modules/class-wpcpm-mentor-notes.php:1378
 #, php-format
 msgid "Need help? note - %s"
 msgstr ""
@@ -36824,7 +36824,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-semester-report.php:598
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:432
-#: includes/modules/class-wpcpm-sponsor-posts.php:1251
+#: includes/modules/class-wpcpm-sponsor-posts.php:1252
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:550
 #: includes/tools/class-wpcpm-track-builder-screen.php:1558
 msgid "Draft"
@@ -38240,7 +38240,7 @@ msgid "The question was sent, with your address to reply to. The application wai
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:3484
-msgid "The application is rejected. The applicant got a short acknowledgement with no reason in it; your note stays on this site."
+msgid "The application is rejected. The applicant gets a short email with no reason in it, and your note stays on this site."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:3487
@@ -38505,7 +38505,7 @@ msgid "Holding spares the Administrators a message and nothing more. None of the
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:5474
-msgid "Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is."
+msgid "Holding spares the Administrators a message and nothing more. The applicant got the same email as any other does, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is."
 msgstr ""
 
 #. translators: %s: the signal's slug.
@@ -38534,11 +38534,11 @@ msgid "The site had already taken the day's applications when this one arrived, 
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:5580
-msgid "The day's limit on acknowledgements had been reached when it arrived, so no message was sent to the applicant."
+msgid "The day's limit on these emails had been reached when it arrived, so no message was sent to the applicant."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:5581
-msgid "The acknowledgement could not be handed off when it arrived, so no message was sent to the applicant."
+msgid "The email could not be handed off when it arrived, so no message was sent to the applicant."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:5582
@@ -39807,8 +39807,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:102
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:199
-#: includes/modules/class-wpcpm-sponsor-posts.php:1690
-#: includes/modules/class-wpcpm-sponsor-posts.php:1855
+#: includes/modules/class-wpcpm-sponsor-posts.php:1691
+#: includes/modules/class-wpcpm-sponsor-posts.php:1856
 msgid "(no title)"
 msgstr ""
 
@@ -40542,7 +40542,7 @@ msgid "Ended"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offers.php:1916
-#: includes/modules/class-wpcpm-sponsor-posts.php:1254
+#: includes/modules/class-wpcpm-sponsor-posts.php:1255
 msgid "Dormant"
 msgstr ""
 
@@ -41092,38 +41092,38 @@ msgstr ""
 msgid "Sorry, you are not allowed to access the templates on this site."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:795
+#: includes/modules/class-wpcpm-sponsor-posts.php:796
 msgid "Posting was switched on for this sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:796
+#: includes/modules/class-wpcpm-sponsor-posts.php:797
 msgid "Posting was switched off for this sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1252
+#: includes/modules/class-wpcpm-sponsor-posts.php:1253
 msgid "Returned with a note"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1255
+#: includes/modules/class-wpcpm-sponsor-posts.php:1256
 #: includes/tools/class-wpcpm-track-builder-screen.php:1559
 #: includes/tools/class-wpcpm-track-history-screen.php:427
 msgid "Published"
 msgstr ""
 
 #. translators: 1: the sponsor's tier's name, 2: the name of the lowest tier that includes posts.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1322
+#: includes/modules/class-wpcpm-sponsor-posts.php:1323
 #, php-format
 msgid "Your tier, %1$s, includes no posts. Posts start at %2$s: talk to your program contact."
 msgstr ""
 
 #. translators: %s: the tier's name.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1334
+#: includes/modules/class-wpcpm-sponsor-posts.php:1335
 #, php-format
 msgid "Your tier, %s, includes one post at a time, in review or published. The next can follow once the program returns this one or takes it down."
 msgstr ""
 
 #. translators: 1: the tier's name, 2: how many posts it includes at a time.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1339
+#: includes/modules/class-wpcpm-sponsor-posts.php:1340
 #, php-format
 msgid "Your tier, %1$s, includes %2$d post at a time, in review or published."
 msgid_plural "Your tier, %1$s, includes %2$d posts at a time, in review or published."
@@ -41131,90 +41131,90 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the tier's name.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1372
+#: includes/modules/class-wpcpm-sponsor-posts.php:1373
 #, php-format
 msgid "Not published: the sponsor's tier, %s, includes no more published posts. The tier is set in the sponsor's record."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1460
+#: includes/modules/class-wpcpm-sponsor-posts.php:1461
 msgid "Held back by the program: not shown right now. It returns by itself when the program sets it live again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1473
+#: includes/modules/class-wpcpm-sponsor-posts.php:1474
 msgid "Held back until the next daily run, which brings back what your tier has room for."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1477
+#: includes/modules/class-wpcpm-sponsor-posts.php:1478
 msgid "Dormant: your tier includes no posts, so a published post is held back. It returns by itself when an Administrator sets a tier that includes it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1481
+#: includes/modules/class-wpcpm-sponsor-posts.php:1482
 msgid "Dormant: your tier includes one published post at a time, so the others are held back. They return by themselves when an Administrator sets a tier that includes them."
 msgstr ""
 
 #. translators: %d: how many published posts the tier includes at a time.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1486
+#: includes/modules/class-wpcpm-sponsor-posts.php:1487
 #, php-format
 msgid "Dormant: your tier includes %d published post at a time, so the others are held back. They return by themselves when an Administrator sets a tier that includes them."
 msgid_plural "Dormant: your tier includes %d published posts at a time, so the others are held back. They return by themselves when an Administrator sets a tier that includes them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1547
+#: includes/modules/class-wpcpm-sponsor-posts.php:1548
 #: includes/modules/class-wpcpm-sponsor-record-view.php:948
 msgid "Posts"
 msgstr ""
 
 #. translators: 1: how many of the sponsor's posts are published, 2: how many are waiting for review.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1552
+#: includes/modules/class-wpcpm-sponsor-posts.php:1553
 #, php-format
 msgid "%1$s published, %2$s waiting"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1557
-#: includes/modules/class-wpcpm-sponsor-posts.php:1579
+#: includes/modules/class-wpcpm-sponsor-posts.php:1558
+#: includes/modules/class-wpcpm-sponsor-posts.php:1580
 msgid "Write a post"
 msgstr ""
 
 #. translators: read after "Write a post" by a screen reader alone.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1560
+#: includes/modules/class-wpcpm-sponsor-posts.php:1561
 msgid "in the WordPress editor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1567
+#: includes/modules/class-wpcpm-sponsor-posts.php:1568
 msgid "A post appears under your offer in Tools from our sponsors, on the Student Report Card and the Mentor Report Card, once an Administrator publishes it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1581
-#: includes/modules/class-wpcpm-sponsor-posts.php:1590
+#: includes/modules/class-wpcpm-sponsor-posts.php:1582
+#: includes/modules/class-wpcpm-sponsor-posts.php:1591
 msgid "Your posts in wp-admin"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1594
+#: includes/modules/class-wpcpm-sponsor-posts.php:1595
 msgid "The program has not enabled posting for this sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1600
+#: includes/modules/class-wpcpm-sponsor-posts.php:1601
 msgid "Posting is off for this sponsor. To turn it on, open the company under All sponsors on the Administrator Dashboard."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1601
+#: includes/modules/class-wpcpm-sponsor-posts.php:1602
 msgid "Posting is off for this sponsor. Switch it on from Manage accounts on the Sponsors screen's Accounts tab."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1613
+#: includes/modules/class-wpcpm-sponsor-posts.php:1614
 msgid "This sponsor's posts in wp-admin"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1619
+#: includes/modules/class-wpcpm-sponsor-posts.php:1620
 msgid "No posts yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1953
+#: includes/modules/class-wpcpm-sponsor-posts.php:1954
 msgid "Publish emails nobody."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1958
+#: includes/modules/class-wpcpm-sponsor-posts.php:1959
 #: includes/modules/class-wpcpm-track-certificate-view.php:156
 #: includes/modules/class-wpcpm-track-publish-view.php:53
 #: includes/modules/class-wpcpm-tracks-view.php:735
@@ -41223,76 +41223,76 @@ msgstr ""
 msgid "Publish"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1975
+#: includes/modules/class-wpcpm-sponsor-posts.php:1976
 msgid "The post goes back to the sponsor's account as a draft, and your note is sent to its author by email."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1983
+#: includes/modules/class-wpcpm-sponsor-posts.php:1984
 msgid "What should change before it is published"
 msgstr ""
 
 #. translators: %s: the company name.
-#: includes/modules/class-wpcpm-sponsor-posts.php:2015
+#: includes/modules/class-wpcpm-sponsor-posts.php:2016
 #: includes/modules/class-wpcpm-sponsor-tools.php:622
 #, php-format
 msgid "Guides from %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2065
+#: includes/modules/class-wpcpm-sponsor-posts.php:2066
 msgid "The post is published. It appears under the sponsor's offer on the Student Report Card and the Mentor Report Card."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2066
+#: includes/modules/class-wpcpm-sponsor-posts.php:2067
 msgid "The post went back to its author as a draft, with your note."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2067
+#: includes/modules/class-wpcpm-sponsor-posts.php:2068
 msgid "Write a note for the author before returning the post."
 msgstr ""
 
 #. translators: %s: the longest note allowed, in characters.
-#: includes/modules/class-wpcpm-sponsor-posts.php:2069
+#: includes/modules/class-wpcpm-sponsor-posts.php:2070
 #, php-format
 msgid "The note is longer than %s characters. Shorten it and return the post again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2071
+#: includes/modules/class-wpcpm-sponsor-posts.php:2072
 msgid "Only a post waiting for review can be published or returned here."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2075
+#: includes/modules/class-wpcpm-sponsor-posts.php:2076
 msgid "Not published: the sponsor's tier includes no more published posts. The tier is set in the sponsor's record."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2076
+#: includes/modules/class-wpcpm-sponsor-posts.php:2077
 msgid "The post could not be changed right now. Try again later."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2087
+#: includes/modules/class-wpcpm-sponsor-posts.php:2088
 msgid "A note for the author"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2214
+#: includes/modules/class-wpcpm-sponsor-posts.php:2215
 msgid "A sponsor post was published."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2321
+#: includes/modules/class-wpcpm-sponsor-posts.php:2322
 msgid "A sponsor post was returned to its author with a note."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2423
-#: includes/modules/class-wpcpm-sponsor-posts.php:2452
+#: includes/modules/class-wpcpm-sponsor-posts.php:2424
+#: includes/modules/class-wpcpm-sponsor-posts.php:2453
 msgid "A sponsor of the program"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2480
+#: includes/modules/class-wpcpm-sponsor-posts.php:2481
 #: includes/modules/class-wpcpm-sponsor-tools.php:588
 #: includes/modules/class-wpcpm-sponsor-tools.php:727
 msgid "A sponsor"
 msgstr ""
 
 #. translators: %s: the company name, possibly linked.
-#: includes/modules/class-wpcpm-sponsor-posts.php:2499
+#: includes/modules/class-wpcpm-sponsor-posts.php:2500
 #, php-format
 msgid "A guide from %s, a sponsor of the WordPress Credits program."
 msgstr ""
@@ -45365,118 +45365,118 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1145
 #: includes/modules/class-wpcpm-student-feedback.php:1181
-#: includes/modules/class-wpcpm-student-feedback.php:1874
-#: includes/modules/class-wpcpm-student-feedback.php:1895
+#: includes/modules/class-wpcpm-student-feedback.php:1870
+#: includes/modules/class-wpcpm-student-feedback.php:1891
 msgid "Feedback forms"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1193
-#: includes/modules/class-wpcpm-student-feedback.php:1902
+#: includes/modules/class-wpcpm-student-feedback.php:1898
 msgid "The forms below are feedback about the program itself. They are not part of your report, they are not marked, and your institution does not see them, so please say what you actually think. The one exception is the permissions box at the end of the last form: it asks what your institution may put in its own semester report, and nothing from it is shared unless you say yes."
 msgstr ""
 
 #. translators: %s: the reason the record could not be read.
 #: includes/modules/class-wpcpm-student-feedback.php:1202
-#: includes/modules/class-wpcpm-student-feedback.php:1907
+#: includes/modules/class-wpcpm-student-feedback.php:1903
 #, php-format
 msgid "Your earlier answers could not be loaded just now: %s Anything you have already sent is safe. Try reloading the page before filling these in again."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1227
-#: includes/modules/class-wpcpm-student-feedback.php:1923
+#: includes/modules/class-wpcpm-student-feedback.php:1919
 msgid "The next form appears once you have answered everything in this one. There is no rush: they are asked at different points in the program."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1328
-#: includes/modules/class-wpcpm-student-feedback.php:1965
+#: includes/modules/class-wpcpm-student-feedback.php:1961
 msgid "all answered"
 msgstr ""
 
 #. translators: 1: number of questions answered, 2: number of questions being asked.
 #: includes/modules/class-wpcpm-student-feedback.php:1331
-#: includes/modules/class-wpcpm-student-feedback.php:1968
+#: includes/modules/class-wpcpm-student-feedback.php:1964
 #, php-format
 msgid "%1$s of %2$s answered"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1353
-#: includes/modules/class-wpcpm-student-feedback.php:1995
+#: includes/modules/class-wpcpm-student-feedback.php:1991
 msgid "Sending…"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1370
-#: includes/modules/class-wpcpm-student-feedback.php:2007
+#: includes/modules/class-wpcpm-student-feedback.php:2003
 msgid "This is the student's own feedback, so it is shown here but not editable."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1387
-#: includes/modules/class-wpcpm-student-feedback.php:2021
+#: includes/modules/class-wpcpm-student-feedback.php:2017
 msgid "The same three, every time"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1388
-#: includes/modules/class-wpcpm-student-feedback.php:2022
+#: includes/modules/class-wpcpm-student-feedback.php:2018
 msgid "Asked at each stage on the same scale, so your answers can be read as a line rather than as three separate snapshots."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1403
-#: includes/modules/class-wpcpm-student-feedback.php:2034
+#: includes/modules/class-wpcpm-student-feedback.php:2030
 msgid "This stage"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1423
-#: includes/modules/class-wpcpm-student-feedback.php:2048
+#: includes/modules/class-wpcpm-student-feedback.php:2044
 msgid "Permissions"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1424
-#: includes/modules/class-wpcpm-student-feedback.php:2049
+#: includes/modules/class-wpcpm-student-feedback.php:2045
 msgid "Optional, and separate from the feedback above. These are the only answers on this page that anyone outside the program sees, and only if you say yes. Leaving them blank changes nothing about your report or your place on the program."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1436
-#: includes/modules/class-wpcpm-student-feedback.php:2052
+#: includes/modules/class-wpcpm-student-feedback.php:2048
 msgid "Only the student can answer these. Their answers are shown here so you can see what they said."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-feedback.php:1450
-#: includes/modules/class-wpcpm-student-feedback.php:2067
+#: includes/modules/class-wpcpm-student-feedback.php:2063
 msgid "Save my answers"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2233
+#: includes/modules/class-wpcpm-student-feedback.php:2229
 msgid "You cannot fill in that feedback form."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2761
+#: includes/modules/class-wpcpm-student-feedback.php:2757
 msgid "Thank you. Your answers have been sent. You can change them at any time."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2763
+#: includes/modules/class-wpcpm-student-feedback.php:2759
 msgid "Your other answers have been sent. The ones marked below need a change."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2764
+#: includes/modules/class-wpcpm-student-feedback.php:2760
 msgid "Nothing was filled in, so nothing was sent."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2765
+#: includes/modules/class-wpcpm-student-feedback.php:2761
 msgid "Airtable did not take your answers. They are still in the form below: send it again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2767
+#: includes/modules/class-wpcpm-student-feedback.php:2763
 msgid "Your answers were not sent just now. They are still in the form below: send it again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2768
+#: includes/modules/class-wpcpm-student-feedback.php:2764
 msgid "Your feedback could not be matched to your program record, so nothing was sent."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2769
+#: includes/modules/class-wpcpm-student-feedback.php:2765
 msgid "That form does not exist."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-feedback.php:2773
+#: includes/modules/class-wpcpm-student-feedback.php:2769
 msgid "The permission answers are the student's own to give, so they were not saved. Anything else on the form was."
 msgstr ""
 
@@ -46002,11 +46002,11 @@ msgid "The same student sent an interest for the same institution in the 30 days
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-interests-tab.php:482
-msgid "The student was sent no acknowledgement: the day's limit on emails was reached."
+msgid "The student was sent no email: the day's limit on emails was reached."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-interests-tab.php:483
-msgid "The acknowledgement to the student could not be handed off."
+msgid "The email to the student could not be handed off."
 msgstr ""
 
 #. translators: 1: the date and time the state was changed, 2: the name of the Administrator who changed it.
@@ -47203,12 +47203,12 @@ msgstr ""
 msgid "The team list has not been read from Airtable yet. Run a sync and this becomes editable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3520
+#: includes/modules/class-wpcpm-student-report-form.php:3516
 msgid "You cannot fill in that report form."
 msgstr ""
 
 #. translators: 1: the total of hours saved, 2: the smaller total the student typed.
-#: includes/modules/class-wpcpm-student-report-form.php:3713
+#: includes/modules/class-wpcpm-student-report-form.php:3709
 #, php-format
 msgid "You had %1$s hour. Is %2$s your new total?"
 msgid_plural "You had %1$s hours. Is %2$s your new total?"
@@ -47216,7 +47216,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: the number of hours the student typed, 2: the saved total with that number added.
-#: includes/modules/class-wpcpm-student-report-form.php:3721
+#: includes/modules/class-wpcpm-student-report-form.php:3717
 #, php-format
 msgid "To add %1$s hour, go back and type %2$s."
 msgid_plural "To add %1$s hours, go back and type %2$s."
@@ -47224,100 +47224,100 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the total of hours the student typed.
-#: includes/modules/class-wpcpm-student-report-form.php:3731
+#: includes/modules/class-wpcpm-student-report-form.php:3727
 #, php-format
 msgid "Change my total to %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3798
+#: includes/modules/class-wpcpm-student-report-form.php:3794
 msgid "Enter the address of your WordPress.org profile page, or your username alone."
 msgstr ""
 
 #. translators: 1: the smallest number the answer takes, 2: the largest.
-#: includes/modules/class-wpcpm-student-report-form.php:4655
+#: includes/modules/class-wpcpm-student-report-form.php:4651
 #, php-format
 msgid "Write a number from %1$s to %2$s."
 msgstr ""
 
 #. translators: %s: the highest number on the scale.
-#: includes/modules/class-wpcpm-student-report-form.php:4668
+#: includes/modules/class-wpcpm-student-report-form.php:4664
 #, php-format
 msgid "Choose a rating from 1 to %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:4674
+#: includes/modules/class-wpcpm-student-report-form.php:4670
 msgid "Choose one of the options in the list."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:4682
+#: includes/modules/class-wpcpm-student-report-form.php:4678
 msgid "Write the date as YYYY-MM-DD."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:4699
+#: includes/modules/class-wpcpm-student-report-form.php:4695
 msgid "Write the number only, such as 85."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:4708
+#: includes/modules/class-wpcpm-student-report-form.php:4704
 msgid "The hours were not saved. Write the number of hours only, such as 12."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5230
+#: includes/modules/class-wpcpm-student-report-form.php:5226
 msgid "You cannot change that report form."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5508
+#: includes/modules/class-wpcpm-student-report-form.php:5504
 msgid "Your report form is saved, and your mentor can see it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5509
+#: includes/modules/class-wpcpm-student-report-form.php:5505
 msgid "Nothing was submitted, so nothing changed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5510
+#: includes/modules/class-wpcpm-student-report-form.php:5506
 msgid "Your record could not be found in the program data, so there is nothing to save to."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5511
+#: includes/modules/class-wpcpm-student-report-form.php:5507
 msgid "Airtable did not take your report. Your answers are still in the form below: save it again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5513
+#: includes/modules/class-wpcpm-student-report-form.php:5509
 msgid "Your report was not saved just now. Your answers are still in the form below: save it again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5515
+#: includes/modules/class-wpcpm-student-report-form.php:5511
 msgid "The rest was saved. The answers marked below need a change."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5516
+#: includes/modules/class-wpcpm-student-report-form.php:5512
 msgid "Nothing was saved. The answers marked below need a change."
 msgstr ""
 
 #. translators: 1: the least width in pixels, 2: the longest side in pixels, 3: the size ceiling in kilobytes.
-#: includes/modules/class-wpcpm-student-report-form.php:5523
+#: includes/modules/class-wpcpm-student-report-form.php:5519
 #, php-format
 msgid "Saved, except for one or more screenshots. A screenshot has to be a PNG, JPEG or WebP picture, at least %1$d pixels wide, with no side longer than %2$d pixels, and no more than %3$d KB. Export it again and try that one on its own."
 msgstr ""
 
 #. translators: %d: how many screenshots a student may upload in a day.
-#: includes/modules/class-wpcpm-student-report-form.php:5533
+#: includes/modules/class-wpcpm-student-report-form.php:5529
 #, php-format
 msgid "Your answers were saved, but the screenshots were not: this site takes %d screenshot uploads per student per day, and today's are used up. They will be accepted again tomorrow."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5537
+#: includes/modules/class-wpcpm-student-report-form.php:5533
 msgid "That screenshot is removed, here and from the program records."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5538
+#: includes/modules/class-wpcpm-student-report-form.php:5534
 msgid "That screenshot is removed from the program records, but this site could not delete its own copy, so it is still shown here. Press Remove again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5539
+#: includes/modules/class-wpcpm-student-report-form.php:5535
 msgid "The screenshot was left in place: the program records could not be told to drop it. Try again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:5540
+#: includes/modules/class-wpcpm-student-report-form.php:5536
 msgid "There is no screenshot of yours on that question, so there was nothing to remove."
 msgstr ""
 
@@ -49623,14 +49623,14 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:111
 #: includes/modules/class-wpcpm-tutor-card.php:174
-#: includes/modules/class-wpcpm-tutor-card.php:659
+#: includes/modules/class-wpcpm-tutor-card.php:660
 #: includes/tools/class-wpcpm-handbook-assistant.php:169
 msgid "That did not work. Try again in a moment."
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:118
 #: includes/modules/class-wpcpm-tutor-card.php:179
-#: includes/modules/class-wpcpm-tutor-card.php:662
+#: includes/modules/class-wpcpm-tutor-card.php:663
 #: includes/tools/class-wpcpm-handbook-assistant.php:162
 #: includes/tools/class-wpcpm-handbook-assistant.php:1419
 msgid "Send"
@@ -49696,29 +49696,29 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:536
 #: includes/modules/class-wpcpm-tutor-card.php:537
-#: includes/modules/class-wpcpm-tutor-card.php:658
+#: includes/modules/class-wpcpm-tutor-card.php:659
 msgid "Not from the program's guides"
 msgstr ""
 
 #. translators: 1: how many messages the student has left today, 2: how many they may send a day.
-#: includes/modules/class-wpcpm-tutor-card.php:611
+#: includes/modules/class-wpcpm-tutor-card.php:612
 #, php-format
 msgid "%1$d of %2$d message left today"
 msgid_plural "%1$d of %2$d messages left today"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:656
+#: includes/modules/class-wpcpm-tutor-card.php:657
 msgid "The AI Mentor is thinking..."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:660
+#: includes/modules/class-wpcpm-tutor-card.php:661
 #: includes/tools/class-wpcpm-handbook-assistant.php:160
 #: includes/tools/class-wpcpm-handbook-assistant.php:1415
 msgid "Send this to your mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:661
+#: includes/modules/class-wpcpm-tutor-card.php:662
 #: includes/tools/class-wpcpm-handbook-assistant.php:161
 #: includes/tools/class-wpcpm-handbook-assistant.php:1417
 msgid "Anything your mentor should know?"
@@ -49832,7 +49832,7 @@ msgid "Tool name"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-store.php:492
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:669
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:670
 msgid "Tool call"
 msgstr ""
 
@@ -49913,21 +49913,21 @@ msgstr[1] ""
 msgid "The AI Mentor has answered all the messages it can today and is back tomorrow. For anything urgent, ask your mentor or the WordPress Credits Slack channel."
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:1247
+#: includes/modules/class-wpcpm-tutor.php:1253
 #: includes/tools/class-wpcpm-ai-call.php:843
 msgid "the AI service gave no usable reply"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:1575
 #: includes/modules/class-wpcpm-tutor.php:1581
+#: includes/modules/class-wpcpm-tutor.php:1587
 msgid "(link removed)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:1576
+#: includes/modules/class-wpcpm-tutor.php:1582
 msgid "(email removed)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor.php:1644
+#: includes/modules/class-wpcpm-tutor.php:1650
 msgid "The AI Mentor could not answer just now, so here are the parts of the guides that match your message."
 msgstr ""
 
@@ -50795,19 +50795,19 @@ msgctxt "a source of an answer"
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-answer.php:1158
+#: includes/tools/class-wpcpm-handbook-answer.php:1163
 msgid "the reply was not the JSON that was asked for"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-answer.php:1363
+#: includes/tools/class-wpcpm-handbook-answer.php:1368
 msgid "you have asked a lot of questions in the last hour"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-answer.php:1371
+#: includes/tools/class-wpcpm-handbook-answer.php:1376
 msgid "you have asked a lot of questions today"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-answer.php:1378
+#: includes/tools/class-wpcpm-handbook-answer.php:1383
 msgid "the assistant has reached its daily limit"
 msgstr ""
 

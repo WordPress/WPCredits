@@ -536,7 +536,7 @@ final class WPCPM_Tutor_Card {
 				? WPCPM_UI::intro( __( 'Not from the program\'s guides', 'wpcredits-program-manager' ), 'muted', '', '', 'wpcpm-tutor__unsourced' )
 				: '<p class="wpcpm-student__note wpcpm-tutor__unsourced">' . esc_html__( 'Not from the program\'s guides', 'wpcredits-program-manager' ) . '</p>';
 
-			$out .= '<div class="wpcpm-tutor__reply"><span class="screen-reader-text">' . esc_html__( 'AI Mentor', 'wpcredits-program-manager' ) . '</span>' . self::text( (string) $turn['reply']['body'] );
+			$out .= '<div class="wpcpm-tutor__reply"><span class="screen-reader-text">' . esc_html__( 'AI Mentor', 'wpcredits-program-manager' ) . '</span>' . self::text( (string) $turn['reply']['body'], true );
 			$out .= '' !== $sources ? $sources : $unsourced;
 			$out .= '</div>';
 		}
@@ -548,13 +548,14 @@ final class WPCPM_Tutor_Card {
 	 * What was said, as text: escaped, in a pre, which wraps and keeps each line break (the style) and is
 	 * one of the elements core's `wptexturize()` skips, so a `--`, a `...` or a hyphen between spaces is
 	 * shown as it was typed (the dashboards are blocks, rendered before `wptexturize()` runs on the page).
-	 * The script draws a new reply as the same element.
+	 * The script draws a new reply as the same element. A page of the site that a reply names is a link to it.
 	 *
-	 * @param string $body The message or the reply.
+	 * @param string $body  The message or the reply.
+	 * @param bool   $reply Whether it is the AI Mentor's: a person's own words stay as they typed them.
 	 * @return string Escaped markup.
 	 */
-	private static function text( string $body ): string {
-		return '<pre class="wpcpm-tutor__text">' . esc_html( $body ) . '</pre>';
+	private static function text( string $body, bool $reply = false ): string {
+		return '<pre class="wpcpm-tutor__text">' . ( $reply ? WPCPM_Answer_Links::html( $body ) : esc_html( $body ) ) . '</pre>';
 	}
 
 	/**

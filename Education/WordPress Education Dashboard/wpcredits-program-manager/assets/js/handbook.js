@@ -181,6 +181,9 @@
 	 * in the panel next. No count of the seconds, and no bar that pretends to know how far along it is.
 	 */
 	function working() {
+		var greeting = body.querySelector( '.wpcpm-greeting' );
+		var from = greeting && window.wpcpmWaiting ? window.wpcpmWaiting.place( greeting ) : null;
+
 		body.innerHTML = '';
 
 		var label = document.createElement( 'p' );
@@ -190,7 +193,7 @@
 		body.appendChild( label );
 
 		// With nothing drawn for the eye, the line stays there for everybody.
-		if ( window.wpcpmWaiting && window.wpcpmWaiting.start( body, strings.waiting ) ) {
+		if ( window.wpcpmWaiting && window.wpcpmWaiting.start( body, strings.waiting, { sky: body, from: from } ) ) {
 			label.className = 'screen-reader-text';
 		}
 	}

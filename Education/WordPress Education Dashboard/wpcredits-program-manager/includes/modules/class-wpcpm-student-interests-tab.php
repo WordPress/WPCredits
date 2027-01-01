@@ -479,8 +479,8 @@ class WPCPM_Student_Interests_Tab {
 			'links'        => __( 'It holds several links.', 'wpcredits-program-manager' ),
 			'site-ceiling' => __( 'More than 40 arrived that day.', 'wpcredits-program-manager' ),
 			'duplicate'    => __( 'The same student sent an interest for the same institution in the 30 days before.', 'wpcredits-program-manager' ),
-			'mail-ceiling' => __( 'The student was sent no acknowledgement: the day\'s limit on emails was reached.', 'wpcredits-program-manager' ),
-			'mail-failed'  => __( 'The acknowledgement to the student could not be handed off.', 'wpcredits-program-manager' ),
+			'mail-ceiling' => __( 'The student was sent no email: the day\'s limit on emails was reached.', 'wpcredits-program-manager' ),
+			'mail-failed'  => __( 'The email to the student could not be handed off.', 'wpcredits-program-manager' ),
 		);
 	}
 

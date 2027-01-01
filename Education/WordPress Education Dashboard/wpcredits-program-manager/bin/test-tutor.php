@@ -332,6 +332,11 @@ require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
 require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-waiting.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
+function home_url( $path = '' ) { return 'https://example.test' . $path; }
+/** No page of the site is published here: bin/test-answer-links.php has the links' own checks. */
+function url_to_postid( $url ) { return 0; }
+function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); }
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-answer-links.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php';
 

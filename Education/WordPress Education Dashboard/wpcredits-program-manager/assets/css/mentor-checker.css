@@ -4,12 +4,6 @@
  * sheet is loaded after. It is used on the Administrator Dashboard, and in wp-admin while the dashboard has no page.
  */
 
-/* ---------- What stands in the way, in amber, on the message's own shape ---------- */
-
-.wpcpm-dashboard__message--warning {
-	border-color: var( --wpcpm-f-amber );
-}
-
 /* ---------- The last check, the button and its progress ---------- */
 
 .wpcpm-checker-run .wpcpm-ui-intro {
@@ -168,20 +162,6 @@
 }
 
 .wpcpm-wrap--checker .wpcpm-dashboard__message {
-	background: #fff;
-	border-inline-start: 4px solid var( --wpcpm-f-brand );
 	margin-bottom: 0;
-	padding: 12px;
 }
 
-.wpcpm-wrap--checker .wpcpm-dashboard__message--success {
-	border-color: var( --wpcpm-f-green );
-}
-
-.wpcpm-wrap--checker .wpcpm-dashboard__message--warning {
-	border-color: var( --wpcpm-f-amber );
-}
-
-.wpcpm-wrap--checker .wpcpm-dashboard__message--error {
-	border-color: var( --wpcpm-f-red );
-}

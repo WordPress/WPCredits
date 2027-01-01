@@ -95,7 +95,7 @@ foreach ( array(
 	'tracks/class-wpcpm-tracks', 'tracks/class-wpcpm-track-definition', 'modules/class-wpcpm-countries', 'modules/class-wpcpm-institution-areas', 'class-wpcpm-form-errors', 'class-wpcpm-guide-jobs', 'class-wpcpm-icons',
 	'class-wpcpm-ui', 'class-wpcpm-dashboard-card', 'class-wpcpm-settings-rows', 'class-wpcpm-settings-screen', 'modules/class-wpcpm-mentor-checker-cards', 'modules/class-wpcpm-settings-cards', 'modules/class-wpcpm-settings-view', 'modules/class-wpcpm-help-folds', 'modules/class-wpcpm-help-settings',
 	'class-wpcpm-admin-redirects', 'tools/class-wpcpm-guide-text', 'tools/class-wpcpm-guide-index', 'tools/class-wpcpm-guide-search', 'tools/class-wpcpm-guide-sources', 'tools/class-wpcpm-ai-call',
-	'tools/class-wpcpm-handbook-answer', 'tools/class-wpcpm-handbook-assistant', 'modules/class-wpcpm-tutor-store', 'modules/class-wpcpm-tutor', 'tools/class-wpcpm-tool', 'tools/class-wpcpm-handbook',
+	'tools/class-wpcpm-answer-links', 'tools/class-wpcpm-handbook-answer', 'tools/class-wpcpm-handbook-assistant', 'modules/class-wpcpm-tutor-store', 'modules/class-wpcpm-tutor', 'tools/class-wpcpm-tool', 'tools/class-wpcpm-handbook',
 ) as $file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $file . '.php';
 }
@@ -602,7 +602,7 @@ $html = page();
 $css  = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/settings.css' );
 ck( 'Rebuild the index says when the site reads the guides by itself', false !== strpos( plain( part( $html, $how ) ), 'Reads every guide, the FAQ and the handbook again. The site also does it by itself: a guide or the FAQ when it is saved, the handbook once a day.' ), true );
 ck( 'and stands apart from the handbook\'s fold: under the line every such fold ends with, and further from it than what belongs to a fold', array( 1 === preg_match( '#</details><form class="wpcpm-settings__rebuild"#', part( $html, $how ) ), preg_match( '#\n\.wpcpm-settings \.wpcpm-ui-fold--inner \+ \.wpcpm-settings__rebuild \{\s*margin-top: var\( --wpcpm-f-apart \);\s*\}#', $css ) ), array( true, 1 ) );
-ck( 'a message is green, amber or red by what it says, as on the other pages of the dashboard', array_map( static function ( $tone ) use ( $css ) { return preg_match( '#\.wpcpm-administrator--settings\.wpcpm-ui-on \[data-wpcpm-card-message\]\.is-' . $tone . ' \{\s*border-inline-start-color: var\( --#', $css ); }, array( 'success', 'warning', 'error' ) ), array( 1, 1, 1 ) );
+ck( 'a message takes its look from the parts, as on the other pages of the dashboard', false !== strpos( $css, 'data-wpcpm-card-message' ), false );
 ck( 'the persona\'s box is the first thing in its fold, so no space is left for something before it', 1 === preg_match( '#How the AI Mentor speaks(?:(?!</summary>).)*</summary><div class="wpcpm-ui-fold__body"><div class="wpcpm-ui-field#s', part( $html, $mentor ) ), true );
 ck( 'two numbers in a row stand on one line when a name takes two', preg_match( '#\n\.wpcpm-settings__row \{\s*align-items: end;\s*\}#', $css ), 1 );
 ck( 'each Save says from when it applies, and what a wrong model costs', array( false !== strpos( plain( part( $html, $mentor ) ), 'It applies from the next message on. If a change would cost students their AI Mentor notes, you are asked first.' ), false !== strpos( plain( part( $html, $how ) ), 'It applies from the next question on. If the provider does not offer the model, students lose the AI Mentor until you save one that it offers.' ), strpos( $html, 'It counts from' ) ), array( true, true, false ) );

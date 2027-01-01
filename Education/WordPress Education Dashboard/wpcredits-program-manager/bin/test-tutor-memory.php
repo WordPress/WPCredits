@@ -478,6 +478,7 @@ require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
 require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-answer-links.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php' ) ) {
 	require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php';

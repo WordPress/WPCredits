@@ -60,38 +60,10 @@
 	opacity: 0.72;
 }
 
-/* Every outcome of a handler that has just run, whichever card prints it: one look, the Administrator
-   Dashboard's messages' (`.wpcpm-dashboard__message`, assets/css/administrator.css, and the theme's two
-   colors on that page). Each is printed by `WPCPM_Dashboard_Card::message()`, which marks it
-   `data-wpcpm-card-message` beside the card's own class, so the mark is what is dressed here: a card
-   added later, the sponsors' events among them, takes the look without a list to remember. The bar is
-   on the logical start, as the page's own were, so it stays one color in a right-to-left locale; the
-   tone is never the color alone, the sentence says it (Institution Dashboard, Task 23). Keyed on the root's
-   three classes (0,4,0): the theme's sheet prints after this one and dresses some of these classes at 0,3,0
-   (`.wpc-dashboard-page .wpcpm-sevent__message.is-success`, a tinted box), which a 0,3,0 rule here would lose
-   on the tie (Task 23, fix round 1). Not keyed on the frame: in the layout harness the frame's class sits on the
-   root itself. */
+/* An outcome on this page stands 16px over what follows it, whatever the theme says of the class it has. Its look is
+   every outcome's (parts.css). Keyed on the root's three classes (0,4,0), over the theme's 0,3,0 rules. */
 .wpcpm-dashboard.wpcpm-institution.wpcpm-ui-on [data-wpcpm-card-message] {
-	background: none;
-	border: 0;
-	border-inline-start: 4px solid currentColor;
-	border-radius: 0;
 	margin: 0 0 16px;
-	padding: 12px 16px;
-}
-
-.wpcpm-dashboard.wpcpm-institution.wpcpm-ui-on [data-wpcpm-card-message].is-success {
-	border-inline-start-color: var( --wpc-green, #1a7f37 );
-}
-
-.wpcpm-dashboard.wpcpm-institution.wpcpm-ui-on [data-wpcpm-card-message].is-error {
-	border-inline-start-color: var( --wpc-red, #b32d2e );
-}
-
-/* The warning tone (Institutions off Airtable, release 2, Task 15 fix round 2: a save kept in part, the question before
-   a move out of the talks), on the amber the status tags use. */
-.wpcpm-dashboard.wpcpm-institution.wpcpm-ui-on [data-wpcpm-card-message].is-warning {
-	border-inline-start-color: var( --wpcpm-f-amber );
 }
 
 /* -------------------------------------------------------------------------
@@ -211,31 +183,6 @@
 	padding-top: 0;
 }
 
-.wpcpm-import__message {
-	background: var( --wpcpm-surface );
-	border: 1px solid var( --wpcpm-border );
-	border-inline-start-width: 4px;
-	border-radius: var( --wpcpm-radius );
-	margin: 0 0 1.5em;
-	padding: 1em 1.25em;
-}
-
-/* The tone of an outcome on its leading border (1.123.58, IDB-09): the agreement panel's, the
-   import's and the semester report's messages print through `WPCPM_Dashboard_Card::message()`,
-   and take the two colors the People card's messages take, on the same logical side, so the bar
-   stays one color in a right-to-left locale. Never the color alone: the sentence says which it is. */
-.wpcpm-agreement-panel__message.is-success,
-.wpcpm-import__message.is-success,
-.wpcpm-report-card__message.is-success {
-	border-inline-start-color: #1a7f37;
-}
-
-.wpcpm-agreement-panel__message.is-error,
-.wpcpm-import__message.is-error,
-.wpcpm-report-card__message.is-error {
-	border-inline-start-color: #b32d2e;
-}
-
 /* -------------------------------------------------------------------------
  * A refused form, on every card of the page.
  *
@@ -246,15 +193,15 @@
 
 /*
  * A refused form's summary (`WPCPM_Form_Errors::summary()`, 1.123.58): the count of answers to change
- * and a link to each, bordered on the leading edge as the outcome of an attempt is, and outlined when
- * assets/js/forms.js moves the focus to it on load. A card's outcome takes the same outline.
+ * and a link to each. assets/js/forms.js moves the focus to it on load.
  */
 .wpcpm-errors {
-	border: 1px solid var( --wpcpm-border );
-	border-inline-start-width: 4px;
-	border-radius: var( --wpcpm-radius );
+	background: var( --wpc-red-tint, #fff6f5 );
+	border: 1px solid var( --wpc-red-border, #daa39b );
+	border-radius: 2px;
+	color: var( --wpc-ink, #1e1e1e );
 	margin: 0 0 1.5em;
-	padding: 0.75em 1em;
+	padding: 12px 16px;
 }
 
 .wpcpm-errors__title {
@@ -267,10 +214,10 @@
 	padding-inline-start: 1.25em;
 }
 
+/* forms.js moves the focus here so that a screen reader says it. There is nothing to press on it: no frame. */
 .wpcpm-errors:focus,
 [data-wpcpm-card-message]:focus {
-	outline: 2px solid currentColor;
-	outline-offset: 2px;
+	outline: none;
 }
 
 /* What is wrong with one answer, beside its control (1.123.58). Never color alone: the field is

@@ -1055,11 +1055,7 @@ class WPCPM_Mentor_Notes {
 		);
 
 		if ( isset( $messages[ $status ] ) ) {
-			printf(
-				'<p class="wpcpm-notes__message is-%1$s" role="status">%2$s</p>',
-				esc_attr( $messages[ $status ][0] ),
-				esc_html( $messages[ $status ][1] )
-			);
+			echo WPCPM_Dashboard_Card::message( $messages[ $status ][0], $messages[ $status ][1], 'wpcpm-notes__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
 		}
 
 		$can_add = self::can_add_note( $student_record, $mentor_id );

@@ -194,20 +194,6 @@
 	margin-top: var( --wpcpm-f-block );
 }
 
-/* A card's message in the color of what it says, as on the Sponsors and Talks pages (administrator.css). */
-
-.wpcpm-dashboard.wpcpm-administrator--settings.wpcpm-ui-on [data-wpcpm-card-message].is-success {
-	border-inline-start-color: var( --wpc-green, #1a7f37 );
-}
-
-.wpcpm-dashboard.wpcpm-administrator--settings.wpcpm-ui-on [data-wpcpm-card-message].is-warning {
-	border-inline-start-color: var( --wpcpm-f-amber );
-}
-
-.wpcpm-dashboard.wpcpm-administrator--settings.wpcpm-ui-on [data-wpcpm-card-message].is-error {
-	border-inline-start-color: var( --wpc-red, #b32d2e );
-}
-
 /* The button Rebuild the index is a form of its own, for both lists over it. The last list ends with a hairline; the
    button stands 24px under it, not the 16px of what belongs to a list. */
 

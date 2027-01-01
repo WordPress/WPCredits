@@ -331,7 +331,7 @@ final class WPCPM_Mentor_Checker_View {
 	 * @return string Escaped markup.
 	 */
 	private static function warning( string $text, string $link = '' ): string {
-		return '<p class="wpcpm-dashboard__message wpcpm-dashboard__message--warning">' . esc_html( $text ) . ( '' === $link ? '' : ' ' . $link ) . '</p>';
+		return '<p class="wpcpm-dashboard__message wpcpm-dashboard__message--warning is-warning" data-wpcpm-said>' . esc_html( $text ) . ( '' === $link ? '' : ' ' . $link ) . '</p>';
 	}
 
 	/**

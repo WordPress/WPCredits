@@ -2011,7 +2011,7 @@ ck( 'what the form\'s checks raised is said in a sentence each, and a signal wit
 		false !== strpos( $evil_row, '<p class="wpcpm-sreg-outcome"><strong>Held</strong></p>' ),
 		false !== strpos( $evil_row, '<p class="wpcpm-sreg-mail">It holds several links.</p>' ),
 		false !== strpos( $evil_row, '<p class="wpcpm-sreg-mail">The same student sent an interest for the same institution in the 30 days before.</p>' ),
-		false !== strpos( $evil_row, '<p class="wpcpm-sreg-mail">The student was sent no acknowledgement: the day&#039;s limit on emails was reached.</p>' ),
+		false !== strpos( $evil_row, '<p class="wpcpm-sreg-mail">The student was sent no email: the day&#039;s limit on emails was reached.</p>' ),
 		false !== strpos( $evil_row, '<p class="wpcpm-sreg-mail">something&lt;new&gt;</p>' ),
 	),
 	array( true, true, true, true, true ) );

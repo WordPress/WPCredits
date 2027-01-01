@@ -637,7 +637,8 @@ final class WPCPM_Tutor_Transcripts_View {
 		}
 
 		// A pre, which core's `wptexturize()` skips, so a `--` or a `...` is shown as it was typed.
-		$html  = '<pre class="wpcpm-tutor__text">' . esc_html( (string) $row['body'] ) . '</pre>';
+		$body  = WPCPM_Tutor_Store::ROLE_STUDENT === $row['role'] ? esc_html( (string) $row['body'] ) : WPCPM_Answer_Links::html( (string) $row['body'] );
+		$html  = '<pre class="wpcpm-tutor__text">' . $body . '</pre>';
 		$list  = '';
 		$shown = 0;
 

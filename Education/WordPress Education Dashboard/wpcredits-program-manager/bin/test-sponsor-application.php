@@ -3618,7 +3618,9 @@ $u_details = static function ( $id, $mode ) {
 // (Task 18b); the opened application keeps its own drawing of the same three. Approve's question no longer names the
 // Sponsors screen, which leaves wp-admin (1.123.143): with those words put back it is the drawing before.
 $u_said_before = static function ( $html ) {
-	return str_replace( 'The record can be edited afterward.', 'The record can be edited on the Sponsors screen afterward.', $html );
+	// The word acknowledgement left the Administrators' pages in 1.123.177.
+	$old = array( 'They get a short email with no reason in it, and your note' => 'They get a short acknowledgement with no reason in it, and your note', 'The applicant got the same email as any other does, and none' => 'The applicant was acknowledged exactly as any other was, and none' );
+	return strtr( $html, $old + array( 'The record can be edited afterward.' => 'The record can be edited on the Sponsors screen afterward.' ) );
 };
 ck( 'the opened application on the Sponsors screen and its decisions under "Where it is decided" are the ones drawn before Task 13d, and the same while the dashboard is on', array(
 	md5( u_steady( $u_said_before( $u_open( $u_new, 'admin' ) ) ) ),
@@ -3654,7 +3656,7 @@ $u_expect = static function ( $id, $name, $email, $test, $reopen, $question = ''
 	$out = array(
 		'wpcpm_sapp_approve' => $u_form( $id, 'wpcpm_sapp_approve', array(), array( 'wpcpm_test=1' . ( $test ? ' checked' : '' ) ), 'Create a sponsor record with Status Approved and a site account for ' . $name . ', and email a password-set link to ' . $email . '? The record can be edited afterward. If Test sponsor is ticked, the sponsor is approved as a test sponsor: it is left out of the Partners page, the logo strip, the handbook listing and the public feed, its offers, posts and events are shown to no student or mentor, and its own accounts still see its Sponsor Dashboard.' ),
 		'wpcpm_sapp_info'    => $u_form( $id, 'wpcpm_sapp_info', array( 'wpcpm_question maxlength=2000 minlength=10 required=yes holds=' . $question ) ),
-		'wpcpm_sapp_reject'  => $u_form( $id, 'wpcpm_sapp_reject', array( 'wpcpm_reason maxlength=2000 minlength= required=no holds=' . $reason ), array(), 'Reject the application from ' . $name . '? They get a short acknowledgement with no reason in it, and your note stays on this site.' ),
+		'wpcpm_sapp_reject'  => $u_form( $id, 'wpcpm_sapp_reject', array( 'wpcpm_reason maxlength=2000 minlength= required=no holds=' . $reason ), array(), 'Reject the application from ' . $name . '? They get a short email with no reason in it, and your note stays on this site.' ),
 	);
 	if ( $reopen ) {
 		$out['wpcpm_sapp_reopen'] = $u_form( $id, 'wpcpm_sapp_reopen' );
@@ -3741,7 +3743,7 @@ ck( 'Reject opens its panel: the label "Why, for the next Administrator who read
 	$u_x->evaluate( 'string(//textarea[@id="wpcpm_reason-' . $u_held . '"]/@required)' ),
 	u_buttons( $u_x, '//div[@id="' . $u_area . '-reject-panel"]//button' ),
 	$u_x->evaluate( 'string(//div[@id="' . $u_area . '-reject-panel"]//button[@type="submit"]/@data-wpcpm-confirm)' ),
-), array( 'Why, for the next Administrator who reads this Optional', 'It is never sent to the applicant.', '', array( 'danger: Reject the application', 'quiet: Cancel' ), 'Reject the application from Parts Held Co? They get a short acknowledgement with no reason in it, and your note stays on this site.' ) );
+), array( 'Why, for the next Administrator who reads this Optional', 'It is never sent to the applicant.', '', array( 'danger: Reject the application', 'quiet: Cancel' ), 'Reject the application from Parts Held Co? They get a short email with no reason in it, and your note stays on this site.' ) );
 ck( 'nothing is open before it is asked for, and none of today\'s form or note classes is printed', array(
 	$u_x->query( '//*[@data-wpcpm-open]' )->length,
 	strpos( $u_on['held'], 'wpcpm-app-action"' ),
@@ -4030,7 +4032,7 @@ $again   = submit( answers(), array( 'token' => $token ) );
 $GLOBALS['mail_fails'] = false;
 ck( 'an acknowledgement the mail server refuses leaves the application stored and new, marked mail-failed and not as past the limit, and the applicant is told plainly', array( count( stored() ), get_post_meta( only_row()->ID, WPCPM_Sponsor_Application::META_STATE, true ), get_post_meta( only_row()->ID, WPCPM_Sponsor_Application::META_SIGNALS, true ), $refused['outcome'] ), array( 1, 'new', array( 'mail-failed' ), 'sent-quiet' ) );
 ck( 'a second press of the same form is told the same', $again['outcome'], 'sent-quiet' );
-ck( 'the queue has a sentence for it', WPCPM_Sponsor_Application::signal_labels()['mail-failed'] ?? '', 'The acknowledgement could not be handed off when it arrived, so no message was sent to the applicant.' );
+ck( 'the queue has a sentence for it', WPCPM_Sponsor_Application::signal_labels()['mail-failed'] ?? '', 'The email could not be handed off when it arrived, so no message was sent to the applicant.' );
 
 echo "\n-- a held application whose acknowledgement did not go -------------------\n";
 
@@ -4040,7 +4042,7 @@ echo "\n-- a held application whose acknowledgement did not go -----------------
 // leaves them out, and the opened application still lists them (r29, F4).
 reset_world();
 as_manager();
-$held_paragraph   = '<p>Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is.</p>';
+$held_paragraph   = '<p>Holding spares the Administrators a message and nothing more. The applicant got the same email as any other does, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is.</p>';
 $unsent_paragraph = '<p>Holding spares the Administrators a message and nothing more. None of these checks refused anything: each one holds a row for a person to look at, which is what this is.</p>';
 $held_rows        = array();
 foreach ( array(
@@ -4058,12 +4060,12 @@ foreach ( array(
 }
 $paragraph_of = static function ( $company ) use ( $held_rows, $held_paragraph, $unsent_paragraph ) {
 	$html = opened( $held_rows[ $company ] );
-	return array( false !== strpos( $html, $held_paragraph ), false !== strpos( $html, $unsent_paragraph ), false !== strpos( $html, 'The applicant was acknowledged' ) );
+	return array( false !== strpos( $html, $held_paragraph ), false !== strpos( $html, $unsent_paragraph ), false !== strpos( $html, 'The applicant got the same email as any other does' ) );
 };
 ck( 'F3: a held application marked mail-failed never says the applicant was acknowledged', array( $paragraph_of( 'Links Failed Example' ), $paragraph_of( 'Failed Only Example' ) ), array( array( false, true, false ), array( false, true, false ) ) );
 ck( 'F3: a held application marked mail-ceiling never says the applicant was acknowledged', array( $paragraph_of( 'Links Ceiling Example' ), $paragraph_of( 'Ceiling Only Example' ) ), array( array( false, true, false ), array( false, true, false ) ) );
 ck( 'F3: a held application with no mail signal keeps its paragraph word for word', array( $paragraph_of( 'Links Only Example' ), $paragraph_of( 'Nothing Example' ) ), array( array( true, false, true ), array( true, false, true ) ) );
-ck( 'F4: the mail signal stays in the opened application\'s list of signals', false !== strpos( opened( $held_rows['Links Failed Example'] ), '<li>The acknowledgement could not be handed off when it arrived, so no message was sent to the applicant.</li>' ), true );
+ck( 'F4: the mail signal stays in the opened application\'s list of signals', false !== strpos( opened( $held_rows['Links Failed Example'] ), '<li>The email could not be handed off when it arrived, so no message was sent to the applicant.</li>' ), true );
 ob_start();
 WPCPM_Sponsor_Application::render_queue( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors' );
 $held_lines = array();
@@ -4084,7 +4086,7 @@ $unsent_id             = seed_application();
 $GLOBALS['mail_fails'] = true;
 $unsent                = decide( 'handle_reject', $unsent_id, array( 'wpcpm_reason' => 'Their product is not GPL.' ) );
 $GLOBALS['mail_fails'] = false;
-ck( 'a rejection whose email the mail host refused rejects all the same, and says that nobody was told', array( flashed( $unsent ), get_post_meta( $unsent_id, WPCPM_Sponsor_Application::META_STATE, true ), WPCPM_Sponsor_Application::manager_messages()['sapp-reject-quiet'] ?? null ), array( 'sapp-reject-quiet', 'rejected', array( 'warning', 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.' ) ) );
+ck( 'a rejection whose email the mail host refused rejects all the same, and says that nobody was told', array( flashed( $unsent ), get_post_meta( $unsent_id, WPCPM_Sponsor_Application::META_STATE, true ), WPCPM_Sponsor_Application::manager_messages()['sapp-reject-quiet'] ?? null ), array( 'sapp-reject-quiet', 'rejected', array( 'warning', 'The application is rejected. No email could be sent: the application has no usable address, or the mail host refused the message.' ) ) );
 
 echo "\n-- the card's lists: the decided ones and what the checks noticed (1.123.143) --\n";
 

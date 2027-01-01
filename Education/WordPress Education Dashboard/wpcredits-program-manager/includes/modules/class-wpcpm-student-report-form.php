@@ -3496,11 +3496,7 @@ class WPCPM_Student_Report_Form {
 			return;
 		}
 
-		printf(
-			'<p class="wpcpm-calls__message wpcpm-calls__message--%1$s" role="status">%2$s</p>',
-			esc_attr( $message[0] ),
-			esc_html( $message[1] )
-		);
+		echo WPCPM_Dashboard_Card::message( $message[0], $message[1], 'wpcpm-calls__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
 	}
 
 	/*

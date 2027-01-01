@@ -645,6 +645,32 @@ async function handedOff() {
 		}
 	);
 
+	await scenario(
+		'a page of the site that a reply names is a link where it stands, and an address that is not one stays words',
+		{
+			text: 'Go to the Student interest form, or javascript:alert(1).',
+			links: [ { href: 'https://example.test/student-interest/', text: 'Student interest form', target: '_blank', rel: 'noopener noreferrer' } ],
+			own: 'Where? /student-interest/',
+		},
+		async () => {
+			const page = build( input.page, source );
+
+			page.press( 'Where? /student-interest/' );
+			page.answer( page.requests[ 0 ], 200, reply( 'Go to the Student interest form (/student-interest/), or javascript:alert(1).', { pieces: [
+				{ text: 'Go to the ', url: '' },
+				{ text: 'Student interest form', url: 'https://example.test/student-interest/' },
+				{ text: ', or ', url: '' },
+				{ text: 'javascript:alert(1)', url: 'javascript:alert(1)' },
+				{ text: '.', url: '' },
+			] } ) );
+			await settle();
+
+			const words = page.last().querySelector( '.wpcpm-tutor__reply' ).querySelector( '.wpcpm-tutor__text' );
+
+			return { text: textOf( words ), links: links( words ), own: textOf( page.last().querySelector( '.wpcpm-tutor__message' ).querySelector( '.wpcpm-tutor__text' ) ) };
+		}
+	);
+
 	const wait = ( page ) => page.qa( '.wpcpm-waiting' ).map( ( line ) => line.textContent );
 
 	await scenario(

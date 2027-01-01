@@ -51,28 +51,62 @@
 	margin: 0 0 0.75em;
 }
 
-/* What a program manager is told when the form is not being drawn for anybody else. */
+/* What an Administrator is told when the form is not being drawn for anybody else. */
 .wpcpm-application__notice {
-	background: var( --wpcpm-surface );
-	border: 1px solid var( --wpcpm-border );
-	border-inline-start-width: 4px;
-	border-radius: var( --wpcpm-radius );
+	background: var( --wpc-amber-tint, #fff7e1 );
+	border: 1px solid var( --wpc-amber-border, #d0b481 );
+	border-radius: 2px;
+	color: var( --wpc-ink, #1e1e1e );
 	margin: 0 0 1.5em;
-	padding: 0.75em 1em;
+	padding: 12px 16px;
 }
 
-/* The outcome of the last attempt. Bordered on the leading edge rather than filled, because a
-   solid warning colour a plugin picks cannot be known to read on the theme's background. */
+/* The outcome of the last attempt, in the look of every outcome on the dashboards (parts.css): the tint and the border of
+   its tone, ink words. The words say what happened, never the color alone. */
 .wpcpm-application__message {
-	border: 1px solid var( --wpcpm-border );
-	border-inline-start-width: 4px;
-	border-radius: var( --wpcpm-radius );
+	background: var( --wpc-brand-tint, #eff2ff );
+	border: 1px solid var( --wpc-brand-border, #c7d1ff );
+	border-radius: 2px;
+	color: var( --wpc-ink, #1e1e1e );
 	margin: 0 0 1.5em;
-	padding: 0.75em 1em;
+	padding: 12px 16px;
+	padding-inline-start: 48px;
+	position: relative;
+}
+
+/* The sign before the words, for the eye only: a shape of its own for each tone, as on the dashboards. */
+.wpcpm-application__message::before,
+.wpcpm-errors::before {
+	-webkit-mask: var( --wpcpm-said-sign, url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7v2'/%3E%3C/svg%3E" ) ) center / contain no-repeat;
+	background: var( --wpcpm-said, var( --wpc-brand, #3858e9 ) );
+	content: "";
+	height: 20px;
+	inset-block-start: 14px;
+	inset-inline-start: 16px;
+	mask: var( --wpcpm-said-sign, url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7v2'/%3E%3C/svg%3E" ) ) center / contain no-repeat;
+	position: absolute;
+	width: 20px;
+}
+
+.wpcpm-application__message.is-success {
+	--wpcpm-said: var( --wpc-green, #008030 );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M4 4h16v16H4zM8 12l3 3 5-6'/%3E%3C/svg%3E" );
+	background: var( --wpc-green-tint, #ebffed );
+	border-color: var( --wpc-green-border, #8ac894 );
+}
+
+.wpcpm-application__message.is-warning {
+	--wpcpm-said: var( --wpc-amber, #926300 );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M12 4L2.5 20h19zM12 10v5M12 16.5v1.5'/%3E%3C/svg%3E" );
+	background: var( --wpc-amber-tint, #fff7e1 );
+	border-color: var( --wpc-amber-border, #d0b481 );
 }
 
 .wpcpm-application__message.is-error {
-	font-weight: 600;
+	--wpcpm-said: var( --wpc-red, #cc1818 );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E" );
+	background: var( --wpc-red-tint, #fff6f5 );
+	border-color: var( --wpc-red-border, #daa39b );
 }
 
 /*
@@ -643,18 +677,23 @@
 
 /*
  * A refused form's summary (`WPCPM_Form_Errors::summary()`, 1.123.58): the count of answers to change
- * and a link to each, bordered on the leading edge as the outcome of an attempt is, and outlined when
- * assets/js/forms.js moves the focus to it on load. A card's outcome takes the same outline.
+ * and a link to each. assets/js/forms.js moves the focus to it on load.
  */
 .wpcpm-errors {
-	border: 1px solid var( --wpcpm-border );
-	border-inline-start-width: 4px;
-	border-radius: var( --wpcpm-radius );
+	--wpcpm-said: var( --wpc-red, #cc1818 );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E" );
+	background: var( --wpc-red-tint, #fff6f5 );
+	border: 1px solid var( --wpc-red-border, #daa39b );
+	border-radius: 2px;
+	color: var( --wpc-ink, #1e1e1e );
 	margin: 0 0 1.5em;
-	padding: 0.75em 1em;
+	padding: 12px 16px;
+	padding-inline-start: 48px;
+	position: relative;
 }
 
-.wpcpm-errors__title {
+/* On the sign's own line: a theme's space over a heading does not apply in here. */
+.wpcpm-errors .wpcpm-errors__title.wpcpm-errors__title {
 	font-size: 16px;
 	margin: 0 0 0.5em;
 }
@@ -664,10 +703,10 @@
 	padding-inline-start: 1.25em;
 }
 
+/* forms.js moves the focus here so that a screen reader says it. There is nothing to press on it: no frame. */
 .wpcpm-errors:focus,
 [data-wpcpm-card-message]:focus {
-	outline: 2px solid currentColor;
-	outline-offset: 2px;
+	outline: none;
 }
 
 /* The registration form's track question: a group of radios in a fieldset. */

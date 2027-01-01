@@ -1074,7 +1074,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'label'   => __( 'Send the confirmation link again', 'wpcredits-program-manager' ),
 			'confirm' => sprintf(
 				/* translators: %s: the applicant's name. */
-				__( 'Send %s the acknowledgement again, with the link that confirms the address?', 'wpcredits-program-manager' ),
+				__( 'Send %s the confirmation link again?', 'wpcredits-program-manager' ),
 				$name
 			),
 		);
@@ -1132,14 +1132,14 @@ final class WPCPM_Mentor_Application_Queue {
 		$cause    = isset( $withheld[0] ) ? $withheld[0] : '';
 
 		if ( WPCPM_Mentor_Application_Form::SIGNAL_MAIL_FAILED === $cause ) {
-			$because = __( 'The acknowledgement was not sent, because the email could not be handed off.', 'wpcredits-program-manager' );
+			$because = __( 'The confirmation link was not sent, because the email could not be handed off.', 'wpcredits-program-manager' );
 		} elseif ( WPCPM_Mentor_Application_Form::SIGNAL_MAIL_CEILING === $cause ) {
-			$because = __( 'The acknowledgement was not sent, because the day\'s limit on acknowledgements had been reached.', 'wpcredits-program-manager' );
+			$because = __( 'The confirmation link was not sent, because the day\'s limit on these emails had been reached.', 'wpcredits-program-manager' );
 		} else {
-			$because = __( 'The acknowledgement was not sent, because the form\'s checks filed the application as spam.', 'wpcredits-program-manager' );
+			$because = __( 'The confirmation link was not sent, because the form\'s checks filed the application as spam.', 'wpcredits-program-manager' );
 		}
 
-		return $because . ' ' . __( 'The applicant has no link to confirm the address with, so Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.', 'wpcredits-program-manager' );
+		return $because . ' ' . __( 'The applicant cannot confirm the address without it, so Ask for more information and Decline wait. Press Send the confirmation link to send it now. For an application filed as spam, press Put back in the queue.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1391,7 +1391,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-airtable-refused'         => array( 'error', __( 'Airtable refused the row again. The reason is on the application; nothing else changed.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-not-needed'      => array( 'success', $site ? __( 'There is nothing to write: the mentor\'s record is on the site already.', 'wpcredits-program-manager' ) : __( 'Nothing was written: the mentor\'s account holds its Airtable record already.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-gone'            => array( 'warning', __( 'The account made for this mentor no longer exists; nothing more is written for it.', 'wpcredits-program-manager' ) ),
-			'mapp-acknowledged'             => array( 'success', __( 'The acknowledgement is sent, with the link that confirms the address. The application stays where it was.', 'wpcredits-program-manager' ) ),
+			'mapp-acknowledged'             => array( 'success', __( 'The confirmation link is sent. Their email address is confirmed once they open it. The application stays where it was.', 'wpcredits-program-manager' ) ),
 		);
 	}
 
@@ -1410,7 +1410,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-spam'           => array( 'success', __( 'The application is marked as spam. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
 			'mapp-withdrawn'      => array( 'success', __( 'The application is withdrawn and listed under Closed, with your note. Nothing was sent to the applicant, and Approve is offered there if they come back.', 'wpcredits-program-manager' ) ),
 			'mapp-reopened'       => array( 'success', __( 'The application is back under Needs you. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
-			'mapp-link-sent'      => array( 'success', __( 'Sent: the acknowledgement went again, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
+			'mapp-link-sent'      => array( 'success', __( 'The confirmation link is sent again. Their email address is confirmed once they open it.', 'wpcredits-program-manager' ) ),
 			'mapp-confirmed'      => array( 'warning', __( 'The address is already confirmed, so nothing was sent.', 'wpcredits-program-manager' ) ),
 			'mapp-mail-limit'     => array(
 				'error',
@@ -1420,7 +1420,7 @@ final class WPCPM_Mentor_Application_Queue {
 					WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY
 				),
 			),
-			'mapp-reopened-sent'  => array( 'success', __( 'The application is back under Needs you, and the acknowledgement it never had is sent, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
+			'mapp-reopened-sent'  => array( 'success', __( 'The application is back under Needs you, and the applicant is sent the confirmation link, which they never had.', 'wpcredits-program-manager' ) ),
 			/* translators: 1: the Administrator's display name, 2: the decision as the history prints it, such as "selected", 3: the date and time in the site's formats. */
 			'mapp-decided'        => array( 'warning', __( '%1$s already decided this application: %2$s, on %3$s. Nothing was sent.', 'wpcredits-program-manager' ) ),
 			'mapp-unknown'        => array( 'error', __( 'There is no mentor application with that ID.', 'wpcredits-program-manager' ) ),
@@ -1645,10 +1645,10 @@ final class WPCPM_Mentor_Application_Queue {
 				$more
 					? sprintf(
 						/* translators: %s: how many rows are listed. */
-						__( 'The %s most recent applications filed as spam or declined, newest first. Older ones are listed again as these are put back in the queue or deleted. Put back in the queue returns one filed as spam to Needs you, and sends the acknowledgement to one that never had it; Approve is offered on a declined one, for an applicant who appeals.', 'wpcredits-program-manager' ),
+						__( 'The %s most recent applications filed as spam or declined, newest first. Older ones are listed again as these are put back in the queue or deleted. Put back in the queue returns one filed as spam to Needs you, and sends the confirmation link to one that never had it; Approve is offered on a declined one, for an applicant who appeals.', 'wpcredits-program-manager' ),
 						number_format_i18n( count( $rows ) )
 					)
-					: __( 'The applications filed as spam and the declined ones, newest first, until they are deleted. Put back in the queue returns one filed as spam to Needs you, and sends the acknowledgement to one that never had it; Approve is offered on a declined one, for an applicant who appeals.', 'wpcredits-program-manager' )
+					: __( 'The applications filed as spam and the declined ones, newest first, until they are deleted. Put back in the queue returns one filed as spam to Needs you, and sends the confirmation link to one that never had it; Approve is offered on a declined one, for an applicant who appeals.', 'wpcredits-program-manager' )
 			)
 		);
 		$listed = self::without( $rows, $found );
@@ -1815,7 +1815,7 @@ final class WPCPM_Mentor_Application_Queue {
 				'held',
 				__( 'held', 'wpcredits-program-manager' ),
 				$sent
-					? __( 'The form\'s checks held it for a person to read first. Nobody was refused, and the applicant was acknowledged.', 'wpcredits-program-manager' )
+					? __( 'The form\'s checks held it for a person to read first. Nobody was refused, and the applicant got the confirmation link.', 'wpcredits-program-manager' )
 					: __( 'The form\'s checks held it for a person to read first. Nobody was refused.', 'wpcredits-program-manager' ),
 			);
 		}
@@ -1836,7 +1836,7 @@ final class WPCPM_Mentor_Application_Queue {
 		// limit on acknowledgements, nor when the mail layer refuses it, so that applicant has no link
 		// to confirm the address with until Put back in the queue sends it. The mark says why, once.
 		if ( ! $sent ) {
-			$marks[] = array( 'unacknowledged', __( 'acknowledgement not sent', 'wpcredits-program-manager' ), self::unacknowledged_sentence( $post ) );
+			$marks[] = array( 'unacknowledged', __( 'confirmation link not sent', 'wpcredits-program-manager' ), self::unacknowledged_sentence( $post ) );
 		}
 
 		return $marks;
@@ -2437,8 +2437,8 @@ final class WPCPM_Mentor_Application_Queue {
 			WPCPM_Mentor_Application::EVENT_SPAM           => __( 'marked as spam', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_WITHDRAWN      => __( 'withdrawn', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_REOPENED       => __( 'put back in the queue', 'wpcredits-program-manager' ),
-			WPCPM_Mentor_Application::EVENT_REOPENED_ACKNOWLEDGED => __( 'put back in the queue, acknowledgement sent', 'wpcredits-program-manager' ),
-			WPCPM_Mentor_Application::EVENT_ACKNOWLEDGED   => __( 'sent the acknowledgement', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_REOPENED_ACKNOWLEDGED => __( 'put back in the queue, confirmation link sent', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_ACKNOWLEDGED   => __( 'sent the confirmation link', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_LINK_RESENT    => __( 'sent the confirmation link again', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_REMINDED       => __( 'sent the reminder of the course', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_REMINDED_CLOSING => __( 'sent the email that the application closes soon', 'wpcredits-program-manager' ),
@@ -2479,10 +2479,10 @@ final class WPCPM_Mentor_Application_Queue {
 		if ( $open && ! self::acknowledged( $post ) && '' !== WPCPM_Mentor_Application::email_of( $post ) ) {
 			$out['acknowledge'] = array(
 				'action'  => self::ACTION_ACKNOWLEDGE,
-				'label'   => __( 'Send the acknowledgement', 'wpcredits-program-manager' ),
+				'label'   => __( 'Send the confirmation link', 'wpcredits-program-manager' ),
 				'confirm' => sprintf(
 					/* translators: %s: the applicant's name. */
-					__( 'Send %s the acknowledgement, with the link that confirms the address?', 'wpcredits-program-manager' ),
+					__( 'Send %s the confirmation link?', 'wpcredits-program-manager' ),
 					$name
 				),
 			);

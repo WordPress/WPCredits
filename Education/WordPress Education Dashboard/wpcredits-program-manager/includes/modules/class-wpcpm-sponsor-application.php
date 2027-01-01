@@ -3481,9 +3481,9 @@ class WPCPM_Sponsor_Application {
 		return array(
 			'sapp-approved'     => array( 'success', __( 'The application is approved. The sponsor record, the account, the category, the logo and the first offer are in place, and the welcome is queued.', 'wpcredits-program-manager' ) ),
 			'sapp-info'         => array( 'success', __( 'The question was sent, with your address to reply to. The application waits on the applicant.', 'wpcredits-program-manager' ) ),
-			'sapp-rejected'     => array( 'success', __( 'The application is rejected. The applicant got a short acknowledgement with no reason in it; your note stays on this site.', 'wpcredits-program-manager' ) ),
+			'sapp-rejected'     => array( 'success', __( 'The application is rejected. The applicant gets a short email with no reason in it, and your note stays on this site.', 'wpcredits-program-manager' ) ),
 			'sapp-spam'         => array( 'success', __( 'The application is marked as spam. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
-			'sapp-reject-quiet' => array( 'warning', __( 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
+			'sapp-reject-quiet' => array( 'warning', __( 'The application is rejected. No email could be sent: the application has no usable address, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
 			'sapp-reopened'     => array( 'success', __( 'The application is back in the queue.', 'wpcredits-program-manager' ) ),
 			'sapp-purged'       => array( 'success', __( 'The application was deleted for good, and its logo files went with it. Only its reference and the date are kept.', 'wpcredits-program-manager' ) ),
 			'sapp-purged-kept'  => array( 'success', __( 'The application was deleted for good. Its logo files stay in the Media Library as the sponsor\'s logo. Only its reference and the date are kept.', 'wpcredits-program-manager' ) ),
@@ -4312,7 +4312,7 @@ class WPCPM_Sponsor_Application {
 					'refused'       => array( 'sapp-reason-loss', 'sapp-reason-long' ),
 					'confirm'       => sprintf(
 						/* translators: %s: company name. */
-						__( 'Reject the application from %s? They get a short acknowledgement with no reason in it, and your note stays on this site.', 'wpcredits-program-manager' ),
+						__( 'Reject the application from %s? They get a short email with no reason in it, and your note stays on this site.', 'wpcredits-program-manager' ),
 						$name
 					),
 				)
@@ -5471,7 +5471,7 @@ class WPCPM_Sponsor_Application {
 			echo '<p>' . esc_html(
 				array() !== array_intersect( array( 'mail-failed', 'mail-ceiling' ), $signals )
 					? __( 'Holding spares the Administrators a message and nothing more. None of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' )
-					: __( 'Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' )
+					: __( 'Holding spares the Administrators a message and nothing more. The applicant got the same email as any other does, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' )
 			) . '</p>';
 		}
 
@@ -5577,8 +5577,8 @@ class WPCPM_Sponsor_Application {
 				number_format_i18n( WPCPM_Form_Guard::PER_DAY )
 			),
 			'files-skipped'          => __( 'The site had already taken the day\'s applications when this one arrived, so the logo files it came with were not read or kept. The company can send the logo after approval; nothing else about the application was affected.', 'wpcredits-program-manager' ),
-			'mail-ceiling'           => __( 'The day\'s limit on acknowledgements had been reached when it arrived, so no message was sent to the applicant.', 'wpcredits-program-manager' ),
-			'mail-failed'            => __( 'The acknowledgement could not be handed off when it arrived, so no message was sent to the applicant.', 'wpcredits-program-manager' ),
+			'mail-ceiling'           => __( 'The day\'s limit on these emails had been reached when it arrived, so no message was sent to the applicant.', 'wpcredits-program-manager' ),
+			'mail-failed'            => __( 'The email could not be handed off when it arrived, so no message was sent to the applicant.', 'wpcredits-program-manager' ),
 			self::SIGNAL_DUPLICATE   => __( 'Another open application already named this company or this address. Nothing is ever merged: open both and decide.', 'wpcredits-program-manager' ),
 			self::SIGNAL_IN_BASE     => __( 'The site already holds a sponsor with this name or website. Approving creates a second record.', 'wpcredits-program-manager' ),
 			self::SIGNAL_LOGO_FAILED => __( 'A logo file was accepted but the Media Library refused to store it. The company can upload it again after approval.', 'wpcredits-program-manager' ),

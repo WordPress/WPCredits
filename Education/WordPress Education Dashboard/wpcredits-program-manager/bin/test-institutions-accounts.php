@@ -2293,16 +2293,15 @@ $admin_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/admin.cs
 
 ck( 'the admin stylesheet dresses the view: an outcome as a notice with its state\'s color, a member as a row, the facts under the name, the row\'s form under the facts, and the upload form\'s fieldset without a frame',
 	array(
-		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__message \{[^}]*border-left-width: 4px;/s', $admin_css ),
-		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__message\.is-success \{[^}]*border-left-color: #00a32a;/s', $admin_css ),
-		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__message\.is-error \{[^}]*border-left-color: #d63638;/s', $admin_css ),
-		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__message\.is-info \{[^}]*border-left-color: #72aee6;/s', $admin_css ),
+		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__message \{[^}]*border: 1px solid #c7d1ff;/s', $admin_css ),
+		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__message\.is-success \{[^}]*border-color: #8ac894;/s', $admin_css ),
+		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__message\.is-error \{[^}]*border-color: #daa39b;/s', $admin_css ),
 		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__member \{[^}]*border-bottom: 1px solid #f0f0f1;/s', $admin_css ),
 		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__facts \{[^}]*display: block;/s', $admin_css ),
 		1 === preg_match( '/\.wpcpm-people--admin \.wpcpm-people__list \.wpcpm-people__form \{[^}]*margin-top: 4px;/s', $admin_css ),
 		1 === preg_match( '/\.wpcpm-wrap \.wpcpm-agreement-panel__choices \{[^}]*border: 0;/s', $admin_css ),
 	),
-	array_fill( 0, 8, true ) );
+	array_fill( 0, 7, true ) );
 
 // The press is the next request, by somebody new, for the reason `manager()` gives.
 manager( 111 );

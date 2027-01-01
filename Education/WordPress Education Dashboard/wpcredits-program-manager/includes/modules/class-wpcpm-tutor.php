@@ -886,7 +886,7 @@ final class WPCPM_Tutor {
 
 	/**
 	 * The system instruction: the persona, then the student's learner memory block when enabled and
-	 * present, then the fixed rules, last, whatever the persona or memory says.
+	 * present, then the site's pages with their addresses, then the fixed rules, last, whatever the persona or memory says.
 	 *
 	 * @param int $user_id Optional student account ID; 0 omits learner memory.
 	 * @return string
@@ -900,6 +900,12 @@ final class WPCPM_Tutor {
 			if ( '' !== $memory ) {
 				$parts[] = $memory;
 			}
+		}
+
+		$pages = WPCPM_Answer_Links::for_model();
+
+		if ( '' !== $pages ) {
+			$parts[] = $pages;
 		}
 
 		$parts[] = implode( "\n", self::RULES );
@@ -1774,6 +1780,13 @@ final class WPCPM_Tutor {
 
 		if ( ! empty( $out['handoff'] ) ) {
 			$out['question'] = WPCPM_Student_Questions::clean_question( $message );
+		}
+
+		// The reply's links, for the script to draw as the card does.
+		$pieces = isset( $out['text'] ) ? WPCPM_Answer_Links::pieces( (string) $out['text'] ) : array();
+
+		if ( $pieces ) {
+			$out['pieces'] = $pieces;
 		}
 
 		return new WP_REST_Response( $out, 200 );

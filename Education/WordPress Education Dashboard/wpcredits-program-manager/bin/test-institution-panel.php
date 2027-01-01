@@ -1396,15 +1396,6 @@ $GLOBALS['uid']       = 61;
 $GLOBALS['users'][61] = new WP_User( 61, 'Fay Manager', 'fay@example.test' );
 WPCPM_Flash::set( WPCPM_Institutions::FLASH, 'agreement-uploaded', 61 );
 $uploaded             = panel( $rec_b, true );
-$css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/institution.css' );
-ck(
-	'and the page colors the two tones on the leading border of the panel\'s, the import\'s and the report\'s messages',
-	array(
-		1 === preg_match( '/\.wpcpm-agreement-panel__message\.is-success,\s*\.wpcpm-import__message\.is-success,\s*\.wpcpm-report-card__message\.is-success\s*\{\s*border-inline-start-color: #1a7f37;/', $css ),
-		1 === preg_match( '/\.wpcpm-agreement-panel__message\.is-error,\s*\.wpcpm-import__message\.is-error,\s*\.wpcpm-report-card__message\.is-error\s*\{\s*border-inline-start-color: #b32d2e;/', $css ),
-	),
-	array( true, true )
-);
 
 /* ---- two recordings in flight cannot both open the account --------------- */
 

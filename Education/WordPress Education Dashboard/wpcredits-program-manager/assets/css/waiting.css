@@ -22,9 +22,27 @@
 
 @media ( prefers-reduced-motion: no-preference ) {
 
-	.wpcpm-waiting__word {
+	.wpcpm-waiting__word,
+	.wpcpm-waiting__owl {
 		animation: wpcpm-waiting-word 0.25s ease-out;
 	}
+}
+
+/* The owl on the wing (waiting.js): from its seat to the line, and back. The picture is wider than the sitting owl by a
+   wing on each side; the owl itself is as large and stands in the same place. */
+.wpcpm-owl-flight {
+	background: url( "../images/owl-flying.svg" ) center / contain no-repeat;
+	height: 44px;
+	margin: 0 -11px;
+	pointer-events: none;
+	position: absolute;
+	width: 66px;
+	z-index: 2;
+}
+
+/* One owl at a time: the line's comes when it has landed. */
+.wpcpm-waiting.is-coming .wpcpm-waiting__owl {
+	visibility: hidden;
 }
 
 @keyframes wpcpm-waiting-word {
@@ -57,7 +75,8 @@
 	width: 44px;
 }
 
-/* One owl at a time: it has left its seat while it reads for an answer in the conversation below. */
+/* One owl at a time: it has left its seat while it reads for an answer in the conversation below, and on its way back. */
+.wpcpm-owl-away .wpcpm-tutor__intro::before,
 .wpcpm-tutor:has( .wpcpm-waiting ) .wpcpm-tutor__intro::before {
 	visibility: hidden;
 }
@@ -102,4 +121,9 @@
 	50% {
 		transform: rotate( -12deg );
 	}
+}
+
+/* The boxes it flies in hold it (waiting.js). */
+.wpcpm-tutor {
+	position: relative;
 }

@@ -3400,8 +3400,13 @@ $parts_off_drawings = array(
 	'not_ready'      => parts_under( null, null, static function () { return parts_draw_not_ready(); } ),
 );
 
+/** The drawing with what a save came to as it was printed by hand before 1.123.177: every outcome goes through the one renderer now. */
+function parts_said_before( $html ) {
+	return preg_replace( '/<p class="(wpcpm-calls__message wpcpm-calls__message--[a-z]+) is-[a-z]+" role="status" tabindex="-1" data-wpcpm-card-message>/', '<p class="$1" role="status">', $html );
+}
+
 foreach ( $parts_base_pins as $pin_name => $pin_hash ) {
-	ck( 'report-cards off: old branch matches base md5 pin (' . $pin_name . ')', md5( $parts_off_drawings[ $pin_name ] ), $pin_hash );
+	ck( 'report-cards off: old branch matches base md5 pin (' . $pin_name . ')', md5( parts_said_before( $parts_off_drawings[ $pin_name ] ) ), $pin_hash );
 }
 
 $parts_rc_off = parts_under( 'report-cards', array( 'administrator', 'institution' ), static function () use ( $parts_all ) { return parts_draw( STUDENT, false, $parts_all ); } );

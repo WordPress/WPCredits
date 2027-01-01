@@ -738,23 +738,20 @@ p.wpcpm-settings__intro {
  * form's fieldset loses the frame a browser gives one.
  * ---------------------------------------------------------------------- */
 .wpcpm-people--admin .wpcpm-people__message {
-	background: #fff;
-	border: 1px solid #c3c4c7;
-	border-left-width: 4px;
+	background: #eff2ff;
+	border: 1px solid #c7d1ff;
 	margin: 8px 0 12px;
 	padding: 8px 12px;
 }
 
 .wpcpm-people--admin .wpcpm-people__message.is-success {
-	border-left-color: #00a32a;
+	background: #ebffed;
+	border-color: #8ac894;
 }
 
 .wpcpm-people--admin .wpcpm-people__message.is-error {
-	border-left-color: #d63638;
-}
-
-.wpcpm-people--admin .wpcpm-people__message.is-info {
-	border-left-color: #72aee6;
+	background: #fff6f5;
+	border-color: #daa39b;
 }
 
 .wpcpm-people--admin .wpcpm-people__member {
@@ -1087,8 +1084,7 @@ p.wpcpm-settings__intro {
 }
 
 .wpcpm-errors:focus {
-	outline: 2px solid var( --wp-admin-theme-color, #2271b1 );
-	outline-offset: 2px;
+	outline: none;
 }
 
 .wpcpm-field__problem {

@@ -148,6 +148,7 @@ class WPCPM_Tutor_Card {
 
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-answer-links.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
 
 $failed = 0;

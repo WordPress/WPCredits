@@ -4499,7 +4499,7 @@ class WPCPM_Ability_Answers {
 					'items'       => array( 'type' => 'string' ),
 				),
 				'teacher'        => self::described( array( 'type' => array( 'boolean', 'null' ) ), __( 'The answer to the question whether the applicant is a teacher from a WordPress Credits participating institution: true for Yes, false for No; null when it was not answered.', 'wpcredits-program-manager' ) ),
-				'confirmed'      => self::described( array( 'type' => 'boolean' ), __( 'Whether the applicant has confirmed the email address by following the link in the acknowledgement.', 'wpcredits-program-manager' ) ),
+				'confirmed'      => self::described( array( 'type' => 'boolean' ), __( 'Whether the applicant has confirmed the email address by opening the confirmation link.', 'wpcredits-program-manager' ) ),
 				'flags'          => array(
 					'type'        => 'array',
 					'description' => __( 'What the queue marks the application with: `duplicate` for a possible duplicate (another application in the queue or waiting for the course has the same address or WordPress.org username), and `held` for a held one. Empty when it has neither.', 'wpcredits-program-manager' ),

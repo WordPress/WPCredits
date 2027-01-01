@@ -286,6 +286,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-search.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-sources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-waiting.php';
+/** No page of the site is published here: bin/test-answer-links.php has the links' own checks. */
+function url_to_postid( $url ) { return 0; }
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-answer-links.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-assistant.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
@@ -3025,7 +3028,7 @@ $answer_src = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-
 $panel_js = file_get_contents( WPCPM_PLUGIN_DIR . 'assets/js/handbook.js' );
 ck( 'the panel shows the shared owl and changing words while it waits, and no running count: the web search\'s half minute went with it',
     array(
-        false !== strpos( $panel_js, 'window.wpcpmWaiting.start( body, strings.waiting )' ),
+        false !== strpos( $panel_js, 'window.wpcpmWaiting.start( body, strings.waiting, { sky: body, from: from } )' ),
         false !== strpos( $panel_js, 'setInterval' ),
         false !== strpos( $panel_js, 'strings.patience' ),
         false !== strpos( $panel_js, 'strings.elapsed' ),

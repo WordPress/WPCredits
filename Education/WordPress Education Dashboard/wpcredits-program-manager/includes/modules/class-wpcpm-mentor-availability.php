@@ -1168,10 +1168,7 @@ class WPCPM_Mentor_Availability {
 		// open after every save - and springing open after every save is the thing this is
 		// closed by default to avoid.
 		if ( 'saved' === $status ) {
-			printf(
-				'<p class="wpcpm-notes__message is-success" role="status">%s</p>',
-				esc_html__( 'Availability saved. Students can book the slots it opens.', 'wpcredits-program-manager' )
-			);
+			echo WPCPM_Dashboard_Card::message( 'success', __( 'Availability saved. Students can book the slots it opens.', 'wpcredits-program-manager' ), 'wpcpm-notes__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
 		}
 
 		echo self::refusal( $problems, $names ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::summary().

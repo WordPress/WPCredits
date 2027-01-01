@@ -436,6 +436,79 @@
 	line-height: 20px;
 }
 
+/* ---------- What a press came to (1.123.177): one look on every dashboard ----------
+   Every outcome is printed by `WPCPM_Dashboard_Card::message()`, which marks it, whatever class of its own it has: the
+   tint and the border of its tone all around, ink words, and a sign before them. The sign is drawn here, for the eye
+   only: the words say what happened, and the role says how it is heard. Keyed on the mark and the three attributes every
+   outcome has (0,4,0), so it also holds over the rules a theme has for a message's own class. The space around it is the
+   page's, which may be lighter than this: 16px under it unless a page says otherwise.
+   What is no press's outcome and stands on a page from its start, or comes from a script, has `data-wpcpm-said` instead:
+   the same look, without the focus that goes to an outcome. */
+[data-wpcpm-said],
+[data-wpcpm-card-message] {
+	margin: 0 0 16px;
+}
+
+[data-wpcpm-said] > p {
+	margin: 0;
+}
+
+.wpcpm-ui-intro + [data-wpcpm-card-message] {
+	margin-top: 16px;
+}
+
+[data-wpcpm-said][class][class][class],
+[data-wpcpm-card-message][class][role][tabindex] {
+	--wpcpm-said: var( --wpcpm-f-brand );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7v2'/%3E%3C/svg%3E" );
+	background: var( --wpcpm-f-brand-tint );
+	border: 1px solid var( --wpcpm-f-brand-border );
+	border-radius: 2px;
+	color: var( --wpcpm-f-ink );
+	font-weight: 400;
+	line-height: 24px;
+	padding: 12px 16px;
+	padding-inline-start: 48px;
+	position: relative;
+}
+
+[data-wpcpm-said][class][class][class]::before,
+[data-wpcpm-card-message][class][role][tabindex]::before {
+	background: var( --wpcpm-said );
+	content: "";
+	height: 20px;
+	inset-block-start: 14px;
+	inset-inline-start: 16px;
+	-webkit-mask: var( --wpcpm-said-sign ) center / contain no-repeat;
+	mask: var( --wpcpm-said-sign ) center / contain no-repeat;
+	position: absolute;
+	width: 20px;
+}
+
+[data-wpcpm-said][class][class][class].is-success,
+[data-wpcpm-card-message][class][role][tabindex].is-success {
+	--wpcpm-said: var( --wpcpm-f-green );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M4 4h16v16H4zM8 12l3 3 5-6'/%3E%3C/svg%3E" );
+	background: var( --wpcpm-f-green-tint );
+	border-color: var( --wpcpm-f-green-border );
+}
+
+[data-wpcpm-said][class][class][class].is-warning,
+[data-wpcpm-card-message][class][role][tabindex].is-warning {
+	--wpcpm-said: var( --wpcpm-f-amber );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M12 4L2.5 20h19zM12 10v5M12 16.5v1.5'/%3E%3C/svg%3E" );
+	background: var( --wpcpm-f-amber-tint );
+	border-color: var( --wpcpm-f-amber-border );
+}
+
+[data-wpcpm-said][class][class][class].is-error,
+[data-wpcpm-card-message][class][role][tabindex].is-error {
+	--wpcpm-said: var( --wpcpm-f-red );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E" );
+	background: var( --wpcpm-f-red-tint );
+	border-color: var( --wpcpm-f-red-border );
+}
+
 /* ---------- The intro line and the action row (design 2.5) ---------- */
 
 .wpcpm-ui-intro {

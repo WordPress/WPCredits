@@ -290,13 +290,16 @@ foreach ( $parts as $r ) {
 		|| 1 === preg_match( '/^(\.wpcpm-wrap )?\.wpcpm-job-link(:hover|:focus-visible)?$/', $sel )
 		// A refused field: one red edge and one red sentence, the older forms included (point 4).
 		|| in_array( $sel, $refused, true )
+		// What a press came to: one look on every dashboard, keyed on the mark its one renderer prints (1.123.177).
+		|| 1 === preg_match( '/^\[data-wpcpm-said\]( > p|(\[class\]){3}(\.is-(success|warning|error))?(::before)?)?$/', $sel )
+		|| 1 === preg_match( '/^\[data-wpcpm-card-message\](\[class\]\[role\]\[tabindex\](\.is-(success|warning|error))?(::before)?)?$/', $sel )
 		|| 0 === strpos( $sel, '.wpcpm-ui-on ' );
 	if ( ! $ok ) {
 		$bad_scope[] = $sel;
 	}
 }
 ck( 'no selector starts with or is an element name', $bad_element, array() );
-ck( 'every selector names a wpcpm-ui- class, is a moved frame selector, is under .wpcpm-ui-on, or is the one look of How to do this or of a refused field', $bad_scope, array() );
+ck( 'every selector names a wpcpm-ui- class, is a moved frame selector, is under .wpcpm-ui-on, or is the one look of How to do this, of a refused field or of what a press came to', $bad_scope, array() );
 
 // Any rule that names the frame's .wpcpm-btn or .wpcpm-status starts with .wpcpm-ui-on, unless it is one of the
 // selectors Task 3 moved in unchanged: a new look of an old shared class never reaches a surface that is off.

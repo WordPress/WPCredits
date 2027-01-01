@@ -700,14 +700,14 @@ ck(
 		'mapp-airtable-refused'    => array( 'error', 'Airtable refused the row again. The reason is on the application; nothing else changed.' ),
 		'mapp-airtable-not-needed' => array( 'success', 'Nothing was written: the mentor\'s account holds its Airtable record already.' ),
 		'mapp-airtable-gone'       => array( 'warning', 'The account made for this mentor no longer exists; nothing more is written for it.' ),
-		'mapp-acknowledged'        => array( 'success', 'The acknowledgement is sent, with the link that confirms the address. The application stays where it was.' ),
+		'mapp-acknowledged'        => array( 'success', 'The confirmation link is sent. Their email address is confirmed once they open it. The application stays where it was.' ),
 	)
 );
 ck(
 	'and the confirmation link\'s resend words its three outcomes, each with its kind of notice',
 	array_intersect_key( WPCPM_Mentor_Application_Queue::messages(), array_flip( array( 'mapp-link-sent', 'mapp-confirmed', 'mapp-mail-limit' ) ) ),
 	array(
-		'mapp-link-sent'   => array( 'success', 'Sent: the acknowledgement went again, with the link that confirms the address.' ),
+		'mapp-link-sent'   => array( 'success', 'The confirmation link is sent again. Their email address is confirmed once they open it.' ),
 		'mapp-confirmed'   => array( 'warning', 'The address is already confirmed, so nothing was sent.' ),
 		'mapp-mail-limit'  => array( 'error', 'Nothing was sent. Administrators can send the confirmation link again ' . WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY . ' times a day between them, and today\'s are used. Try again tomorrow.' ),
 	)
@@ -1025,7 +1025,7 @@ ck( 'the history words what the activation and the acknowledgement write: the ro
 	array(
 		'linked' => array( substr_count( $jo_history, ': Airtable refused the row, by the site.' ), substr_count( $jo_history, ': wrote the Airtable row, Ida Admin.' ), substr_count( $jo_history, $settled_words[0] ), substr_count( $jo_history, $settled_words[1] ) ),
 		'gone'   => array( substr_count( $ann_history, ': filed as already a mentor, Ida Admin.' ), substr_count( $ann_history, $settled_words[0] ), substr_count( $ann_history, $settled_words[1] ) ),
-		'open'   => array( substr_count( $mo_history, ': sent the acknowledgement, Ida Admin.' ), substr_count( $mo_history, ': made a mentor, by the site.' ) ),
+		'open'   => array( substr_count( $mo_history, ': sent the confirmation link, Ida Admin.' ), substr_count( $mo_history, ': made a mentor, by the site.' ) ),
 	),
 	array(
 		'linked' => array( 1, 1, 1, 0 ),
@@ -1051,14 +1051,14 @@ echo "\n=== Send the acknowledgement ===\n";
 reset_world();
 $late = an_application( 'new', false, array(), array( WPCPM_Mentor_Application_Form::SIGNAL_MAIL_CEILING ) );
 ck( 'a row in Waiting whose acknowledgement never went offers Send the acknowledgement', count_forms( view_part( tab() ), WPCPM_Mentor_Application_Queue::ACTION_ACKNOWLEDGE ), 1 );
-ck( 'and its press asks first', false !== strpos( view_part( tab() ), 'data-wpcpm-confirm="Send Ada Okonjo the acknowledgement, with the link that confirms the address?"' ), true );
+ck( 'and its press asks first', false !== strpos( view_part( tab() ), 'data-wpcpm-confirm="Send Ada Okonjo the confirmation link?"' ), true );
 $sent = press( WPCPM_Mentor_Application_Queue::ACTION_ACKNOWLEDGE, $late );
 ck( 'the press sends it once, with the confirming link, writes who sent it, and leaves the row in its state',
 	array( $sent['flash'], count( $sent['mail'] ), $sent['mail'][0]['context'], last_event( $late ), $sent['state'] ),
 	array( 'mapp-acknowledged', 1, 'mentor-application-received', array( 'acknowledgement sent', 9, '' ), 'new' ) );
 ck( 'to the applicant, with the link that confirms the address', array( $sent['mail'][0]['to'], false !== strpos( $sent['mail'][0]['body'], WPCPM_Mentor_Application::verify_url( $late ) ) ), array( 'ada@example.test', true ) );
 ck( 'after which the mark is gone, the press is not offered, and a second press sends nothing',
-	array( false !== strpos( view_part( tab() ), 'The acknowledgement was not sent' ), count_forms( view_part( tab() ), WPCPM_Mentor_Application_Queue::ACTION_ACKNOWLEDGE ), press( WPCPM_Mentor_Application_Queue::ACTION_ACKNOWLEDGE, $late )['flash'], press( WPCPM_Mentor_Application_Queue::ACTION_ACKNOWLEDGE, $late )['mail'] ),
+	array( false !== strpos( view_part( tab() ), 'The confirmation link was not sent' ), count_forms( view_part( tab() ), WPCPM_Mentor_Application_Queue::ACTION_ACKNOWLEDGE ), press( WPCPM_Mentor_Application_Queue::ACTION_ACKNOWLEDGE, $late )['flash'], press( WPCPM_Mentor_Application_Queue::ACTION_ACKNOWLEDGE, $late )['mail'] ),
 	array( false, 0, 'mapp-state', array() ) );
 ck( 'and the row reads as unconfirmed until the applicant follows the link', array_column( marks_of( tab() ), 0 ), array( 'unconfirmed' ) );
 press( WPCPM_Mentor_Application_Queue::ACTION_SPAM, $late );
@@ -1118,7 +1118,7 @@ ck( 'an open, acknowledged row whose address is not confirmed offers Send the co
 	actions_in( $row ),
 	array( 'wpcpm_mapp_resend', 'wpcpm_mapp_select', 'wpcpm_mapp_info', 'wpcpm_mapp_second', 'wpcpm_mapp_decline', 'wpcpm_mapp_spam' ) );
 ck( 'with a button of that name and a question that asks first',
-	array( false !== strpos( $row, '>Send the confirmation link again</button>' ), false !== strpos( $row, 'data-wpcpm-confirm="Send Ada Okonjo the acknowledgement again, with the link that confirms the address?"' ) ),
+	array( false !== strpos( $row, '>Send the confirmation link again</button>' ), false !== strpos( $row, 'data-wpcpm-confirm="Send Ada Okonjo the confirmation link again?"' ) ),
 	array( true, true ) );
 ck( 'the form carries its own nonce, keyed to the decision and the row, and a way back to its view',
 	array( false !== strpos( $row, 'name="_wpnonce" value="nonce-wpcpm_mapp_resend_' . $unc . '"' ), false !== strpos( $row, 'name="' . WPCPM_Mentor_Application_Queue::FIELD_APPLICATION . '" value="' . $unc . '"' ) ),
@@ -1415,21 +1415,21 @@ ck( 'at exactly fifty, all fifty are listed and nothing says it was cut', array(
 
 echo "\n=== The marks: a row whose acknowledgement never went says so once ===\n";
 
-$none = ' The applicant has no link to confirm the address with, so Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.';
+$none = ' The applicant cannot confirm the address without it, so Ask for more information and Decline wait. Press Send the confirmation link to send it now. For an application filed as spam, press Put back in the queue.';
 $mark = function ( $cause ) use ( $none ) {
-	return array( 'unacknowledged', 'acknowledgement not sent', 'The acknowledgement was not sent, because ' . $cause . '.' . $none );
+	return array( 'unacknowledged', 'confirmation link not sent', 'The confirmation link was not sent, because ' . $cause . '.' . $none );
 };
 // The held mark of a row that never had its acknowledgement does not say the applicant was acknowledged.
 $held = array( 'held', 'held', 'The form\'s checks held it for a person to read first. Nobody was refused.' );
 $rows = array(
-	'held, past the day\'s limit'            => array( array( 'held', false, array( 'mail-ceiling' ) ), array( $held, $mark( 'the day\'s limit on acknowledgements had been reached' ) ) ),
+	'held, past the day\'s limit'            => array( array( 'held', false, array( 'mail-ceiling' ) ), array( $held, $mark( 'the day\'s limit on these emails had been reached' ) ) ),
 	'held, its acknowledgement could not go' => array( array( 'held', false, array( 'links', 'mail-failed' ) ), array( $held, $mark( 'the email could not be handed off' ) ) ),
 	'held, a duplicate, past the limit'      => array(
 		array( 'held', false, array( 'duplicate', 'mail-ceiling' ) ),
 		array(
 			$held,
 			array( 'duplicate', 'possible duplicate', 'Another application in the queue or waiting for the course has the same address or WordPress.org username. Nothing is ever merged.' ),
-			$mark( 'the day\'s limit on acknowledgements had been reached' ),
+			$mark( 'the day\'s limit on these emails had been reached' ),
 		),
 	),
 	'filed as spam by the honeypot'          => array( array( 'spam', false, array( 'honeypot' ) ), array( $mark( 'the form\'s checks filed the application as spam' ) ) ),
@@ -1440,13 +1440,13 @@ $rows = array(
 		array(
 			array( 'duplicate', 'possible duplicate', 'Another application in the queue or waiting for the course has the same address or WordPress.org username. Nothing is ever merged.' ),
 			array( 'account', 'already a mentor', 'A mentor the site knows, current or former, has this address or WordPress.org username.' ),
-			$mark( 'the day\'s limit on acknowledgements had been reached' ),
+			$mark( 'the day\'s limit on these emails had been reached' ),
 		),
 	),
 	'held, acknowledged, address not confirmed' => array(
 		array( 'held', false, array( 'links' ) ),
 		array(
-			array( 'held', 'held', 'The form\'s checks held it for a person to read first. Nobody was refused, and the applicant was acknowledged.' ),
+			array( 'held', 'held', 'The form\'s checks held it for a person to read first. Nobody was refused, and the applicant got the confirmation link.' ),
 			array( 'unconfirmed', 'address not confirmed', 'They have not opened the link that confirms their email address. Ask for more information and Decline wait until they do.' ),
 		),
 	),
@@ -2007,11 +2007,32 @@ function queue_days_named( array $recording ) {
 	// The notice of an email that could not go names the Email log's place on the Administrator Dashboard; the recording named wp-admin's.
 	$days['The Email log, under Emails on the Administrator Dashboard, says what happened to it.'] = 'The Log tab of Tools > Emails says what happened to it.';
 
+	// The pages say confirmation link since 1.123.177; the recording said acknowledgement.
+	$plain = array(
+		'Send %s the confirmation link again?' => 'Send %s the acknowledgement again, with the link that confirms the address?',
+		'The confirmation link was not sent, because the email could not be handed off.' => 'The acknowledgement was not sent, because the email could not be handed off.',
+		'The confirmation link was not sent, because the day\'s limit on these emails had been reached.' => 'The acknowledgement was not sent, because the day\'s limit on acknowledgements had been reached.',
+		'The confirmation link was not sent, because the form\'s checks filed the application as spam.' => 'The acknowledgement was not sent, because the form\'s checks filed the application as spam.',
+		'The applicant cannot confirm the address without it, so Ask for more information and Decline wait. Press Send the confirmation link to send it now. For an application filed as spam, press Put back in the queue.' => 'The applicant has no link to confirm the address with, so Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.',
+		'The confirmation link is sent. Their email address is confirmed once they open it. The application stays where it was.' => 'The acknowledgement is sent, with the link that confirms the address. The application stays where it was.',
+		'The confirmation link is sent again. Their email address is confirmed once they open it.' => 'Sent: the acknowledgement went again, with the link that confirms the address.',
+		'The application is back under Needs you, and the applicant is sent the confirmation link, which they never had.' => 'The application is back under Needs you, and the acknowledgement it never had is sent, with the link that confirms the address.',
+		'and sends the confirmation link to one that never had it;' => 'and sends the acknowledgement to one that never had it;',
+		'Nobody was refused, and the applicant got the confirmation link.' => 'Nobody was refused, and the applicant was acknowledged.',
+		'confirmation link not sent' => 'acknowledgement not sent',
+		'put back in the queue, confirmation link sent' => 'put back in the queue, acknowledgement sent',
+		'sent the confirmation link' => 'sent the acknowledgement',
+		'Send the confirmation link' => 'Send the acknowledgement',
+		'Send %s the confirmation link?' => 'Send %s the acknowledgement, with the link that confirms the address?',
+		'Confirmation link not sent' => 'Acknowledgement not sent',
+		'An applicant who never had the confirmation link gets it then.' => 'An applicant who never had the acknowledgement gets it then.',
+	);
+
 	array_walk_recursive(
 		$recording,
-		static function ( &$value ) use ( $days ) {
+		static function ( &$value ) use ( $days, $plain ) {
 			if ( is_string( $value ) ) {
-				$value = strtr( $value, $days );
+				$value = strtr( strtr( $value, $plain ), $days );
 			}
 		}
 	);

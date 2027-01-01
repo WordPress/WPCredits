@@ -158,8 +158,6 @@ ck( 'a save pays it first, then follows it: Confirmed saves', array( save_as( 7,
 fresh();
 owe_accepted( LONG );
 ck( 'and an earlier stage is refused for it in the settled sentence', array( save_as( 7, array( 'stage' => 'Under Review' ), LONG ), flash_of( 7 )['problems']['stage'] ?? null, stage_of( LONG ) ), array( back( LONG ), 'This institution\'s Collaboration Agreement is settled, so its stage is Confirmed or Student.', 'Info Sent' ) );
-$sheet = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/institution.css' );
-ck( 'the message part\'s warning tone is the status tags\' amber, on the logical start (R3)', 1 === preg_match( '/\.wpcpm-dashboard\.wpcpm-institution\.wpcpm-ui-on \[data-wpcpm-card-message\]\.is-warning \{\s*border-inline-start-color: var\( --wpcpm-f-amber \);\s*\}/', $sheet ), true );
 
 /* ---- Review Focus 1 ----------------------------------------------------- */
 

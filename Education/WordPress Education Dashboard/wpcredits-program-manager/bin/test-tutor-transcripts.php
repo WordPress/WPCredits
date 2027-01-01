@@ -191,6 +191,9 @@ require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
+/** No page of the site is published here: bin/test-answer-links.php has the links' own checks. */
+function url_to_postid( $url ) { return 0; }
+require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-answer-links.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php';
 
 $fails = 0;

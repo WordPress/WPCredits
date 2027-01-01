@@ -5543,13 +5543,13 @@ ck( 'a held one says it waits for a person, that nothing was refused, and each r
 ), array( true, true, true, true, false ) );
 
 // A held application is written to like any other, so its address line says where the link is.
-ck( 'and its address line says the acknowledgement carried the link, as an unheld one does', array(
-	false !== strpos( $open_held, 'The acknowledgement carried the link that confirms it' ),
+ck( 'and its address line says to wait for the confirmation link, as an unheld one does', array(
+	false !== strpos( $open_held, 'you can approve only once they have opened the confirmation link' ),
 	strpos( $open_held, 'nothing on this row says the applicant was ever asked to' ),
 ), array( true, false ) );
 
-ck( 'one that was acknowledged is still sent to the link that acknowledgement carried', array(
-	false !== strpos( $decided, 'The acknowledgement carried the link that confirms it' ),
+ck( 'one that was sent the confirmation link still waits for it', array(
+	false !== strpos( $decided, 'you can approve only once they have opened the confirmation link' ),
 	strpos( $decided, 'nothing on this row says the applicant was ever asked to' ),
 ), array( true, false ) );
 
@@ -5568,17 +5568,17 @@ seed_application(
 );
 $unsent = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 590 ) );
 ck( 'a row whose acknowledgement was not sent names why, with no "no words" line, and its address line claims no acknowledgement', array(
-	false !== strpos( str_replace( '&#039;', "'", $unsent ), "<li>No acknowledgement was sent when it arrived: the day's limit for this form or for this address was reached. Send the confirmation link again.</li>" ),
+	false !== strpos( str_replace( '&#039;', "'", $unsent ), "<li>No confirmation link was sent when it arrived: the day's limit for this form or for this address was reached. Send the confirmation link again.</li>" ),
 	strpos( $unsent, 'has no words for yet' ),
-	false !== strpos( $unsent, 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.' ),
-	strpos( $unsent, 'The acknowledgement carried the link that confirms it' ),
+	false !== strpos( $unsent, 'No confirmation link was sent, so the applicant cannot confirm the address yet.' ),
+	strpos( $unsent, 'you can approve only once they have opened the confirmation link' ),
 ), array( true, false, true, false ) );
 add_post_meta( 590, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'confirmation link sent again', 'actor' => 1, 'at' => $now ) );
 $resent = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 590 ) );
-ck( 'once the link is sent again, the address line says the acknowledgement carried it, and the check says what happened when it arrived and asks for nothing', array(
-	strpos( $resent, 'No acknowledgement was sent, so the applicant has no link' ),
-	false !== strpos( $resent, 'The acknowledgement carried the link that confirms it' ),
-	false !== strpos( str_replace( '&#039;', "'", $resent ), "<li>No acknowledgement was sent when it arrived: the day's limit for this form or for this address was reached.</li>" ),
+ck( 'once the link is sent again, the address line waits for it, and the check says what happened when it arrived and asks for nothing', array(
+	strpos( $resent, 'No confirmation link was sent, so the applicant cannot confirm' ),
+	false !== strpos( $resent, 'you can approve only once they have opened the confirmation link' ),
+	false !== strpos( str_replace( '&#039;', "'", $resent ), "<li>No confirmation link was sent when it arrived: the day's limit for this form or for this address was reached.</li>" ),
 ), array( false, true, true ) );
 unset( $GLOBALS['posts'][590], $GLOBALS['pmeta'][590] );
 
@@ -5600,7 +5600,7 @@ add_post_meta( 591, WPCPM_Institution_Application::META_EVENT, array( 'event' =>
 $held_resent = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 591 ) ) );
 ck( 'a held row past the limit says no message was sent and to send the link again, until the link is sent again', array(
 	false !== strpos( $held_unsent, 'Holding spares the Administrators a message and nothing more.' ),
-	false !== strpos( $held_unsent, "Except this one: the day's limit on acknowledgements had been reached when it arrived" ),
+	false !== strpos( $held_unsent, "Except this one: the day's limit on these emails had been reached when it arrived" ),
 	false !== strpos( $held_resent, 'Holding spares the Administrators a message and nothing more.' ),
 	strpos( $held_resent, 'Except this one' ),
 ), array( true, true, true, false ) );
@@ -5622,24 +5622,24 @@ $failed_unsent = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institu
 add_post_meta( 592, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'confirmation link sent again', 'actor' => 1, 'at' => $now ) );
 $failed_resent = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 592 ) ) );
 ck( 'a held row whose acknowledgement could not be handed off says so, names no limit, and claims no link', array(
-	false !== strpos( $failed_unsent, '<li>No acknowledgement was sent when it arrived: the email could not be handed off. Send the confirmation link again.</li>' ),
-	false !== strpos( $failed_unsent, 'Except this one: the acknowledgement could not be handed off when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.' ),
-	false !== strpos( $failed_unsent, 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.' ),
+	false !== strpos( $failed_unsent, '<li>No confirmation link was sent when it arrived: the email could not be handed off. Send the confirmation link again.</li>' ),
+	false !== strpos( $failed_unsent, 'Except this one: the email could not be handed off when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.' ),
+	false !== strpos( $failed_unsent, 'No confirmation link was sent, so the applicant cannot confirm the address yet.' ),
 	strpos( $failed_unsent, "the day's limit" ),
 ), array( true, true, true, false ) );
 ck( 'and once the link is sent again it asks for nothing more', array(
-	false !== strpos( $failed_resent, '<li>No acknowledgement was sent when it arrived: the email could not be handed off.</li>' ),
+	false !== strpos( $failed_resent, '<li>No confirmation link was sent when it arrived: the email could not be handed off.</li>' ),
 	strpos( $failed_resent, 'Except this one' ),
-	strpos( $failed_resent, 'No acknowledgement was sent, so the applicant has no link' ),
+	strpos( $failed_resent, 'No confirmation link was sent, so the applicant cannot confirm' ),
 ), array( true, false, false ) );
 unset( $GLOBALS['posts'][592], $GLOBALS['pmeta'][592] );
 
 // A held row whose acknowledgement did not go, and whose link an Administrator then sent again, has been
 // asked to confirm like any other: its address line says the acknowledgement carried the link, as an unheld
 // row's does, and not that nothing on the row says the applicant was ever asked to (r29, F1).
-$acknowledged_line = 'The address has not been confirmed yet. The acknowledgement carried the link that confirms it, and approving mails a password-set link, so approval is refused until the applicant follows that link.';
+$acknowledged_line = 'The address has not been confirmed yet. Approving emails the applicant a link to set a password, so you can approve only once they have opened the confirmation link.';
 $held_line         = 'The address has not been confirmed, and nothing on this row says the applicant was ever asked to';
-$no_link_line      = 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.';
+$no_link_line      = 'No confirmation link was sent, so the applicant cannot confirm the address yet.';
 $address_line      = static function ( $html ) use ( $acknowledged_line, $held_line, $no_link_line ) {
 	return array(
 		false !== strpos( $html, $acknowledged_line ),
@@ -5726,7 +5726,7 @@ ck( 'F4: links with mail-failed says one check held it', $counted_held[595] ?? n
 ck( 'F4: links with mail-ceiling says one check held it', $counted_held[596] ?? null, '1 check held it; open the application to read it.' );
 ck( 'F4: a held row with only mail-failed, or only mail-ceiling, gets the sentence for no check recorded', array( $counted_held[597] ?? null, $counted_held[598] ?? null ), array( 'Held with no check recorded against it. Open it and read what is on it; it is decided on the Administrator Dashboard.', 'Held with no check recorded against it. Open it and read what is on it; it is decided on the Administrator Dashboard.' ) );
 $counted_open = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 595 ) ) );
-ck( 'F4: the mail signal stays in the opened application\'s list of signals', false !== strpos( $counted_open, '<li>No acknowledgement was sent when it arrived: the email could not be handed off. Send the confirmation link again.</li>' ), true );
+ck( 'F4: the mail signal stays in the opened application\'s list of signals', false !== strpos( $counted_open, '<li>No confirmation link was sent when it arrived: the email could not be handed off. Send the confirmation link again.</li>' ), true );
 foreach ( array_keys( $mail_counted ) as $application_id ) {
 	unset( $GLOBALS['posts'][ $application_id ], $GLOBALS['pmeta'][ $application_id ] );
 }
@@ -6274,7 +6274,7 @@ ck( 'handle_reject mails a neutral acknowledgement with no reason anywhere in it
 ), array( 'send_to', 'someone.else@example.test', 'institution-declined', true, false, false, 'rejected', array( 'institutions' => 'app-rejected' ) ) );
 delete_user_meta( 1, WPCPM_Flash::META );
 $rejected_notice = (string) ( WPCPM_Institutions::queue_messages()['app-rejected'][1] ?? '' );
-ck( 'a reject whose acknowledgement was sent says the applicant has the acknowledgement', array( $rejected_notice, WPCPM_Institutions::queue_messages()['app-rejected'][0] ), array( 'The application is rejected and the applicant has a neutral acknowledgement with no reason in it. Your reason is on the application\'s own history, where the next Administrator can read it.', 'success' ) );
+ck( 'a reject whose acknowledgement was sent says the applicant has the acknowledgement', array( $rejected_notice, WPCPM_Institutions::queue_messages()['app-rejected'][0] ), array( 'The application is rejected, and the applicant gets a short email with no reason in it. Your reason is in the application\'s history, where the next Administrator can read it.', 'success' ) );
 
 // Rejected, and nothing could be sent: no usable address, then a mail host that refuses.
 $saved_503   = $GLOBALS['pmeta'][503];
@@ -6295,9 +6295,9 @@ ck( 'a reject whose acknowledgement could not be sent says so: no usable address
 	'no address' => array( 'app-rejected-unsent', array(), 'rejected' ),
 	'refused'    => array( 'app-rejected-unsent', array(), 'rejected' ),
 ) );
-ck( 'and its sentence is a warning that names both causes', WPCPM_Institutions::queue_messages()['app-rejected-unsent'] ?? null, array( 'warning', 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.' ) );
+ck( 'and its sentence is a warning that names both causes', WPCPM_Institutions::queue_messages()['app-rejected-unsent'] ?? null, array( 'warning', 'The application is rejected. No email could be sent: the application has no usable address, or the mail host refused the message.' ) );
 ck( 'the notice after Reject names the program\'s Administrators, as the Reject box does', array(
-	false !== strpos( $rejected_notice, 'Your reason is on the application\'s own history, where the next Administrator can read it.' ),
+	false !== strpos( $rejected_notice, 'Your reason is in the application\'s history, where the next Administrator can read it.' ),
 	strpos( $rejected_notice, 'next manager' ),
 ), array( true, false ) );
 
@@ -6403,7 +6403,7 @@ ck( 'on the Administrator Dashboard it is offered on an open application whose a
 	form_fields( $unconfirmed_drawn, 'wpcpm_app_resend_link' ),
 	strpos( $unconfirmed_drawn, 'wpcpm_app_resend_link' ) < strpos( $unconfirmed_drawn, 'wpcpm_app_approve' ),
 	false !== strpos( $unconfirmed_drawn, '>Send the confirmation link again</button>' ),
-	false !== strpos( $unconfirmed_drawn, esc_attr( 'Email the acknowledgement to pendiente@example.test again, with the link that confirms the address?' ) ),
+	false !== strpos( $unconfirmed_drawn, esc_attr( 'Email the confirmation link to pendiente@example.test again?' ) ),
 ), array( array( 'action' => 'wpcpm_app_resend_link', 'wpcpm_application' => '540', 'wpcpm_return' => 'dashboard', 'wpcpm_return_item' => '540', 'wpcpm_return_to' => 'applications' ), true, true, true ) );
 ck( 'and not on one whose address is confirmed, nor on one with no address', array( strpos( $confirmed_drawn, 'wpcpm_app_resend_link' ), strpos( $no_address_drawn, 'wpcpm_app_resend_link' ) ), array( false, false ) );
 ck( 'on this screen it is drawn with the four decisions of an application past the card\'s window', array(
@@ -6433,7 +6433,7 @@ ck( 'over the resend\'s own day, a spam-filed row that never had the acknowledge
 ck( 'and a send the mail server refuses leaves it there too', $reopen_press( 543, 'failed' ), array( array( 543 ), 'spam', 'app-ack-not-sent' ) );
 ck( 'put back in the queue, it is sent the acknowledgement with the link, and opens again', $reopen_press( 543 ), array( array( 543 ), 'new', 'app-reopened-sent' ) );
 ck( 'its history says both', $link_events( 543 ), array( 'reopened, acknowledgement sent' ) );
-ck( 'and the notice says the link went', false !== strpos( WPCPM_Institutions::queue_messages()['app-reopened-sent'][1], 'with the link that confirms the address' ), true );
+ck( 'and the notice says the link went', false !== strpos( WPCPM_Institutions::queue_messages()['app-reopened-sent'][1], 'never had the confirmation link, so it is sent now' ), true );
 
 // A language the applicant typed (1.123.169): marked among the answers, and on every form after one press.
 $tongues      = array( 'contact_role' => 'Internship coordinator', 'student_languages' => array( 'Spanish', 'Icelandic' ) );
@@ -7959,14 +7959,14 @@ ck( 'every form posts exactly what the handlers read: the same hidden fields and
 		7101 => array(
 			'wpcpm_app_approve'     => array( $decide_form( 7101, 'wpcpm_app_approve', array(), 'Create an Airtable record and a site account for Escuela Decide Uno, and email a password-set link to uno@example.org? The Airtable record cannot be removed from here.' ) ),
 			'wpcpm_app_info'        => array( $decide_form( 7101, 'wpcpm_app_info', array( 'wpcpm_question maxlength=2000' ) ) ),
-			'wpcpm_app_reject'      => array( $decide_form( 7101, 'wpcpm_app_reject', array( 'wpcpm_reason maxlength=2000' ), 'Reject the application from Escuela Decide Uno? They get a short acknowledgement with no reason in it, and your note stays on this site.' ) ),
-			'wpcpm_app_resend_link' => array( $decide_form( 7101, 'wpcpm_app_resend_link', array(), 'Email the acknowledgement to uno@example.org again, with the link that confirms the address?' ) ),
+			'wpcpm_app_reject'      => array( $decide_form( 7101, 'wpcpm_app_reject', array( 'wpcpm_reason maxlength=2000' ), 'Reject the application from Escuela Decide Uno? They get a short email with no reason in it, and your note stays on this site.' ) ),
+			'wpcpm_app_resend_link' => array( $decide_form( 7101, 'wpcpm_app_resend_link', array(), 'Email the confirmation link to uno@example.org again?' ) ),
 			'wpcpm_app_spam'        => array( $decide_form( 7101, 'wpcpm_app_spam', array(), 'Mark the application from Escuela Decide Uno as spam? Nothing at all is sent to the address on it.' ) ),
 		),
 		7103 => array(
 			'wpcpm_app_approve' => array( $decide_form( 7103, 'wpcpm_app_approve', array(), 'Create an Airtable record and a site account for Escuela Decide Tres, and email a password-set link to the address on the application? The Airtable record cannot be removed from here.' ) ),
 			'wpcpm_app_info'    => array( $decide_form( 7103, 'wpcpm_app_info', array( 'wpcpm_question maxlength=2000' ) ) ),
-			'wpcpm_app_reject'  => array( $decide_form( 7103, 'wpcpm_app_reject', array( 'wpcpm_reason maxlength=2000' ), 'Reject the application from Escuela Decide Tres? They get a short acknowledgement with no reason in it, and your note stays on this site.' ) ),
+			'wpcpm_app_reject'  => array( $decide_form( 7103, 'wpcpm_app_reject', array( 'wpcpm_reason maxlength=2000' ), 'Reject the application from Escuela Decide Tres? They get a short email with no reason in it, and your note stays on this site.' ) ),
 			'wpcpm_app_reopen'  => array( $decide_form( 7103, 'wpcpm_app_reopen' ) ),
 			'wpcpm_app_spam'    => array( $decide_form( 7103, 'wpcpm_app_spam', array(), 'Mark the application from Escuela Decide Tres as spam? Nothing at all is sent to the address on it.' ) ),
 		),

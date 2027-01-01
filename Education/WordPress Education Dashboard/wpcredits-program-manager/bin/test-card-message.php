@@ -73,6 +73,42 @@ ck( 'an unknown tone is info, heard as a status', false !== strpos( WPCPM_Dashbo
 ck( 'the sentence is escaped', false !== strpos( WPCPM_Dashboard_Card::message( 'info', 'A <b>"bold"</b> & claim' ), '>A &lt;b&gt;&quot;bold&quot;&lt;/b&gt; &amp; claim</p>' ), true );
 ck( 'another part\'s own message class takes the same markup', WPCPM_Dashboard_Card::message( 'error', 'That file is not a PDF.', 'wpcpm-agreement-panel__message' ), '<p class="wpcpm-agreement-panel__message wpcpm-agreement-panel__message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>That file is not a PDF.</p>' );
 
+// One look for every outcome, on every dashboard (1.123.177): the tint and the border of its tone all around, a sign, ink
+// words. No colored edge (DESIGN.md), and no frame around it when forms.js moves the focus there, since nothing on it is pressed.
+$sheets = array();
+foreach ( glob( dirname( __DIR__ ) . '/assets/css/*.css' ) as $file ) { $sheets[ basename( $file ) ] = (string) preg_replace( '#/\*.*?\*/#s', '', (string) file_get_contents( $file ) ); }
+$mark = '\[data-wpcpm-card-message\]\[class\]\[role\]\[tabindex\]';
+$tone = static function ( $name, $color ) use ( $sheets, $mark ) { return preg_match( '#^' . $mark . '\.is-' . $name . ' \{[^}]*--wpcpm-said: var\( --wpcpm-f-' . $color . ' \);[^}]*background: var\( --wpcpm-f-' . $color . '-tint \);\s*border-color: var\( --wpcpm-f-' . $color . '-border \);\s*\}#m', $sheets['parts.css'] ); };
+ck( 'an outcome is a tinted box with a thin border all around and a sign before its words', array( preg_match( '#^' . $mark . ' \{[^}]*border: 1px solid var\( --wpcpm-f-brand-border \);\s*border-radius: 2px;\s*color: var\( --wpcpm-f-ink \);#m', $sheets['parts.css'] ), preg_match( '#^' . $mark . '::before \{[^}]*mask: var\( --wpcpm-said-sign \)#m', $sheets['parts.css'] ) ), array( 1, 1 ) );
+ck( 'green when it is done, amber when something is left to do, red when it is refused', array( $tone( 'success', 'green' ), $tone( 'warning', 'amber' ), $tone( 'error', 'red' ) ), array( 1, 1, 1 ) );
+$edged = array();
+foreach ( $sheets as $name => $css ) {
+	preg_match_all( '#([^{}]+)\{([^{}]*)\}#', $css, $rules, PREG_SET_ORDER );
+	foreach ( $rules as $rule ) {
+		if ( preg_match( '#card-message|__message\b|wpcpm-errors|__notice\b#', $rule[1] ) && preg_match( '#border-(left|inline-start)(-width|-color)?:|outline: [1-9]#', $rule[2] ) ) { $edged[] = $name . ': ' . trim( $rule[1] ); }
+	}
+}
+ck( 'no message, no refused form\'s summary and no notice of a form has a colored edge or a focus frame', $edged, array() );
+
+// The same look for what is no press's outcome (`data-wpcpm-said`): a warning that stands on a page from its start, and a script's refusal.
+// The focus goes to an outcome, never to these.
+$root  = dirname( __DIR__ );
+$alike = array_map( static function ( $part ) use ( $sheets ) { return substr_count( $sheets['parts.css'], "[data-wpcpm-said][class][class][class]$part,\n[data-wpcpm-card-message][class][role][tabindex]$part {" ); }, array( '', '::before', '.is-success', '.is-warning', '.is-error' ) );
+ck( 'a standing warning and a script\'s refusal have the look of an outcome, rule by rule', $alike, array( 1, 1, 1, 1, 1 ) );
+ck( 'the Mentor Status Checker\'s warnings and the Track Builder\'s refused move carry its mark and their tone', array( substr_count( (string) file_get_contents( $root . '/includes/modules/class-wpcpm-mentor-checker-view.php' ), 'wpcpm-dashboard__message--warning is-warning" data-wpcpm-said>' ), substr_count( (string) file_get_contents( $root . '/assets/js/track-editor.js' ), "notice.setAttribute( 'data-wpcpm-said', '' );" ), substr_count( (string) file_get_contents( $root . '/includes/modules/class-wpcpm-track-questions-view.php' ), "const REFUSAL = 'wpcpm-dashboard__message wpcpm-dashboard__message--error is-error';" ), substr_count( (string) file_get_contents( $root . '/assets/js/forms.js' ), 'data-wpcpm-said' ) ), array( 1, 1, 1, 0 ) );
+ck( 'on the public forms a message and a refused form\'s summary have the sign too, and an older browser draws it as well', array( substr_count( $sheets['application.css'], ".wpcpm-application__message::before,\n.wpcpm-errors::before {" ), substr_count( $sheets['application.css'], '-webkit-mask: var( --wpcpm-said-sign' ), substr_count( $sheets['parts.css'], '-webkit-mask: var( --wpcpm-said-sign' ), preg_match( '#\.wpcpm-application__message\.is-error \{[^}]*font-weight#', $sheets['application.css'] ) ), array( 1, 1, 1, 0 ) );
+
+// No message of a page in use is printed without the mark. What is left by hand: the Help Center's own three lines, a class added to an outcome
+// that has the mark (the hours), and the old drawing of three parts, which the shared parts replace.
+$by_hand = array();
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root . '/includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+	if ( 'php' === $file->getExtension() && preg_match_all( '#<p class="(wpcpm-[a-z]+)__message[^>]*>#', (string) file_get_contents( $file->getPathname() ), $printed, PREG_SET_ORDER ) ) {
+		foreach ( $printed as $one ) { if ( false === strpos( $one[0], 'data-wpcpm-' ) && ! in_array( $one[1], array( 'wpcpm-application', 'wpcpm-tutor' ), true ) ) { $by_hand[ $one[1] ] = ( $by_hand[ $one[1] ] ?? 0 ) + 1; } }
+	}
+}
+ksort( $by_hand );
+ck( 'nothing else prints a message of its own', $by_hand, array( 'wpcpm-hc' => 3, 'wpcpm-hours' => 1, 'wpcpm-notes' => 1, 'wpcpm-people' => 3, 'wpcpm-sevent' => 1 ) );
+
 WPCPM_Dashboard_Card::target( 'wpcpm-sponsor-offers' );
 ck( 'a handler names the card it goes back to, taken once', array( WPCPM_Dashboard_Card::targeted(), WPCPM_Flash::take( WPCPM_Dashboard_Card::TARGET ) ), array( 'wpcpm-sponsor-offers', 'wpcpm-sponsor-offers' ) );
 

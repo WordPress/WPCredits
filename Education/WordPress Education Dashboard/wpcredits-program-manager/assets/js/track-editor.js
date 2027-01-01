@@ -420,6 +420,7 @@
 				// The dashboard's list names the classes of its own message, in place of wp-admin's.
 				if ( list.getAttribute( 'data-wpcpm-refusal' ) ) {
 					notice.className = list.getAttribute( 'data-wpcpm-refusal' ) + ' wpcpm-questions__refused';
+					notice.setAttribute( 'data-wpcpm-said', '' );
 				}
 
 				notice.appendChild( message );

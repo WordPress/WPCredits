@@ -5356,7 +5356,8 @@ ck(
 		// sheet also held there for wp-admin's forms (`__action`, `__generate`) dressed a page that never loads it, and
 		// went in Task 23, fix round 2.
 		array(
-			'.wpcpm-report-card__message {background: var( --wpcpm-surface, rgba( 128, 128, 128, 0.08 ) ); border: 1px solid var( --wpcpm-border, rgba( 128, 128, 128, 0.4 ) ); border-inline-start-width: 4px; border-radius: var( --wpcpm-radius, 8px ); margin: 0 0 1.5em; padding: 0.6em 0.9em;}',
+			// Since 1.123.177 its look is every outcome's (bin/test-card-message.php); the sheet keeps the space under it.
+			'.wpcpm-report-card__message {margin: 0 0 1.5em;}',
 			'@media print .wpcpm-report-card__message {display: none;}',
 		),
 		array(

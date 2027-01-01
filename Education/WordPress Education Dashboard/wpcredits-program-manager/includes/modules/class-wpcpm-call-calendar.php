@@ -1766,11 +1766,7 @@ class WPCPM_Call_Calendar {
 			return;
 		}
 
-		printf(
-			'<p class="wpcpm-notes__message is-%1$s" role="status">%2$s</p>',
-			esc_attr( $message[0] ),
-			esc_html( $message[1] )
-		);
+		echo WPCPM_Dashboard_Card::message( $message[0], $message[1], 'wpcpm-notes__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
 	}
 
 	/**

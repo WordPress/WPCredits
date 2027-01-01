@@ -75,11 +75,8 @@
 	gap: 4px 12px;
 }
 
-/* What a refused save left to mend, over its form: the view's own room under it, and the error message's red edge. */
+/* What a refused save left to mend, over its form: the view's own room under it. */
 .wpcpm-administrator--tracks .wpcpm-errors {
-	border-color: var( --wpcpm-f-line );
-	border-inline-start-color: var( --wpcpm-f-red );
-	border-radius: 2px;
 	margin: 0;
 }
 

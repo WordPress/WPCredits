@@ -355,6 +355,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-guide-sea
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-guide-sources.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-ai-call.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-waiting.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-answer-links.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-handbook-answer.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-handbook-assistant.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-handbook.php';

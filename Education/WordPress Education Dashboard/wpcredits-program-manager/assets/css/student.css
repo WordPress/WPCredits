@@ -714,16 +714,9 @@
 }
 
 /* The hours box's own outcome, printed inside the box after a save from it (1.123.58, CARD-08):
-   the rules the notes' outcome is drawn with, under the box's own name. */
+   its look is every outcome's (parts.css), the space under it the box's. */
 .wpcpm-hours__message {
-	border-inline-start: 3px solid currentColor;
-	font-weight: 600;
 	margin: 0 0 1em;
-	padding-inline-start: 0.75em;
-}
-
-.wpcpm-hours__message.is-error {
-	color: #b32d2e;
 }
 
 /* A refused count comes back in a text box, so the words typed show; it keeps the number box's

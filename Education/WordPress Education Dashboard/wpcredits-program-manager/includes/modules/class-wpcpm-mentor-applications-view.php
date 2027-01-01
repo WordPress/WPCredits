@@ -728,7 +728,7 @@ final class WPCPM_Mentor_Applications_View {
 			'duplicate'      => __( 'Possible duplicate', 'wpcredits-program-manager' ),
 			'account'        => __( 'Already a mentor', 'wpcredits-program-manager' ),
 			'unconfirmed'    => __( 'Address not confirmed', 'wpcredits-program-manager' ),
-			'unacknowledged' => __( 'Acknowledgement not sent', 'wpcredits-program-manager' ),
+			'unacknowledged' => __( 'Confirmation link not sent', 'wpcredits-program-manager' ),
 		);
 		$out   = array();
 
@@ -1603,7 +1603,7 @@ final class WPCPM_Mentor_Applications_View {
 
 				return '' === (string) WPCPM_Mentor_Application::email_of( $row['post'] ) ? self::unconfirmed_hint( $row ) : $again . ' ' . self::unconfirmed_hint( $row );
 			case self::SPAM:
-				return __( 'Put back in the queue returns the application to Needs you. An applicant who never had the acknowledgement gets it then.', 'wpcredits-program-manager' );
+				return __( 'Put back in the queue returns the application to Needs you. An applicant who never had the confirmation link gets it then.', 'wpcredits-program-manager' );
 		}
 
 		return '';

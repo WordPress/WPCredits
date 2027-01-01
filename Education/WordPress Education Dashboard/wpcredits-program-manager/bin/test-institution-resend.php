@@ -1119,15 +1119,12 @@ foreach ( array( 'wpcpm-institution__invite-message' ) as $class ) {
 	ck( sprintf( 'institution.css has a rule for .%s', $class ), 1 === preg_match( '/\.' . preg_quote( $class, '/' ) . '(?![a-zA-Z0-9_-])/', $css ), true );
 }
 
-// Every outcome on the page takes one look, the Administrator Dashboard's messages' (Task 23): the sheet dresses the
-// mark `WPCPM_Dashboard_Card::message()` prints, so the notice takes it with every other card's.
-ck( 'the notice takes the shape every flash on this page has', 1 === preg_match( '/\.wpcpm-institution\.wpcpm-ui-on \[data-wpcpm-card-message\] \{\s*background: none;\s*border: 0;\s*border-inline-start: 4px solid currentColor;/', $css ), true );
-// Keyed on the root's three classes, at 0,4,0, so the theme's 0,3,0 rules on a message class, printed after this
-// sheet, lose to it (Task 23, fix round 1): the base rule and its two tones, each opening a line.
-ck( 'and its three rules are keyed on the root\'s three classes, a weight the theme\'s message rules cannot tie', array(
-	preg_match_all( '/^\.wpcpm-dashboard\.wpcpm-institution\.wpcpm-ui-on \[data-wpcpm-card-message\](\.is-success|\.is-error)? \{/m', $css ),
-	preg_match_all( '/^\.wpcpm-institution\.wpcpm-ui-on \[data-wpcpm-card-message\]/m', $css ),
-), array( 3, 0 ) );
+// Every outcome takes one look on every dashboard (`bin/test-card-message.php`); this page sets the space under it, keyed on
+// the root's three classes, a weight the theme's 0,3,0 rules on a message class cannot tie.
+ck( 'the notice has the page\'s 16px under it, over the theme\'s own rules, and no look of this page\'s', array(
+	preg_match_all( '/^\.wpcpm-dashboard\.wpcpm-institution\.wpcpm-ui-on \[data-wpcpm-card-message\] \{\s*margin: 0 0 16px;\s*\}/m', $css ),
+	preg_match_all( '/\[data-wpcpm-card-message\]\.is-/', $css ),
+), array( 1, 0 ) );
 
 /* ---- 13. the line on the parts (Institution Dashboard, Task 16) ---------- */
 

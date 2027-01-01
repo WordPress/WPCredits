@@ -642,7 +642,7 @@ class WPCPM_Student_Questions {
 		$out .= '<h4 class="wpcpm-questions__title">' . esc_html__( 'Questions sent from Need help?', 'wpcredits-program-manager' ) . '</h4>';
 
 		if ( 'answered' === $flash ) {
-			$out .= '<p class="wpcpm-questions__message is-success" role="status">' . esc_html__( 'Marked as answered.', 'wpcredits-program-manager' ) . '</p>';
+			$out .= WPCPM_Dashboard_Card::message( 'success', __( 'Marked as answered.', 'wpcredits-program-manager' ), 'wpcpm-questions__message' );
 		}
 
 		$out .= '<ol class="wpcpm-questions">';

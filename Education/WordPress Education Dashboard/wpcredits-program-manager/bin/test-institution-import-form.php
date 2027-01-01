@@ -1136,12 +1136,10 @@ $GLOBALS['settings'] = array( 'import_enabled' => false );
 ck( 'and none of it is drawn while the setting is off', draw_section( $HERE ), '' );
 $GLOBALS['settings'] = array( 'import_enabled' => true );
 
-// The one class of its own the form prints on the parts, its outcome's, has a rule in the page's stylesheet. The
-// old form's fields (`.wpcpm-field--check`, `.wpcpm-field__hint`) and its section's rule above it
-// (`.wpcpm-roster, .wpcpm-import, .wpcpm-people, .wpcpm-details`) went with the old form and its rules: the
-// fields are the parts', and the view's block is the parts' (Task 23, fix round 1).
+// The form has no rule of its own in the page's stylesheet: its fields and its block are the parts', and its outcome takes
+// the one look of every outcome (`bin/test-card-message.php`).
 $css = file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/institution.css' );
-ck( '.wpcpm-import__message is styled on this page, and no rule is left for the old form\'s section', array( false !== strpos( $css, '.wpcpm-import__message' ), 1 === preg_match( '/^\.wpcpm-import\b/m', $css ) ), array( true, false ) );
+ck( 'no rule is left for the old form\'s section, nor one for its message alone', array( strpos( $css, '.wpcpm-import__message' ), 1 === preg_match( '/^\.wpcpm-import\b/m', $css ) ), array( false, false ) );
 
 echo "\n=== The file is read, never stored ===\n";
 

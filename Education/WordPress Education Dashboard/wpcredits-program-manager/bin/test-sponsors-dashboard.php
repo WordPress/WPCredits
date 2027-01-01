@@ -1653,16 +1653,12 @@ ck( 'the plugin\'s own sheet dresses a card\'s row as the theme does: the state 
 	'margin-top: 8px; position: static;',
 	'padding-inline-end: 1.25em;',
 ) );
-// Scan release 2 (SDB-29): a message's colored edge is the one its width is set on, the start of the line.
-ck( 'a message\'s four tones color the edge its width is set on, the line\'s start, and the sheet sets no left or right edge on a message or the row action', array(
-	array_map( static function ( $tone ) use ( $sponsor_sheet ) { return $sponsor_sheet[ '|.wpcpm-sponsor .wpcpm-dashboard__message--' . $tone ] ?? null; }, array( 'success', 'error', 'info', 'warning' ) ),
-	false !== strpos( $sponsor_sheet['|.wpcpm-sponsor .wpcpm-dashboard__message'] ?? '', 'border-inline-start-width: 4px;' ),
+// A message's look is every outcome's (`bin/test-card-message.php`); this page sets the space under it alone.
+ck( 'a message has this page\'s space under it and no look of its own, and the sheet sets no left or right side on a message or the row action', array(
+	$sponsor_sheet['|.wpcpm-sponsor .wpcpm-dashboard__message'] ?? null,
+	array_values( array_filter( array_keys( $sponsor_sheet ), static function ( $key ) { return false !== strpos( $key, 'dashboard__message--' ); } ) ),
 	array_values( array_filter( $sponsor_sheet, static function ( $rules, $key ) { return ( false !== strpos( $key, 'dashboard__message' ) || false !== strpos( $key, 'row-action' ) ) && 1 === preg_match( '/(^|[\s;])(left|right|border-left[a-z-]*|border-right[a-z-]*|padding-left|padding-right|margin-left|margin-right):/', $rules ); }, ARRAY_FILTER_USE_BOTH ) ),
-), array(
-	array( 'border-inline-start-color: #1a7f37;', 'border-inline-start-color: #b32d2e;', 'border-inline-start-color: #2271b1;', 'border-inline-start-color: #996800;' ),
-	true,
-	array(),
-) );
+), array( 'margin: 0 0 1em;', array(), array() ) );
 $room_rules = array_values( array_filter( array_keys( $sponsor_sheet ), static function ( $key ) { return false !== strpos( $key, 'wpcpm-group__summary' ) && false !== strpos( $key, 'row-action' ); } ) );
 ck( 'and the action shows only while its card is folded: one rule, outside every query, hides it once the card\'s disclosure is open, and the row keeps room for it only while the disclosure is folded', array(
 	$sponsor_sheet['|.wpcpm-sponsor__card:has( > .wpcpm-group__disclosure[open] ) > .wpcpm-sponsor__row-action'] ?? null,
