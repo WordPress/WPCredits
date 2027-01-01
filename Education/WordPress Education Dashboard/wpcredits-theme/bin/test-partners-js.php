@@ -25,6 +25,8 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/hub-wp.php';
+// The editor's preview of the table is for somebody who may edit the template (theme 1.32.51).
+$GLOBALS['caps'] = array( 'edit_theme_options' );
 require_once WPCREDITS_THEME_DIR . 'inc/hub-content.php';
 
 if ( ! function_exists( 'get_post_field' ) ) {

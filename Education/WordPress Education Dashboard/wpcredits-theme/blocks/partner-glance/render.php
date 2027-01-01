@@ -11,6 +11,8 @@
  * The three words are the block's, typed in its settings, or the translated strings 1.31.11's pattern
  * printed (`wpcredits_partner_glance_words()`). A level with no short amount has none in the head.
  * With no levels, or none that includes anything, it prints nothing, no empty table.
+ * Placed in a post or another page, it prints nothing while the Partners page is not public
+ * (`wpcredits_partner_glance_allowed()`, theme 1.32.51).
  *
  * Written as theme 1.31.11's Custom HTML block held the table, the blank line before it and the new
  * line after it among them, so the #glance section's markup for the same texts is byte for byte what
@@ -26,6 +28,11 @@
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
+}
+
+// Anywhere but on the Partners page, only while every visitor can read that page (theme 1.32.51).
+if ( ! wpcredits_partner_glance_allowed() ) {
+	return;
 }
 
 $wpcredits_levels = wpcredits_partner_levels();

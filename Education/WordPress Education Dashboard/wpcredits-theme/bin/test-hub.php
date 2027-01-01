@@ -500,12 +500,12 @@ echo "=== The template, and the front page ===\n";
 
 $theme_json = json_decode( theme_file( 'theme.json' ), true );
 
-ck( 'theme.json registers "Education Hub home" for pages, after the two page templates it had, the Notice template after it (theme 1.32.12, bin/test-notice.php) and the Landing page template last (theme 1.32.14)',
+ck( 'theme.json registers "Education Hub home" for pages, after the two page templates it had, the Notice template after it (theme 1.32.12, bin/test-notice.php) the Landing page template (theme 1.32.14) and the Partners template last (theme 1.32.51)',
 	array_column( $theme_json['customTemplates'], 'title', 'name' ),
-	array( 'page-full-width' => 'Full width page', 'page-documentation' => 'Documentation', 'page-education-hub' => 'Education Hub home', 'page-notice' => 'Notice', 'page-landing' => 'Landing page' ) );
+	array( 'page-full-width' => 'Full width page', 'page-documentation' => 'Documentation', 'page-education-hub' => 'Education Hub home', 'page-notice' => 'Notice', 'page-landing' => 'Landing page', 'page-partners' => 'Partners' ) );
 
-ck( 'for pages alone',
-	end( $theme_json['customTemplates'] )['postTypes'], array( 'page' ) );
+ck( 'each for pages alone, so none is offered for a post',
+	array_column( $theme_json['customTemplates'], 'postTypes', 'name' ), array_fill_keys( array( 'page-full-width', 'page-documentation', 'page-education-hub', 'page-notice', 'page-landing', 'page-partners' ), array( 'page' ) ) );
 
 $front = explode( "\n", theme_file( 'templates/front-page.html' ) );
 $hub   = explode( "\n", theme_file( 'templates/page-education-hub.html' ) );

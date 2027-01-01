@@ -19,7 +19,7 @@ require_once __DIR__ . '/stubs/hub-wp.php';
 require_once WPCREDITS_THEME_DIR . 'inc/hub-content.php';
 
 if ( ! function_exists( 'get_post_field' ) ) {
-	function get_post_field( $field, $post = 0 ) { return isset( $GLOBALS['slugs'][ (int) $post ] ) ? $GLOBALS['slugs'][ (int) $post ] : ''; }
+	function get_post_field( $field, $post = 0 ) { if ( 'post_parent' === $field ) { return $GLOBALS['parents'][ (int) $post ] ?? 0; } return isset( $GLOBALS['slugs'][ (int) $post ] ) ? $GLOBALS['slugs'][ (int) $post ] : ''; }
 }
 
 if ( ! function_exists( 'get_permalink' ) ) {
@@ -45,6 +45,8 @@ if ( ! function_exists( 'wp_is_serving_rest_request' ) ) {
 
 $GLOBALS['rest_request'] = false;
 
+/** Whether the page asks for a password the reader has not given: `$GLOBALS['pass_missing']`. */
+function post_password_required( $post = null ) { return ! empty( $GLOBALS['pass_missing'] ); }
 require_once WPCREDITS_THEME_DIR . 'inc/template-tags.php';
 require_once WPCREDITS_THEME_DIR . 'inc/partners.php';
 require_once __DIR__ . '/stubs/example-partners.php';
@@ -125,8 +127,10 @@ class WPCPM_Institution_Application {
 }
 
 class WPCPM_Sponsors_Page {
-	public static $url = 'https://site.example/partners/';
+	public static $url    = 'https://site.example/partners/';
+	public static $public = false;
 	public static function page_url() { return self::$url; }
+	public static function is_public() { return self::$public; }
 }
 
 class WPCPM_Sponsor_Tiers {
@@ -180,7 +184,15 @@ $template = (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-pa
  * @return string
  */
 function partners_page( $template = null ) {
-	return do_blocks( null === $template ? wpcredits_test_example_template( '' ) : $template );
+	// Drawn as the Partners page is: the request is for it, so the comparison table may be drawn (theme 1.32.51).
+	$was                 = array( $GLOBALS['request'], $GLOBALS['slugs'] ?? null );
+	$GLOBALS['slugs']    = array( 41 => 'partners' );
+	$GLOBALS['request']  = array_merge( $GLOBALS['request'], array( 'singular' => 'page', 'id' => 41 ) );
+	$drawn               = do_blocks( null === $template ? wpcredits_test_example_template( '' ) : $template );
+	$GLOBALS['request']  = $was[0];
+	$GLOBALS['slugs']    = $was[1];
+
+	return $drawn;
 }
 
 echo "=== The template ===\n";
@@ -432,6 +444,105 @@ ck( 'every call of the gate into the plugin is guarded, so the theme works witho
 		gate_world( $tiers_on . ' class WPCPM_Sponsors_Page { public static function page_url() { return "https://site.example/partners/"; } }' ),
 	),
 	array( false, false, false, false, true ) );
+
+/**
+ * The comparison table placed anywhere but on the Partners page (theme 1.32.51): in a post or a draft's preview, for
+ * one reader. True when it is drawn.
+ *
+ * @param bool     $public Whether every visitor can read the Partners page.
+ * @param string[] $caps   The reader's capabilities.
+ * @param array    $asked  The request: what is shown, and its id.
+ * @return bool
+ */
+function table_elsewhere( $public, array $caps = array(), array $asked = array( 'singular' => 'post', 'id' => 42 ) ) {
+	wpcredits_test_saved_template( 'page-partners', wpcredits_test_example_template(), 'publish' );
+	theme_call( 'wpcredits_partner_levels_reset' );
+
+	$was                         = array( $GLOBALS['request'], $GLOBALS['caps'] ?? array(), $GLOBALS['slugs'] ?? null );
+	$GLOBALS['request']          = array_merge( $GLOBALS['request'], $asked );
+	$GLOBALS['caps']             = $caps;
+	$GLOBALS['slugs']            = array( 41 => 'partners', 42 => 'a-draft' );
+	WPCPM_Sponsors_Page::$public = $public;
+	$html                        = wpcredits_test_block( 'wpcredits/partner-glance' );
+	WPCPM_Sponsors_Page::$public = false;
+
+	list( $GLOBALS['request'], $GLOBALS['caps'], $GLOBALS['slugs'] ) = $was;
+	unset( $GLOBALS['block_templates']['wpcredits-theme//page-partners'] );
+	theme_call( 'wpcredits_partner_levels_reset' );
+
+	return false !== strpos( $html, 'wpc-partners-glance__table' );
+}
+
+ck( 'the comparison table placed in a post draws nothing while the Partners page is not public, also for somebody who may write posts; it is drawn for somebody who may edit the template, and for everybody once the page is public',
+	array( table_elsewhere( false ), table_elsewhere( false, array( 'edit_posts' ) ), table_elsewhere( false, array( 'edit_posts', 'edit_theme_options' ) ), table_elsewhere( true ) ),
+	array( false, false, true, true ) );
+ck( 'on the Partners page itself it is drawn whatever the page\'s status, for WordPress has decided who may open it',
+	table_elsewhere( false, array(), array( 'singular' => 'page', 'id' => 41 ) ), true );
+ck( 'and on a page that chose the Partners template, and not on one that did not',
+	array( table_elsewhere( false, array(), array( 'singular' => 'page', 'id' => 43, 'templates' => array( 43 => 'page-partners' ) ) ), table_elsewhere( false, array(), array( 'singular' => 'page', 'id' => 43 ) ) ), array( true, false ) );
+
+/**
+ * Whether the table may be drawn outside the Partners page, with the plugin classes given and the page as it stands.
+ *
+ * @param string $classes The plugin classes' code.
+ * @param string $page    The page `get_page_by_path()` finds, as code.
+ * @return mixed
+ */
+function glance_world( $classes, $page ) {
+	$code = 'require ' . var_export( __DIR__ . '/stubs/hub-wp.php', true ) . '; require ' . var_export( WPCREDITS_THEME_DIR . 'inc/template-tags.php', true ) . '; class WP_Post { public $post_status; public $post_password; public function __construct( $s, $p = "" ) { $this->post_status = $s; $this->post_password = $p; } } function get_page_by_path( $path ) { return "partners" === $path ? ' . $page . ' : null; } ' . $classes;
+
+	$code .= ' require ' . var_export( WPCREDITS_THEME_DIR . 'inc/partners.php', true ) . '; echo json_encode( wpcredits_partner_glance_allowed() );';
+
+	return json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) . ' 2>&1' ), true );
+}
+
+ck( 'without the plugin, or with one that cannot say whether the page is public, the page says so itself: published and with no password; pending, with a password, or no page at all, and the table stays on the Partners page',
+	array(
+		glance_world( '', 'new WP_Post( "publish" )' ),
+		glance_world( 'class WPCPM_Sponsors_Page {}', 'new WP_Post( "publish" )' ),
+		glance_world( '', 'new WP_Post( "pending" )' ),
+		glance_world( '', 'new WP_Post( "publish", "word" )' ),
+		glance_world( '', 'null' ),
+		glance_world( 'class WPCPM_Sponsors_Page { public static function is_public() { return false; } }', 'new WP_Post( "publish" )' ),
+	),
+	array( true, true, false, false, false, false ) );
+
+/**
+ * The templates WordPress goes on to try for one request, as the theme leaves them.
+ *
+ * @param string   $type   The hierarchy: `single` or `page`.
+ * @param string[] $tried  The candidates core lists.
+ * @param array    $asked  The request: what is shown, and its id.
+ * @param bool     $locked Whether the page's password was not given.
+ * @return string[]
+ */
+function templates_left( $type, array $tried, array $asked, $locked = false ) {
+	$was                     = array( $GLOBALS['request'], $GLOBALS['slugs'] ?? null );
+	$GLOBALS['request']      = array_merge( $GLOBALS['request'], $asked );
+	$GLOBALS['slugs']        = array( 41 => 'partners', 42 => 'a-draft', 43 => 'another-page' );
+	$GLOBALS['pass_missing'] = $locked;
+	$left                    = apply_filters( $type . '_template_hierarchy', $tried );
+	$GLOBALS['pass_missing'] = false;
+
+	list( $GLOBALS['request'], $GLOBALS['slugs'] ) = $was;
+
+	return $left;
+}
+
+$post_tried = array( 'page-partners', 'Page-Partners', 'page partners', 'single-post-a-draft.php', 'single-post.php', 'single.php' );
+$page_tried = array( 'page-partners', 'page-partners.php', 'page-41.php', 'page.php' );
+
+ck( 'a post never uses the Partners template, whatever it says it uses, so nobody reads the template in a draft\'s preview; its other templates stay',
+	array( templates_left( 'single', $post_tried, array( 'singular' => 'post', 'id' => 42, 'templates' => array( 42 => 'page-partners' ) ) ), templates_left( 'single', array( 'single-sponsor-update', 'single.php' ), array( 'singular' => 'post', 'id' => 42 ) ) ),
+	array( array( 'single-post-a-draft.php', 'single-post.php', 'single.php' ), array( 'single-sponsor-update', 'single.php' ) ) );
+ck( 'the Partners page uses it, and so does a page that chose it',
+	array( templates_left( 'page', $page_tried, array( 'singular' => 'page', 'id' => 41 ) ), templates_left( 'page', array( 'page-partners', 'page.php' ), array( 'singular' => 'page', 'id' => 43, 'templates' => array( 43 => 'page-partners' ) ) ) ),
+	array( $page_tried, array( 'page-partners', 'page.php' ) ) );
+$GLOBALS['parents'] = array( 41 => 7 );
+ck( 'a page under another one, with the address partners, is not the Partners page: its own text is drawn, and no table', array( templates_left( 'page', $page_tried, array( 'singular' => 'page', 'id' => 41 ) ), table_elsewhere( false, array(), array( 'singular' => 'page', 'id' => 41 ) ) ), array( array( 'page-41.php', 'page.php' ), false ) );
+unset( $GLOBALS['parents'] );
+ck( 'while its password is not given it does not: the plain page is drawn, with the password\'s form, and none of the template\'s words',
+	templates_left( 'page', $page_tried, array( 'singular' => 'page', 'id' => 41 ), true ), array( 'page-41.php', 'page.php' ) );
 
 /**
  * What a signed-in reader acts for, as `wpcredits_partners_acts_for()` answers it for the sign-in block's cards.
@@ -1433,7 +1544,7 @@ function glance_with( array $levels, array $attributes = array() ) {
 	wpcredits_test_saved_template( 'page-partners', levels_block( $levels ) );
 	theme_call( 'wpcredits_partner_levels_reset' );
 
-	$html = do_blocks( wpcredits_hub_block_markup( 'wpcredits/partner-glance', $attributes ) );
+	$html = partners_page( wpcredits_hub_block_markup( 'wpcredits/partner-glance', $attributes ) );
 
 	$GLOBALS['block_templates'] = array();
 	theme_call( 'wpcredits_partner_levels_reset' );

@@ -189,6 +189,10 @@ function wp_date( $format, $timestamp = null, $timezone = null ) {
 	return $at->setTimezone( $timezone instanceof DateTimeZone ? $timezone : wp_timezone() )->format( $format );
 }
 function is_admin() { return ! empty( $GLOBALS['is_admin'] ); }
+/** Enough of core's `sanitize_title()` for a template's name: small letters, and dashes for what is no letter or digit. */
+if ( ! function_exists( 'sanitize_title' ) ) {
+	function sanitize_title( $title ) { return trim( (string) preg_replace( '/[^a-z0-9_]+/', '-', strtolower( (string) $title ) ), '-' ); }
+}
 function is_singular( $type = '' ) {
 	$shown = (string) $GLOBALS['request']['singular'];
 

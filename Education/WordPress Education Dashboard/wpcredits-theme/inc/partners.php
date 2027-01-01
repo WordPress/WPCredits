@@ -39,6 +39,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** The Partners page's slug, the template's name after `page-`. */
 const WPCREDITS_PARTNERS_SLUG = 'partners';
 
+/** The Partners template's slug: what a page names to be drawn by it, and the file WordPress tries for the page's own slug. */
+const WPCREDITS_PARTNERS_TEMPLATE = 'page-partners';
+
 /**
  * The type the menu's "Partners" link is hooked under. It is not a block: core writes the block the
  * `hooked_block_{type}` filter answers, a navigation link, and looks for the type hooked, this one, in
@@ -65,12 +68,13 @@ function wpcredits_partners_register_style() {
 add_action( 'init', 'wpcredits_partners_register_style', 10 );
 
 /**
- * Whether this request is the Partners page.
+ * Whether this request is the Partners page: the page with that address at the top of the site. WordPress tries the
+ * same template for a page under another one whose address ends in the same word, and that one is a page of its own.
  *
  * @return bool
  */
 function wpcredits_is_partners_page() {
-	return is_singular( 'page' ) && WPCREDITS_PARTNERS_SLUG === get_post_field( 'post_name', get_queried_object_id() );
+	return is_singular( 'page' ) && WPCREDITS_PARTNERS_SLUG === get_post_field( 'post_name', get_queried_object_id() ) && 0 === (int) get_post_field( 'post_parent', get_queried_object_id() );
 }
 
 /**
@@ -112,6 +116,74 @@ function wpcredits_partners_live() {
 	}
 
 	return class_exists( 'WPCPM_Sponsors_Page' ) && method_exists( 'WPCPM_Sponsors_Page', 'page_url' ) && '' !== (string) WPCPM_Sponsors_Page::page_url();
+}
+
+/**
+ * Whether the request is for a page the Partners template draws: the Partners page, by its slug, or a page
+ * that chose the template.
+ *
+ * @return bool
+ */
+function wpcredits_partners_template_draws() {
+	return wpcredits_is_partners_page() || ( is_singular( 'page' ) && WPCREDITS_PARTNERS_TEMPLATE === get_page_template_slug( get_queried_object_id() ) );
+}
+
+/**
+ * The Partners template draws pages only, and none whose password has not been given (theme 1.32.51).
+ *
+ * The saved template holds the page's words and the partnership levels also while the page is not public.
+ * WordPress draws a post with any template the post names, so a person who may write a draft could name this
+ * one and read all of it in the draft's preview, and an address with `_wp-find-template` would answer its
+ * source. theme.json offers it for pages alone; this drops it for a post that names it all the same. A password
+ * on the page hides what the page's editor holds and nothing of its template, so until it is given the plain
+ * page is drawn, with the password's form.
+ *
+ * @param string[] $templates The candidates WordPress tries, in order.
+ * @return string[]
+ */
+function wpcredits_partners_template_kept( $templates ) {
+	if ( wpcredits_partners_template_draws() && ! post_password_required( get_queried_object_id() ) ) {
+		return $templates;
+	}
+
+	return array_values(
+		array_filter(
+			$templates,
+			static function ( $template ) {
+				// Read as WordPress looks a template up, so that no other spelling of the name gets through.
+				return WPCREDITS_PARTNERS_TEMPLATE !== sanitize_title( (string) preg_replace( '/\.(?:php|html)$/i', '', (string) $template ) );
+			}
+		)
+	);
+}
+add_filter( 'single_template_hierarchy', 'wpcredits_partners_template_kept', 20 );
+add_filter( 'page_template_hierarchy', 'wpcredits_partners_template_kept', 20 );
+
+/**
+ * Whether the Levels at a glance table may be drawn here (theme 1.32.51). It is read from the Partners
+ * template, which keeps the levels also while the Partners page is not public, and a block can be placed in
+ * any post: somebody who may write a draft would read them in its preview. So the table is drawn on a page the
+ * Partners template draws, where WordPress has decided who may open it and the password has been given
+ * (`wpcredits_partners_template_kept()`), and for somebody who may edit the template; anywhere else only while
+ * every visitor can read the Partners page.
+ *
+ * The plugin says whether they can (`WPCPM_Sponsors_Page::is_public()`, its 1.123.173: published, with no
+ * password and open to everybody). Without it, or with one older, the page's own status and password say.
+ *
+ * @return bool
+ */
+function wpcredits_partner_glance_allowed() {
+	if ( wpcredits_partners_template_draws() || current_user_can( 'edit_theme_options' ) ) {
+		return true;
+	}
+
+	if ( class_exists( 'WPCPM_Sponsors_Page' ) && method_exists( 'WPCPM_Sponsors_Page', 'is_public' ) ) {
+		return (bool) WPCPM_Sponsors_Page::is_public();
+	}
+
+	$page = get_page_by_path( WPCREDITS_PARTNERS_SLUG );
+
+	return $page instanceof WP_Post && 'publish' === $page->post_status && '' === (string) $page->post_password;
 }
 
 /**

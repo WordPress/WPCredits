@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.50
+Stable tag: 1.32.51
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -218,6 +218,12 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.51 =
+
+* The Partners template is for pages only. A post cannot choose it, and a post that names it is drawn with the post's own template.
+* Partners page: with a password on the page, a visitor sees the password's form and nothing of the template until they give it.
+* Levels at a glance block: placed in a post, or on a page without the Partners template, visitors see it only while the Partners page is public. Somebody who may edit the template always sees it.
 
 = 1.32.50 =
 

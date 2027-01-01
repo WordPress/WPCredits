@@ -469,6 +469,13 @@
 			"postTypes": [
 				"page"
 			]
+		},
+		{
+			"name": "page-partners",
+			"title": "Partners",
+			"postTypes": [
+				"page"
+			]
 		}
 	]
 }

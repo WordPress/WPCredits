@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T12:16:19+00:00\n"
-"Project-Id-Version: WPCredits 1.32.50\n"
+"POT-Creation-Date: 2027-01-01T14:49:32+00:00\n"
+"Project-Id-Version: WPCredits 1.32.51\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -1627,22 +1627,22 @@ msgid "The theme's update to 1.32.12 could not finish updating the saved homepag
 msgstr ""
 
 #. translators: The header menu's link to the page about partnering with the program, a plural noun.
-#: inc/partners.php:258
+#: inc/partners.php:328
 msgid "Partners"
 msgstr ""
 
-#: inc/partners.php:884
+#: inc/partners.php:954
 #: blocks/partner-glance/index.js:166
 msgid "Recognition"
 msgstr ""
 
-#: inc/partners.php:885
+#: inc/partners.php:955
 #: blocks/partner-glance/index.js:167
 msgctxt "a partnership level has this recognition"
 msgid "Yes"
 msgstr ""
 
-#: inc/partners.php:886
+#: inc/partners.php:956
 #: blocks/partner-glance/index.js:168
 msgctxt "a partnership level does not have this recognition"
 msgid "No"
@@ -3363,4 +3363,9 @@ msgstr ""
 #: theme.json
 msgctxt "Custom template name"
 msgid "Landing page"
+msgstr ""
+
+#: theme.json
+msgctxt "Custom template name"
+msgid "Partners"
 msgstr ""
